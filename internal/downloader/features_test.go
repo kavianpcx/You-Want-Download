@@ -162,6 +162,13 @@ func TestSettingsValidationAndNetworkAdapters(t *testing.T) {
 	}
 	settings := e.Snapshot().Settings
 	settings.NetworkMode = "combine"
+	if err := e.UpdateSettings(settings); err == nil {
+		t.Fatal("combining adapters must reject an explicit proxy")
+	}
+	if _, _, err := e.clientsFor(settings); err == nil {
+		t.Fatal("combining adapters must reject a proxy saved by an older version")
+	}
+	settings.ProxyURL = ""
 	settings.Interfaces = []string{"definitely-not-an-active-adapter"}
 	if _, _, err := e.clientsFor(settings); err == nil {
 		t.Fatal("missing requested interface must fail rather than silently use default")
