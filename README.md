@@ -18,12 +18,12 @@ Parallel HTTP/HTTPS · Resume · FIFO queue · Clipboard Add URL · Multiple net
 
 | Windows 10 / 11 x64 | File |
 | --- | --- |
-| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.4.0-x64-Setup.exe` |
-| Standalone portable program, no installation | `You-Want-Download-0.4.0-Portable.exe` |
+| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.4.1-x64-Setup.exe` |
+| Standalone portable program, no installation | `You-Want-Download-0.4.1-Portable.exe` |
 
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
-**Updating from v0.2 or v0.3:** quit the old app, then install v0.4. Your download history and settings use the same Windows profile location. Jobs with a matching, verifiable HTTP validator can reuse saved parts. Partial transfers without a verifiable validator restart from the beginning. A SHA-256 checksum list is available with the release assets.
+**Updating from v0.2, v0.3 or v0.4.0:** quit the old app, then install v0.4.1. Your download history and settings use the same Windows profile location. Jobs with a matching, verifiable HTTP validator can reuse saved parts. Partial transfers without a verifiable validator restart from the beginning. A SHA-256 checksum list is available with the release assets.
 
 ## The simple workflow
 
@@ -36,7 +36,7 @@ There is no continuous background clipboard watcher. The clipboard is read only 
 
 ## Download settings
 
-The native Windows caption, app icon, system menu, window dragging, resizing, minimize/maximize and close controls are provided by Wails/WebView2. The compact in-app menu bar has working **Tasks / Downloads / View / Tools / Help** menus.
+The custom title bar has styled minimize, maximize/restore and close controls. Drag the title bar to move the window, double-click it to maximize or restore, and resize it from the window edges. Dropdown menus use a custom dark palette and support keyboard navigation. The compact in-app menu bar has working **Tasks / Downloads / View / Tools / Help** menus.
 
 Under **Tools → Options / Settings**:
 

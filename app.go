@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const Version = "0.4.0"
+const Version = "0.4.1"
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 
 type App struct {
@@ -72,6 +72,18 @@ func (a *App) Startup(ctx context.Context) {
 	if err := a.engine.Init(); err != nil {
 		wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{Type: wailsruntime.ErrorDialog, Title: "Download manager error", Message: err.Error()})
 	}
+}
+func (a *App) WindowMinimise() {
+	wailsruntime.WindowMinimise(a.ctx)
+}
+func (a *App) WindowToggleMaximise() {
+	wailsruntime.WindowToggleMaximise(a.ctx)
+}
+func (a *App) WindowIsMaximised() bool {
+	return wailsruntime.WindowIsMaximised(a.ctx)
+}
+func (a *App) WindowClose() {
+	wailsruntime.Quit(a.ctx)
 }
 func (a *App) Shutdown(_ context.Context) {
 	if a.engine != nil {

@@ -60,7 +60,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Wails build failed' }
           if (-not (Test-Path 'build/bin/You-Want-Download.exe')) { throw 'Executable missing' }
           if (-not (Test-Path 'build/windows/icon.ico')) { throw 'Native window icon missing' }
-      - name: Windows app startup / native caption smoke check (when GUI session is available)
+      - name: Windows app startup / custom chrome and resize smoke check (when GUI session is available)
         shell: pwsh
         run: |
           $app = (Resolve-Path 'build/bin/You-Want-Download.exe').Path
@@ -76,11 +76,11 @@ jobs:
               public static class NativeStyle { [DllImport("user32.dll")] public static extern Int32 GetWindowLong(IntPtr hwnd, Int32 index); }
           '@
               $style = [uint32][NativeStyle]::GetWindowLong($process.MainWindowHandle, -16)
-              $required = [uint32]0x00CB0000
-              if (($style -band $required) -ne $required) { throw "Missing native caption / min / max / system menu (0x$($style.ToString('X')))" }
-              Write-Host 'Windows native caption, minimize, maximize and close/system menu verified.'
+              $resize = [uint32]0x00040000
+              if (($style -band $resize) -ne $resize) { throw "Frameless window lost its resizable frame (0x$($style.ToString('X')))" }
+              Write-Host 'Custom title bar startup verified with native edge resizing.'
             } else {
-              Write-Warning 'Runner has no interactive GUI session; native chrome must be field-tested on Windows.'
+              Write-Warning 'Runner has no interactive GUI session; custom window controls must be field-tested on Windows.'
             }
           } finally {
             if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }

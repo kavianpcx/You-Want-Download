@@ -9,6 +9,13 @@ import re
 UI = Path(__file__).resolve().parents[1] / 'frontend' / 'dist' / 'index.html'
 
 
+def choose_option(page, label, value):
+    trigger = page.get_by_role('combobox', name=label)
+    trigger.click()
+    page.get_by_role('option', name=value, exact=True).click()
+    assert trigger.get_attribute('aria-expanded') == 'false'
+
+
 def main():
     html = UI.read_text()
     css = (UI.parent / 'styles.css').read_text()
@@ -25,6 +32,17 @@ def main():
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.set_content(html, wait_until='load')
         assert page.locator('.download-row').count() == 4
+        assert page.locator('.window-chrome').is_visible()
+        page.get_by_role('button', name='Maximize').click()
+        assert page.get_by_role('button', name='Restore').is_visible()
+        page.get_by_role('button', name='Restore').click()
+        assert page.get_by_role('button', name='Maximize').is_visible()
+        assert page.locator('.window-title').evaluate("element => getComputedStyle(element).getPropertyValue('--wails-draggable').trim()") == 'drag'
+        page.locator('.window-title').dblclick()
+        assert page.get_by_role('button', name='Restore').is_visible()
+        page.get_by_role('button', name='Restore').click()
+        page.get_by_role('button', name='Minimize').click()
+        page.get_by_role('button', name='Close').click()
         # Navigate all library views and ensure true display switching.
         for label,title in [('Downloading','Downloading'),('Queue','Queue'),('Completed','Completed'),('Failed','Failed'),('All downloads','All downloads')]:
             page.get_by_role('navigation', name='Main sections').get_by_role('button', name=label).click()
@@ -42,13 +60,24 @@ def main():
         assert page.locator('#settings-screen').is_visible()
         assert page.locator('[data-setting-group=connection]').is_visible()
         assert page.locator('#settings-segments').input_value() == '4'
-        page.locator('#settings-segments').select_option('8')
-        page.locator('#settings-network-mode').select_option('combine')
+        choose_option(page, 'Default connections per file', '8')
+        choose_option(page, 'Network routing mode', 'Combine adapters')
         assert page.locator('#network-controls').is_visible()
         assert page.locator('#network-adapters .adapter-item').count() == 2
         page.locator('#network-adapters input').first.check()
         page.locator('#refresh-adapters').click()
         assert page.locator('#network-adapters input').first.is_checked()
+        connection_picker = page.get_by_role('combobox', name='Default connections per file')
+        connection_picker.click()
+        popup = page.locator('#' + connection_picker.get_attribute('aria-controls'))
+        assert popup.is_visible()
+        assert popup.evaluate("element => getComputedStyle(element).backgroundColor") == 'rgb(28, 38, 52)'
+        connection_picker.press('Escape')
+        assert connection_picker.get_attribute('aria-expanded') == 'false'
+        connection_picker.press('ArrowDown')
+        connection_picker.press('ArrowDown')
+        connection_picker.press('Enter')
+        assert page.locator('#settings-segments').input_value() == '10'
         page.get_by_role('tab', name='Save To').click()
         assert page.locator('#settings-download-dir').input_value()
         page.locator('#choose-download-dir').click()
@@ -57,7 +86,7 @@ def main():
         page.locator('#choose-programs-dir').click()
         assert page.locator('#settings-programs-dir').input_value() == 'C:\\Selected Downloads'
         page.get_by_role('tab', name='Downloads').click()
-        page.locator('#settings-retries').select_option('3')
+        choose_option(page, 'Retries per segment', '3')
         page.locator('#settings-speed-limit').fill('512')
         page.get_by_role('tab', name='Proxy / SOCKS').click()
         assert page.locator('#settings-proxy').is_visible()
@@ -73,9 +102,9 @@ def main():
         assert page.locator('#add-url').input_value() == 'https://example.com/from-clipboard.zip'
         assert page.locator('#add-advanced').get_attribute('open') is None
         page.locator('#add-advanced summary').click()
-        assert page.locator('#add-connections').input_value() == '8'
+        assert page.locator('#add-connections').input_value() == '10'
         page.locator('#add-url').evaluate("field => { field.value = 'https://example.com/my-archive.zip'; }")
-        page.locator('#add-connections').select_option('10')
+        choose_option(page, 'Connections per file', '10 connections')
         page.locator('#add-checksum').evaluate('(field, value) => { field.value = value; }', 'a' * 64)
         page.get_by_role('button', name='Start download').click()
         assert page.locator('.download-row').count() == 5
@@ -84,7 +113,7 @@ def main():
         assert page.locator('#detail-connections').input_value() == '10'
         assert page.locator('#detail-name').text_content() == 'my-archive.zip'
         assert page.locator('#detail-checksum').text_content() == 'SHA-256 supplied'
-        page.locator('#detail-connections').select_option('2')
+        choose_option(page, 'Connections for selected download', '2')
         page.locator('#save-connections').click()
         assert page.locator('#detail-connections').input_value() == '2'
         page.locator('#action-pause').click()

@@ -4,7 +4,7 @@ const params = new URLSearchParams(location.search);
 const preview = params.has('preview');
 const backend = window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
-let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.4.0' };
+let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.4.1' };
 let view = 'all', query = '', selected = null, pending = false;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
 const samples = [
@@ -26,9 +26,206 @@ const mock = {
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
  ResumeAll:async()=>{state.items.filter(i=>i.status==='paused').forEach(i=>i.status='queued');refresh()},
  ClearCompleted:async()=>{state.items=state.items.filter(i=>i.status!=='completed');refresh()}, OpenDownloadDirectory:async()=>{},
- CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.4.0'}),OpenReleases:async()=>{},OpenRepository:async()=>{}
+ CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.4.1'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
 };
 const api = preview ? mock : backend;
+const customSelects = new Map();
+let selectCounter = 0;
+function updateWindowControls(maximized) {
+ const button=document.querySelector('[data-window="maximize"]');
+ if(!button)return;
+ button.setAttribute('aria-label',maximized?'Restore':'Maximize');
+ button.title=maximized?'Restore':'Maximize';
+ button.querySelector('use').setAttribute('href',maximized?'#i-window-restore':'#i-window-maximize');
+}
+function closeSelect(control,restoreFocus=false) {
+ control.classList.remove('is-open','opens-up');
+ const trigger=control.querySelector('.select-trigger');
+ const popup=control._selectPopup;
+ trigger.setAttribute('aria-expanded','false');
+ popup.hidden=true;
+ popup.classList.remove('opens-up');
+ popup.style.removeProperty('position');
+ popup.style.removeProperty('left');
+ popup.style.removeProperty('top');
+ popup.style.removeProperty('width');
+ popup.style.removeProperty('max-height');
+ control.append(popup);
+ trigger.removeAttribute('aria-activedescendant');
+ for(const option of popup.querySelectorAll('[role="option"]'))option.classList.remove('is-active');
+ if(restoreFocus)trigger.focus();
+}
+function selectOption(select, option, emit=true) {
+ select.value=option.dataset.value;
+ const control=customSelects.get(select);
+ control.querySelector('.select-value').textContent=option.textContent;
+ for(const item of control.querySelectorAll('[role="option"]')){
+   item.setAttribute('aria-selected',String(item===option));
+ }
+ if(emit){
+   select.dispatchEvent(new Event('input',{bubbles:true}));
+   select.dispatchEvent(new Event('change',{bubbles:true}));
+ }
+ closeSelect(control,true);
+}
+function syncCustomSelect(select) {
+ const control=customSelects.get(select);
+ if(!control)return;
+ const options=[...control.querySelectorAll('[role="option"]')];
+ const selected=options.find(option=>option.dataset.value===select.value)||options[0];
+ control.querySelector('.select-value').textContent=selected?.textContent||'';
+ for(const option of options)option.setAttribute('aria-selected',String(option===selected));
+ const trigger=control.querySelector('.select-trigger');
+ trigger.disabled=select.disabled;
+}
+function enhanceSelects() {
+ for(const select of document.querySelectorAll('select')){
+   const control=document.createElement('div');
+   control.className='select-control';
+   const trigger=document.createElement('button');
+   trigger.type='button';
+   trigger.className='select-trigger';
+   trigger.setAttribute('role','combobox');
+   trigger.setAttribute('aria-haspopup','listbox');
+   trigger.setAttribute('aria-expanded','false');
+   const label=select.labels?.[0]?.cloneNode(true);
+   label?.querySelectorAll('select,input').forEach(control=>control.remove());
+   trigger.setAttribute('aria-label',select.getAttribute('aria-label')||label?.textContent.trim()||'Choose an option');
+   const popup=document.createElement('div');
+   popup.className='select-options';
+   popup.hidden=true;
+   control._selectPopup=popup;
+   popup.id='select-list-'+(++selectCounter);
+   popup.setAttribute('role','listbox');
+   popup.setAttribute('aria-label',trigger.getAttribute('aria-label'));
+   trigger.setAttribute('aria-controls',popup.id);
+   const value=document.createElement('span');
+   value.className='select-value';
+   const arrow=document.createElement('span');
+   arrow.className='select-arrow';
+   arrow.setAttribute('aria-hidden','true');
+   trigger.append(value,arrow);
+   select.before(control);
+   control.append(trigger,popup,select);
+   select.hidden=true;
+   const options=[...select.options].map(option=>{
+     const item=document.createElement('div');
+     item.className='select-option';
+     item.setAttribute('role','option');
+     item.dataset.value=option.value;
+     item.textContent=option.textContent;
+     item.id=popup.id+'-option-'+popup.children.length;
+     item.addEventListener('pointerdown',event=>event.preventDefault());
+     item.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();selectOption(select,item)});
+     popup.append(item);
+     return item;
+   });
+   customSelects.set(select,control);
+   select.addEventListener('change',()=>syncCustomSelect(select));
+   syncCustomSelect(select);
+   const activate=option=>{
+     trigger.setAttribute('aria-activedescendant',option.id);
+     for(const item of options)item.classList.toggle('is-active',item===option);
+     option.scrollIntoView({block:'nearest'});
+   };
+   const moveActive=delta=>{
+     let index=options.findIndex(option=>option.id===trigger.getAttribute('aria-activedescendant'));
+     index=Math.max(0,Math.min(options.length-1,index+delta));
+     activate(options[index]);
+   };
+   const open=()=>{
+     for(const other of customSelects.values())if(other!==control&&other.classList.contains('is-open'))closeSelect(other);
+     const rect=trigger.getBoundingClientRect();
+     const host=control.closest('dialog')||document.body;
+     const bounds=host===document.body?{top:0,bottom:innerHeight,left:0,right:innerWidth}:host.getBoundingClientRect();
+     const maxHeight=Math.min(230,innerHeight*.45,bounds.bottom-bounds.top-12);
+     const desiredHeight=Math.min(options.length*35+10,maxHeight);
+     const spaceAbove=rect.top-bounds.top-6;
+     const spaceBelow=bounds.bottom-rect.bottom-6;
+     const opensUp=spaceBelow<desiredHeight&&spaceAbove>spaceBelow;
+     const available=opensUp?spaceAbove:spaceBelow;
+     const popupHeight=Math.min(desiredHeight,available);
+     popup.hidden=false;
+     popup.classList.toggle('opens-up',opensUp);
+     popup.style.position='fixed';
+     popup.style.left=Math.max(bounds.left+6,Math.min(rect.left,bounds.right-rect.width-6))+'px';
+     popup.style.width=rect.width+'px';
+     popup.style.maxHeight=Math.max(60,popupHeight)+'px';
+     popup.style.top=(opensUp?rect.top-popupHeight-5:rect.bottom+5)+'px';
+     host.append(popup);
+     control.classList.add('is-open');
+     trigger.setAttribute('aria-expanded','true');
+     const selected=options.find(option=>option.dataset.value===select.value)||options[0];
+     if(selected)activate(selected);
+   };
+   trigger.addEventListener('click',()=>control.classList.contains('is-open')?closeSelect(control):open());
+   trigger.addEventListener('keydown',event=>{
+     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+       event.preventDefault();
+       if(!control.classList.contains('is-open'))open();
+       else moveActive(event.key==='ArrowDown'?1:-1);
+     }else if(event.key==='Home'||event.key==='End'){
+       if(control.classList.contains('is-open')){
+         event.preventDefault();
+         const option=event.key==='Home'?options[0]:options.at(-1);
+         activate(option);
+       }
+     }else if(event.key==='Enter'||event.key===' '){
+       event.preventDefault();
+       if(!control.classList.contains('is-open'))open();
+       else{
+         const option=options.find(item=>item.id===trigger.getAttribute('aria-activedescendant'));
+         if(option)selectOption(select,option);
+       }
+     }else if(event.key==='Escape'&&control.classList.contains('is-open')){
+       event.preventDefault();
+       closeSelect(control);
+     }else if(event.key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
+       event.preventDefault();
+       if(!control.classList.contains('is-open'))open();
+       const start=options.findIndex(option=>option.id===trigger.getAttribute('aria-activedescendant'));
+       for(let offset=1;offset<=options.length;offset++){
+         const index=(start+offset)%options.length;
+         if(options[index].textContent.toLowerCase().startsWith(event.key.toLowerCase())){
+           activate(options[index]);
+           break;
+         }
+       }
+     }
+   });
+   popup.addEventListener('keydown',event=>{
+     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+       event.preventDefault();moveActive(event.key==='ArrowDown'?1:-1);
+     }else if(event.key==='Home'||event.key==='End'){
+       event.preventDefault();
+       const option=event.key==='Home'?options[0]:options.at(-1);
+       trigger.setAttribute('aria-activedescendant',option.id);
+       option.scrollIntoView({block:'nearest'});
+     }else if(event.key==='Enter'||event.key===' '){
+       event.preventDefault();
+       const option=options.find(item=>item.id===trigger.getAttribute('aria-activedescendant'));
+       if(option)selectOption(select,option);
+     }else if(event.key==='Escape'){
+       event.preventDefault();closeSelect(control,true);
+     }else if(event.key.length===1){
+       const start=options.findIndex(item=>item.id===trigger.getAttribute('aria-activedescendant'));
+       for(let offset=1;offset<=options.length;offset++){
+         const index=(start+offset)%options.length;
+         if(options[index].textContent.toLowerCase().startsWith(event.key.toLowerCase())){
+           trigger.setAttribute('aria-activedescendant',options[index].id);
+           options[index].scrollIntoView({block:'nearest'});
+           break;
+         }
+       }
+     }
+   });
+ }
+ document.addEventListener('pointerdown',event=>{
+   for(const control of customSelects.values()){
+     if(control.classList.contains('is-open')&&!control.contains(event.target)&&!control._selectPopup.contains(event.target))closeSelect(control);
+   }
+ });
+}
 function el(tag, cls='', txt='') {const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined&&txt!==null)e.textContent=txt;return e}
 function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#i-'+name);svg.append(use);return svg}
 function formatSize(n){if(n===null||n===undefined||!Number.isFinite(n))return '—';if(n<1024)return `${n} B`;let index=0;const units=['B','KB','MB','GB','TB'];while(n>=1024&&index<4){n/=1024;index++};return `${n.toFixed(n>=10?1:2)} ${units[index]}`}
@@ -64,7 +261,7 @@ function renderSelected(){const i=state.items.find(t=>t.id===selected),visible=i
  const routes=(i.routes||[]).filter(route=>route.bytes>0);
  $('detail-routes-row').hidden=!routes.length;
  $('detail-routes').replaceChildren(...routes.map(route=>el('li','',route.label+' · '+formatSize(route.bytes))));
- const select=$('detail-connections');select.value=String(i.connections||state.settings.segments);const canEdit=!['downloading','completed'].includes(i.status)&&!(i.parts?.length>0)&&!(i.downloaded>0);select.disabled=!canEdit;$('save-connections').disabled=!canEdit;$('detail-info').textContent=canEdit?'Choose 1–16 connections. The server must support byte ranges to use more than one.':'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.';
+ const select=$('detail-connections');select.value=String(i.connections||state.settings.segments);const canEdit=!['downloading','completed'].includes(i.status)&&!(i.parts?.length>0)&&!(i.downloaded>0);select.disabled=!canEdit;syncCustomSelect(select);$('save-connections').disabled=!canEdit;$('detail-info').textContent=canEdit?'Choose 1–16 connections. The server must support byte ranges to use more than one.':'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.';
 }
 function refresh(){renderList()}
 function hydrateSettings(){
@@ -80,6 +277,7 @@ function hydrateSettings(){
  $('settings-autopaste').checked=s.autoPaste!==false;
  $('settings-network-mode').value=s.networkMode||'system';
  $('settings-proxy').value=s.proxyUrl||'';
+ for(const select of customSelects.keys())syncCustomSelect(select);
  $('network-controls').hidden=$('settings-network-mode').value!=='combine';
  renderAdapters();
 }
@@ -111,7 +309,17 @@ async function openAdd(forceClipboard=false){
  if(forceClipboard||state.settings.autoPaste!==false){const copied=await task('Clipboard');if(dialog.open&&$('add-url').value.trim()===''&&typeof copied==='string'&&validLink(copied)){$('add-url').value=copied.trim();$('add-url').select()}}
 }
 function closeDialog(){ $('add-dialog').close() }
-function bindClicks(){document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));$('new-download').addEventListener('click',()=>openAdd());
+function bindClicks(){
+ document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{
+   const action=button.dataset.window;
+   await task(action==='minimize'?'WindowMinimise':action==='maximize'?'WindowToggleMaximise':'WindowClose');
+   if(action==='maximize')updateWindowControls(await task('WindowIsMaximised'));
+ }));
+ document.querySelector('.window-chrome').addEventListener('dblclick',async event=>{
+   if(event.target.closest('.window-controls'))return;
+   await task('WindowToggleMaximise');updateWindowControls(await task('WindowIsMaximised'));
+ });
+ document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));$('new-download').addEventListener('click',()=>openAdd());
  document.querySelectorAll('[data-settings-tab]').forEach(b=>b.addEventListener('click',()=>showSettingsTab(b.dataset.settingsTab)));
  $('settings-network-mode').addEventListener('change',e=>{$('network-controls').hidden=e.target.value!=='combine'});
  $('refresh-adapters').addEventListener('click',loadAdapters);
@@ -138,6 +346,6 @@ function bindClicks(){document.querySelectorAll('[data-view]').forEach(b=>b.addE
  $('check-update').addEventListener('click',async()=>{const button=$('check-update');button.disabled=true;$('update-status').textContent='Checking GitHub Releases…';const info=await task('CheckUpdate');button.disabled=false;if(info){$('update-status').textContent=info.message||'No update information';if(info.status==='available'){$('update-current').textContent='v'+state.version+' · new '+info.version}}});$('visit-release').addEventListener('click',()=>task('OpenReleases'));
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selected&&!$('add-dialog').open){selected=null;refresh()}}});
 }
-async function startup(){bindClicks();if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
- refresh();hydrateSettings();showSettingsTab('general');switchView('all')}
+async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
+ refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'))}
 startup();

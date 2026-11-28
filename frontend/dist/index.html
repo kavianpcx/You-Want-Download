@@ -16,6 +16,9 @@
  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6m4-6v6"/></symbol>
  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></symbol>
  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.7"/><path d="m16 16 5 5"/></symbol>
+ <symbol id="i-window-minimize" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+ <symbol id="i-window-maximize" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1"/></symbol>
+ <symbol id="i-window-restore" viewBox="0 0 24 24"><path d="M8 8V5h11v11h-3M5 8h11v11H5z"/></symbol>
  <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10h.01"/></symbol>
@@ -24,6 +27,14 @@
  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
 </svg>
+<header class="window-chrome" aria-label="Window title bar">
+ <div class="window-title" aria-label="Move window"><span class="window-app-icon"><svg><use href="#i-download"/></svg></span><span>You Want Download</span></div>
+ <div class="window-controls">
+  <button type="button" data-window="minimize" aria-label="Minimize" title="Minimize"><svg><use href="#i-window-minimize"/></svg></button>
+  <button type="button" data-window="maximize" aria-label="Maximize" title="Maximize"><svg><use href="#i-window-maximize"/></svg></button>
+  <button type="button" class="window-close" data-window="close" aria-label="Close" title="Close"><svg><use href="#i-close"/></svg></button>
+ </div>
+</header>
 <div class="shell">
  <aside class="rail">
   <div class="brand"><span class="brand-icon"><svg><use href="#i-download"/></svg></span><div><strong>You Want Download</strong><small>Download manager</small></div></div>
@@ -40,7 +51,7 @@
    <button class="nav-btn" data-view="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
    <button class="nav-btn" data-view="updates"><svg><use href="#i-update"/></svg><span>Updates</span></button>
   </nav>
-  <div class="rail-bottom"><div class="online-indicator"></div><span>Free & open source</span><span id="app-version">v0.4.0</span></div>
+  <div class="rail-bottom"><div class="online-indicator"></div><span>Free & open source</span><span id="app-version">v0.4.1</span></div>
  </aside>
  <main class="main">
   <div class="app-menu" role="menubar" aria-label="Application menu">
@@ -94,7 +105,7 @@
    <div class="setting-savebar"><span id="settings-saved-hint">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings">Save settings</button></div>
   </form>
  </section>
-   <section id="updates-screen" class="screen updates-screen" hidden><div class="screen-heading"><h1>Updates</h1><p>New versions are published openly on GitHub.</p></div><div class="update-card"><div class="update-icon"><svg><use href="#i-update"/></svg></div><div class="update-copy"><h2>You're using <span id="update-current">v0.4.0</span></h2><p id="update-status" role="status">Check GitHub to see whether a new release is available.</p><div class="update-buttons"><button id="check-update" class="primary-btn">Check for updates</button><button id="visit-release" class="secondary-btn">Open releases</button></div></div></div><div class="update-hint"><strong>About updates</strong><p>Download the installer or portable executable from GitHub to update.</p></div></section>
+   <section id="updates-screen" class="screen updates-screen" hidden><div class="screen-heading"><h1>Updates</h1><p>New versions are published openly on GitHub.</p></div><div class="update-card"><div class="update-icon"><svg><use href="#i-update"/></svg></div><div class="update-copy"><h2>You're using <span id="update-current">v0.4.1</span></h2><p id="update-status" role="status">Check GitHub to see whether a new release is available.</p><div class="update-buttons"><button id="check-update" class="primary-btn">Check for updates</button><button id="visit-release" class="secondary-btn">Open releases</button></div></div></div><div class="update-hint"><strong>About updates</strong><p>Download the installer or portable executable from GitHub to update.</p></div></section>
  </main>
 </div>
 <dialog id="add-dialog" aria-labelledby="dialog-heading"><form id="add-form" class="dialog-content"><div class="dialog-head"><div><h2 id="dialog-heading">New download</h2><p>Paste a direct link, or copy it before opening this dialog.</p></div><button type="button" class="icon-btn" data-dismiss aria-label="Close new download"><svg><use href="#i-close"/></svg></button></div><label>Download URL<input id="add-url" type="url" placeholder="https://example.com/archive.zip" required autofocus></label><details id="add-advanced" class="advanced-options"><summary>Advanced options <span>File name, folder, schedule, connections, SHA-256</span></summary><label>File name <span>(optional)</span><input id="add-filename" type="text" placeholder="Use the filename from the link"></label><div class="field-row"><label>Save to<input id="add-directory" readonly type="text" placeholder="Default Downloads folder"></label><button class="secondary-btn browse-btn" id="browse-directory" type="button"><svg><use href="#i-folder"/></svg>Browse</button></div><div class="field-row"><label>Connections per file<select id="add-connections"><option value="1">1 connection</option><option value="2">2 connections</option><option value="4">4 connections</option><option value="8">8 connections</option><option value="10">10 connections</option><option value="12">12 connections</option><option value="16">16 connections</option></select></label><label>Start at <span>(optional)</span><input id="add-schedule" type="datetime-local"></label></div><label>Expected SHA-256 <span>(optional)</span><input id="add-checksum" type="text" pattern="[A-Fa-f0-9]{64}" maxlength="64" spellcheck="false" placeholder="64 hexadecimal characters"></label><div class="dialog-note"><svg><use href="#i-info"/></svg>Parallel connections work only if the server supports HTTP range requests.</div></details><p id="add-defaults-hint" class="add-defaults-hint">Using saved defaults</p><div class="dialog-buttons"><button type="button" class="secondary-btn" data-dismiss>Cancel</button><button type="submit" class="primary-btn"><svg><use href="#i-download"/></svg>Start download</button></div></form></dialog>
