@@ -18,23 +18,23 @@ Parallel HTTP/HTTPS · Resume · FIFO queue · Clipboard Add URL · Multiple net
 
 | Windows 10 / 11 x64 | File |
 | --- | --- |
-| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.3.0-x64-Setup.exe` |
-| Standalone portable program, no installation | `You-Want-Download-0.3.0-Portable.exe` |
+| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.4.0-x64-Setup.exe` |
+| Standalone portable program, no installation | `You-Want-Download-0.4.0-Portable.exe` |
 
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
-**Updating from v0.2:** quit the older app, then install v0.3. Your saved downloads and user data stay in the same Windows profile location. The in-app **Updates** menu checks GitHub Releases and opens the release page. **Automatic differential patch installation is not implemented yet.**
+**Updating from v0.2 or v0.3:** quit the old app, then install v0.4. Your download history and settings use the same Windows profile location. Jobs with a matching, verifiable HTTP validator can reuse saved parts. Partial transfers without a verifiable validator restart from the beginning. A SHA-256 checksum list is available with the release assets.
 
 ## The simple workflow
 
 1. **Copy** a direct `https://...` or `http://...` file URL.
 2. Open You Want Download, click **Add URL** (`Ctrl+N`). The URL is **prefilled from the clipboard**, if valid and enabled in Settings.
 3. Click **Start download**. The app chooses the filename, destination folder, and connection count from your saved settings automatically.
-4. **Advanced options** is optional: change file name, destination, start time, or number of connections for this one file.
+4. **Advanced options** is optional: change file name, destination, start time, number of connections, or expected SHA-256 for this one file.
 
 There is no continuous background clipboard watcher. The clipboard is read only when Add URL opens (or when you explicitly use **Tasks → Add from clipboard**, `Ctrl+Shift+V`). The app rejects clipboard content that is not a valid HTTP(S) URL. Only HTTP and HTTPS downloads are supported.
 
-## v0.3 options, inspired by the useful parts of IDM
+## Download settings
 
 The native Windows caption, app icon, system menu, window dragging, resizing, minimize/maximize and close controls are provided by Wails/WebView2. The compact in-app menu bar has working **Tasks / Downloads / View / Tools / Help** menus.
 
@@ -43,31 +43,36 @@ Under **Tools → Options / Settings**:
 | Tab | Options and behavior |
 | --- | --- |
 | **General** | Auto-fill the Add URL box from clipboard on opening. |
-| **Connection** | Save **1, 2, 4, 8 or 16 default connections per file**, choose **System default** or **Combine adapters**, and select available IPv4 network adapters. |
+| **Connection** | Save **1, 2, 4, 8, 10, 12 or 16 default connections per file**, choose **System default** or **Combine adapters**, and select available IPv4 network adapters. |
 | **Save To** | Default download folder; optionally store downloaded software installers (`.exe`, `.msi`, `.msix`, `.appx`) in their own directory. Does **not** silently install software or change Windows' installed-program paths. |
-| **Downloads** | 1–8 concurrent downloads; 0–5 retries for each failed segment. FIFO queue. |
+| **Downloads** | FIFO queue, 1–8 concurrent downloads, a minimum retry budget, and a bandwidth limit per file shared across its connections. |
 | **Proxy / SOCKS** | Optional `http://`, `https://`, or `socks5://` proxy URL without credentials. Empty means use proxy environment settings. |
 
 Settings are **persisted** in `downloads.json` and are used by all **new** downloads. Existing files keep the connection count they started with, preventing corrupted partial downloads. Individual tasks can override the default **before** downloading starts.
 
 IDM has additional features (site logins, FTP, browser capture, video integration, category rules, sounds, advanced queue scheduler) that are **not present here**. This is independent MIT-licensed software, not IDM code or a visual copy.
 
-## Two Internet connections: how it works and its limits
+## Use multiple Internet connections
 
-For one file, set **Settings → Connection → Combine adapters**, tick two physical adapters (for example **Wi-Fi + USB tethering** or **Wi-Fi + Ethernet**), and save. If you select none, all eligible active IPv4 adapters are considered. Each piece of a large HTTP(S) download is fetched over its own TCP connection, *explicitly pinned to its Windows network adapter*, with `IP_UNICAST_IF` and the adapter's local IPv4 address. Requests are assigned round-robin, and failed transfers can retry on another route. The downloaded bytes are checked and assembled in order. The application does **not** change Windows' system-wide routes or require administrative permissions.
+1. Connect Windows to two or more independent Internet links. Wi-Fi plus USB tethering is one example.
+2. Open **Settings → Connection → Combine adapters**. Select the adapters you want. Leaving the list unchecked considers up to 16 active IPv4 adapters, including VPNs and virtual adapters.
+3. Set **Connections per file** to at least the number of links to use. For ten adapters, choose **10**, **12** or **16**. Start a large direct HTTP(S) download.
+4. Select the download and open its details to see how many bytes each route has contributed in the current run.
 
-This is **connection-level load spreading**, not true packet-level bonding: a single TCP transfer cannot use two links at once. The destination server must support HTTP byte ranges for multiple segments, both adapters must actually have working Internet access, Windows must allow simultaneous connections, and the remote file must have consistent metadata (ETag or Last-Modified) across routes to mix their data safely. If its metadata cannot be verified, the downloader uses one viable route for safety. The active interface list can include virtual adapters and VPNs; select known Internet uplinks. Some servers throttle per user, block multiple IPs, disallow ranges, or supply different content to different networks. **There is no promise of 2× speed.** Real two-ISP performance must be measured with both links connected on a Windows computer.
+Each Windows socket uses the IPv4 address and outgoing interface of its assigned adapter. Compatible routes pick up work from a shared queue, so a faster route can download more chunks. A failed chunk can resume on another compatible adapter. The app uses one route when the server only offers a full response or its file version cannot be verified across byte-range responses.
 
-The network-routing approach was researched against the open-source projects [ADM](https://github.com/StrStark/advance-download-manager) (Go per-link dial control) and [DualBond](https://github.com/bhutano/DualBond) (Windows socket `IP_UNICAST_IF`). No source files from those projects were copied. This implementation is independently written and licensed under MIT.
+Combining applies to downloads inside the app. It requires a direct IPv4 route through each participating adapter and a server that supports consistent HTTP byte ranges. Use **System default** for explicit proxy downloads. Small files can use fewer connections. Adapters on the same uplink, metered plans and server or connection throttling affect practical throughput. The app uses the system DNS resolver. It does not change Windows routing tables. Actual multi-ISP throughput varies by system and server.
+
+The routing approach was independently implemented. Related open-source projects include [ADM](https://github.com/StrStark/advance-download-manager) and [DualBond](https://github.com/bhutano/DualBond). [OpenMPTCProuter](https://github.com/Ysurac/openmptcprouter) uses a router and VPS for network-wide aggregation.
 
 ## Download safety and reliability
 
-- Up to 16 HTTP byte-range parts per file, automatically scaled down for small files and non-range servers.
+- Up to 16 simultaneous HTTP requests per file, with fewer connections for small files and a single stream for non-range servers.
 - Pause/resume, restart recovery, scheduled start (per download), download queue and search/filters.
 - Partial `.part` files are never exposed as finished downloads. Assembly uses a temporary destination, syncs, and then renames without overwriting an existing target.
-- Validates HTTP status, `Content-Range` and length; checks ETag/Last-Modified when present, and refuses to mix incompatible responses across adapters.
+- Validates HTTP status, `Content-Range`, body length and a strong ETag or qualifying Last-Modified date before combining byte ranges.
 - Does not execute downloaded programs or change Windows installation paths.
-- **Not** a content antivirus or cryptographic checksum verifier; verify important downloads with a publisher's SHA-256 when provided.
+- Enter a publisher-provided SHA-256 in Add URL → Advanced options to verify the file before publishing it in the destination folder.
 
 ## Build and test
 
@@ -86,7 +91,7 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
 wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe
 ```
 
-[GitHub Actions](.github/workflows/release.yml) gates the release on Go Linux race tests, tests on Windows, browser UI interaction tests, Windows binary packaging, and maximum portable size. The UI test exercises navigation, all five top menus, clipboard prefill, a simple Add URL dialog, settings tabs, adapter selection, saving settings, and download actions against a **mocked OS bridge**. The download engine is separately tested with **real HTTP test servers**, including two independent routed HTTP clients and a retry simulation. Neither test invents a measured live dual-ISP acceleration result. A Windows GUI startup/native-caption smoke check runs when the CI runner has an interactive desktop; verify the installer and adapter speeds on real Windows hardware too.
+[GitHub Actions](.github/workflows/release.yml) gates the release on Go Linux race tests, tests on Windows, browser UI interaction tests, Windows binary packaging, and maximum portable size. The UI test exercises navigation, all five top menus, clipboard prefill, a simple Add URL dialog, settings tabs, adapter selection, saving settings, and download actions against a **mocked OS bridge**. The download engine is separately tested with **real HTTP test servers**, including ten independently tagged HTTP clients and a route failure simulation. Neither test invents a measured live dual-ISP acceleration result. A Windows GUI startup/native-caption smoke check runs when the CI runner has an interactive desktop; verify the installer and adapter speeds on real Windows hardware too.
 
 ## What this version does not claim
 

@@ -3,9 +3,11 @@ on:
   push:
     branches: [main]
     paths-ignore: ['**/*.md', 'assets/**']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   engine:
     name: Test Go downloader and interactive menus (Linux)
@@ -37,6 +39,8 @@ jobs:
     name: Build and verify Windows Setup + Portable
     needs: engine
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -82,10 +86,13 @@ jobs:
             if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
           }
       - name: Build NSIS installer and portable executable
+        id: package
         shell: pwsh
         run: |
           choco install nsis -y --no-progress
-          $version = '0.3.0'
+          $version = (Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid release version: $version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
           New-Item release -ItemType Directory -Force | Out-Null
           Copy-Item 'build/bin/You-Want-Download.exe' "release/You-Want-Download-$version-Portable.exe"
           Push-Location build/windows
@@ -98,31 +105,39 @@ jobs:
           $size = (Get-Item $portable).Length / 1MB
           Write-Host "Portable executable: $([math]::Round($size,2)) MB"
           if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
-          Get-FileHash $setup -Algorithm SHA256 | Format-List
-          Get-FileHash $portable -Algorithm SHA256 | Format-List
+          Get-FileHash $setup, $portable -Algorithm SHA256 | ForEach-Object {
+            "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)"
+          } | Set-Content -Encoding ascii release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: you-want-download-0.3.0-windows-x64
-          path: release/*.exe
+          name: you-want-download-windows-x64
+          path: release/
           if-no-files-found: error
   release:
-    name: Publish tested v0.3.0 release
+    name: Publish tested Windows release
+    if: github.ref == 'refs/heads/main'
     needs: windows
+    permissions:
+      contents: write
+    concurrency: publish-windows-release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: you-want-download-0.3.0-windows-x64
+          name: you-want-download-windows-x64
           path: release
       - name: Publish release if missing
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.windows.outputs.version }}
         run: |
-          if gh release view v0.3.0 >/dev/null 2>&1; then
-            echo 'v0.3.0 already published'; exit 0
+          tag="v${VERSION}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already published"
+            exit 0
           fi
-          gh release create v0.3.0 release/*.exe --target "${GITHUB_SHA}" \
-            --title 'You Want Download v0.3.0 - Simple Add URL, settings and multi-link' \
-            --notes 'Clipboard URL prefill; single-field Add URL with optional advanced controls; functional IDM-style Tasks / Downloads / View / Tools / Help menus; native Windows caption and icon; saved Connection, Save To, Downloads, General, and Proxy settings; segmented multi-adapter IPv4 routing with per-socket Windows IP_UNICAST_IF, retries, adapter selection, and safe fallback. Linux unit/race tests and Chromium UI interactions run before packaging. A real dual-ISP speed boost is not guaranteed and requires on-device testing. Requires WebView2. Unsigned installer and portable. In-app differential updates are not supported.'
+          (cd release && sha256sum --check SHA256SUMS.txt)
+          gh release create "$tag" release/*.exe release/SHA256SUMS.txt --target "$GITHUB_SHA" \
+            --title "You Want Download $tag" --notes-file "docs/release-$VERSION.md"

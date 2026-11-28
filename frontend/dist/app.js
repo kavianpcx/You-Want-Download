@@ -4,18 +4,18 @@ const params = new URLSearchParams(location.search);
 const preview = params.has('preview');
 const backend = window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
-let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true }, version:'0.3.0' };
+let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.4.0' };
 let view = 'all', query = '', selected = null, pending = false;
-let adapters = [], settingsTab = 'general';
+let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
 const samples = [
- {id:'demo-1',fileName:'Design-assets.zip',url:'https://example.com/design-assets.zip',status:'downloading',total:912680550,downloaded:593240200,speed:6453451,connections:8,directory:'C:\\Downloads',target:'C:\\Downloads\\Design-assets.zip',parts:[{start:0,end:100}]},
+ {id:'demo-1',fileName:'Design-assets.zip',url:'https://example.com/design-assets.zip',status:'downloading',total:912680550,downloaded:593240200,speed:6453451,connections:8,routes:[{label:'Wi-Fi',bytes:380000},{label:'Ethernet',bytes:890000}],directory:'C:\\Downloads',target:'C:\\Downloads\\Design-assets.zip',parts:[{start:0,end:100}]},
  {id:'demo-2',fileName:'Project-backup.tar',url:'https://example.com/backup.tar',status:'paused',total:3589323450,downloaded:1150744369,speed:0,connections:4,directory:'C:\\Downloads',target:'C:\\Downloads\\Project-backup.tar',parts:[{start:0,end:100}]},
  {id:'demo-3',fileName:'App-setup.exe',url:'https://example.com/setup.exe',status:'completed',total:56258100,downloaded:56258100,speed:0,connections:4,directory:'C:\\Downloads',target:'C:\\Downloads\\App-setup.exe',parts:[]},
  {id:'demo-4',fileName:'Archive-2026.7z',url:'https://example.com/archive.7z',status:'queued',total:null,downloaded:0,speed:0,connections:16,directory:'C:\\Downloads',target:'C:\\Downloads\\Archive-2026.7z',parts:[]}
 ];
 const mock = {
  State:async()=>state,
- Add:async x=>{const id='demo-'+Date.now();state.items.unshift({id,fileName:x.fileName || decodeURIComponent(new URL(x.url).pathname.split('/').at(-1)) || 'download',url:x.url,status:'queued',total:null,downloaded:0,speed:0,connections:x.connections||state.settings.segments,directory:x.directory||'Downloads',target:'Downloads',parts:[]});refresh();return id},
+ Add:async x=>{const id='demo-'+Date.now();state.items.unshift({id,fileName:x.fileName || decodeURIComponent(new URL(x.url).pathname.split('/').at(-1)) || 'download',url:x.url,status:'queued',total:null,downloaded:0,speed:0,connections:x.connections||state.settings.segments,directory:x.directory||'Downloads',target:'Downloads',parts:[],sha256:x.sha256});refresh();return id},
  Pause:async id=>{state.items.find(i=>i.id===id).status='paused';refresh()},
  Resume:async id=>{state.items.find(i=>i.id===id).status='queued';refresh()},
  Remove:async id=>{state.items=state.items.filter(i=>i.id!==id);refresh()},
@@ -26,13 +26,21 @@ const mock = {
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
  ResumeAll:async()=>{state.items.filter(i=>i.status==='paused').forEach(i=>i.status='queued');refresh()},
  ClearCompleted:async()=>{state.items=state.items.filter(i=>i.status!=='completed');refresh()}, OpenDownloadDirectory:async()=>{},
- CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.3.0'}),OpenReleases:async()=>{},OpenRepository:async()=>{}
+ CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.4.0'}),OpenReleases:async()=>{},OpenRepository:async()=>{}
 };
 const api = preview ? mock : backend;
 function el(tag, cls='', txt='') {const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined&&txt!==null)e.textContent=txt;return e}
 function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#i-'+name);svg.append(use);return svg}
 function formatSize(n){if(n===null||n===undefined||!Number.isFinite(n))return '—';if(n<1024)return `${n} B`;let index=0;const units=['B','KB','MB','GB','TB'];while(n>=1024&&index<4){n/=1024;index++};return `${n.toFixed(n>=10?1:2)} ${units[index]}`}
 function formatSpeed(n){return `${formatSize(Math.max(0,n||0))}/s`}
+function formatETA(item) {
+ if(item.status!=='downloading'||!item.speed||item.total==null)return '—';
+ const seconds=Math.ceil(Math.max(0,item.total-item.downloaded)/item.speed);
+ if(seconds===0)return 'Finishing…';
+ if(seconds<60)return seconds+' s';
+ if(seconds<3600)return Math.ceil(seconds/60)+' min';
+ return Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min';
+}
 function percent(i){return i.status==='completed'?100:i.total>0?Math.min(100,Math.round(100*i.downloaded/i.total)):0}
 function report(msg){const div=$('toast');div.textContent=String(msg);div.hidden=false;clearTimeout(report.timer);report.timer=setTimeout(()=>div.hidden=true,4600)}
 async function task(method,...args){if(!api||!api[method]){report('This action is available in the installed Windows app.');return undefined};try{const result=await api[method](...args);return result===undefined?null:result}catch(e){report(e?.message||e);return undefined}}
@@ -50,6 +58,12 @@ function row(i){const r=el('div','download-row');r.dataset.id=i.id;r.setAttribut
 function renderList(){renderCounts();const list=$('download-list');list.replaceChildren();const show=state.items.filter(matches);if(show.length===0){const empty=el('div','empty');empty.append(icon('download'),el('strong','',state.items.length?'No matching downloads':'No downloads yet'),el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));const btn=el('button','secondary-btn','Add download');btn.addEventListener('click',openAdd);empty.append(btn);list.append(empty)}else{show.forEach(i=>list.append(row(i)))}renderSelected()}
 function renderSelected(){const i=state.items.find(t=>t.id===selected),visible=i&&matches(i);$('details').hidden=!visible;$('action-resume').disabled=!i||!['paused','error','queued'].includes(i.status);$('action-pause').disabled=!i||!['queued','downloading'].includes(i.status);$('action-remove').disabled=!i;$('action-folder').disabled=!i||i.status!=='completed';if(!visible)return;
  $('details-title').textContent=i.fileName;$('detail-name').textContent=i.fileName;$('detail-size').textContent=`${formatSize(i.downloaded)} / ${formatSize(i.total)}`;$('detail-path').textContent=i.directory||'—';$('detail-path').title=i.directory||'';$('detail-url').textContent=i.url;$('detail-url').title=i.url;
+ $('detail-eta').textContent=formatETA(i);
+ $('detail-checksum').textContent=i.verified?'SHA-256 verified':i.sha256?'SHA-256 supplied':'—';
+ $('detail-error-row').hidden=!i.error;$('detail-error').textContent=i.error||'';
+ const routes=(i.routes||[]).filter(route=>route.bytes>0);
+ $('detail-routes-row').hidden=!routes.length;
+ $('detail-routes').replaceChildren(...routes.map(route=>el('li','',route.label+' · '+formatSize(route.bytes))));
  const select=$('detail-connections');select.value=String(i.connections||state.settings.segments);const canEdit=!['downloading','completed'].includes(i.status)&&!(i.parts?.length>0)&&!(i.downloaded>0);select.disabled=!canEdit;$('save-connections').disabled=!canEdit;$('detail-info').textContent=canEdit?'Choose 1–16 connections. The server must support byte ranges to use more than one.':'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.';
 }
 function refresh(){renderList()}
@@ -58,6 +72,8 @@ function hydrateSettings(){
  $('settings-concurrency').value=String(s.concurrency||3);
  $('settings-segments').value=String(s.segments||4);
  $('settings-retries').value=String(s.retries??2);
+ $('settings-speed-limit').value=String(s.speedLimitKiB??0);
+ selectedAdapters=new Set(s.interfaces||[]);
  $('settings-download-dir').value=s.downloadDirectory||'';
  $('settings-programs-dir').value=s.programsDirectory||'';
  $('settings-separate-programs').checked=!!s.separatePrograms;
@@ -68,9 +84,22 @@ function hydrateSettings(){
  renderAdapters();
 }
 function showSettingsTab(tab){settingsTab=tab;document.querySelectorAll('[data-settings-tab]').forEach(b=>{b.classList.toggle('selected',b.dataset.settingsTab===tab);b.setAttribute('aria-selected',String(b.dataset.settingsTab===tab))});document.querySelectorAll('[data-setting-group]').forEach(g=>g.hidden=g.dataset.settingGroup!==tab)}
-function renderAdapters(){const container=$('network-adapters');container.replaceChildren();if(!adapters.length){container.append(el('span','adapter-empty','No active IPv4 adapters detected. Connect to Wi-Fi, Ethernet or a hotspot, then refresh.'));return}
- const selected=state.settings.interfaces||[];
- for(const a of adapters){const label=el('label','adapter-item'),input=el('input');input.type='checkbox';input.value=a.id;input.checked=selected.includes(a.id);label.append(input,el('span','',a.label));container.append(label)}
+function renderAdapters(){
+ const container=$('network-adapters');container.replaceChildren();
+ if(!adapters.length)container.append(el('span','adapter-empty','No active IPv4 adapters detected.'));
+ const visible=[...adapters,...[...selectedAdapters]
+   .filter(id=>!adapters.some(adapter=>adapter.id===id))
+   .map(id=>({id,label:id+' · unavailable'}))];
+ for(const adapter of visible){
+   const label=el('label','adapter-item'),input=el('input');
+   input.type='checkbox';input.value=adapter.id;input.checked=selectedAdapters.has(adapter.id);
+   input.addEventListener('change',()=>{
+     if(input.checked&&selectedAdapters.size>=16){input.checked=false;report('Choose up to 16 adapters.');return}
+     if(input.checked)selectedAdapters.add(adapter.id);
+     else selectedAdapters.delete(adapter.id);
+   });
+   label.append(input,el('span','',adapter.label));container.append(label);
+ }
 }
 async function loadAdapters(){const found=await task('NetworkInterfaces');if(Array.isArray(found)){adapters=found;renderAdapters()}}
 function validLink(value){try{const u=new URL(value.trim());return ['http:','https:'].includes(u.protocol)&&!!u.hostname&&!u.username&&!u.password}catch{return false}}
@@ -96,15 +125,15 @@ function bindClicks(){document.querySelectorAll('[data-view]').forEach(b=>b.addE
  document.querySelectorAll('.menu').forEach(m=>m.addEventListener('toggle',()=>{if(m.open)document.querySelectorAll('.menu').forEach(other=>{if(other!==m)other.open=false})}));
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('.app-menu'))document.querySelectorAll('.menu[open]').forEach(m=>m.open=false)});
  $('search').addEventListener('input',e=>{query=e.target.value.toLowerCase().trim();renderList()});$('add-dialog').addEventListener('click',e=>{if(e.target===$('add-dialog'))closeDialog()});document.querySelectorAll('[data-dismiss]').forEach(b=>b.addEventListener('click',closeDialog));
- $('add-form').addEventListener('submit',async e=>{e.preventDefault();if(pending)return;pending=true;const btn=$('add-form').querySelector('[type=submit]');btn.disabled=true;try{const url=$('add-url').value.trim();const when=$('add-schedule').value;const data={url,fileName:$('add-filename').value.trim(),directory:$('add-directory').value.trim(),connections:Number($('add-connections').value),scheduledAt:when?new Date(when).toISOString():''};const id=await task('Add',data);if(id!==undefined){closeDialog();$('add-form').reset();switchView('all');selected=id;if(preview)refresh()}}finally{pending=false;btn.disabled=false}});
+ $('add-form').addEventListener('submit',async e=>{e.preventDefault();if(pending)return;pending=true;const btn=$('add-form').querySelector('[type=submit]');btn.disabled=true;try{const url=$('add-url').value.trim();const when=$('add-schedule').value;const data={url,fileName:$('add-filename').value.trim(),directory:$('add-directory').value.trim(),connections:Number($('add-connections').value),scheduledAt:when?new Date(when).toISOString():'',sha256:$('add-checksum').value.trim()};const id=await task('Add',data);if(id!==undefined){closeDialog();$('add-form').reset();selected=id;switchView('all')}}finally{pending=false;btn.disabled=false}});
  $('browse-directory').addEventListener('click',async()=>{const directory=await task('ChooseDirectory');if(directory)$('add-directory').value=directory});
  $('action-resume').addEventListener('click',()=>selected&&task('Resume',selected).then(refresh));$('action-pause').addEventListener('click',()=>selected&&task('Pause',selected).then(refresh));$('action-folder').addEventListener('click',()=>selected&&task('ShowFile',selected));$('action-remove').addEventListener('click',async()=>{const i=state.items.find(i=>i.id===selected);if(i&&confirm(`Remove "${i.fileName}" from the list?\nDownloaded files will not be deleted.`)){await task('Remove',i.id);selected=null;refresh()}});
  $('close-details').addEventListener('click',()=>{selected=null;refresh()});$('save-connections').addEventListener('click',async()=>{if(!selected)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',selected,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
  $('settings-form').addEventListener('submit',async e=>{e.preventDefault();const s={
- concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),retries:Number($('settings-retries').value),
+ concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),retries:Number($('settings-retries').value),speedLimitKiB:Number($('settings-speed-limit').value),
  downloadDirectory:$('settings-download-dir').value.trim(),programsDirectory:$('settings-programs-dir').value.trim(),separatePrograms:$('settings-separate-programs').checked,
  autoPaste:$('settings-autopaste').checked,networkMode:$('settings-network-mode').value,
- interfaces:[...$('network-adapters').querySelectorAll('input:checked')].map(x=>x.value),proxyUrl:$('settings-proxy').value.trim()
+ interfaces:[...selectedAdapters],proxyUrl:$('settings-proxy').value.trim()
  };const result=await task('UpdateSettings',s);if(result!==undefined){state.settings=s;report('Settings saved and applied to new downloads')}});
  $('check-update').addEventListener('click',async()=>{const button=$('check-update');button.disabled=true;$('update-status').textContent='Checking GitHub Releases…';const info=await task('CheckUpdate');button.disabled=false;if(info){$('update-status').textContent=info.message||'No update information';if(info.status==='available'){$('update-current').textContent='v'+state.version+' · new '+info.version}}});$('visit-release').addEventListener('click',()=>task('OpenReleases'));
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selected&&!$('add-dialog').open){selected=null;refresh()}}});

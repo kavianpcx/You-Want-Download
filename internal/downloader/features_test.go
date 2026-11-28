@@ -54,9 +54,9 @@ func TestSegmentsAcrossTwoIndependentClients(t *testing.T) {
 	directory := t.TempDir()
 	engine := New(filepath.Join(directory, "state.json"), directory)
 	job := &Job{ID: "multi-route", URL: srv.URL, Directory: directory, FileName: "out.bin", Target: filepath.Join(directory, "out.bin"), Total: func() *int64 { n := int64(len(blob)); return &n }(), Validator: "", Status: "downloading"}
-	routes := []*http.Client{
-		{Transport: taggedRoundTripper{base: http.DefaultTransport, tag: "A"}},
-		{Transport: taggedRoundTripper{base: http.DefaultTransport, tag: "B"}},
+	routes := []downloadRoute{
+		{client: &http.Client{Transport: taggedRoundTripper{base: http.DefaultTransport, tag: "A"}}, label: "A"},
+		{client: &http.Client{Transport: taggedRoundTripper{base: http.DefaultTransport, tag: "B"}}, label: "B"},
 	}
 	const pieces = 4
 	job.Parts = make([]Part, pieces)
@@ -67,7 +67,8 @@ func TestSegmentsAcrossTwoIndependentClients(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			errs <- engine.fetchPart(context.Background(), job, i, job.Parts[i], 0, true, routes, 2)
+			_, err := engine.fetchPart(context.Background(), job, i, job.Parts[i], 0, true, routes, i, 2, nil)
+			errs <- err
 		}(i)
 	}
 	wg.Wait()
@@ -77,7 +78,7 @@ func TestSegmentsAcrossTwoIndependentClients(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := engine.assemble(job); err != nil {
+	if err := engine.assemble(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(job.Target)

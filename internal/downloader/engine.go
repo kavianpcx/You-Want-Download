@@ -4,6 +4,7 @@ package downloader
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -39,27 +40,36 @@ type Settings struct {
 	ProxyURL          string   `json:"proxyUrl"`
 	Retries           int      `json:"retries"`
 	AutoPaste         bool     `json:"autoPaste"`
+	SpeedLimitKiB     int      `json:"speedLimitKiB"`
 }
 type Part struct {
 	Start int64 `json:"start"`
 	End   int64 `json:"end"`
 }
+type RouteUsage struct {
+	Label string `json:"label"`
+	Bytes int64  `json:"bytes"`
+}
+
 type Job struct {
-	ID          string `json:"id"`
-	URL         string `json:"url"`
-	FileName    string `json:"fileName"`
-	Directory   string `json:"directory"`
-	Target      string `json:"target"`
-	Status      string `json:"status"`
-	CreatedAt   string `json:"createdAt"`
-	ScheduledAt string `json:"scheduledAt,omitempty"`
-	Total       *int64 `json:"total"`
-	Downloaded  int64  `json:"downloaded"`
-	Speed       int64  `json:"speed"`
-	Error       string `json:"error,omitempty"`
-	Validator   string `json:"validator,omitempty"`
-	Connections int    `json:"connections"`
-	Parts       []Part `json:"parts,omitempty"`
+	ID          string       `json:"id"`
+	URL         string       `json:"url"`
+	FileName    string       `json:"fileName"`
+	Directory   string       `json:"directory"`
+	Target      string       `json:"target"`
+	Status      string       `json:"status"`
+	CreatedAt   string       `json:"createdAt"`
+	ScheduledAt string       `json:"scheduledAt,omitempty"`
+	Total       *int64       `json:"total"`
+	Downloaded  int64        `json:"downloaded"`
+	Speed       int64        `json:"speed"`
+	Error       string       `json:"error,omitempty"`
+	Validator   string       `json:"validator,omitempty"`
+	Connections int          `json:"connections"`
+	Parts       []Part       `json:"parts,omitempty"`
+	Routes      []RouteUsage `json:"routes,omitempty"`
+	SHA256      string       `json:"sha256,omitempty"`
+	Verified    bool         `json:"verified,omitempty"`
 }
 type Snapshot struct {
 	Items    []*Job   `json:"items"`
@@ -71,6 +81,7 @@ type AddRequest struct {
 	Directory   string `json:"directory"`
 	ScheduledAt string `json:"scheduledAt"`
 	Connections int    `json:"connections"`
+	SHA256      string `json:"sha256"`
 }
 type Engine struct {
 	mu          sync.Mutex
@@ -143,6 +154,7 @@ func (e *Engine) Init() error {
 			e.settings.ProxyURL = stored.Settings.ProxyURL
 			e.settings.Retries = stored.Settings.Retries
 			e.settings.AutoPaste = stored.Settings.AutoPaste
+			e.settings.SpeedLimitKiB = stored.Settings.SpeedLimitKiB
 		}
 		for _, j := range stored.Items {
 			if j == nil {
@@ -188,6 +200,7 @@ func (e *Engine) snapshotLocked() Snapshot {
 			cp.Total = &x
 		}
 		cp.Parts = append([]Part(nil), j.Parts...)
+		cp.Routes = append([]RouteUsage(nil), j.Routes...)
 		s.Items = append(s.Items, &cp)
 	}
 	return s
@@ -285,6 +298,12 @@ func (e *Engine) uniqueTargetLocked(dir, name string) (string, error) {
 	return "", errors.New("destination filename exhausted")
 }
 func (e *Engine) Add(arg AddRequest) (string, error) {
+	digest := strings.ToLower(strings.TrimSpace(arg.SHA256))
+	if digest != "" {
+		if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size {
+			return "", errors.New("SHA-256 must contain exactly 64 hexadecimal characters")
+		}
+	}
 	link, err := validateURL(arg.URL)
 	if err != nil {
 		return "", err
@@ -337,7 +356,7 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 		e.mu.Unlock()
 		return "", errors.New("connections must be 1–16")
 	}
-	j := &Job{ID: newID(), URL: link, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, Connections: count}
+	j := &Job{ID: newID(), URL: link, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, Connections: count, SHA256: digest}
 	e.jobs = append([]*Job{j}, e.jobs...)
 	e.mu.Unlock()
 	if err = e.save(); err != nil {
@@ -442,11 +461,24 @@ func (e *Engine) UpdateSettings(s Settings) error {
 	if s.Concurrency < 1 || s.Concurrency > 8 || s.Segments < 1 || s.Segments > MaxConnections || s.Retries < 0 || s.Retries > 5 {
 		return errors.New("simultaneous downloads 1–8, connections per file 1–16, retries 0–5")
 	}
+	if s.SpeedLimitKiB != 0 && (s.SpeedLimitKiB < 64 || s.SpeedLimitKiB > 1048576) {
+		return errors.New("per-file speed limit must be 0 (unlimited) or 64–1048576 KiB/s")
+	}
 	if s.NetworkMode != "system" && s.NetworkMode != "combine" {
 		return errors.New("unknown network mode")
 	}
-	if len(s.Interfaces) > 8 {
-		return errors.New("select no more than 8 network adapters")
+	if len(s.Interfaces) > MaxAdapters {
+		return fmt.Errorf("select no more than %d network adapters", MaxAdapters)
+	}
+	if s.NetworkMode == "combine" && s.ProxyURL != "" {
+		return errors.New("combine mode requires a direct connection; remove the proxy or select System default")
+	}
+	for i, name := range s.Interfaces {
+		for _, previous := range s.Interfaces[:i] {
+			if strings.EqualFold(previous, name) {
+				return errors.New("select each network adapter only once")
+			}
+		}
 	}
 	if s.ProxyURL != "" {
 		p, err := url.Parse(s.ProxyURL)
@@ -576,7 +608,7 @@ func (e *Engine) clientRequest(ctx context.Context, client *http.Client, method,
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "YouWantDownload/0.3")
+	req.Header.Set("User-Agent", "YouWantDownload/0.4")
 	req.Header.Set("Accept-Encoding", "identity")
 	for k, values := range headers {
 		for _, v := range values {
@@ -603,22 +635,26 @@ func (e *Engine) probe(ctx context.Context, client *http.Client, raw string) (si
 		return nil, false, "", err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusRequestedRangeNotSatisfiable && res.Header.Get("Content-Range") == "bytes */0" {
+		empty := int64(0)
+		return &empty, false, strongValidator(res.Header), nil
+	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, false, "", fmt.Errorf("server returned HTTP %d", res.StatusCode)
 	}
 	if enc := res.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
 		return nil, false, "", errors.New("compressed HTTP response cannot be downloaded safely")
 	}
-	validator = res.Header.Get("ETag")
-	if validator == "" {
-		validator = res.Header.Get("Last-Modified")
-	}
+	validator = strongValidator(res.Header)
 	if res.StatusCode == 206 {
 		start, end, total, valid := parseContentRange(res.Header.Get("Content-Range"))
 		if !valid || start != 0 || end != 0 {
 			return nil, false, "", errors.New("server returned invalid byte range")
 		}
 		return &total, true, validator, nil
+	}
+	if res.StatusCode != http.StatusOK {
+		return nil, false, "", fmt.Errorf("unexpected HTTP %d during file probe", res.StatusCode)
 	}
 	if res.ContentLength >= 0 {
 		n := res.ContentLength
@@ -636,28 +672,52 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 		return err
 	}
 	defer clean()
-	var size *int64
-	var ranges bool
-	var validator string
-	// Probe adapters in parallel; an offline hotspot should not stall a working link.
+	return e.downloadWithRoutes(ctx, j, settings, routes)
+}
+
+func strongValidator(h http.Header) string {
+	tag := h.Get("ETag")
+	if len(tag) >= 2 && tag[0] == '"' && tag[len(tag)-1] == '"' {
+		return tag
+	}
+	if tag == "" {
+		modified, modErr := http.ParseTime(h.Get("Last-Modified"))
+		date, dateErr := http.ParseTime(h.Get("Date"))
+		if modErr == nil && dateErr == nil && date.Sub(modified) >= time.Minute {
+			return modified.UTC().Format(http.TimeFormat)
+		}
+	}
+	return ""
+}
+
+func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settings, routes []downloadRoute) error {
 	type probeResult struct {
-		client    *http.Client
+		route     downloadRoute
 		size      *int64
 		ranges    bool
 		validator string
 		err       error
 	}
 	probes := make(chan probeResult, len(routes))
-	for _, route := range routes {
-		go func(client *http.Client) {
-			probeCtx, stop := context.WithTimeout(ctx, 15*time.Second)
-			defer stop()
-			n, r, v, probeErr := e.probe(probeCtx, client, j.URL)
-			probes <- probeResult{client, n, r, v, probeErr}
-		}(route)
+	timeout := 15 * time.Second
+	if len(routes) > 1 {
+		timeout = 5 * time.Second
 	}
-	good := make([]*http.Client, 0, len(routes))
+	for _, route := range routes {
+		go func() {
+			probeCtx, stop := context.WithTimeout(ctx, timeout)
+			defer stop()
+			n, r, v, err := e.probe(probeCtx, route.client, j.URL)
+			probes <- probeResult{route, n, r, v, err}
+		}()
+	}
+	e.mu.Lock()
+	previousSize, previousValidator := j.Total, j.Validator
+	e.mu.Unlock()
 	var firstProbeErr error
+	var fallback probeResult
+	var primary probeResult
+	var compatible []downloadRoute
 	for range routes {
 		result := <-probes
 		if result.err != nil {
@@ -666,28 +726,39 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 			}
 			continue
 		}
-		if len(good) == 0 {
-			size, ranges, validator = result.size, result.ranges, result.validator
-		} else if (size == nil) != (result.size == nil) || size != nil && *size != *result.size || ranges != result.ranges || validator != result.validator {
-			continue // Do not combine different objects returned by CDNs or proxies.
+		if fallback.route.client == nil {
+			fallback = result
 		}
-		good = append(good, result.client)
-	}
-	if len(good) == 0 {
-		if firstProbeErr != nil {
-			return firstProbeErr
+		if !result.ranges || result.validator == "" || (previousValidator != "" && previousValidator != result.validator) ||
+			(previousSize != nil && *previousSize != *result.size) {
+			continue
 		}
-		return errors.New("download server unreachable through selected network adapters")
+		if primary.route.client == nil {
+			primary = result
+		}
+		if *primary.size == *result.size && primary.validator == result.validator {
+			compatible = append(compatible, result.route)
+		}
 	}
-	if validator == "" && len(good) > 1 {
-		// Without ETag or Last-Modified it is unsafe to concatenate copies
-		// served by different Internet egress IPs / CDN backends.
-		good = good[:1]
+	if err := ctx.Err(); err != nil {
+		return err
 	}
-	routes = good
+	if fallback.route.client == nil {
+		return fmt.Errorf("download server unreachable through the selected routes: %w", firstProbeErr)
+	}
+	if len(compatible) == 0 {
+		primary = fallback
+		primary.ranges = false
+		compatible = []downloadRoute{primary.route}
+	}
+	size, ranges, validator := primary.size, primary.ranges, primary.validator
+	routes = compatible
+
 	// Sample aggregate bytes across all segments, not the last worker's speed.
 	samplerDone := make(chan struct{})
+	samplerStopped := make(chan struct{})
 	go func() {
+		defer close(samplerStopped)
 		ticker := time.NewTicker(500 * time.Millisecond)
 		defer ticker.Stop()
 		e.mu.Lock()
@@ -699,6 +770,10 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 				return
 			case <-ticker.C:
 				e.mu.Lock()
+				if j.Status != "downloading" {
+					e.mu.Unlock()
+					return
+				}
 				delta := j.Downloaded - previous
 				if delta < 0 {
 					delta = 0
@@ -710,50 +785,60 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 			}
 		}
 	}()
-	defer close(samplerDone)
+	defer func() { close(samplerDone); <-samplerStopped }()
 	e.mu.Lock()
-	if (j.Total != nil && size != nil && *j.Total != *size) || (j.Validator != "" && j.Validator != validator) {
+	if len(j.Parts) > 0 && ((j.Total != nil && size != nil && *j.Total != *size) ||
+		(strings.HasPrefix(j.Validator, "\"") && validator != "" && j.Validator != validator)) {
 		e.mu.Unlock()
 		return errors.New("remote file changed; remove and add the task again")
 	}
-	if size != nil {
-		j.Total = size
+	if ranges && len(j.Parts) > 0 && j.Validator != validator {
+		// A legacy task without a strong validator cannot reuse saved bytes.
+		ranges = false
+		routes = routes[:1]
 	}
+	if !ranges && len(j.Parts) > 0 {
+		for i := range j.Parts {
+			if err := os.Remove(e.partPath(j, i)); err != nil && !os.IsNotExist(err) {
+				e.mu.Unlock()
+				return err
+			}
+		}
+		j.Parts = nil
+	}
+	j.Total = size
 	j.Validator = validator
+	j.Routes = nil
+	workers := j.Connections
+	if workers < 1 {
+		workers = settings.Segments
+	}
+	workers = max(1, min(workers, MaxConnections))
 	if len(j.Parts) == 0 {
 		count := 1
-		if ranges && size != nil && *size >= MinPartSize {
-			count = j.Connections
-			if count < 1 {
-				count = e.settings.Segments
-			}
-			if count > MaxConnections {
-				count = MaxConnections
-			}
-			if int64(count) > *size/MinPartSize {
-				count = int(*size / MinPartSize)
-			}
-			if count < 1 {
-				count = 1
+		if ranges && size != nil {
+			count = max(1, min(workers, int(min(*size/MinPartSize, MaxConnections))))
+			if len(routes) > 1 && count > 1 {
+				// More chunks than workers let fast routes claim additional chunks.
+				count = max(count, int(min(*size/(2*MinPartSize), int64(count*8))))
 			}
 		}
 		for i := 0; i < count; i++ {
 			part := Part{Start: 0, End: -1}
-			if size != nil {
-				part.Start = *size * int64(i) / int64(count)
-				part.End = *size*int64(i+1)/int64(count) - 1
+			if size != nil && *size > 0 {
+				width, extra := *size/int64(count), *size%int64(count)
+				part.Start = width*int64(i) + min(int64(i), extra)
+				part.End = width*int64(i+1) + min(int64(i+1), extra) - 1
 			}
 			j.Parts = append(j.Parts, part)
 		}
 	}
 	parts := append([]Part(nil), j.Parts...)
 	e.mu.Unlock()
-	if err = e.save(); err != nil {
+	if err := e.save(); err != nil {
 		return err
 	}
-	if len(parts) > 1 && !ranges {
-		return errors.New("server no longer supports multiple connections")
-	}
+
 	// Existing bytes on disk are authoritative; speed and progress counters are not.
 	sizes := make([]int64, len(parts))
 	var downloaded int64
@@ -776,26 +861,60 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	e.progressEvent()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	errch := make(chan error, len(parts))
+	pending := make([]int, 0, len(parts))
+	for i, part := range parts {
+		if !ranges || part.End < part.Start || sizes[i] != part.End-part.Start+1 {
+			pending = append(pending, i)
+		}
+	}
+	workers = min(workers, len(pending))
+	jobs := make(chan int, len(pending)-workers)
+	for _, i := range pending[workers:] {
+		jobs <- i
+	}
+	close(jobs)
+	var limiter *transferLimiter
+	if settings.SpeedLimitKiB >= 64 {
+		limiter = &transferLimiter{bytesPerSecond: int64(settings.SpeedLimitKiB) * 1024}
+	}
+	var transferErr error
+	var fail sync.Once
 	var wg sync.WaitGroup
-	for i, p := range parts {
-		i, p := i, p
+	for worker, first := range pending[:workers] {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if err := e.fetchPart(ctx, j, i, p, sizes[i], ranges, routes, settings.Retries); err != nil {
-				cancel()
-				errch <- err
+			preferred := worker % len(routes)
+			transfer := func(i int) bool {
+				if ctx.Err() != nil {
+					return false
+				}
+				route, err := e.fetchPart(ctx, j, i, parts[i], sizes[i], ranges, routes, preferred, settings.Retries, limiter)
+				if err != nil {
+					fail.Do(func() {
+						transferErr = err
+						cancel()
+					})
+					return false
+				}
+				preferred = route
+				return true
+			}
+			if !transfer(first) {
+				return
+			}
+			for i := range jobs {
+				if !transfer(i) {
+					return
+				}
 			}
 		}()
 	}
 	wg.Wait()
-	close(errch)
-	for x := range errch {
-		if x != nil {
-			return x
-		}
+	if transferErr != nil {
+		return transferErr
 	}
+
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -805,49 +924,54 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	if status != "downloading" {
 		return context.Canceled
 	}
-	return e.assemble(j)
+	return e.assemble(ctx, j)
 }
 func (e *Engine) partPath(j *Job, i int) string {
 	return filepath.Join(j.Directory, fmt.Sprintf(".ywd-%s-%d.part", j.ID, i))
 }
-func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing int64, ranges bool, clients []*http.Client, retries int) error {
+func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing int64, ranges bool, routes []downloadRoute, preferred, retries int, limiter *transferLimiter) (int, error) {
 	dest := e.partPath(j, i)
-	for attempt := 0; attempt <= retries; attempt++ {
+	attempts := max(retries+1, len(routes))
+	for attempt := 0; attempt < attempts; attempt++ {
 		if err := ctx.Err(); err != nil {
-			return err
+			return preferred, err
 		}
 		if !ranges && existing != 0 {
 			if err := os.Truncate(dest, 0); err != nil {
-				return err
+				return preferred, err
 			}
 			e.mu.Lock()
 			j.Downloaded -= existing
+			j.Routes = nil
 			e.mu.Unlock()
 			existing = 0
 		}
-		err := e.fetchOnce(ctx, clients[(i+attempt)%len(clients)], j, dest, p, existing, ranges)
+		route := (preferred + attempt) % len(routes)
+		err := e.fetchOnce(ctx, routes[route], j, dest, p, existing, ranges, limiter)
 		if err == nil {
-			return nil
+			return route, nil
 		}
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return preferred, ctx.Err()
 		}
-		if attempt == retries {
-			return err
+		if attempt+1 == attempts {
+			return preferred, err
 		}
 		info, statErr := os.Stat(dest)
 		if statErr == nil {
 			existing = info.Size()
 		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(time.Duration(attempt+1) * 300 * time.Millisecond):
+		if attempt+1 >= len(routes) {
+			select {
+			case <-ctx.Done():
+				return preferred, ctx.Err()
+			case <-time.After(time.Duration(attempt+1) * 300 * time.Millisecond):
+			}
 		}
 	}
-	return errors.New("exhausted retries")
+	return preferred, errors.New("exhausted retries")
 }
-func (e *Engine) fetchOnce(ctx context.Context, client *http.Client, j *Job, dest string, p Part, existing int64, ranges bool) error {
+func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, dest string, p Part, existing int64, ranges bool, limiter *transferLimiter) error {
 	h := http.Header{}
 	start := p.Start + existing
 	useRange := ranges && p.End >= 0
@@ -857,10 +981,14 @@ func (e *Engine) fetchOnce(ctx context.Context, client *http.Client, j *Job, des
 			h.Set("If-Range", j.Validator)
 		}
 	}
-	if p.End >= p.Start && existing == p.End-p.Start+1 {
+	if useRange && existing == p.End-p.Start+1 {
 		return nil
 	}
-	res, err := e.clientRequest(ctx, client, http.MethodGet, j.URL, h)
+	requestCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stall := time.AfterFunc(30*time.Second, cancel)
+	defer stall.Stop()
+	res, err := e.clientRequest(requestCtx, route.client, http.MethodGet, j.URL, h)
 	if err != nil {
 		return err
 	}
@@ -874,6 +1002,13 @@ func (e *Engine) fetchOnce(ctx context.Context, client *http.Client, j *Job, des
 	}
 	if enc := res.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
 		return errors.New("unexpected compressed HTTP body")
+	}
+	if j.Validator != "" && strongValidator(res.Header) != j.Validator {
+		return errors.New("file validator changed while downloading")
+	}
+	if j.Total != nil && res.ContentLength >= 0 && ((!useRange && res.ContentLength != *j.Total) ||
+		(useRange && res.ContentLength != p.End-start+1)) {
+		return errors.New("unexpected HTTP body length")
 	}
 	if useRange {
 		a, b, total, ok := parseContentRange(res.Header.Get("Content-Range"))
@@ -892,9 +1027,28 @@ func (e *Engine) fetchOnce(ctx context.Context, client *http.Client, j *Job, des
 		return err
 	}
 	buffer := make([]byte, 64*1024)
+	remaining := p.End - start + 1
 	for {
+		stall.Reset(30 * time.Second)
 		n, readErr := res.Body.Read(buffer)
+		stall.Stop()
 		if n > 0 {
+			if err := limiter.wait(ctx, n); err != nil {
+				file.Close()
+				return err
+			}
+			if p.End >= p.Start && int64(n) > remaining {
+				file.Close()
+				if err := os.Truncate(dest, existing); err != nil {
+					return err
+				}
+				e.mu.Lock()
+				rolledBack := p.End - start + 1 - remaining
+				j.Downloaded -= rolledBack
+				e.recordRoute(j, route.label, -rolledBack)
+				e.mu.Unlock()
+				return errors.New("HTTP response exceeds its byte boundary")
+			}
 			written, writeErr := file.Write(buffer[:n])
 			if writeErr != nil {
 				file.Close()
@@ -906,7 +1060,9 @@ func (e *Engine) fetchOnce(ctx context.Context, client *http.Client, j *Job, des
 			}
 			e.mu.Lock()
 			j.Downloaded += int64(written)
+			e.recordRoute(j, route.label, int64(written))
 			e.mu.Unlock()
+			remaining -= int64(written)
 			e.progressEvent()
 		}
 		if readErr == io.EOF {
@@ -914,6 +1070,9 @@ func (e *Engine) fetchOnce(ctx context.Context, client *http.Client, j *Job, des
 		}
 		if readErr != nil {
 			file.Close()
+			if requestCtx.Err() != nil && ctx.Err() == nil {
+				return errors.New("network route stalled while reading the file")
+			}
 			return readErr
 		}
 		if err := ctx.Err(); err != nil {
@@ -939,21 +1098,43 @@ func (e *Engine) fetchOnce(ctx context.Context, client *http.Client, j *Job, des
 	}
 	return nil
 }
-func (e *Engine) assemble(j *Job) error {
+
+// recordRoute is called with e.mu held.
+func (e *Engine) recordRoute(j *Job, label string, n int64) {
+	for i := range j.Routes {
+		if j.Routes[i].Label == label {
+			j.Routes[i].Bytes += n
+			return
+		}
+	}
+	j.Routes = append(j.Routes, RouteUsage{Label: label, Bytes: n})
+}
+
+func (e *Engine) assemble(ctx context.Context, j *Job) error {
 	tmp := j.Target + ".assembling-" + j.ID
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
 	if err != nil {
 		return err
 	}
+	defer os.Remove(tmp)
+	defer out.Close()
 	var total int64
+	digest := sha256.New()
+	var writer io.Writer = out
+	if j.SHA256 != "" {
+		writer = io.MultiWriter(out, digest)
+	}
 	for i := range j.Parts {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		part, err := os.Open(e.partPath(j, i))
 		if err != nil {
 			out.Close()
 			os.Remove(tmp)
 			return err
 		}
-		n, err := io.Copy(out, part)
+		n, err := io.Copy(writer, part)
 		part.Close()
 		if err != nil {
 			out.Close()
@@ -975,29 +1156,39 @@ func (e *Engine) assemble(j *Job) error {
 		os.Remove(tmp)
 		return errors.New("final size verification failed; partial segments were retained")
 	}
-	e.mu.Lock()
-	target, err := e.uniqueTargetLocked(j.Directory, j.FileName)
-	// The current job reserves its own destination name, so use original name if no file appeared.
-	if _, statErr := os.Stat(j.Target); os.IsNotExist(statErr) {
-		target = j.Target
-		err = nil
+	if j.SHA256 != "" && hex.EncodeToString(digest.Sum(nil)) != j.SHA256 {
+		os.Remove(tmp)
+		return errors.New("SHA-256 mismatch; file was not published. Check the expected hash and add the download again")
 	}
-	e.mu.Unlock()
+	e.mu.Lock()
+	if ctx.Err() != nil || j.Status != "downloading" {
+		e.mu.Unlock()
+		return context.Canceled
+	}
+	target := j.Target
+	for {
+		err = publishFile(tmp, target)
+		if !errors.Is(err, os.ErrExist) {
+			break
+		}
+		target, err = e.uniqueTargetLocked(j.Directory, j.FileName)
+		if err != nil {
+			break
+		}
+	}
 	if err != nil {
-		os.Remove(tmp)
+		e.mu.Unlock()
 		return err
 	}
-	if err := os.Rename(tmp, target); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	e.mu.Lock()
 	j.Target = target
 	j.FileName = filepath.Base(target)
 	if j.Total == nil {
 		j.Total = &total
 	}
 	j.Downloaded = total
+	j.Verified = j.SHA256 != ""
+	j.Status = "completed"
+	j.Speed = 0
 	e.mu.Unlock()
 	for i := range j.Parts {
 		_ = os.Remove(e.partPath(j, i))
@@ -1012,6 +1203,7 @@ func (e *Engine) Get(id string) (*Job, error) {
 		return nil, err
 	}
 	cp := *j
+	cp.Routes = append([]RouteUsage(nil), j.Routes...)
 	return &cp, nil
 }
 func (e *Engine) Close() error {

@@ -1,6 +1,7 @@
 package downloader
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net"
@@ -10,8 +11,14 @@ import (
 	"time"
 )
 
-// NetworkLink is a usable, up IPv4 adapter. Virtual/VPN adapters can appear;
-// users can choose adapters manually rather than relying on the OS default route.
+const MaxAdapters = 16
+
+type downloadRoute struct {
+	client *http.Client
+	label  string
+}
+
+// NetworkLink is an active IPv4 adapter, including eligible VPN adapters.
 type NetworkLink struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"`
@@ -47,15 +54,18 @@ func AvailableLinks() []NetworkLink {
 	return result
 }
 
-func (e *Engine) clientsFor(settings Settings) ([]*http.Client, func(), error) {
+func (e *Engine) clientsFor(settings Settings) ([]downloadRoute, func(), error) {
 	var proxy func(*http.Request) (*url.URL, error)
+	if settings.NetworkMode == "combine" && settings.ProxyURL != "" {
+		return nil, nil, errors.New("combine mode requires a direct connection; remove the proxy or select System default")
+	}
 	if settings.ProxyURL != "" {
 		u, err := url.Parse(settings.ProxyURL)
 		if err != nil {
 			return nil, nil, err
 		}
 		proxy = http.ProxyURL(u)
-	} else {
+	} else if settings.NetworkMode != "combine" {
 		proxy = http.ProxyFromEnvironment
 	}
 	makeClient := func(link *NetworkLink) (*http.Client, *http.Transport) {
@@ -67,6 +77,11 @@ func (e *Engine) clientsFor(settings Settings) ([]*http.Client, func(), error) {
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 		transport.Proxy = proxy
 		transport.DialContext = dialer.DialContext
+		if link != nil {
+			transport.DialContext = func(ctx context.Context, _, addr string) (net.Conn, error) {
+				return dialer.DialContext(ctx, "tcp4", addr)
+			}
+		}
 		transport.ForceAttemptHTTP2 = false // do not multiplex all segments onto one connection
 		transport.MaxIdleConnsPerHost = MaxConnections + 2
 		transport.ResponseHeaderTimeout = 25 * time.Second
@@ -97,20 +112,20 @@ func (e *Engine) clientsFor(settings Settings) ([]*http.Client, func(), error) {
 		if len(links) == 0 {
 			return nil, nil, errors.New("no selected network adapter is active; check Settings → Connection")
 		}
-		if len(links) > 8 {
-			links = links[:8]
+		if len(links) > MaxAdapters {
+			links = links[:MaxAdapters]
 		}
 	}
-	clients := []*http.Client{}
+	clients := []downloadRoute{}
 	transports := []*http.Transport{}
 	if len(links) == 0 {
 		client, tr := makeClient(nil)
-		clients = append(clients, client)
+		clients = append(clients, downloadRoute{client: client, label: "System default"})
 		transports = append(transports, tr)
 	} else {
 		for i := range links {
 			client, tr := makeClient(&links[i])
-			clients = append(clients, client)
+			clients = append(clients, downloadRoute{client: client, label: links[i].Label})
 			transports = append(transports, tr)
 		}
 	}
