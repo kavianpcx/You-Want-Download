@@ -2,17 +2,17 @@
 
 # You Want Download
 
-**A compact, free, open-source download manager for Windows.**
+**A compact, free, open-source download manager for Windows and Linux.**
 
-Parallel HTTP/HTTPS · Resume · FIFO queue · Clipboard Add URL · Multiple network adapters · Installer and portable
+Parallel HTTP/HTTPS · Resume · FIFO queue · Clipboard Add URL · Multi-adapter downloads on Windows · Installers
 
-[**Download for Windows**](https://github.com/kavianpcx/You-Want-Download/releases/latest) · [Report a problem](https://github.com/kavianpcx/You-Want-Download/issues) · [MIT License](LICENSE)
+[**Download the latest release**](https://github.com/kavianpcx/You-Want-Download/releases/latest) · [Report a problem](https://github.com/kavianpcx/You-Want-Download/issues) · [MIT License](LICENSE)
 
 </div>
 
 ![You Want Download v0.3.0 compact desktop interface: download table, real menus, progress bars, and connections](assets/app-preview-v0.3.webp)
 
-*Screenshot of the actual shipped HTML/CSS interface exercised in Chromium with **sample transfers**, not an image of a live download or a screenshot of the Windows frame. The Windows app uses the **standard OS title bar** with the window icon and minimize, maximize, and close buttons.*
+*Screenshot of the actual shipped HTML/CSS interface exercised in Chromium with **sample transfers**, not an image of a live download or a screenshot of the desktop window. The app uses a frameless window with custom title-bar controls.*
 
 ## Download / install
 
@@ -24,6 +24,16 @@ Parallel HTTP/HTTPS · Resume · FIFO queue · Clipboard Add URL · Multiple net
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
 **Updating from v0.2, v0.3 or v0.4.0:** quit the old app, then install v0.4.1. Your download history and settings use the same Windows profile location. Jobs with a matching, verifiable HTTP validator can reuse saved parts. Partial transfers without a verifiable validator restart from the beginning. A SHA-256 checksum list is available with the release assets.
+
+### Linux (Debian / Ubuntu, x64)
+
+Version-tagged releases built from commits containing the Linux release workflow include `You-Want-Download-X.Y.Z-linux-amd64.deb`. It targets Debian 12+ and Ubuntu 22.04+ and declares GTK3, WebKit2GTK 4.1, and `xdg-utils` as package dependencies. Install a downloaded package with:
+
+```bash
+sudo apt install ./You-Want-Download-X.Y.Z-linux-amd64.deb
+```
+
+The Linux build supports regular downloads. Selecting multiple adapters does not guarantee traffic will use each selected route; use **System default** unless your Linux routing policy is configured for source-based routing. Linux ARM64 and other package formats are not included yet.
 
 ## The simple workflow
 
@@ -76,7 +86,7 @@ The routing approach was independently implemented. Related open-source projects
 
 ## Build and test
 
-Stack: Go 1.23+ (CI runs Go 1.24), Wails v2, Microsoft WebView2, static JavaScript/CSS UI with no frontend runtime dependencies, NSIS installer. The Windows shell replaces the much larger Electron-based v0.1 and keeps v0.2's compact architecture.
+Stack: Go 1.23+ (CI runs Go 1.24), Wails v2, Microsoft WebView2 on Windows, GTK3/WebKit2GTK 4.1 on Linux, static JavaScript/CSS UI with no frontend runtime dependencies, and an NSIS installer on Windows.
 
 ```bash
 # Actual HTTP server / filesystem / route integration and data-corruption tests:
@@ -86,12 +96,18 @@ go test -race -count=1 ./internal/downloader
 node --check frontend/dist/app.js
 python tests/ui_smoke.py
 
-# Windows-only: after installing Wails CLI and dependencies:
+# Windows build:
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
 wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe
+
+# Linux Debian/Ubuntu x64:
+sudo apt install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+wails build -platform linux/amd64 -tags webkit2_41 -o You-Want-Download
 ```
 
-[GitHub Actions](.github/workflows/release.yml) gates the release on Go Linux race tests, tests on Windows, browser UI interaction tests, Windows binary packaging, and maximum portable size. The UI test exercises navigation, all five top menus, clipboard prefill, a simple Add URL dialog, settings tabs, adapter selection, saving settings, and download actions against a **mocked OS bridge**. The download engine is separately tested with **real HTTP test servers**, including ten independently tagged HTTP clients and a route failure simulation. Neither test invents a measured live dual-ISP acceleration result. A Windows GUI startup/native-caption smoke check runs when the CI runner has an interactive desktop; verify the installer and adapter speeds on real Windows hardware too.
+[GitHub Actions](.github/workflows/release.yml) runs Linux engine/UI tests and Windows downloader tests on branch pushes and pull requests into `main` or `master`. A matching `vX.Y.Z` tag runs those checks first, then builds Windows and Linux release assets in parallel before publishing them together. The Linux package targets Debian 12+ and Ubuntu 22.04+ x64. The UI test exercises navigation, all five top menus, clipboard prefill, a simple Add URL dialog, settings tabs, adapter selection, saving settings, and download actions against a **mocked OS bridge**. The download engine is separately tested with **real HTTP test servers**, including ten independently tagged HTTP clients and a route failure simulation. Neither test invents a measured live dual-ISP acceleration result. Windows installer behavior and Linux desktop integration still need field testing on their target systems.
+
+Maintainers: see the [release guide](docs/RELEASING.md) for version and tag steps.
 
 ## What this version does not claim
 
