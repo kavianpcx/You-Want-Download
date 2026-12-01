@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=You Want Download
+Comment=Lightweight desktop download manager
+Exec=you-want-download
+Icon=you-want-download
+Terminal=false
+Categories=Network;FileTransfer;
+StartupNotify=true
