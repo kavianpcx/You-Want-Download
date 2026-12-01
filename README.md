@@ -91,7 +91,9 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
 wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe
 ```
 
-[GitHub Actions](.github/workflows/release.yml) gates the release on Go Linux race tests, tests on Windows, browser UI interaction tests, Windows binary packaging, and maximum portable size. The UI test exercises navigation, all five top menus, clipboard prefill, a simple Add URL dialog, settings tabs, adapter selection, saving settings, and download actions against a **mocked OS bridge**. The download engine is separately tested with **real HTTP test servers**, including ten independently tagged HTTP clients and a route failure simulation. Neither test invents a measured live dual-ISP acceleration result. A Windows GUI startup/native-caption smoke check runs when the CI runner has an interactive desktop; verify the installer and adapter speeds on real Windows hardware too.
+[GitHub Actions](.github/workflows/release.yml) runs Linux race/UI tests and Windows build checks on pushes and pull requests. Windows installer and portable packages are produced only for a `vX.Y.Z` tag that matches `wails.json`; the release job runs after those checks pass. The UI test exercises navigation, all five top menus, clipboard prefill, a simple Add URL dialog, settings tabs, adapter selection, saving settings, and download actions against a **mocked OS bridge**. The download engine is separately tested with **real HTTP test servers**, including ten independently tagged HTTP clients and a route failure simulation. Neither test invents a measured live dual-ISP acceleration result. A Windows GUI startup/native-caption smoke check runs when the CI runner has an interactive desktop; verify the installer and adapter speeds on real Windows hardware too.
+
+Maintainers: see the [release guide](docs/RELEASING.md) for version and tag steps.
 
 ## What this version does not claim
 

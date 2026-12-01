@@ -10,7 +10,7 @@ This is an MIT-licensed, free Windows download manager. All features must be imp
 - `main.go`, `app.go`: Wails v2 Windows app with native OS chrome and clipboard bridge.
 - `frontend/dist/`: static, small HTML/CSS/JavaScript interface; no UI framework.
 - `tests/ui_smoke.py`: Chromium interaction tests using sample files and a mocked OS bridge.
-- `.github/workflows/release.yml`: Linux race/UI tests, Windows tests, Wails build, NSIS installer/portable release.
+- `.github/workflows/release.yml`: Linux race/UI tests and Windows build checks on pushes and pull requests; installer, portable package, and GitHub Release only on matching `vX.Y.Z` tags.
 
 ## Local checks
 

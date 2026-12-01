@@ -1,6 +1,6 @@
 !include "MUI2.nsh"
 !ifndef APP_VERSION
-  !define APP_VERSION "0.4.1"
+  !error "APP_VERSION must be provided from wails.json productVersion"
 !endif
 Name "You Want Download ${APP_VERSION}"
 OutFile "..\..\release\You-Want-Download-${APP_VERSION}-x64-Setup.exe"
