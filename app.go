@@ -18,7 +18,8 @@ import (
 	"time"
 )
 
-var Version = "0.4.1"
+var Version = "0.4.2"
+
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 
 type App struct {
