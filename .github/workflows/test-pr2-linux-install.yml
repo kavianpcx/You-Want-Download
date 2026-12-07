@@ -1,0 +1,45 @@
+name: You Want Download PR 2 clean Linux installation (no publishing)
+on:
+  push:
+    branches: ['test/ywd-pr2-packaging-20261207']
+    paths: ['.github/workflows/test-pr2-linux-install.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  linux-install-smoke:
+    name: Install and launch Linux package (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'debian:12']
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-linux-amd64
+          path: candidate
+          run-id: 47895663934
+          github-token: ${{ github.token }}
+      - name: Install package and verify visible GUI in Xvfb as an unprivileged user
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends xvfb xauth xdotool
+          apt-get install -y --no-install-recommends "$PWD"/candidate/*.deb
+          dpkg-query -W -f='${db:Status-Status} ${Version}\n' you-want-download
+          grep -qx 'Exec=you-want-download' /usr/share/applications/you-want-download.desktop
+          useradd --create-home ywd-smoke
+          install -d -m 0700 -o ywd-smoke /tmp/ywd-smoke-runtime
+          runuser -u ywd-smoke -- env HOME=/home/ywd-smoke XDG_RUNTIME_DIR=/tmp/ywd-smoke-runtime xvfb-run -a bash -euo pipefail -c '
+            /usr/bin/you-want-download >/tmp/ywd-smoke.log 2>&1 &
+            app=$!
+            trap "kill $app 2>/dev/null || true; cat /tmp/ywd-smoke.log" EXIT
+            timeout 30s xdotool search --sync --onlyvisible --name "^You Want Download$"
+            kill -0 "$app"
+          '
