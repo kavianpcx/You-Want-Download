@@ -49,18 +49,23 @@ jobs:
       - name: Go format check
         shell: bash
         run: |
-          test -z "$(gofmt -l internal/downloader/*.go app.go main.go)"
+          unformatted="$(gofmt -l internal/downloader/*.go app.go main.go)"
+          if [[ -n "$unformatted" ]]; then printf 'Files needing gofmt:\n%s\n' "$unformatted"; exit 1; fi
       - name: JavaScript syntax check
+        if: ${{ !cancelled() }}
         run: node --check frontend/dist/app.js
       - uses: actions/setup-python@v5
+        if: ${{ !cancelled() }}
         with:
           python-version: '3.12'
       - name: Install Chromium and Playwright for UI interactions
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           python -m pip install --disable-pip-version-check playwright==1.55.0
           python -m playwright install --with-deps chromium
       - name: Exercise menus, clipboard prefill, settings tabs, queue controls, and shortcuts
+        if: ${{ !cancelled() }}
         run: python tests/ui_smoke.py
   windows-tests:
     name: Test downloader on Windows
@@ -77,6 +82,7 @@ jobs:
         run: go test -count=1 ./internal/downloader
   windows-release:
     name: Build Windows release assets
+    if: ${{ !cancelled() }}
     needs: [engine, windows-tests]
     runs-on: windows-latest
     env:
@@ -174,6 +180,7 @@ jobs:
           retention-days: 7
   linux-release:
     name: Build Debian/Ubuntu Linux release asset
+    if: ${{ !cancelled() }}
     needs: [engine, windows-tests]
     runs-on: ubuntu-22.04
     env:
