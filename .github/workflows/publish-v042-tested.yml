@@ -1,0 +1,124 @@
+name: Publish tested You Want Download 0.4.2
+on:
+  push:
+    branches: [publish/ywd-v0.4.2]
+    paths: [.github/workflows/publish-v042-tested.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: publish-ywd-exact-v042
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      SOURCE: b9d06fa12a1872335ff3e58513d4b186b2d34b36
+      TESTED: 3429621094040a02f992288c2c0bf7e8e54ca572
+      PACKAGE_RUN: '47932891250'
+      PACKAGE_WORKFLOW_SHA: 0a5cd779f12771d9ee58694bc7ce54f72870bc5b
+      UPGRADE_RUN: '47933137983'
+      UPGRADE_WORKFLOW_SHA: 8f5cf15fd032d517a491a43831a17fdac1a9df27
+      TAG: v0.4.2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 3429621094040a02f992288c2c0bf7e8e54ca572
+          persist-credentials: false
+      - name: Gate exact tested source and successful CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(git rev-parse HEAD)" = "$TESTED"
+          test "$(gh api "repos/$repo/commits/main" -q .sha)" = "$SOURCE"
+          test "$(gh api "repos/$repo/commits/$SOURCE" -q .commit.tree.sha)" = "$(git rev-parse HEAD^{tree})"
+          test "$(jq -er .info.productVersion wails.json)" = "0.4.2"
+          test -s docs/release-0.4.2.md
+          healthcheck() {
+            gh api "repos/$repo/actions/runs/$1" | jq -e --arg sha "$2" '.head_sha == $sha and .conclusion == "success"'
+          }
+          healthcheck "$PACKAGE_RUN" "$PACKAGE_WORKFLOW_SHA"
+          healthcheck "$UPGRADE_RUN" "$UPGRADE_WORKFLOW_SHA"
+          for try in $(seq 1 36); do
+            if gh api "repos/$repo/actions/workflows/release.yml/runs?event=push&head_sha=$SOURCE&per_page=30" | jq -e --arg sha "$SOURCE" 'any(.workflow_runs[]; .head_sha == $sha and .head_branch == "main" and .conclusion == "success")'; then
+              echo 'Exact main CI passed.'
+              exit 0
+            fi
+            sleep 10
+          done
+          echo 'Exact main CI did not pass within the wait.' >&2
+          exit 1
+      - name: Verify the exact tested installers and their original checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          download_archive() {
+            local id="$1" digest="$2" name="$3"
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --arg digest "sha256:$digest" --arg name "$name" --argjson run "$PACKAGE_RUN" --arg revision "$PACKAGE_WORKFLOW_SHA" '.digest == $digest and .name == $name and .expired == false and .workflow_run.id == $run and .workflow_run.head_sha == $revision'
+            gh api "repos/$repo/actions/artifacts/$id/zip" > "$name.archive"
+            printf '%s  %s\n' "$digest" "$name.archive" | sha256sum --check
+          }
+          download_archive 16111480134 70c5331953d65ce6c841e8767bda309cdc8389586f073d2b9cb885984df50528 you-want-download-windows-x64
+          download_archive 16111216857 68e7eaa19bde8712f42c8bb370edd2607f9a6b4e5b4c203f18bcb9d4bc2eb36f you-want-download-linux-amd64
+          download_archive 16110322736 186a011c8605fba7c656bb19fa55ea001cfb98464f93e2475481e375a27d0a68 you-want-download-0.4.2-checksums
+          mkdir pub
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          import re, shutil
+          binary = ['You-Want-Download-0.4.2-x64-Setup.exe', 'You-Want-Download-0.4.2-Portable.exe', 'You-Want-Download-0.4.2-linux-amd64.deb']
+          for archive, expected in {
+              'you-want-download-windows-x64': binary[:2],
+              'you-want-download-linux-amd64': binary[2:],
+              'you-want-download-0.4.2-checksums': ['SHA256SUMS.txt'],
+          }.items():
+              with ZipFile(archive + '.archive') as f:
+                  for name in expected:
+                      choices = [item for item in f.infolist() if not item.is_dir() and PurePosixPath(item.filename).name == name]
+                      assert len(choices) == 1, (name, choices)
+                      with f.open(choices[0]) as src, open(Path('pub', name), 'xb') as dst:
+                          shutil.copyfileobj(src, dst)
+          checks = Path('pub', 'SHA256SUMS.txt').read_text(encoding='ascii').splitlines()
+          names = []
+          for line in checks:
+              matched = re.fullmatch(r'[0-9a-f]{64} [ *]([A-Za-z0-9._-]+)', line)
+              assert matched, line
+              names.append(matched[1])
+          assert sorted(names) == sorted(binary), names
+          PY
+          (cd pub && sha256sum --strict --check SHA256SUMS.txt)
+          test "$(dpkg-deb -f pub/*.deb Version)" = 0.4.2
+          test "$(dpkg-deb -f pub/*.deb Architecture)" = amd64
+      - name: Draft, verify and publish tested assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/commits/main" -q .sha)" = "$SOURCE"
+          test "$(gh api "repos/$repo/releases/latest" -q .tag_name)" = v0.4.1
+          test "$(gh api "repos/$repo/releases?per_page=100" | jq --arg tag "$TAG" 'any(.[]; .tag_name == $tag)')" = false
+          test -z "$(gh api "repos/$repo/git/matching-refs/tags/$TAG" -q '.[]|.ref')"
+          gh release create "$TAG" pub/*.exe pub/*.deb pub/SHA256SUMS.txt --draft --target "$SOURCE" --title "You Want Download $TAG" --notes-file docs/release-0.4.2.md
+          release="$(gh api "repos/$repo/releases?per_page=100" | jq -e --arg tag "$TAG" 'map(select(.tag_name == $tag)) | select(length == 1) | .[0] | select(.draft == true)')"
+          rid="$(jq -er .id <<< "$release")"
+          for check in $(seq 1 5); do
+            gh api "repos/$repo/releases/$rid/assets" > asset-list.json
+            if jq -e 'length == 4 and all(.[]; .state == "uploaded" and (.digest | type) == "string")' asset-list.json; then
+              break
+            fi
+            sleep 5
+          done
+          jq -e 'length == 4' asset-list.json
+          for f in pub/*; do
+            name="${f##*/}"
+            hash="$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$name" --arg sha "sha256:$hash" 'any(.[]; .name == $name and .state == "uploaded" and .digest == $sha)' asset-list.json
+          done
+          test "$(gh api "repos/$repo/commits/main" -q .sha)" = "$SOURCE"
+          gh release edit "$TAG" --draft=false --latest
+          test "$(gh api "repos/$repo/releases/latest" -q .tag_name)" = "$TAG"
+          test "$(gh api "repos/$repo/commits/$TAG" -q .sha)" = "$SOURCE"
