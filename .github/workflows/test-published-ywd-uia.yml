@@ -1,0 +1,93 @@
+name: Installed downloader native Windows accessibility (no publishing)
+
+on:
+  push:
+    branches: ['test/ywd-v0.4.2-native-usability-20261208']
+    paths: ['.github/workflows/test-published-ywd-uia.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  installed-ui:
+    runs-on: windows-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install local test harness
+        run: python -m pip install --disable-pip-version-check playwright==1.55.0 pywinauto==0.6.9
+      - name: Verify and install exact published Windows Setup
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.4.2-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.4.2/You-Want-Download-0.4.2-x64-Setup.exe' -OutFile $setup
+          $actual = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne '2b72d6abf9cfc56e07135d6332e8810f0592614a139e4e820995bc380a5496f9') { throw 'Published setup hash mismatch' }
+          $process = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Silent install failed: $($process.ExitCode)" }
+      - name: Exercise actual published Windows controls with UI Automation
+        shell: pwsh
+        run: |
+          @'
+          from pathlib import Path
+          import os,subprocess,time
+          from pywinauto import Desktop
+          from pywinauto.keyboard import send_keys
+          exe=Path(os.environ["LOCALAPPDATA"])/"Programs"/"You Want Download"/"You-Want-Download.exe"
+          app=subprocess.Popen([str(exe)])
+          out=Path(os.environ["GITHUB_WORKSPACE"])/"qa-output"
+          out.mkdir(exist_ok=True)
+          def exact(window,title,kinds=None):
+              matched=[e for e in window.descendants() if e.window_text()==title and (kinds is None or e.element_info.control_type in kinds)]
+              return next((e for e in matched if e.is_visible()),None)
+          try:
+              host=Desktop(backend="uia").window(process=app.pid,title="You Want Download")
+              host.wait("visible",timeout=30)
+              for _ in range(50):
+                  if exact(host,"Settings",{"Button"}): break
+                  time.sleep(.2)
+              print("Actual visible UI elements:",[(e.element_info.control_type,e.window_text()) for e in host.descendants() if e.is_visible() and e.window_text()][:80],flush=True)
+              host.capture_as_image().save(out/"published-native-start.png")
+              settings=exact(host,"Settings",{"Button"})
+              assert settings is not None, "UI Automation cannot resolve embedded settings buttons"
+              settings.click_input()
+              time.sleep(.4)
+              tab=exact(host,"Connection")
+              assert tab is not None,"Connection settings tab did not become visible"
+              tab.click_input()
+              time.sleep(.3)
+              trigger=exact(host,"Default connections per file",{"ComboBox","Button"})
+              assert trigger is not None,"Dropdown cannot be located via the Windows accessibility tree"
+              trigger.click_input()
+              time.sleep(.4)
+              for e in host.descendants():
+                  if e.is_visible() and e.window_text() in {"1","2","4","8","10","12","16"}:
+                      print("dropdown entry",e.element_info.control_type,e.window_text(),flush=True)
+              host.capture_as_image().save(out/"released-dropdown-before.png")
+              send_keys("{HOME}{DOWN}{ENTER}")
+              time.sleep(.3)
+              host.capture_as_image().save(out/"released-dropdown-selected.png")
+              trigger=exact(host,"Default connections per file",{"ComboBox","Button"})
+              trigger.click_input()
+              time.sleep(.35)
+              host.capture_as_image().save(out/"released-dropdown-reopened.png")
+              for e in host.descendants():
+                  if e.is_visible() and e.window_text() in {"1","2","4","8","10","12","16"}:
+                      try: selected=e.iface_selection_item.CurrentIsSelected
+                      except Exception: continue
+                      print("Selection provider",e.window_text(),selected,flush=True)
+              send_keys("{ESC}")
+              print("PASS: actual installed Windows settings, native accessibility tree and dropdown physical mouse/keys exercised",flush=True)
+          finally:
+              if app.poll() is None: app.terminate()
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-ywd-uia.py"
+          python "$env:RUNNER_TEMP/test-ywd-uia.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: published-native-accessibility
+          path: qa-output/*.png
+          if-no-files-found: ignore
+          retention-days: 7
