@@ -52,6 +52,8 @@ type RouteUsage struct {
 }
 
 type Job struct {
+	QueueID     string       `json:"queueId,omitempty"`
+	QueueHeld   bool         `json:"queueHeld,omitempty"`
 	ID          string       `json:"id"`
 	URL         string       `json:"url"`
 	FileName    string       `json:"fileName"`
@@ -72,8 +74,9 @@ type Job struct {
 	Verified    bool         `json:"verified,omitempty"`
 }
 type Snapshot struct {
-	Items    []*Job   `json:"items"`
-	Settings Settings `json:"settings"`
+	Queues   []DownloadQueue `json:"queues,omitempty"`
+	Items    []*Job          `json:"items"`
+	Settings Settings        `json:"settings"`
 }
 type AddRequest struct {
 	URL         string `json:"url"`
@@ -84,19 +87,21 @@ type AddRequest struct {
 	SHA256      string `json:"sha256"`
 }
 type Engine struct {
-	mu          sync.Mutex
-	saveMu      sync.Mutex
-	jobs        []*Job
-	settings    Settings
-	stateFile   string
-	downloadDir string
-	active      map[string]context.CancelFunc
-	signal      chan struct{}
-	done        chan struct{}
-	wg          sync.WaitGroup
-	onChange    func()
-	lastEvent   atomic.Int64
-	closed      bool
+	mu                sync.Mutex
+	saveMu            sync.Mutex
+	jobs              []*Job
+	queues            []DownloadQueue
+	settings          Settings
+	stateFile         string
+	downloadDir       string
+	active            map[string]context.CancelFunc
+	signal            chan struct{}
+	done              chan struct{}
+	wg                sync.WaitGroup
+	onChange          func()
+	lastEvent         atomic.Int64
+	closed            bool
+	freezingForUpdate bool
 }
 
 func New(stateFile, downloadDir string) *Engine {
@@ -156,6 +161,7 @@ func (e *Engine) Init() error {
 			e.settings.AutoPaste = stored.Settings.AutoPaste
 			e.settings.SpeedLimitKiB = stored.Settings.SpeedLimitKiB
 		}
+		e.queues = stored.Queues
 		for _, j := range stored.Items {
 			if j == nil {
 				continue
@@ -191,7 +197,7 @@ func (e *Engine) loop() {
 	}
 }
 func (e *Engine) snapshotLocked() Snapshot {
-	s := Snapshot{Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings}
+	s := Snapshot{Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
 	s.Settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
 	for _, j := range e.jobs {
 		cp := *j
@@ -210,8 +216,12 @@ func (e *Engine) save() error {
 	e.saveMu.Lock()
 	defer e.saveMu.Unlock()
 	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.saveLocked()
+}
+
+func (e *Engine) saveLocked() error {
 	raw, err := json.MarshalIndent(e.snapshotLocked(), "", "  ")
-	e.mu.Unlock()
 	if err != nil {
 		return err
 	}
@@ -377,6 +387,9 @@ func (e *Engine) findLocked(id string) (*Job, error) {
 func (e *Engine) Pause(id string) error {
 	e.mu.Lock()
 	j, err := e.findLocked(id)
+	if err == nil && j.QueueHeld {
+		err = errors.New("start this download from Named queues")
+	}
 	if err == nil && j.Status != "completed" {
 		j.Status = "paused"
 		j.Speed = 0
@@ -397,6 +410,9 @@ func (e *Engine) Pause(id string) error {
 func (e *Engine) Resume(id string) error {
 	e.mu.Lock()
 	j, err := e.findLocked(id)
+	if err == nil && j.QueueHeld {
+		err = errors.New("start this download from Named queues")
+	}
 	if err == nil && j.Status != "completed" {
 		j.Status = "queued"
 		j.Error = ""
@@ -540,15 +556,16 @@ func (e *Engine) SetConnections(id string, count int) error {
 	return nil
 }
 func (e *Engine) pump() {
+	e.runDueQueues(time.Now())
 	e.mu.Lock()
-	if e.closed {
+	if e.closed || e.freezingForUpdate {
 		e.mu.Unlock()
 		return
 	}
 	// Oldest queued jobs run first, just like an ordinary FIFO queue.
 	for i := len(e.jobs) - 1; i >= 0 && len(e.active) < e.settings.Concurrency; i-- {
 		j := e.jobs[i]
-		if j.Status != "queued" {
+		if j.Status != "queued" || j.QueueHeld {
 			continue
 		}
 		if _, ok := e.active[j.ID]; ok {

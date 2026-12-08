@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"github.com/kavianpcx/You-Want-Download/internal/updater"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
@@ -13,6 +14,9 @@ import (
 var assets embed.FS
 
 func main() {
+	if updater.RunHelper(Version) {
+		return
+	}
 	application := NewApp()
 	err := wails.Run(&options.App{
 		Title: "You Want Download", Width: 1010, Height: 660, MinWidth: 790, MinHeight: 500, Frameless: true, DisableResize: false,

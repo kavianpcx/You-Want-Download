@@ -1,0 +1,16 @@
+.queue-dialog{width:min(640px,calc(100vw - 30px))}
+.queue-dialog textarea,.queue-dialog select{display:block;width:100%;margin-top:6px;border:1px solid #43546b;border-radius:6px;background:#151e2a;color:inherit;padding:8px;font:inherit;color-scheme:dark}
+.queue-dialog textarea{min-height:70px;resize:vertical}
+#batch-save{margin-top:14px}
+#batch-rows,#queue-jobs{list-style:none;padding:0;max-height:160px;overflow:auto;margin:8px 0 14px}
+#batch-rows li,#queue-jobs li{border-bottom:1px solid #43546b;padding:6px 3px;overflow-wrap:anywhere}
+#batch-rows label,.batch-select-row label{display:flex;align-items:flex-start;gap:8px;margin:0}
+#batch-rows label>input,.batch-select-row label>input{appearance:auto;display:inline-block;width:auto;margin:0;flex:none;accent-color:#70aaff}
+#batch-rows small{display:block;color:#ffbeaa;margin-left:20px}
+.batch-select-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.queue-feedback{color:#ffd3a9;margin:8px 0 0;overflow-wrap:anywhere}
+.queue-feedback:empty{display:none}
+.queue-note,#queue-summary,#queue-current,#batch-count{color:#bcc8d8;font-size:12px}
+.queue-actions{flex-wrap:wrap}
+
+.status-chip.held{background:#263a54;color:#cae0ff}

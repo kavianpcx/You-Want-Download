@@ -1,12 +1,17 @@
 name: Test and release Windows and Linux apps
 on:
   push:
-    branches: [main, master]
+    branches: [main, master, feat/ywd-v050-preview]
     tags: ['v*']
     paths-ignore: ['**/*.md', 'assets/**']
   pull_request:
     branches: [main, master]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish tested Windows and Linux version from main
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -43,13 +48,16 @@ jobs:
         with:
           go-version: '1.24.x'
       - name: Verify downloader, byte integrity, routing, race safety, folder settings
-        run: go test -race -count=1 ./internal/downloader
+        run: go test -race -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./cmd/ywd-browser-host
       - name: Go format check
         shell: bash
         run: |
-          test -z "$(gofmt -l internal/downloader/*.go app.go main.go)"
+          test -z "$(gofmt -l internal/downloader/*.go internal/updater/*.go internal/browserinbox/*.go cmd/ywd-browser-host/*.go app*.go main.go)"
       - name: JavaScript syntax check
-        run: node --check frontend/dist/app.js
+        run: |
+          node --check frontend/dist/app.js
+          node --check frontend/dist/queues.js
+          node --test tests/browser_extension_test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -59,7 +67,9 @@ jobs:
           python -m pip install --disable-pip-version-check playwright==1.55.0
           python -m playwright install --with-deps chromium
       - name: Exercise menus, clipboard prefill, settings tabs, queue controls, and shortcuts
-        run: python tests/ui_smoke.py
+        run: |
+          python tests/ui_smoke.py
+          python tests/queues_ui_smoke.py
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
@@ -69,10 +79,10 @@ jobs:
         with:
           go-version: '1.24.x'
       - name: Run downloader tests
-        run: go test -count=1 ./internal/downloader
+        run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./cmd/ywd-browser-host
   windows-release:
     name: Build Windows release assets
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/ywd-v050-preview')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
     needs: [engine, windows-tests]
     runs-on: windows-latest
     env:
@@ -137,14 +147,45 @@ jobs:
           $size = (Get-Item $portable).Length / 1MB
           Write-Host "Portable executable: $([math]::Round($size,2)) MB"
           if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
+      - name: Smoke-test packaged Windows setup and verify portable parity
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test'
+          $args = '/S /D=' + $target
+          $setup = (Resolve-Path "release/You-Want-Download-$env:VERSION-x64-Setup.exe").Path
+          $installer = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
+          if ($installer.ExitCode -ne 0) { throw "Setup failed: $($installer.ExitCode)" }
+          $app = Join-Path $target 'You-Want-Download.exe'
+          $expected = (Get-FileHash "release/You-Want-Download-$env:VERSION-Portable.exe").Hash
+          if ((Get-FileHash $app).Hash -ne $expected) { throw 'Installed binary and portable differ' }
+          $reg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload'
+          if ($reg.DisplayVersion -ne $env:VERSION -or $reg.InstallLocation -ne $target) { throw 'Incorrect Setup version or install location' }
+          $process = Start-Process -FilePath $app -PassThru
+          try {
+            Start-Sleep -Seconds 5
+            if ($process.HasExited) { throw 'Installed app exited during startup' }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
+          }
+      - name: Bundle optional browser integration
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory browser-bundle -Force | Out-Null
+          go build -trimpath -o browser-bundle/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Browser host build failed' }
+          Copy-Item browser-extension browser-bundle/browser-extension -Recurse
+          Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
+          Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: you-want-download-windows-x64
-          path: release/*.exe
+          path: |
+            release/*.exe
+            release/*.zip
           if-no-files-found: error
   linux-release:
     name: Build Debian/Ubuntu Linux release asset
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/ywd-v050-preview')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
     needs: [engine, windows-tests]
     runs-on: ubuntu-22.04
     env:
@@ -202,7 +243,7 @@ jobs:
           if-no-files-found: error
   release:
     name: Publish tested Windows and Linux release
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
     needs: [engine, windows-release, linux-release]
     permissions:
       contents: write
@@ -222,8 +263,8 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release
-          cp artifacts/windows/*.exe artifacts/linux/*.deb release/
-          (cd release && sha256sum *.exe *.deb > SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
+          cp artifacts/windows/*.exe artifacts/windows/*.zip artifacts/linux/*.deb release/
+          (cd release && sha256sum *.exe *.deb *.zip > SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
       - name: Publish release if missing
         shell: bash
         env:
@@ -231,11 +272,17 @@ jobs:
           VERSION: ${{ needs.engine.outputs.version }}
         run: |
           tag="v$VERSION"
-          [[ "$GITHUB_REF" == "refs/tags/$tag" ]] || { echo "Workflow ref $GITHUB_REF does not match version $VERSION" >&2; exit 1; }
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            [[ "$GITHUB_REF" == "refs/heads/main" ]] || exit 1
+            tag_args=(--target "$GITHUB_SHA")
+          else
+            [[ "$GITHUB_REF" == "refs/tags/$tag" ]] || exit 1
+            tag_args=(--verify-tag)
+          fi
           [[ -f "docs/release-$VERSION.md" ]] || { echo "Release notes are missing for $tag" >&2; exit 1; }
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "$tag already published"
             exit 0
           fi
-          gh release create "$tag" release/*.exe release/*.deb release/SHA256SUMS.txt --verify-tag \
+          gh release create "$tag" release/*.exe release/*.deb release/*.zip release/SHA256SUMS.txt "${tag_args[@]}" \
             --title "You Want Download $tag" --notes-file "docs/release-$VERSION.md"

@@ -58,3 +58,8 @@ select[hidden]{display:none!important}
 .window-controls button,button,.select-trigger{touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){.select-options,.select-arrow,.select-trigger,.select-option{animation:none;transition:none}}
 @media(max-width:900px){.window-controls button{width:42px}}
+
+/* In-app update action is only shown after a compatible release is found. */
+#install-update[hidden]{display:none!important}
+
+.browser-offer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--border,#2d3442);font-size:12px}.browser-offer span{margin-inline-end:auto}.browser-offer[hidden]{display:none!important}

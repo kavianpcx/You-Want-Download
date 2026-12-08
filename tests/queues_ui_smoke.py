@@ -1,0 +1,117 @@
+"""Chromium interaction test for the production batch/queue UI with a mocked Wails bridge."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def main():
+    directory = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=directory)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            run(server.server_port)
+        finally:
+            server.shutdown()
+
+
+def run(port):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"), args=["--no-sandbox"]
+        )
+        page = browser.new_page(viewport={"width": 790, "height": 500}, timezone_id="Asia/Tehran")
+        page.set_default_timeout(7000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script(r"""
+          window.test = {calls:[], queues:[], items:[], inbox:[]};
+          window.go = {main:{App:{
+            State:async()=>({version:'test',settings:{segments:4,downloadDirectory:'/downloads'},items:test.items,queues:test.queues}),
+            WindowIsMaximised:async()=>false,
+            TakeBrowserLinks:async()=>test.inbox.splice(0,200),
+            ReviewBatch:async urls=>urls.map((url,i)=>({url,error:!url.startsWith('https://')?'Invalid HTTP(S) link':urls.indexOf(url)<i?'Duplicate link':''})),
+            ChooseDirectory:async()=>'/selected folder',
+            SaveBatch:async data=>{
+              test.calls.push(['save',data]);
+              const id=data.queueId||'q';
+              if(!data.queueId)test.queues.push({id,name:data.queueName});
+              test.items.push(...data.urls.map((url,i)=>({id:String(i),queueId:id,queueHeld:true,fileName:url.split('/').at(-1),status:'queued'})));
+              return id;
+            },
+            ScheduleQueue:async (id,when)=>{
+              test.calls.push(['schedule',id,when]);test.queues.find(q=>q.id===id).scheduledAt=when;
+            },
+            StartQueue:async id=>{
+              test.calls.push(['start',id]);
+              const jobs=test.items.filter(j=>j.queueId===id&&j.queueHeld);
+              jobs.forEach(j=>j.queueHeld=false);test.queues.find(q=>q.id===id).scheduledAt='';
+              return jobs.length;
+            }
+          }}};
+        """)
+        page.goto(f"http://127.0.0.1:{port}/")
+        page.get_by_role("button", name="Batch links").click()
+        dialog = page.get_by_role("dialog", name="Add multiple links")
+        dialog.locator("#batch-input").fill(
+            "https://example.net/one.zip\nfile:///ignored\nhttps://example.net/two.zip\nhttps://example.net/one.zip"
+        )
+        dialog.get_by_role("button", name="Review links").click()
+        expect(dialog.get_by_text("0 selected · 2 invalid or duplicate")).to_be_visible()
+        expect(dialog.get_by_role("button", name="Save selected links")).to_be_disabled()
+        expect(dialog.get_by_role("checkbox", name="file:///ignored")).to_be_disabled()
+        expect(dialog.locator("#batch-rows li").last.get_by_role("checkbox")).to_be_disabled()
+        dialog.locator("#batch-filter").fill("two.zip")
+        dialog.get_by_role("checkbox", name="Check all visible valid links").press("Space")
+        expect(dialog.get_by_text("1 selected · 2 invalid or duplicate")).to_be_visible()
+        expect(dialog.get_by_role("checkbox", name="https://example.net/one.zip")).not_to_be_visible()
+        dialog.locator("#batch-filter").fill("")
+        expect(dialog.locator("#batch-rows li").first.get_by_role("checkbox")).not_to_be_checked()
+        expect(dialog.get_by_role("checkbox", name="https://example.net/two.zip")).to_be_checked()
+        dialog.get_by_role("button", name="Browse").click()
+        expect(dialog.locator("#batch-folder")).to_have_value("/selected folder")
+        dialog.get_by_label("New queue name").fill("Work files")
+        assert page.evaluate("test.calls") == []
+        dialog.get_by_role("button", name="Save selected links").click()
+        manager = page.get_by_role("dialog", name="Named queues")
+        expect(manager.get_by_text("1 held · 1 total")).to_be_visible()
+        assert page.evaluate("test.calls") == [
+            ["save", {"urls": ["https://example.net/two.zip"], "directory": "/selected folder",
+                      "queueId": "", "queueName": "Work files"}]
+        ]
+        expect(manager.get_by_text("Asia/Tehran")).to_be_visible()
+        manager.locator("#queue-schedule").fill("2035-02-01T22:30")
+        manager.get_by_role("button", name="Save schedule").click()
+        expect(manager.get_by_text("Scheduled once for", exact=False)).to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == ["schedule", "q", "2035-02-01T19:00:00.000Z"]
+        manager.get_by_role("button", name="Clear schedule").click()
+        expect(manager.get_by_text("No start scheduled.")).to_be_visible()
+        assert not page.evaluate("test.calls.some(x=>x[0]==='start')")
+        manager.get_by_role("button", name="Start selected queue").click()
+        expect(manager.get_by_text("0 held · 1 total")).to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == ["start", "q"]
+
+        # Native inbox polling leaves the request queued while a dialog is open.
+        page.evaluate("test.inbox.push('https://example.net/browser.zip')")
+        page.wait_for_timeout(1700)
+        assert page.evaluate("test.inbox.length") == 1
+        manager.get_by_role("button", name="Close named queues").click()
+        expect(dialog.get_by_role("checkbox", name="https://example.net/browser.zip")).to_be_visible()
+        expect(dialog.get_by_role("checkbox", name="https://example.net/browser.zip")).not_to_be_checked()
+        expect(dialog.get_by_role("button", name="Save selected links")).to_be_disabled()
+        assert len(page.evaluate("test.calls")) == 4
+        assert not errors, errors
+        browser.close()
+        print("PASS: review/filter/keyboard, folder, explicit queue consent, timezone, and browser inbox")
+
+
+if __name__ == "__main__":
+    main()

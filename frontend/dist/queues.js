@@ -1,0 +1,227 @@
+'use strict';
+(() => {
+ const byId = id => document.getElementById(id);
+ const batch = byId('batch-dialog'), manager = byId('queues-dialog');
+ const links = byId('batch-input'), rowsContainer = byId('batch-rows'), form = byId('batch-save');
+ const filter = byId('batch-filter');
+ const all = byId('batch-select-all'), destination = byId('batch-folder'), queuePicker = byId('batch-queue'), name = byId('batch-name');
+ const managerPicker = byId('queue-select'), schedule = byId('queue-schedule');
+ let available = [], jobs = [], reviewed = [], selectedQueue = '', busy = false, batchToken = 0;
+ let taking = false, pendingBrowserLinks = [];
+ const setFeedback = (dialog, message) => byId(dialog === batch ? 'batch-feedback' : 'queue-feedback').textContent = message;
+ const localFormat = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+ byId('queue-timezone').textContent = '(' + (Intl.DateTimeFormat().resolvedOptions().timeZone || 'system timezone') + ')';
+
+ function option(value,label) { const item = document.createElement('option'); item.value=value; item.textContent=label; return item }
+ function setPicker(picker, blank, value) {
+   picker.replaceChildren(option('',blank),...available.map(q=>option(q.id,q.name)));
+   picker.value=available.some(q=>q.id===value)?value:'';
+ }
+ function renderManager() {
+   const q=available.find(x=>x.id===managerPicker.value);
+   const downloads=q?jobs.filter(j=>j.queueId===q.id):[];
+   const waiting=downloads.filter(j=>j.queueHeld).length;
+   byId('queue-summary').textContent=q?`${waiting} held · ${downloads.length} total`:'No queue selected. Add links to create a named queue.';
+   byId('queue-jobs').replaceChildren(...downloads.map(job=>{
+     const li=document.createElement('li');
+     li.textContent=`${job.fileName} · ${job.queueHeld?'Held':job.status}`;
+     return li;
+   }));
+   byId('queue-current').textContent=q?.scheduledAt?'Scheduled: '+localFormat.format(new Date(q.scheduledAt)):'No start scheduled.';
+   byId('queue-clear').disabled=busy||!q?.scheduledAt;
+   byId('queue-start').disabled=busy||!waiting;
+   byId('queue-set').disabled=busy||!waiting;
+   schedule.disabled=busy||!waiting;
+   managerPicker.disabled=busy;
+ }
+ function sync(next) {
+   const nextQueues=next.queues||[], nextJobs=next.items||[];
+   if (JSON.stringify(available) !== JSON.stringify(nextQueues)) {
+     const oldBatch=queuePicker.value;
+     available=nextQueues;
+     if (manager.open) setPicker(managerPicker,'Choose a queue',selectedQueue);
+     if (batch.open) {setPicker(queuePicker,'Create a new queue',oldBatch);updateName()}
+   }
+   jobs=nextJobs;
+   if (manager.open) renderManager();
+ }
+ window.syncNamedQueueState=sync;
+ function updateName() {
+   byId('batch-name-label').hidden=!!queuePicker.value;
+   name.required=!queuePicker.value;
+ }
+ function updateSelection() {
+   const count=reviewed.filter(r=>r.checkbox?.checked).length;
+   const valid=reviewed.filter(r=>r.checkbox).length;
+   const visible=reviewed.filter(r=>r.checkbox&&!r.node.hidden);
+   const visibleChecked=visible.filter(r=>r.checkbox.checked).length;
+   all.checked=visible.length>0&&visibleChecked===visible.length;
+   all.indeterminate=visibleChecked>0&&visibleChecked<visible.length;
+   all.disabled=busy||visible.length===0;
+   byId('batch-count').textContent=`${count} selected · ${reviewed.length-valid} invalid or duplicate`;
+   byId('batch-confirm').disabled=busy||count===0;
+ }
+ function clearReview() {
+   batchToken++;
+   reviewed=[];
+   filter.value='';
+   rowsContainer.replaceChildren();
+   form.hidden=true;
+   updateSelection();
+ }
+ async function call(method,...args) {
+   if (!api?.[method]) throw new Error('Named queues are available in the installed desktop app.');
+   return api[method](...args);
+ }
+ async function run(dialog,fn) {
+   if (busy) return;
+   busy=true;
+   setFeedback(dialog,'');
+   const controls=[...dialog.querySelectorAll('button,input,textarea,select')];
+   const wasDisabled=controls.map(element=>element.disabled);
+   controls.forEach(element=>element.disabled=true);
+   try {await fn()}catch(error){setFeedback(dialog,error?.message||String(error))}
+   finally {
+     busy=false;
+     controls.forEach((element,i)=>element.disabled=wasDisabled[i]);
+     updateSelection();
+     renderManager();
+   }
+ }
+ async function review() {
+   clearReview();
+   const token=batchToken;
+   const values=links.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+   const result=await call('ReviewBatch',values);
+   if (!batch.open||batchToken!==token)return;
+   for (const [index,row] of result.entries()) {
+     const li=document.createElement('li'), label=document.createElement('label');
+     const checkbox=document.createElement('input');
+     checkbox.type='checkbox';
+     checkbox.disabled=!!row.error;
+     // Explicit opt-in; pasted or handed-off links are never selected by default.
+     checkbox.addEventListener('change',updateSelection);
+     const text=document.createElement('bdi');
+     text.textContent=row.url||`Link ${index+1}`;
+     label.append(checkbox,text);
+     li.append(label);
+     if(row.error){const reason=document.createElement('small');reason.textContent=row.error;li.append(reason)}
+     rowsContainer.append(li);
+     reviewed.push({url:row.url,reason:row.error||'',node:li,checkbox:row.error?null:checkbox});
+   }
+   form.hidden=false;
+   updateSelection();
+   filter.focus();
+ }
+ async function refreshFromBackend() {sync(await call('State'))}
+ async function openBatch(initial=[],qid='') {
+   if (batch.open||busy||document.querySelector('dialog[open]:not(#queues-dialog)')) {
+     report('Finish the open dialog before reviewing another batch.');
+     return;
+   }
+   if(manager.open)manager.close();
+   form.reset();
+   clearReview();
+   links.value=initial.join('\n');
+   destination.placeholder=state.settings.downloadDirectory||'Default Downloads folder';
+   setFeedback(batch,'');
+   setPicker(queuePicker,'Create a new queue',qid);
+   updateName();
+   batch.showModal();
+   if(initial.length) await run(batch,async()=>{await refreshFromBackend();await review()});
+   else {links.focus();if(api?.SaveBatch)void refreshFromBackend().catch(error=>setFeedback(batch,error?.message||String(error)))}
+ }
+ async function openManager(id='') {
+   if(manager.open||busy||document.querySelector('dialog[open]'))return;
+   selectedQueue=id||selectedQueue;
+   schedule.value='';
+   setFeedback(manager,'');
+   setPicker(managerPicker,'Choose a queue',selectedQueue);
+   manager.showModal();
+   renderManager();
+   await run(manager,async()=>{await refreshFromBackend();setPicker(managerPicker,'Choose a queue',selectedQueue||available[0]?.id);selectedQueue=managerPicker.value});
+ }
+ function localInstant(value) {
+   if(!value)throw new Error('Choose a local date and time.');
+   const date=new Date(value);
+   const [day,clock]=value.split('T');
+   const [y,m,d]=day.split('-').map(Number), [h,min]=clock.split(':').map(Number);
+   if (!Number.isFinite(date.getTime())||date.getFullYear()!==y||date.getMonth()+1!==m||date.getDate()!==d||date.getHours()!==h||date.getMinutes()!==min) {
+     throw new Error('That local time does not exist. Choose a time after the clock change.');
+   }
+   return date;
+ }
+ // Native inbox integrations may only open review, never select or submit rows.
+ window.reviewDownloadLinks = urls => {
+   if(Array.isArray(urls)&&urls.length>0&&urls.length<=200&&urls.every(u=>typeof u==='string'&&u.length<=8192&&!/[\r\n]/.test(u))) return openBatch(urls);
+ };
+ window.runtime?.EventsOn?.('downloads:review-links',window.reviewDownloadLinks);
+ async function takeBrowserLinks() {
+   if(taking||busy||document.querySelector('dialog[open]')||!api?.TakeBrowserLinks)return;
+   taking=true;
+   try {
+     if (!pendingBrowserLinks.length) pendingBrowserLinks=(await api.TakeBrowserLinks())||[];
+     // A regular dialog might have opened while awaiting the native inbox.
+     // Keep the dequeued item in memory rather than dropping it in that race.
+     if(pendingBrowserLinks.length&&!busy&&!document.querySelector('dialog[open]')){
+       const incoming=pendingBrowserLinks;
+       pendingBrowserLinks=[];
+       await window.reviewDownloadLinks(incoming);
+     }
+   } catch (error) {
+     // Report visibly on focus; the timer retries transient bridge failures.
+     if(document.hasFocus()) report('Could not receive browser links: '+(error?.message||String(error)));
+   } finally {taking=false}
+ }
+ if(api?.TakeBrowserLinks){
+   setInterval(takeBrowserLinks,1500);
+   window.addEventListener('focus',takeBrowserLinks);
+   void takeBrowserLinks();
+ }
+ byId('open-batch-review').onclick=()=>openBatch();
+ byId('open-named-queues').onclick=()=>openManager();
+ for(const dialog of [batch,manager]) {
+   dialog.querySelectorAll('[data-queue-dismiss]').forEach(button=>button.onclick=()=>{if(!busy)dialog.close()});
+   dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+ }
+ links.oninput=clearReview;
+ byId('batch-review').onclick=()=>run(batch,review);
+ filter.oninput=()=>{
+   const q=filter.value.trim().toLowerCase();
+   for(const row of reviewed)row.node.hidden=!(row.url+' '+row.reason).toLowerCase().includes(q);
+   updateSelection();
+ };
+ all.onchange=()=>{for(const r of reviewed)if(r.checkbox&&!r.node.hidden)r.checkbox.checked=all.checked;updateSelection()};
+ queuePicker.onchange=updateName;
+ byId('batch-browse').onclick=()=>run(batch,async()=>{const folder=await call('ChooseDirectory');if(folder)destination.value=folder});
+ byId('batch-folder-reset').onclick=()=>destination.value='';
+ form.onsubmit=event=>{
+   event.preventDefault();
+   const urls=reviewed.filter(r=>r.checkbox?.checked).map(r=>r.url);
+   if(!urls.length)return;
+   let id;
+   void run(batch,async()=>{
+     id=await call('SaveBatch',{urls,directory:destination.value,queueId:queuePicker.value,queueName:name.value.trim()});
+     batch.close();
+   }).then(()=>{if(id){void openManager(id).then(()=>setFeedback(manager,'Links saved. No downloads have started.'))}});
+ };
+ managerPicker.onchange=()=>{selectedQueue=managerPicker.value;schedule.value='';setFeedback(manager,'');renderManager()};
+ byId('queue-add-batch').onclick=()=>openBatch([],managerPicker.value);
+ byId('queue-start').onclick=()=>run(manager,async()=>{
+   const started=await call('StartQueue',managerPicker.value);
+   await refreshFromBackend();
+   setFeedback(manager,`${started} download${started===1?'':'s'} released. The queue schedule was cleared.`);
+ });
+ byId('queue-set').onclick=()=>run(manager,async()=>{
+   const when=localInstant(schedule.value);
+   await call('ScheduleQueue',managerPicker.value,when.toISOString());
+   await refreshFromBackend();
+   setFeedback(manager,'Scheduled once for '+localFormat.format(when)+'.');
+ });
+ byId('queue-clear').onclick=()=>run(manager,async()=>{
+   await call('ScheduleQueue',managerPicker.value,'');
+   schedule.value='';
+   await refreshFromBackend();
+   setFeedback(manager,'Schedule cleared. Held downloads will not start automatically.');
+ });
+})();

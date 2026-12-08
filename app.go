@@ -2,41 +2,37 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
+	"github.com/kavianpcx/You-Want-Download/internal/updater"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"io"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
-	"strings"
+	"sync"
 	"time"
 )
 
-var Version = "0.4.3"
+var Version = "0.5.0"
 
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 
 type App struct {
-	ctx    context.Context
-	engine *downloader.Engine
+	ctx              context.Context
+	engine           *downloader.Engine
+	updateMu         sync.Mutex
+	updateReady      bool
+	updateInProgress bool
+	updateOffered    string
 }
 type AppState struct {
 	downloader.Snapshot
 	Version  string `json:"version"`
 	Portable bool   `json:"portable"`
 }
-type UpdateInfo struct {
-	Status  string `json:"status"`
-	Message string `json:"message"`
-	Version string `json:"version,omitempty"`
-	URL     string `json:"url"`
-}
+type UpdateInfo = updater.Info
 
 func NewApp() *App { return &App{} }
 func (a *App) Startup(ctx context.Context) {
@@ -98,13 +94,25 @@ func (a *App) State() AppState {
 	return AppState{Snapshot: a.engine.Snapshot(), Version: Version, Portable: true}
 }
 func (a *App) Add(arg downloader.AddRequest) (string, error) {
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	if a.updateReady {
+		return "", errors.New("the app is restarting to install an update")
+	}
 	if a.engine == nil {
 		return "", errors.New("engine not ready")
 	}
 	return a.engine.Add(arg)
 }
-func (a *App) Pause(id string) error                      { return a.engine.Pause(id) }
-func (a *App) Resume(id string) error                     { return a.engine.Resume(id) }
+func (a *App) Pause(id string) error { return a.engine.Pause(id) }
+func (a *App) Resume(id string) error {
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	if a.updateReady {
+		return errors.New("the app is restarting to install an update")
+	}
+	return a.engine.Resume(id)
+}
 func (a *App) Remove(id string) error                     { return a.engine.Remove(id) }
 func (a *App) SetConnections(id string, n int) error      { return a.engine.SetConnections(id, n) }
 func (a *App) UpdateSettings(s downloader.Settings) error { return a.engine.UpdateSettings(s) }
@@ -128,7 +136,7 @@ func (a *App) OpenDownloadDirectory() error {
 }
 func (a *App) PauseAll() error {
 	for _, j := range a.engine.Snapshot().Items {
-		if j.Status == "downloading" || j.Status == "queued" {
+		if !j.QueueHeld && (j.Status == "downloading" || j.Status == "queued") {
 			if err := a.engine.Pause(j.ID); err != nil {
 				return err
 			}
@@ -137,6 +145,11 @@ func (a *App) PauseAll() error {
 	return nil
 }
 func (a *App) ResumeAll() error {
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	if a.updateReady {
+		return errors.New("the app is restarting to install an update")
+	}
 	for _, j := range a.engine.Snapshot().Items {
 		if j.Status == "paused" {
 			if err := a.engine.Resume(j.ID); err != nil {
@@ -178,48 +191,79 @@ func (a *App) OpenReleases() { wailsruntime.BrowserOpenURL(a.ctx, ReleasesURL) }
 func (a *App) OpenRepository() {
 	wailsruntime.BrowserOpenURL(a.ctx, "https://github.com/kavianpcx/You-Want-Download")
 }
-func parseVersion(v string) (int, int, int) {
-	parts := strings.Split(strings.TrimPrefix(v, "v"), ".")
-	res := []int{0, 0, 0}
-	for i := 0; i < len(parts) && i < 3; i++ {
-		res[i], _ = strconv.Atoi(parts[i])
-	}
-	return res[0], res[1], res[2]
-}
-func newer(v, current string) bool {
-	a, b, c := parseVersion(v)
-	x, y, z := parseVersion(current)
-	return a > x || (a == x && b > y) || (a == x && b == y && c > z)
-}
 func (a *App) CheckUpdate() UpdateInfo {
-	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	result := updater.Check(context.Background(), Version)
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	a.updateOffered = ""
+	if result.CanInstall {
+		a.updateOffered = result.Version
+	}
+	return result
+}
+func (a *App) hasActiveDownloads() bool {
+	return a.engine != nil && a.engine.HasRunnableDownloads()
+}
+
+var errUpdateActiveDownloads = errors.New("Pause or finish active downloads before installing the update.")
+
+func (a *App) InstallUpdate() UpdateInfo {
+	result := UpdateInfo{URL: ReleasesURL, Status: "error"}
+	a.updateMu.Lock()
+	if a.updateInProgress {
+		a.updateMu.Unlock()
+		result.Status = "working"
+		result.Message = "An update is already being prepared."
+		return result
+	}
+	if a.updateReady {
+		a.updateMu.Unlock()
+		result.Status = "ready"
+		return result
+	}
+	expected := a.updateOffered
+	if expected == "" || a.engine == nil {
+		a.updateMu.Unlock()
+		result.Message = "Check for an eligible update first."
+		return result
+	}
+	if a.hasActiveDownloads() {
+		a.updateMu.Unlock()
+		result.Status = "blocked"
+		result.Message = errUpdateActiveDownloads.Error()
+		return result
+	}
+	a.updateInProgress = true
+	a.updateMu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/kavianpcx/You-Want-Download/releases/latest", nil)
+	v, err := updater.Prepare(ctx, Version, expected, func() error {
+		a.updateMu.Lock()
+		defer a.updateMu.Unlock()
+		if !a.engine.FreezeForUpdate() {
+			return errUpdateActiveDownloads
+		}
+		// Short final gate: block explicit Add and Resume only once the verified
+		// package has downloaded and no active job needs to be interrupted.
+		a.updateReady = true
+		return nil
+	})
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	a.updateInProgress = false
 	if err != nil {
-		return UpdateInfo{Status: "error", Message: err.Error(), URL: ReleasesURL}
+		if a.updateReady {
+			a.engine.UnfreezeAfterUpdateFailure()
+		}
+		a.updateReady = false
+		if errors.Is(err, errUpdateActiveDownloads) {
+			result.Status = "blocked"
+		}
+		result.Message = err.Error()
+		return result
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "You-Want-Download/0.3")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return UpdateInfo{Status: "error", Message: err.Error(), URL: ReleasesURL}
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return UpdateInfo{Status: "error", Message: fmt.Sprintf("GitHub returned HTTP %d", res.StatusCode), URL: ReleasesURL}
-	}
-	var info struct {
-		TagName string `json:"tag_name"`
-		HTMLURL string `json:"html_url"`
-	}
-	if err = json.NewDecoder(io.LimitReader(res.Body, 64*1024)).Decode(&info); err != nil {
-		return UpdateInfo{Status: "error", Message: err.Error(), URL: ReleasesURL}
-	}
-	if info.HTMLURL == "" {
-		info.HTMLURL = ReleasesURL
-	}
-	if newer(info.TagName, Version) {
-		return UpdateInfo{Status: "available", Message: "A newer version is available. Open its release page to download it.", Version: info.TagName, URL: info.HTMLURL}
-	}
-	return UpdateInfo{Status: "current", Message: "You have the latest published version.", Version: Version, URL: ReleasesURL}
+	result.Status = "ready"
+	result.Version = v
+	result.Message = "The verified update is ready. Restarting to install."
+	return result
 }
