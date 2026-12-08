@@ -103,7 +103,7 @@ jobs:
               raise AssertionError((name,kinds,actual))
           def click(e): e.click_input()
           def tab(w,name):
-              control=pick(w,name,{"TabItem","Button"})
+              control=pick(w,name,{"TabItem"})
               control.set_focus()
               send_keys("{ENTER}")
               time.sleep(.25)
