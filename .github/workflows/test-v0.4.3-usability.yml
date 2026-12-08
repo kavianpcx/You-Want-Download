@@ -102,7 +102,11 @@ jobs:
               actual=[(e.element_info.control_type,e.window_text()) for e in w.descendants() if e.is_visible() and e.window_text()][:70]
               raise AssertionError((name,kinds,actual))
           def click(e): e.click_input()
-          def tab(w,name): click(pick(w,name,{"TabItem","Button"}))
+          def tab(w,name):
+              control=pick(w,name,{"TabItem","Button"})
+              control.set_focus()
+              send_keys("{ENTER}")
+              time.sleep(.25)
           def set_text(e,value):
               try:
                   e.set_edit_text(value)
@@ -164,7 +168,7 @@ jobs:
               send_keys("{ENTER}")
               time.sleep(.45)
               click(pick(dialog,"Select Folder",{"Button"},timeout=12))
-              click(pick(w,"Save settings",{"Button"}))
+              pick(w,"Save settings",{"Button"}).invoke()
               pick(w,"Settings saved",{"Text","Group"},starts=True)
               assert appdata.exists(),str(appdata)
               state=json.loads(appdata.read_text(encoding="utf-8-sig"))
@@ -180,7 +184,7 @@ jobs:
               click(pick(w,"1 connection",{"ListItem"},starts=True))
               sha=pick(w,"Expected SHA-256",{"Edit"},starts=True)
               set_text(sha,digest)
-              click(pick(w,"Start download",{"Button"},starts=True))
+              pick(w,"Start download",{"Button"},starts=True).invoke()
               pick(w,"Completed 1",{"Button"},timeout=45)
               path=chosen/"fixture.bin"
               assert path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==digest
