@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install --disable-pip-version-check pywinauto==0.6.9
+      - run: python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0
       - name: Wait for Windows archive from exact clean candidate
         shell: pwsh
         env:
@@ -83,6 +83,13 @@ jobs:
           threading.Thread(target=server.serve_forever,daemon=True).start()
           uri=f"http://127.0.0.1:{server.server_port}/fixture.bin"
           desktop=Desktop(backend="uia")
+          out=Path(os.environ['GITHUB_WORKSPACE'])/'qa-output'
+          out.mkdir(exist_ok=True)
+          def capture(w,name):
+              try:
+                  image=w.capture_as_image()
+                  if image is not None: image.save(out/name)
+              except Exception as error: print('Screenshot unavailable',type(error).__name__,flush=True)
           
           def pick(w,name,kinds=None,starts=False,timeout=8):
               until=time.monotonic()+timeout
@@ -131,6 +138,13 @@ jobs:
               click(pick(w,"8",{"ListItem"}))
               click(trigger())
               selected(w,"8")
+              capture(w,"candidate-native-dropdown-default.png")
+              send_keys("{ESC}")
+              win32=Desktop(backend="win32").window(handle=w.handle)
+              win32.move_window(x=30,y=30,width=820,height=545,repaint=True)
+              click(trigger())
+              selected(w,"8")
+              capture(w,"candidate-native-dropdown-compact.png")
               send_keys("{ESC}")
               print("PASS native physical keyboard 4→2 and mouse 2→8 selection indicators",flush=True)
               tab(w,"Downloads")
@@ -194,3 +208,10 @@ jobs:
           server.shutdown()
           '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-ywd-ui.py"
           python "$env:RUNNER_TEMP/test-ywd-ui.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-native-usability-screenshots
+          path: qa-output/*.png
+          if-no-files-found: ignore
+          retention-days: 7
