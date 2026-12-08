@@ -4,7 +4,7 @@
 
 **A compact, free, open-source download manager for Windows and Linux.**
 
-Parallel HTTP/HTTPS · Resume · FIFO queue · Clipboard Add URL · Multi-adapter downloads on Windows · Installers
+Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in-app Windows updates
 
 [**Download the latest release**](https://github.com/kavianpcx/You-Want-Download/releases/latest) · [Report a problem](https://github.com/kavianpcx/You-Want-Download/issues) · [MIT License](LICENSE)
 
@@ -18,12 +18,12 @@ Parallel HTTP/HTTPS · Resume · FIFO queue · Clipboard Add URL · Multi-adapte
 
 | Windows 10 / 11 x64 | File |
 | --- | --- |
-| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.4.3-x64-Setup.exe` |
-| Standalone portable program, no installation | `You-Want-Download-0.4.3-Portable.exe` |
+| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.5.0-x64-Setup.exe` |
+| Standalone portable program, no installation | `You-Want-Download-0.5.0-Portable.exe` |
 
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
-**Updating from v0.2, v0.3, v0.4.0 v0.4.1 or v0.4.2:** quit the old app, then install v0.4.3. Your download history and settings use the same Windows profile location. Jobs with a matching, verifiable HTTP validator can reuse saved parts. Partial transfers without a verifiable validator restart from the beginning. A SHA-256 checksum list is available with the release assets.
+**Updating from v0.4.3 or older:** quit the app and install or replace it with v0.5.0 once. Starting with v0.5.0, compatible Windows Setup and Portable copies can use **Updates → Check for updates → Download and install**. Pause or finish open downloads before restarting. The app verifies the official GitHub package before closing; old history/settings share the same profile. Linux and unsupported Windows layouts retain the release-page option.
 
 ### Linux (Debian / Ubuntu, x64)
 
@@ -60,7 +60,7 @@ Under **Tools → Options / Settings**:
 
 Settings are **persisted** in `downloads.json` and are used by all **new** downloads. Existing files keep the connection count they started with, preventing corrupted partial downloads. Individual tasks can override the default **before** downloading starts.
 
-IDM has additional features (site logins, FTP, browser capture, video integration, category rules, sounds, advanced queue scheduler) that are **not present here**. This is independent MIT-licensed software, not IDM code or a visual copy.
+See [named queues and selected-link review](docs/named-download-queues.md), [optional Chrome/Edge setup](docs/browser-extension.md) and [the IDM feature comparison](docs/feature-comparison.md). Browser integration is opt-in and does not intercept unrelated downloads. This is independent MIT-licensed software.
 
 ## Use multiple Internet connections
 
@@ -81,7 +81,7 @@ The routing approach was independently implemented. Related open-source projects
 - Pause/resume, restart recovery, scheduled start (per download), download queue and search/filters.
 - Partial `.part` files are never exposed as finished downloads. Assembly uses a temporary destination, syncs, and then renames without overwriting an existing target.
 - Validates HTTP status, `Content-Range`, body length and a strong ETag or qualifying Last-Modified date before combining byte ranges.
-- Does not execute downloaded programs or change Windows installation paths.
+- Ordinary downloads never execute programs automatically. Only the explicit in-app Windows update action can run this app’s own verified Setup or Portable update.
 - Enter a publisher-provided SHA-256 in Add URL → Advanced options to verify the file before publishing it in the destination folder.
 
 ## Build and test
@@ -111,7 +111,7 @@ Maintainers: see the [release guide](docs/RELEASING.md) for version and tag step
 
 ## What this version does not claim
 
-Automatic in-place/differential patch updates, BitTorrent/magnets, browser-wide interception, adaptive video capture, SOCKS credentials, Windows startup integration, and full IDM/FDM feature parity are not available. Please [open an issue](https://github.com/kavianpcx/You-Want-Download/issues) for requests or bugs. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Differential patch updates, BitTorrent/magnets, browser-wide interception, adaptive video capture, SOCKS credentials, Windows startup integration, and full IDM/FDM feature parity are not available. Please [open an issue](https://github.com/kavianpcx/You-Want-Download/issues) for requests or bugs. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
