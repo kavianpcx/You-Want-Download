@@ -1,0 +1,248 @@
+name: Installed Windows downloader usability (no publishing)
+
+on:
+  push:
+    branches: ['test/ywd-v0.4.2-native-usability-20261208']
+    paths: ['.github/workflows/test-published-ywd-usability.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  installed-ui:
+    runs-on: windows-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install local test harness
+        run: python -m pip install --disable-pip-version-check playwright==1.55.0 pywinauto==0.6.9
+      - name: Verify and install exact published Windows Setup
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.4.2-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.4.2/You-Want-Download-0.4.2-x64-Setup.exe' -OutFile $setup
+          $actual = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne '2b72d6abf9cfc56e07135d6332e8810f0592614a139e4e820995bc380a5496f9') { throw 'Published setup hash mismatch' }
+          $process = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Silent install failed: $($process.ExitCode)" }
+      - name: Use installed WebView and Windows dialogs with synthetic local data
+        shell: pwsh
+        run: |
+          @'
+          import ctypes, hashlib, http.server, json, os, re, subprocess, threading, time, urllib.error, urllib.request
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright, expect
+          from pywinauto import Desktop
+          from pywinauto.keyboard import send_keys
+          
+          root = Path(os.environ["RUNNER_TEMP"]) / "ywd-usability"
+          root.mkdir(exist_ok=True)
+          outputs = Path(os.environ["GITHUB_WORKSPACE"]) / "qa-output"
+          outputs.mkdir(exist_ok=True)
+          destination = root / "chosen downloads"
+          destination.mkdir(exist_ok=True)
+          payload = bytes(range(256)) * 4096
+          digest = hashlib.sha256(payload).hexdigest()
+          requests = []
+          
+          class Fixture(http.server.BaseHTTPRequestHandler):
+              def respond(self, send):
+                  if self.path != "/sample.bin":
+                      self.send_error(404)
+                      return
+                  requests.append((self.command, self.headers.get("Range")))
+                  span = self.headers.get("Range")
+                  part = payload
+                  if span:
+                      m = re.fullmatch(r"bytes=(\d+)-(\d*)", span)
+                      if not m:
+                          self.send_error(416)
+                          return
+                      start = int(m[1])
+                      end = min(int(m[2] or len(payload)-1),len(payload)-1)
+                      part = payload[start:end+1]
+                      self.send_response(206)
+                      self.send_header("Content-Range",f"bytes {start}-{end}/{len(payload)}")
+                  else:
+                      self.send_response(200)
+                  self.send_header("Content-Length", str(len(part)))
+                  self.send_header("Content-Type","application/octet-stream")
+                  self.send_header("Accept-Ranges","bytes")
+                  self.send_header("ETag",'"synthetic-ywd-1"')
+                  self.end_headers()
+                  if send:
+                      try: self.wfile.write(part)
+                      except (BrokenPipeError, ConnectionResetError): pass
+              def do_GET(self): self.respond(True)
+              def do_HEAD(self): self.respond(False)
+          
+          server = http.server.ThreadingHTTPServer(("127.0.0.1",0),Fixture)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          url = f"http://127.0.0.1:{server.server_port}/sample.bin"
+          exe = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "You Want Download" / "You-Want-Download.exe"
+          assert exe.exists(), "Published installer did not install its exe"
+          
+          def open_app(p, port):
+              env = {**os.environ,"WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS":f"--remote-debugging-address=127.0.0.1 --remote-debugging-port={port}"}
+              proc = subprocess.Popen([str(exe)],env=env)
+              try:
+                  until = time.monotonic() + 40
+                  while time.monotonic() < until:
+                      if proc.poll() is not None: raise RuntimeError(f"Native app quit: {proc.returncode}")
+                      try:
+                          with urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version",timeout=1) as resp:
+                              if json.load(resp).get("webSocketDebuggerUrl"): break
+                      except (urllib.error.URLError, TimeoutError, ValueError):
+                          time.sleep(.25)
+                  else: raise RuntimeError("Published WebView2 did not expose a loopback QA endpoint")
+                  browser = p.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+                  page = next((p for c in browser.contexts for p in c.pages if "wails" in p.url),None)
+                  if page is None:
+                      page = browser.contexts[0].pages[0]
+                  expect(page.locator("#app-version")).to_have_text("v0.4.2", timeout=25000)
+                  assert page.evaluate("!!window.go?.main?.App && !document.querySelector('.preview-tag')"), "No real Go bridge"
+                  return proc, browser, page
+              except Exception:
+                  proc.terminate()
+                  raise
+          
+          def dropdown(page, id):
+              return page.locator(f"div.select-control:has(> #{id}) [role=combobox]")
+          
+          def click_option(page, id, label):
+              trigger=dropdown(page,id)
+              trigger.click()
+              expect(trigger).to_have_attribute("aria-expanded","true")
+              popup=page.locator("#"+trigger.get_attribute("aria-controls"))
+              bbox=popup.bounding_box()
+              width=page.evaluate("innerWidth")
+              height=page.evaluate("innerHeight")
+              assert bbox and bbox["x"]>=0 and bbox["y"]>=0 and bbox["x"]+bbox["width"]<=width+1 and bbox["y"]+bbox["height"]<=height+1, (id,bbox,width,height)
+              popup.get_by_role("option",name=label,exact=True).click()
+              expect(trigger).to_have_text(label)
+              expect(trigger).to_have_attribute("aria-expanded","false")
+              return trigger
+          
+          def settings(page, tab):
+              page.locator('[data-view="settings"]').click()
+              page.get_by_role("tab",name=tab,exact=True).click()
+          
+          def locate_native_window(proc):
+              desktop = Desktop(backend="win32")
+              for w in desktop.windows():
+                  if w.process_id()==proc.pid and w.window_text()=="You Want Download":
+                      return w
+              raise AssertionError("Native main window not found")
+          
+          with sync_playwright() as p:
+              proc, browser, page=open_app(p,9225)
+              errors=[]
+              page.on("pageerror", lambda e: errors.append(str(e)))
+              try:
+                  window=locate_native_window(proc)
+                  print("Native HWND and default client width/height",page.evaluate("[innerWidth,innerHeight]"),flush=True)
+                  for label in ("Tasks","Downloads","View","Tools","Help"):
+                      menu=page.locator(".menu").filter(has=page.locator("summary").filter(has_text=re.compile("^"+label+"$")))
+                      if menu.count():
+                          menu.locator("summary").click()
+                          expect(menu.locator(".menu-pop")).to_be_visible()
+                          page.keyboard.press("Escape")
+                          expect(menu.locator(".menu-pop")).to_be_hidden()
+                  page.screenshot(path=str(outputs/"native-start.png"))
+                  settings(page,"Connection")
+                  # Keyboard must select, update the label, and announce the new selection.
+                  conn=dropdown(page,"settings-segments")
+                  conn.focus()
+                  page.keyboard.press("ArrowDown")
+                  page.keyboard.press("Home")
+                  page.keyboard.press("ArrowDown")
+                  page.keyboard.press("Enter")
+                  expect(conn).to_have_text("2")
+                  expect(page.locator("#settings-segments")).to_have_value("2")
+                  click_option(page,"settings-network-mode","Combine adapters")
+                  expect(page.locator("#network-controls")).to_be_visible()
+                  click_option(page,"settings-network-mode","System default")
+                  expect(page.locator("#network-controls")).to_be_hidden()
+                  window.move_window(x=35,y=35,width=820,height=545,repaint=True)
+                  page.wait_for_function("innerWidth < 910")
+                  settings(page,"Downloads")
+                  click_option(page,"settings-concurrency","2")
+                  click_option(page,"settings-retries","1")
+                  page.get_by_role("spinbutton",name="Speed limit per file in KiB/s").fill("512")
+                  page.screenshot(path=str(outputs/"native-compact-settings.png"))
+                  settings(page,"General")
+                  page.locator("#settings-autopaste").uncheck()
+                  settings(page,"Save To")
+                  page.locator("#choose-download-dir").click()
+                  pick = Desktop(backend="uia").window(title_re=r".*(Choose download folder|Choose Folder|Select Folder).*")
+                  pick.wait("visible",timeout=12)
+                  pick.set_focus()
+                  send_keys("^l")
+                  send_keys(str(destination),with_spaces=True,pause=.02)
+                  send_keys("{ENTER}")
+                  time.sleep(.4)
+                  pick.child_window(title="Select Folder",control_type="Button").click_input()
+                  expect(page.locator("#settings-download-dir")).to_have_value(str(destination), timeout=12000)
+                  page.get_by_role("button",name="Save settings").click()
+                  expect(page.locator("#toast")).to_have_text(re.compile("Settings saved"))
+                  page.keyboard.press("Control+n")
+                  expect(page.locator("#add-dialog")).to_be_visible()
+                  expect(page.locator("#add-url")).to_have_value("")
+                  page.locator("#add-url").fill(url)
+                  page.locator("#add-advanced summary").click()
+                  expect(page.locator("#add-connections")).to_have_value("2")
+                  click_option(page,"add-connections","1 connection")
+                  page.locator("#add-filename").fill("synthetic-local.bin")
+                  page.locator("#add-checksum").fill(digest)
+                  page.screenshot(path=str(outputs/"native-download-options.png"))
+                  page.get_by_role("button",name="Start download").click()
+                  expect(page.locator("#add-dialog")).to_be_hidden()
+                  expect(page.locator("#cnt-completed")).to_have_text("1",timeout=40000)
+                  expect(page.get_by_text("synthetic-local.bin",exact=True).first).to_be_visible()
+                  output=destination/"synthetic-local.bin"
+                  assert hashlib.sha256(output.read_bytes()).hexdigest()==digest
+                  assert any(method=="GET" for method,_ in requests), requests
+                  page.keyboard.press("Control+f")
+                  expect(page.locator("#search")).to_be_focused()
+                  page.locator("#search").fill("no matches 20261208")
+                  expect(page.locator(".download-row")).to_have_count(0)
+                  page.locator("#search").fill("synthetic-local")
+                  expect(page.locator(".download-row")).to_have_count(1)
+                  page.locator('[data-window="close"]').click(no_wait_after=True)
+                  proc.wait(timeout=15)
+                  assert not errors, errors
+              finally:
+                  if proc.poll() is None: proc.terminate()
+                  browser.close()
+          
+              proc,browser,page=open_app(p,9226)
+              try:
+                  expect(page.locator("#cnt-completed")).to_have_text("1")
+                  settings(page,"Connection")
+                  expect(page.locator("#settings-segments")).to_have_value("2")
+                  settings(page,"Downloads")
+                  expect(page.locator("#settings-concurrency")).to_have_value("2")
+                  expect(page.locator("#settings-retries")).to_have_value("1")
+                  expect(page.locator("#settings-speed-limit")).to_have_value("512")
+                  settings(page,"General")
+                  expect(page.locator("#settings-autopaste")).not_to_be_checked()
+                  settings(page,"Save To")
+                  expect(page.locator("#settings-download-dir")).to_have_value(str(destination))
+                  print("PASS: real installed UI, keyboard and mouse options, folder chooser, settings save/restart, synthetic transfer plus SHA-256, search and persisted history",flush=True)
+                  page.locator('[data-window="close"]').click(no_wait_after=True)
+                  proc.wait(timeout=15)
+              finally:
+                  if proc.poll() is None: proc.terminate()
+                  browser.close()
+          server.shutdown()
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-ywd-ui.py"
+          python "$env:RUNNER_TEMP/test-ywd-ui.py"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-windows-usability-screenshots
+          path: qa-output/*.png
+          if-no-files-found: ignore
+          retention-days: 7
