@@ -59,7 +59,8 @@ function selectOption(select, option, emit=true) {
  select.value=option.dataset.value;
  const control=customSelects.get(select);
  control.querySelector('.select-value').textContent=option.textContent;
- for(const item of control.querySelectorAll('[role="option"]')){
+ // The open listbox is portaled to the dialog or body, not kept under the control.
+ for(const item of control._selectPopup.querySelectorAll('[role="option"]')){
    item.setAttribute('aria-selected',String(item===option));
  }
  if(emit){
@@ -71,7 +72,7 @@ function selectOption(select, option, emit=true) {
 function syncCustomSelect(select) {
  const control=customSelects.get(select);
  if(!control)return;
- const options=[...control.querySelectorAll('[role="option"]')];
+ const options=[...control._selectPopup.querySelectorAll('[role="option"]')];
  const selected=options.find(option=>option.dataset.value===select.value)||options[0];
  control.querySelector('.select-value').textContent=selected?.textContent||'';
  for(const option of options)option.setAttribute('aria-selected',String(option===selected));
