@@ -131,6 +131,7 @@ def main():
         assert page.locator('#detail-name').text_content() == 'my-archive.zip'
         assert page.locator('#detail-checksum').text_content() == 'SHA-256 supplied'
         choose_option(page, 'Connections for selected download', '4')
+        assert page.locator('#details').is_visible(), 'Escape should close only this dropdown'
         page.locator('#save-connections').click()
         assert page.locator('#detail-connections').input_value() == '4'
         page.locator('#action-pause').click()
