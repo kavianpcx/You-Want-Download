@@ -180,6 +180,7 @@ function enhanceSelects() {
        }
      }else if(event.key==='Escape'&&control.classList.contains('is-open')){
        event.preventDefault();
+       event.stopPropagation();
        closeSelect(control);
      }else if(event.key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
        event.preventDefault();
@@ -207,7 +208,7 @@ function enhanceSelects() {
        const option=options.find(item=>item.id===trigger.getAttribute('aria-activedescendant'));
        if(option)selectOption(select,option);
      }else if(event.key==='Escape'){
-       event.preventDefault();closeSelect(control,true);
+       event.preventDefault();event.stopPropagation();closeSelect(control,true);
      }else if(event.key.length===1){
        const start=options.findIndex(item=>item.id===trigger.getAttribute('aria-activedescendant'));
        for(let offset=1;offset<=options.length;offset++){
