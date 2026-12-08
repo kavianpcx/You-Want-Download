@@ -1,0 +1,79 @@
+name: Publish a verified candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Successful candidate Actions run ID in this repository
+        required: true
+        type: string
+      candidate_sha:
+        description: Exact tested commit SHA already merged to main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-verified-ywd
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      contents: write
+      actions: read
+    env:
+      CANDIDATE_RUN: ${{ inputs.candidate_run }}
+      CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require this repository's successful package run and exact commit on main
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]{1,20}$ && "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
+            jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              .head_sha == $sha and .head_branch == "feat/ywd-v050-preview"
+              and .head_repository.full_name == $repo and .event == "push"
+              and .path == ".github/workflows/release.yml" and .conclusion == "success"' >/dev/null
+          version="$(git show "$CANDIDATE_SHA:wails.json" | jq -er '.info.productVersion')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git show "$CANDIDATE_SHA:docs/release-$version.md" > release-notes.md
+          printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: release
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-linux-amd64
+          path: release
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.candidate_run }}
+      - name: Verify the exact file list and publish tested assets
+        run: |
+          set -euo pipefail
+          expected=("You-Want-Download-$VERSION-Portable.exe" "You-Want-Download-$VERSION-x64-Setup.exe" "You-Want-Download-$VERSION-linux-amd64.deb" "You-Want-Download-$VERSION-browser-windows-x64.zip")
+          (
+            cd release
+            [[ "$(find . -type f | wc -l)" == "${#expected[@]}" ]]
+            for artifact in "${expected[@]}"; do [[ -f "$artifact" && ! -L "$artifact" ]]; done
+            sha256sum -- "${expected[@]}" > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          files=()
+          for artifact in "${expected[@]}"; do files+=("release/$artifact"); done
+          gh release create "v$VERSION" "${files[@]}" release/SHA256SUMS.txt \
+            --target "$CANDIDATE_SHA" --title "You Want Download v$VERSION" --notes-file release-notes.md
