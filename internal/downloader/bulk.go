@@ -1,0 +1,189 @@
+package downloader
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+const maxPastedBytes = 1 << 20
+
+type PastedLinkRow struct {
+	URL    string `json:"url"`
+	Status string `json:"status"`
+	Reason string `json:"reason,omitempty"`
+}
+
+type ReviewedDownloadsRequest struct {
+	URLs      []string `json:"urls"`
+	Directory string   `json:"directory"`
+}
+
+// Require a link boundary so URL-like strings inside another URL's query or an
+// identifier aren't inadvertently turned into extra independent downloads.
+var pastedScheme = regexp.MustCompile(`(?i)(?:^|[\s\p{Z}<>()\[\]{}"'“”‘’«»,;，；=：])([a-z][a-z0-9+.-]*://)`)
+var nextPastedScheme = regexp.MustCompile(`(?i)^[,;，；][a-z][a-z0-9+.-]*://`)
+
+func ReviewPastedLinks(input string) ([]PastedLinkRow, error) {
+	if len(input) > maxPastedBytes {
+		return nil, errors.New("pasted text must be at most 1 MiB")
+	}
+	matches := pastedScheme.FindAllStringSubmatchIndex(input, -1)
+	links := make([]string, 0, min(len(matches), maxBatchLinks))
+	endOfPrevious := 0
+	for _, match := range matches {
+		start := match[2]
+		if start < endOfPrevious {
+			continue
+		}
+		previous := rune(0)
+		if start > 0 {
+			previous, _ = utf8.DecodeLastRuneInString(input[:start])
+		}
+		end := pastedEnd(input, start, previous)
+		links = append(links, input[start:end])
+		endOfPrevious = end
+		if len(links) > maxBatchLinks {
+			return nil, fmt.Errorf("review up to %d links at a time", maxBatchLinks)
+		}
+	}
+	return reviewPastedRows(links), nil
+}
+
+func pastedEnd(s string, start int, previous rune) int {
+	end := start
+	parens, brackets, braces := 0, 0, 0
+	for end < len(s) {
+		r, n := utf8.DecodeRuneInString(s[end:])
+		if unicode.IsSpace(r) || unicode.IsControl(r) || strings.ContainsRune(`<>"'\`+"“”‘’«»", r) {
+			break
+		}
+		if r == ',' || r == ';' || r == '，' || r == '；' {
+			if nextPastedScheme.MatchString(s[end:]) {
+				break
+			}
+		}
+		switch r {
+		case '(':
+			parens++
+		case '[':
+			brackets++
+		case '{':
+			braces++
+		case ')':
+			if parens == 0 {
+				goto trimmed
+			}
+			parens--
+		case ']':
+			if brackets == 0 {
+				goto trimmed
+			}
+			brackets--
+		case '}':
+			if braces == 0 {
+				goto trimmed
+			}
+			braces--
+		}
+		end += n
+	}
+trimmed:
+	if !strings.ContainsRune(`<"'[({`+"“‘«", previous) {
+		// Plain prose commonly identifies sentence punctuation this way. Angle-
+		// bracket or Markdown-wrapped links preserve punctuation inside the wrapper.
+		end = start + len(strings.TrimRightFunc(s[start:end], func(r rune) bool { return strings.ContainsRune(".,;:!?،؛。！？", r) }))
+	}
+	return end
+}
+
+func reviewPastedRows(links []string) []PastedLinkRow {
+	rows := make([]PastedLinkRow, 0, len(links))
+	seen := make(map[string]bool, len(links))
+	for _, link := range links {
+		row := PastedLinkRow{URL: strings.TrimSpace(link), Status: "valid"}
+		switch {
+		case len(row.URL) > 8192:
+			row = PastedLinkRow{Status: "invalid", Reason: "URL exceeds 8,192 bytes"}
+		default:
+			value, err := validateURL(row.URL)
+			if err != nil || batchURLKey(value) == "" {
+				if u, parseErr := url.Parse(row.URL); parseErr == nil && u.User != nil {
+					u.User = nil
+					row.URL = u.String()
+				}
+				row.Status, row.Reason = "invalid", "Enter a direct HTTP(S) URL with a hostname and no credentials."
+			} else {
+				row.URL = value
+				key := batchURLKey(value)
+				if seen[key] {
+					row.Status, row.Reason = "duplicate", "This link already appears in the review."
+				}
+				seen[key] = true
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, error) {
+	if len(arg.URLs) == 0 || len(arg.URLs) > maxBatchLinks {
+		return nil, fmt.Errorf("select 1–%d reviewed links", maxBatchLinks)
+	}
+	rows := reviewPastedRows(arg.URLs)
+	for i, row := range rows {
+		if row.Status != "valid" {
+			return nil, fmt.Errorf("link %d: %s", i+1, row.Reason)
+		}
+	}
+	if arg.Directory != "" && !filepath.IsAbs(arg.Directory) {
+		return nil, errors.New("choose an absolute download folder")
+	}
+	ids := make([]string, 0, len(rows))
+	err := e.queueChange(func() error {
+		oldJobs := e.jobs
+		rollback := func(err error) error { e.jobs = oldJobs; return err }
+		now := time.Now().UTC().Format(time.RFC3339)
+		for _, row := range rows {
+			dir := arg.Directory
+			if dir == "" {
+				dir = e.settings.DownloadDirectory
+				if e.settings.SeparatePrograms && e.settings.ProgramsDirectory != "" && isInstaller("", row.URL) {
+					dir = e.settings.ProgramsDirectory
+				}
+			}
+			dir, err := filepath.Abs(dir)
+			if err != nil {
+				return rollback(err)
+			}
+			if err = os.MkdirAll(dir, 0755); err != nil {
+				return rollback(err)
+			}
+			target, err := e.uniqueTargetLocked(dir, nameFromURL(row.URL))
+			if err != nil {
+				return rollback(err)
+			}
+			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: now, Connections: e.settings.Segments}
+			e.jobs = append([]*Job{j}, e.jobs...)
+			ids = append(ids, j.ID)
+		}
+		if err := e.saveLocked(); err != nil {
+			return rollback(err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	e.broadcast()
+	e.kick()
+	return ids, nil
+}

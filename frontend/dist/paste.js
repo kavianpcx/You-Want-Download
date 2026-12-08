@@ -1,0 +1,225 @@
+'use strict';
+(() => {
+ const dialog=$('add-dialog'), form=$('add-form'), input=$('add-url'), review=$('paste-review'), rowsUI=$('paste-rows');
+ const advanced=$('add-advanced'), folder=$('add-directory'), buttonStart=$('paste-start'), checkAll=$('paste-check-all'), selectAll=$('paste-select-all');
+ const cap=30;
+ let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false;
+ const views={
+   valid:['Not checked','link',''],
+   invalid:['Invalid link','alert','This text is not an addable HTTP(S) link.'],
+   duplicate:['Duplicate','file','This link is already in this paste or your download list.'],
+   checking:['Checking…','clock','Waiting for the server’s HEAD response.'],
+   available:['Server replied','check','The HEAD request succeeded. The file download has not been tested.'],
+   unavailable:['Unavailable','close','The server rejected the HEAD request.'],
+   unknown:['Not confirmed','info','An availability check could not confirm this link.']
+ };
+ const addable=row=>row.status!=='invalid'&&row.status!=='duplicate';
+ const feedback=(message,error=false)=>{
+   $('paste-feedback').textContent=message;
+   $('paste-feedback').classList.toggle('error',error);
+ };
+ function applyResults(row,result){
+   if(!result||!Object.hasOwn(views,result.status)||result.status==='checking')return;
+   row.status=result.status;
+   row.reason=result.reason||'';
+   row.checked=true;
+   if(!addable(row)||row.status==='unavailable')row.selected=false;
+   syncRow(row);
+ }
+ function lockAll(){return Boolean(currentCheck)||submitting||choosing;}
+ function syncRow(row){
+   const code=row.checking?'checking':row.status;
+   const [label,symbol,context]=views[code]||views.unknown;
+   row.chip.className='paste-status '+code;
+   row.chip.replaceChildren(icon(symbol),document.createTextNode(label));
+   row.detail.textContent=row.checking?context:(row.reason?(row.status==='available'?context:row.reason):context);
+   row.detail.hidden=!row.detail.textContent;
+   row.mark.checked=row.selected;
+   row.mark.disabled=lockAll()||!addable(row);
+   row.check.hidden=!addable(row);
+   row.check.disabled=lockAll()||!addable(row);
+ }
+ function advancedEligible(){return rows.length===1&&addable(rows[0]);}
+ function remainingChecks(){return rows.filter(r=>addable(r)&&!r.checked);}
+ function sync(){
+   const selectedRows=rows.filter(r=>r.selected&&addable(r));
+   const defaultRows=rows.filter(r=>addable(r)&&r.status!=='unavailable');
+   const marked=defaultRows.filter(r=>r.selected).length;
+   const duplicates=rows.filter(r=>r.status==='duplicate').length,invalid=rows.filter(r=>r.status==='invalid').length;
+   const locked=lockAll();
+   input.readOnly=locked;
+   review.hidden=rows.length===0;
+   advanced.hidden=!advancedEligible();
+   if(advanced.hidden)advanced.open=false;
+   for(const field of advanced.querySelectorAll('input,select'))field.disabled=locked||advanced.hidden;
+   syncCustomSelect($('add-connections'));
+   checkAll.disabled=locked||parsing||!rows.some(addable);
+   selectAll.disabled=locked||parsing||defaultRows.length===0;
+   selectAll.checked=marked>0&&marked===defaultRows.length;
+   selectAll.indeterminate=marked>0&&marked<defaultRows.length;
+   buttonStart.disabled=locked||parsing||selectedRows.length===0;
+   const scheduled=advancedEligible()&&$('add-schedule').value;
+   buttonStart.lastElementChild.textContent=submitting?'Adding…':scheduled?'Schedule download':'Start selected now';
+   $('browse-directory').disabled=locked;
+   $('paste-reset-folder').hidden=!folder.value;
+   $('paste-reset-folder').disabled=locked;
+   for(const b of dialog.querySelectorAll('[data-paste-dismiss]'))b.disabled=submitting||choosing;
+   for(const row of rows)syncRow(row);
+   if(currentCheck){
+     const n=currentCheck.checked.size;
+     $('paste-summary').textContent=`Checking ${n} of ${currentCheck.rows.length}…`;
+   }else{
+     $('paste-summary').textContent=[`${selectedRows.length} selected`,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
+   }
+ }
+ function rowUI(value,index){
+   const row={url:typeof value.url==='string'?value.url:'',reason:value.reason||'',status:Object.hasOwn(views,value.status)&&value.status!=='checking'?value.status:'invalid',checked:false,checking:false};
+   row.selected=addable(row);
+   const item=el('li','paste-row');
+   row.mark=el('input');row.mark.type='checkbox';row.mark.setAttribute('aria-label',`Select link ${index+1}`);
+   row.mark.addEventListener('change',()=>{row.selected=row.mark.checked;sync()});
+   const info=el('div','paste-url'),url=el('bdi','',row.url||`Link ${index+1}`);
+   url.title=row.url;row.detail=el('small');info.append(url,row.detail);
+   row.chip=el('span','paste-status');
+   row.check=el('button','secondary-btn paste-check-row','Check');row.check.type='button';
+   row.check.setAttribute('aria-label',`Check link ${index+1}`);
+   row.check.addEventListener('click',()=>void check([row]));
+   item.append(row.mark,info,row.chip,row.check);
+   rowsUI.append(item);
+   return row;
+ }
+ function resetAdvanced(){
+   $('add-filename').value='';
+   $('add-schedule').value='';
+   $('add-checksum').value='';
+   $('add-connections').value=String(state.settings.segments||4);
+   advanced.open=false;
+   syncCustomSelect($('add-connections'));
+ }
+ async function call(method,...args){
+   if(!api?.[method])throw new Error('Open the installed app to use this action.');
+   return api[method](...args);
+ }
+ function scheduleReview(){
+   clearTimeout(timer);
+   const token=++generation,text=input.value;
+   rows=[];rowsUI.replaceChildren();resetAdvanced();
+   parsing=Boolean(text.trim());
+   feedback(parsing?'Reading links…':'');
+   sync();
+   if(parsing)timer=setTimeout(()=>void parse(text,token),170);
+ }
+ async function parse(text,token){
+   try{
+     const found=await call('ReviewPastedLinks',text);
+     if(!dialog.open||generation!==token)return;
+     rows=Array.isArray(found)?found.map(rowUI):[];
+     feedback(rows.length?'':'No links found. Paste an HTTP(S) URL to get started.');
+   }catch(error){
+     if(dialog.open&&generation===token)feedback(error?.message||String(error),true);
+   }finally{
+     if(dialog.open&&generation===token){parsing=false;sync();}
+   }
+ }
+ function checkResult(batch,index,result){
+   if(currentCheck!==batch||!Number.isInteger(index)||index<0||index>=batch.rows.length||!result)return;
+   const row=batch.rows[index];
+   if(result.url!==row.url)return;
+   row.checking=false;
+   batch.checked.add(index);
+   applyResults(row,result);
+   sync();
+ }
+ // Progressive native results are optional; the returned ordered array is authoritative.
+ window.runtime?.EventsOn?.('downloads:pasted-link-checked',payload=>{
+   if(currentCheck&&dialog.open)checkResult(currentCheck,payload?.index,payload?.row);
+ });
+ async function check(requested){
+   if(lockAll()||parsing||!requested.length)return;
+   const batch={rows:requested.slice(0,cap),checked:new Set()};
+   currentCheck=batch;
+   for(const row of batch.rows)row.checking=true;
+   feedback('');
+   sync();
+   try{
+     const found=await call('CheckPastedLinks',batch.rows.map(row=>row.url));
+     if(currentCheck!==batch||!dialog.open)return;
+     if(!Array.isArray(found))throw new Error('The availability check did not return results.');
+     found.forEach((value,i)=>checkResult(batch,i,value));
+     for(const [i,row] of batch.rows.entries()){
+       if(!batch.checked.has(i)){row.checking=false;applyResults(row,{status:'unknown',reason:'The check did not return a result for this link.'});}
+     }
+     const more=remainingChecks().length;
+     feedback(more?`Checked ${batch.rows.length} links. ${more} remain. Use Check all to check up to ${cap} more.`:`Checked ${batch.rows.length} link${batch.rows.length===1?'':'s'}. File downloads were not tested.`);
+   }catch(error){
+     if(dialog.open&&currentCheck===batch)feedback(error?.message||String(error),true);
+   }finally{
+     if(currentCheck===batch){
+       for(const row of batch.rows)row.checking=false;
+       currentCheck=null;
+       sync();
+     }
+   }
+ }
+ const close=()=>{if(!submitting&&!choosing)dialog.close();};
+ async function open(forceClipboard=false){
+   if(dialog.open){if(!lockAll())input.focus();return;}
+   if(document.querySelector('dialog[open]'))return;
+   form.reset();folder.value='';rows=[];rowsUI.replaceChildren();
+   currentCheck=null;submitting=choosing=false;
+   resetAdvanced();parsing=false;feedback('');sync();
+   const token=++generation;
+   dialog.showModal();input.focus();
+   if(!forceClipboard&&state.settings.autoPaste===false)return;
+   try {
+     const copied=await call('Clipboard');
+     if(dialog.open&&generation===token&&!input.value&&typeof copied==='string'&&(forceClipboard||/https?:\/\//i.test(copied))){
+       input.value=copied.slice(0,input.maxLength).trim();
+       if(input.value){input.select();scheduleReview();}
+     }
+   }catch(error){if(forceClipboard&&dialog.open&&generation===token)feedback(error?.message||String(error),true);}
+ }
+ window.openPastedDownloads=open;
+ dialog.addEventListener('click',e=>{if(e.target===dialog)close()});
+ dialog.addEventListener('cancel',e=>{if(submitting||choosing)e.preventDefault()});
+ dialog.addEventListener('close',()=>{clearTimeout(timer);generation++;currentCheck=null;parsing=false;});
+ dialog.querySelectorAll('[data-paste-dismiss]').forEach(button=>button.addEventListener('click',close));
+ input.addEventListener('input',scheduleReview);
+ $('add-schedule').addEventListener('input',sync);
+ checkAll.addEventListener('click',()=>{
+   const fresh=remainingChecks();
+   void check(fresh.length?fresh:rows.filter(addable));
+ });
+ selectAll.addEventListener('change',()=>{
+   for(const row of rows){if(addable(row))row.selected=selectAll.checked&&row.status!=='unavailable';}
+   sync();
+ });
+ $('paste-reset-folder').addEventListener('click',()=>{folder.value='';sync()});
+ $('browse-directory').addEventListener('click',async()=>{
+   if(lockAll())return;
+   choosing=true;sync();
+   try{const dir=await call('ChooseDirectory');if(dir&&dialog.open)folder.value=dir;}
+   catch(error){feedback(error?.message||String(error),true);}
+   finally{choosing=false;sync();}
+ });
+ form.addEventListener('submit',async e=>{
+   e.preventDefault();
+   const picked=rows.filter(r=>r.selected&&addable(r));
+   if(lockAll()||parsing||!picked.length)return;
+   if(!form.reportValidity())return;
+   const single=advancedEligible();
+   const startAt=$('add-schedule').value;
+   const data={url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folder.value.trim(),connections:Number($('add-connections').value),scheduledAt:startAt?new Date(startAt).toISOString():'',sha256:$('add-checksum').value.trim()};
+   const customized=single&&(data.fileName||data.scheduledAt||data.sha256||data.connections!==Number(state.settings.segments||4));
+   submitting=true;feedback('');sync();
+   try{
+     const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:folder.value.trim()});
+     if(!Array.isArray(ids)||ids.length===0)throw new Error('No downloads were added.');
+     dialog.close();
+     selected=ids.length===1?ids[0]:null;
+     switchView('all');
+     report(data.scheduledAt&&customized?'Download scheduled.':`${ids.length} download${ids.length===1?'':'s'} added. Downloads start as slots become available.`);
+   }catch(error){feedback(error?.message||String(error),true);}
+   finally{submitting=false;sync();}
+ });
+})();

@@ -43,7 +43,7 @@ jobs:
           git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
             jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '
-              .head_sha == $sha and .head_branch == "feat/ywd-v050-preview"
+              .head_sha == $sha and (.head_branch | test("^feat/ywd-v[0-9]+-preview$"))
               and .head_repository.full_name == $repo and .event == "push"
               and .path == ".github/workflows/release.yml" and .conclusion == "success"' >/dev/null
           version="$(git show "$CANDIDATE_SHA:wails.json" | jq -er '.info.productVersion')"

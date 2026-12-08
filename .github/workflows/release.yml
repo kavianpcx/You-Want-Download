@@ -1,7 +1,7 @@
 name: Test and release Windows and Linux apps
 on:
   push:
-    branches: [main, master, feat/ywd-v050-preview]
+    branches: [main, master, feat/ywd-v050-preview, feat/ywd-v051-preview]
     tags: ['v*']
     paths-ignore: ['**/*.md', 'assets/**']
   pull_request:
@@ -57,6 +57,7 @@ jobs:
         run: |
           node --check frontend/dist/app.js
           node --check frontend/dist/queues.js
+          node --check frontend/dist/paste.js
           node --test tests/browser_extension_test.mjs
       - uses: actions/setup-python@v5
         with:
@@ -70,6 +71,7 @@ jobs:
         run: |
           python tests/ui_smoke.py
           python tests/queues_ui_smoke.py
+          python tests/pasted_links_ui_smoke.py
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
@@ -82,7 +84,7 @@ jobs:
         run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./cmd/ywd-browser-host
   windows-release:
     name: Build Windows release assets
-    if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/ywd-v050-preview')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
+    if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/feat/ywd-v'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
     needs: [engine, windows-tests]
     runs-on: windows-latest
     env:
@@ -167,6 +169,24 @@ jobs:
           } finally {
             if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force }
           }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test Add URL with the installed Windows app and local downloads
+        shell: pwsh
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0
+          if ($LASTEXITCODE -ne 0) { throw 'Windows UI test dependencies failed' }
+          $app = Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test/You-Want-Download.exe'
+          ./tests/windows_batch_smoke.ps1 -Executable $app -EvidenceDirectory qa-output
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-pasted-links-evidence
+          path: qa-output/*
+          if-no-files-found: ignore
       - name: Bundle optional browser integration
         shell: pwsh
         run: |
@@ -185,7 +205,7 @@ jobs:
           if-no-files-found: error
   linux-release:
     name: Build Debian/Ubuntu Linux release asset
-    if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/feat/ywd-v050-preview')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
+    if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/feat/ywd-v'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
     needs: [engine, windows-tests]
     runs-on: ubuntu-22.04
     env:

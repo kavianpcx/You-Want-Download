@@ -1,0 +1,122 @@
+"""Browser smoke test for the production Add URL dialog and Wails bridge contract."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import expect, sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def run(port):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"), args=["--no-sandbox"]
+        )
+        page = browser.new_page(viewport={"width":790,"height":580})
+        page.set_default_timeout(7000)
+        errors, remote = [], []
+        base = f"http://127.0.0.1:{port}/"
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("request", lambda request: remote.append(request.url) if not request.url.startswith(base) else None)
+        page.add_init_script(r"""
+          const handlers = {};
+          window.runtime = {EventsOn: (name, fn) => {handlers[name]=fn}};
+          window.fixture = {checks:[], downloads:[], reviews:[], folderCalls:0, reviewLag:false};
+          const clip = 'Readme (https://files.example/one.zip), https://files.example/two.zip\n'
+            + 'https://files.example/one.zip    ftp://files.example/unsupported.zip';
+          window.go = {main:{App:{
+            WindowIsMaximised:async()=>false,
+            State:async()=>({version:'test',settings:{segments:4,autoPaste:false,downloadDirectory:'/downloads'},items:[],queues:[]}),
+            Clipboard:async()=>clip,
+            ChooseDirectory:async()=>{fixture.folderCalls++;return '/chosen/downloads'},
+            ReviewPastedLinks:async text=>{
+              fixture.reviews.push(text);
+              if(fixture.reviewLag && text.includes('previous'))await new Promise(r=>setTimeout(r,500));
+              const links=text.match(/[a-z]+:\/\/[^\s,()]+/gi)||[];
+              return links.map((url,i)=>({url,status:!/^https?:/.test(url)?'invalid':links.indexOf(url)<i?'duplicate':'valid'}));
+            },
+            CheckPastedLinks:async urls=>{
+              fixture.checks.push(urls);
+              const results = urls.map(url => url.endsWith('one.zip')
+                ? {url,status:'available'} : {url,status:'unknown',reason:'The server did not support HEAD.'});
+              for(const [index,row] of results.entries()){
+                await new Promise(r=>setTimeout(r,index===0?100:600));
+                handlers['downloads:pasted-link-checked']?.({index,row});
+              }
+              return results;
+            },
+            AddReviewedDownloads:async data=>{fixture.downloads.push(data);return data.urls.map((_,i)=>String(i));}
+          }}};
+        """)
+        page.goto(base)
+        page.keyboard.press("Control+n")
+        dialog = page.get_by_role("dialog",name="Add URLs")
+        expect(dialog).to_be_visible()
+        expect(dialog.get_by_role("textbox",name="Paste links")).to_be_focused()
+        expect(dialog.get_by_role("button",name="Start selected now")).to_be_disabled()
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+        page.keyboard.press("Control+Shift+v")
+        expect(dialog).to_be_visible()
+        expect(dialog.get_by_text("2 selected · 1 duplicate · 1 invalid")).to_be_visible()
+        expect(dialog.locator("#paste-rows li")).to_have_count(4)
+        expect(dialog.get_by_role("checkbox",name="Select link 3")).to_be_disabled()
+        expect(dialog.get_by_role("checkbox",name="Select link 4")).to_be_disabled()
+        assert not page.evaluate("fixture.checks.length || fixture.downloads.length")
+        assert dialog.locator("#add-advanced").is_hidden()
+        assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth")
+        assert dialog.locator("#add-directory").input_value() == ""
+        dialog.get_by_role("button",name="Check all").click()
+        expect(dialog.get_by_text("Server replied")).to_be_visible()
+        expect(dialog.get_by_text("Checking…",exact=True)).to_be_visible()
+        expect(dialog.get_by_text("The file download has not been tested.",exact=False)).to_be_visible()
+        expect(dialog.get_by_text("Not confirmed")).to_be_visible()
+        assert page.evaluate("fixture.checks.map(x=>x.length)") == [2]
+        assert page.evaluate("fixture.downloads.length") == 0
+        dialog.get_by_role("button",name="Check link 2").click()
+        expect(dialog.get_by_text("Checked 1 link.",exact=False)).to_be_visible()
+        assert page.evaluate("fixture.checks.map(x=>x.length)") == [2,1]
+        dialog.get_by_role("checkbox",name="Select link 2").press("Space")
+        expect(dialog.get_by_text("1 selected · 1 duplicate · 1 invalid")).to_be_visible()
+        dialog.get_by_role("button",name="Choose folder").click()
+        expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/chosen/downloads")
+        screenshot = os.environ.get("PASTED_LINKS_SCREENSHOT")
+        assert dialog.get_by_role("button",name="Start selected now").evaluate(
+            "button => button.getBoundingClientRect().bottom <= innerHeight"
+        )
+        if screenshot:
+            page.set_viewport_size({"width":790,"height":680})
+            dialog.screenshot(path=screenshot)
+            page.set_viewport_size({"width":790,"height":580})
+        dialog.get_by_role("button",name="Start selected now").click()
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("fixture.downloads") == [{"urls":["https://files.example/one.zip"],"directory":"/chosen/downloads"}]
+        page.locator("#new-download").click()
+        field = dialog.get_by_role("textbox",name="Paste links")
+        page.evaluate("fixture.reviewLag=true")
+        field.fill("https://files.example/previous.zip")
+        page.wait_for_function("() => fixture.reviews.some(x=>x.includes('previous.zip'))")
+        field.fill("https://files.example/current.zip")
+        expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/current.zip")
+        page.wait_for_timeout(500)
+        expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/current.zip")
+        expect(dialog.locator("#add-advanced summary")).to_be_visible()
+        assert not errors, errors
+        assert not remote, remote
+        browser.close()
+        print("PASS: Ctrl+N, clipboard, mixed paste, duplicate/invalid, passive review, progressive explicit checks, keyboard selection, folder, immediate start, stale review, 790px.")
+
+
+if __name__ == "__main__":
+    directory = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+    with ThreadingHTTPServer(("127.0.0.1",0),partial(QuietHandler,directory=directory)) as server:
+        Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            run(server.server_port)
+        finally:
+            server.shutdown()

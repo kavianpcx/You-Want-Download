@@ -2,7 +2,7 @@
 Mocked native bridge is used only for the OS APIs and download data.
 """
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 import os
 import re
 
@@ -34,10 +34,14 @@ def main():
     html = UI.read_text()
     css = (UI.parent / 'styles.css').read_text()
     js = (UI.parent / 'app.js').read_text().replace("const preview = params.has('preview');", 'const preview = true;')
+    paste_css = (UI.parent / 'paste.css').read_text()
+    paste_js = (UI.parent / 'paste.js').read_text()
     html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]+>', '', html)
     html = html.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
-    html = html.replace('<script defer src="app.js"></script>', '')
-    html = html.replace('</body>', '<script>' + js + '</script></body>')
+    html = html.replace('<link rel="stylesheet" href="paste.css">', '<style>' + paste_css + '</style>')
+    html = html.replace('<script defer src="app.js"></script>', '').replace('<script defer src="paste.js"></script>', '')
+    review_fixture = "mock.ReviewPastedLinks = async value => [{url: value.trim(), status: 'valid'}];"
+    html = html.replace('</body>', '<script>' + js + '\n' + review_fixture + '\n' + paste_js + '</script></body>')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
         page = browser.new_page(viewport={'width': 1080, 'height': 720}, device_scale_factor=1)
@@ -118,12 +122,13 @@ def main():
         assert page.locator('#add-dialog').is_visible()
         assert page.locator('#add-url').input_value() == 'https://example.com/from-clipboard.zip'
         assert page.locator('#add-advanced').get_attribute('open') is None
+        page.locator('#add-url').fill('https://example.com/my-archive.zip')
+        expect(page.locator('#paste-rows bdi')).to_have_text('https://example.com/my-archive.zip')
         page.locator('#add-advanced summary').click()
         assert page.locator('#add-connections').input_value() == '10'
-        page.locator('#add-url').evaluate("field => { field.value = 'https://example.com/my-archive.zip'; }")
         choose_option(page, 'Connections per file', '2 connections')
         page.locator('#add-checksum').evaluate('(field, value) => { field.value = value; }', 'a' * 64)
-        page.get_by_role('button', name='Start download').click()
+        page.get_by_role('button', name='Start selected now').click()
         assert page.locator('.download-row').count() == 5
         page.get_by_role('option').first.click()
         assert page.locator('#details').is_visible()
@@ -144,7 +149,7 @@ def main():
         page.locator('.menu').filter(has=page.locator('summary',has_text='Tasks')).locator('summary').click()
         page.locator('[data-command=clipboard]').click()
         assert page.locator('#add-url').input_value() == 'https://example.com/from-clipboard.zip'
-        page.locator('[data-dismiss]').first.click()
+        page.locator('[data-paste-dismiss]').first.click()
         page.locator('.menu').filter(has=page.locator('summary',has_text='Downloads')).locator('summary').click()
         page.locator('[data-command=pause-all]').click()
         assert page.locator('.download-row').count() == 5

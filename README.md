@@ -18,12 +18,12 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 | Windows 10 / 11 x64 | File |
 | --- | --- |
-| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.5.0-x64-Setup.exe` |
-| Standalone portable program, no installation | `You-Want-Download-0.5.0-Portable.exe` |
+| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.5.1-x64-Setup.exe` |
+| Standalone portable program, no installation | `You-Want-Download-0.5.1-Portable.exe` |
 
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
-**Updating from v0.4.3 or older:** quit the app and install or replace it with v0.5.0 once. Starting with v0.5.0, compatible Windows Setup and Portable copies can use **Updates → Check for updates → Download and install**. Pause or finish open downloads before restarting. The app verifies the official GitHub package before closing; old history/settings share the same profile. Linux and unsupported Windows layouts retain the release-page option.
+**Updating from v0.4.3 or older:** quit the app and install or replace it with the current release once. Starting with v0.5.0, compatible Windows Setup and Portable copies can use **Updates → Check for updates → Download and install**. Pause or finish open downloads before restarting. The app verifies the official GitHub package before closing; old history/settings share the same profile. Linux and unsupported Windows layouts retain the release-page option.
 
 ### Linux (Debian / Ubuntu, x64)
 
@@ -39,8 +39,10 @@ The Linux build supports regular downloads. Selecting multiple adapters does not
 
 1. **Copy** a direct `https://...` or `http://...` file URL.
 2. Open You Want Download, click **Add URL** (`Ctrl+N`). The URL is **prefilled from the clipboard**, if valid and enabled in Settings.
-3. Click **Start download**. The app chooses the filename, destination folder, and connection count from your saved settings automatically.
+3. For one link, click **Start download**. For several URLs pasted together (even in surrounding text), review which links to keep, choose a folder if needed, and start the selected downloads directly. No named queue or schedule is required.
 4. **Advanced options** is optional: change file name, destination, start time, number of connections, or expected SHA-256 for this one file.
+
+**Check links** is optional. It requests headers for eligible public links; no file is downloaded. A server that rejects HEAD, requires a browser login, or cannot be reached is shown as unconfirmed, not automatically marked invalid. Private-network links are not probed.
 
 There is no continuous background clipboard watcher. The clipboard is read only when Add URL opens (or when you explicitly use **Tasks → Add from clipboard**, `Ctrl+Shift+V`). The app rejects clipboard content that is not a valid HTTP(S) URL. Only HTTP and HTTPS downloads are supported.
 
@@ -64,14 +66,14 @@ See [named queues and selected-link review](docs/named-download-queues.md), [opt
 
 ## Use multiple Internet connections
 
-1. Connect Windows to two or more independent Internet links. Wi-Fi plus USB tethering is one example.
+1. Connect Windows to two independent Internet links before opening the app. A simple setup is modem A over Ethernet and modem B over Wi-Fi. For two Wi-Fi networks, use a second adapter (for example a USB Wi-Fi dongle), with one adapter per network. The app does not connect to or authenticate with a second Wi-Fi itself.
 2. Open **Settings → Connection → Combine adapters**. Select the adapters you want. Leaving the list unchecked considers up to 16 active IPv4 adapters, including VPNs and virtual adapters.
 3. Set **Connections per file** to at least the number of links to use. For ten adapters, choose **10**, **12** or **16**. Start a large direct HTTP(S) download.
 4. Select the download and open its details to see how many bytes each route has contributed in the current run.
 
 Each Windows socket uses the IPv4 address and outgoing interface of its assigned adapter. Compatible routes pick up work from a shared queue, so a faster route can download more chunks. A failed chunk can resume on another compatible adapter. The app uses one route when the server only offers a full response or its file version cannot be verified across byte-range responses.
 
-Combining applies to downloads inside the app. It requires a direct IPv4 route through each participating adapter and a server that supports consistent HTTP byte ranges. Use **System default** for explicit proxy downloads. Small files can use fewer connections. Adapters on the same uplink, metered plans and server or connection throttling affect practical throughput. The app uses the system DNS resolver. It does not change Windows routing tables. Actual multi-ISP throughput varies by system and server.
+Combining applies to downloads inside the app. It requires a direct IPv4 route through each participating adapter and a server that supports consistent HTTP byte ranges. Use **System default** for explicit proxy downloads. Small files can use fewer connections. Adapters on the same uplink, metered plans and server or connection throttling affect practical throughput. The app uses the system DNS resolver. It does not change Windows routing tables. Actual multi-ISP throughput varies by system and server. Two radios on the same internet line do not create a second uplink. To confirm both are contributing, inspect per-adapter bytes during a large range-capable download; compare A, B and A+B for the same file and verify its checksum.
 
 The routing approach was independently implemented. Related open-source projects include [ADM](https://github.com/StrStark/advance-download-manager) and [DualBond](https://github.com/bhutano/DualBond). [OpenMPTCProuter](https://github.com/Ysurac/openmptcprouter) uses a router and VPS for network-wide aggregation.
 

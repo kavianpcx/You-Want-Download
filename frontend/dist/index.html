@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="queues.css"><script defer src="app.js"></script><script defer src="queues.js"></script></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><script defer src="app.js"></script><script defer src="queues.js"></script><script defer src="paste.js"></script></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v4h16v-4"/></symbol>
@@ -62,7 +62,7 @@
    <details class="menu"><summary>Tools</summary><div class="menu-pop"><button data-command="settings">Options / Settings</button><button data-command="connection">Connection settings</button><button data-command="updates">Check updates</button></div></details>
    <details class="menu"><summary>Help</summary><div class="menu-pop"><button data-command="repository">Source code</button><button data-command="releases">GitHub releases</button></div></details>
   </div>
-  <header class="toolbar"><div class="page-name" id="page-title">All downloads</div><div class="toolbar-actions"><label class="searchbox"><svg><use href="#i-search"/></svg><input id="search" aria-label="Search downloads" placeholder="Search files..." autocomplete="off"></label><button id="open-batch-review" class="secondary-btn" type="button">Batch links</button><button id="new-download" class="primary-btn"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button></div></header>
+  <header class="toolbar"><div class="page-name" id="page-title">All downloads</div><div class="toolbar-actions"><label class="searchbox"><svg><use href="#i-search"/></svg><input id="search" aria-label="Search downloads" placeholder="Search files..." autocomplete="off"></label><button id="open-batch-review" class="secondary-btn" type="button" title="Save links to a named queue without starting">Save to queue</button><button id="new-download" class="primary-btn"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button></div></header>
   <div id="browser-offer" class="browser-offer" hidden><span>Review selected links from Chrome or Edge with the optional extension.</span><button type="button" class="secondary-btn" id="browser-offer-setup">Extension setup</button><button type="button" class="secondary-btn" id="browser-offer-dismiss">Not now</button></div>
   <section id="downloads-screen" class="screen active-screen">
    <div class="action-strip" aria-label="Download toolbar"><button id="action-resume" class="tool-btn" title="Resume selected" disabled><svg><use href="#i-play"/></svg>Resume</button><button id="action-pause" class="tool-btn" title="Pause selected" disabled><svg><use href="#i-pause"/></svg>Pause</button><button id="action-folder" class="tool-btn" title="Show completed file" disabled><svg><use href="#i-folder"/></svg>Open folder</button><button id="action-remove" class="tool-btn danger-tool" title="Remove selected task" disabled><svg><use href="#i-trash"/></svg>Remove</button><span class="strip-spacer"></span><span class="speed-readout" id="global-speed">↓ 0 B/s</span></div>
@@ -81,14 +81,14 @@
   </div>
   <form id="settings-form">
    <div class="setting-group" data-setting-group="general">
-    <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, a valid copied HTTP(S) link fills the URL field automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
+    <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, copied text containing HTTP(S) links fills the input automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Review selected links from Chrome or Edge. It is not installed automatically.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn">Open setup guide</button></div>
     <p class="setting-foot">The clipboard is read only when you open Add URL. No background clipboard monitoring.</p>
    </div>
    <div class="setting-group" data-setting-group="connection" hidden>
     <div class="setting-card"><div class="setting-info"><h2>Connections per file (default)</h2><p>Split a supported file into parallel byte-range requests. All new downloads inherit this setting.</p></div><select id="settings-segments" aria-label="Default connections per file"><option>1</option><option>2</option><option>4</option><option>8</option><option>10</option><option>12</option><option>16</option></select></div>
     <div class="setting-card"><div class="setting-info"><h2>Use multiple Internet connections</h2><p>Use up to 16 IPv4 adapters for a supported file. Set at least as many connections as the adapters you want to use.</p></div><select id="settings-network-mode" aria-label="Network routing mode"><option value="system">System default</option><option value="combine">Combine adapters</option></select></div>
-    <div id="network-controls" class="network-controls" hidden><div class="setting-info"><h2>Network adapters</h2><p>Select the adapters with separate Internet access. With no selection, the app considers up to 16 active IPv4 adapters.</p></div><div id="network-adapters" class="adapter-list"></div><button type="button" id="refresh-adapters" class="secondary-btn">Refresh adapters</button></div>
+    <div id="network-controls" class="network-controls" hidden><div class="setting-info"><h2>Network adapters</h2><p>Connect both in Windows first, for example Ethernet and Wi-Fi, or a second USB Wi-Fi adapter. Select both adapters and set at least two connections per file. A proxy or a server without supported byte ranges or validators can limit downloads to one adapter. With none selected, the app considers up to 16 active IPv4 adapters.</p></div><div id="network-adapters" class="adapter-list"></div><button type="button" id="refresh-adapters" class="secondary-btn">Refresh adapters</button></div>
     <p class="setting-foot">Combining requires direct connections and matching HTTP range responses. Disable the configured proxy to use it.</p>
    </div>
    <div class="setting-group" data-setting-group="save" hidden>
@@ -120,7 +120,43 @@
    </section>
  </main>
 </div>
-<dialog id="add-dialog" aria-labelledby="dialog-heading"><form id="add-form" class="dialog-content"><div class="dialog-head"><div><h2 id="dialog-heading">New download</h2><p>Paste a direct link, or copy it before opening this dialog.</p></div><button type="button" class="icon-btn" data-dismiss aria-label="Close new download"><svg><use href="#i-close"/></svg></button></div><label>Download URL<input id="add-url" type="url" placeholder="https://example.com/archive.zip" required autofocus></label><details id="add-advanced" class="advanced-options"><summary>Advanced options <span>File name, folder, schedule, connections, SHA-256</span></summary><label>File name <span>(optional)</span><input id="add-filename" type="text" placeholder="Use the filename from the link"></label><div class="field-row"><label>Save to<input id="add-directory" readonly type="text" placeholder="Default Downloads folder"></label><button class="secondary-btn browse-btn" id="browse-directory" type="button"><svg><use href="#i-folder"/></svg>Browse</button></div><div class="field-row"><label>Connections per file<select id="add-connections"><option value="1">1 connection</option><option value="2">2 connections</option><option value="4">4 connections</option><option value="8">8 connections</option><option value="10">10 connections</option><option value="12">12 connections</option><option value="16">16 connections</option></select></label><label>Start at <span>(optional)</span><input id="add-schedule" type="datetime-local"></label></div><label>Expected SHA-256 <span>(optional)</span><input id="add-checksum" type="text" pattern="[A-Fa-f0-9]{64}" maxlength="64" spellcheck="false" placeholder="64 hexadecimal characters"></label><div class="dialog-note"><svg><use href="#i-info"/></svg>Parallel connections work only if the server supports HTTP range requests.</div></details><p id="add-defaults-hint" class="add-defaults-hint">Using saved defaults</p><div class="dialog-buttons"><button type="button" class="secondary-btn" data-dismiss>Cancel</button><button type="submit" class="primary-btn"><svg><use href="#i-download"/></svg>Start download</button></div></form></dialog>
+<dialog id="add-dialog" aria-labelledby="dialog-heading">
+ <form id="add-form" class="dialog-content paste-dialog">
+  <div class="dialog-head paste-heading">
+   <div class="paste-heading-icon" aria-hidden="true"><svg><use href="#i-link"/></svg></div>
+   <div><h2 id="dialog-heading">Add URLs</h2><p>Paste links to review them and start the ones you choose.</p></div>
+   <button type="button" class="icon-btn" data-paste-dismiss aria-label="Close Add URLs"><svg><use href="#i-close"/></svg></button>
+  </div>
+  <div class="paste-stage">
+   <label for="add-url">Paste links</label>
+   <textarea id="add-url" rows="3" maxlength="262144" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="paste-help" placeholder="https://example.com/archive.zip" autofocus></textarea>
+   <p id="paste-help">Paste one or more HTTP(S) links, even from a paragraph. Reviewing the text does not contact any website.</p>
+  </div>
+  <section id="paste-review" class="paste-review" aria-label="Review links" hidden>
+   <div class="paste-review-head">
+    <div><h3>Review links</h3><span id="paste-summary" role="status"></span></div>
+    <button id="paste-check-all" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Check all</span></button>
+   </div>
+   <ul id="paste-rows" aria-label="Recognized links"></ul>
+   <div class="paste-review-foot"><label><input id="paste-select-all" type="checkbox">Select all addable</label><span>Optional checks use HEAD requests. They do not download files.</span></div>
+  </section>
+  <div class="paste-destination">
+   <div class="paste-folder-icon" aria-hidden="true"><svg><use href="#i-folder"/></svg></div>
+   <label for="add-directory">Save to<input id="add-directory" readonly type="text" placeholder="Use saved download folders"></label>
+   <button class="secondary-btn" id="browse-directory" type="button">Choose folder</button>
+   <button class="icon-btn" id="paste-reset-folder" type="button" hidden aria-label="Use saved download folders" title="Use saved download folders"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
+  <details id="add-advanced" class="advanced-options" hidden>
+   <summary>Single-link options <span>File name, connections, SHA-256, schedule</span></summary>
+   <label>File name <span>(optional)</span><input id="add-filename" type="text" placeholder="Use the filename from the link"></label>
+   <div class="field-row"><label>Connections per file<select id="add-connections"><option value="1">1 connection</option><option value="2">2 connections</option><option value="4">4 connections</option><option value="8">8 connections</option><option value="10">10 connections</option><option value="12">12 connections</option><option value="16">16 connections</option></select></label><label>Start at <span>(optional)</span><input id="add-schedule" type="datetime-local"></label></div>
+   <label>Expected SHA-256 <span>(optional)</span><input id="add-checksum" type="text" pattern="[A-Fa-f0-9]{64}" maxlength="64" spellcheck="false" placeholder="64 hexadecimal characters"></label>
+   <div class="dialog-note"><svg aria-hidden="true"><use href="#i-info"/></svg>Parallel connections need a server that supports HTTP range requests.</div>
+  </details>
+  <p id="paste-feedback" class="paste-feedback" role="status"></p>
+  <div class="dialog-buttons paste-footer"><button type="button" class="secondary-btn" data-paste-dismiss>Cancel</button><button id="paste-start" type="submit" class="primary-btn" disabled><svg aria-hidden="true"><use href="#i-download"/></svg><span>Start selected now</span></button></div>
+ </form>
+</dialog>
 <dialog id="batch-dialog" class="queue-dialog" aria-labelledby="batch-heading">
  <div class="dialog-content">
   <div class="dialog-head"><div><h2 id="batch-heading">Add multiple links</h2><p>Review and choose what to save. Nothing downloads until you start or schedule the queue.</p></div><button type="button" class="icon-btn" data-queue-dismiss aria-label="Close batch review"><svg><use href="#i-close"/></svg></button></div>

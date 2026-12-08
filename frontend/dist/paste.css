@@ -1,0 +1,56 @@
+#add-dialog{width:min(670px,calc(100vw - 28px));max-height:calc(100vh - 30px)}
+.paste-dialog{font-family:Inter,"Segoe UI Variable Text","Segoe UI",ui-sans-serif,system-ui,sans-serif}
+.paste-dialog [hidden]{display:none!important}
+.paste-heading{justify-content:start;align-items:flex-start;gap:10px}
+.paste-heading .icon-btn{margin-inline-start:auto}
+.paste-heading-icon,.paste-folder-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:8px;color:#a8c9ff;background:#283b58}
+.paste-heading-icon svg{width:20px;height:20px}
+.paste-stage>label{margin:0 0 5px}
+.paste-stage textarea{display:block;width:100%;min-height:73px;max-height:240px;padding:8px 10px;resize:vertical;border:1px solid #43546b;border-radius:7px;background:#111822;color:var(--text);font:inherit;font-size:12px;line-height:1.55}
+.paste-stage textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.paste-stage textarea::placeholder{color:#8e9db2}
+.paste-stage p,.paste-feedback{font-size:11px;color:var(--muted);margin:7px 0 9px}
+.paste-review{border:1px solid #3a485e;background:#151e2a;border-radius:8px;margin:12px 0}
+.paste-review-head{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:8px 10px 7px;border-bottom:1px solid #344256}
+.paste-review-head h3{margin:0;font-size:13px}
+#paste-summary{display:block;color:#aebdd0;font-size:10px;margin-top:3px}
+#paste-check-all{height:28px;padding:0 8px;font-size:11px}
+#paste-check-all svg{width:13px;height:13px}
+#paste-rows{display:grid;gap:0;list-style:none;padding:0;margin:0;max-height:194px;overflow:auto;scrollbar-color:#506480 #1b2532}
+.paste-row{display:grid;grid-template-columns:16px minmax(0,1fr) max-content max-content;gap:8px;align-items:center;padding:7px 10px;border-bottom:1px solid #2e3b4e;min-width:0}
+.paste-row:last-child{border-bottom:0}
+.paste-row .paste-url{min-width:0}
+.paste-row .paste-url bdi{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.paste-row .paste-url small{display:block;color:#aebdd0;font-size:10px;margin:3px 0;overflow-wrap:anywhere;line-height:1.25}
+.paste-review input[type=checkbox]{appearance:auto;width:14px;height:14px;display:inline-block;margin:0;accent-color:#7cafff}
+.paste-status{display:inline-flex;align-items:center;gap:4px;padding:2px 6px;border-radius:5px;border:1px solid #41536b;background:#242f40;color:#bac9dc;font-size:10px;font-weight:650;white-space:nowrap}
+.paste-status svg{width:12px;height:12px}
+.paste-status.available{background:#173932;color:#8ce4c5;border-color:#376458}
+.paste-status.unavailable,.paste-status.invalid{background:#3b2932;color:#ffb5b9;border-color:#684050}
+.paste-status.unknown,.paste-status.duplicate{background:#3b3226;color:#ffda99;border-color:#655537}
+.paste-status.checking{background:#243955;color:#b9d8ff;border-color:#43628e}
+.paste-check-row{height:24px;padding:0 7px;font-size:10px}
+.paste-review-foot{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap;padding:6px 10px;border-block-start:1px solid #344256;color:#aebdd0;font-size:10px}
+.paste-review-foot label{display:flex;align-items:center;gap:5px;font-size:10px;margin:0;white-space:nowrap}
+.paste-destination{display:flex;align-items:flex-end;gap:7px;border:1px solid #3a485e;border-radius:8px;padding:8px 9px;background:#18222f}
+.paste-destination label{min-width:0;flex:1;margin:0}
+.paste-destination label>input{margin-top:4px;height:30px}
+.paste-folder-icon{width:28px;height:29px;font-size:12px}
+.paste-destination .secondary-btn{height:30px;font-size:11px;padding:0 8px}
+.paste-feedback:empty{display:none}
+.paste-feedback.error{color:#ffb5b9}
+.paste-footer{margin-top:12px}
+@media(max-width:500px){
+ .paste-dialog{padding:12px}
+ .paste-row{grid-template-columns:15px minmax(0,1fr) max-content;gap:5px;padding:6px 7px}
+ .paste-check-row{grid-column:2;justify-self:start}
+ .paste-folder-icon{display:none}
+}
+@media(max-height:640px){
+ .paste-dialog{padding:14px 16px}
+ .paste-heading{margin-bottom:10px}
+ .paste-stage textarea{min-height:60px;height:60px}
+ .paste-review{margin:8px 0}
+ #paste-rows{max-height:150px}
+ .paste-footer{position:sticky;bottom:0;z-index:1;margin:8px -2px -1px;padding:5px 2px;background:#1a222d}
+}

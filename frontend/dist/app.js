@@ -5,7 +5,7 @@ const preview = params.has('preview');
 const backend = window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
 let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.4.1' };
-let view = 'all', query = '', selected = null, pending = false;
+let view = 'all', query = '', selected = null;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
 const samples = [
  {id:'demo-1',fileName:'Design-assets.zip',url:'https://example.com/design-assets.zip',status:'downloading',total:912680550,downloaded:593240200,speed:6453451,connections:8,routes:[{label:'Wi-Fi',bytes:380000},{label:'Ethernet',bytes:890000}],directory:'C:\\Downloads',target:'C:\\Downloads\\Design-assets.zip',parts:[{start:0,end:100}]},
@@ -302,15 +302,7 @@ function renderAdapters(){
  }
 }
 async function loadAdapters(){const found=await task('NetworkInterfaces');if(Array.isArray(found)){adapters=found;renderAdapters()}}
-function validLink(value){try{const u=new URL(value.trim());return ['http:','https:'].includes(u.protocol)&&!!u.hostname&&!u.username&&!u.password}catch{return false}}
-async function openAdd(forceClipboard=false){
- const dialog=$('add-dialog');if(dialog.open){$('add-url').focus();return}
- $('add-form').reset();$('add-advanced').open=false;$('add-connections').value=String(state.settings.segments||4);
- $('add-defaults-hint').textContent=`Defaults: ${state.settings.segments||4} connections · ${state.settings.downloadDirectory||'Downloads folder'}`;
- dialog.showModal();$('add-url').focus();
- if(forceClipboard||state.settings.autoPaste!==false){const copied=await task('Clipboard');if(dialog.open&&$('add-url').value.trim()===''&&typeof copied==='string'&&validLink(copied)){$('add-url').value=copied.trim();$('add-url').select()}}
-}
-function closeDialog(){ $('add-dialog').close() }
+function openAdd(forceClipboard=false){return window.openPastedDownloads?.(forceClipboard)}
 function bindClicks(){
  document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{
    const action=button.dataset.window;
@@ -334,9 +326,7 @@ function bindClicks(){
  document.querySelectorAll('[data-command]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);commands[btn.dataset.command]?.()}));
  document.querySelectorAll('.menu').forEach(m=>m.addEventListener('toggle',()=>{if(m.open)document.querySelectorAll('.menu').forEach(other=>{if(other!==m)other.open=false})}));
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('.app-menu'))document.querySelectorAll('.menu[open]').forEach(m=>m.open=false)});
- $('search').addEventListener('input',e=>{query=e.target.value.toLowerCase().trim();renderList()});$('add-dialog').addEventListener('click',e=>{if(e.target===$('add-dialog'))closeDialog()});document.querySelectorAll('[data-dismiss]').forEach(b=>b.addEventListener('click',closeDialog));
- $('add-form').addEventListener('submit',async e=>{e.preventDefault();if(pending)return;pending=true;const btn=$('add-form').querySelector('[type=submit]');btn.disabled=true;try{const url=$('add-url').value.trim();const when=$('add-schedule').value;const data={url,fileName:$('add-filename').value.trim(),directory:$('add-directory').value.trim(),connections:Number($('add-connections').value),scheduledAt:when?new Date(when).toISOString():'',sha256:$('add-checksum').value.trim()};const id=await task('Add',data);if(id!==undefined){closeDialog();$('add-form').reset();selected=id;switchView('all')}}finally{pending=false;btn.disabled=false}});
- $('browse-directory').addEventListener('click',async()=>{const directory=await task('ChooseDirectory');if(directory)$('add-directory').value=directory});
+ $('search').addEventListener('input',e=>{query=e.target.value.toLowerCase().trim();renderList()});
  $('action-resume').addEventListener('click',()=>selected&&task('Resume',selected).then(refresh));$('action-pause').addEventListener('click',()=>selected&&task('Pause',selected).then(refresh));$('action-folder').addEventListener('click',()=>selected&&task('ShowFile',selected));$('action-remove').addEventListener('click',async()=>{const i=state.items.find(i=>i.id===selected);if(i&&confirm(`Remove "${i.fileName}" from the list?\nDownloaded files will not be deleted.`)){await task('Remove',i.id);selected=null;refresh()}});
  $('close-details').addEventListener('click',()=>{selected=null;refresh()});$('save-connections').addEventListener('click',async()=>{if(!selected)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',selected,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
  $('settings-form').addEventListener('submit',async e=>{e.preventDefault();const s={

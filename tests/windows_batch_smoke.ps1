@@ -1,0 +1,212 @@
+param(
+    [Parameter(Mandatory = $true)][string]$Executable,
+    [string]$EvidenceDirectory = "qa-output"
+)
+
+# Requires an interactive Windows runner, Python, and pywinauto==0.6.9.
+# The same script can target an installed app or the portable candidate.
+$ErrorActionPreference = 'Stop'
+$exe = (Resolve-Path -LiteralPath $Executable).Path
+$out = (New-Item -ItemType Directory -Force -Path $EvidenceDirectory).FullName
+@'
+import hashlib
+import http.server
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from pywinauto import Desktop
+from pywinauto.keyboard import send_keys
+import win32clipboard
+import win32con
+
+exe, evidence = map(Path, sys.argv[1:3])
+first_name, second_name = "batch-keep.bin", "batch-skip.bin"
+payloads = {
+    "/" + first_name: bytes(range(256)) * 1024,
+    "/" + second_name: b"must not be downloaded",
+}
+requests = []
+lock = threading.Lock()
+
+
+class Fixture(http.server.BaseHTTPRequestHandler):
+    def respond(self, write):
+        with lock:
+            requests.append((self.command, self.path))
+        body = payloads.get(self.path)
+        if body is None:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("ETag", '"native-batch-fixture-v1"')
+        self.end_headers()
+        if write:
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                # The engine may close its initial range probe after seeing no range support.
+                pass
+
+    def do_GET(self):
+        self.respond(True)
+
+    def do_HEAD(self):
+        self.respond(False)
+
+    def log_message(self, *_):
+        pass
+
+
+def wait_for(predicate, message, timeout=15):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        result = predicate()
+        if result:
+            return result
+        time.sleep(0.15)
+    raise AssertionError(message)
+
+
+def pick(window, text, kinds, timeout=15, prefix=False):
+    def info():
+        return [
+            (item, item.element_info.control_type, item.window_text())
+            for item in window.descendants()
+            if item.is_visible()
+        ]
+
+    def find():
+        return next(
+            (
+                item for item, kind, name in info()
+                if kind in kinds and (name.startswith(text) if prefix else name == text)
+            ),
+            None,
+        )
+
+    try:
+        return wait_for(find, "Missing accessible control: " + text, timeout)
+    except AssertionError:
+        print("Visible controls:", [(kind, name) for _, kind, name in info() if name][:90])
+        raise
+
+
+def snapshot_requests():
+    with lock:
+        return list(requests)
+
+
+def set_clipboard(window, value):
+    for attempt in range(10):
+        try:
+            win32clipboard.OpenClipboard(window.handle)
+            break
+        except Exception:
+            if attempt == 9:
+                raise
+            time.sleep(0.1)
+    try:
+        win32clipboard.EmptyClipboard()
+        win32clipboard.SetClipboardData(win32con.CF_UNICODETEXT, value)
+    finally:
+        win32clipboard.CloseClipboard()
+
+
+def screenshot(window, name):
+    try:
+        image = window.capture_as_image()
+        if image is not None:
+            image.save(evidence / name)
+    except Exception as error:
+        print("Screenshot unavailable:", type(error).__name__, flush=True)
+
+
+with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
+    home = Path(root) / "home"
+    roaming = home / "AppData" / "Roaming"
+    downloads = home / "Downloads"
+    roaming.mkdir(parents=True)
+    downloads.mkdir()
+    state = roaming / "YouWantDownload" / "downloads.json"
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+        uri = "http://127.0.0.1:" + str(server.server_port)
+        env = dict(os.environ, APPDATA=str(roaming), USERPROFILE=str(home))
+        app = subprocess.Popen([str(exe)], env=env)
+        window = None
+        try:
+            window = Desktop(backend="uia").window(title="You Want Download", process=app.pid)
+            window.wait("visible", timeout=40)
+            add = pick(window, "Add URL", {"Button"}, timeout=30, prefix=True)
+            window.set_focus()
+            set_clipboard(window, "No URL in the smoke fixture clipboard yet")
+            add.click_input()
+            edit = pick(window, "Paste links", {"Edit"})
+            set_clipboard(window, uri + "/" + first_name + "\r\n" + uri + "/" + second_name)
+            edit.click_input()
+            send_keys("^v")
+            first = pick(window, "Select link 1", {"CheckBox"})
+            second = pick(window, "Select link 2", {"CheckBox"})
+            assert first.get_toggle_state() == second.get_toggle_state() == 1, "Valid pasted links were not selected for review"
+            save_to = pick(window, "Save to", {"Edit"})
+            assert (save_to.get_value() or "").strip() in ("", "Use saved download folders"), "A per-batch folder override was set"
+            # Check all intentionally denies loopback links. The actual download path permits them.
+            time.sleep(0.7)
+            assert not snapshot_requests(), "Review unexpectedly contacted the HTTP fixture"
+            screenshot(window, "windows-batch-two-links.png")
+
+            second.click_input()
+            assert pick(window, "Select link 2", {"CheckBox"}).get_toggle_state() == 0
+            assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
+            pick(window, "Start selected now", {"Button"}).click_input()
+
+            expected = hashlib.sha256(payloads["/" + first_name]).hexdigest()
+            saved = downloads / first_name
+
+            def saved_hash_matches():
+                try:
+                    return saved.is_file() and hashlib.sha256(saved.read_bytes()).hexdigest() == expected
+                except OSError:
+                    return False
+
+            wait_for(saved_hash_matches, "Selected file was not saved intact to the default Downloads folder", 45)
+            assert not (downloads / second_name).exists(), "Unchecked link was saved"
+            seen = snapshot_requests()
+            assert ("GET", "/" + first_name) in seen, "No actual HTTP download of the selected file"
+            assert all(path != "/" + second_name for _, path in seen), "Unchecked link reached the loopback server"
+            print("PASS Windows Ctrl+V, local review, deselection, default folder, and exact saved bytes", flush=True)
+            (evidence / "windows-batch-smoke.json").write_text(json.dumps({
+                "selected": first_name, "deselected": second_name,
+                "destination": "default Downloads", "SHA256": expected,
+                "fixtureRequests": seen,
+            }, indent=2), encoding="utf-8")
+            screenshot(window, "windows-batch-after-download.png")
+        except Exception:
+            if window is not None:
+                screenshot(window, "windows-batch-failure.png")
+            try:
+                if state.is_file():
+                    (evidence / "windows-batch-failure-state.json").write_bytes(state.read_bytes())
+            except OSError:
+                pass
+            raise
+        finally:
+            app.terminate()
+            try:
+                app.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                app.kill()
+                app.wait(timeout=10)
+            server.shutdown()
+            server_thread.join(timeout=3)
+'@ | & python - $exe $out
+if ($LASTEXITCODE -ne 0) { throw "Windows batch UI smoke failed (exit $LASTEXITCODE)" }

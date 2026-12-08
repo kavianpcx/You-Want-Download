@@ -59,7 +59,7 @@ def run(port):
           }}};
         """)
         page.goto(f"http://127.0.0.1:{port}/")
-        page.get_by_role("button", name="Batch links").click()
+        page.get_by_role("button", name="Save to queue").click()
         dialog = page.get_by_role("dialog", name="Add multiple links")
         dialog.locator("#batch-input").fill(
             "https://example.net/one.zip\nfile:///ignored\nhttps://example.net/two.zip\nhttps://example.net/one.zip"
