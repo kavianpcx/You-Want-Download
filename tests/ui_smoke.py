@@ -9,11 +9,25 @@ import re
 UI = Path(__file__).resolve().parents[1] / 'frontend' / 'dist' / 'index.html'
 
 
+def assert_selected_option(page, trigger, value):
+    popup = page.locator('#' + trigger.get_attribute('aria-controls'))
+    selected = popup.locator('[role="option"][aria-selected="true"]')
+    actual = selected.all_text_contents()
+    assert actual == [value], ("YWD dropdown selected indicator regression", value, actual)
+    # This application paints a visible checkmark using the selected attribute.
+    assert selected.evaluate(
+        "(node) => getComputedStyle(node, '::after').borderRightStyle"
+    ) == 'solid'
+
+
 def choose_option(page, label, value):
     trigger = page.get_by_role('combobox', name=label)
     trigger.click()
     page.get_by_role('option', name=value, exact=True).click()
     assert trigger.get_attribute('aria-expanded') == 'false'
+    trigger.click()
+    assert_selected_option(page, trigger, value)
+    trigger.press('Escape')
 
 
 def main():
@@ -78,6 +92,9 @@ def main():
         connection_picker.press('ArrowDown')
         connection_picker.press('Enter')
         assert page.locator('#settings-segments').input_value() == '10'
+        connection_picker.click()
+        assert_selected_option(page, connection_picker, '10')
+        connection_picker.press('Escape')
         page.get_by_role('tab', name='Save To').click()
         assert page.locator('#settings-download-dir').input_value()
         page.locator('#choose-download-dir').click()
@@ -104,18 +121,18 @@ def main():
         page.locator('#add-advanced summary').click()
         assert page.locator('#add-connections').input_value() == '10'
         page.locator('#add-url').evaluate("field => { field.value = 'https://example.com/my-archive.zip'; }")
-        choose_option(page, 'Connections per file', '10 connections')
+        choose_option(page, 'Connections per file', '2 connections')
         page.locator('#add-checksum').evaluate('(field, value) => { field.value = value; }', 'a' * 64)
         page.get_by_role('button', name='Start download').click()
         assert page.locator('.download-row').count() == 5
         page.get_by_role('option').first.click()
         assert page.locator('#details').is_visible()
-        assert page.locator('#detail-connections').input_value() == '10'
+        assert page.locator('#detail-connections').input_value() == '2'
         assert page.locator('#detail-name').text_content() == 'my-archive.zip'
         assert page.locator('#detail-checksum').text_content() == 'SHA-256 supplied'
-        choose_option(page, 'Connections for selected download', '2')
+        choose_option(page, 'Connections for selected download', '4')
         page.locator('#save-connections').click()
-        assert page.locator('#detail-connections').input_value() == '2'
+        assert page.locator('#detail-connections').input_value() == '4'
         page.locator('#action-pause').click()
         page.locator('#action-resume').click()
         page.locator('#search').evaluate("field => { field.value = 'Project-backup'; field.dispatchEvent(new Event('input', {bubbles:true})); }")
