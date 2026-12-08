@@ -1,0 +1,196 @@
+name: Installed 0.4.3 everyday Windows usability (no publishing)
+
+on:
+  push:
+    branches: ['test/ywd-v0.4.3-dropdown-native']
+    paths: ['.github/workflows/test-v0.4.3-usability.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  installed-ui:
+    runs-on: windows-latest
+    timeout-minutes: 16
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check pywinauto==0.6.9
+      - name: Wait for Windows archive from exact clean candidate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ready = $false
+          for ($i=0; $i -lt 50; $i++) {
+            $data = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/48062600761/artifacts" | ConvertFrom-Json
+            if ($data.artifacts | Where-Object { $_.name -eq 'you-want-download-windows-x64' -and -not $_.expired }) {
+              $ready = $true
+              break
+            }
+            Start-Sleep -Seconds 10
+          }
+          if (-not $ready) { throw 'Exact candidate Windows archive not ready' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: candidate
+          run-id: 48062600761
+          github-token: ${{ github.token }}
+      - name: Fresh install the validated candidate
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path 'candidate/You-Want-Download-0.4.3-x64-Setup.exe').Path
+          $process = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Silent install failed: $($process.ExitCode)" }
+      - name: Exercise actual settings and ordinary local download
+        shell: pwsh
+        run: |
+          @'
+          import hashlib,http.server,json,os,re,subprocess,threading,time
+          from pathlib import Path
+          from pywinauto import Desktop
+          from pywinauto.keyboard import send_keys
+          
+          base=Path(os.environ["RUNNER_TEMP"])/"ywd-native-candidate-ui"
+          base.mkdir(exist_ok=True)
+          chosen=base/"fixture-downloads"
+          chosen.mkdir(exist_ok=True)
+          exepath=Path(os.environ["LOCALAPPDATA"])/"Programs"/"You Want Download"/"You-Want-Download.exe"
+          appdata=Path(os.environ["APPDATA"])/"YouWantDownload"/"downloads.json"
+          blob=bytes(range(256))*1024
+          digest=hashlib.sha256(blob).hexdigest()
+          requests=[]
+          class Handler(http.server.BaseHTTPRequestHandler):
+              def respond(self,write):
+                  if self.path!="/fixture.bin":
+                      self.send_error(404)
+                      return
+                  requests.append(self.command)
+                  self.send_response(200)
+                  self.send_header("Content-Type","application/octet-stream")
+                  self.send_header("Content-Length",str(len(blob)))
+                  self.send_header("ETag",'"local-synthetic-v1"')
+                  self.end_headers()
+                  if write: self.wfile.write(blob)
+              def do_GET(self): self.respond(True)
+              def do_HEAD(self): self.respond(False)
+          server=http.server.ThreadingHTTPServer(("127.0.0.1",0),Handler)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          uri=f"http://127.0.0.1:{server.server_port}/fixture.bin"
+          desktop=Desktop(backend="uia")
+          
+          def pick(w,name,kinds=None,starts=False,timeout=8):
+              until=time.monotonic()+timeout
+              while time.monotonic()<until:
+                  all=[e for e in w.descendants() if e.is_visible() and (kinds is None or e.element_info.control_type in kinds)]
+                  for e in all:
+                      if ((e.window_text().startswith(name) if starts else e.window_text()==name)):
+                          return e
+                  time.sleep(.15)
+              actual=[(e.element_info.control_type,e.window_text()) for e in w.descendants() if e.is_visible() and e.window_text()][:70]
+              raise AssertionError((name,kinds,actual))
+          def click(e): e.click_input()
+          def tab(w,name): click(pick(w,name,{"TabItem","Button"}))
+          def set_text(e,value):
+              try:
+                  e.set_edit_text(value)
+              except Exception:
+                  e.click_input()
+                  send_keys("^a")
+                  send_keys(value,with_spaces=True,pause=.005)
+          def selected(w,value):
+              item=pick(w,value,{"ListItem"})
+              assert item.iface_selection_item.CurrentIsSelected, f"Native list item {value} not selected"
+              return item
+          def launch():
+              child=subprocess.Popen([str(exepath)])
+              try:
+                  w=desktop.window(title="You Want Download",process=child.pid)
+                  w.wait("visible",timeout=30)
+                  pick(w,"v0.4.3",{"Text"},timeout=30)
+                  return w,child
+              except Exception:
+                  child.terminate()
+                  raise
+          
+          w,app=launch()
+          try:
+              click(pick(w,"Settings",{"Button"}))
+              tab(w,"Connection")
+              trigger=lambda: pick(w,"Default connections per file",{"ComboBox","Button"})
+              click(trigger())
+              selected(w,"4")
+              send_keys("{HOME}{DOWN}{ENTER}")
+              click(trigger())
+              selected(w,"2")
+              click(pick(w,"8",{"ListItem"}))
+              click(trigger())
+              selected(w,"8")
+              send_keys("{ESC}")
+              print("PASS native physical keyboard 4→2 and mouse 2→8 selection indicators",flush=True)
+              tab(w,"Downloads")
+              speed=pick(w,"Speed limit per file in KiB/s",{"Edit","Spinner"})
+              set_text(speed,"512")
+              tab(w,"General")
+              enabled=pick(w,"Enabled",{"CheckBox"})
+              assert enabled.get_toggle_state()==1
+              click(enabled)
+              tab(w,"Save To")
+              click(pick(w,"Browse",{"Button"}))
+              dialog=desktop.window(title_re=r".*(Choose download folder|Choose Folder|Select Folder).*")
+              dialog.wait("visible",timeout=14)
+              dialog.set_focus()
+              send_keys("^l")
+              send_keys(str(chosen),with_spaces=True,pause=.01)
+              send_keys("{ENTER}")
+              time.sleep(.45)
+              click(pick(dialog,"Select Folder",{"Button"},timeout=12))
+              click(pick(w,"Save settings",{"Button"}))
+              pick(w,"Settings saved",{"Text","Group"},starts=True)
+              assert appdata.exists(),str(appdata)
+              state=json.loads(appdata.read_text(encoding="utf-8-sig"))
+              assert not state["settings"]["autoPaste"] and state["settings"]["segments"]==8 and state["settings"]["speedLimitKiB"]==512, state["settings"]
+              assert Path(state["settings"]["downloadDirectory"])==chosen
+              print("PASS native settings, toggle, speed, folder chooser, and save feedback",flush=True)
+              send_keys("^n")
+              field=pick(w,"Download URL",{"Edit"},starts=True)
+              set_text(field,uri)
+              click(pick(w,"Advanced options",{"Button"},starts=True))
+              combo=pick(w,"Connections per file",{"ComboBox"},starts=True)
+              click(combo)
+              click(pick(w,"1 connection",{"ListItem"},starts=True))
+              sha=pick(w,"Expected SHA-256",{"Edit"},starts=True)
+              set_text(sha,digest)
+              click(pick(w,"Start download",{"Button"},starts=True))
+              pick(w,"Completed 1",{"Button"},timeout=45)
+              path=chosen/"fixture.bin"
+              assert path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest()==digest
+              assert "GET" in requests
+              print("PASS native download flow, loopback-only request, output and SHA-256",flush=True)
+              # Use the app's custom close button, not interpreter process teardown.
+              web_close=pick(w,"Close",{"Button"})
+              click(web_close)
+              app.wait(timeout=15)
+          finally:
+              if app.poll() is None: app.terminate()
+          w,app=launch()
+          try:
+              pick(w,"Completed 1",{"Button"},timeout=15)
+              click(pick(w,"Settings",{"Button"}))
+              tab(w,"Connection")
+              click(pick(w,"Default connections per file",{"ComboBox","Button"}))
+              selected(w,"8")
+              send_keys("{ESC}")
+              tab(w,"General")
+              assert pick(w,"Enabled",{"CheckBox"}).get_toggle_state()==0
+              print("PASS native relaunch retains selection/toggle and completed history",flush=True)
+          finally:
+              if app.poll() is None: app.terminate()
+          server.shutdown()
+          '@ | Set-Content -Encoding utf8 "$env:RUNNER_TEMP/test-ywd-ui.py"
+          python "$env:RUNNER_TEMP/test-ywd-ui.py"
