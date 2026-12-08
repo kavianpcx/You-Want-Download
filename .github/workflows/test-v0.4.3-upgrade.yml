@@ -21,7 +21,7 @@ jobs:
         run: |
           $ready = $false
           for ($i = 0; $i -lt 55; $i++) {
-            $data = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/48062289985/artifacts" | ConvertFrom-Json
+            $data = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/48062600761/artifacts" | ConvertFrom-Json
             if ($data.artifacts | Where-Object { $_.name -eq 'you-want-download-windows-x64' -and -not $_.expired }) {
               $ready = $true
               break
@@ -33,7 +33,7 @@ jobs:
         with:
           name: you-want-download-windows-x64
           path: candidate
-          run-id: 48062289985
+          run-id: 48062600761
           github-token: ${{ github.token }}
       - name: Upgrade the real released installer without deleting user configuration or download files
         shell: pwsh
