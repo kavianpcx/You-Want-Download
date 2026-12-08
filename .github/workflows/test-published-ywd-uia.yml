@@ -12,6 +12,8 @@ jobs:
   installed-ui:
     runs-on: windows-latest
     timeout-minutes: 13
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/setup-python@v5
         with:
@@ -32,7 +34,8 @@ jobs:
         run: |
           @'
           from pathlib import Path
-          import os,subprocess,time
+          import os,subprocess,time,sys
+          sys.stdout.reconfigure(encoding="utf-8",errors="backslashreplace")
           from pywinauto import Desktop
           from pywinauto.keyboard import send_keys
           exe=Path(os.environ["LOCALAPPDATA"])/"Programs"/"You Want Download"/"You-Want-Download.exe"
