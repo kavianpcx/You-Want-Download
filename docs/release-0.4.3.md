@@ -1,6 +1,7 @@
 ## What's fixed
 
 - After choosing a download or settings dropdown option with a mouse or keyboard, reopening the menu now shows the checkmark on the saved selection. Assistive technology also reports the new selection instead of the previous choice.
+- Escape now closes an open dropdown without also dismissing the download details panel.
 
 ## Downloads
 
