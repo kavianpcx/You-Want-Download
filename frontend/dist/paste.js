@@ -182,7 +182,11 @@
  window.openPastedDownloads=open;
  dialog.addEventListener('click',e=>{if(e.target===dialog)close()});
  dialog.addEventListener('cancel',e=>{if(submitting||choosing)e.preventDefault()});
- dialog.addEventListener('close',()=>{clearTimeout(timer);generation++;currentCheck=null;parsing=false;});
+ dialog.addEventListener('close',()=>{
+   // A previous close event can be queued when the keyboard immediately reopens the dialog.
+   if(dialog.open)return;
+   clearTimeout(timer);generation++;currentCheck=null;parsing=false;
+ });
  dialog.querySelectorAll('[data-paste-dismiss]').forEach(button=>button.addEventListener('click',close));
  input.addEventListener('input',scheduleReview);
  $('add-schedule').addEventListener('input',sync);
