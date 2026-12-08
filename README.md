@@ -18,12 +18,12 @@ Parallel HTTP/HTTPS · Resume · FIFO queue · Clipboard Add URL · Multi-adapte
 
 | Windows 10 / 11 x64 | File |
 | --- | --- |
-| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.4.2-x64-Setup.exe` |
-| Standalone portable program, no installation | `You-Want-Download-0.4.2-Portable.exe` |
+| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.4.3-x64-Setup.exe` |
+| Standalone portable program, no installation | `You-Want-Download-0.4.3-Portable.exe` |
 
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
-**Updating from v0.2, v0.3, v0.4.0 or v0.4.1:** quit the old app, then install v0.4.2. Your download history and settings use the same Windows profile location. Jobs with a matching, verifiable HTTP validator can reuse saved parts. Partial transfers without a verifiable validator restart from the beginning. A SHA-256 checksum list is available with the release assets.
+**Updating from v0.2, v0.3, v0.4.0 v0.4.1 or v0.4.2:** quit the old app, then install v0.4.3. Your download history and settings use the same Windows profile location. Jobs with a matching, verifiable HTTP validator can reuse saved parts. Partial transfers without a verifiable validator restart from the beginning. A SHA-256 checksum list is available with the release assets.
 
 ### Linux (Debian / Ubuntu, x64)
 
