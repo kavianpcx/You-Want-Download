@@ -45,6 +45,17 @@ jobs:
           def exact(window,title,kinds=None):
               matched=[e for e in window.descendants() if e.window_text()==title and (kinds is None or e.element_info.control_type in kinds)]
               return next((e for e in matched if e.is_visible()),None)
+          def capture(window,name):
+              try:
+                  image=window.capture_as_image()
+                  if image is not None: image.save(out/name)
+                  else: print("No screenshots available in runner desktop",flush=True)
+              except Exception as error: print("Screenshot unavailable",type(error).__name__,flush=True)
+          def choose(control):
+              try: control.click_input()
+              except Exception:
+                  print("Physical click unavailable; using accessibility invoke",flush=True)
+                  control.invoke()
           try:
               host=Desktop(backend="uia").window(process=app.pid,title="You Want Download")
               host.wait("visible",timeout=30)
@@ -52,30 +63,30 @@ jobs:
                   if exact(host,"Settings",{"Button"}): break
                   time.sleep(.2)
               print("Actual visible UI elements:",[(e.element_info.control_type,e.window_text()) for e in host.descendants() if e.is_visible() and e.window_text()][:80],flush=True)
-              host.capture_as_image().save(out/"published-native-start.png")
+              capture(host,"published-native-start.png")
               settings=exact(host,"Settings",{"Button"})
               assert settings is not None, "UI Automation cannot resolve embedded settings buttons"
-              settings.click_input()
+              choose(settings)
               time.sleep(.4)
               tab=exact(host,"Connection")
               assert tab is not None,"Connection settings tab did not become visible"
-              tab.click_input()
+              choose(tab)
               time.sleep(.3)
               trigger=exact(host,"Default connections per file",{"ComboBox","Button"})
               assert trigger is not None,"Dropdown cannot be located via the Windows accessibility tree"
-              trigger.click_input()
+              choose(trigger)
               time.sleep(.4)
               for e in host.descendants():
                   if e.is_visible() and e.window_text() in {"1","2","4","8","10","12","16"}:
                       print("dropdown entry",e.element_info.control_type,e.window_text(),flush=True)
-              host.capture_as_image().save(out/"released-dropdown-before.png")
+              capture(host,"released-dropdown-before.png")
               send_keys("{HOME}{DOWN}{ENTER}")
               time.sleep(.3)
-              host.capture_as_image().save(out/"released-dropdown-selected.png")
+              capture(host,"released-dropdown-selected.png")
               trigger=exact(host,"Default connections per file",{"ComboBox","Button"})
-              trigger.click_input()
+              choose(trigger)
               time.sleep(.35)
-              host.capture_as_image().save(out/"released-dropdown-reopened.png")
+              capture(host,"released-dropdown-reopened.png")
               for e in host.descendants():
                   if e.is_visible() and e.window_text() in {"1","2","4","8","10","12","16"}:
                       try: selected=e.iface_selection_item.CurrentIsSelected
