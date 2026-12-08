@@ -152,7 +152,7 @@ jobs:
               send_keys("{ESC}")
               print("PASS native physical keyboard 4→2 and mouse 2→8 selection indicators",flush=True)
               tab(w,"Downloads")
-              speed=pick(w,"Speed limit per file in KiB/s",{"Edit","Spinner"})
+              speed=pick(w,"0",{"Spinner"})
               set_text(speed,"512")
               tab(w,"General")
               enabled=pick(w,"Enabled",{"CheckBox"})
