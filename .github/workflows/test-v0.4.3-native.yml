@@ -1,0 +1,320 @@
+name: You Want Download 0.4.3 native release candidate (no publishing)
+
+on:
+  push:
+    branches: ['test/ywd-v0.4.3-dropdown-native']
+    paths: ['.github/workflows/test-v0.4.3-native.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Test Go downloader and interactive menus (Linux)
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'daaffc3fc3fa5093713ebd8c2bf11f9a7fcb196b'
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate application version and release tag
+        id: version
+        shell: bash
+        run: |
+          test -f docs/release-0.4.3.md
+          version="$(jq -er '.info.productVersion | strings' wails.json)"
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Invalid application version in wails.json: $version (expected stable X.Y.Z)" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            expected_tag="v$version"
+            if [[ "$GITHUB_REF_NAME" != "$expected_tag" ]]; then
+              echo "Tag $GITHUB_REF_NAME does not match wails.json version $version; expected $expected_tag" >&2
+              exit 1
+            fi
+            notes="docs/release-$version.md"
+            if [[ ! -f "$notes" ]]; then
+              echo "Release notes file is missing: $notes" >&2
+              exit 1
+            fi
+          fi
+          [[ "$version" == '0.4.3' ]]
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Verify downloader, byte integrity, routing, race safety, folder settings
+        run: go test -race -count=1 ./internal/downloader
+      - name: Go format check
+        shell: bash
+        run: |
+          unformatted="$(gofmt -l internal/downloader/*.go app.go main.go)"
+          if [[ -n "$unformatted" ]]; then printf 'Files needing gofmt:\n%s\n' "$unformatted"; exit 1; fi
+      - name: JavaScript syntax check
+        if: ${{ !cancelled() }}
+        run: node --check frontend/dist/app.js
+      - uses: actions/setup-python@v5
+        if: ${{ !cancelled() }}
+        with:
+          python-version: '3.12'
+      - name: Install Chromium and Playwright for UI interactions
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.55.0
+          python -m playwright install --with-deps chromium
+      - name: Confirm the published UI fails the new selection regression
+        shell: bash
+        run: |
+          fixed="$(mktemp)"
+          log="$(mktemp)"
+          cp frontend/dist/app.js "$fixed"
+          trap 'cp "$fixed" frontend/dist/app.js' EXIT
+          git show 'b9d06fa12a1872335ff3e58513d4b186b2d34b36:frontend/dist/app.js' > frontend/dist/app.js
+          if python tests/ui_smoke.py >"$log" 2>&1; then
+            cat "$log"
+            echo "Baseline unexpectedly passed"
+            exit 1
+          fi
+          cat "$log"
+          grep -F 'YWD dropdown selected indicator regression' "$log"
+      - name: Exercise menus, clipboard prefill, settings tabs, queue controls, and shortcuts
+        if: ${{ !cancelled() }}
+        run: python tests/ui_smoke.py
+  windows-tests:
+    name: Test downloader on Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'daaffc3fc3fa5093713ebd8c2bf11f9a7fcb196b'
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Run downloader tests
+        run: go test -count=1 ./internal/downloader
+  windows-release:
+    name: Build Windows release assets
+    needs: [engine, windows-tests]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ needs.engine.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'daaffc3fc3fa5093713ebd8c2bf11f9a7fcb196b'
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Build native-frame Windows executable
+        shell: pwsh
+        run: |
+          $ldflags = "-X main.Version=$env:VERSION"
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags $ldflags
+          if ($LASTEXITCODE -ne 0) { throw 'Wails build failed' }
+          if (-not (Test-Path 'build/bin/You-Want-Download.exe')) { throw 'Executable missing' }
+          if (-not (Test-Path 'build/windows/icon.ico')) { throw 'Native window icon missing' }
+      - name: Windows app startup / custom chrome and resize smoke check (when GUI session is available)
+        shell: pwsh
+        run: |
+          $app = (Resolve-Path 'build/bin/You-Want-Download.exe').Path
+          $process = Start-Process -FilePath $app -PassThru
+          try {
+            Start-Sleep -Seconds 6
+            $process.Refresh()
+            if ($process.HasExited) { throw "App exited during smoke check, code $($process.ExitCode)" }
+            if ($process.MainWindowHandle -ne 0) {
+              Add-Type -TypeDefinition @'
+              using System;
+              using System.Runtime.InteropServices;
+              public static class NativeStyle { [DllImport("user32.dll")] public static extern Int32 GetWindowLong(IntPtr hwnd, Int32 index); }
+          '@
+              $style = [uint32][NativeStyle]::GetWindowLong($process.MainWindowHandle, -16)
+              $resize = [uint32]0x00040000
+              if (($style -band $resize) -ne $resize) { throw "Frameless window lost its resizable frame (0x$($style.ToString('X')))" }
+              Write-Host 'Custom title bar startup verified with native edge resizing.'
+            } else {
+              Write-Warning 'Runner has no interactive GUI session; custom window controls must be field-tested on Windows.'
+            }
+          } finally {
+            if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+          }
+      - name: Build NSIS installer and portable executable
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          New-Item release -ItemType Directory -Force | Out-Null
+          $version = $env:VERSION
+          Copy-Item 'build/bin/You-Want-Download.exe' "release/You-Want-Download-$version-Portable.exe"
+          Push-Location build/windows
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' "/DAPP_VERSION=$version" installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed' }
+          Pop-Location
+          $setup = "release/You-Want-Download-$version-x64-Setup.exe"
+          $portable = "release/You-Want-Download-$version-Portable.exe"
+          if (-not (Test-Path $setup) -or -not (Test-Path $portable)) { throw 'Missing release artifact' }
+          $size = (Get-Item $portable).Length / 1MB
+          Write-Host "Portable executable: $([math]::Round($size,2)) MB"
+          if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
+      - name: Install Windows setup silently and launch installed and portable apps
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path "release/You-Want-Download-$env:VERSION-x64-Setup.exe").Path
+          $portable = (Resolve-Path "release/You-Want-Download-$env:VERSION-Portable.exe").Path
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs\You Want Download\You-Want-Download.exe'
+          if (Test-Path $installed) { throw 'Expected a clean Windows runner with no earlier installation' }
+          $install = Start-Process -FilePath $setup -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "Silent install failed, exit $($install.ExitCode)" }
+          if (-not (Test-Path $installed)) { throw "Installed executable not found: $installed" }
+          if (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload')) { throw 'Installed app registration missing' }
+          foreach ($candidate in @($installed, $portable)) {
+            $app = Start-Process -FilePath $candidate -PassThru
+            try {
+              Start-Sleep -Seconds 8
+              $app.Refresh()
+              if ($app.HasExited) { throw "App did not stay open: $candidate (exit $($app.ExitCode))" }
+              if ($app.MainWindowHandle -ne 0) { Write-Host "Visible app window verified: $candidate" }
+              else { throw "Expected a visible desktop window: $candidate" }
+            } finally {
+              if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: release/*.exe
+          if-no-files-found: error
+          retention-days: 7
+  linux-release:
+    name: Build Debian/Ubuntu Linux release asset
+    needs: [engine, windows-tests]
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: ${{ needs.engine.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'daaffc3fc3fa5093713ebd8c2bf11f9a7fcb196b'
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install GTK and WebKit build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Build Linux application
+        run: |
+          wails build -platform linux/amd64 -tags webkit2_41 -o You-Want-Download -ldflags "-X main.Version=$VERSION"
+          test -x build/bin/You-Want-Download
+      - name: Package Debian/Ubuntu amd64 release
+        run: |
+          set -euo pipefail
+          package_root="$RUNNER_TEMP/you-want-download-deb"
+          rm -rf "$package_root"
+          mkdir -p "$package_root/DEBIAN" \
+            "$package_root/usr/bin" \
+            "$package_root/usr/share/applications" \
+            "$package_root/usr/share/icons/hicolor/512x512/apps" \
+            "$package_root/usr/share/doc/you-want-download"
+          install -m 0755 build/bin/You-Want-Download "$package_root/usr/bin/you-want-download"
+          install -m 0644 build/appicon.png "$package_root/usr/share/icons/hicolor/512x512/apps/you-want-download.png"
+          install -m 0644 LICENSE "$package_root/usr/share/doc/you-want-download/copyright"
+          cat > "$package_root/DEBIAN/control" <<EOF
+          Package: you-want-download
+          Version: $VERSION
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Depends: libgtk-3-0, libwebkit2gtk-4.1-0, xdg-utils
+          Maintainer: You Want Download contributors <72892849+kavianpcx@users.noreply.github.com>
+          Description: Lightweight desktop download manager
+           Download manager with queueing and resume support.
+          EOF
+          install -m 0644 build/linux/you-want-download.desktop "$package_root/usr/share/applications/you-want-download.desktop"
+          mkdir -p release
+          dpkg-deb --build --root-owner-group "$package_root" "release/You-Want-Download-$VERSION-linux-amd64.deb"
+          dpkg-deb --info "release/You-Want-Download-$VERSION-linux-amd64.deb"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: you-want-download-linux-amd64
+          path: release/*.deb
+          if-no-files-found: error
+          retention-days: 7
+  linux-install-smoke:
+    name: Install and launch Linux package (${{ matrix.image }})
+    needs: linux-release
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['ubuntu:22.04', 'debian:12']
+    container: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-linux-amd64
+          path: candidate
+      - name: Install package and verify visible GUI in Xvfb as an unprivileged user
+        run: |
+          set -euo pipefail
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends xvfb xauth xdotool
+          apt-get install -y --no-install-recommends "$PWD"/candidate/*.deb
+          test "$(dpkg-query -W -f='${Version}' you-want-download)" = '0.4.3'
+          dpkg-query -W -f='${db:Status-Status} ${Version}\n' you-want-download
+          grep -qx 'Exec=you-want-download' /usr/share/applications/you-want-download.desktop
+          useradd --create-home ywd-smoke
+          install -d -m 0700 -o ywd-smoke /tmp/ywd-smoke-runtime
+          runuser -u ywd-smoke -- env HOME=/home/ywd-smoke XDG_RUNTIME_DIR=/tmp/ywd-smoke-runtime xvfb-run -a bash -euo pipefail -c '
+            /usr/bin/you-want-download >/tmp/ywd-smoke.log 2>&1 &
+            app=$!
+            trap "kill $app 2>/dev/null || true; cat /tmp/ywd-smoke.log" EXIT
+            timeout 30s xdotool search --sync --onlyvisible --name "^You Want Download$"
+            kill -0 "$app"
+          '
+  checksums:
+    name: Verify native artifact names and prepare checksums without publishing
+    needs: [windows-release, linux-release, linux-install-smoke]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-linux-amd64
+          path: release
+      - name: Require all three packages and produce checksums
+        working-directory: release
+        run: |
+          sha256sum You-Want-Download-0.4.3-x64-Setup.exe You-Want-Download-0.4.3-Portable.exe You-Want-Download-0.4.3-linux-amd64.deb > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: you-want-download-0.4.3-checksums
+          path: release/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
