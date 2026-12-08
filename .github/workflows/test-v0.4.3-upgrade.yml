@@ -1,0 +1,84 @@
+name: You Want Download 0.4.3 Windows upgrade check (no publishing)
+
+on:
+  push:
+    branches: ['test/ywd-v0.4.3-dropdown-native']
+    paths: ['.github/workflows/test-v0.4.3-upgrade.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  windows-upgrade:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - name: Wait for the exact verified candidate Windows artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ready = $false
+          for ($i = 0; $i -lt 55; $i++) {
+            $data = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/48062289985/artifacts" | ConvertFrom-Json
+            if ($data.artifacts | Where-Object { $_.name -eq 'you-want-download-windows-x64' -and -not $_.expired }) {
+              $ready = $true
+              break
+            }
+            Start-Sleep -Seconds 10
+          }
+          if (-not $ready) { throw 'Exact candidate Windows artifact was not ready in time' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: candidate
+          run-id: 48062289985
+          github-token: ${{ github.token }}
+      - name: Upgrade the real released installer without deleting user configuration or download files
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.4.2-x64-Setup.exe'
+          $new = (Resolve-Path 'candidate/You-Want-Download-0.4.3-x64-Setup.exe').Path
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\You Want Download\You-Want-Download.exe'
+          $reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload'
+          if (Test-Path $exe) { throw 'Not a clean runner' }
+
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.4.2/You-Want-Download-0.4.2-x64-Setup.exe' -OutFile $old
+          if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne '2b72d6abf9cfc56e07135d6332e8810f0592614a139e4e820995bc380a5496f9') {
+            throw 'Published 0.4.2 installer SHA-256 mismatch'
+          }
+          function Install-Version([string]$Installer,[string]$Version) {
+            $process = Start-Process -FilePath $Installer -ArgumentList '/S' -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Install failed: $Version, $($process.ExitCode)" }
+            if ((Get-ItemProperty $reg -Name DisplayVersion).DisplayVersion -ne $Version) { throw "Registration mismatch: $Version" }
+            if (-not (Test-Path $exe)) { throw "Executable not found: $Version" }
+          }
+
+          Install-Version $old '0.4.2'
+          $profileDir = Join-Path $env:APPDATA 'YouWantDownload'
+          $downloadDir = Join-Path $env:RUNNER_TEMP 'retained user downloads'
+          New-Item -ItemType Directory -Force $profileDir,$downloadDir | Out-Null
+          $state = Join-Path $profileDir 'downloads.json'
+          $saved = Join-Path $downloadDir 'retained.txt'
+          $settings = @{concurrency=2;segments=4;downloadDirectory=$downloadDir;networkMode='system';retries=2}
+          [IO.File]::WriteAllText($saved,'Retain this saved file.')
+          @{settings=$settings;items=@()} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 -Path $state
+          $stateHash = (Get-FileHash $state -Algorithm SHA256).Hash
+          $fileHash = (Get-FileHash $saved -Algorithm SHA256).Hash
+
+          Install-Version $new '0.4.3'
+          if ((Get-FileHash $state -Algorithm SHA256).Hash -ne $stateHash) { throw 'The installer changed the existing state' }
+          if ((Get-FileHash $saved -Algorithm SHA256).Hash -ne $fileHash) { throw 'The installer changed existing downloaded data' }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            Start-Sleep -Seconds 8
+            $app.Refresh()
+            if ($app.HasExited -or $app.MainWindowHandle -eq 0) { throw 'The upgraded app did not show a window' }
+            $actual = Get-Content -Raw $state | ConvertFrom-Json
+            if ($actual.settings.downloadDirectory -ne $downloadDir -or $actual.settings.concurrency -ne 2) { throw 'Existing preferences were not retained' }
+            if ((Get-FileHash $saved -Algorithm SHA256).Hash -ne $fileHash) { throw 'Cached user file was not retained' }
+            Write-Host '0.4.2 → 0.4.3 silent upgrade preserved profile and sample download; upgraded app window visible.'
+          } finally {
+            if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }
+          }
