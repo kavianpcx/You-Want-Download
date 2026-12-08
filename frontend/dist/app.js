@@ -6,6 +6,7 @@ const backend = window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
 let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.4.1' };
 let view = 'all', query = '', selected = null;
+let deferredDetailsFor = null, detailsTimer = 0;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
 const samples = [
  {id:'demo-1',fileName:'Design-assets.zip',url:'https://example.com/design-assets.zip',status:'downloading',total:912680550,downloaded:593240200,speed:6453451,connections:8,routes:[{label:'Wi-Fi',bytes:380000},{label:'Ethernet',bytes:890000}],directory:'C:\\Downloads',target:'C:\\Downloads\\Design-assets.zip',parts:[{start:0,end:100}]},
@@ -253,7 +254,26 @@ function row(i){const r=el('div','download-row');r.dataset.id=i.id;r.setAttribut
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');fill.style.width=percent(i)+'%';track.append(fill);const detail=el('div','progress-description');detail.append(el('span','',percent(i)+'%'),el('span','',formatSize(i.downloaded||0)));progress.append(track,detail);
  const status=el('div','');const pill=el('span','status-chip '+i.status,i.queueHeld?'Held':(statuses[i.status]||i.status));if(i.error)pill.title=i.error;status.append(pill);
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');const connections=el('div','connection-cell',`${i.connections||state.settings.segments} ×`);
- r.append(file,size,progress,status,speed,connections);r.addEventListener('click',()=>{selected=i.id;refresh()});r.addEventListener('dblclick',()=>{if(i.status==='completed')task('ShowFile',i.id)});r.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();selected=i.id;refresh()} });return r}
+ r.append(file,size,progress,status,speed,connections);
+ const showDeferredDetails=()=>{
+   clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();
+ };
+ const selectRow=(pointer=false)=>{
+   const before=$('download-list').querySelector('.download-row.active');
+   if(before&&before!==r){before.classList.remove('active');before.setAttribute('aria-selected','false')}
+   const changed=selected!==i.id;
+   selected=i.id;r.classList.add('active');r.setAttribute('aria-selected','true');
+   // Details can cover the first click's row at the minimum window height.
+   // Leave the row in place briefly so a normal double-click can land.
+   if(pointer&&i.status==='completed'&&(changed||deferredDetailsFor===i.id)){
+     clearTimeout(detailsTimer);deferredDetailsFor=i.id;
+     detailsTimer=setTimeout(showDeferredDetails,500);renderSelected();
+   }else{showDeferredDetails()}
+ };
+ r.addEventListener('click',()=>selectRow(true));
+ r.addEventListener('dblclick',()=>{if(i.status==='completed'){showDeferredDetails();task('ShowFile',i.id)}});
+ r.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();selectRow()}});
+ return r}
 function renderList(){
  renderCounts();
  const list=$('download-list'), focused=document.activeElement?.closest('.download-row');
@@ -275,7 +295,7 @@ function renderList(){
  }
  renderSelected();
 }
-function renderSelected(){const i=state.items.find(t=>t.id===selected),visible=i&&matches(i);$('details').hidden=!visible;$('action-resume').disabled=!visible||i.queueHeld||!['paused','error','queued'].includes(i.status);$('action-pause').disabled=!visible||i.queueHeld||!['queued','downloading'].includes(i.status);$('action-remove').disabled=!visible;$('action-folder').disabled=!visible||i.status!=='completed';if(!visible)return;
+function renderSelected(){const i=state.items.find(t=>t.id===selected),visible=i&&matches(i);const showDetails=visible&&i.id!==deferredDetailsFor;$('details').hidden=!showDetails;$('action-resume').disabled=!visible||i.queueHeld||!['paused','error','queued'].includes(i.status);$('action-pause').disabled=!visible||i.queueHeld||!['queued','downloading'].includes(i.status);$('action-remove').disabled=!visible;$('action-folder').disabled=!visible||i.status!=='completed';if(!showDetails)return;
  $('details-title').textContent=i.fileName;$('detail-name').textContent=i.fileName;$('detail-size').textContent=`${formatSize(i.downloaded)} / ${formatSize(i.total)}`;$('detail-path').textContent=i.directory||'—';$('detail-path').title=i.directory||'';$('detail-url').textContent=i.url;$('detail-url').title=i.url;
  $('detail-eta').textContent=formatETA(i);
  $('detail-checksum').textContent=i.verified?'SHA-256 verified':i.sha256?'SHA-256 supplied':'—';

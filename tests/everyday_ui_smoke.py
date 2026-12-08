@@ -41,7 +41,8 @@ window.go={main:{App:{
     },
     Add:async req=>{fixture.calls.push(['single',req]);return 'new'},
     Pause:async id=>transfer(id,'paused','pause'),
-    Resume:async id=>transfer(id,'downloading','resume')
+    Resume:async id=>transfer(id,'downloading','resume'),
+    ShowFile:async id=>fixture.calls.push(['show file',id])
 }}};
 """
 
@@ -127,6 +128,18 @@ def filtered_actions(page, base):
     expect(page.locator('#action-resume')).to_be_enabled()
 
 
+def completed_double_click(page, base):
+    page.goto(base+'?existing')
+    complete=page.get_by_role('listbox',name='Downloads').get_by_role('option',name='Complete.zip',exact=False)
+    complete.dblclick()
+    page.wait_for_function("() => fixture.calls.some(c=>c[0]==='show file')", timeout=1000)
+    assert page.evaluate('fixture.calls') == [['show file','complete']]
+    page.reload()
+    complete.click()
+    expect(page.locator('#details-title')).to_have_text('Complete.zip', timeout=1500)
+    assert page.evaluate('fixture.calls') == []
+
+
 def dst_schedule(page,base):
     page.goto(base+'?existing')
     page.keyboard.press('Control+n')
@@ -150,7 +163,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,dst_schedule]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,dst_schedule]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))
