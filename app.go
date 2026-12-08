@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-var Version = "0.5.1"
+var Version = "0.5.2"
 
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 

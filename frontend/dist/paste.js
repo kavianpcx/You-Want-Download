@@ -212,8 +212,21 @@
    if(lockAll()||parsing||!picked.length)return;
    if(!form.reportValidity())return;
    const single=advancedEligible();
-   const startAt=$('add-schedule').value;
-   const data={url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folder.value.trim(),connections:Number($('add-connections').value),scheduledAt:startAt?new Date(startAt).toISOString():'',sha256:$('add-checksum').value.trim()};
+   const schedule=$('add-schedule'), startAt=single?schedule.value:'';
+   let scheduledAt='';
+   if(startAt){
+     const date=new Date(startAt);
+     const [day,clock]=startAt.split('T');
+     const [y,m,d]=day.split('-').map(Number),[h,minute]=clock.split(':').map(Number);
+     // Date silently advances times skipped by a daylight-saving transition.
+     if(!Number.isFinite(date.getTime())||date.getFullYear()!==y||date.getMonth()+1!==m||date.getDate()!==d||date.getHours()!==h||date.getMinutes()!==minute){
+       feedback('That local time does not exist. Choose a time after the clock change.',true);
+       schedule.focus();
+       return;
+     }
+     scheduledAt=date.toISOString();
+   }
+   const data={url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folder.value.trim(),connections:Number($('add-connections').value),scheduledAt,sha256:$('add-checksum').value.trim()};
    const customized=single&&(data.fileName||data.scheduledAt||data.sha256||data.connections!==Number(state.settings.segments||4));
    submitting=true;feedback('');sync();
    try{

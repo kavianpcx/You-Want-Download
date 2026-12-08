@@ -254,8 +254,28 @@ function row(i){const r=el('div','download-row');r.dataset.id=i.id;r.setAttribut
  const status=el('div','');const pill=el('span','status-chip '+i.status,i.queueHeld?'Held':(statuses[i.status]||i.status));if(i.error)pill.title=i.error;status.append(pill);
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');const connections=el('div','connection-cell',`${i.connections||state.settings.segments} ×`);
  r.append(file,size,progress,status,speed,connections);r.addEventListener('click',()=>{selected=i.id;refresh()});r.addEventListener('dblclick',()=>{if(i.status==='completed')task('ShowFile',i.id)});r.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();selected=i.id;refresh()} });return r}
-function renderList(){renderCounts();const list=$('download-list');list.replaceChildren();const show=state.items.filter(matches);if(show.length===0){const empty=el('div','empty');empty.append(icon('download'),el('strong','',state.items.length?'No matching downloads':'No downloads yet'),el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));const btn=el('button','secondary-btn','Add download');btn.addEventListener('click',openAdd);empty.append(btn);list.append(empty)}else{show.forEach(i=>list.append(row(i)))}renderSelected()}
-function renderSelected(){const i=state.items.find(t=>t.id===selected),visible=i&&matches(i);$('details').hidden=!visible;$('action-resume').disabled=!i||i.queueHeld||!['paused','error','queued'].includes(i.status);$('action-pause').disabled=!i||i.queueHeld||!['queued','downloading'].includes(i.status);$('action-remove').disabled=!i;$('action-folder').disabled=!i||i.status!=='completed';if(!visible)return;
+function renderList(){
+ renderCounts();
+ const list=$('download-list'), focused=document.activeElement?.closest('.download-row');
+ const focusedID=focused?.parentElement===list?focused.dataset.id:null;
+ const show=state.items.filter(matches);
+ if(show.length===0){
+   const empty=el('div','empty');
+   empty.append(icon('download'),el('strong','',state.items.length?'No matching downloads':'No downloads yet'),el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
+   const btn=el('button','secondary-btn','Add download');btn.addEventListener('click',openAdd);empty.append(btn);list.replaceChildren(empty);
+ }else{
+   const cells=document.createDocumentFragment();
+   for(const item of show)cells.append(row(item));
+   list.replaceChildren(cells);
+ }
+ // Live snapshots replace progress rows; keep keyboard focus on the same job.
+ if(focusedID&&!$('downloads-screen').hidden){
+   const sameRow=[...list.children].find(item=>item.dataset.id===focusedID);
+   (sameRow||list).focus({preventScroll:true});
+ }
+ renderSelected();
+}
+function renderSelected(){const i=state.items.find(t=>t.id===selected),visible=i&&matches(i);$('details').hidden=!visible;$('action-resume').disabled=!visible||i.queueHeld||!['paused','error','queued'].includes(i.status);$('action-pause').disabled=!visible||i.queueHeld||!['queued','downloading'].includes(i.status);$('action-remove').disabled=!visible;$('action-folder').disabled=!visible||i.status!=='completed';if(!visible)return;
  $('details-title').textContent=i.fileName;$('detail-name').textContent=i.fileName;$('detail-size').textContent=`${formatSize(i.downloaded)} / ${formatSize(i.total)}`;$('detail-path').textContent=i.directory||'—';$('detail-path').title=i.directory||'';$('detail-url').textContent=i.url;$('detail-url').title=i.url;
  $('detail-eta').textContent=formatETA(i);
  $('detail-checksum').textContent=i.verified?'SHA-256 verified':i.sha256?'SHA-256 supplied':'—';

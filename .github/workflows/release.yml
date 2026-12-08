@@ -1,7 +1,7 @@
 name: Test and release Windows and Linux apps
 on:
   push:
-    branches: [main, master, feat/ywd-v050-preview, feat/ywd-v051-preview]
+    branches: [main, master, feat/ywd-v050-preview, feat/ywd-v051-preview, feat/ywd-v052-preview]
     tags: ['v*']
     paths-ignore: ['**/*.md', 'assets/**']
   pull_request:
@@ -72,6 +72,7 @@ jobs:
           python tests/ui_smoke.py
           python tests/queues_ui_smoke.py
           python tests/pasted_links_ui_smoke.py
+          python tests/everyday_ui_smoke.py
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
