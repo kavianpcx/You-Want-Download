@@ -186,7 +186,7 @@ type QueueAssignment struct {
 	Concurrency int      `json:"concurrency"`
 }
 
-func validQueueLimit(n int) bool { return n >= 1 && n <= 3 }
+func validQueueLimit(n int) bool { return n >= 1 && n <= 8 }
 
 // CreateQueue creates an empty named queue without adding or starting any downloads.
 func (e *Engine) CreateQueue(name string, concurrency int) (string, error) {
@@ -195,7 +195,7 @@ func (e *Engine) CreateQueue(name string, concurrency int) (string, error) {
 		return "", errors.New("enter a queue name of 1–80 characters")
 	}
 	if !validQueueLimit(concurrency) {
-		return "", errors.New("select 1–3 simultaneous downloads")
+		return "", errors.New("select 1–8 simultaneous downloads")
 	}
 	id := newID()
 	err := e.queueChange(func() error {
@@ -228,7 +228,7 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 		return "", errors.New("enter a queue name of 1–80 characters")
 	}
 	if arg.QueueID == "" && !validQueueLimit(arg.Concurrency) {
-		return "", errors.New("select 1–3 simultaneous downloads")
+		return "", errors.New("select 1–8 simultaneous downloads")
 	}
 	queueID := arg.QueueID
 	err := e.queueChange(func() error {
@@ -313,7 +313,7 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 
 func (e *Engine) SetQueueConcurrency(id string, n int) error {
 	if !validQueueLimit(n) {
-		return errors.New("select 1–3 simultaneous downloads")
+		return errors.New("select 1–8 simultaneous downloads")
 	}
 	err := e.queueChange(func() error {
 		i := e.queueIndexLocked(id)

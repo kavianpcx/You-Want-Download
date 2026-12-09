@@ -1,5 +1,5 @@
 ## Queue scheduler
-- **Queues** lists queues on the left. **Schedule** and **Files in the queue** keep calendar controls separate from the file list and its transfer settings.
+- **Queues** lists queues on the left. **Schedule** and **Files in the queue** keep calendar controls separate from the file table, which shows size, live status and time left. Set up to eight simultaneous downloads with the stepper; the app-wide limit still applies.
 - Schedule a one-time start or pick weekdays and a local time. No downloads start merely from opening the scheduler or making unsaved changes.
 - The scheduler runs only while the app can run. It does not wake the machine, sync remote folders, or execute shutdown commands.
 

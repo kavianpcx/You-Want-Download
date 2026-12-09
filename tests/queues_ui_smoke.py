@@ -79,6 +79,12 @@ def run(port):
               const jobs=test.items.filter(j=>j.queueId===id&&!j.queueHeld);
               jobs.forEach(j=>{j.queueHeld=true;j.status='held'});return jobs.length;
             },
+            RemoveFromQueue:async ids=>{
+              test.calls.push(['remove-queue',ids]);
+              for(const j of test.items.filter(j=>ids.includes(j.id))){
+                delete j.queueId;j.queueHeld=false;j.status='paused';
+              }
+            },
             ScheduleQueue:async (id,when)=>{
               test.calls.push(['schedule',id,when]);const q=test.queues.find(q=>q.id===id);
               q.scheduledAt=when;delete q.weeklySchedule;
@@ -182,15 +188,30 @@ def run(port):
         expect(manager.get_by_text("2 held · 2 total")).to_be_visible()
         manager.get_by_role("tab", name="Files in the queue").click()
         expect(manager.locator("#queue-limit")).to_have_value("2")
-        limit = manager.get_by_role("combobox", name="Simultaneous downloads")
-        limit.click()
-        manager.get_by_role("option", name="3 at a time").click()
+        limit = manager.get_by_role("spinbutton", name="Simultaneous downloads")
+        manager.get_by_role("button", name="Increase simultaneous downloads").click()
+        limit.press("ArrowUp")
+        expect(limit).to_have_value("4")
         manager.get_by_role("button", name="Save limit").click()
         expect(manager.get_by_text("Saved.", exact=False)).to_be_visible()
-        assert page.evaluate("test.calls.at(-1)") == ["limit","q2",3]
+        assert page.evaluate("test.calls.at(-1)") == ["limit","q2",4]
+        table = manager.get_by_role("table", name="Downloads in selected queue")
+        for heading in ["File name", "Size", "Status", "Time left"]:
+            expect(table.get_by_role("columnheader", name=heading)).to_be_visible()
+        expect(table.get_by_role("rowheader", name="two.zip")).to_be_visible()
         manager.get_by_role("button", name="Start selected queue").click()
         expect(manager.get_by_text("0 held · 2 total")).to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == ["start","q2"]
+
+        page.evaluate("""
+          Object.assign(test.items.find(j=>j.fileName==='two.zip'),
+            {status:'downloading',total:8388608,downloaded:2097152,speed:1048576});
+          window.syncNamedQueueState({queues:test.queues,items:test.items});
+        """)
+        active_row = table.get_by_role("row", name="two.zip", exact=False)
+        expect(active_row.get_by_role("cell", name="8.00 MB")).to_be_visible()
+        expect(active_row.get_by_role("cell", name="Downloading · 25%")).to_be_visible()
+        expect(active_row.get_by_role("cell", name="6 s")).to_be_visible()
 
         page.evaluate("""test.items.push(
             {id:'import1',fileName:'Available.zip',status:'paused'},
@@ -208,9 +229,9 @@ def run(port):
         assert page.evaluate("test.calls.at(-1)") == [
             "assign",{"ids":["import1"],"queueId":"q2","queueName":"","concurrency":1}
         ]
-        lead = manager.locator("#queue-jobs li").first
+        lead = manager.locator("#queue-jobs tr").first
         old = lead.inner_text()
-        move_down = lead.get_by_role("button", name="Move", exact=False).last
+        move_down = lead.locator("button[data-move='1']").last
         move_down.press("Enter")
         expect(manager.get_by_text("Queue order saved.", exact=False)).to_be_visible()
         assert lead.inner_text() != old
@@ -220,6 +241,10 @@ def run(port):
         expect(manager.get_by_text("Partial data kept.", exact=False)).to_be_visible()
         expect(manager.get_by_role("button", name="Stop queue")).to_be_disabled()
         assert page.evaluate("test.calls.at(-1)") == ["stop","q2"]
+        manager.get_by_role("button", name="Remove Available.zip from queue").click()
+        expect(manager.get_by_text("Removed from this queue.",exact=False)).to_be_visible()
+        expect(table.get_by_role("rowheader",name="Available.zip")).not_to_be_visible()
+        assert page.evaluate("test.items.find(j=>j.id==='import1').status") == "paused"
         manager.get_by_role("button", name="Close queues").click()
         page.evaluate("test.queues=[]; test.items=[]")
         page.locator("#open-named-queues").click()

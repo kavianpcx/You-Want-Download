@@ -231,7 +231,7 @@
    <div class="scheduler-work">
     <form id="queue-create-form" class="queue-create" hidden>
      <label>Queue name<input id="queue-create-name" required maxlength="80" autocomplete="off"></label>
-     <label>Download limit for new queue<select id="queue-create-limit"><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label>
+     <label>Download limit for new queue<select id="queue-create-limit"><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option><option value="4">4 at a time</option><option value="5">5 at a time</option><option value="6">6 at a time</option><option value="7">7 at a time</option><option value="8">8 at a time</option></select></label>
      <div class="dialog-buttons"><button id="queue-create-cancel" class="secondary-btn" type="button">Cancel</button><button type="submit" class="primary-btn">Create queue</button></div>
      <p id="queue-create-feedback" class="queue-feedback" role="status"></p>
     </form>
@@ -279,7 +279,12 @@
     </div>
     <div id="queue-files-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-files" hidden>
      <div id="queue-files-settings"></div>
-     <ul id="queue-jobs" aria-label="Downloads in selected queue"></ul>
+     <div class="queue-table-scroll" tabindex="0" role="region" aria-label="Queue file list">
+      <table class="queue-file-table" aria-label="Downloads in selected queue">
+       <thead><tr><th scope="col">File name</th><th scope="col">Size</th><th scope="col">Status</th><th scope="col">Time left</th><th scope="col">Order</th></tr></thead>
+       <tbody id="queue-jobs"></tbody>
+      </table>
+     </div>
      <button type="button" class="secondary-btn" id="queue-add-batch">Add links</button>
     </div>
    </div>

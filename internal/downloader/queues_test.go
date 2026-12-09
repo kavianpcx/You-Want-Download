@@ -397,7 +397,7 @@ func TestCreateEmptyQueueSurvivesRestart(t *testing.T) {
 			t.Fatal("invalid queue name accepted")
 		}
 	}
-	if _, err := e.CreateQueue("Movies", 4); err == nil {
+	if _, err := e.CreateQueue("Movies", 9); err == nil {
 		t.Fatal("invalid concurrency accepted")
 	}
 	if err := os.Mkdir(state+".tmp", 0700); err != nil {

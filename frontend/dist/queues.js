@@ -196,7 +196,7 @@
   <label>Destination queue<select id="assignment-queue"></select></label>
   <div id="assignment-new">
    <label>New queue name<input id="assignment-name" maxlength="80" autocomplete="off"></label>
-   <label>Simultaneous downloads<select id="assignment-limit"><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label>
+   <label>Simultaneous downloads<select id="assignment-limit"><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option><option value="4">4 at a time</option><option value="5">5 at a time</option><option value="6">6 at a time</option><option value="7">7 at a time</option><option value="8">8 at a time</option></select></label>
   </div>
   <p class="queue-note">Files and partial progress stay where they are. Start them from Queues. Pause active downloads first.</p>
   <p id="assignment-feedback" class="queue-feedback" role="status"></p>
@@ -205,13 +205,23 @@
  document.body.append(assignment);
  const limitControl=document.createElement('div');
  limitControl.className='queue-limit-control';
- limitControl.innerHTML=`<label>Simultaneous downloads<select id="queue-limit"><option value="0" disabled>App default</option><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label><button type="button" class="secondary-btn" id="queue-save-limit">Save limit</button>`;
+ limitControl.innerHTML=`
+ <div class="queue-limit-fields">
+  <label for="queue-limit">Simultaneous downloads</label>
+  <div class="queue-stepper">
+   <button id="queue-limit-down" type="button" class="secondary-btn" aria-label="Decrease simultaneous downloads">−</button>
+   <input id="queue-limit" type="number" min="1" max="8" step="1" inputmode="numeric" aria-describedby="queue-global-limit">
+   <button id="queue-limit-up" type="button" class="secondary-btn" aria-label="Increase simultaneous downloads">+</button>
+  </div>
+  <button type="button" class="secondary-btn" id="queue-save-limit">Save limit</button>
+ </div>
+ <small id="queue-global-limit" class="queue-note"></small>`;
  byId('queue-files-settings').append(limitControl);
  enhanceSelects(manager);enhanceSelects(assignment);
  byId('queues-heading').textContent='Queues';
  manager.querySelector('[data-queue-dismiss]').setAttribute('aria-label','Close queues');
  const members=byId('queue-jobs'), imports=document.createElement('section');
- members.before(imports);
+ members.closest(".queue-table-scroll").before(imports);
  imports.className='queue-import';
  imports.innerHTML=`
  <button type="button" class="secondary-btn" id="queue-show-existing" aria-expanded="false" aria-controls="queue-existing">Add existing downloads</button>
@@ -262,35 +272,54 @@
    const status=j.queueHeld?'held':j.status;
    return ({held:'Waiting to start',paused:'Paused',downloading:'Downloading',queued:'Ready',error:'Failed',completed:'Completed'})[status]||status;
  }
+ let memberRows=[];
  function renderMembers(q,downloads){
-   const key=JSON.stringify([q?.id,downloads.map(j=>[j.id,j.fileName,displayStatus(j)])]);
+   const key=JSON.stringify([q?.id,downloads.map(j=>[j.id,j.fileName])]);
+   let refocus=null;
    if(key!==memberKey){
      memberKey=key;
      const focused=document.activeElement?.closest('#queue-jobs button');
-     const focusedID=focused?.dataset.job, focusedMove=focused?.dataset.move;
-     members.replaceChildren(...downloads.map((job,i)=>{
-       const item=document.createElement('li'), details=document.createElement('div'), actions=document.createElement('div');
-       const name=document.createElement('span'), status=document.createElement('small');
-       name.textContent=(i+1)+'. '+job.fileName;status.textContent=displayStatus(job);
-       details.append(name,status);actions.className='queue-member-actions';
-       for(const [delta,icon,direction,atEnd] of [[-1,'↑','up',i===0],[1,'↓','down',i===downloads.length-1]]){
-         const button=document.createElement('button');button.type='button';button.className='secondary-btn';
+     if(focused)refocus=[focused.dataset.job,focused.dataset.move];
+     memberRows=downloads.map((job,i)=>{
+       const row=el('tr'), name=el('th','queue-file-name'), size=el('td'), status=el('td','queue-file-status');
+       const eta=el('td'), actionCell=el('td'), actions=el('div','queue-member-actions');
+       name.scope='row';const type=fileType(job.fileName);name.append(icon(type==='other'?'file':'file-'+type),el('span','',job.fileName));
+       const controls=[];
+       for(const [delta,symbol,direction,atEnd] of [[-1,'↑','up',i===0],[1,'↓','down',i===downloads.length-1]]){
+         const button=el('button','secondary-btn',symbol);button.type='button';
          button.dataset.job=job.id;button.dataset.move=String(delta);button.dataset.end=String(atEnd);
-         button.textContent=icon;button.setAttribute('aria-label',`Move ${job.fileName} ${direction}`);
+         button.setAttribute('aria-label',`Move ${job.fileName} ${direction}`);
          button.title=`Move ${direction}`;button.onclick=()=>void moveMember(q.id,job.id,delta);
-         actions.append(button);
+         actions.append(button);controls.push(button);
        }
-       item.append(details,actions);return item;
-     }));
-     if(q&&!downloads.length){const empty=document.createElement('li');empty.textContent='No downloads in this queue yet.';members.append(empty);}
-     if(focusedID) focusMember(focusedID,focusedMove);
+       const remove=el('button','secondary-btn','×');remove.type='button';remove.dataset.job=job.id;remove.dataset.move='remove';
+       remove.setAttribute('aria-label',`Remove ${job.fileName} from queue`);remove.title='Remove from queue (keep the download)';
+       remove.onclick=()=>run(manager,async()=>{
+         await call('RemoveFromQueue',[job.id]);await refreshFromBackend();
+         setFeedback(manager,'Removed from this queue. Files and progress kept.');
+       });
+       actions.append(remove);actionCell.append(actions);
+       row.append(name,size,status,eta,actionCell);
+       return {row,size,status,eta,controls,remove};
+     });
+     members.replaceChildren(...memberRows.map(x=>x.row));
+     if(!downloads.length){
+       const row=el('tr'),empty=el('td','queue-file-empty',q?'No downloads in this queue yet.':'Choose a queue to see its downloads.');
+       empty.colSpan=5;row.append(empty);members.append(row);
+     }
    }
-   for(const button of members.querySelectorAll('button')){
-     button.disabled=busy||button.dataset.end==='true'||!api?.MoveQueueJob;
+   for(const [i,job] of downloads.entries()){
+     const row=memberRows[i];
+     const progress=job.status==='downloading'&&job.total>0?` · ${percent(job)}%`:'';
+     const text=[formatSize(job.total),displayStatus(job)+progress,formatETA(job)];
+     for(const [j,cell] of [row.size,row.status,row.eta].entries())if(cell.textContent!==text[j])cell.textContent=text[j];
+     for(const button of row.controls)button.disabled=busy||button.dataset.end==='true'||!api?.MoveQueueJob;
+     row.remove.disabled=busy||job.status==='downloading'||!api?.RemoveFromQueue;
    }
+   if(refocus)focusMember(...refocus);
  }
  function focusMember(id,delta){
-   const candidates=[...members.querySelectorAll('button')].filter(b=>b.dataset.job===id&&b.dataset.end!=='true');
+   const candidates=[...members.querySelectorAll('button')].filter(b=>b.dataset.job===id&&!b.disabled);
    (candidates.find(b=>b.dataset.move===String(delta))||candidates[0]||selectedQueueButton()).focus();
  }
  async function moveMember(queueID,jobID,delta){
@@ -314,6 +343,8 @@
 
  const assignPicker=byId('assignment-queue'), assignName=byId('assignment-name'), assignLimit=byId('assignment-limit');
  const limitPicker=byId('queue-limit'), limitSave=byId('queue-save-limit');
+ const limitDown=byId('queue-limit-down'),limitUp=byId('queue-limit-up');
+ const effectiveQueueLimit=q=>q?.concurrency||state.settings.concurrency||3;
  let assignIDs=[], assignTrigger=null, shownLimitKey='', dirtyLimit=false;
 
  let available = [], jobs = [], reviewed = [], selectedQueue = '', busy = false, batchToken = 0;
@@ -336,11 +367,15 @@
    const paused=downloads.filter(j=>!j.queueHeld&&['paused','error'].includes(j.status)).length;
    const limitKey=q ? q.id+':'+(q.concurrency||0) : '';
    if(limitKey!==shownLimitKey) {
-     shownLimitKey=limitKey;dirtyLimit=false;limitPicker.value=String(q?.concurrency||0);
+     shownLimitKey=limitKey;dirtyLimit=false;limitPicker.value=String(effectiveQueueLimit(q));
    }
    limitControl.hidden=!q||!api?.SetQueueConcurrency;
    limitPicker.disabled=busy||!q;
-   limitSave.disabled=busy||!q||!dirtyLimit;
+   const picked=limitPicker.valueAsNumber, valid=Number.isInteger(picked)&&picked>=1&&picked<=8;
+   limitSave.disabled=busy||!q||!dirtyLimit||!valid;
+   limitDown.disabled=busy||!q||(valid&&picked<=1);
+   limitUp.disabled=busy||!q||(valid&&picked>=8);
+   byId('queue-global-limit').textContent=`App-wide limit: ${state.settings.concurrency||3} simultaneous downloads.`;
 
    renderQueueList();
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
@@ -358,7 +393,7 @@
    scheduleMode.disabled=!api?.ScheduleQueueWeekly;
    byId('queue-set').disabled=busy||!q||(scheduleMode.checked?!api?.ScheduleQueueWeekly:!waiting);
    byId('queue-add-batch').disabled=busy;
-   syncCustomSelect(limitPicker);
+
    newQueue.disabled=busy||!api?.CreateQueue;
  }
  function sync(next) {
@@ -412,10 +447,15 @@
      byId('assignment-feedback').textContent=error?.message||String(error);
    } finally {controls.forEach(control=>control.disabled=false);busy=false;syncDialogSelects(assignment)}
  };
- limitPicker.onchange=()=>{
+ limitPicker.oninput=()=>{
    const q=available.find(x=>x.id===managerPicker.value);
-   dirtyLimit=!!q&&Number(limitPicker.value)!==(q.concurrency||0);
+   dirtyLimit=!!q&&limitPicker.valueAsNumber!==effectiveQueueLimit(q);
    renderManager();
+ };
+ for(const [button,delta] of [[limitDown,-1],[limitUp,1]])button.onclick=()=>{
+   const n=limitPicker.valueAsNumber;
+   limitPicker.value=String(Math.min(8,Math.max(1,(Number.isFinite(n)?n:effectiveQueueLimit(currentQueue()))+delta)));
+   limitPicker.oninput();
  };
  limitSave.onclick=()=>run(manager,async()=>{
    await call('SetQueueConcurrency',managerPicker.value,Number(limitPicker.value));

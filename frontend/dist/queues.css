@@ -117,3 +117,22 @@
 .scheduler-tabs button{display:inline-flex;align-items:center;gap:7px}
 .scheduler-tabs button svg,.scheduler-date-input button svg,.scheduler-sidebar>button svg,.scheduler-footer button svg{width:15px;height:15px}
 .scheduler-tabs button svg{color:#8ab9fd}
+.queue-limit-control{display:block}
+.queue-limit-fields,.queue-stepper{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.queue-limit-fields{gap:9px}
+.queue-stepper{display:inline-flex;flex-wrap:nowrap}
+.queue-stepper input{appearance:textfield;width:46px;padding:0 4px;height:34px;text-align:center;border:1px solid #43546b;border-radius:6px;background:#151e2a;color:inherit;font:inherit}
+.queue-stepper input::-webkit-inner-spin-button,.queue-stepper input::-webkit-outer-spin-button{appearance:none;margin:0}
+.queue-stepper button{width:34px;padding:0}
+.queue-table-scroll{overflow:auto;max-height:215px;margin:9px 0;border:1px solid #43546b;border-radius:7px;overscroll-behavior:contain}
+.queue-file-table{width:100%;min-width:430px;border-collapse:separate;border-spacing:0;font-size:12px}
+.queue-file-table th,.queue-file-table td{padding:7px 8px;text-align:start;border-bottom:1px solid #37465b}
+.queue-file-table thead th{position:sticky;top:0;background:#243145;color:#e3edfa;z-index:1;white-space:nowrap}
+.queue-file-table tbody td:not(:first-child){font-variant-numeric:tabular-nums;white-space:nowrap}
+.queue-file-table tbody tr:last-child>*{border-bottom:0}
+.queue-file-table tbody tr:hover{background:#1b2a3f}
+.queue-file-name{min-width:120px;font-weight:600;overflow-wrap:anywhere}
+.queue-file-name svg{width:15px;height:15px;color:#90b8ef;vertical-align:middle;margin-inline-end:6px}
+.queue-file-table .queue-member-actions{justify-content:flex-end}
+.queue-file-table .queue-member-actions button{min-width:25px;height:28px;padding:0 5px}
+.queue-file-table .queue-file-empty{color:var(--muted);padding:14px 9px}
