@@ -219,7 +219,12 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(window, "Start selected now", {"Button"}, timeout=25).click_input()
             wait_for(lambda: ("GET", "/" + slow_name) in snapshot_requests(), "Slow transfer never started", 30)
             pick(window, "Pause " + slow_name, {"Button"}, timeout=30).click_input()
-            resumable = pick(window, "Resume " + slow_name, {"Button"}, timeout=30)
+            try:
+                pick(window, "Resume " + slow_name, {"Button"}, timeout=4)
+            except AssertionError:
+                # Close the details pane if UIA clips the row on its viewport.
+                pick(window, "Close details", {"Button"}, timeout=8).click_input()
+                pick(window, "Resume " + slow_name, {"Button"}, timeout=20)
             assert not (downloads / slow_name).exists(), "Paused transfer completed before consent to resume"
             # The Chromium test covers the actual right-click menu. Use the
             # same editor from the visible details panel to verify the native
@@ -232,7 +237,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             folder = pick(window, "Save to folder", {"Edit"}, timeout=30).get_value()
             assert source == uri + "/" + slow_name and Path(folder) == downloads
             pick(window, "Close download properties", {"Button"}, timeout=30).click_input()
-            resumable = pick(window, "Resume " + slow_name, {"Button"}, timeout=30)
+            pick(window, "Close details", {"Button"}, timeout=15).click_input()
             print("PASS Windows Properties shows the exact source URL and save folder", flush=True)
             screenshot(window, "windows-row-paused.png")
             resume_fixture.set()

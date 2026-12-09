@@ -53,3 +53,5 @@
 @media (prefers-reduced-motion:no-preference){
  .sort-head,.row-action,.download-context button,.nav-btn,.tool-btn{transition:background-color 130ms ease-out,border-color 130ms ease-out,color 130ms ease-out}
 }
+/* Keep the transfer list usable while details are open at short viewport heights. */
+.details{max-height:min(248px, 30vh)}
