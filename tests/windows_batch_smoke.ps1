@@ -162,7 +162,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(window, "Maximize", {"Button"}, timeout=30).click_input()
             pick(window, "Restore", {"Button"}, timeout=15)
             pick(window, "File type", {"ComboBox"}, timeout=30)
-            pick(window, "Save to queue", {"Button"}, timeout=30)
+            pick(window, "Add URL", {"Button"}, timeout=30, prefix=True)
             window.set_focus()
             pick(window, "All downloads", {"Button"}, timeout=30).click_input()
             set_clipboard(window, uri + "/" + first_name + "\r\n" + uri + "/" + second_name)
