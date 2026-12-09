@@ -46,3 +46,6 @@
 #download-properties :is(label,button)[hidden]{display:none}
 
 .detail-action-buttons{display:flex;align-items:center;gap:7px;flex-shrink:0}
+
+/* Keep the transfer list usable while details are open at short viewport heights. */
+.details{max-height:min(248px, 30vh)}
