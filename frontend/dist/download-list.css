@@ -46,3 +46,10 @@
 #download-properties :is(label,button)[hidden]{display:none}
 
 .detail-action-buttons{display:flex;align-items:center;gap:7px;flex-shrink:0}
+
+.sort-head{display:inline-flex;align-items:center;gap:3px;max-width:100%;padding:4px 2px;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;white-space:nowrap}
+.sort-head:hover,.sort-head:focus-visible,[aria-sort] .sort-head{color:var(--text);background:var(--accent-bg)}
+.sort-indicator{color:var(--accent);font-size:10px}
+@media (prefers-reduced-motion:no-preference){
+ .sort-head,.row-action,.download-context button,.nav-btn,.tool-btn{transition:background-color 130ms ease-out,border-color 130ms ease-out,color 130ms ease-out}
+}

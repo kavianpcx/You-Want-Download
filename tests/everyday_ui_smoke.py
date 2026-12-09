@@ -311,12 +311,33 @@ def download_properties(page, base):
     ]
 
 
+def sortable_downloads(page, base):
+    page.goto(base+'?existing')
+    names=lambda: page.locator('#download-list .file-text strong').all_text_contents()
+    expect(page.locator('#download-list .file-text strong').first).to_have_text('Existing.zip')
+    head=page.get_by_role('button',name='Sort by Name')
+    head.press('Enter')
+    assert names() == ['Complete.zip','Existing.zip','Failed.zip']
+    select=page.get_by_role('checkbox',name='Select Complete.zip')
+    select.click()
+    page.get_by_role('checkbox',name='Select Failed.zip').click(modifiers=['Shift'])
+    assert page.locator('#download-list [aria-selected=true]').count() == 3
+    head.click()
+    assert names() == ['Failed.zip','Existing.zip','Complete.zip']
+    assert page.locator('[aria-sort=descending]').count() == 1
+    page.reload()
+    expect(page.locator('#download-list .file-text strong').first).to_have_text('Failed.zip')
+    head.click()
+    expect(page.locator('#download-list .file-text strong').first).to_have_text('Existing.zip')
+    assert page.locator('[aria-sort]').count() == 0
+
+
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,inline_extension_setup,dst_schedule,download_properties]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,inline_extension_setup,dst_schedule,download_properties,sortable_downloads]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

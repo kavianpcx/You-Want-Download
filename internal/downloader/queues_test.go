@@ -429,3 +429,68 @@ func TestCreateEmptyQueueSurvivesRestart(t *testing.T) {
 		t.Fatalf("unexpected restored state: queues=%+v items=%+v", got.Queues, got.Items)
 	}
 }
+
+func TestStopQueueHoldsOnlyItsDownloadsAndSurvivesRestart(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "queue.json")
+	e := New(path, root)
+	qid, err := e.SaveBatch(BatchRequest{URLs: []string{"https://example.net/a", "https://example.net/b"}, QueueName: "Movies"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := e.SaveBatch(BatchRequest{URLs: []string{"https://example.net/c"}, QueueName: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.StartQueue(qid); err != nil {
+		t.Fatal(err)
+	}
+	cancelled := false
+	var activeID string
+	for _, j := range e.jobs {
+		if j.QueueID == qid && activeID == "" {
+			activeID = j.ID
+			j.Status = "downloading"
+			e.active[j.ID] = func() { cancelled = true }
+		}
+	}
+	if err := os.Mkdir(path+".tmp", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.StopQueue(qid); err == nil || cancelled {
+		t.Fatal("failed commit should not cancel an active download")
+	}
+	if err := os.Remove(path + ".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	count, err := e.StopQueue(qid)
+	if err != nil || count != 2 || !cancelled {
+		t.Fatalf("stop: %d / %v / cancelled %t", count, err, cancelled)
+	}
+	for _, j := range e.Snapshot().Items {
+		if !j.QueueHeld || j.Status != "held" {
+			t.Fatalf("unexpected status: %+v", j)
+		}
+	}
+	if err := e.ScheduleQueue(other, time.Now().Add(time.Hour).Format(time.RFC3339)); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := e.StopQueue(other); count != 0 || err != nil {
+		t.Fatalf("empty stop: %d / %v", count, err)
+	}
+	reopen := New(path, root)
+	if err := reopen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer reopen.Close()
+	for _, q := range reopen.Snapshot().Queues {
+		if q.ScheduledAt != "" {
+			t.Fatal("stopped queue still scheduled")
+		}
+	}
+	for _, j := range reopen.Snapshot().Items {
+		if !j.QueueHeld || j.Status != "held" {
+			t.Fatalf("stopped download auto-started: %+v", j)
+		}
+	}
+}

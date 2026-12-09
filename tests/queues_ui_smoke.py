@@ -74,13 +74,18 @@ def run(port):
               test.calls.push(['limit',id,count]);
               test.queues.find(q=>q.id===id).concurrency=count;
             },
+            StopQueue:async id=>{
+              test.calls.push(['stop',id]);test.queues.find(q=>q.id===id).scheduledAt='';
+              const jobs=test.items.filter(j=>j.queueId===id&&!j.queueHeld);
+              jobs.forEach(j=>{j.queueHeld=true;j.status='held'});return jobs.length;
+            },
             ScheduleQueue:async (id,when)=>{
               test.calls.push(['schedule',id,when]);test.queues.find(q=>q.id===id).scheduledAt=when;
             },
             StartQueue:async id=>{
               test.calls.push(['start',id]);
               const jobs=test.items.filter(j=>j.queueId===id&&j.queueHeld);
-              jobs.forEach(j=>j.queueHeld=false);test.queues.find(q=>q.id===id).scheduledAt='';
+              jobs.forEach(j=>{j.queueHeld=false;j.status='queued'});test.queues.find(q=>q.id===id).scheduledAt='';
               return jobs.length;
             }
           }}};
@@ -182,6 +187,10 @@ def run(port):
         assert lead.inner_text() != old
         assert page.evaluate("test.calls.at(-1)[0]") == "move"
 
+        manager.get_by_role("button", name="Stop queue").click()
+        expect(manager.get_by_text("Partial data kept.", exact=False)).to_be_visible()
+        expect(manager.get_by_role("button", name="Stop queue")).to_be_disabled()
+        assert page.evaluate("test.calls.at(-1)") == ["stop","q2"]
         manager.get_by_role("button", name="Close queues").click()
         page.evaluate("test.queues=[]; test.items=[]")
         page.locator("#open-named-queues").click()

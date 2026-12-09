@@ -199,6 +199,8 @@
    byId('queue-current').textContent=q?.scheduledAt?'Scheduled: '+localFormat.format(new Date(q.scheduledAt)):'No start scheduled.';
    byId('queue-clear').disabled=busy||!q?.scheduledAt;
    byId('queue-start').disabled=busy||!(waiting||paused);
+   byId('queue-stop').disabled=busy||!api?.StopQueue||!(q?.scheduledAt||downloads.some(j=>!j.queueHeld&&['queued','downloading'].includes(j.status)));
+
    byId('queue-start').textContent=paused?'Start / resume selected queue':'Start selected queue';
    byId('queue-set').disabled=busy||!waiting;
    schedule.disabled=busy||!waiting;
@@ -438,6 +440,12 @@
  };
  managerPicker.onchange=()=>{closeImports();selectedQueue=managerPicker.value;schedule.value='';setFeedback(manager,'');renderManager()};
  byId('queue-add-batch').onclick=()=>openBatch([],managerPicker.value);
+ byId('queue-stop').onclick=()=>run(manager,async()=>{
+   const q=available.find(x=>x.id===managerPicker.value);
+   const count=await call('StopQueue',managerPicker.value);
+   await refreshFromBackend();
+   setFeedback(manager,(count?`Paused ${count} download${count===1?'':'s'}. `:'')+(q?.scheduledAt?'Scheduled start cleared. ':'')+'Partial data kept.');
+ });
  byId('queue-start').onclick=()=>run(manager,async()=>{
    const started=await call('StartQueue',managerPicker.value);
    await refreshFromBackend();

@@ -15,3 +15,23 @@ A matching use case does not imply a matching implementation or measured speed.
 | Windows Setup and Portable updates from inside the app | Supported for compatible Windows installations after an explicit click. Older versions without this feature need one manual upgrade. Managed installs and Linux packages still use manual/platform updates. |
 | Selected-link browser handoff | Separate opt-in Chromium extension. Selected links are reviewed before queuing. Not browser-wide interception and not a Chrome Web Store release. |
 | Site grabber, recursive offline mirroring, periodic site synchronization, FTP, authenticated-cookie pickup, media/stream capture, categories by site and recurring queue policies | Not included. These are separate features, not implied by direct-link capture. No DRM or access-control bypass. |
+
+## Windows workflow audit
+
+Compared with the official [main window](https://www.internetdownloadmanager.com/support/using_idm/using_idm.html),
+[queue controls](https://www.internetdownloadmanager.com/support/idm-scheduler/idm_queues.html),
+[Scheduler](https://www.internetdownloadmanager.com/support/idm-scheduler/idm_scheduler.html), and
+[Options](https://www.internetdownloadmanager.com/support/using_idm/options.html) guides.
+This is a documentation and project-code comparison, not a side-by-side performance benchmark.
+
+| Workflow | Available in this branch | Still different |
+| --- | --- | --- |
+| Main download list | Sort visible downloads by name, size, progress, status, speed, or connections; click again to reverse and a third time to restore default order. Sorting does not change queue priority. Keyboard selection follows the visible order. | Column picker, resizable columns, and custom toolbar layout. |
+| Download properties | View the source, destination and name from right-click or the details panel. Pause to edit. Rename without losing partial bytes; explicit confirmation is required to restart after changing source or folder. | Per-download descriptions, secure credential profiles, and a browser-driven refresh flow for expired links. |
+| Queue controls | Create an empty queue, assign pending files, set concurrency, reorder, and start or stop one queue. Stop preserves bytes and clears that queue’s pending start. | Main toolbar queue shortcuts, drag-and-drop between queues, removing a job without losing its download record, and richer queue management. |
+| Scheduling | One-time start, manual start/stop, and delayed execution when the app is next running. | Repeating days and times, end times, Windows startup/wake behavior, and post-download actions. |
+| Folder organization | Global default, one-time override, separate installer folder, file-type filters. | User-defined categories with folder and extension rules. |
+| Browser integration | Optional Chromium extension sends reviewed links to the desktop app. | Browser-wide handoff, additional supported browsers, and authenticated download flows. |
+| Advanced transfers | HTTP(S), verified resume when supported, parallel connections, retries and speed limit. | FTP, site mirroring, synchronization queues, and other advanced IDM tools are distinct projects. |
+
+Do not treat matching labels or layout as proof of feature parity.

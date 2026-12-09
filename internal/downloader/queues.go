@@ -528,3 +528,53 @@ func (e *Engine) MoveQueueJob(queueID, jobID string, delta int) error {
 	}
 	return err
 }
+
+// StopQueue holds this queue's unfinished transfers without deleting files or
+// pausing unrelated work. A pending one-time schedule is cleared.
+func (e *Engine) StopQueue(id string) (int, error) {
+	count := 0
+	err := e.queueChange(func() error {
+		index := e.queueIndexLocked(id)
+		if index < 0 {
+			return errors.New("queue not found")
+		}
+		type previous struct {
+			job              *Job
+			status, schedule string
+			speed            int64
+		}
+		var changed []previous
+		oldTime := e.queues[index].ScheduledAt
+		for _, j := range e.jobs {
+			if j.QueueID != id || j.QueueHeld || (j.Status != "downloading" && j.Status != "queued") {
+				continue
+			}
+			changed = append(changed, previous{j, j.Status, j.ScheduledAt, j.Speed})
+			j.QueueHeld, j.Status, j.Speed, j.ScheduledAt = true, "held", 0, ""
+		}
+		if len(changed) == 0 && oldTime == "" {
+			return nil
+		}
+		e.queues[index].ScheduledAt = ""
+		if err := e.saveLocked(); err != nil {
+			e.queues[index].ScheduledAt = oldTime
+			for _, change := range changed {
+				change.job.QueueHeld, change.job.Status, change.job.Speed, change.job.ScheduledAt = false, change.status, change.speed, change.schedule
+			}
+			return err
+		}
+		for _, change := range changed {
+			if cancel := e.active[change.job.ID]; cancel != nil {
+				cancel()
+			}
+		}
+		count = len(changed)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	e.broadcast()
+	e.kick()
+	return count, nil
+}

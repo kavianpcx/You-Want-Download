@@ -273,7 +273,48 @@ function selectOnly(id){
  if(id)selectedIds.add(id);
  selected=selectionAnchor=id;
 }
-function selectedItems(){return state.items.filter(i=>selectedIds.has(i.id)&&matches(i))}
+const sortColumns={
+ name:i=>i.fileName||'', size:i=>i.total, progress:i=>i.total==null&&i.status!=='completed'?null:percent(i),
+ status:i=>i.queueHeld?'held':i.status||'', speed:i=>i.speed||0, connections:i=>i.connections
+};
+const sortCollator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+let sortKey='',sortDir=1;
+function visibleDownloads(){
+ const rows=state.items.filter(matches), value=sortColumns[sortKey];
+ if(!value)return rows;
+ return rows.sort((a,b)=>{
+  const left=value(a),right=value(b);
+  // Unknown sizes remain at the bottom, regardless of sort direction.
+  if(left==null||right==null)return left==null?(right==null?0:1):-1;
+  return sortDir*(typeof left==='number'&&typeof right==='number'?left-right:sortCollator.compare(left,right));
+ });
+}
+function renderSortHeads(){
+ document.querySelectorAll('[data-sort]').forEach(button=>{
+  const active=button.dataset.sort===sortKey, header=button.closest('[role=columnheader]');
+  if(active)header.setAttribute('aria-sort',sortDir===1?'ascending':'descending');
+  else header.removeAttribute('aria-sort');
+  button.querySelector('.sort-indicator').textContent=active?(sortDir===1?'▴':'▾'):'';
+ });
+}
+function initDownloadSorting(){
+ try{
+  const saved=JSON.parse(localStorage.getItem('download-sort')||'null');
+  if(saved&&Object.hasOwn(sortColumns,saved.key)&&[1,-1].includes(saved.dir)){
+   sortKey=saved.key;sortDir=saved.dir;
+  }
+ }catch{}
+ renderSortHeads();
+ document.querySelectorAll('[data-sort]').forEach(button=>button.addEventListener('click',()=>{
+  const key=button.dataset.sort;
+  if(sortKey!==key){sortKey=key;sortDir=1}
+  else if(sortDir===1)sortDir=-1;
+  else{sortKey='';sortDir=1}
+  try{localStorage.setItem('download-sort',JSON.stringify({key:sortKey,dir:sortDir}))}catch{}
+  closeDownloadMenu();renderSortHeads();renderList();
+ }));
+}
+function selectedItems(){return visibleDownloads().filter(i=>selectedIds.has(i.id))}
 const canPause=i=>!i.queueHeld&&!busyRows.has(i.id)&&['queued','downloading'].includes(i.status);
 const canResume=i=>!i.queueHeld&&!busyRows.has(i.id)&&['paused','error'].includes(i.status);
 function syncRowSelection(){
@@ -288,7 +329,7 @@ function syncRowSelection(){
 }
 function selectRow(id,{toggle=false,range=false,detailsNow=true}={}){
  clearTimeout(detailsTimer);deferredDetailsFor=null;
- const visible=state.items.filter(matches).map(i=>i.id);
+ const visible=visibleDownloads().map(i=>i.id);
  const start=visible.indexOf(selectionAnchor),end=visible.indexOf(id);
  if(range&&start>=0&&end>=0){
   if(!toggle)selectedIds.clear();
@@ -307,7 +348,7 @@ function selectRow(id,{toggle=false,range=false,detailsNow=true}={}){
  syncRowSelection();
 }
 function selectVisible(on){
- const ids=state.items.filter(matches).map(i=>i.id);
+ const ids=visibleDownloads().map(i=>i.id);
  ids.forEach(id=>on?selectedIds.add(id):selectedIds.delete(id));
  if(on&&ids.length){selected=selectionAnchor=ids[0]}else if(!selectedIds.has(selected)){selected=selectionAnchor=null}
  syncRowSelection();
@@ -421,7 +462,7 @@ function renderList(){
  const live=new Set(state.items.map(i=>i.id));
  for(const id of selectedIds)if(!live.has(id))selectedIds.delete(id);
  if(selected&&!live.has(selected))selected=null;
- const show=state.items.filter(matches);
+ const show=visibleDownloads();
  if(show.length===0){
    const emptyRow=el('div');emptyRow.setAttribute('role','row');
    const empty=el('div','empty');empty.setAttribute('role','gridcell');empty.setAttribute('aria-colspan','7');emptyRow.append(empty);
@@ -444,7 +485,7 @@ function renderList(){
  renderSelected();
 }
 function renderSelected(){
- const jobs=selectedItems(), visible=state.items.filter(matches);
+ const jobs=selectedItems(), visible=visibleDownloads();
  const i=jobs.length===1?jobs[0]:null;
  const showDetails=i&&i.id!==deferredDetailsFor;
  $('details').hidden=!showDetails;
@@ -504,6 +545,7 @@ function renderAdapters(){
 async function loadAdapters(){const found=await task('NetworkInterfaces');if(Array.isArray(found)){adapters=found;renderAdapters()}}
 function openAdd(forceClipboard=false){return window.openPastedDownloads?.(forceClipboard)}
 function bindClicks(){
+ initDownloadSorting();
  document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{
    const action=button.dataset.window;
    await task(action==='minimize'?'WindowMinimise':action==='maximize'?'WindowToggleMaximise':'WindowClose');

@@ -54,3 +54,10 @@ func (a *App) MoveQueueJob(queueID, jobID string, delta int) error {
 	}
 	return a.engine.MoveQueueJob(queueID, jobID, delta)
 }
+
+func (a *App) StopQueue(id string) (int, error) {
+	if a.engine == nil {
+		return 0, errors.New("engine not ready")
+	}
+	return a.engine.StopQueue(id)
+}

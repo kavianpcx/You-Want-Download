@@ -83,12 +83,12 @@
    </div>
    <div class="table-wrap" role="grid" aria-label="Downloads" aria-multiselectable="true">
     <div class="table-header" role="row">
-     <span class="col-name" role="columnheader"><input type="checkbox" id="select-visible" aria-label="Select all visible downloads" title="Select all visible downloads">NAME</span>
-     <span class="col-size" role="columnheader">SIZE</span>
-     <span class="col-progress" role="columnheader">PROGRESS</span>
-     <span class="col-status" role="columnheader">STATUS</span>
-     <span class="col-speed" role="columnheader">SPEED</span>
-     <span class="col-connections" role="columnheader">CONN.</span>
+     <span class="col-name" role="columnheader"><input type="checkbox" id="select-visible" aria-label="Select all visible downloads" title="Select all visible downloads"><button type="button" class="sort-head" data-sort="name" aria-label="Sort by Name">NAME<span aria-hidden="true" class="sort-indicator"></span></button></span>
+     <span class="col-size" role="columnheader"><button type="button" class="sort-head" data-sort="size" aria-label="Sort by Size">SIZE<span aria-hidden="true" class="sort-indicator"></span></button></span>
+     <span class="col-progress" role="columnheader"><button type="button" class="sort-head" data-sort="progress" aria-label="Sort by Progress">PROGRESS<span aria-hidden="true" class="sort-indicator"></span></button></span>
+     <span class="col-status" role="columnheader"><button type="button" class="sort-head" data-sort="status" aria-label="Sort by Status">STATUS<span aria-hidden="true" class="sort-indicator"></span></button></span>
+     <span class="col-speed" role="columnheader"><button type="button" class="sort-head" data-sort="speed" aria-label="Sort by Speed">SPEED<span aria-hidden="true" class="sort-indicator"></span></button></span>
+     <span class="col-connections" role="columnheader"><button type="button" class="sort-head" data-sort="connections" aria-label="Sort by Connections">CONN.<span aria-hidden="true" class="sort-indicator"></span></button></span>
      <span class="col-actions" role="columnheader">ACTIONS</span>
     </div>
     <div id="download-list" class="download-list" role="rowgroup" tabindex="-1"></div>
@@ -231,7 +231,7 @@
   <p id="queue-current"></p>
   <label>Start once at local time <span id="queue-timezone"></span><input id="queue-schedule" type="datetime-local"></label>
   <p class="queue-note">The time is saved as a fixed instant. The app does not wake your computer or run while closed. Missed starts run the next time the app is open and the computer is awake. Downloads use your usual connection and concurrency settings.</p>
-  <div class="dialog-buttons queue-actions"><button type="button" class="secondary-btn" id="queue-add-batch">Add links</button><button type="button" class="secondary-btn" id="queue-clear">Clear schedule</button><button type="button" class="secondary-btn" id="queue-set">Save schedule</button><button type="button" class="primary-btn" id="queue-start">Start selected queue</button></div>
+  <div class="dialog-buttons queue-actions"><button type="button" class="secondary-btn" id="queue-add-batch">Add links</button><button type="button" class="secondary-btn" id="queue-clear">Clear schedule</button><button type="button" class="secondary-btn" id="queue-set">Save schedule</button><button type="button" class="secondary-btn" id="queue-stop" title="Pause this queue and cancel its scheduled start">Stop queue</button><button type="button" class="primary-btn" id="queue-start">Start selected queue</button></div>
   <p id="queue-feedback" class="queue-feedback" role="status"></p>
  </div>
 </dialog>
