@@ -47,6 +47,13 @@ def run(port):
               test.items.push(...data.urls.map((url,i)=>({id:String(i),queueId:id,queueHeld:true,fileName:url.split('/').at(-1),status:'queued'})));
               return id;
             },
+            CreateQueue:async (name,concurrency)=>{
+              test.calls.push(['create',name,concurrency]);
+              if(test.queues.some(q=>q.name.toLowerCase()===name.toLowerCase()))throw new Error('Queue name already exists');
+              const id='created'+test.queues.length;
+              test.queues.push({id,name,concurrency});
+              return id;
+            },
             AssignQueue:async data=>{
               test.calls.push(['assign',data]);
               const id=data.queueId||'q2';
@@ -174,6 +181,36 @@ def run(port):
         expect(manager.get_by_text("Queue order saved.", exact=False)).to_be_visible()
         assert lead.inner_text() != old
         assert page.evaluate("test.calls.at(-1)[0]") == "move"
+
+        manager.get_by_role("button", name="Close queues").click()
+        page.evaluate("test.queues=[]; test.items=[]")
+        page.locator("#open-named-queues").click()
+        expect(manager.get_by_text("Choose an existing queue or create a new one.")).to_be_visible()
+        new_queue = manager.get_by_role("button", name="New queue")
+        new_queue.press("Enter")
+        create_form = manager.locator("#queue-create-form")
+        queue_name = create_form.get_by_role("textbox", name="Queue name")
+        expect(queue_name).to_be_focused()
+        create_form.get_by_role("button", name="Cancel").click()
+        expect(new_queue).to_be_focused()
+        expect(create_form).not_to_be_visible()
+        new_queue.click()
+        queue_name.fill("  Later  ")
+        create_form.locator("#queue-create-limit").select_option("2")
+        create_form.get_by_role("button", name="Create queue").click()
+        expect(manager.get_by_text("No downloads in this queue yet.")).to_be_visible()
+        expect(manager.locator("#queue-select")).to_have_value("created0")
+        expect(manager.locator("#queue-limit")).to_have_value("2")
+        expect(manager.get_by_role("button", name="Start selected queue")).to_be_disabled()
+        expect(manager.get_by_role("button", name="Add existing downloads")).to_be_enabled()
+        assert page.evaluate("test.calls.at(-1)") == ["create", "Later", 2]
+        new_queue.click()
+        queue_name.fill("later")
+        create_form.get_by_role("button", name="Create queue").click()
+        expect(create_form.get_by_text("Queue name already exists")).to_be_visible()
+        expect(queue_name).to_be_focused()
+        expect(queue_name).to_have_value("later")
+        assert page.evaluate("test.queues.length") == 1
 
         assert not errors, errors
         browser.close()

@@ -204,7 +204,16 @@
 <dialog id="queues-dialog" class="queue-dialog" aria-labelledby="queues-heading">
  <div class="dialog-content">
   <div class="dialog-head"><div><h2 id="queues-heading">Named queues</h2><p>Start only the queue you choose, or set a one-time start.</p></div><button type="button" class="icon-btn" data-queue-dismiss aria-label="Close named queues"><svg><use href="#i-close"/></svg></button></div>
-  <label>Selected queue<select id="queue-select" data-native-select></select></label>
+  <div class="queue-limit-control">
+   <label>Selected queue<select id="queue-select" data-native-select></select></label>
+   <button id="queue-new" type="button" class="primary-btn" aria-label="New queue" aria-expanded="false" aria-controls="queue-create-form">+ New queue</button>
+  </div>
+  <form id="queue-create-form" class="queue-create" hidden>
+   <label>Queue name<input id="queue-create-name" required maxlength="80" autocomplete="off"></label>
+   <label>Simultaneous downloads for new queue<select id="queue-create-limit" data-native-select><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label>
+   <div class="dialog-buttons"><button id="queue-create-cancel" class="secondary-btn" type="button">Cancel</button><button type="submit" class="primary-btn">Create queue</button></div>
+   <p id="queue-create-feedback" class="queue-feedback" role="status"></p>
+  </form>
   <p id="queue-summary"></p>
   <ul id="queue-jobs" aria-label="Downloads in selected queue"></ul>
   <p id="queue-current"></p>

@@ -6,6 +6,38 @@
  const filter = byId('batch-filter');
  const all = byId('batch-select-all'), destination = byId('batch-folder'), queuePicker = byId('batch-queue'), name = byId('batch-name');
  const managerPicker = byId('queue-select'), schedule = byId('queue-schedule');
+ const createForm=byId('queue-create-form'), newQueue=byId('queue-new'), createName=byId('queue-create-name');
+ const createFeedback=byId('queue-create-feedback');
+ function toggleCreate(open) {
+   createForm.hidden=!open;
+   newQueue.setAttribute('aria-expanded',String(open));
+   createForm.reset();
+   createFeedback.textContent='';
+   if (open) createName.focus();
+ }
+ newQueue.onclick=()=>{setFeedback(manager,'');toggleCreate(createForm.hidden)};
+ byId('queue-create-cancel').onclick=()=>{toggleCreate(false);newQueue.focus()};
+ createForm.onsubmit=event=>{
+   event.preventDefault();
+   const queueName=createName.value.trim();
+   const limit=Number(byId('queue-create-limit').value);
+   createFeedback.textContent='';
+   let created=false;
+   void run(manager,async()=>{
+     let id;
+     try {id=await call('CreateQueue',queueName,limit)}
+     catch(err) {createFeedback.textContent=err?.message||String(err);return}
+     selectedQueue=id;
+     created=true;
+     closeImports();
+     schedule.value='';
+     toggleCreate(false);
+     await refreshFromBackend();
+     setPicker(managerPicker,'Choose a queue',id);
+     setFeedback(manager,'Queue created. Add links or existing downloads when ready.');
+   }).then(()=>{(created?managerPicker:createName).focus()});
+ };
+
  const assignment = document.createElement('dialog');
  assignment.className='queue-dialog';
  assignment.setAttribute('aria-labelledby','assignment-heading');
@@ -161,7 +193,7 @@
    limitPicker.disabled=busy||!q;
    limitSave.disabled=busy||!q||!dirtyLimit;
 
-   byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'No queue selected. Add links to create a queue.';
+   byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    renderMembers(q,downloads);
    renderImport(q);
    byId('queue-current').textContent=q?.scheduledAt?'Scheduled: '+localFormat.format(new Date(q.scheduledAt)):'No start scheduled.';
@@ -171,6 +203,7 @@
    byId('queue-set').disabled=busy||!waiting;
    schedule.disabled=busy||!waiting;
    managerPicker.disabled=busy;
+   newQueue.disabled=busy||!api?.CreateQueue;
  }
  function sync(next) {
    const nextQueues=next.queues||[], nextJobs=next.items||[];
@@ -322,6 +355,7 @@
  async function openManager(id='') {
    if(manager.open||busy||document.querySelector('dialog[open]'))return;
    selectedQueue=id||selectedQueue;
+   toggleCreate(false);
    closeImports();
    schedule.value='';
    setFeedback(manager,'');

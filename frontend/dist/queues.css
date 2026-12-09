@@ -37,3 +37,6 @@
 #queue-jobs small {display:block}
 .queue-member-actions {display:flex;gap:5px;flex-shrink:0}
 .queue-member-actions button {min-width:32px;padding:4px 7px}
+
+.queue-create{margin-top:10px;padding:10px 12px;border:1px solid #43546b;border-radius:8px;background:#151e2a}
+.queue-create[hidden]{display:none}

@@ -384,3 +384,48 @@ func TestQueuePriorityRetainedAcrossRestartAndObservedByScheduler(t *testing.T) 
 	default:
 	}
 }
+
+func TestCreateEmptyQueueSurvivesRestart(t *testing.T) {
+	root := t.TempDir()
+	state := filepath.Join(root, "state.json")
+	e := New(state, root)
+	if err := e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{" ", "name\ncontrol"} {
+		if _, err := e.CreateQueue(name, 2); err == nil {
+			t.Fatal("invalid queue name accepted")
+		}
+	}
+	if _, err := e.CreateQueue("Movies", 4); err == nil {
+		t.Fatal("invalid concurrency accepted")
+	}
+	if err := os.Mkdir(state+".tmp", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.CreateQueue("Movies", 2); err == nil || len(e.Snapshot().Queues) != 0 {
+		t.Fatal("failed save was not rolled back")
+	}
+	if err := os.Remove(state + ".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	id, err := e.CreateQueue("  Movies  ", 2)
+	if id == "" || err != nil {
+		t.Fatalf("create queue = %q, %v", id, err)
+	}
+	if _, err := e.CreateQueue("movies", 1); err == nil {
+		t.Fatal("duplicate case-insensitive name accepted")
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened := New(state, root)
+	if err := reopened.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got := reopened.Snapshot()
+	if len(got.Queues) != 1 || got.Queues[0] != (DownloadQueue{ID: id, Name: "Movies", Concurrency: 2}) || len(got.Items) != 0 {
+		t.Fatalf("unexpected restored state: queues=%+v items=%+v", got.Queues, got.Items)
+	}
+}

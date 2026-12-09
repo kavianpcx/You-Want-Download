@@ -187,6 +187,37 @@ type QueueAssignment struct {
 
 func validQueueLimit(n int) bool { return n >= 1 && n <= 3 }
 
+// CreateQueue creates an empty named queue without adding or starting any downloads.
+func (e *Engine) CreateQueue(name string, concurrency int) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > 80 || strings.ContainsFunc(name, unicode.IsControl) {
+		return "", errors.New("enter a queue name of 1–80 characters")
+	}
+	if !validQueueLimit(concurrency) {
+		return "", errors.New("select 1–3 simultaneous downloads")
+	}
+	id := newID()
+	err := e.queueChange(func() error {
+		for _, q := range e.queues {
+			if strings.EqualFold(q.Name, name) {
+				return errors.New("a queue with that name already exists")
+			}
+		}
+		old := e.queues
+		e.queues = append(e.queues, DownloadQueue{ID: id, Name: name, Concurrency: concurrency})
+		if err := e.saveLocked(); err != nil {
+			e.queues = old
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	e.broadcast()
+	return id, nil
+}
+
 func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 	if len(arg.IDs) < 1 || len(arg.IDs) > maxBatchLinks {
 		return "", fmt.Errorf("select 1–%d downloads", maxBatchLinks)

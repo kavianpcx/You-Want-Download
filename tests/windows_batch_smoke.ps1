@@ -225,6 +225,20 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
             assert ("GET", "/" + slow_name) in snapshot_requests()
             pick(window, "More actions for " + slow_name, {"Button"}, timeout=30)
             print("PASS Windows inline Pause/Resume and exact resumed bytes", flush=True)
+
+            before_queue = snapshot_requests()
+            pick(window, "Queues", {"Button"}, timeout=30).click_input()
+            pick(window, "New queue", {"Button"}, timeout=30).click_input()
+            queue_name = pick(window, "Queue name", {"Edit"}, timeout=30)
+            queue_name.click_input()
+            send_keys("Later", with_spaces=True)
+            pick(window, "Create queue", {"Button"}, timeout=30).click_input()
+            pick(window, "Queue created.", {"Text"}, timeout=30, prefix=True)
+            pick(window, "No downloads in this queue yet.", {"Text"}, timeout=30)
+            assert pick(window, "Add existing downloads", {"Button"}).is_enabled()
+            assert snapshot_requests() == before_queue, "Creating a queue initiated a transfer"
+            screenshot(window, "windows-new-empty-queue.png")
+            print("PASS Windows Queues → New queue without any downloads", flush=True)
         except Exception:
             if window is not None:
                 screenshot(window, "windows-batch-failure.png")
