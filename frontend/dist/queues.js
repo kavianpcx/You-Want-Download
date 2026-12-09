@@ -413,7 +413,7 @@
    byId('queue-clear').disabled=busy||!(q?.scheduledAt||q?.weeklySchedule);
    byId('queue-start').disabled=busy||!(waiting||paused);
    byId('queue-stop').disabled=busy||!api?.StopQueue||!(q?.scheduledAt||q?.weeklySchedule||downloads.some(j=>!j.queueHeld&&['queued','downloading'].includes(j.status)));
-   byId('queue-start').textContent=paused?'Start / resume selected queue':'Start selected queue';
+   byId('queue-start-label').textContent=paused?'Start / resume selected queue':'Start selected queue';
    byId('queue-schedule-settings').disabled=busy||!q;
    scheduleMode.disabled=!api?.ScheduleQueueWeekly;
    byId('queue-set').disabled=busy||!q||(scheduleMode.checked?!api?.ScheduleQueueWeekly:!waiting);

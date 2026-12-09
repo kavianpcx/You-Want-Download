@@ -12,6 +12,7 @@ Var DesktopCheckbox
 Name "You Want Download ${APP_VERSION}"
 OutFile "..\..\release\You-Want-Download-${APP_VERSION}-x64-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\You Want Download"
+InstallDirRegKey HKCU "${YWD_UNINSTALL}" "InstallLocation"
 RequestExecutionLevel user
 Unicode true
 SetCompressor /SOLID lzma

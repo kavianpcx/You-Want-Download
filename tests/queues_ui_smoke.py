@@ -160,7 +160,10 @@ def run(port):
         manager.get_by_role("button", name="Clear schedule").click()
         expect(manager.get_by_text("No start scheduled.")).to_be_visible()
         assert not page.evaluate("test.calls.some(x=>x[0]==='start')")
-        manager.get_by_role("button", name="Start selected queue").click()
+        start_queue = manager.get_by_role("button", name="Start selected queue")
+        expect(start_queue.locator("svg use")).to_have_attribute("href","#i-play")
+        start_queue.click()
+        expect(start_queue.locator("svg use")).to_have_attribute("href","#i-play")
         expect(manager.get_by_text("0 held · 1 total")).to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == ["start", "q"]
 
