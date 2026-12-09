@@ -239,7 +239,11 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                 except AssertionError:
                     # A checkbox is batch selection, not an instruction to open details.
                     try:
-                        pick(window, slow_name, {"Text"}, timeout=2).click_input()
+                        row = pick(window, "Select " + slow_name, {"DataItem"}, timeout=2, prefix=True)
+                        # UIA exposes the filename inside the grid item, not
+                        # as a standalone Text control. Click its name area,
+                        # to the right of the checkbox and file icon.
+                        row.click_input(coords=(96, max(5, row.rectangle().height() // 2)))
                     except (AssertionError, COMError):
                         pass
                     return False

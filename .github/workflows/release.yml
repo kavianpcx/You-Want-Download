@@ -201,6 +201,12 @@ jobs:
           # The shortcut test uninstalls its copy. Restore the exact build for the app tests.
           $restore = Start-Process -FilePath $setup -ArgumentList ('/S /D=' + $target) -Wait -PassThru
           if ($restore.ExitCode -ne 0) { throw 'Restore of tested Setup failed' }
+      - name: Test opt-in Windows sign-in and restore behavior
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test/You-Want-Download.exe'
+          python tests/windows_startup_smoke.py $app
+          if ($LASTEXITCODE -ne 0) { throw "Windows sign-in startup test failed" }
       - name: Test Add URL with the installed Windows app and local downloads
         shell: pwsh
         env:
@@ -208,8 +214,6 @@ jobs:
         run: |
           $app = Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test/You-Want-Download.exe'
           ./tests/windows_batch_smoke.ps1 -Executable $app -EvidenceDirectory qa-output
-          python tests/windows_startup_smoke.py $app
-          if ($LASTEXITCODE -ne 0) { throw "Windows sign-in startup test failed" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
