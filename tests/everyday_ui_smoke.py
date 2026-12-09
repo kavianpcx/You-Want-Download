@@ -33,6 +33,13 @@ window.go={main:{App:{
     State:async()=>snapshot(), WindowIsMaximised:async()=>false,
     Clipboard:async()=>{fixture.calls.push(['clipboard']);return fixture.clipboard},
     ChooseDirectory:async()=>'/selected folder',
+    BrowserSetupChoices:async()=>[{id:'chrome',name:'Google Chrome'},{id:'edge',name:'Microsoft Edge'}],
+    PrepareBrowserExtension:async id=>{
+        fixture.calls.push(['prepare-browser',id]);
+        return {directory:'/fixture/browser-extension',page:'edge://extensions/',opened:true,nativeHandoff:true};
+    },
+    CopyBrowserSetupPath:async path=>fixture.calls.push(['copy-browser-path',path]),
+
     ReviewPastedLinks:async input=>[...input.matchAll(/https?:\/\/[^\s,()]+/g)].map(([url])=>({url,status:'valid'})),
     AddReviewedDownloads:async req=>{
         fixture.calls.push(['batch',req]);
@@ -140,6 +147,55 @@ def completed_double_click(page, base):
     assert page.evaluate('fixture.calls') == []
 
 
+def command_bar_and_categories(page, base):
+    page.goto(base+'?existing')
+    listbox=page.get_by_role('listbox',name='Downloads')
+    page.evaluate("fixture.jobs.push({id:'video',fileName:'Sample.MP4',url:'https://files.example/sample',status:'completed',connections:4});fixture.emit()")
+    clip=listbox.get_by_role('option',name='Sample.MP4',exact=False)
+    expect(clip).to_be_visible()
+    clip.click()
+    expect(page.locator('#action-folder')).to_be_enabled()
+    typ=page.get_by_role('combobox',name='File type')
+    typ.select_option('archives')
+    expect(clip).not_to_be_visible()
+    expect(page.locator('#action-folder')).to_be_disabled()
+    typ.select_option('video')
+    expect(clip).to_be_visible()
+    page.get_by_role('textbox',name='Search downloads').fill('does not match')
+    expect(clip).not_to_be_visible()
+    page.get_by_role('button',name='Clear search and file type').click()
+    expect(typ).to_have_value('all')
+    expect(clip).to_be_visible()
+    for width in [1010,790,640,480]:
+        page.set_viewport_size({'width':width,'height':500})
+        for control in [page.locator('#new-download'),page.locator('#open-batch-review'),typ,listbox]:
+            expect(control).to_be_visible()
+            assert control.evaluate('e=>{const b=e.getBoundingClientRect();return b.left>=0 && b.right<=innerWidth && b.bottom<=innerHeight}'), f'Control clipped at {width}px'
+    page.get_by_role('navigation',name='Preferences').get_by_role('button',name='Settings').click()
+    expect(typ).to_be_hidden()
+    expect(page.get_by_role('button',name='Settings',exact=True)).to_have_attribute('aria-current','page')
+
+
+def inline_extension_setup(page, base):
+    page.goto(base)
+    page.get_by_role('button',name='Settings',exact=True).click()
+    page.get_by_role('button',name='Set up in browser').click()
+    dialog=page.get_by_role('dialog',name='Browser integration')
+    expect(dialog).to_be_visible()
+    chooser=dialog.get_by_role('combobox',name='Browser',exact=True)
+    expect(chooser.get_by_role('option',name='Microsoft Edge')).to_have_count(1)
+    assert page.evaluate('fixture.calls') == [], 'Preparation began without consent'
+    chooser.select_option('edge')
+    dialog.get_by_role('button',name='Prepare and open browser').click()
+    expect(dialog.get_by_text('Load unpacked',exact=True)).to_be_visible()
+    expect(dialog.get_by_role('textbox',name='Extension folder')).to_have_value('/fixture/browser-extension')
+    dialog.get_by_role('button',name='Copy folder path').click()
+    expect(dialog.get_by_text('Folder path copied.')).to_be_visible()
+    assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension']]
+    page.keyboard.press('Escape')
+    expect(dialog).not_to_be_visible()
+
+
 def dst_schedule(page,base):
     page.goto(base+'?existing')
     page.keyboard.press('Control+n')
@@ -163,7 +219,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,dst_schedule]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,inline_extension_setup,dst_schedule]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

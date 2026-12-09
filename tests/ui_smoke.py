@@ -34,14 +34,16 @@ def main():
     html = UI.read_text()
     css = (UI.parent / 'styles.css').read_text()
     js = (UI.parent / 'app.js').read_text().replace("const preview = params.has('preview');", 'const preview = true;')
+    updates_js = (UI.parent / 'updates.js').read_text()
     paste_css = (UI.parent / 'paste.css').read_text()
     paste_js = (UI.parent / 'paste.js').read_text()
     html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]+>', '', html)
     html = html.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
     html = html.replace('<link rel="stylesheet" href="paste.css">', '<style>' + paste_css + '</style>')
-    html = html.replace('<script defer src="app.js"></script>', '').replace('<script defer src="paste.js"></script>', '')
+    for script in ('updates.js', 'app.js', 'paste.js'):
+        html = html.replace(f'<script defer src="{script}"></script>', '')
     review_fixture = "mock.ReviewPastedLinks = async value => [{url: value.trim(), status: 'valid'}];"
-    html = html.replace('</body>', '<script>' + js + '\n' + review_fixture + '\n' + paste_js + '</script></body>')
+    html = html.replace('</body>', '<script>' + updates_js + '\n' + js + '\n' + review_fixture + '\n' + paste_js + '</script></body>')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
         page = browser.new_page(viewport={'width': 1080, 'height': 720}, device_scale_factor=1)
@@ -130,7 +132,7 @@ def main():
         page.locator('#add-checksum').evaluate('(field, value) => { field.value = value; }', 'a' * 64)
         page.get_by_role('button', name='Start selected now').click()
         assert page.locator('.download-row').count() == 5
-        page.get_by_role('option').first.click()
+        page.get_by_role('listbox', name='Downloads').get_by_role('option').first.click()
         assert page.locator('#details').is_visible()
         assert page.locator('#detail-connections').input_value() == '2'
         assert page.locator('#detail-name').text_content() == 'my-archive.zip'

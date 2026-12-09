@@ -222,6 +222,10 @@ func checkBytes(in io.Reader, out io.Writer, a asset) error {
 	return nil
 }
 
+// InstalledUpdateNotifications reports whether this executable is the supported
+// Windows installer build. Portable and manual builds still support manual checks.
+func InstalledUpdateNotifications() bool { return installMode() == Setup }
+
 func Check(ctx context.Context, current string) Info {
 	var i Info
 	i.URL = releaseURL

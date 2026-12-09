@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><script defer src="app.js"></script><script defer src="queues.js"></script><script defer src="paste.js"></script></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="queues.js"></script><script defer src="paste.js"></script></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v4h16v-4"/></symbol>
@@ -40,19 +40,19 @@
   <div class="brand"><span class="brand-icon"><svg><use href="#i-download"/></svg></span><div><strong>You Want Download</strong><small>Download manager</small></div></div>
   <div class="nav-caption">LIBRARY</div>
   <nav aria-label="Main sections" id="navigation">
-   <button class="nav-btn selected" data-view="all"><svg><use href="#i-all"/></svg><span>All downloads</span><span class="nav-number" id="cnt-all">0</span></button>
-   <button class="nav-btn" data-view="downloading"><svg><use href="#i-active"/></svg><span>Downloading</span><span class="nav-number" id="cnt-downloading">0</span></button>
-   <button class="nav-btn" data-view="queued"><svg><use href="#i-queue"/></svg><span>Queue</span><span class="nav-number" id="cnt-queued">0</span></button>
-   <button class="nav-btn" data-view="completed"><svg><use href="#i-check"/></svg><span>Completed</span><span class="nav-number" id="cnt-completed">0</span></button>
-   <button class="nav-btn" data-view="error"><svg><use href="#i-alert"/></svg><span>Failed</span><span class="nav-number" id="cnt-error">0</span></button>
+   <button class="nav-btn selected" data-view="all" aria-label="All downloads" title="All downloads" aria-current="page"><svg><use href="#i-all"/></svg><span>All downloads</span><span class="nav-number" id="cnt-all">0</span></button>
+   <button class="nav-btn" data-view="downloading" aria-label="Downloading" title="Downloading"><svg><use href="#i-active"/></svg><span>Downloading</span><span class="nav-number" id="cnt-downloading">0</span></button>
+   <button class="nav-btn" data-view="queued" aria-label="Queue" title="Queue"><svg><use href="#i-queue"/></svg><span>Queue</span><span class="nav-number" id="cnt-queued">0</span></button>
+   <button class="nav-btn" data-view="completed" aria-label="Completed" title="Completed"><svg><use href="#i-check"/></svg><span>Completed</span><span class="nav-number" id="cnt-completed">0</span></button>
+   <button class="nav-btn" data-view="error" aria-label="Failed" title="Failed"><svg><use href="#i-alert"/></svg><span>Failed</span><span class="nav-number" id="cnt-error">0</span></button>
   </nav>
-   <button id="open-named-queues" class="nav-btn" type="button"><svg><use href="#i-clock"/></svg><span>Named queues</span></button>
+   <button id="open-named-queues" class="nav-btn" type="button" aria-label="Named queues" title="Named queues"><svg><use href="#i-clock"/></svg><span>Named queues</span></button>
   <div class="nav-caption utility-caption">APPLICATION</div>
   <nav aria-label="Preferences">
-   <button class="nav-btn" data-view="settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
-   <button class="nav-btn" data-view="updates"><svg><use href="#i-update"/></svg><span>Updates</span></button>
+   <button class="nav-btn" data-view="settings" aria-label="Settings" title="Settings"><svg><use href="#i-settings"/></svg><span>Settings</span></button>
+   <button class="nav-btn" data-view="updates" aria-label="Updates" title="Updates"><svg><use href="#i-update"/></svg><span>Updates</span></button>
   </nav>
-  <div class="rail-bottom"><div class="online-indicator"></div><span>Free & open source</span><span id="app-version">v0.4.1</span></div>
+  <div class="rail-bottom"><div class="online-indicator"></div><span>Free & open source</span><span id="app-version">v0.5.3</span></div>
  </aside>
  <main class="main">
   <div class="app-menu" role="menubar" aria-label="Application menu">
@@ -62,10 +62,20 @@
    <details class="menu"><summary>Tools</summary><div class="menu-pop"><button data-command="settings">Options / Settings</button><button data-command="connection">Connection settings</button><button data-command="updates">Check updates</button></div></details>
    <details class="menu"><summary>Help</summary><div class="menu-pop"><button data-command="repository">Source code</button><button data-command="releases">GitHub releases</button></div></details>
   </div>
-  <header class="toolbar"><div class="page-name" id="page-title">All downloads</div><div class="toolbar-actions"><label class="searchbox"><svg><use href="#i-search"/></svg><input id="search" aria-label="Search downloads" placeholder="Search files..." autocomplete="off"></label><button id="open-batch-review" class="secondary-btn" type="button" title="Save links to a named queue without starting">Save to queue</button><button id="new-download" class="primary-btn"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button></div></header>
+  <header class="toolbar"><div class="page-name" id="page-title">All downloads</div><div class="toolbar-actions"><label id="file-type-control" class="file-type-control"><span>File type</span><select id="file-type-filter" data-native-select aria-label="File type"><option value="all">All types</option><option value="archives">Archives</option><option value="documents">Documents</option><option value="images">Images</option><option value="music">Music</option><option value="programs">Programs</option><option value="video">Video</option><option value="other">Other</option></select></label><label class="searchbox"><svg><use href="#i-search"/></svg><input id="search" aria-label="Search downloads" placeholder="Search files…" autocomplete="off"></label></div></header>
   <div id="browser-offer" class="browser-offer" hidden><span>Review selected links from Chrome or Edge with the optional extension.</span><button type="button" class="secondary-btn" id="browser-offer-setup">Extension setup</button><button type="button" class="secondary-btn" id="browser-offer-dismiss">Not now</button></div>
   <section id="downloads-screen" class="screen active-screen">
-   <div class="action-strip" aria-label="Download toolbar"><button id="action-resume" class="tool-btn" title="Resume selected" disabled><svg><use href="#i-play"/></svg>Resume</button><button id="action-pause" class="tool-btn" title="Pause selected" disabled><svg><use href="#i-pause"/></svg>Pause</button><button id="action-folder" class="tool-btn" title="Show completed file" disabled><svg><use href="#i-folder"/></svg>Open folder</button><button id="action-remove" class="tool-btn danger-tool" title="Remove selected task" disabled><svg><use href="#i-trash"/></svg>Remove</button><span class="strip-spacer"></span><span class="speed-readout" id="global-speed">↓ 0 B/s</span></div>
+   <div class="action-strip" aria-label="Download toolbar">
+    <button id="new-download" type="button" class="primary-btn"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button>
+    <div class="transfer-actions" role="group" aria-label="Selected download">
+     <button id="action-resume" class="tool-btn" title="Resume selected" disabled><svg><use href="#i-play"/></svg>Resume</button>
+     <button id="action-pause" class="tool-btn" title="Pause selected" disabled><svg><use href="#i-pause"/></svg>Pause</button>
+     <button id="action-folder" class="tool-btn" title="Show completed file" disabled><svg><use href="#i-folder"/></svg>Open folder</button>
+     <button id="action-remove" class="tool-btn danger-tool" title="Remove selected task" disabled><svg><use href="#i-trash"/></svg>Remove</button>
+    </div>
+    <button id="open-batch-review" class="secondary-btn" type="button" title="Save links to a named queue without starting">Save to queue</button>
+    <span class="strip-spacer"></span><span class="speed-readout" id="global-speed">↓ 0 B/s</span>
+   </div>
    <div class="table-wrap"><div class="table-header"><span class="col-name">NAME</span><span class="col-size">SIZE</span><span class="col-progress">PROGRESS</span><span class="col-status">STATUS</span><span class="col-speed">SPEED</span><span class="col-connections">CONN.</span></div><div id="download-list" class="download-list" role="listbox" aria-label="Downloads" tabindex="0"><div class="empty"><svg><use href="#i-download"/></svg><strong>No downloads yet</strong><span>Paste a link to get started.</span><button id="empty-add" class="secondary-btn">Add download</button></div></div></div>
    <div class="bottom-row"><div class="summary" id="summary">0 downloads</div><div>Tip: double-click a completed download to open its folder.</div></div>
    <section id="details" class="details" hidden><div class="details-head"><strong id="details-title">Download details</strong><button class="icon-btn" id="close-details" aria-label="Close details"><svg><use href="#i-close"/></svg></button></div><div class="details-grid"><div><label>File name</label><span id="detail-name"></span></div><div><label>Downloaded</label><span id="detail-size"></span></div><div><label>Save location</label><span id="detail-path"></span></div><div><label>Connections for this file</label><div class="inline-select"><select id="detail-connections" aria-label="Connections for selected download"><option>1</option><option>2</option><option>4</option><option>8</option><option>10</option><option>12</option><option>16</option></select><button class="small-btn" id="save-connections">Apply</button></div></div><div class="fullwidth"><label>Source URL</label><span id="detail-url"></span></div><div><label>Time remaining</label><span id="detail-eta"></span></div><div><label>Integrity check</label><span id="detail-checksum"></span></div><div id="detail-routes-row" class="fullwidth" hidden><label>Data received by route in this run</label><ul id="detail-routes" class="route-usage"></ul></div><div id="detail-error-row" class="fullwidth" hidden><label>Transfer error</label><span id="detail-error"></span></div><div class="fullwidth note" id="detail-info">Configure connections before downloading. Servers must support HTTP range requests.</div></div></section>
@@ -82,7 +92,7 @@
   <form id="settings-form">
    <div class="setting-group" data-setting-group="general">
     <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, copied text containing HTTP(S) links fills the input automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
-    <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Review selected links from Chrome or Edge. It is not installed automatically.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn">Open setup guide</button></div>
+    <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Review selected links from Chrome or Edge. The app prepares the files; your browser asks you to finish adding it.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn">Set up in browser</button></div>
     <p class="setting-foot">The clipboard is read only when you open Add URL. No background clipboard monitoring.</p>
    </div>
    <div class="setting-group" data-setting-group="connection" hidden>
@@ -187,5 +197,11 @@
   <p id="queue-feedback" class="queue-feedback" role="status"></p>
  </div>
 </dialog>
+<section id="update-notice" class="update-notice" aria-labelledby="update-notice-title" hidden>
+ <h2 id="update-notice-title"></h2>
+ <p id="update-notice-message"></p>
+ <div class="update-notice-actions"><button type="button" class="secondary-btn" id="update-notice-no">Not now</button><button type="button" class="primary-btn" id="update-notice-yes">Update now</button></div>
+</section>
+<div id="update-notice-live" class="update-notice-live" role="status" aria-atomic="true"></div>
 <div id="toast" class="toast" role="alert" hidden></div>
 </body></html>

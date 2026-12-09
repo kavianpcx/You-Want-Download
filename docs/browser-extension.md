@@ -1,4 +1,4 @@
-# Optional Chromium browser extension (prototype)
+# Optional Chromium browser extension
 
 The extension gives you a **Send link(s) to You Want Download** context menu. It is not installed with the desktop app. It reads links within your highlighted selection only when you choose the menu action. It does not read browsing history, monitor downloads, or download anything automatically. No extension store listing or proprietary browser integration is required to try the unpacked prototype.
 
@@ -10,7 +10,15 @@ On restricted pages where the browser prevents reading the selection, right-clic
 
 The extension uses context menus, session memory, and the optional native messaging connection. The newest menu request replaces the previous stored request, and the extension's session state does not persist across browser restarts. Already opened review tabs retain their rendered links until closed. Clipboard handoff does not need a native helper or local port.
 
-## Enable direct handoff (optional, local install)
+## Set up from the Windows desktop app
+
+1. Open **Options → General → Browser integration**, or use the one-time setup banner.
+2. Select your installed Chrome or Edge and choose **Prepare and open browser**. You Want Download extracts its bundled extension into a stable, user-owned folder. When the build includes the bundled native helper, the app registers direct handoff for that browser only. It does not change browser policy or install the extension itself.
+3. In the browser's Extensions page, enable **Developer mode**, choose **Load unpacked**, and select the folder shown in the app. **Copy folder path** is available if you need it. Follow the browser's own warnings or permissions. A managed browser may not permit unpacked extensions.
+
+No separate archive or command line is needed for Windows builds that include the helper. Chrome and Edge control extension installation; there is not currently a store listing. To disable the integration, remove the extension in your browser. You can also remove the selected browser's native messaging registration shown below.
+
+## Enable direct handoff (optional, manual local install)
 
 Direct handoff goes through Chrome/Edge Native Messaging, not a localhost server. The helper accepts an allowlisted extension origin and a single bounded message, validates the selected HTTP(S) URLs without opening them, and puts the newest batch in the current user's local desktop inbox. It never uses browser cookies or starts a download. The desktop app needs the matching inbox review feature. Switch to it after sending, or open it within 15 minutes. A newer handoff replaces the older pending batch; an expired batch is discarded on reading. If desktop review cannot be reached, the clipboard instructions above work independently.
 
@@ -39,4 +47,4 @@ go build -o "$host/ywd-browser-host" ./cmd/ywd-browser-host
 "$host/ywd-browser-host" --manifest > "$manifests/com.you_want_download.browser.json"
 ```
 
-Once registered, use the context menu, uncheck any links you don't want, and choose **Send selected links to desktop review**. Registration is per-user and is never performed silently. To disconnect, remove the browser's registration key on Windows or its manifest on Linux, and remove the extension in the browser. The unpacked extension uses a fixed development ID; an eventual Chrome Web Store/Edge Add-ons package needs submission, review and its verified production origin in the native-host manifest. This prototype does not ship a store listing or automatically register the helper from the desktop installer.
+Once registered, use the context menu, uncheck any links you don't want, and choose **Send selected links to desktop review**. Registration is per-user and is never performed silently. To disconnect, remove the browser's registration key on Windows or its manifest on Linux, and remove the extension in the browser. The unpacked extension uses a fixed development ID; an eventual Chrome Web Store/Edge Add-ons package needs submission, review and its verified production origin in the native-host manifest. This prototype does not ship a store listing or silently register the helper.

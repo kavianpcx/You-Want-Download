@@ -63,3 +63,46 @@ select[hidden]{display:none!important}
 #install-update[hidden]{display:none!important}
 
 .browser-offer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--border,#2d3442);font-size:12px}.browser-offer span{margin-inline-end:auto}.browser-offer[hidden]{display:none!important}
+
+/* One command bar for everyday transfer controls; filters stay above the list. */
+.shell{min-width:0}
+.rail{overflow-y:auto}
+.toolbar{min-height:49px;height:auto;flex:0 0 auto;padding-block:7px;gap:12px}
+.toolbar-actions{gap:9px;min-width:0}
+.toolbar-actions [hidden]{display:none}
+.file-type-control{display:flex;align-items:center;gap:7px;flex-shrink:0;color:var(--muted);font-size:11px}
+.file-type-control select{height:34px;width:108px;padding-inline:8px;color:var(--text);background:var(--panel)}
+.file-type-control select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.action-strip{height:auto;min-height:48px;flex:0 0 auto;gap:9px;padding-block:6px;flex-wrap:wrap}
+.transfer-actions{display:flex;align-items:center;gap:2px;min-width:0;padding-inline-start:5px;border-inline-start:1px solid var(--line)}
+.table-wrap{margin-top:11px}
+.download-row{height:48px}
+.file-icon{height:27px;width:27px;flex-basis:27px}
+.empty{min-height:116px;padding:12px}
+.bottom-row{min-height:33px}
+@media(max-width:895px){
+ .action-strip{padding-inline:13px;gap:5px}
+ .transfer-actions .tool-btn{padding-inline:6px;gap:4px}
+ .file-type-control>span{display:none}
+ .download-row{height:48px}
+}
+@media(max-width:755px){
+ .rail{width:128px;flex-basis:128px}
+ .brand-icon{display:none}
+ .toolbar{padding-inline:12px;flex-wrap:wrap}
+ .table-wrap{margin-inline:10px}
+ .col-speed,.speed-cell,.col-size,.size-cell{display:none}
+ .table-header,.download-row{grid-template-columns:minmax(83px,1.35fr) minmax(61px,1fr) minmax(57px,.7fr)}
+ .bottom-row{padding-inline:11px}
+ .bottom-row>div+div{display:none}
+}
+@media(max-width:520px){
+ .rail{width:55px;flex-basis:55px;padding-inline:4px}
+ .brand,.nav-caption,.nav-btn>span,.rail-bottom{display:none}
+ .nav-btn{justify-content:center;padding-inline:4px}
+ .app-menu{padding-inline:3px}
+ .menu>summary{padding-inline:6px}
+ .file-icon,.progress-description span+span{display:none}
+ .searchbox{width:min(150px,34vw)}
+ .transfer-actions{flex-wrap:wrap}
+}

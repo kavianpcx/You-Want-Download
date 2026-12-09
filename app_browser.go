@@ -1,7 +1,14 @@
 package main
 
 import (
+	"embed"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
+	"github.com/kavianpcx/You-Want-Download/internal/browsersetup"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -12,4 +19,49 @@ func (a *App) TakeBrowserLinks() ([]string, error) {
 
 func (a *App) OpenBrowserExtensionGuide() {
 	wailsruntime.BrowserOpenURL(a.ctx, "https://github.com/kavianpcx/You-Want-Download/blob/main/docs/browser-extension.md")
+}
+
+//go:embed browser-extension/*.js browser-extension/*.css browser-extension/*.html browser-extension/manifest.json browser-setup-payload/*
+var browserSetupAssets embed.FS
+
+func (a *App) BrowserSetupChoices() []browsersetup.Browser { return browsersetup.Browsers() }
+
+func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, error) {
+	var result browsersetup.Prepared
+	exe, page, err := browsersetup.Locate(browser)
+	if err != nil {
+		return result, err
+	}
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return result, err
+	}
+	source, err := fs.Sub(browserSetupAssets, "browser-extension")
+	if err != nil {
+		return result, err
+	}
+	helper, _ := browserSetupAssets.ReadFile("browser-setup-payload/ywd-browser-host.exe")
+	directory, manifest, err := browsersetup.Prepare(root, source, helper)
+	if err != nil {
+		return result, err
+	}
+	result.Directory, result.Page = directory, page
+	if manifest != "" {
+		result.NativeHandoff = browsersetup.Register(browser, manifest) == nil
+	}
+	result.Opened = browsersetup.Open(exe, page)
+	return result, nil
+}
+
+func (a *App) CopyBrowserSetupPath(value string) error {
+	// This method is confined to the fixed app-owned destination.
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(root, "YouWantDownload", "browser-setup", "browser-extension")
+	if value != path {
+		return errors.New("invalid browser setup path")
+	}
+	return wailsruntime.ClipboardSetText(a.ctx, path)
 }

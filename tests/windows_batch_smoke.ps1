@@ -146,6 +146,8 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
         try:
             window = Desktop(backend="uia").window(title="You Want Download", process=app.pid)
             window.wait("visible", timeout=40)
+            pick(window, "File type", {"ComboBox"}, timeout=30)
+            pick(window, "Save to queue", {"Button"}, timeout=30)
             add = pick(window, "Add URL", {"Button"}, timeout=30, prefix=True)
             window.set_focus()
             set_clipboard(window, "No URL in the smoke fixture clipboard yet")

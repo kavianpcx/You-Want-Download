@@ -1,7 +1,7 @@
 name: Test and release Windows and Linux apps
 on:
   push:
-    branches: [main, master, feat/ywd-v050-preview, feat/ywd-v051-preview, feat/ywd-v052-preview]
+    branches: [main, master, feat/ywd-v050-preview, feat/ywd-v051-preview, feat/ywd-v052-preview, feat/ywd-v053-preview]
     tags: ['v*']
     paths-ignore: ['**/*.md', 'assets/**']
   pull_request:
@@ -48,16 +48,18 @@ jobs:
         with:
           go-version: '1.24.x'
       - name: Verify downloader, byte integrity, routing, race safety, folder settings
-        run: go test -race -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./cmd/ywd-browser-host
+        run: go test -race -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./internal/browsersetup ./cmd/ywd-browser-host
       - name: Go format check
         shell: bash
         run: |
-          test -z "$(gofmt -l internal/downloader/*.go internal/updater/*.go internal/browserinbox/*.go cmd/ywd-browser-host/*.go app*.go main.go)"
+          test -z "$(gofmt -l internal/downloader/*.go internal/updater/*.go internal/browserinbox/*.go internal/browsersetup/*.go cmd/ywd-browser-host/*.go app*.go main.go)"
       - name: JavaScript syntax check
         run: |
           node --check frontend/dist/app.js
           node --check frontend/dist/queues.js
           node --check frontend/dist/paste.js
+          node --check frontend/dist/updates.js
+          node --check frontend/dist/browser-setup.js
           node --test tests/browser_extension_test.mjs
       - uses: actions/setup-python@v5
         with:
@@ -73,6 +75,7 @@ jobs:
           python tests/queues_ui_smoke.py
           python tests/pasted_links_ui_smoke.py
           python tests/everyday_ui_smoke.py
+          python tests/updater_notice_ui_smoke.py
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
@@ -82,7 +85,7 @@ jobs:
         with:
           go-version: '1.24.x'
       - name: Run downloader tests
-        run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./cmd/ywd-browser-host
+        run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./internal/browsersetup ./cmd/ywd-browser-host
   windows-release:
     name: Build Windows release assets
     if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/feat/ywd-v'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
@@ -103,6 +106,8 @@ jobs:
       - name: Build native-frame Windows executable
         shell: pwsh
         run: |
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Browser integration helper build failed' }
           $ldflags = "-X main.Version=$env:VERSION"
           wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags $ldflags
           if ($LASTEXITCODE -ne 0) { throw 'Wails build failed' }
@@ -150,11 +155,18 @@ jobs:
           $size = (Get-Item $portable).Length / 1MB
           Write-Host "Portable executable: $([math]::Round($size,2)) MB"
           if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
-      - name: Smoke-test packaged Windows setup and verify portable parity
+      - name: Upgrade verified v0.5.2 Windows setup and verify portable parity
         shell: pwsh
         run: |
           $target = Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test'
           $args = '/S /D=' + $target
+          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.2-x64-Setup.exe'
+          Invoke-WebRequest -Uri 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.2/You-Want-Download-0.5.2-x64-Setup.exe' -OutFile $old
+          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne 'ea4fcdf1aa9de7343515bad3c3697085899de28bc3563e70aeb9f8fde2814ff0') { throw 'Baseline Setup SHA-256 mismatch' }
+          $baseline = Start-Process -FilePath $old -ArgumentList $args -Wait -PassThru
+          if ($baseline.ExitCode -ne 0) { throw "Baseline setup failed: $($baseline.ExitCode)" }
+          $oldReg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload'
+          if ($oldReg.DisplayVersion -ne '0.5.2' -or $oldReg.InstallLocation -ne $target) { throw 'Baseline setup installed in the wrong location' }
           $setup = (Resolve-Path "release/You-Want-Download-$env:VERSION-x64-Setup.exe").Path
           $installer = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
           if ($installer.ExitCode -ne 0) { throw "Setup failed: $($installer.ExitCode)" }

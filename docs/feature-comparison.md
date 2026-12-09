@@ -7,6 +7,7 @@ A matching use case does not imply a matching implementation or measured speed.
 
 | Use case | Project scope |
 | --- | --- |
+| Everyday workflow | The app groups Add URL, Resume, Pause, Open folder and Remove in one command bar, with status filters, file types and search. Named queues stay one click away. The visual design is independent. |
 | Direct HTTP(S) downloads, parallel connections and resuming | Already supported. Generating ranges and resuming depend on server support and file validation. |
 | Speed limits, retries, search, separate installer folder and proxy settings | Already supported within the documented settings. SOCKS authentication and site-login profiles remain separate. |
 | Select and review a group of links, choose a folder and save to a named queue | Add URL recognizes multiple links, lists duplicates, optionally checks public links, and starts the chosen downloads immediately. The separate named-queue review remains available. Review/check does not start file transfers. |

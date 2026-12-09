@@ -4,7 +4,7 @@ const params = new URLSearchParams(location.search);
 const preview = params.has('preview');
 const backend = window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
-let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.4.1' };
+let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.5.3' };
 let view = 'all', query = '', selected = null;
 let deferredDetailsFor = null, detailsTimer = 0;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
@@ -27,9 +27,10 @@ const mock = {
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
  ResumeAll:async()=>{state.items.filter(i=>i.status==='paused').forEach(i=>i.status='queued');refresh()},
  ClearCompleted:async()=>{state.items=state.items.filter(i=>i.status!=='completed');refresh()}, OpenDownloadDirectory:async()=>{},
- CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.4.1'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
+ CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.5.3'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
 };
 const api = preview ? mock : backend;
+let updateController = null;
 const customSelects = new Map();
 let selectCounter = 0;
 function updateWindowControls(maximized) {
@@ -245,9 +246,25 @@ function percent(i){return i.status==='completed'?100:i.total>0?Math.min(100,Mat
 function report(msg){const div=$('toast');div.textContent=String(msg);div.hidden=false;clearTimeout(report.timer);report.timer=setTimeout(()=>div.hidden=true,4600)}
 async function task(method,...args){if(!api||!api[method]){report('This action is available in the installed Windows app.');return undefined};try{const result=await api[method](...args);return result===undefined?null:result}catch(e){report(e?.message||e);return undefined}}
 function isQueued(i){return i.queueHeld||i.status==='queued'||i.status==='paused'}
-function matches(i){const byView=view==='all'||(view==='queued'?isQueued(i):i.status===view);return byView&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query))}
+const fileTypes = {
+ archives:/\.(?:zip|rar|7z|tar|gz|bz2|xz|zst|tgz|tbz2|txz)$/,
+ documents:/\.(?:pdf|txt|docx?|xlsx?|pptx?|csv|rtf|epub|odt|ods|md)$/,
+ images:/\.(?:jpe?g|png|gif|webp|svg|avif|bmp|tiff?|ico|heic)$/,
+ music:/\.(?:mp3|wav|flac|m4a|aac|ogg|opus|wma)$/,
+ programs:/\.(?:exe|msi|msix|appx|deb|rpm|appimage|dmg|pkg)$/,
+ video:/\.(?:mp4|m4v|mkv|avi|mov|webm|wmv|mpg|mpeg|ts)$/,
+};
+function fileType(name){
+ const filename=String(name||'').trim().toLowerCase();
+ return Object.keys(fileTypes).find(type=>fileTypes[type].test(filename))||'other';
+}
+function matches(i){
+ const byView=view==='all'||(view==='queued'?isQueued(i):i.status===view);
+ const filter=$('file-type-filter').value;
+ return byView&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query));
+}
 function count(s){return state.items.filter(i=>s==='all'||(s==='queued'?isQueued(i):i.status===s)).length}
-function switchView(next){const previous=view;view=next;document.querySelectorAll('.nav-btn[data-view]').forEach(b=>b.classList.toggle('selected',b.dataset.view===view));const labels={all:'All downloads',downloading:'Downloading',queued:'Queue',completed:'Completed',error:'Failed',settings:'Settings',updates:'Updates'};$('page-title').textContent=labels[view]||'Downloads';for(const sec of ['downloads','settings','updates']){const pane=$(sec+'-screen');const active=sec==='downloads'?!['settings','updates'].includes(view):sec===view;pane.hidden=!active;pane.classList.toggle('active-screen',active)}$('search').closest('label').hidden=['settings','updates'].includes(view);if(view==='settings'&&previous!=='settings'){hydrateSettings();loadAdapters()}renderList()}
+function switchView(next){const previous=view;view=next;document.querySelectorAll('.nav-btn[data-view]').forEach(b=>{const current=b.dataset.view===view;b.classList.toggle('selected',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const labels={all:'All downloads',downloading:'Downloading',queued:'Queue',completed:'Completed',error:'Failed',settings:'Settings',updates:'Updates'};$('page-title').textContent=labels[view]||'Downloads';for(const sec of ['downloads','settings','updates']){const pane=$(sec+'-screen');const active=sec==='downloads'?!['settings','updates'].includes(view):sec===view;pane.hidden=!active;pane.classList.toggle('active-screen',active)}$('search').closest('label').hidden=['settings','updates'].includes(view);$('file-type-control').hidden=['settings','updates'].includes(view);if(view==='settings'&&previous!=='settings'){hydrateSettings();loadAdapters()}renderList()}
 function renderCounts(){for(const s of ['all','downloading','queued','completed','error'])$('cnt-'+s).textContent=count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
 function row(i){const r=el('div','download-row');r.dataset.id=i.id;r.setAttribute('role','option');r.tabIndex=0;r.setAttribute('aria-selected',String(i.id===selected));if(i.id===selected)r.classList.add('active');r.title=i.url;
  const file=el('div','file-cell'),fileIcon=el('div','file-icon'),fileText=el('div','file-text');fileIcon.append(icon('file'));const name=el('strong','',i.fileName);const host=el('small','');try{host.textContent=new URL(i.url).hostname}catch{host.textContent=i.url}fileText.append(name,host);file.append(fileIcon,fileText);
@@ -282,7 +299,10 @@ function renderList(){
  if(show.length===0){
    const empty=el('div','empty');
    empty.append(icon('download'),el('strong','',state.items.length?'No matching downloads':'No downloads yet'),el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
-   const btn=el('button','secondary-btn','Add download');btn.addEventListener('click',openAdd);empty.append(btn);list.replaceChildren(empty);
+   const filtersOn=query||$('file-type-filter').value!=='all';
+   const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':'Add download');
+   btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';renderList();$('search').focus()}:openAdd);
+   empty.append(btn);list.replaceChildren(empty);
  }else{
    const cells=document.createDocumentFragment();
    for(const item of show)cells.append(row(item));
@@ -367,6 +387,7 @@ function bindClicks(){
  document.querySelectorAll('.menu').forEach(m=>m.addEventListener('toggle',()=>{if(m.open)document.querySelectorAll('.menu').forEach(other=>{if(other!==m)other.open=false})}));
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('.app-menu'))document.querySelectorAll('.menu[open]').forEach(m=>m.open=false)});
  $('search').addEventListener('input',e=>{query=e.target.value.toLowerCase().trim();renderList()});
+ $('file-type-filter').addEventListener('change',renderList);
  $('action-resume').addEventListener('click',()=>selected&&task('Resume',selected).then(refresh));$('action-pause').addEventListener('click',()=>selected&&task('Pause',selected).then(refresh));$('action-folder').addEventListener('click',()=>selected&&task('ShowFile',selected));$('action-remove').addEventListener('click',async()=>{const i=state.items.find(i=>i.id===selected);if(i&&confirm(`Remove "${i.fileName}" from the list?\nDownloaded files will not be deleted.`)){await task('Remove',i.id);selected=null;refresh()}});
  $('close-details').addEventListener('click',()=>{selected=null;refresh()});$('save-connections').addEventListener('click',async()=>{if(!selected)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',selected,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
  $('settings-form').addEventListener('submit',async e=>{e.preventDefault();const s={
@@ -375,47 +396,14 @@ function bindClicks(){
  autoPaste:$('settings-autopaste').checked,networkMode:$('settings-network-mode').value,
  interfaces:[...selectedAdapters],proxyUrl:$('settings-proxy').value.trim()
  };const result=await task('UpdateSettings',s);if(result!==undefined){state.settings=s;report('Settings saved and applied to new downloads')}});
- let updateChoice=null, updateBusy=false;
- const updateState=$('update-status'), checkButton=$('check-update'), installButton=$('install-update');
- const updateControls=()=>{
-  checkButton.disabled=updateBusy;
-  installButton.hidden=!(updateChoice?.canInstall && updateChoice.status==='available');
-  installButton.disabled=updateBusy || installButton.hidden;
- };
- checkButton.addEventListener('click',async()=>{
-  if(updateBusy)return;
-  updateBusy=true;updateChoice=null;updateControls();
-  updateState.textContent='Checking for releases…';
-  try{
-   const info=await task('CheckUpdate');
-   updateChoice=info||null;
-   updateState.textContent=info?.message||'Could not check for updates. Try again.';
-   $('update-current').textContent=info?.status==='available'?'v'+state.version+' · available '+info.version:'v'+state.version;
-   if(info?.status==='available'&&!info.canInstall)updateState.textContent+=(info.message?' ':'')+'Use Open releases for this installation.';
-  }finally{updateBusy=false;updateControls()}
- });
- installButton.addEventListener('click',async()=>{
-  if(updateBusy||!updateChoice?.canInstall||updateChoice.status!=='available')return;
-  updateBusy=true;updateControls();
-  updateState.textContent='Downloading and verifying the update…';
-  try{
-   const info=await task('InstallUpdate');
-   updateState.textContent=info?.message||'Could not prepare the update. Your current version was not changed.';
-   if(info?.status==='ready'){
-    updateChoice=null;
-    updateState.textContent=info.message||'Update verified. Closing the app to install.';
-    await task('WindowClose');
-   }else if(info?.status==='expired'){updateChoice=null}
-  }finally{updateBusy=false;updateControls()}
- });
- $('visit-release').addEventListener('click',()=>task('OpenReleases'));
+ updateController=window.createUpdateControls({api,preview,task,getVersion:()=>state.version});
  const dismissBrowserOffer=()=>{try{localStorage.setItem('browser-offer-seen','1')}catch{}$('browser-offer').hidden=true};
  try{if(api&&!preview&&!localStorage.getItem('browser-offer-seen'))$('browser-offer').hidden=false}catch{}
- $('browser-offer-setup').addEventListener('click',async()=>{dismissBrowserOffer();await task('OpenBrowserExtensionGuide')});
+ $('browser-offer-setup').addEventListener('click',async()=>{dismissBrowserOffer();await window.openYwdBrowserSetup()});
  $('browser-offer-dismiss').addEventListener('click',dismissBrowserOffer);
- $('browser-ext-setup').addEventListener('click',()=>task('OpenBrowserExtensionGuide'));
+ $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'&&!document.querySelector('.queue-dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selected&&!$('add-dialog').open){selected=null;refresh()}}});
 }
-async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
+async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
  refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'))}
 startup();

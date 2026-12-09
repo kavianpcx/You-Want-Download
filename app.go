@@ -29,8 +29,9 @@ type App struct {
 }
 type AppState struct {
 	downloader.Snapshot
-	Version  string `json:"version"`
-	Portable bool   `json:"portable"`
+	Version                      string `json:"version"`
+	Portable                     bool   `json:"portable"`
+	InstalledUpdateNotifications bool   `json:"installedUpdateNotifications"`
 }
 type UpdateInfo = updater.Info
 
@@ -91,7 +92,7 @@ func (a *App) State() AppState {
 	if a.engine == nil {
 		return AppState{Version: Version, Snapshot: downloader.Snapshot{Items: []*downloader.Job{}}}
 	}
-	return AppState{Snapshot: a.engine.Snapshot(), Version: Version, Portable: true}
+	return AppState{Snapshot: a.engine.Snapshot(), Version: Version, Portable: true, InstalledUpdateNotifications: updater.InstalledUpdateNotifications()}
 }
 func (a *App) Add(arg downloader.AddRequest) (string, error) {
 	a.updateMu.Lock()
