@@ -35,6 +35,9 @@ jobs:
                   location = cfg / variant / "NativeMessagingHosts" / host
                   location.parent.mkdir(parents=True)
                   location.write_bytes(config)
+              profile_manifest = root / "profile" / "NativeMessagingHosts" / host
+              profile_manifest.parent.mkdir(parents=True)
+              profile_manifest.write_bytes(config)
               env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(cfg))
               with sync_playwright() as pw:
                   browser = pw.chromium.launch_persistent_context(str(root / "profile"), channel="chromium", headless=False,
@@ -52,7 +55,10 @@ jobs:
                       assert not packet.exists(), "Helper started before explicit approval"
                       review.locator("#links input").last.uncheck()
                       review.locator("#send").click()
-                      expect(review.locator("#status")).to_contain_text("Sent for review.", timeout=15000)
+                      expect(review.locator("#status")).not_to_contain_text("Ready to send", timeout=15000)
+                      if "Sent for review." not in review.locator("#status").inner_text():
+                          debug = review.evaluate("() => new Promise(resolve => chrome.runtime.sendNativeMessage('com.you_want_download.browser', {links:['https://example.com/fixture-a.zip']}, response => resolve({response,error:chrome.runtime.lastError?.message})))")
+                          raise AssertionError(debug)
                       assert json.loads(packet.read_text())["links"] == urls[:1]
                       print("PASS: real Chromium extension sent only the explicitly selected URL to the compiled native helper and inbox.")
                   finally:
