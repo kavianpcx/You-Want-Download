@@ -541,7 +541,7 @@ function bindClicks(){
  document.addEventListener('pointerdown',e=>{if(!$('download-context').contains(e.target))closeDownloadMenu()});
  $('download-list').addEventListener('scroll',e=>{if(e.currentTarget.scrollTop!==contextScrollTop)closeDownloadMenu()});
  window.addEventListener('resize',()=>closeDownloadMenu());
- $('close-details').addEventListener('click',()=>{selectOnly(null);refresh()});$('save-connections').addEventListener('click',async()=>{if(!selected)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',selected,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
+ $('close-details').addEventListener('click',()=>{selectOnly(null);refresh()});$('save-connections').addEventListener('click',async()=>{const jobs=selectedItems();if(jobs.length!==1)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',jobs[0].id,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
  $('settings-form').addEventListener('submit',async e=>{e.preventDefault();const s={
  concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),retries:Number($('settings-retries').value),speedLimitKiB:Number($('settings-speed-limit').value),
  downloadDirectory:$('settings-download-dir').value.trim(),programsDirectory:$('settings-programs-dir').value.trim(),separatePrograms:$('settings-separate-programs').checked,

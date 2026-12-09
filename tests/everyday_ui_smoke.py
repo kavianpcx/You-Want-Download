@@ -50,6 +50,7 @@ window.go={main:{App:{
     Pause:async id=>transfer(id,'paused','pause'),
     Resume:async id=>transfer(id,'downloading','resume'),
     ShowFile:async id=>fixture.calls.push(['show file',id]),
+    SetConnections:async (id,n)=>fixture.calls.push(['connections',id,n]),
     Remove:async id=>{fixture.calls.push(['remove',id]);fixture.jobs=fixture.jobs.filter(j=>j.id!==id);fixture.emit()}
 }}};
 """
@@ -224,6 +225,17 @@ def row_actions_and_ten_selected(page, base):
     assert page.evaluate('fixture.calls.at(-1)') == ['show file','complete']
 
 
+def connection_edit_uses_only_visible_selected_row(page, base):
+    page.goto(base+'?existing')
+    grid=page.get_by_role('grid',name='Downloads')
+    grid.get_by_role('checkbox',name='Select Failed.zip').check()
+    grid.get_by_role('checkbox',name='Select Complete.zip').check()
+    page.get_by_role('navigation',name='Main sections').get_by_role('button',name='Failed').click()
+    expect(page.locator('#details-title')).to_have_text('Failed.zip')
+    page.locator('#save-connections').click()
+    assert page.evaluate('fixture.calls.at(-1)') == ['connections','failed',4]
+
+
 def inline_extension_setup(page, base):
     page.goto(base)
     page.get_by_role('button',name='Settings',exact=True).click()
@@ -267,7 +279,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,inline_extension_setup,dst_schedule]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,inline_extension_setup,dst_schedule]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))
