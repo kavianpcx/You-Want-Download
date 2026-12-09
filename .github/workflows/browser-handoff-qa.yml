@@ -1,0 +1,60 @@
+name: Real Chromium browser handoff QA
+on:
+  push:
+    branches: [qa/ywd-browser-handoff-053]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check playwright==1.55.0
+          python -m playwright install --with-deps chromium
+          go build -trimpath -o /tmp/ywd-native-host ./cmd/ywd-browser-host
+          xvfb-run -a python - <<'PY'
+          import json, os, subprocess, tempfile
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright, expect
+          ext = str(Path("browser-extension").resolve())
+          with tempfile.TemporaryDirectory(prefix="ywd-chromium-profile-") as root:
+              root = Path(root)
+              cfg = root / ".config"
+              config = subprocess.check_output(["/tmp/ywd-native-host", "--manifest"])
+              host = "com.you_want_download.browser.json"
+              for variant in ["chromium", "google-chrome", "google-chrome-for-testing", "google-chrome-unstable"]:
+                  location = cfg / variant / "NativeMessagingHosts" / host
+                  location.parent.mkdir(parents=True)
+                  location.write_bytes(config)
+              env = dict(os.environ, HOME=str(root), XDG_CONFIG_HOME=str(cfg))
+              with sync_playwright() as pw:
+                  browser = pw.chromium.launch_persistent_context(str(root / "profile"), channel="chromium", headless=False,
+                      timeout=30000, env=env, args=["--no-sandbox", "--disable-extensions-except="+ext, "--load-extension="+ext])
+                  try:
+                      worker = browser.service_workers[0] if browser.service_workers else browser.wait_for_event("serviceworker", timeout=20000)
+                      expected = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
+                      assert worker.url.startswith(expected), worker.url
+                      urls = ["https://example.com/fixture-a.zip", "https://example.com/fixture-b.zip"]
+                      worker.evaluate("links=>chrome.storage.session.set({ywdReview:{id:'qa-review',links,limited:false}})", urls)
+                      review = browser.new_page()
+                      review.goto(expected+"review.html#qa-review")
+                      expect(review.locator("#links input")).to_have_count(2)
+                      packet = cfg / "YouWantDownload/browser-inbox/review.json"
+                      assert not packet.exists(), "Helper started before explicit approval"
+                      review.locator("#links input").last.uncheck()
+                      review.locator("#send").click()
+                      expect(review.locator("#status")).to_contain_text("Sent for review.", timeout=15000)
+                      assert json.loads(packet.read_text())["links"] == urls[:1]
+                      print("PASS: real Chromium extension sent only the explicitly selected URL to the compiled native helper and inbox.")
+                  finally:
+                      browser.close()
+          PY
