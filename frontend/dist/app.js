@@ -157,13 +157,14 @@ function enhanceSelects(root=document) {
      index=Math.max(0,Math.min(activeOptions.length-1,index+delta));
      activate(activeOptions[index]);
    };
-   const open=()=>{
-     syncCustomSelect(select);
-     if(trigger.disabled)return;
-     for(const other of customSelects.values())if(other!==control&&other.classList.contains('is-open'))closeSelect(other);
+   const placePopup=()=>{
      const rect=trigger.getBoundingClientRect();
      const host=control.closest('dialog')||document.body;
      const bounds=host===document.body?{top:0,bottom:innerHeight,left:0,right:innerWidth}:host.getBoundingClientRect();
+     if(!rect.width||rect.bottom<=bounds.top||rect.top>=bounds.bottom){
+       if(control.classList.contains('is-open'))closeSelect(control);
+       return false;
+     }
      const maxHeight=Math.min(230,innerHeight*.45,bounds.bottom-bounds.top-12);
      const desiredHeight=Math.min(options.length*35+10,maxHeight);
      const spaceAbove=rect.top-bounds.top-6;
@@ -178,7 +179,15 @@ function enhanceSelects(root=document) {
      popup.style.width=rect.width+'px';
      popup.style.maxHeight=Math.max(60,popupHeight)+'px';
      popup.style.top=(opensUp?rect.top-popupHeight-5:rect.bottom+5)+'px';
-     host.append(popup);
+     if(popup.parentNode!==host)host.append(popup);
+     return true;
+   };
+   control._placePopup=placePopup;
+   const open=()=>{
+     syncCustomSelect(select);
+     if(trigger.disabled)return;
+     for(const other of customSelects.values())if(other!==control&&other.classList.contains('is-open'))closeSelect(other);
+     if(!placePopup())return;
      control.classList.add('is-open');
      trigger.setAttribute('aria-expanded','true');
      const activeOptions=enabledOptions();
@@ -258,7 +267,7 @@ function enhanceSelects(root=document) {
  });
  document.addEventListener('scroll',event=>{
    for(const control of customSelects.values()){
-     if(control.classList.contains('is-open')&&event.target!==control._selectPopup&&event.target.contains?.(control))closeSelect(control);
+     if(control.classList.contains('is-open')&&event.target!==control._selectPopup&&event.target.contains?.(control))control._placePopup();
    }
  },true);
 }
