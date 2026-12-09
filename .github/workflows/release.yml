@@ -1,7 +1,7 @@
 name: Test and release Windows and Linux apps
 on:
   push:
-    branches: [main, master, feat/ywd-v050-preview, feat/ywd-v051-preview, feat/ywd-v052-preview, feat/ywd-v053-preview, feat/ywd-v054-preview, feat/ywd-v055-preview, feat/ywd-v056-preview, feat/ywd-v057-preview]
+    branches: [main, master, "feat/ywd-v*-preview"]
     tags: ['v*']
     paths-ignore: ['**/*.md', 'assets/**']
   pull_request:
