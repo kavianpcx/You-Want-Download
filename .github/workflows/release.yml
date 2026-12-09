@@ -187,13 +187,23 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Verify the optional desktop shortcut interactively
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0
+          if ($LASTEXITCODE -ne 0) { throw 'Windows UI test dependencies failed' }
+          $target = Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test'
+          $setup = (Resolve-Path "release/You-Want-Download-$env:VERSION-x64-Setup.exe").Path
+          python tests/windows_shortcut_smoke.py $setup $target
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut test failed' }
+          # The shortcut test uninstalls its copy. Restore the exact build for the app tests.
+          $restore = Start-Process -FilePath $setup -ArgumentList ('/S /D=' + $target) -Wait -PassThru
+          if ($restore.ExitCode -ne 0) { throw 'Restore of tested Setup failed' }
       - name: Test Add URL with the installed Windows app and local downloads
         shell: pwsh
         env:
           PYTHONUTF8: '1'
         run: |
-          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0
-          if ($LASTEXITCODE -ne 0) { throw 'Windows UI test dependencies failed' }
           $app = Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test/You-Want-Download.exe'
           ./tests/windows_batch_smoke.ps1 -Executable $app -EvidenceDirectory qa-output
       - uses: actions/upload-artifact@v4
@@ -202,11 +212,6 @@ jobs:
           name: windows-pasted-links-evidence
           path: qa-output/*
           if-no-files-found: ignore
-      - name: Verify the optional desktop shortcut interactively
-        shell: pwsh
-        run: |
-          python tests/windows_shortcut_smoke.py "release/You-Want-Download-$env:VERSION-x64-Setup.exe" (Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test')
-          if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut test failed' }
       - name: Bundle optional browser integration
         shell: pwsh
         run: |

@@ -75,3 +75,10 @@ func (a *App) ScheduleQueueWeekly(id string, input downloader.WeeklyQueueRequest
 	}
 	return a.engine.ScheduleQueueWeekly(id, input)
 }
+
+func (a *App) SetQueueRetryLimit(id string, limit int) error {
+	if a.engine == nil {
+		return errors.New("engine not ready")
+	}
+	return a.engine.SetQueueRetryLimit(id, limit)
+}

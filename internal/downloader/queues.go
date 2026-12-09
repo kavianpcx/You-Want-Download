@@ -21,6 +21,7 @@ type DownloadQueue struct {
 	ScheduledAt    string               `json:"scheduledAt,omitempty"`
 	Concurrency    int                  `json:"concurrency,omitempty"`
 	WeeklySchedule *WeeklyQueueSchedule `json:"weeklySchedule,omitempty"`
+	RetryLimit     int                  `json:"retryLimit,omitempty"`
 }
 
 type BatchReviewRow struct {
@@ -281,24 +282,25 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 			e.queues = append(append([]DownloadQueue(nil), e.queues...), DownloadQueue{ID: queueID, Name: name, Concurrency: arg.Concurrency})
 		}
 		type placement struct {
-			queueID, status, scheduledAt string
-			held                         bool
-			position                     int
+			queueID, status, scheduledAt, retryAt string
+			held                                  bool
+			position, retryCount                  int
 		}
 		old := make([]placement, 0, len(selected))
 		position := e.queueLastPositionLocked(queueID)
 		for _, j := range selected {
 			position++
-			old = append(old, placement{j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld, j.QueuePosition})
+			old = append(old, placement{j.QueueID, j.Status, j.ScheduledAt, j.QueueRetryAt, j.QueueHeld, j.QueuePosition, j.QueueRetryCount})
 			j.QueuePosition = position
 			j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld = queueID, "held", "", true
+			j.QueueRetryAt, j.QueueRetryCount = "", 0
 		}
 		if err := e.saveLocked(); err != nil {
 			e.queues = oldQueues
 			for i, j := range selected {
 				p := old[i]
 				j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld = p.queueID, p.status, p.scheduledAt, p.held
-				j.QueuePosition = p.position
+				j.QueuePosition, j.QueueRetryAt, j.QueueRetryCount = p.position, p.retryAt, p.retryCount
 			}
 			return err
 		}
@@ -415,6 +417,8 @@ func (e *Engine) commitQueueReleaseLocked(i int, next DownloadQueue, release, re
 	type previous struct {
 		job         *Job
 		status, err string
+		retryAt     string
+		retries     int
 		held        bool
 	}
 	var released []previous
@@ -422,10 +426,11 @@ func (e *Engine) commitQueueReleaseLocked(i int, next DownloadQueue, release, re
 	if release {
 		for _, j := range e.jobs {
 			if j.QueueID == old.ID && (j.QueueHeld || resume && (j.Status == "paused" || j.Status == "error")) {
-				released = append(released, previous{j, j.Status, j.Error, j.QueueHeld})
+				released = append(released, previous{j, j.Status, j.Error, j.QueueRetryAt, j.QueueRetryCount, j.QueueHeld})
 				j.QueueHeld = false
 				j.Status = "queued"
 				j.Error = ""
+				j.QueueRetryAt, j.QueueRetryCount = "", 0
 			}
 		}
 	}
@@ -437,6 +442,7 @@ func (e *Engine) commitQueueReleaseLocked(i int, next DownloadQueue, release, re
 		e.queues[i] = old
 		for _, p := range released {
 			p.job.QueueHeld, p.job.Status, p.job.Error = p.held, p.status, p.err
+			p.job.QueueRetryAt, p.job.QueueRetryCount = p.retryAt, p.retries
 		}
 		return 0, err
 	}
@@ -557,9 +563,9 @@ func (e *Engine) StopQueue(id string) (int, error) {
 			return errors.New("queue not found")
 		}
 		type previous struct {
-			job              *Job
-			status, schedule string
-			speed            int64
+			job                       *Job
+			status, schedule, retryAt string
+			speed                     int64
 		}
 		var changed []previous
 		oldQueue := e.queues[index]
@@ -567,8 +573,9 @@ func (e *Engine) StopQueue(id string) (int, error) {
 			if j.QueueID != id || j.QueueHeld || (j.Status != "downloading" && j.Status != "queued") {
 				continue
 			}
-			changed = append(changed, previous{j, j.Status, j.ScheduledAt, j.Speed})
+			changed = append(changed, previous{j, j.Status, j.ScheduledAt, j.QueueRetryAt, j.Speed})
 			j.QueueHeld, j.Status, j.Speed, j.ScheduledAt = true, "held", 0, ""
+			j.QueueRetryAt = ""
 		}
 		if len(changed) == 0 && oldQueue.ScheduledAt == "" && oldQueue.WeeklySchedule == nil {
 			return nil
@@ -579,6 +586,7 @@ func (e *Engine) StopQueue(id string) (int, error) {
 			e.queues[index] = oldQueue
 			for _, change := range changed {
 				change.job.QueueHeld, change.job.Status, change.job.Speed, change.job.ScheduledAt = false, change.status, change.speed, change.schedule
+				change.job.QueueRetryAt = change.retryAt
 			}
 			return err
 		}
@@ -606,10 +614,10 @@ func (e *Engine) RemoveFromQueue(ids []string) error {
 	}
 	err := e.queueChange(func() error {
 		type oldMembership struct {
-			job                   *Job
-			id, status, scheduled string
-			position              int
-			held                  bool
+			job                            *Job
+			id, status, scheduled, retryAt string
+			position, retryCount           int
+			held                           bool
 		}
 		var old []oldMembership
 		seen := make(map[string]bool, len(ids))
@@ -628,10 +636,11 @@ func (e *Engine) RemoveFromQueue(ids []string) error {
 			if _, running := e.active[id]; running || j.Status == "downloading" {
 				return errors.New("pause the active downloads and wait for them to stop first")
 			}
-			old = append(old, oldMembership{j, j.QueueID, j.Status, j.ScheduledAt, j.QueuePosition, j.QueueHeld})
+			old = append(old, oldMembership{j, j.QueueID, j.Status, j.ScheduledAt, j.QueueRetryAt, j.QueuePosition, j.QueueRetryCount, j.QueueHeld})
 		}
 		for _, item := range old {
 			item.job.QueueID, item.job.QueuePosition, item.job.QueueHeld, item.job.ScheduledAt = "", 0, false, ""
+			item.job.QueueRetryAt, item.job.QueueRetryCount = "", 0
 			if item.job.Status == "held" || item.job.Status == "queued" {
 				item.job.Status = "paused"
 			}
@@ -639,6 +648,7 @@ func (e *Engine) RemoveFromQueue(ids []string) error {
 		if err := e.saveLocked(); err != nil {
 			for _, item := range old {
 				item.job.QueueID, item.job.QueuePosition, item.job.QueueHeld, item.job.Status, item.job.ScheduledAt = item.id, item.position, item.held, item.status, item.scheduled
+				item.job.QueueRetryAt, item.job.QueueRetryCount = item.retryAt, item.retryCount
 			}
 			return err
 		}

@@ -275,6 +275,16 @@
      <p id="queue-current" class="scheduler-current"></p>
      <p class="queue-note" id="queue-schedule-note">Uses the time zone shown below. The app can only start downloads while open and awake.</p>
      <p class="queue-note">Time zone <b id="queue-timezone"></b></p>
+     <fieldset class="queue-retry-settings" id="queue-retry-settings">
+      <legend>Failed downloads</legend>
+      <label class="queue-retry-toggle"><input id="queue-retry-enabled" type="checkbox"> Retry temporary failures automatically</label>
+      <div class="queue-retry-row">
+       <label for="queue-retry-count">Retries per file</label>
+       <input id="queue-retry-count" type="number" min="1" max="10" step="1" inputmode="numeric" value="2">
+       <button id="queue-retry-save" type="button" class="secondary-btn">Save retry settings</button>
+      </div>
+      <p class="queue-note">Does not retry permanent errors such as 404, or bypass file verification.</p>
+     </fieldset>
 
     </div>
     <div id="queue-files-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-files" hidden>

@@ -136,3 +136,10 @@
 .queue-file-table .queue-member-actions{justify-content:flex-end}
 .queue-file-table .queue-member-actions button{min-width:25px;height:28px;padding:0 5px}
 .queue-file-table .queue-file-empty{color:var(--muted);padding:14px 9px}
+.queue-retry-settings:not([hidden]){border-top:1px solid #43546b;padding-top:6px;margin-top:8px}
+.queue-retry-settings[hidden]{display:none}
+.queue-retry-toggle,.queue-retry-row{display:flex!important;gap:8px;align-items:center;flex-wrap:wrap}
+.queue-retry-toggle input{width:auto!important;margin:0!important;accent-color:var(--accent)}
+.queue-retry-settings .queue-retry-toggle,.queue-retry-row label{margin:0}
+.queue-retry-row{margin-top:7px}
+.queue-retry-row input{width:53px;height:34px;text-align:center;border:1px solid #43546b;border-radius:6px;background:#151e2a;color:inherit;font:inherit;color-scheme:dark}

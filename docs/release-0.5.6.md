@@ -3,6 +3,8 @@
 - Schedule a one-time start or pick weekdays and a local time. No downloads start merely from opening the scheduler or making unsaved changes.
 - The scheduler runs only while the app can run. It does not wake the machine, sync remote folders, or execute shutdown commands.
 
+- Each queue can opt in to **Retry temporary failures automatically**, with a per-file cap. Pending attempts wait and respect server-requested delays; permanent errors and integrity failures are not retried by this setting.
+
 ## Updates
 - The desktop app can show a notice when a newer release is detected at startup.
 - On compatible Windows Setup and Portable builds, an approved in-app update shows actual transferred bytes and a percentage when the total is known. Verification still runs before installation. If in-app installation is unavailable, the notice links to the release page.

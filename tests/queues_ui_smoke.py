@@ -85,6 +85,10 @@ def run(port):
                 delete j.queueId;j.queueHeld=false;j.status='paused';
               }
             },
+            SetQueueRetryLimit:async (id,count)=>{
+              test.calls.push(['retry-limit',id,count]);
+              test.queues.find(q=>q.id===id).retryLimit=count;
+            },
             ScheduleQueue:async (id,when)=>{
               test.calls.push(['schedule',id,when]);const q=test.queues.find(q=>q.id===id);
               q.scheduledAt=when;delete q.weeklySchedule;
@@ -296,6 +300,24 @@ def run(port):
             manager.screenshot(path=os.environ["QUEUE_UI_SCREENSHOT"], animations="disabled")
         manager.get_by_role("button", name="Clear schedule").click()
         expect(manager.get_by_text("No start scheduled.")).to_be_visible()
+        retry = manager.get_by_role("checkbox", name="Retry temporary failures automatically")
+        retries = manager.get_by_role("spinbutton", name="Retries per file")
+        save_retry = manager.get_by_role("button", name="Save retry settings")
+        expect(retry).not_to_be_checked()
+        expect(retries).to_be_disabled()
+        retry.check()
+        retries.fill("3")
+        save_retry.click()
+        expect(manager.get_by_text("Automatic retry enabled: up to 3 per file.")).to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == ["retry-limit","created0",3]
+        manager.get_by_role("button", name="Close queues").click()
+        page.locator("#open-named-queues").click()
+        expect(retry).to_be_checked()
+        expect(retries).to_have_value("3")
+        retry.uncheck()
+        save_retry.click()
+        expect(manager.get_by_text("Automatic retry disabled.")).to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == ["retry-limit","created0",0]
 
         # Dynamic list refresh uses app-styled options, not native popup menus.
         manager.get_by_role("tab", name="Files in the queue").click()

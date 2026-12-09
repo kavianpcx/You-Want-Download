@@ -108,6 +108,9 @@ def existing_profile(page, base):
     expect(row).to_be_visible()
     row.press('Enter')
     expect(row).to_be_focused(timeout=1000)
+    row.evaluate("el=>window.originalDownloadRow=el")
+    page.evaluate('fixture.emit()')
+    assert row.evaluate("el=>el===window.originalDownloadRow"), 'identical tick replaced the active row'
     page.evaluate('fixture.jobs[0].downloaded=35;fixture.emit()')
     expect(row.get_by_text('35%')).to_be_visible()
     expect(row).to_be_focused(timeout=1000)

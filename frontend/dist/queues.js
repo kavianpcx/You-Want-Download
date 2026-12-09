@@ -100,6 +100,24 @@
      'Repeats on the selected days while the app is open. Missed weekly starts are skipped.':
      'A one-time start is saved as a fixed instant. Missed starts run the next time the app is open and awake.';
  }
+ const retryEnabled=byId('queue-retry-enabled'),retryCount=byId('queue-retry-count'),retrySave=byId('queue-retry-save');
+ let retryKey='';
+ function renderRetry(q){
+   const initial=q?.retryLimit||0, key=JSON.stringify([q?.id,initial]);
+   if(key!==retryKey){retryKey=key;retryEnabled.checked=initial>0;retryCount.value=String(initial||2)}
+   const valid=Number.isInteger(retryCount.valueAsNumber)&&retryCount.valueAsNumber>=1&&retryCount.valueAsNumber<=10;
+   byId('queue-retry-settings').hidden=!api?.SetQueueRetryLimit;
+   retryEnabled.disabled=busy||!q;
+   retryCount.disabled=busy||!q||!retryEnabled.checked;
+   retrySave.disabled=busy||!q||(retryEnabled.checked?!valid||retryCount.valueAsNumber===initial:initial===0);
+ }
+ retryEnabled.onchange=retryCount.oninput=()=>renderRetry(currentQueue());
+ retrySave.onclick=()=>run(manager,async()=>{
+   const limit=retryEnabled.checked?retryCount.valueAsNumber:0;
+   await call('SetQueueRetryLimit',managerPicker.value,limit);
+   await refreshFromBackend();
+   setFeedback(manager,limit?`Automatic retry enabled: up to ${limit} per file.`:'Automatic retry disabled.');
+ });
  function hydrateSchedule(q){
    const nextKey=JSON.stringify([q?.id,q?.scheduledAt,q?.weeklySchedule?.localTime,q?.weeklySchedule?.weekdays,q?.weeklySchedule?.timeZone]);
    if(nextKey===scheduleKey)return;
@@ -269,8 +287,13 @@
    updateImport();
  }
  function displayStatus(j) {
+   if(j.status==='queued'&&j.queueRetryAt&&!j.queueHeld)return `Retry pending (${j.queueRetryCount})`;
    const status=j.queueHeld?'held':j.status;
    return ({held:'Waiting to start',paused:'Paused',downloading:'Downloading',queued:'Ready',error:'Failed',completed:'Completed'})[status]||status;
+ }
+ function formatDelay(value){
+   const seconds=Math.max(0,Math.ceil((Date.parse(value)-Date.now())/1000));
+   return seconds>=60?Math.ceil(seconds/60)+' min':seconds+' s';
  }
  let memberRows=[];
  function renderMembers(q,downloads){
@@ -311,10 +334,12 @@
    for(const [i,job] of downloads.entries()){
      const row=memberRows[i];
      const progress=job.status==='downloading'&&job.total>0?` · ${percent(job)}%`:'';
-     const text=[formatSize(job.total),displayStatus(job)+progress,formatETA(job)];
+     const eta=job.status==='queued'&&job.queueRetryAt&&!job.queueHeld?'in '+formatDelay(job.queueRetryAt):formatETA(job);
+     const text=[formatSize(job.total),displayStatus(job)+progress,eta];
      for(const [j,cell] of [row.size,row.status,row.eta].entries())if(cell.textContent!==text[j])cell.textContent=text[j];
      for(const button of row.controls)button.disabled=busy||button.dataset.end==='true'||!api?.MoveQueueJob;
      row.remove.disabled=busy||job.status==='downloading'||!api?.RemoveFromQueue;
+     row.status.title=job.error||'';
    }
    if(refocus)focusMember(...refocus);
  }
@@ -382,7 +407,7 @@
    byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    renderMembers(q,downloads);
    renderImport(q);
-   hydrateSchedule(q);
+   hydrateSchedule(q);renderRetry(q);
    updateScheduleMode();
    byId('queue-current').textContent=scheduleDisplay(q);
    byId('queue-clear').disabled=busy||!(q?.scheduledAt||q?.weeklySchedule);

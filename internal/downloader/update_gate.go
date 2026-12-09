@@ -17,6 +17,9 @@ func (e *Engine) hasRunnableLocked() bool {
 		if when, err := time.Parse(time.RFC3339, j.ScheduledAt); err == nil && when.After(now) {
 			continue
 		}
+		if when, err := time.Parse(time.RFC3339Nano, j.QueueRetryAt); err == nil && when.After(now) {
+			continue
+		}
 		return true
 	}
 	return false

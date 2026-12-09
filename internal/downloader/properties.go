@@ -76,6 +76,7 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		}
 		if replaceParts {
 			j.ID = newID()
+			j.QueueRetryAt, j.QueueRetryCount = "", 0
 			j.Parts, j.Routes, j.Total = nil, nil, nil
 			j.Downloaded, j.Speed, j.Validator, j.Verified = 0, 0, "", false
 		}

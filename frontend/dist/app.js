@@ -498,6 +498,7 @@ function row(i){
  });
  return r;
 }
+let listSignature=null;
 function renderList(){
  renderCounts();
  const list=$('download-list'), focused=document.activeElement?.closest('.download-row');
@@ -507,6 +508,12 @@ function renderList(){
  for(const id of selectedIds)if(!live.has(id))selectedIds.delete(id);
  if(selected&&!live.has(selected))selected=null;
  const show=visibleDownloads();
+ // Wails sends progress ticks even when a server is stalled. Replacing an
+ // identical row can lose pointer-up/keyboard focus on its Pause button.
+ const signature=JSON.stringify([view,query,$('file-type-filter').value,live.size,
+  show.map(j=>[j.id,j.fileName,j.url,j.status,j.total,j.downloaded,j.speed,j.connections,j.error,j.queueHeld,busyRows.has(j.id)])]);
+ if(signature===listSignature){syncRowSelection();return}
+ listSignature=signature;
  if(show.length===0){
    const emptyRow=el('div');emptyRow.setAttribute('role','row');
    const empty=el('div','empty');empty.setAttribute('role','gridcell');empty.setAttribute('aria-colspan','7');emptyRow.append(empty);

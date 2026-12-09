@@ -52,27 +52,29 @@ type RouteUsage struct {
 }
 
 type Job struct {
-	QueueID       string       `json:"queueId,omitempty"`
-	QueuePosition int          `json:"queuePosition,omitempty"`
-	QueueHeld     bool         `json:"queueHeld,omitempty"`
-	ID            string       `json:"id"`
-	URL           string       `json:"url"`
-	FileName      string       `json:"fileName"`
-	Directory     string       `json:"directory"`
-	Target        string       `json:"target"`
-	Status        string       `json:"status"`
-	CreatedAt     string       `json:"createdAt"`
-	ScheduledAt   string       `json:"scheduledAt,omitempty"`
-	Total         *int64       `json:"total"`
-	Downloaded    int64        `json:"downloaded"`
-	Speed         int64        `json:"speed"`
-	Error         string       `json:"error,omitempty"`
-	Validator     string       `json:"validator,omitempty"`
-	Connections   int          `json:"connections"`
-	Parts         []Part       `json:"parts,omitempty"`
-	Routes        []RouteUsage `json:"routes,omitempty"`
-	SHA256        string       `json:"sha256,omitempty"`
-	Verified      bool         `json:"verified,omitempty"`
+	QueueID         string       `json:"queueId,omitempty"`
+	QueuePosition   int          `json:"queuePosition,omitempty"`
+	QueueHeld       bool         `json:"queueHeld,omitempty"`
+	ID              string       `json:"id"`
+	URL             string       `json:"url"`
+	FileName        string       `json:"fileName"`
+	Directory       string       `json:"directory"`
+	Target          string       `json:"target"`
+	Status          string       `json:"status"`
+	CreatedAt       string       `json:"createdAt"`
+	ScheduledAt     string       `json:"scheduledAt,omitempty"`
+	Total           *int64       `json:"total"`
+	Downloaded      int64        `json:"downloaded"`
+	Speed           int64        `json:"speed"`
+	Error           string       `json:"error,omitempty"`
+	Validator       string       `json:"validator,omitempty"`
+	Connections     int          `json:"connections"`
+	Parts           []Part       `json:"parts,omitempty"`
+	Routes          []RouteUsage `json:"routes,omitempty"`
+	SHA256          string       `json:"sha256,omitempty"`
+	Verified        bool         `json:"verified,omitempty"`
+	QueueRetryAt    string       `json:"queueRetryAt,omitempty"`
+	QueueRetryCount int          `json:"queueRetryCount,omitempty"`
 }
 type Snapshot struct {
 	Queues   []DownloadQueue `json:"queues,omitempty"`
@@ -416,6 +418,7 @@ func (e *Engine) Pause(id string) error {
 	}
 	if err == nil && j.Status != "completed" {
 		j.Status = "paused"
+		j.QueueRetryAt = ""
 		j.Speed = 0
 		if cancel := e.active[id]; cancel != nil {
 			cancel()
@@ -441,6 +444,7 @@ func (e *Engine) Resume(id string) error {
 		j.Status = "queued"
 		j.Error = ""
 		j.ScheduledAt = ""
+		j.QueueRetryAt, j.QueueRetryCount = "", 0
 	}
 	e.mu.Unlock()
 	if err != nil {
@@ -619,6 +623,9 @@ func (e *Engine) pump() {
 		if at, err := time.Parse(time.RFC3339, j.ScheduledAt); err == nil && at.After(now) {
 			continue
 		}
+		if at, err := time.Parse(time.RFC3339Nano, j.QueueRetryAt); err == nil && at.After(now) {
+			continue
+		}
 		ready = append(ready, j)
 		if j.QueueID != "" {
 			grouped[j.QueueID] = append(grouped[j.QueueID], j)
@@ -645,6 +652,7 @@ func (e *Engine) pump() {
 			activeByQueue[j.QueueID]++
 		}
 		e.active[j.ID] = cancel
+		j.QueueRetryAt = ""
 		j.Status = "downloading"
 		j.Error = ""
 		e.wg.Add(1)
@@ -656,7 +664,9 @@ func (e *Engine) pump() {
 func (e *Engine) execute(ctx context.Context, j *Job) {
 	defer e.wg.Done()
 	err := e.download(ctx, j)
+	e.saveMu.Lock()
 	e.mu.Lock()
+	retrying := false
 	delete(e.active, j.ID)
 	attached := false
 	for _, x := range e.jobs {
@@ -677,12 +687,18 @@ func (e *Engine) execute(ctx context.Context, j *Job) {
 			} else {
 				j.Status = "error"
 				j.Error = err.Error()
+				retrying = e.setQueueRetryLocked(j, err, time.Now())
 			}
 		}
 		j.Speed = 0
 	}
+	if saveErr := e.saveLocked(); saveErr != nil && retrying {
+		j.Status = "error"
+		j.QueueRetryAt = ""
+		j.QueueRetryCount--
+	}
 	e.mu.Unlock()
-	_ = e.save()
+	e.saveMu.Unlock()
 	e.broadcast()
 	e.kick()
 }
@@ -723,7 +739,7 @@ func (e *Engine) probe(ctx context.Context, client *http.Client, raw string) (si
 		return &empty, false, strongValidator(res.Header), nil
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, false, "", fmt.Errorf("server returned HTTP %d", res.StatusCode)
+		return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
 	}
 	if enc := res.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
 		return nil, false, "", errors.New("compressed HTTP response cannot be downloaded safely")
@@ -1094,7 +1110,7 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 		expectedStatus = 206
 	}
 	if res.StatusCode != expectedStatus {
-		return fmt.Errorf("unexpected HTTP %d (expected %d)", res.StatusCode, expectedStatus)
+		return transferHTTPError{status: res.StatusCode, expected: expectedStatus, retryAfter: res.Header.Get("Retry-After")}
 	}
 	if enc := res.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
 		return errors.New("unexpected compressed HTTP body")
@@ -1169,7 +1185,7 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 		}
 		if readErr != nil {
 			if requestCtx.Err() != nil && ctx.Err() == nil {
-				return errors.New("network route stalled while reading the file")
+				return errTransferStalled
 			}
 			return readErr
 		}

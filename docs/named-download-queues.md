@@ -11,4 +11,6 @@
 
 **Repeat** uses the named time zone captured when saving. It follows that zone’s clock changes, skips nonexistent times, and runs ambiguous times only once. If the app misses the scheduled minute, it waits until the next matching day. You can add files to a repeating queue and start it manually without removing the repeating schedule. **Clear schedule** removes the saved start. You Want Download does not wake your computer or run downloads while closed.
 
+You can opt in to **Retry temporary failures automatically** per queue, with 1–10 whole-file retry attempts. It starts disabled. Attempts wait between failures, respect the server’s Retry-After header when supplied, and preserve partial data subject to existing resume checks. Permanent HTTP errors and integrity failures are not queued for automatic retry. **Stop queue** stops pending retries too.
+
 Browser integrations send links into review without starting transfers. Direct links can contain private tokens. Add only links you trust; queued URLs are saved locally.
