@@ -7,10 +7,10 @@
  d.innerHTML=`
    <div class="dialog-content">
     <div class="dialog-head"><div><h2 id="browser-setup-heading">Browser integration</h2><p>Send links you choose in your browser to desktop review. Nothing starts downloading automatically.</p></div><button type="button" class="icon-btn" data-browser-close aria-label="Close browser setup"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <label id="browser-setup-choice">Browser<select id="browser-setup-browser" data-native-select></select></label>
+    <label id="browser-setup-choice">Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
     <p id="browser-setup-note">The app prepares its bundled extension and connects the selected browser to this app. Your browser still asks you to enable the extension. No separate ZIP is needed.</p>
     <div id="browser-setup-instructions" hidden>
-      <ol><li>On the browser's Extensions page, enable <strong>Developer mode</strong>.</li><li>Choose <strong>Load unpacked</strong> and select this folder:</li></ol>
+      <ol><li>On the browser's Extensions page, enable <strong>Developer mode</strong>.</li><li>Choose <strong>Load unpacked</strong> and select this folder. If it is already installed, choose <strong>Reload</strong> on its extension card:</li></ol>
       <label>Extension folder<input id="browser-setup-directory" readonly></label>
       <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
       <p>Right-click a link or selected links and choose <strong>Send link(s) to You Want Download</strong>.</p>
@@ -29,7 +29,9 @@
  const errorText=e=>e?.message||String(e);
  function toggleControls(){
   button.disabled=busy||!choices.length;
+  button.textContent=browser.value==='manual'?'Prepare extension folder':'Prepare and open browser';
   browser.disabled=busy||!choices.length;
+  browser.dispatchEvent(new Event('ywd:select-refresh'));
   copy.disabled=busy;
  }
  async function refresh(){
@@ -47,7 +49,7 @@
     option.value=choice.id;
     browser.append(option);
    }
-   status.textContent=choices.length?'':'No supported Chrome or Edge installation was detected. Use the manual setup help for other systems or portable browsers.';
+   status.textContent=choices.length?'':'No supported browser was found. Use manual setup help for other systems or portable browsers.';
   }catch(e){status.textContent='Could not check installed browsers: '+errorText(e)}
   finally{busy=false;toggleControls()}
  }
@@ -56,6 +58,7 @@
   d.showModal();
   void refresh();
  };
+ browser.addEventListener('change',toggleControls);
  button.addEventListener('click',async()=>{
   if(busy||!choices.some(c=>c.id===browser.value)||!api?.PrepareBrowserExtension)return;
   busy=true;
@@ -66,7 +69,7 @@
    const result=await api.PrepareBrowserExtension(browser.value);
    directory.value=result.directory;
    instructions.hidden=false;
-   status.textContent=(result.opened?'Complete the steps in your browser.':'Open '+result.page+' in your browser, then complete the steps.')
+   status.textContent=(result.opened?'Complete the steps in your browser.':result.page?'Open '+result.page+' in your browser, then complete the steps.':'Open Extensions from your browser menu, then complete the steps.')
     +(result.nativeHandoff?' Direct handoff is ready after installation.':' Direct handoff could not be configured. You can still copy links from the extension.');
   }catch(e){status.textContent='Could not prepare browser integration: '+errorText(e)}
   finally{busy=false;toggleControls()}

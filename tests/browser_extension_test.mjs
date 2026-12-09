@@ -1,4 +1,7 @@
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
@@ -48,7 +51,7 @@ globalThis.chrome = {
   },
   storage: { session: { async set(x) { stages.push(x.ywdReview); } } },
   tabs: { onUpdated: {addListener(){}}, async create(x) { opened.push(x.url); } },
-  action: { onClicked:{addListener(fn){toolbarClick=fn;}}, async setBadgeText(x){badges.push(x);} },
+  action: { onClicked:{addListener(fn){toolbarClick=fn;}}, async setBadgeText(x){badges.push(x);}, async setTitle(){} },
   scripting: { async executeScript(x) {
     injected.push(x);
     if(x.files)return [{result:true}];
@@ -92,6 +95,8 @@ equal(badges.length,0);
 await toolbarClick({id:9,url:'https://public.example.org/list'});
 deepEqual(injected.at(-1),{target:{tabId:9},files:['selection-button.js']});
 deepEqual(badges.at(-1),{tabId:9,text:'ON'});
+await toolbarClick({id:11}); // browser may omit tab.url; the injected script still checks it
+deepEqual(injected.at(-1),{target:{tabId:11},files:['selection-button.js']});
 const sender = {id:'extension-test',tab:{id:9},frameId:0,url:'https://public.example.org/list'};
 const chosen = 'https://files.example.org/a.zip?sig=a+b%2B!';
 const request = {type:'ywd-inline-review',links:[chosen]};
@@ -121,3 +126,30 @@ mode = 'throw';
 await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true));
 equal(stages.at(-1).directFallback,true);
 deepEqual(stages.at(-1).links,[chosen]);
+
+// Optional integration test invokes the actual Go executable with a browser
+// packet after the service worker accepts a mock content-script sender.
+if (process.env.YWD_NATIVE_HELPER) {
+  const box = await mkdtemp(join(tmpdir(),'ywd-check-native-'));
+  try {
+    let calls = 0;
+    chrome.runtime.sendNativeMessage = async (name, payload) => {
+      equal(name,'com.you_want_download.browser');
+      calls++;
+      const packet=Buffer.from(JSON.stringify(payload));
+      const size=Buffer.alloc(4);
+      size.writeUInt32LE(packet.length);
+      const child=spawnSync(process.env.YWD_NATIVE_HELPER, ['chrome-extension://'+id+'/'], {
+        input:Buffer.concat([size,packet]), env:{...process.env, APPDATA:box, XDG_CONFIG_HOME:box},
+      });
+      equal(child.status,0,child.stderr.toString());
+      equal(child.stdout.readUInt32LE(0),child.stdout.length-4);
+      return JSON.parse(child.stdout.subarray(4).toString());
+    };
+    deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
+    const inbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
+    deepEqual(inbox.links,[chosen]);
+    equal(calls,1);
+    console.log('Exact direct-link URL reached the review inbox through the real native host executable');
+  } finally { await rm(box,{recursive:true,force:true}); }
+}

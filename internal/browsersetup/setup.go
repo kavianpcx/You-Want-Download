@@ -19,6 +19,28 @@ type Browser struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 }
+
+const ManualBrowserID = "manual"
+
+// ManualChoice extracts the bundle without opening a browser or adding a
+// native messaging registration. It is also available on non-Windows systems.
+var ManualChoice = Browser{ID: ManualBrowserID, Name: "Other or portable browser (manual)"}
+
+type chromium struct {
+	Browser
+	family, exe, page string
+}
+
+// Known Windows install and native-host families. Chromium-based browsers
+// use the same permissioned extension and fixed chrome-extension:// origin.
+var supported = []chromium{
+	{Browser{"chrome", "Google Chrome"}, `Google\Chrome`, "chrome.exe", "chrome://extensions/"},
+	{Browser{"edge", "Microsoft Edge"}, `Microsoft\Edge`, "msedge.exe", "edge://extensions/"},
+	{Browser{"brave", "Brave"}, `BraveSoftware\Brave-Browser`, "brave.exe", "brave://extensions/"},
+	{Browser{"vivaldi", "Vivaldi"}, `Vivaldi`, "vivaldi.exe", "vivaldi://extensions/"},
+	{Browser{"chromium", "Chromium"}, `Chromium`, "chrome.exe", "chrome://extensions/"},
+}
+
 type Prepared struct {
 	Directory     string `json:"directory"`
 	Page          string `json:"page"`
@@ -53,13 +75,17 @@ func Prepare(root string, source fs.FS, helper []byte) (directory, manifest stri
 			return "", "", errors.New("invalid browser setup directory")
 		}
 	}
+	bundled := make(map[string][]byte, len(files))
 	for _, name := range files {
 		data, e := fs.ReadFile(source, name)
 		if e != nil {
 			return "", "", e
 		}
-		if e = replace(filepath.Join(directory, name), data, 0600); e != nil {
-			return "", "", e
+		bundled[name] = data
+	}
+	for _, name := range files {
+		if e := replace(filepath.Join(directory, name), bundled[name], 0600); e != nil {
+			return "", "", fmt.Errorf("write extension file %s: %w", name, e)
 		}
 	}
 	if len(helper) == 0 {

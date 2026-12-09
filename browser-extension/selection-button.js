@@ -12,7 +12,7 @@
   globalThis[key] = listeners;
   let host, bar, action, label, chosen = [], dismissed = '', displayed = '', pointerStart;
   let directStatus, inFlight = false;
-  const filePath = /\.(?:7z|apk|avi|bin|bz2|deb|dmg|exe|flac|gz|iso|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|ogg|pdf|rar|rpm|tar|tgz|wav|webm|xz|zip|zst)$/i;
+  const filePath = /\.(?:7z|apk|avi|bin|bz2|deb|dmg|doc|docx|epub|exe|flac|gz|iso|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|odp|ods|odt|ogg|pdf|ppt|pptx|rar|rpm|tar|tgz|wav|webm|xls|xlsx|xz|zip|zst)$/i;
   // Validate in the worker as well, at the trust boundary before native messaging.
   function candidate(url) {
     try {

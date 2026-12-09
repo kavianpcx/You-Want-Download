@@ -11,16 +11,6 @@ import (
 
 const rootKey = `Software\`
 
-type chromium struct {
-	Browser
-	family, exe, page string
-}
-
-var supported = []chromium{
-	{Browser{"chrome", "Google Chrome"}, `Google\Chrome`, "chrome.exe", "chrome://extensions/"},
-	{Browser{"edge", "Microsoft Edge"}, `Microsoft\Edge`, "msedge.exe", "edge://extensions/"},
-}
-
 func browserPath(b chromium) string {
 	// Only launch executables at the browsers' known installation locations.
 	for _, base := range []string{os.Getenv("ProgramW6432"), os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("LOCALAPPDATA")} {

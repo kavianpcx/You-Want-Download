@@ -83,3 +83,30 @@ func TestPrepareRefusesForeignDirectory(t *testing.T) {
 		t.Fatal("expected invalid directory to be rejected")
 	}
 }
+
+func TestPrepareInvalidBundleDoesNotOverwriteExistingExtension(t *testing.T) {
+	good := fstest.MapFS{}
+	for _, name := range files {
+		good[name] = &fstest.MapFile{Data: []byte("existing " + name)}
+	}
+	root := t.TempDir()
+	dir, _, err := Prepare(root, good, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	incomplete := fstest.MapFS{}
+	for name := range good {
+		if name != "worker.js" {
+			incomplete[name] = &fstest.MapFile{Data: []byte("new " + name)}
+		}
+	}
+	if _, _, err := Prepare(root, incomplete, nil); err == nil {
+		t.Fatal("incomplete bundle was accepted")
+	}
+	for name, want := range good {
+		got, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil || string(got) != string(want.Data) {
+			t.Errorf("%s changed after an incomplete setup", name)
+		}
+	}
+}

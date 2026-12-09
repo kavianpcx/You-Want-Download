@@ -62,7 +62,6 @@ select[hidden]{display:none!important}
 /* In-app update action is only shown after a compatible release is found. */
 #install-update[hidden]{display:none!important}
 
-.browser-offer{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--border,#2d3442);font-size:12px}.browser-offer span{margin-inline-end:auto}.browser-offer[hidden]{display:none!important}
 
 /* One command bar for everyday transfer controls; filters stay above the list. */
 .shell{min-width:0}

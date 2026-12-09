@@ -596,11 +596,18 @@ func (e *Engine) pump() {
 		e.progressEvent()
 		return
 	}
+	now := time.Now()
 	queueLimits := make(map[string]int, len(e.queues))
+	queueCutoffs := make(map[string]bool)
 	activeByQueue := make(map[string]int)
 	for _, q := range e.queues {
 		if validQueueLimit(q.Concurrency) {
 			queueLimits[q.ID] = q.Concurrency
+		}
+		// If persisting a due stop failed, the old deadline remains in
+		// memory. Do not start new transfers while that stop is still due.
+		if dueAt(q.StopAt, now) || (q.WeeklySchedule != nil && q.WeeklySchedule.LocalTime == "" && dueAt(q.WeeklySchedule.NextAt, now)) {
+			queueCutoffs[q.ID] = true
 		}
 	}
 	for _, j := range e.jobs {
@@ -610,12 +617,11 @@ func (e *Engine) pump() {
 	}
 	// Preserve the global FIFO slots, but choose the highest-priority eligible
 	// member each time a named queue gets one of those slots.
-	now := time.Now()
 	ready := make([]*Job, 0)
 	grouped := make(map[string][]*Job)
 	for i := len(e.jobs) - 1; i >= 0; i-- {
 		j := e.jobs[i]
-		if j.Status != "queued" || j.QueueHeld {
+		if j.Status != "queued" || j.QueueHeld || queueCutoffs[j.QueueID] {
 			continue
 		}
 		if _, active := e.active[j.ID]; active {

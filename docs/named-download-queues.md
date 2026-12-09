@@ -1,16 +1,13 @@
-# Batch links and named queues
+# Download queues
 
-1. Open **Batch links**, paste one direct HTTP(S) URL per line, and choose **Review links**. The app does not open or inspect the websites to review them.
-2. Check the rows you want. **Check all visible valid links** changes only the currently filtered rows; links you previously checked stay selected when hidden by the filter. Invalid and duplicate rows cannot be checked.
-3. Pick one destination with **Browse** (or leave it as the default Downloads folder). Select an existing unscheduled queue or enter a name for a new one. **Save selected links** holds the downloads; it does not start them.
-4. Open **Queues** and choose a queue from the list on the left. To make an empty queue, select **New queue**.
-5. In **Files in the queue**, add existing downloads or new links, reorder them, and set how many run at a time. This limit still sits within the app-wide limit. **Start selected queue** releases its held downloads. **Stop queue** holds that queue without deleting downloaded bytes, and clears its saved schedule.
-6. In **Schedule**, select **Once** and enter a local date and time, or choose **Repeat on selected days**, pick weekdays and enter a time. Select **Save schedule**. Date and time use the app’s controls; you can type the date or use the calendar. No schedule is applied before saving.
+1. Open **Queues → New queue**. Enter a name, then select **Create**. The first queue opens the editor with the queue list at the left. Use the pencil or trash icon to rename or delete the selected queue. Deleting a queue removes its schedule, but leaves its jobs and partial files in Downloads. Pause any active members first.
+2. In **Downloads**, pause the items you want to move. Select one or more, right-click, choose **Add to queue**, then pick an existing queue. If there are no queues, choose **Create queue**, enter a name, and the selected items are added to the new queue.
+3. In **Files in the queue**, use **Add existing downloads** to choose items already in the app. Move items up or down to change what starts next, or remove them from the queue without deleting them. Change the simultaneous downloads limit separately; the app-wide limit still applies.
+4. **Start selected queue** releases downloads. **Stop queue** holds them, keeps their partial files, and clears that queue’s schedule.
+5. Under **Schedule**, enable **Start downloads at** or **Stop downloads at** (or both). Choose **Once** and select a calendar date, or choose **Repeat on selected days** and tick the weekdays. Pick hours and minutes from the app’s clock controls; no date or time typing is required. Finish with **Save schedule**. If the end time is earlier than the start, the queue stops the following day.
 
-**Once** stores a fixed instant. Missed one-time starts run when the app is next open and awake. Clear the schedule before adding to that queue; manually starting the queue also clears the one-time schedule.
+A one-time start with no end can run when the app next opens. When both times are set and the app misses the entire window, the downloads stay held. Weekly starts only run during the scheduled minute in the configured time zone. A scheduled end pauses this queue without deleting bytes or cancelling future weekly runs. The app cannot wake the device or transfer files while closed. **Clear schedule** removes pending starts and stops.
 
-**Repeat** uses the named time zone captured when saving. It follows that zone’s clock changes, skips nonexistent times, and runs ambiguous times only once. If the app misses the scheduled minute, it waits until the next matching day. You can add files to a repeating queue and start it manually without removing the repeating schedule. **Clear schedule** removes the saved start. You Want Download does not wake your computer or run downloads while closed.
+Enable **Retry temporary failures automatically** per queue to retry a file 1–10 times. Retries wait between attempts and honor valid Retry-After headers. Permanent failures such as HTTP 404 and integrity mismatches are not retried. Retry settings are separate from the schedule.
 
-You can opt in to **Retry temporary failures automatically** per queue, with 1–10 whole-file retry attempts. It starts disabled. Attempts wait between failures, respect the server’s Retry-After header when supplied, and preserve partial data subject to existing resume checks. Permanent HTTP errors and integrity failures are not queued for automatic retry. **Stop queue** stops pending retries too.
-
-Browser integrations send links into review without starting transfers. Direct links can contain private tokens. Add only links you trust; queued URLs are saved locally.
+**Add URL** or **Ctrl+V** opens the normal link review, separate from queues. The extension setup lives under **Settings → General**. Browser handoffs open review and never start downloading without your approval.

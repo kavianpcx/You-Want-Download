@@ -142,6 +142,7 @@ function enhanceSelects(root=document) {
    const enabledOptions=()=>options.filter(option=>option.getAttribute('aria-disabled')!=='true');
    customSelects.set(select,control);
    select.addEventListener('change',()=>syncCustomSelect(select));
+   select.addEventListener('ywd:select-refresh',()=>syncCustomSelect(select));
    syncCustomSelect(select);
    const activate=option=>{
      trigger.setAttribute('aria-activedescendant',option.id);
@@ -434,14 +435,14 @@ function showDownloadMenu(i,x,y){
   const b=el('button','',name);
   b.type='button';b.setAttribute('role','menuitem');b.disabled=!enabled;
   if(hint)b.title=hint;
-  b.addEventListener('click',()=>{const jobs=selectedNow();closeDownloadMenu(true);if(jobs.length)action(jobs)});
+  b.addEventListener('click',()=>{const jobs=selectedNow(),anchor=b.getBoundingClientRect();closeDownloadMenu(true);if(jobs.length)action(jobs,anchor)});
   menu.append(b);
  };
  const suffix=group.length>1?' selected':'';
  add('Pause'+suffix,jobs=>runRows('Pause',jobs),group.some(canPause));
  add('Resume'+suffix,jobs=>runRows('Resume',jobs),group.some(canResume));
  add('Open folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
- add('Add to queue…',jobs=>window.openYwdQueueAssignment?.(jobs.map(j=>j.id),document.activeElement),
+ add('Add to queue…',(jobs,anchor)=>window.openYwdQueueAssignment?.(jobs.map(j=>j.id),document.activeElement,anchor),
    group.every(j=>!busyRows.has(j.id)&&!['downloading','completed'].includes(j.status)),
    'Pause active downloads before moving them to a named queue');
  add('Properties…',()=>openDownloadProperties(i.id),true);
@@ -683,14 +684,10 @@ function bindClicks(){
  interfaces:[...selectedAdapters],proxyUrl:$('settings-proxy').value.trim()
  };const result=await task('UpdateSettings',s);if(result!==undefined){state.settings=s;report('Settings saved and applied to new downloads')}});
  updateController=window.createUpdateControls({api,preview,task,getVersion:()=>state.version});
- const dismissBrowserOffer=()=>{try{localStorage.setItem('browser-offer-seen','1')}catch{}$('browser-offer').hidden=true};
- try{if(api&&!preview&&!localStorage.getItem('browser-offer-seen'))$('browser-offer').hidden=false}catch{}
- $('browser-offer-setup').addEventListener('click',async()=>{dismissBrowserOffer();await window.openYwdBrowserSetup()});
- $('browser-offer-dismiss').addEventListener('click',dismissBrowserOffer);
  $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'&&!document.querySelector('dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
 }
-async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
+async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;window.syncNamedQueueState?.(live);updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
  refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'))}
 const props=$('download-properties');
 const propFields=[$('properties-url'),$('properties-folder'),$('properties-name')];

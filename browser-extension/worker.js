@@ -95,16 +95,26 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
 // activeTab grants only the current tab on an explicit toolbar click.
 chrome.action.onClicked.addListener(async tab => {
   if (!Number.isInteger(tab?.id)) return;
-  let page;
-  try { page = new URL(tab.url); } catch { return; }
-  if (!['http:', 'https:'].includes(page.protocol)) return;
+  // Some Chromium builds omit tab.url here even after activeTab is granted.
+  // If absent, the injected script checks the scheme too; Chrome denies
+  // injection into browser settings, stores and other restricted documents.
+  if (typeof tab.url === 'string' && !/^https?:\/\//i.test(tab.url)) return;
   try {
     const [result] = await chrome.scripting.executeScript({ target:{tabId:tab.id}, files:['selection-button.js'] });
-    await chrome.action.setBadgeText({ tabId:tab.id, text:result?.result === true ? 'ON' : '' });
-  } catch { /* Restricted pages do not support the bubble. */ }
+    const on = result?.result === true;
+    await chrome.action.setBadgeText({ tabId:tab.id, text:on ? 'ON' : '' });
+    await chrome.action.setTitle({ tabId:tab.id, title:on ? 'You Want Download: enabled for this tab (click to turn off)' : 'You Want Download: click to enable direct-file review on this tab' });
+  } catch {
+    // Don't report that click-to-review is enabled if injection was refused.
+    await chrome.action.setBadgeText({tabId:tab.id,text:''}).catch(() => {});
+    await chrome.action.setTitle({tabId:tab.id,title:'You Want Download: direct-file review is unavailable on this page'}).catch(() => {});
+  }
 });
 chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === 'loading') chrome.action.setBadgeText({ tabId, text:'' }).catch(() => {});
+  if (change.status === 'loading') {
+    chrome.action.setBadgeText({ tabId, text:'' }).catch(() => {});
+    chrome.action.setTitle({tabId,title:'You Want Download: click to enable direct-file review on this tab'}).catch(() => {});
+  }
 });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (!['ywd-inline-review','ywd-inline-click'].includes(message?.type) || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||

@@ -143,3 +143,46 @@
 .queue-retry-settings .queue-retry-toggle,.queue-retry-row label{margin:0}
 .queue-retry-row{margin-top:7px}
 .queue-retry-row input{width:53px;height:34px;text-align:center;border:1px solid #43546b;border-radius:6px;background:#151e2a;color:inherit;font:inherit;color-scheme:dark}
+
+/* The first queue is a single action; the editor only appears after creation. */
+.queue-scheduler.empty-queues{width:min(390px,calc(100vw - 28px))}
+.empty-queues .scheduler-header p{display:none}
+.empty-queues .scheduler-grid{display:block;overflow:visible}
+.empty-queues .scheduler-sidebar{border:0;background:transparent;padding:16px 8px;align-items:center}
+.empty-queues .scheduler-sidebar #queue-new{width:auto;color:#e3efff;border-color:#76aefe;background:#263a54}
+.queue-scheduler .queue-create{margin:8px 0 0}
+.scheduler-queue-header{align-items:center}
+.queue-management{order:3;display:flex;gap:4px;margin-inline-start:auto}
+.queue-management .icon-btn{width:30px;height:30px}
+.queue-management svg,.queue-assignment svg,.queue-import button svg{width:15px;height:15px}
+.queue-assignment{width:min(305px,calc(100vw - 12px));max-height:calc(100vh - 12px)}
+.queue-assignment .dialog-head h2{margin:0;font-size:15px}
+.queue-assignment .dialog-content{padding:12px}
+#assignment-queues{display:grid;gap:5px;max-height:190px;overflow:auto}
+#assignment-queues button{justify-content:flex-start;text-align:start;overflow-wrap:anywhere;white-space:normal}
+#assignment-new-fields{margin-top:7px}
+#queue-schedule-settings .queue-toggle{display:flex;align-items:center;gap:8px;margin:6px 0}
+#queue-start-fields{border-top:1px solid var(--line,#43546b);padding-top:8px}
+.queue-clock{min-width:0;margin-block:0 6px}
+.clock-selectors{display:flex;align-items:center;gap:5px;margin-top:3px}
+.clock-selectors .select-control{width:72px}
+.clock-selectors select{width:70px}
+.clock-colon{color:#a5b6cd}
+.time-caption{color:#e4ecf8;font-size:12px;font-weight:650;display:block;margin-bottom:3px}
+.scheduler-date #queue-calendar-toggle{font-size:12px;margin:0}
+.queue-scheduler input[type="checkbox"],.queue-scheduler input[type="radio"]{
+ appearance:none;display:inline-grid;place-content:center;flex:none;width:16px!important;height:16px;min-height:0;
+ margin:0!important;padding:0;border:1px solid #6b83a3;border-radius:4px;background:#172336;color:#14243b;
+}
+.queue-scheduler input[type="radio"]{border-radius:50%}
+.queue-scheduler input[type="checkbox"]:checked,.queue-scheduler input[type="radio"]:checked{background:#89baff;border-color:#a8cdff}
+.queue-scheduler input[type="checkbox"]:checked::before{content:"";width:8px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+.queue-scheduler input[type="radio"]:checked::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.queue-scheduler input:focus-visible{outline:2px solid #a8cdff;outline-offset:2px}
+.queue-scheduler input:disabled{opacity:.52}
+@media (prefers-reduced-motion:no-preference){
+ .queue-scheduler:not(.empty-queues) .scheduler-sidebar{animation:queue-sidebar-in .23s ease-out both}
+ .queue-scheduler:not(.empty-queues) .scheduler-work{animation:queue-panel-in .23s ease-out both}
+ @keyframes queue-sidebar-in{from{transform:translateX(min(24vw,140px));opacity:.48}to{transform:none;opacity:1}}
+ @keyframes queue-panel-in{from{transform:translateX(12px);opacity:0}to{transform:none;opacity:1}}
+}

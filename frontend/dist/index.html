@@ -1,11 +1,13 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v4h16v-4"/></symbol>
  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
  <symbol id="i-download-library" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 7v7m-3-3 3 3 3-3m-7 6h8"/></symbol>
  <symbol id="i-active" viewBox="0 0 24 24"><path d="m10 8 6 4-6 4V8Z"/><circle cx="12" cy="12" r="9"/></symbol>
+ <symbol id="i-queue-edit" viewBox="0 0 24 24"><path d="m13.5 6.5 4 4M4 20l4.7-1 11-11a1.4 1.4 0 0 0 0-2l-1.6-1.6a1.4 1.4 0 0 0-2 0L5 15.4 4 20Z"/></symbol>
+ <symbol id="i-queue-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></symbol>
  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h8"/><path d="m17 15 3 3-3 3"/></symbol>
  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></symbol>
@@ -34,6 +36,12 @@
  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M7.5 3.5v4m9-4v4M3.5 10h17m-12 5h2m4 0h2"/></symbol>
  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
+ <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+ <symbol id="i-help-circle" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.1 1.9c-1.1.9-1.6 1.3-1.6 2.6m0 3h.01"/></symbol>
+ <symbol id="i-magnify" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></symbol>
+ <symbol id="i-clipboard" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6m-6 4h6"/></symbol>
+ <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18"/></symbol>
+ <symbol id="i-update-check" viewBox="0 0 24 24"><path d="M20 5v5h-5m5 0A8 8 0 1 0 19 17"/><path d="m9 12 2 2 4-4"/></symbol>
 </svg>
 <header class="window-chrome" aria-label="Window title bar">
  <div class="window-title" aria-label="Move window"><span class="window-app-icon"><svg><use href="#i-download"/></svg></span><span>You Want Download</span></div>
@@ -63,14 +71,13 @@
  </aside>
  <main class="main">
   <div class="app-menu" role="menubar" aria-label="Application menu">
-   <details class="menu"><summary>Tasks</summary><div class="menu-pop"><button data-command="add">Add URL <kbd>Ctrl+N</kbd></button><button data-command="clipboard">Add from clipboard <kbd>Ctrl+Shift+V</kbd></button><button data-command="folder">Open downloads folder</button></div></details>
-   <details class="menu"><summary>Downloads</summary><div class="menu-pop"><button data-command="pause-all">Pause all</button><button data-command="resume-all">Resume paused</button><button data-command="clear-completed">Clear completed list</button></div></details>
-   <details class="menu"><summary>View</summary><div class="menu-pop"><button data-command="all">All downloads</button><button data-command="queued">Waiting or paused</button><button data-command="completed">Completed</button><button data-command="search">Find downloads <kbd>Ctrl+F</kbd></button></div></details>
-   <details class="menu"><summary>Tools</summary><div class="menu-pop"><button data-command="settings">Options / Settings</button><button data-command="connection">Connection settings</button><button data-command="updates">Check updates</button></div></details>
-   <details class="menu"><summary>Help</summary><div class="menu-pop"><button data-command="repository">Source code</button><button data-command="releases">GitHub releases</button></div></details>
+   <details class="menu"><summary><svg aria-hidden="true"><use href="#i-clipboard"/></svg><span>Tasks</span></summary><div class="menu-pop"><button data-command="add"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>Add URL</span> <kbd>Ctrl+N</kbd></button><button data-command="clipboard"><svg aria-hidden="true"><use href="#i-clipboard"/></svg><span>Add from clipboard</span> <kbd>Ctrl+Shift+V</kbd></button><button data-command="folder"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>Open downloads folder</span></button></div></details>
+   <details class="menu"><summary><svg aria-hidden="true"><use href="#i-download"/></svg><span>Downloads</span></summary><div class="menu-pop"><button data-command="pause-all"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause all</span></button><button data-command="resume-all"><svg aria-hidden="true"><use href="#i-play"/></svg><span>Resume paused</span></button><button data-command="clear-completed"><svg aria-hidden="true"><use href="#i-trash"/></svg><span>Clear completed list</span></button></div></details>
+   <details class="menu"><summary><svg aria-hidden="true"><use href="#i-eye"/></svg><span>View</span></summary><div class="menu-pop"><button data-command="all"><svg aria-hidden="true"><use href="#i-download-library"/></svg><span>All downloads</span></button><button data-command="queued"><svg aria-hidden="true"><use href="#i-clock"/></svg><span>Waiting or paused</span></button><button data-command="completed"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Completed</span></button><button data-command="search"><svg aria-hidden="true"><use href="#i-magnify"/></svg><span>Find downloads</span> <kbd>Ctrl+F</kbd></button></div></details>
+   <details class="menu"><summary><svg aria-hidden="true"><use href="#i-sliders"/></svg><span>Tools</span></summary><div class="menu-pop"><button data-command="settings"><svg aria-hidden="true"><use href="#i-settings"/></svg><span>Options / Settings</span></button><button data-command="connection"><svg aria-hidden="true"><use href="#i-sliders"/></svg><span>Connection settings</span></button><button data-command="updates"><svg aria-hidden="true"><use href="#i-update-check"/></svg><span>Check updates</span></button></div></details>
+   <details class="menu"><summary><svg aria-hidden="true"><use href="#i-help-circle"/></svg><span>Help</span></summary><div class="menu-pop"><button data-command="repository"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Source code</span></button><button data-command="releases"><svg aria-hidden="true"><use href="#i-link"/></svg><span>GitHub releases</span></button></div></details>
   </div>
   <header class="toolbar"><div class="page-name" id="page-title">All downloads</div><div class="toolbar-actions"><label id="file-type-control" class="file-type-control"><span>File type</span><select id="file-type-filter" aria-label="File type"><option value="all">All types</option><option value="archives">Archives</option><option value="documents">Documents</option><option value="images">Images</option><option value="music">Music</option><option value="programs">Programs</option><option value="video">Video</option><option value="other">Other</option></select></label><label class="searchbox"><svg><use href="#i-search"/></svg><input id="search" aria-label="Search downloads" placeholder="Search files…" autocomplete="off"></label></div></header>
-  <div id="browser-offer" class="browser-offer" hidden><span>Review selected links from Chrome or Edge with the optional extension.</span><button type="button" class="secondary-btn" id="browser-offer-setup"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Extension setup</span></button><button type="button" class="secondary-btn" id="browser-offer-dismiss">Not now</button></div>
   <section id="downloads-screen" class="screen active-screen">
    <div class="action-strip" aria-label="Download toolbar">
     <button id="new-download" type="button" class="primary-btn"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button>
@@ -78,7 +85,6 @@
      <button id="action-resume" class="tool-btn" title="Resume selected" disabled><svg><use href="#i-play"/></svg>Resume</button>
      <button id="action-pause" class="tool-btn" title="Pause selected" disabled><svg><use href="#i-pause"/></svg>Pause</button>
     </div>
-    <button id="open-batch-review" class="secondary-btn" type="button" title="Save links to a named queue without starting"><svg aria-hidden="true"><use href="#i-queue"/></svg><span>Save to queue</span></button>
     <span id="selection-count" class="selection-count" aria-live="polite"></span>
     <span class="strip-spacer"></span><span class="speed-readout" id="global-speed">↓ 0 B/s</span>
    </div>
@@ -110,7 +116,7 @@
    <div class="setting-group" data-setting-group="general">
     <div class="setting-card" id="start-on-sign-in-card" hidden><div class="setting-info"><h2>Start with Windows</h2><p>Open minimized when you sign in. Windows can still disable this entry in Startup apps.</p><p id="start-on-sign-in-feedback" role="status"></p></div><label class="switch-label"><input type="checkbox" id="start-on-sign-in" aria-label="Start with Windows" aria-describedby="start-on-sign-in-feedback" disabled> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, copied text containing HTTP(S) links fills the input automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
-    <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Review selected links from Chrome or Edge. The app prepares the files; your browser asks you to finish adding it.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Set up in browser</span></button></div>
+    <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Send download links from a supported Chromium browser. The app prepares the extension; you finish enabling it in your browser.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Set up in browser</span></button></div>
     <p class="setting-foot">The clipboard is read only when you open Add URL. No background clipboard monitoring.</p>
    </div>
    <div class="setting-group" data-setting-group="connection" hidden>
@@ -142,7 +148,7 @@
     <div class="update-copy"><h2>You're using <span id="update-current">the installed version</span></h2>
     <p id="update-status" role="status" aria-live="polite">Check for an update. Nothing is downloaded or installed without your approval.</p>
     <div id="update-progress" class="update-progress" hidden><label id="update-progress-label" for="update-progress-bar"></label><progress id="update-progress-bar" max="100"></progress></div>
-    <div class="update-buttons"><button id="check-update" class="primary-btn"><svg aria-hidden="true"><use href="#i-update"/></svg><span>Check for updates</span></button>
+    <div class="update-buttons"><button id="check-update" class="primary-btn"><svg aria-hidden="true"><use href="#i-update-check"/></svg><span>Check for updates</span></button>
     <button id="install-update" class="primary-btn" hidden><svg aria-hidden="true"><use href="#i-download"/></svg><span>Download and install</span></button>
     <button id="visit-release" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Open releases</span></button></div></div></div>
     <div class="update-hint"><strong>Before installing</strong><p>The app will close to apply the update. Finish or pause your downloads first. Open releases if you prefer to update manually.</p></div>
@@ -223,20 +229,18 @@
    <button type="button" class="icon-btn" data-queue-dismiss aria-label="Close queues"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <div class="scheduler-grid">
-   <aside class="scheduler-sidebar" aria-label="Saved queues">
-    <strong>Queue list</strong>
+   <aside class="scheduler-sidebar" aria-label="Saved queues" id="queue-sidebar">
+    <strong id="queue-list-title">Queue list</strong>
     <ul id="queue-list" aria-label="Saved queues"></ul>
     <input id="queue-select" type="hidden">
     <button id="queue-new" type="button" class="secondary-btn" aria-label="New queue" aria-expanded="false" aria-controls="queue-create-form"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>New queue</span></button>
    </aside>
-   <div class="scheduler-work">
-    <form id="queue-create-form" class="queue-create" hidden>
-     <label>Queue name<input id="queue-create-name" required maxlength="80" autocomplete="off"></label>
-     <label>Download limit for new queue<select id="queue-create-limit"><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option><option value="4">4 at a time</option><option value="5">5 at a time</option><option value="6">6 at a time</option><option value="7">7 at a time</option><option value="8">8 at a time</option></select></label>
-     <div class="dialog-buttons"><button id="queue-create-cancel" class="secondary-btn" type="button">Cancel</button><button type="submit" class="primary-btn">Create queue</button></div>
-     <p id="queue-create-feedback" class="queue-feedback" role="status"></p>
-    </form>
+   <div class="scheduler-work" id="queue-work" hidden>
     <div class="scheduler-queue-header">
+     <div class="queue-management">
+      <button id="queue-rename" type="button" class="icon-btn" title="Rename queue" aria-label="Rename queue"><svg aria-hidden="true"><use href="#i-queue-edit"/></svg></button>
+      <button id="queue-delete" type="button" class="icon-btn" title="Delete queue" aria-label="Delete queue"><svg aria-hidden="true"><use href="#i-queue-trash"/></svg></button>
+     </div>
      <h3 id="queue-selected-name">No queue selected</h3>
      <p id="queue-summary"></p>
     </div>
@@ -246,32 +250,32 @@
     </div>
     <div id="queue-schedule-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-schedule">
      <fieldset id="queue-schedule-settings">
-      <legend>Start schedule</legend>
-      <div class="scheduler-choice" role="group" aria-label="Schedule mode">
-       <label><input id="queue-mode-once" type="radio" name="queue-mode" value="once" checked> Once</label>
-       <label><input id="queue-mode-repeat" type="radio" name="queue-mode" value="repeat"> Repeat on selected days</label>
-      </div>
-      <div class="scheduler-fields">
-       <div id="queue-once-fields" class="scheduler-date">
-        <label for="queue-date">Start date</label>
-        <div class="scheduler-date-input">
-         <input id="queue-date" aria-describedby="queue-date-format" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" maxlength="10">
-         <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-label="Open calendar" aria-controls="queue-calendar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>Calendar</span></button>
-        </div>
-        <small id="queue-date-format">YYYY-MM-DD</small>
+      <legend>Schedule</legend>
+      <label class="queue-toggle"><input type="checkbox" id="queue-start-enabled"> Start downloads at</label>
+       <label class="queue-toggle"><input type="checkbox" id="queue-end-enabled"> Stop downloads at</label>
+      <div id="queue-start-fields">
+       <div class="scheduler-choice" role="group" aria-label="Schedule mode">
+        <label><input id="queue-mode-once" type="radio" name="queue-mode" value="once" checked> Once</label>
+        <label><input id="queue-mode-repeat" type="radio" name="queue-mode" value="repeat"> Repeat on selected days</label>
        </div>
-       <label id="queue-time-label" for="queue-time">Start time <span>(24 hour)</span>
-        <input id="queue-time" placeholder="HH:MM" inputmode="numeric" autocomplete="off" maxlength="5">
-       </label>
+       <div class="scheduler-fields">
+        <div id="queue-once-fields" class="scheduler-date">
+         <span class="time-caption">Start date</span>
+         <input id="queue-date" type="hidden">
+         <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-controls="queue-calendar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>Choose date</span></button>
+        </div>
+        <div id="queue-start-clock" class="queue-clock"><span class="time-caption">Start time (24 hour)</span><input id="queue-time" type="hidden"></div>
+       </div>
+       <div id="queue-calendar" role="group" aria-label="Calendar" hidden>
+        <div class="scheduler-calendar-head"><button type="button" id="queue-prev-month" class="secondary-btn" aria-label="Previous month">‹</button><strong id="queue-calendar-month" aria-live="polite"></strong><button type="button" id="queue-next-month" class="secondary-btn" aria-label="Next month">›</button></div>
+        <div id="queue-calendar-days" class="scheduler-calendar-days"></div>
+       </div>
+       <fieldset id="queue-repeat-fields" hidden>
+        <legend>Days of the week</legend>
+        <div class="scheduler-weekdays"></div>
+       </fieldset>
+       <div id="queue-end-clock" class="queue-clock" hidden><span class="time-caption">End time (24 hour)</span><input id="queue-end-time" type="hidden"></div>
       </div>
-      <div id="queue-calendar" role="group" aria-label="Calendar" hidden>
-       <div class="scheduler-calendar-head"><button type="button" id="queue-prev-month" class="secondary-btn" aria-label="Previous month">‹</button><strong id="queue-calendar-month" aria-live="polite"></strong><button type="button" id="queue-next-month" class="secondary-btn" aria-label="Next month">›</button></div>
-       <div id="queue-calendar-days" class="scheduler-calendar-days"></div>
-      </div>
-      <fieldset id="queue-repeat-fields" hidden>
-       <legend>Days of the week</legend>
-       <div class="scheduler-weekdays"></div>
-      </fieldset>
      </fieldset>
      <p id="queue-current" class="scheduler-current"></p>
      <p class="queue-note" id="queue-schedule-note">Uses the time zone shown below. The app can only start downloads while open and awake.</p>
@@ -296,11 +300,15 @@
        <tbody id="queue-jobs"></tbody>
       </table>
      </div>
-     <button type="button" class="secondary-btn" id="queue-add-batch"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>Add links</span></button>
     </div>
    </div>
   </div>
-  <div class="scheduler-footer">
+    <form id="queue-create-form" class="queue-create" hidden>
+     <label>Queue name<input id="queue-create-name" required maxlength="80" autocomplete="off"></label>
+     <div class="dialog-buttons"><button id="queue-create-cancel" class="secondary-btn" type="button">Cancel</button><button type="submit" class="primary-btn">Create</button></div>
+     <p id="queue-create-feedback" class="queue-feedback" role="status"></p>
+    </form>
+  <div class="scheduler-footer" id="queue-footer" hidden>
    <p id="queue-feedback" class="queue-feedback" role="status"></p>
    <div id="queue-schedule-actions" class="scheduler-inline-actions">
     <button type="button" class="secondary-btn" id="queue-clear">Clear schedule</button>

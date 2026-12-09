@@ -36,13 +36,19 @@ func (a *App) OpenBrowserExtensionGuide() {
 //go:embed browser-extension/*.js browser-extension/*.css browser-extension/*.html browser-extension/manifest.json browser-setup-payload/*
 var browserSetupAssets embed.FS
 
-func (a *App) BrowserSetupChoices() []browsersetup.Browser { return browsersetup.Browsers() }
+func (a *App) BrowserSetupChoices() []browsersetup.Browser {
+	return append(browsersetup.Browsers(), browsersetup.ManualChoice)
+}
 
 func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, error) {
 	var result browsersetup.Prepared
-	exe, page, err := browsersetup.Locate(browser)
-	if err != nil {
-		return result, err
+	var exe, page string
+	if browser != browsersetup.ManualBrowserID {
+		var err error
+		exe, page, err = browsersetup.Locate(browser)
+		if err != nil {
+			return result, err
+		}
 	}
 	root, err := os.UserConfigDir()
 	if err != nil {
@@ -52,7 +58,10 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	if err != nil {
 		return result, err
 	}
-	helper, _ := browserSetupAssets.ReadFile("browser-setup-payload/ywd-browser-host.exe")
+	var helper []byte
+	if exe != "" {
+		helper, _ = browserSetupAssets.ReadFile("browser-setup-payload/ywd-browser-host.exe")
+	}
 	directory, manifest, err := browsersetup.Prepare(root, source, helper)
 	if err != nil {
 		return result, err
@@ -61,7 +70,7 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	if manifest != "" {
 		result.NativeHandoff = browsersetup.Register(browser, manifest) == nil
 	}
-	result.Opened = browsersetup.Open(exe, page)
+	result.Opened = exe != "" && browsersetup.Open(exe, page)
 	return result, nil
 }
 

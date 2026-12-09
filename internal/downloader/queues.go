@@ -19,6 +19,7 @@ type DownloadQueue struct {
 	ID             string               `json:"id"`
 	Name           string               `json:"name"`
 	ScheduledAt    string               `json:"scheduledAt,omitempty"`
+	StopAt         string               `json:"stopAt,omitempty"`
 	Concurrency    int                  `json:"concurrency,omitempty"`
 	WeeklySchedule *WeeklyQueueSchedule `json:"weeklySchedule,omitempty"`
 	RetryLimit     int                  `json:"retryLimit,omitempty"`
@@ -347,14 +348,42 @@ func (e *Engine) queueIndexLocked(id string) int {
 }
 
 func (e *Engine) ScheduleQueue(id, at string) error {
-	if at != "" {
-		t, err := time.Parse(time.RFC3339, at)
-		if err != nil || !t.After(time.Now()) {
-			return errors.New("choose a future start time")
+	return e.ScheduleQueueWindow(id, at, "")
+}
+
+func (e *Engine) ScheduleQueueWindow(id, startISO, endISO string) error {
+	return e.scheduleQueueWindowAt(id, startISO, endISO, time.Now())
+}
+
+func (e *Engine) scheduleQueueWindowAt(id, at, end string, now time.Time) error {
+	parse := func(raw, label string) (time.Time, error) {
+		if raw == "" {
+			return time.Time{}, nil
 		}
-		at = t.UTC().Format(time.RFC3339Nano)
+		t, err := time.Parse(time.RFC3339, raw)
+		if err != nil || !t.After(now) {
+			return time.Time{}, fmt.Errorf("choose a future %s time", label)
+		}
+		return t, nil
 	}
-	err := e.queueChange(func() error {
+	start, err := parse(at, "start")
+	if err != nil {
+		return err
+	}
+	stop, err := parse(end, "end")
+	if err != nil {
+		return err
+	}
+	if !start.IsZero() && !stop.IsZero() && !stop.After(start) {
+		return errors.New("the end time must follow the start time")
+	}
+	if at != "" {
+		at = start.UTC().Format(time.RFC3339Nano)
+	}
+	if end != "" {
+		end = stop.UTC().Format(time.RFC3339Nano)
+	}
+	err = e.queueChange(func() error {
 		i := e.queueIndexLocked(id)
 		if i < 0 {
 			return errors.New("queue not found")
@@ -373,6 +402,7 @@ func (e *Engine) ScheduleQueue(id, at string) error {
 		}
 		old := e.queues[i]
 		e.queues[i].ScheduledAt = at
+		e.queues[i].StopAt = end
 		e.queues[i].WeeklySchedule = nil
 		if err := e.saveLocked(); err != nil {
 			e.queues[i] = old
@@ -454,7 +484,7 @@ func (e *Engine) runDueQueues(now time.Time) {
 	e.mu.Lock()
 	pending := false
 	for _, q := range e.queues {
-		if q.ScheduledAt != "" || q.WeeklySchedule != nil {
+		if q.ScheduledAt != "" || q.StopAt != "" || q.WeeklySchedule != nil {
 			pending = true
 			break
 		}
@@ -466,6 +496,16 @@ func (e *Engine) runDueQueues(now time.Time) {
 	changed := false
 	_ = e.queueChange(func() error {
 		for i, q := range e.queues {
+			if dueAt(q.StopAt, now) {
+				q.StopAt = ""
+				// If we missed both boundaries of a one-time window, do not
+				// restart it just because the machine opened after the cutoff.
+				q.ScheduledAt = ""
+				if _, err := e.commitQueueStopLocked(i, q); err != nil {
+					continue
+				}
+				changed = true
+			}
 			if q.WeeklySchedule != nil {
 				if e.advanceWeeklyQueueLocked(i, q, now) {
 					changed = true
@@ -562,41 +602,11 @@ func (e *Engine) StopQueue(id string) (int, error) {
 		if index < 0 {
 			return errors.New("queue not found")
 		}
-		type previous struct {
-			job                       *Job
-			status, schedule, retryAt string
-			speed                     int64
-		}
-		var changed []previous
-		oldQueue := e.queues[index]
-		for _, j := range e.jobs {
-			if j.QueueID != id || j.QueueHeld || (j.Status != "downloading" && j.Status != "queued") {
-				continue
-			}
-			changed = append(changed, previous{j, j.Status, j.ScheduledAt, j.QueueRetryAt, j.Speed})
-			j.QueueHeld, j.Status, j.Speed, j.ScheduledAt = true, "held", 0, ""
-			j.QueueRetryAt = ""
-		}
-		if len(changed) == 0 && oldQueue.ScheduledAt == "" && oldQueue.WeeklySchedule == nil {
-			return nil
-		}
-		e.queues[index].ScheduledAt = ""
-		e.queues[index].WeeklySchedule = nil
-		if err := e.saveLocked(); err != nil {
-			e.queues[index] = oldQueue
-			for _, change := range changed {
-				change.job.QueueHeld, change.job.Status, change.job.Speed, change.job.ScheduledAt = false, change.status, change.speed, change.schedule
-				change.job.QueueRetryAt = change.retryAt
-			}
-			return err
-		}
-		for _, change := range changed {
-			if cancel := e.active[change.job.ID]; cancel != nil {
-				cancel()
-			}
-		}
-		count = len(changed)
-		return nil
+		next := e.queues[index]
+		next.ScheduledAt, next.StopAt, next.WeeklySchedule = "", "", nil
+		var err error
+		count, err = e.commitQueueStopLocked(index, next)
+		return err
 	})
 	if err != nil {
 		return 0, err
@@ -604,6 +614,47 @@ func (e *Engine) StopQueue(id string) (int, error) {
 	e.broadcast()
 	e.kick()
 	return count, nil
+}
+
+func (e *Engine) commitQueueStopLocked(index int, next DownloadQueue) (int, error) {
+	type previous struct {
+		job                       *Job
+		status, schedule, retryAt string
+		speed                     int64
+	}
+	var changed []previous
+	oldQueue := e.queues[index]
+	for _, j := range e.jobs {
+		if j.QueueID != oldQueue.ID || j.QueueHeld || (j.Status != "downloading" && j.Status != "queued") {
+			continue
+		}
+		changed = append(changed, previous{j, j.Status, j.ScheduledAt, j.QueueRetryAt, j.Speed})
+		j.QueueHeld, j.Status, j.Speed, j.ScheduledAt = true, "held", 0, ""
+		j.QueueRetryAt = ""
+	}
+	if len(changed) == 0 && oldQueue == next {
+		return 0, nil
+	}
+	e.queues[index] = next
+	if err := e.saveLocked(); err != nil {
+		e.queues[index] = oldQueue
+		for _, change := range changed {
+			change.job.QueueHeld, change.job.Status, change.job.Speed, change.job.ScheduledAt = false, change.status, change.speed, change.schedule
+			change.job.QueueRetryAt = change.retryAt
+		}
+		return 0, err
+	}
+	for _, change := range changed {
+		if cancel := e.active[change.job.ID]; cancel != nil {
+			cancel()
+		}
+	}
+	return len(changed), nil
+}
+
+func dueAt(raw string, now time.Time) bool {
+	at, err := time.Parse(time.RFC3339Nano, raw)
+	return err == nil && !now.Before(at)
 }
 
 // RemoveFromQueue detaches downloads without deleting files, throwing away

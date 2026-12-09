@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import os
+import re
 from pathlib import Path
 from threading import Thread
 from playwright.sync_api import expect, sync_playwright
@@ -33,10 +34,10 @@ window.go={main:{App:{
     State:async()=>snapshot(), WindowIsMaximised:async()=>false,
     Clipboard:async()=>{fixture.calls.push(['clipboard']);return fixture.clipboard},
     ChooseDirectory:async()=>'/selected folder',
-    BrowserSetupChoices:async()=>[{id:'chrome',name:'Google Chrome'},{id:'edge',name:'Microsoft Edge'}],
+    BrowserSetupChoices:async()=>[{id:'chrome',name:'Google Chrome'},{id:'edge',name:'Microsoft Edge'},{id:'manual',name:'Manual setup'}],
     PrepareBrowserExtension:async id=>{
         fixture.calls.push(['prepare-browser',id]);
-        return {directory:'/fixture/browser-extension',page:'edge://extensions/',opened:true,nativeHandoff:true};
+        return {directory:'/fixture/browser-extension',page:id==='manual'?'':'edge://extensions/',opened:id!=='manual',nativeHandoff:id!=='manual'};
     },
     CopyBrowserSetupPath:async path=>fixture.calls.push(['copy-browser-path',path]),
 
@@ -195,7 +196,7 @@ def command_bar_and_categories(page, base):
     expect(clip).to_be_visible()
     for width in [1010,790,640,480]:
         page.set_viewport_size({'width':width,'height':500})
-        for control in [page.locator('#new-download'),page.locator('#open-batch-review'),typ,listbox]:
+        for control in [page.locator('#new-download'),page.locator('#open-named-queues'),typ,listbox]:
             expect(control).to_be_visible()
             assert control.evaluate('e=>{const b=e.getBoundingClientRect();return b.left>=0 && b.right<=innerWidth && b.bottom<=innerHeight}'), f'Control clipped at {width}px'
     page.get_by_role('navigation',name='Preferences').get_by_role('button',name='Settings').click()
@@ -305,6 +306,43 @@ def checkboxes_never_open_details(page, base):
     expect(grid.get_by_role('checkbox',name='Select Failed.zip')).to_be_checked()
 
 
+def app_menu_and_settings_chrome(page, base):
+    page.goto(base+'?existing')
+    expect(page.locator('#browser-offer')).to_have_count(0)
+    expect(page.get_by_role('button',name='Set up in browser')).not_to_be_visible()
+    expected=['Tasks','Downloads','View','Tools','Help']
+    tabs=page.locator('.app-menu summary')
+    menu_icons={}
+    for index,name in enumerate(expected):
+        tab=tabs.nth(index)
+        expect(tab).to_have_text(name)
+        menu_icons[name]=tab.locator('use').get_attribute('href')
+        tab.press('Enter')
+        for action in tab.locator('..').get_by_role('button').all():
+            expect(action.locator('svg use')).to_have_attribute('href',re.compile(r'^#i-'))
+        tab.press('Enter')
+    assert len(set(menu_icons.values())) == 5
+    tools=tabs.nth(3)
+    tools.click()
+    page.get_by_role('button',name='Options / Settings').click()
+    option=page.locator('#settings-autopaste')
+    expect(option).not_to_be_checked()
+    assert option.evaluate("el=>getComputedStyle(el).appearance")=='none'
+    option.press('Space')
+    expect(option).to_be_checked()
+    expect(page.get_by_role('button',name='Set up in browser')).to_be_visible()
+    page.get_by_role('tab',name='Connection').click()
+    expect(page.get_by_role('button',name='Set up in browser')).not_to_be_visible()
+    mode=page.get_by_role('combobox',name='Network routing mode')
+    mode.press('ArrowDown')
+    expect(page.get_by_role('option',name='Combine adapters')).to_be_visible()
+    mode.press('End')
+    mode.press('Enter')
+    expect(mode).to_have_text('Combine adapters')
+    page.get_by_role('navigation',name='Preferences').get_by_role('button',name='Updates',exact=True).click()
+    expect(page.get_by_role('button',name='Check for updates').locator('use')).to_have_attribute('href','#i-update-check')
+
+
 def inline_extension_setup(page, base):
     page.goto(base)
     page.get_by_role('button',name='Settings',exact=True).click()
@@ -312,9 +350,13 @@ def inline_extension_setup(page, base):
     dialog=page.get_by_role('dialog',name='Browser integration')
     expect(dialog).to_be_visible()
     chooser=dialog.get_by_role('combobox',name='Browser',exact=True)
-    expect(chooser.get_by_role('option',name='Microsoft Edge')).to_have_count(1)
+    expect(chooser).to_be_enabled()
+    chooser.press('ArrowDown')
+    expect(dialog.get_by_role('option',name='Microsoft Edge')).to_be_visible()
     assert page.evaluate('fixture.calls') == [], 'Preparation began without consent'
-    chooser.select_option('edge')
+    chooser.press('ArrowDown')
+    chooser.press('Enter')
+    expect(chooser).to_have_text('Microsoft Edge')
     dialog.get_by_role('button',name='Prepare and open browser').click()
     expect(dialog.get_by_text('Load unpacked',exact=True)).to_be_visible()
     expect(dialog.get_by_role('textbox',name='Extension folder')).to_have_value('/fixture/browser-extension')
@@ -323,6 +365,24 @@ def inline_extension_setup(page, base):
     assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension']]
     page.keyboard.press('Escape')
     expect(dialog).not_to_be_visible()
+
+
+def manual_extension_preparation(page, base):
+    page.goto(base)
+    page.get_by_role('button',name='Settings',exact=True).click()
+    page.get_by_role('button',name='Set up in browser').click()
+    dialog=page.get_by_role('dialog',name='Browser integration')
+    chooser=dialog.get_by_role('combobox',name='Browser',exact=True)
+    expect(chooser).to_be_enabled()
+    chooser.press('ArrowDown')
+    chooser.press('End')
+    chooser.press('Enter')
+    expect(chooser).to_have_text('Manual setup')
+    assert page.evaluate('fixture.calls') == []
+    dialog.get_by_role('button',name='Prepare extension folder').click()
+    expect(dialog.get_by_text('Reload',exact=True)).to_be_visible()
+    expect(dialog.get_by_role('status')).to_contain_text('Open Extensions from your browser menu')
+    assert page.evaluate('fixture.calls') == [['prepare-browser','manual']]
 
 
 def dst_schedule(page,base):
@@ -401,7 +461,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,inline_extension_setup,dst_schedule,download_properties,sortable_downloads]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,sortable_downloads]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

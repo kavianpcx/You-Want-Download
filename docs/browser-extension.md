@@ -9,10 +9,10 @@ The extension does not watch or interrupt normal browser downloads. It acts on i
 ## Set up from the Windows desktop app
 
 1. Open **Options → General → Browser integration**, or use the one-time setup banner.
-2. Select your installed Chrome or Edge and choose **Prepare and open browser**. You Want Download extracts its bundled extension into a stable, user-owned folder. When the build includes the bundled native helper, the app registers direct handoff for that browser only. It does not change browser policy or install the extension itself.
+2. Select your installed Chromium-family browser and choose **Prepare and open browser**. You Want Download extracts its bundled extension into a stable, user-owned folder. When the build includes the bundled native helper, the app registers direct handoff for that browser only. It does not change browser policy or install the extension itself.
 3. In the browser's Extensions page, enable **Developer mode**, choose **Load unpacked**, and select the folder shown in the app. **Copy folder path** is available if you need it. Follow the browser's own warnings or permissions. A managed browser may not permit unpacked extensions.
 
-No separate archive or command line is needed for Windows builds that include the helper. Chrome and Edge control extension installation; there is not currently a store listing. To disable the integration, remove the extension in your browser. You can also remove the selected browser's native messaging registration shown below.
+No separate archive or command line is needed for Windows builds that include the helper. The browser controls extension installation; there is not currently a store listing. To disable the integration, remove the extension in your browser. You can also remove the selected browser's native messaging registration shown below.
 
 ## Manual setup for unpacked extensions
 
@@ -51,7 +51,7 @@ Once registered, use the context menu, uncheck any links you don't want, and cho
 
 ## Optional button next to a selection
 
-Pin the extension in Chrome or Edge, then click its toolbar icon on an ordinary webpage to turn the selection button on for that tab. Highlight the text of one or more direct links and click **Download with You Want Download** beside the selection. The button appears only for actual selected links to public-looking HTTP(S) addresses, not plain text, browser-internal pages, local addresses, or more than 20 links. For plain HTTP(S) URLs, use the existing selection context menu.
+Pin the extension in Chrome or Edge, then click its toolbar icon on an ordinary webpage to turn the selection button and direct-file click review on for that tab. Highlight the text of one or more direct links and click **Download with You Want Download** beside the selection. The button appears only for actual selected links to public-looking HTTP(S) addresses, not plain text, browser-internal pages, local addresses, or more than 20 links. For plain HTTP(S) URLs, use the existing selection context menu.
 
 One link is sent to the desktop confirmation; several go to the existing review list first. Nothing downloads until you confirm it in the desktop app. Press Escape or × to dismiss the button. Clicking the toolbar icon again disables it, and navigating or reloading resets it; no permanent website access is requested. The optional button does not capture normal downloads or browser authentication.
 
@@ -60,3 +60,9 @@ One link is sent to the desktop confirmation; several go to the existing review 
 The same toolbar switch also handles ordinary left-clicks on unambiguous file links in the current tab: an explicit download link or a URL ending in a supported file extension. This opens a prefilled desktop confirmation, not a transfer. Browser actions that open a new tab (including Ctrl/Cmd-click), ordinary pages, active text selections, editable content, custom buttons, and the browser's own downloads aren't intercepted. Click the extension icon again to turn this off. The switch is off in other tabs and resets on navigation or reload.
 
 If the desktop helper is missing or can't accept the link, the extension opens its review tab with **Open in browser** and copy options. If the extension itself can't be reached, an **Open in browser** prompt appears next to the file link. Both require a separate click; the extension never starts the transfer for you.
+
+### If setup doesn't open your browser
+
+On Windows, **Settings → General → Browser integration** detects standard installations of Chrome, Edge, Brave, Vivaldi and Chromium. Pick the browser you are actually using. For a portable build, a nonstandard folder or Linux, choose **Other or portable browser (manual)** to extract the extension folder without opening or registering anything. Open that browser's Extensions page yourself, then use **Load unpacked** and select the extracted directory, not the ZIP or the manifest file. If the extension is already installed, **Reload** its card after preparing the bundle. This is a Chromium extension; Firefox and Safari aren't supported by this package.
+
+After loading, pin You Want Download, then click the toolbar icon on an ordinary webpage. The badge shows **ON** when one-click file review is enabled in that tab. A newer tab or navigation starts disabled. A managed browser may block unpacked installations. This app does not change policy or silently install the extension.

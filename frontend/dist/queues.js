@@ -9,6 +9,23 @@
  const queueList=byId('queue-list'), queueTabs=[byId('queue-tab-schedule'),byId('queue-tab-files')];
  const scheduleMode=byId('queue-mode-repeat'), calendar=byId('queue-calendar'), calendarToggle=byId('queue-calendar-toggle');
  const scheduleZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+ const startEnabled=byId('queue-start-enabled'),endEnabled=byId('queue-end-enabled'),endTime=byId('queue-end-time');
+ const work=byId('queue-work'), sidebar=byId('queue-sidebar');
+ const startFields=byId('queue-start-fields'), endClock=byId('queue-end-clock');
+ function setupClock(parent,hidden,label) {
+   const row=el('div','clock-selectors'), selects=[];
+   for(const [unit,count] of [['hour',24],['minute',60]]){
+     const select=el('select');select.setAttribute('aria-label',label+' '+unit);
+     for(let i=0;i<count;i++){const value=String(i).padStart(2,'0');select.append(option(value,value))}
+     if(selects.length) row.append(el('span','clock-colon',':'));
+     selects.push(select);row.append(select);
+     select.onchange=()=>hidden.value=selects.map(x=>x.value).join(':');
+   }
+   parent.append(row);
+   return (clock)=>{hidden.value=clock;selects.forEach((select,i)=>{select.value=clock.split(':')[i];syncCustomSelect(select)})};
+ }
+ const setStartClock=setupClock(byId('queue-start-clock'),scheduleTime,'Start');
+ const setEndClock=setupClock(endClock,endTime,'End');
  const dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
  const dayInputs=dayNames.map((day,i)=>{
    const label=document.createElement('label'), input=document.createElement('input');
@@ -78,23 +95,32 @@
    selectQueue(buttons[next].dataset.queue);buttons[next].focus();
  };
  function selectQueue(id){
-   closeImports();toggleCalendar(false);
+   closeImports();toggleCalendar(false);toggleCreate(false);
    selectedQueue=id;managerPicker.value=id;setFeedback(manager,'');renderManager();
+ }
+ function updateDateLabel(){
+   const date=scheduleDate.value?new Date(scheduleDate.value+'T12:00'):null;
+   calendarToggle.querySelector('span').textContent=date?dateLong.format(date):'Choose date';
  }
  function scheduleDisplay(q){
    const weekly=q?.weeklySchedule;
    if(weekly?.weekdays?.length){
      const days=[...weekly.weekdays].sort((a,b)=>a-b).map(i=>dayNames[i]?.slice(0,3)).filter(Boolean);
-     return `Repeats ${days.join(', ')} at ${weekly.localTime} (${weekly.timeZone})`+
+     return `Repeats ${days.join(', ')} · ${[weekly.localTime&&'start '+weekly.localTime,weekly.endLocalTime&&'stop '+weekly.endLocalTime].filter(Boolean).join(' → ')} (${weekly.timeZone})`+
         (weekly.nextAt?` · Next (local): ${localFormat.format(new Date(weekly.nextAt))}`:'');
    }
-   return q?.scheduledAt?'Scheduled: '+localFormat.format(new Date(q.scheduledAt)):'No start scheduled.';
+   return [q?.scheduledAt&&'Starts '+localFormat.format(new Date(q.scheduledAt)),q?.stopAt&&'Stops '+localFormat.format(new Date(q.stopAt))].filter(Boolean).join(' · ')||'No schedule set.';
  }
  function updateScheduleMode(){
    const repeat=scheduleMode.checked;
    byId('queue-timezone').textContent=scheduleTimeZone();
    byId('queue-once-fields').hidden=repeat;
    byId('queue-repeat-fields').hidden=!repeat;
+   byId('queue-start-clock').hidden=!startEnabled.checked;
+   endClock.hidden=!endEnabled.checked;
+   startFields.hidden=!(startEnabled.checked||endEnabled.checked);
+   // Both switches remain reachable so end-only schedules do not require a start.
+   if(startFields.hidden)toggleCalendar(false);
    if(repeat)toggleCalendar(false);
    byId('queue-schedule-note').textContent=repeat?
      'Repeats on the selected days while the app is open. Missed weekly starts are skipped.':
@@ -108,6 +134,7 @@
    const valid=Number.isInteger(retryCount.valueAsNumber)&&retryCount.valueAsNumber>=1&&retryCount.valueAsNumber<=10;
    byId('queue-retry-settings').hidden=!api?.SetQueueRetryLimit;
    retryEnabled.disabled=busy||!q;
+   retryCount.closest('.queue-retry-row').hidden=!retryEnabled.checked&&!initial;
    retryCount.disabled=busy||!q||!retryEnabled.checked;
    retrySave.disabled=busy||!q||(retryEnabled.checked?!valid||retryCount.valueAsNumber===initial:initial===0);
  }
@@ -119,18 +146,22 @@
    setFeedback(manager,limit?`Automatic retry enabled: up to ${limit} per file.`:'Automatic retry disabled.');
  });
  function hydrateSchedule(q){
-   const nextKey=JSON.stringify([q?.id,q?.scheduledAt,q?.weeklySchedule?.localTime,q?.weeklySchedule?.weekdays,q?.weeklySchedule?.timeZone]);
+   const weekly=q?.weeklySchedule;
+   const nextKey=JSON.stringify([q?.id,q?.scheduledAt,weekly?.localTime,weekly?.endLocalTime,weekly?.weekdays,weekly?.timeZone,weekly?null:q?.stopAt]);
    if(nextKey===scheduleKey)return;
    scheduleKey=nextKey;
-   const weekly=q?.weeklySchedule, date=q?.scheduledAt?new Date(q.scheduledAt):null;
+   const start=q?.scheduledAt?new Date(q.scheduledAt):null, end=q?.stopAt&&!weekly?new Date(q.stopAt):null;
+   const date=start||end||new Date();
    scheduleMode.checked=!!weekly;byId('queue-mode-once').checked=!weekly;
-   scheduleDate.value=date?dateText(date):'';
-   scheduleTime.value=weekly?.localTime||(date?timeText(date):'');
+   startEnabled.checked=!!(weekly?.localTime||start);
+   endEnabled.checked=!!(weekly?.endLocalTime||end);
+   scheduleDate.value=dateText(date);updateDateLabel();
+   setStartClock(weekly?.localTime||(start?timeText(start):'09:00'));
+   setEndClock(weekly?.endLocalTime||(end?timeText(end):'18:00'));
    for(const input of dayInputs)input.checked=weekly?.weekdays?.includes(Number(input.value))||false;
    updateScheduleMode();
  }
- byId('queue-mode-once').onchange=()=>renderManager();
- scheduleMode.onchange=()=>renderManager();
+ byId('queue-mode-once').onchange=scheduleMode.onchange=startEnabled.onchange=endEnabled.onchange=()=>renderManager();
  function toggleCalendar(open,focus=false){
    calendar.hidden=!open;calendarToggle.setAttribute('aria-expanded',String(open));
    if(open){
@@ -154,7 +185,7 @@
      button.setAttribute('aria-pressed',String(value===scheduleDate.value));
      button.tabIndex=day===calendarDate.getDate()?0:-1;
      if(button.tabIndex===0)lead=button;
-     button.onclick=()=>{scheduleDate.value=value;toggleCalendar(false,true)};
+     button.onclick=()=>{scheduleDate.value=value;updateDateLabel();toggleCalendar(false,true)};
      button.onkeydown=event=>{
        const days={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7};
        if(Object.hasOwn(days,event.key)){
@@ -175,50 +206,82 @@
  });
  const createForm=byId('queue-create-form'), newQueue=byId('queue-new'), createName=byId('queue-create-name');
  const createFeedback=byId('queue-create-feedback');
- function toggleCreate(open) {
+ let renameID='';
+ const rename=byId('queue-rename'), removeQueue=byId('queue-delete');
+ const renderCreateLabel=(editing)=>{createForm.querySelector('[type=submit]').textContent=editing?'Rename':'Create'};
+ function toggleCreate(open, editing=null) {
    createForm.hidden=!open;
-   newQueue.setAttribute('aria-expanded',String(open));
-   createForm.reset();syncCustomSelect(byId('queue-create-limit'));
-   createFeedback.textContent='';
-   if (open) createName.focus();
+   newQueue.setAttribute('aria-expanded',String(open&&!editing));
+   rename.setAttribute('aria-expanded',String(open&&!!editing));
+   renameID=editing?.id||'';
+   createForm.reset();createName.value=editing?.name||'';
+   createFeedback.textContent='';renderCreateLabel(!!editing);
+   if (open) {createName.focus();if(editing)createName.select()}
  }
- newQueue.onclick=()=>{setFeedback(manager,'');toggleCreate(createForm.hidden)};
- byId('queue-create-cancel').onclick=()=>{toggleCreate(false);newQueue.focus()};
+ newQueue.onclick=()=>{setFeedback(manager,'');toggleCreate(createForm.hidden||!!renameID)};
+ rename.onclick=()=>toggleCreate(createForm.hidden||!renameID,currentQueue());
+ byId('queue-create-cancel').onclick=()=>{const invoker=renameID?rename:newQueue;toggleCreate(false);invoker.focus()};
  createForm.onsubmit=event=>{
    event.preventDefault();
    const queueName=createName.value.trim();
-   const limit=Number(byId('queue-create-limit').value);
+   const editing=renameID;
    createFeedback.textContent='';
-   let created=false;
+   let saved=false;
    void run(manager,async()=>{
-     let id;
-     try {id=await call('CreateQueue',queueName,limit)}
-     catch(err) {createFeedback.textContent=err?.message||String(err);return}
+     let id=editing;
+     try {
+       if (id) await call('RenameQueue',id,queueName);
+       else id=await call('CreateQueue',queueName,1);
+     } catch(err) {createFeedback.textContent=err?.message||String(err);return}
      selectedQueue=id;
-     created=true;
+     saved=true;
      closeImports();
      scheduleKey='';
      toggleCreate(false);
      await refreshFromBackend();
-     managerPicker.value=id;showTab(1);
-     setFeedback(manager,'Queue created. Add links or existing downloads when ready.');
-   }).then(()=>{(created?selectedQueueButton():createName).focus()});
+     managerPicker.value=id;if(!editing)showTab(1);
+     setFeedback(manager,editing?'Queue renamed.':'Queue created. Add existing downloads when ready.');
+   }).then(()=>{(saved?selectedQueueButton():createName).focus()});
+ };
+ const deletePrompt=document.createElement('dialog');
+ deletePrompt.className='queue-dialog queue-assignment';
+ deletePrompt.setAttribute('aria-labelledby','queue-delete-heading');
+ deletePrompt.innerHTML='<div class="dialog-content"><h2 id="queue-delete-heading">Delete queue?</h2><p id="queue-delete-description"></p><p id="queue-delete-feedback" class="queue-feedback" role="status"></p><div class="dialog-buttons"><button id="queue-delete-cancel" class="secondary-btn">Cancel</button><button id="queue-delete-confirm" class="primary-btn">Delete queue</button></div></div>';
+ document.body.append(deletePrompt);
+ byId('queue-delete-cancel').onclick=()=>deletePrompt.close();
+ removeQueue.onclick=()=>{
+   const q=currentQueue();if(!q||busy)return;
+   byId('queue-delete-description').textContent=`Delete “${q.name}” and its schedule? Downloads and partial progress will stay in the app.`;
+   byId('queue-delete-feedback').textContent='';
+   deletePrompt.showModal();byId('queue-delete-cancel').focus();
+ };
+ byId('queue-delete-confirm').onclick=async()=>{
+   if(busy||!currentQueue())return;
+   const confirm=byId('queue-delete-confirm');confirm.disabled=true;
+   busy=true;let deleted=false;
+   try {
+     await call('DeleteQueue',currentQueue().id);
+     deletePrompt.close();toggleCreate(false);await refreshFromBackend();
+     setFeedback(manager,'Queue deleted. Downloads kept.');deleted=true;
+   }catch(error){byId('queue-delete-feedback').textContent=error?.message||String(error)}
+   finally{confirm.disabled=false;busy=false;renderManager();if(deleted)selectedQueueButton().focus()}
  };
 
- const assignment = document.createElement('dialog');
- assignment.className='queue-dialog';
+ const assignment=document.createElement('dialog');
+ assignment.className='queue-dialog queue-assignment';
  assignment.setAttribute('aria-labelledby','assignment-heading');
  assignment.innerHTML=`
  <form class="dialog-content" id="queue-assignment-form">
-  <div class="dialog-head"><div><h2 id="assignment-heading">Add downloads to queue</h2><p id="assignment-summary"></p></div><button type="button" class="icon-btn" id="assignment-close" aria-label="Close queue assignment"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-  <label>Destination queue<select id="assignment-queue"></select></label>
-  <div id="assignment-new">
-   <label>New queue name<input id="assignment-name" maxlength="80" autocomplete="off"></label>
-   <label>Simultaneous downloads<select id="assignment-limit"><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option><option value="4">4 at a time</option><option value="5">5 at a time</option><option value="6">6 at a time</option><option value="7">7 at a time</option><option value="8">8 at a time</option></select></label>
+  <div class="dialog-head"><h2 id="assignment-heading">Add to queue</h2><button type="button" class="icon-btn" id="assignment-close" aria-label="Close queue assignment"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div id="assignment-queues" aria-label="Existing queues"></div>
+  <div id="assignment-new" hidden>
+   <button id="assignment-create" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-plus"/></svg> Create queue</button>
+   <div id="assignment-new-fields" hidden>
+    <label>Queue name<input id="assignment-name" maxlength="80" autocomplete="off"></label>
+    <button type="submit" class="primary-btn">Create and add</button>
+   </div>
   </div>
-  <p class="queue-note">Files and partial progress stay where they are. Start them from Queues. Pause active downloads first.</p>
   <p id="assignment-feedback" class="queue-feedback" role="status"></p>
-  <div class="dialog-buttons"><button type="button" class="secondary-btn" id="assignment-cancel">Cancel</button><button type="submit" class="primary-btn">Add to queue</button></div>
  </form>`;
  document.body.append(assignment);
  const limitControl=document.createElement('div');
@@ -242,7 +305,7 @@
  members.closest(".queue-table-scroll").before(imports);
  imports.className='queue-import';
  imports.innerHTML=`
- <button type="button" class="secondary-btn" id="queue-show-existing" aria-expanded="false" aria-controls="queue-existing">Add existing downloads</button>
+ <button type="button" class="secondary-btn" id="queue-show-existing" aria-expanded="false" aria-controls="queue-existing"><svg aria-hidden="true"><use href="#i-plus"/></svg> Add existing downloads</button>
  <div id="queue-existing" hidden>
    <p class="queue-note">Select downloads to move here. Pause running downloads first. Nothing starts until you start the queue.</p>
    <ul id="queue-existing-list" aria-label="Existing downloads"></ul>
@@ -280,7 +343,7 @@
        check.onchange=()=>{check.checked?importSelection.add(j.id):importSelection.delete(j.id);updateImport()};
        return item;
      }));
-     if(!candidates.length){const empty=document.createElement('li');empty.textContent='No eligible downloads. Pause a download first, or add new links.';importList.append(empty)}
+     if(!candidates.length){const empty=document.createElement('li');empty.textContent='No eligible downloads. Pause a download first or add one from the Downloads screen.';importList.append(empty)}
      if(focused) ([...importList.querySelectorAll('input')].find(x=>x.value===focused)||importButton).focus();
    }
    for(const input of importList.querySelectorAll('input'))input.disabled=busy;
@@ -366,7 +429,7 @@
    setFeedback(manager,'Downloads added. Start the queue when you are ready.');
  });
 
- const assignPicker=byId('assignment-queue'), assignName=byId('assignment-name'), assignLimit=byId('assignment-limit');
+ const assignName=byId('assignment-name'), assignChoices=byId('assignment-queues');
  const limitPicker=byId('queue-limit'), limitSave=byId('queue-save-limit');
  const limitDown=byId('queue-limit-down'),limitUp=byId('queue-limit-up');
  const effectiveQueueLimit=q=>q?.concurrency||state.settings.concurrency||3;
@@ -403,6 +466,10 @@
    byId('queue-global-limit').textContent=`App-wide limit: ${state.settings.concurrency||3} simultaneous downloads.`;
 
    renderQueueList();
+   work.hidden=!q;byId('queue-footer').hidden=!q;
+   byId('queue-list-title').hidden=!q;queueList.hidden=!q;
+   manager.classList.toggle('empty-queues',!q);
+   rename.disabled=busy||!q||!api?.RenameQueue;removeQueue.disabled=busy||!q||!api?.DeleteQueue;
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
    byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    renderMembers(q,downloads);
@@ -410,14 +477,14 @@
    hydrateSchedule(q);renderRetry(q);
    updateScheduleMode();
    byId('queue-current').textContent=scheduleDisplay(q);
-   byId('queue-clear').disabled=busy||!(q?.scheduledAt||q?.weeklySchedule);
+   byId('queue-clear').disabled=busy||!(q?.scheduledAt||q?.weeklySchedule||q?.stopAt);
    byId('queue-start').disabled=busy||!(waiting||paused);
    byId('queue-stop').disabled=busy||!api?.StopQueue||!(q?.scheduledAt||q?.weeklySchedule||downloads.some(j=>!j.queueHeld&&['queued','downloading'].includes(j.status)));
    byId('queue-start-label').textContent=paused?'Start / resume selected queue':'Start selected queue';
    byId('queue-schedule-settings').disabled=busy||!q;
    scheduleMode.disabled=!api?.ScheduleQueueWeekly;
-   byId('queue-set').disabled=busy||!q||(scheduleMode.checked?!api?.ScheduleQueueWeekly:!waiting);
-   byId('queue-add-batch').disabled=busy;
+   byId('queue-set').disabled=busy||!q||(!startEnabled.checked&&!endEnabled.checked)||(!scheduleMode.checked&&startEnabled.checked&&!waiting)||(scheduleMode.checked&&!api?.ScheduleQueueWeekly);
+   endEnabled.disabled=busy||!api?.ScheduleQueueWindow;
 
    newQueue.disabled=busy||!api?.CreateQueue;
  }
@@ -428,50 +495,70 @@
      available=nextQueues.map(queue=>({...queue}));
      if(manager.open){selectedQueue=available.some(q=>q.id===selectedQueue)?selectedQueue:available[0]?.id||'';managerPicker.value=selectedQueue}
      if (batch.open) {setPicker(queuePicker,'Create a new queue',oldBatch);updateName()}
-     if (assignment.open) {setPicker(assignPicker,'Create a new queue',assignPicker.value);updateAssignment()}
+     if (assignment.open) renderAssignment();
    }
    jobs=nextJobs;
    if (manager.open) renderManager();
  }
  window.syncNamedQueueState=sync;
- function updateAssignment(){
-   const creating=!assignPicker.value;
+ sync(state);
+ function renderAssignment(reset=false){
+   const creating=!available.length;
    byId('assignment-new').hidden=!creating;
-   assignName.required=creating;
+   if(reset||!creating){
+     byId('assignment-new-fields').hidden=true;byId('assignment-create').hidden=false;
+     assignName.value='';assignName.required=false;
+   }
+   assignChoices.replaceChildren(...available.map(q=>{
+     const destination=el('button','secondary-btn');destination.type='button';
+     destination.append(icon('folder'),document.createTextNode(q.name));
+     destination.disabled=!!q.scheduledAt;
+     if(destination.disabled)destination.title='Clear its one-time start before moving downloads here.';
+     destination.onclick=()=>void assign(q.id);
+     return destination;
+   }));
  }
- window.openYwdQueueAssignment = (ids, invoker) => {
+ byId('assignment-create').onclick=()=>{
+   byId('assignment-new-fields').hidden=false;byId('assignment-create').hidden=true;
+   assignName.required=true;assignName.focus();
+ };
+ window.openYwdQueueAssignment = (ids, invoker, anchor) => {
    if (busy||document.querySelector('dialog[open]')||!Array.isArray(ids)||!ids.length) return;
    if (!api?.AssignQueue) {report('Queue assignment is available in the installed desktop app.');return;}
-   assignIDs=[...new Set(ids)];
-   assignTrigger=invoker;
-   byId('queue-assignment-form').reset();syncCustomSelect(assignLimit);
-   byId('assignment-summary').textContent=`Move ${assignIDs.length} selected download${assignIDs.length===1?'':'s'} without starting them.`;
+   assignIDs=[...new Set(ids)];assignTrigger=invoker;
    byId('assignment-feedback').textContent='';
-   setPicker(assignPicker,'Create a new queue','');
-   updateAssignment();
+   renderAssignment(true);
+   assignment.style.margin='';
    assignment.showModal();
-   focusSelect(assignPicker);
+   if(anchor){
+     const rect=assignment.getBoundingClientRect();
+     const onRight=anchor.right+rect.width+6<innerWidth;
+     assignment.style.margin='0';
+     assignment.style.left=Math.max(6,Math.min(onRight?anchor.right+4:anchor.left-rect.width-4,innerWidth-rect.width-6))+'px';
+     assignment.style.top=Math.max(6,Math.min(anchor.top,innerHeight-rect.height-6))+'px';
+   }
+   (assignChoices.querySelector('button:not(:disabled)')||(!available.length?byId('assignment-create'):byId('assignment-close')))?.focus();
    void refreshFromBackend().catch(error=>{if(assignment.open)byId('assignment-feedback').textContent=error?.message||String(error)});
  };
- assignPicker.onchange=updateAssignment;
- for(const id of ['assignment-close','assignment-cancel']) byId(id).onclick=()=>{if(!busy)assignment.close()};
+ byId('assignment-close').onclick=()=>{if(!busy)assignment.close()};
  assignment.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+ assignment.addEventListener('click',e=>{if(e.target===assignment&&!busy)assignment.close()});
  assignment.addEventListener('close',()=>{if(assignTrigger?.isConnected)assignTrigger.focus();assignTrigger=null});
- byId('queue-assignment-form').onsubmit=async event=>{
-   event.preventDefault();
-   if(busy||!assignIDs.length)return;
+ async function assign(id){
+   if(busy||!assignIDs.length||(!id&&available.length))return;
    busy=true;
-   const controls=[...assignment.querySelectorAll('button,input,select')];
-   controls.forEach(control=>control.disabled=true);
+   const controls=[...assignment.querySelectorAll('button,input')];
+   const flags=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
    try {
-     const id=await call('AssignQueue',{ids:assignIDs,queueId:assignPicker.value,queueName:assignName.value.trim(),concurrency:Number(assignLimit.value)});
-     selectedQueue=id;
+     selectedQueue=await call('AssignQueue',{ids:assignIDs,queueId:id,queueName:id?'':assignName.value.trim(),concurrency:1});
      assignment.close();
      report('Downloads added to the queue. Open Queues to start them.');
+     await refreshFromBackend();
    } catch(error) {
      byId('assignment-feedback').textContent=error?.message||String(error);
-   } finally {controls.forEach(control=>control.disabled=false);busy=false;syncDialogSelects(assignment)}
- };
+   } finally {controls.forEach((c,i)=>c.disabled=flags[i]);busy=false}
+ }
+ byId('queue-assignment-form').onsubmit=event=>{event.preventDefault();void assign('')};
  limitPicker.oninput=()=>{
    const q=available.find(x=>x.id===managerPicker.value);
    dirtyLimit=!!q&&limitPicker.valueAsNumber!==effectiveQueueLimit(q);
@@ -633,7 +720,6 @@
    window.addEventListener('focus',takeBrowserLinks);
    void takeBrowserLinks();
  }
- byId('open-batch-review').onclick=()=>openBatch();
  window.openYwdQueues=openManager;
  byId('open-named-queues').onclick=()=>openManager();
  for(const dialog of [batch,manager]) {
@@ -661,9 +747,8 @@
      batch.close();
    }).then(()=>{if(id){void openManager(id).then(()=>setFeedback(manager,'Links saved. No downloads have started.'))}});
  };
- byId('queue-add-batch').onclick=()=>openBatch([],managerPicker.value);
  byId('queue-stop').onclick=()=>run(manager,async()=>{
-   const q=available.find(x=>x.id===managerPicker.value);
+   const q=currentQueue();
    const count=await call('StopQueue',managerPicker.value);
    await refreshFromBackend();
    setFeedback(manager,(count?`Paused ${count} download${count===1?'':'s'}. `:'')+(q?.scheduledAt||q?.weeklySchedule?'Scheduled start cleared. ':'')+'Partial data kept.');
@@ -675,23 +760,32 @@
    setFeedback(manager,`${started} download${started===1?'':'s'} released.`+(weekly?' The weekly schedule is still enabled.':''));
  });
  byId('queue-set').onclick=()=>run(manager,async()=>{
-   const clock=scheduleTime.value.trim();
+   const clock=startEnabled.checked?scheduleTime.value:'';
+   const stop=endEnabled.checked?endTime.value:'';
+   if(clock&&stop&&clock===stop)throw new Error('Choose a different stop time.');
    if(scheduleMode.checked){
      const weekdays=dayInputs.filter(x=>x.checked).map(x=>Number(x.value));
-     if(!/^([01]\d|2[0-3]):[0-5]\d$/.test(clock))throw new Error('Enter a 24-hour time as HH:MM.');
      if(!weekdays.length)throw new Error('Choose at least one weekday.');
-     await call('ScheduleQueueWeekly',managerPicker.value,{localTime:clock,weekdays,timeZone:scheduleTimeZone()});
-     await refreshFromBackend();
-     setFeedback(manager,'Weekly schedule saved.');
+     await call('ScheduleQueueWeekly',managerPicker.value,{localTime:clock,endLocalTime:stop,weekdays,timeZone:scheduleTimeZone()});
+     await refreshFromBackend();setFeedback(manager,'Weekly schedule saved.');
    }else{
-     const when=localInstant(scheduleDate.value.trim(),clock);
-     await call('ScheduleQueue',managerPicker.value,when.toISOString());
+     let start=clock?localInstant(scheduleDate.value,clock):null;
+     let end=null;
+     if(stop){
+       let day=scheduleDate.value;
+       if(start&&stop<clock){const next=new Date(day+'T12:00');next.setDate(next.getDate()+1);day=dateText(next)}
+       end=localInstant(day,stop);
+     }
+     if(api?.ScheduleQueueWindow)await call('ScheduleQueueWindow',managerPicker.value,start?.toISOString()||'',end?.toISOString()||'');
+     else if(start&&!end)await call('ScheduleQueue',managerPicker.value,start.toISOString());
+     else throw new Error('Stop scheduling requires the latest desktop app.');
      await refreshFromBackend();
-     setFeedback(manager,'Scheduled once for '+localFormat.format(when)+'.');
+     setFeedback(manager,'Schedule saved.');
    }
  });
  byId('queue-clear').onclick=()=>run(manager,async()=>{
-   await call('ScheduleQueue',managerPicker.value,'');
+   if(api?.ScheduleQueueWindow)await call('ScheduleQueueWindow',managerPicker.value,'','');
+   else await call('ScheduleQueue',managerPicker.value,'');
    scheduleKey='';await refreshFromBackend();
    setFeedback(manager,'Schedule cleared. Held downloads will not start automatically.');
  });

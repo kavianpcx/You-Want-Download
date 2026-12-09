@@ -28,6 +28,13 @@ func (a *App) ScheduleQueue(id, at string) error {
 	return a.engine.ScheduleQueue(id, at)
 }
 
+func (a *App) ScheduleQueueWindow(id, startISO, endISO string) error {
+	if a.engine == nil {
+		return errors.New("engine not ready")
+	}
+	return a.engine.ScheduleQueueWindow(id, startISO, endISO)
+}
+
 func (a *App) CreateQueue(name string, concurrency int) (string, error) {
 	if a.engine == nil {
 		return "", errors.New("engine not ready")
