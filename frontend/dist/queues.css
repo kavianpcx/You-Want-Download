@@ -113,3 +113,7 @@
 .scheduler-footer{flex-wrap:wrap}
 .scheduler-footer .queue-feedback:not(:empty){flex-basis:100%}
 .scheduler-footer .scheduler-inline-actions:last-child{margin-inline-start:auto}
+
+.scheduler-tabs button{display:inline-flex;align-items:center;gap:7px}
+.scheduler-tabs button svg,.scheduler-date-input button svg,.scheduler-sidebar>button svg,.scheduler-footer button svg{width:15px;height:15px}
+.scheduler-tabs button svg{color:#8ab9fd}

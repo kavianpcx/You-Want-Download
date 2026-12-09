@@ -31,6 +31,7 @@
  <symbol id="i-file-music" viewBox="0 0 24 24"><path d="M9 17V6l10-2v11M9 8l10-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="16" cy="16" rx="3" ry="2"/></symbol>
  <symbol id="i-file-programs" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 8h18m-13 4 3 2-3 2m4 0h4"/></symbol>
  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+ <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2"/><path d="M7.5 3.5v4m9-4v4M3.5 10h17m-12 5h2m4 0h2"/></symbol>
  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="16" cy="17" r="2"/></symbol>
 </svg>
@@ -225,7 +226,7 @@
     <strong>Queue list</strong>
     <ul id="queue-list" aria-label="Saved queues"></ul>
     <input id="queue-select" type="hidden">
-    <button id="queue-new" type="button" class="secondary-btn" aria-label="New queue" aria-expanded="false" aria-controls="queue-create-form">+ New queue</button>
+    <button id="queue-new" type="button" class="secondary-btn" aria-label="New queue" aria-expanded="false" aria-controls="queue-create-form"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>New queue</span></button>
    </aside>
    <div class="scheduler-work">
     <form id="queue-create-form" class="queue-create" hidden>
@@ -239,8 +240,8 @@
      <p id="queue-summary"></p>
     </div>
     <div id="queue-tabs" class="scheduler-tabs" role="tablist" aria-label="Queue settings">
-     <button type="button" id="queue-tab-schedule" role="tab" aria-selected="true" aria-controls="queue-schedule-panel">Schedule</button>
-     <button type="button" id="queue-tab-files" role="tab" aria-selected="false" aria-controls="queue-files-panel" tabindex="-1">Files in the queue</button>
+     <button type="button" id="queue-tab-schedule" role="tab" aria-selected="true" aria-controls="queue-schedule-panel"><svg aria-hidden="true"><use href="#i-clock"/></svg><span>Schedule</span></button>
+     <button type="button" id="queue-tab-files" role="tab" aria-selected="false" aria-controls="queue-files-panel" tabindex="-1"><svg aria-hidden="true"><use href="#i-file"/></svg><span>Files in the queue</span></button>
     </div>
     <div id="queue-schedule-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-schedule">
      <fieldset id="queue-schedule-settings">
@@ -254,7 +255,7 @@
         <label for="queue-date">Start date</label>
         <div class="scheduler-date-input">
          <input id="queue-date" aria-describedby="queue-date-format" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" maxlength="10">
-         <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-label="Open calendar" aria-controls="queue-calendar" aria-expanded="false">Calendar</button>
+         <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-label="Open calendar" aria-controls="queue-calendar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>Calendar</span></button>
         </div>
         <small id="queue-date-format">YYYY-MM-DD</small>
        </div>
@@ -290,7 +291,7 @@
     <button type="button" class="secondary-btn" id="queue-set">Save schedule</button>
    </div>
    <div class="scheduler-inline-actions">
-    <button type="button" class="secondary-btn" id="queue-stop" title="Pause this queue and cancel its scheduled start">Stop queue</button>
+    <button type="button" class="secondary-btn" id="queue-stop" title="Pause this queue and cancel its scheduled start"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Stop queue</span></button>
     <button type="button" class="primary-btn" id="queue-start">Start selected queue</button>
    </div>
   </div>

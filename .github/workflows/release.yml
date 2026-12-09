@@ -202,6 +202,11 @@ jobs:
           name: windows-pasted-links-evidence
           path: qa-output/*
           if-no-files-found: ignore
+      - name: Verify the optional desktop shortcut interactively
+        shell: pwsh
+        run: |
+          python tests/windows_shortcut_smoke.py "release/You-Want-Download-$env:VERSION-x64-Setup.exe" (Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test')
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut test failed' }
       - name: Bundle optional browser integration
         shell: pwsh
         run: |

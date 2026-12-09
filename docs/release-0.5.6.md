@@ -10,3 +10,6 @@
 ## Browser add-on
 - Click the extension's toolbar button to enable the selection button on the current page. Select direct HTTP(S) download links and click **Download with You Want Download** to open confirmation; the extension does not start downloads by itself.
 - The original right-click menu still works. For an existing unpacked extension, use the app's browser setup to refresh the files and reload the extension in Chrome or Edge.
+
+## Windows Setup
+- Setup offers **Create a desktop shortcut**. The Start Menu shortcut is always installed. An unpacked Portable EXE does not run Setup.
