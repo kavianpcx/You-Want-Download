@@ -18,7 +18,7 @@
 .selection-count:empty{display:none}
 .download-context{position:fixed;z-index:90;width:192px;max-width:calc(100vw - 8px);padding:5px;border:1px solid var(--line);border-radius:7px;background:var(--panel2);box-shadow:0 10px 24px #0008}
 .download-context[hidden]{display:none}
-.download-context button{display:block;width:100%;text-align:left;padding:7px 9px;border:0;border-radius:4px;background:transparent;color:var(--text)}
+.download-context button{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 9px;border:0;border-radius:4px;background:transparent;color:var(--text)}
 .download-context button:not(:disabled):hover,.download-context button:focus-visible{background:var(--accent-bg);outline-offset:-2px}
 @media(max-width:895px){
  .table-header,.download-row{grid-template-columns:minmax(136px,2fr) 54px minmax(82px,1.2fr) 65px 56px 66px;column-gap:7px;padding-inline:9px}
@@ -65,3 +65,7 @@
 @media (forced-colors:active){
  #download-list,.details{scrollbar-color:auto}
 }
+
+.download-context button>svg{width:15px;height:15px;flex:none;color:var(--accent);pointer-events:none}
+.download-context button:disabled>svg{color:inherit}
+.download-context button>svg:has(use[href="#i-trash"]){color:#f3a5a9}

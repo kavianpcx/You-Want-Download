@@ -179,6 +179,14 @@ def command_bar_and_categories(page, base):
     clip.click()
     clip.get_by_text('Sample.MP4',exact=True).click(button='right')
     expect(page.get_by_role('menuitem',name='Open folder')).to_be_enabled()
+
+    context = page.get_by_role('menu',name='Download actions')
+    for action, glyph in [('Pause','pause'),('Resume','play'),('Open folder','folder'),
+                          ('Add to queue…','queue'),('Properties…','info'),('Remove…','trash')]:
+        option = context.get_by_role('menuitem',name=action,exact=True)
+        expect(option.locator('svg use')).to_have_attribute('href','#i-'+glyph)
+        expect(option.locator('svg')).to_have_attribute('aria-hidden','true')
+
     page.keyboard.press('Escape')
     typ=page.get_by_role('combobox',name='File type')
     typ.click()

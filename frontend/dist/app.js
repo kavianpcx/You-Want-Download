@@ -431,22 +431,23 @@ function showDownloadMenu(i,x,y){
  contextRow=i.id;
  contextScrollTop=$('download-list').scrollTop;
  menu.replaceChildren();
- const add=(name,action,enabled=true,hint='')=>{
-  const b=el('button','',name);
+ const add=(name,glyph,action,enabled=true,hint='')=>{
+  const b=el('button');
+  b.append(icon(glyph),el('span','',name));
   b.type='button';b.setAttribute('role','menuitem');b.disabled=!enabled;
   if(hint)b.title=hint;
   b.addEventListener('click',()=>{const jobs=selectedNow(),anchor=b.getBoundingClientRect();closeDownloadMenu(true);if(jobs.length)action(jobs,anchor)});
   menu.append(b);
  };
  const suffix=group.length>1?' selected':'';
- add('Pause'+suffix,jobs=>runRows('Pause',jobs),group.some(canPause));
- add('Resume'+suffix,jobs=>runRows('Resume',jobs),group.some(canResume));
- add('Open folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
- add('Add to queue…',(jobs,anchor)=>window.openYwdQueueAssignment?.(jobs.map(j=>j.id),document.activeElement,anchor),
+ add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
+ add('Resume'+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
+ add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
+ add('Add to queue…','queue',(jobs,anchor)=>window.openYwdQueueAssignment?.(jobs.map(j=>j.id),document.activeElement,anchor),
    group.every(j=>!busyRows.has(j.id)&&!['downloading','completed'].includes(j.status)),
    'Pause active downloads before moving them to a named queue');
- add('Properties…',()=>openDownloadProperties(i.id),true);
- if(group.some(j=>j.queueId))add('Remove from queue',async jobs=>{
+ add('Properties…','info',()=>openDownloadProperties(i.id),true);
+ if(group.some(j=>j.queueId))add('Remove from queue','close',async jobs=>{
   const result=await task('RemoveFromQueue',jobs.map(j=>j.id));
   if(result!==undefined)report('Removed from the queue. Files and progress kept.');
  },!!api?.RemoveFromQueue&&group.every(j=>j.queueId&&!busyRows.has(j.id)&&j.status!=='downloading'),'Keep the download and any saved bytes');
@@ -455,7 +456,7 @@ function showDownloadMenu(i,x,y){
   const msg=jobs.length===1?`Remove "${jobs[0].fileName}" from the list?`:`Remove ${jobs.length} downloads from the list?`;
   if(confirm(msg+'\nDownloaded files will not be deleted.'))runRows('Remove',jobs);
  };
- add('Remove'+suffix+'…',remove,group.every(j=>!busyRows.has(j.id)));
+ add('Remove'+suffix+'…','trash',remove,group.every(j=>!busyRows.has(j.id)));
  menu.hidden=false;
  const bounds=menu.getBoundingClientRect();
  menu.style.left=Math.max(4,Math.min(x,innerWidth-bounds.width-4))+'px';
