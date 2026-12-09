@@ -399,6 +399,11 @@ function showDownloadMenu(i,x,y){
    group.every(j=>!busyRows.has(j.id)&&!['downloading','completed'].includes(j.status)),
    'Pause active downloads before moving them to a named queue');
  add('Properties…',()=>openDownloadProperties(i.id),true);
+ if(group.some(j=>j.queueId))add('Remove from queue',async jobs=>{
+  const result=await task('RemoveFromQueue',jobs.map(j=>j.id));
+  if(result!==undefined)report('Removed from the queue. Files and progress kept.');
+ },!!api?.RemoveFromQueue&&group.every(j=>j.queueId&&!busyRows.has(j.id)&&j.status!=='downloading'),'Keep the download and any saved bytes');
+
  const remove=jobs=>{
   const msg=jobs.length===1?`Remove "${jobs[0].fileName}" from the list?`:`Remove ${jobs.length} downloads from the list?`;
   if(confirm(msg+'\nDownloaded files will not be deleted.'))runRows('Remove',jobs);

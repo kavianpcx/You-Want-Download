@@ -61,3 +61,10 @@ func (a *App) StopQueue(id string) (int, error) {
 	}
 	return a.engine.StopQueue(id)
 }
+
+func (a *App) RemoveFromQueue(ids []string) error {
+	if a.engine == nil {
+		return errors.New("engine not ready")
+	}
+	return a.engine.RemoveFromQueue(ids)
+}

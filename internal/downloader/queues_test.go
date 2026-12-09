@@ -494,3 +494,29 @@ func TestStopQueueHoldsOnlyItsDownloadsAndSurvivesRestart(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveFromQueueKeepsJobAndPartialBytes(t *testing.T) {
+	root := t.TempDir()
+	e := New(filepath.Join(root, "state.json"), root)
+	qid, err := e.SaveBatch(BatchRequest{URLs: []string{"https://example.net/download"}, QueueName: "Later"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := e.jobs[0]
+	job.Parts = []Part{{Start: 0, End: 8}}
+	name := e.partPath(job, 0)
+	if err := os.WriteFile(name, []byte("saved"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.RemoveFromQueue([]string{job.ID, "missing"}); err == nil || job.QueueID != qid {
+		t.Fatal("invalid batch was not atomic")
+	}
+	if err := e.RemoveFromQueue([]string{job.ID, job.ID}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Get(job.ID)
+	data, readErr := os.ReadFile(name)
+	if err != nil || readErr != nil || got.QueueID != "" || got.QueueHeld || got.Status != "paused" || string(data) != "saved" {
+		t.Fatalf("unexpected detached job: %+v / %v / %v / %q", got, err, readErr, data)
+	}
+}

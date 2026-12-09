@@ -578,3 +578,55 @@ func (e *Engine) StopQueue(id string) (int, error) {
 	e.kick()
 	return count, nil
 }
+
+// RemoveFromQueue detaches downloads without deleting files, throwing away
+// partial bytes, or starting anything. The full selection is atomic.
+func (e *Engine) RemoveFromQueue(ids []string) error {
+	if len(ids) == 0 || len(ids) > maxBatchLinks {
+		return fmt.Errorf("select 1–%d downloads", maxBatchLinks)
+	}
+	err := e.queueChange(func() error {
+		type oldMembership struct {
+			job                   *Job
+			id, status, scheduled string
+			position              int
+			held                  bool
+		}
+		var old []oldMembership
+		seen := make(map[string]bool, len(ids))
+		for _, id := range ids {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			j, err := e.findLocked(id)
+			if err != nil {
+				return err
+			}
+			if j.QueueID == "" {
+				return errors.New("every selected download must belong to a queue")
+			}
+			if _, running := e.active[id]; running || j.Status == "downloading" {
+				return errors.New("pause the active downloads and wait for them to stop first")
+			}
+			old = append(old, oldMembership{j, j.QueueID, j.Status, j.ScheduledAt, j.QueuePosition, j.QueueHeld})
+		}
+		for _, item := range old {
+			item.job.QueueID, item.job.QueuePosition, item.job.QueueHeld, item.job.ScheduledAt = "", 0, false, ""
+			if item.job.Status == "held" || item.job.Status == "queued" {
+				item.job.Status = "paused"
+			}
+		}
+		if err := e.saveLocked(); err != nil {
+			for _, item := range old {
+				item.job.QueueID, item.job.QueuePosition, item.job.QueueHeld, item.job.Status, item.job.ScheduledAt = item.id, item.position, item.held, item.status, item.scheduled
+			}
+			return err
+		}
+		return nil
+	})
+	if err == nil {
+		e.broadcast()
+	}
+	return err
+}

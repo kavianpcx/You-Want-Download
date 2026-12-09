@@ -56,6 +56,13 @@ window.go={main:{App:{
         item.url=edit.url;item.fileName=edit.fileName;item.directory=edit.directory;
         fixture.emit();return id;
     },
+    RemoveFromQueue:async ids=>{
+        fixture.calls.push(['remove-queue',ids]);
+        for(const j of fixture.jobs.filter(j=>ids.includes(j.id))){
+          delete j.queueId;j.queueHeld=false;j.status='paused';
+        }
+        fixture.emit();
+    },
     SetConnections:async (id,n)=>fixture.calls.push(['connections',id,n]),
     Remove:async id=>{fixture.calls.push(['remove',id]);fixture.jobs=fixture.jobs.filter(j=>j.id!==id);fixture.emit()}
 }}};
@@ -330,6 +337,13 @@ def sortable_downloads(page, base):
     head.click()
     expect(page.locator('#download-list .file-text strong').first).to_have_text('Existing.zip')
     assert page.locator('[aria-sort]').count() == 0
+    page.evaluate("Object.assign(fixture.jobs[1],{queueId:'later',queueHeld:true,status:'held'});fixture.emit()")
+    row=page.get_by_role('row',name='Failed.zip',exact=False)
+    row.click(button='right')
+    page.get_by_role('menuitem',name='Remove from queue',exact=True).click()
+    expect(row).to_contain_text('Paused')
+    assert page.evaluate('fixture.calls.at(-1)') == ['remove-queue',['failed']]
+
 
 
 def run(port):

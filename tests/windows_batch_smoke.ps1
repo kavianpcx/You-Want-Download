@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 $out = (New-Item -ItemType Directory -Force -Path $EvidenceDirectory).FullName
 @'
+from _ctypes import COMError
 import hashlib
 import http.server
 import json
@@ -235,8 +236,19 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             print("PASS Windows Properties shows the exact source URL and save folder", flush=True)
             screenshot(window, "windows-row-paused.png")
             resume_fixture.set()
-            wait_for(lambda: resumable.is_enabled(), "Resume remains disabled")
-            resumable.click_input()
+            def click_current_resume():
+                try:
+                    current = pick(window, "Resume " + slow_name, {"Button"}, timeout=2)
+                    if current.is_enabled():
+                        current.click_input()
+                        return True
+                except COMError as error:
+                    if error.args[0] != -2147220991:
+                        raise
+                except AssertionError:
+                    pass
+                return False
+            wait_for(click_current_resume, "Resume remains disabled")
             slow_hash = hashlib.sha256(payloads["/" + slow_name]).hexdigest()
             def resumed_bytes_match():
                 try:
@@ -257,7 +269,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             send_keys("Later", with_spaces=True)
             pick(window, "Create queue", {"Button"}, timeout=30).click_input()
             pick(window, "Queue created.", {"Text"}, timeout=30, prefix=True)
-            pick(window, "No downloads in this queue yet.", {"Text"}, timeout=30)
+            pick(window, "No downloads in this queue yet.", {"ListItem", "Text"}, timeout=30)
             assert pick(window, "Add existing downloads", {"Button"}).is_enabled()
             assert snapshot_requests() == before_queue, "Creating a queue initiated a transfer"
             screenshot(window, "windows-new-empty-queue.png")
