@@ -33,12 +33,14 @@ def choose_option(page, label, value):
 def main():
     html = UI.read_text()
     css = (UI.parent / 'styles.css').read_text()
+    list_css = (UI.parent / 'download-list.css').read_text()
     js = (UI.parent / 'app.js').read_text().replace("const preview = params.has('preview');", 'const preview = true;')
     updates_js = (UI.parent / 'updates.js').read_text()
     paste_css = (UI.parent / 'paste.css').read_text()
     paste_js = (UI.parent / 'paste.js').read_text()
     html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]+>', '', html)
     html = html.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
+    html = html.replace('<link rel="stylesheet" href="download-list.css">', '<style>' + list_css + '</style>')
     html = html.replace('<link rel="stylesheet" href="paste.css">', '<style>' + paste_css + '</style>')
     for script in ('updates.js', 'app.js', 'paste.js'):
         html = html.replace(f'<script defer src="{script}"></script>', '')
@@ -132,7 +134,7 @@ def main():
         page.locator('#add-checksum').evaluate('(field, value) => { field.value = value; }', 'a' * 64)
         page.get_by_role('button', name='Start selected now').click()
         assert page.locator('.download-row').count() == 5
-        page.get_by_role('listbox', name='Downloads').get_by_role('option').first.click()
+        page.get_by_role('grid', name='Downloads').locator('.download-row').first.locator('.file-text').click()
         assert page.locator('#details').is_visible()
         assert page.locator('#detail-connections').input_value() == '2'
         assert page.locator('#detail-name').text_content() == 'my-archive.zip'

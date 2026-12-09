@@ -49,7 +49,8 @@ window.go={main:{App:{
     Add:async req=>{fixture.calls.push(['single',req]);return 'new'},
     Pause:async id=>transfer(id,'paused','pause'),
     Resume:async id=>transfer(id,'downloading','resume'),
-    ShowFile:async id=>fixture.calls.push(['show file',id])
+    ShowFile:async id=>fixture.calls.push(['show file',id]),
+    Remove:async id=>{fixture.calls.push(['remove',id]);fixture.jobs=fixture.jobs.filter(j=>j.id!==id);fixture.emit()}
 }}};
 """
 
@@ -70,7 +71,7 @@ def single_and_bulk(page, base):
     expect(dialog.get_by_role('button',name='Start selected now')).to_be_disabled()
     dialog.get_by_role('checkbox',name='Select link 2').press('Space')
     expect(toggle).to_have_js_property('indeterminate',True)
-    dialog.get_by_role('button',name='Choose folder').click()
+    dialog.get_by_role('button',name='Choose another folder').click()
     start=dialog.get_by_role('button',name='Start selected now')
     assert start.evaluate("e=>e.getBoundingClientRect().bottom<=innerHeight"), 'Start clipped at 790×500'
     page.evaluate('fixture.reject=true')
@@ -88,8 +89,8 @@ def single_and_bulk(page, base):
 
 def existing_profile(page, base):
     page.goto(base+'?existing')
-    listbox=page.get_by_role('listbox',name='Downloads')
-    row=listbox.get_by_role('option',name='Existing.zip',exact=False)
+    listbox=page.get_by_role('grid',name='Downloads')
+    row=listbox.get_by_role('row',name='Existing.zip',exact=False)
     expect(row).to_be_visible()
     row.press('Enter')
     expect(row).to_be_focused(timeout=1000)
@@ -122,22 +123,22 @@ def existing_profile(page, base):
 
 def filtered_actions(page, base):
     page.goto(base+'?existing')
-    listbox=page.get_by_role('listbox',name='Downloads')
-    failed=listbox.get_by_role('option',name='Failed.zip',exact=False)
+    listbox=page.get_by_role('grid',name='Downloads')
+    failed=listbox.get_by_role('row',name='Failed.zip',exact=False)
     failed.click()
     expect(page.locator('#detail-error')).to_have_text('Local fixture: connection interrupted')
     expect(page.locator('#action-resume')).to_be_enabled()
     page.get_by_role('navigation',name='Main sections').get_by_role('button',name='Completed').click()
     expect(failed).not_to_be_visible()
     expect(page.locator('#action-resume')).to_be_disabled(timeout=1000)
-    expect(page.locator('#action-remove')).to_be_disabled(timeout=1000)
+    expect(page.locator('#selection-count')).to_have_text('')
     page.get_by_role('navigation',name='Main sections').get_by_role('button',name='All downloads').click()
     expect(page.locator('#action-resume')).to_be_enabled()
 
 
 def completed_double_click(page, base):
     page.goto(base+'?existing')
-    complete=page.get_by_role('listbox',name='Downloads').get_by_role('option',name='Complete.zip',exact=False)
+    complete=page.get_by_role('grid',name='Downloads').get_by_role('row',name='Complete.zip',exact=False)
     complete.dblclick()
     page.wait_for_function("() => fixture.calls.some(c=>c[0]==='show file')", timeout=1000)
     assert page.evaluate('fixture.calls') == [['show file','complete']]
@@ -149,16 +150,19 @@ def completed_double_click(page, base):
 
 def command_bar_and_categories(page, base):
     page.goto(base+'?existing')
-    listbox=page.get_by_role('listbox',name='Downloads')
+    listbox=page.get_by_role('grid',name='Downloads')
     page.evaluate("fixture.jobs.push({id:'video',fileName:'Sample.MP4',url:'https://files.example/sample',status:'completed',connections:4});fixture.emit()")
-    clip=listbox.get_by_role('option',name='Sample.MP4',exact=False)
+    clip=listbox.get_by_role('row',name='Sample.MP4',exact=False)
     expect(clip).to_be_visible()
     clip.click()
-    expect(page.locator('#action-folder')).to_be_enabled()
+    clip.get_by_text('Sample.MP4',exact=True).click(button='right')
+    expect(page.get_by_role('menuitem',name='Open folder')).to_be_enabled()
+    page.keyboard.press('Escape')
     typ=page.get_by_role('combobox',name='File type')
     typ.select_option('archives')
     expect(clip).not_to_be_visible()
-    expect(page.locator('#action-folder')).to_be_disabled()
+    expect(page.get_by_role('menu',name='Download actions')).not_to_be_visible()
+    expect(page.locator('#select-visible')).not_to_be_checked()
     typ.select_option('video')
     expect(clip).to_be_visible()
     page.get_by_role('textbox',name='Search downloads').fill('does not match')
@@ -174,6 +178,50 @@ def command_bar_and_categories(page, base):
     page.get_by_role('navigation',name='Preferences').get_by_role('button',name='Settings').click()
     expect(typ).to_be_hidden()
     expect(page.get_by_role('button',name='Settings',exact=True)).to_have_attribute('aria-current','page')
+
+
+def row_actions_and_ten_selected(page, base):
+    page.goto(base+'?existing')
+    grid=page.get_by_role('grid',name='Downloads')
+    existing=grid.get_by_role('row',name='Existing.zip',exact=False)
+    existing.get_by_role('button',name='Pause Existing.zip').click()
+    expect(existing.get_by_role('button',name='Resume Existing.zip')).to_be_visible()
+    existing.get_by_role('button',name='Resume Existing.zip').click()
+    expect(existing.get_by_role('button',name='Pause Existing.zip')).to_be_visible()
+    expect(existing).to_have_attribute('aria-selected','false')
+    page.evaluate('''() => {
+      fixture.calls=[];
+      for(let n=0;n<10;n++){fixture.jobs.push({id:'group-'+n,fileName:'Queue item '+n+'.zip',url:'https://files.example/'+n,status:'downloading',total:100,downloaded:55});}
+      fixture.emit();
+    }''')
+    grid.get_by_text('Queue item 0.zip',exact=True).click()
+    grid.get_by_text('Queue item 9.zip',exact=True).click(modifiers=['Shift'])
+    expect(page.locator('#selection-count')).to_have_text('10 selected')
+    page.locator('#action-pause').click()
+    expect(grid.get_by_role('button',name='Resume Queue item 9.zip')).to_be_visible()
+    assert page.evaluate('fixture.calls') == [['pause','group-'+str(n)] for n in range(10)]
+    grid.get_by_text('Queue item 4.zip',exact=True).click(button='right')
+    menu=page.get_by_role('menu',name='Download actions')
+    expect(menu).to_be_visible()
+    expect(page.locator('#selection-count')).to_have_text('10 selected')
+    page.evaluate("window.openYwdQueueAssignment=ids=>fixture.calls.push(['queue-choice',ids])")
+    menu.get_by_role('menuitem',name='Add to queue…').click()
+    assert page.evaluate('fixture.calls.at(-1)') == ['queue-choice',['group-'+str(n) for n in range(10)]]
+    grid.get_by_role('checkbox',name='Select Queue item 2.zip').uncheck()
+    expect(page.locator('#selection-count')).to_have_text('9 selected')
+    grid.get_by_text('Queue item 4.zip',exact=True).click(button='right')
+    page.once('dialog',lambda challenge: challenge.dismiss())
+    menu.get_by_role('menuitem',name='Remove selected…').click()
+    assert not page.evaluate("fixture.calls.some(c=>c[0]==='remove')")
+    grid.get_by_text('Queue item 4.zip',exact=True).click(button='right')
+    page.once('dialog',lambda challenge: challenge.accept())
+    menu.get_by_role('menuitem',name='Remove selected…').click()
+    expect(grid.get_by_text('Queue item 4.zip',exact=True)).not_to_be_visible()
+    expect(grid.get_by_text('Queue item 2.zip',exact=True)).to_be_visible()
+    complete=grid.get_by_role('row',name='Complete.zip',exact=False)
+    complete.press('Shift+F10')
+    menu.get_by_role('menuitem',name='Open folder').click()
+    assert page.evaluate('fixture.calls.at(-1)') == ['show file','complete']
 
 
 def inline_extension_setup(page, base):
@@ -219,7 +267,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,inline_extension_setup,dst_schedule]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,inline_extension_setup,dst_schedule]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

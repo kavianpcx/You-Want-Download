@@ -47,6 +47,19 @@ def run(port):
               test.items.push(...data.urls.map((url,i)=>({id:String(i),queueId:id,queueHeld:true,fileName:url.split('/').at(-1),status:'queued'})));
               return id;
             },
+            AssignQueue:async data=>{
+              test.calls.push(['assign',data]);
+              const id=data.queueId||'q2';
+              if(!data.queueId)test.queues.push({id,name:data.queueName,concurrency:data.concurrency});
+              test.items.filter(j=>data.ids.includes(j.id)).forEach(j=>{
+                j.queueId=id;j.queueHeld=true;j.status='held';
+              });
+              return id;
+            },
+            SetQueueConcurrency:async (id,count)=>{
+              test.calls.push(['limit',id,count]);
+              test.queues.find(q=>q.id===id).concurrency=count;
+            },
             ScheduleQueue:async (id,when)=>{
               test.calls.push(['schedule',id,when]);test.queues.find(q=>q.id===id).scheduledAt=when;
             },
@@ -108,6 +121,29 @@ def run(port):
         expect(dialog.get_by_role("checkbox", name="https://example.net/browser.zip")).not_to_be_checked()
         expect(dialog.get_by_role("button", name="Save selected links")).to_be_disabled()
         assert len(page.evaluate("test.calls")) == 4
+        dialog.get_by_role("button", name="Close batch review").click()
+        page.evaluate("test.items.push({id:'paused',fileName:'Paused.zip',url:'https://example.net/paused.zip',status:'paused'})")
+        page.evaluate("window.openYwdQueueAssignment(['0','paused'])")
+        assignment = page.get_by_role("dialog", name="Add downloads to queue")
+        expect(assignment.get_by_text("Move 2 selected downloads", exact=False)).to_be_visible()
+        assignment.get_by_label("New queue name").fill("Personal files")
+        assignment.get_by_label("Simultaneous downloads").select_option("2")
+        assignment.get_by_role("button", name="Add to queue").click()
+        expect(assignment).not_to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == [
+            "assign",{"ids":["0","paused"],"queueId":"","queueName":"Personal files","concurrency":2}
+        ]
+        page.get_by_role("button", name="Named queues").click()
+        expect(manager.get_by_text("2 held · 2 total")).to_be_visible()
+        expect(manager.get_by_label("Simultaneous downloads")).to_have_value("2")
+        manager.get_by_label("Simultaneous downloads").select_option("3")
+        manager.get_by_role("button", name="Save limit").click()
+        expect(manager.get_by_text("Saved.", exact=False)).to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == ["limit","q2",3]
+        manager.get_by_role("button", name="Start selected queue").click()
+        expect(manager.get_by_text("0 held · 2 total")).to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == ["start","q2"]
+
         assert not errors, errors
         browser.close()
         print("PASS: review/filter/keyboard, folder, explicit queue consent, timezone, and browser inbox")

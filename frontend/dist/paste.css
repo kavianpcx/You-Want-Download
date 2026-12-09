@@ -37,6 +37,7 @@
 .paste-destination label>input{margin-top:4px;height:30px}
 .paste-folder-icon{width:28px;height:29px;font-size:12px}
 .paste-destination .secondary-btn{height:30px;font-size:11px;padding:0 8px}
+.paste-defaults{font-size:11px;color:var(--muted);margin:5px 0 0}
 .paste-feedback:empty{display:none}
 .paste-feedback.error{color:#ffb5b9}
 .paste-footer{margin-top:12px}

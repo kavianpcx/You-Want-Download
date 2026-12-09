@@ -27,3 +27,16 @@ func (a *App) ScheduleQueue(id, at string) error {
 	}
 	return a.engine.ScheduleQueue(id, at)
 }
+
+func (a *App) AssignQueue(arg downloader.QueueAssignment) (string, error) {
+	if a.engine == nil {
+		return "", errors.New("engine not ready")
+	}
+	return a.engine.AssignQueue(arg)
+}
+func (a *App) SetQueueConcurrency(id string, n int) error {
+	if a.engine == nil {
+		return errors.New("engine not ready")
+	}
+	return a.engine.SetQueueConcurrency(id, n)
+}

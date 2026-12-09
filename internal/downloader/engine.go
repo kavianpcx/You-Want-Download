@@ -562,10 +562,25 @@ func (e *Engine) pump() {
 		e.mu.Unlock()
 		return
 	}
+	queueLimits := make(map[string]int, len(e.queues))
+	activeByQueue := make(map[string]int)
+	for _, q := range e.queues {
+		if validQueueLimit(q.Concurrency) {
+			queueLimits[q.ID] = q.Concurrency
+		}
+	}
+	for _, j := range e.jobs {
+		if _, active := e.active[j.ID]; active && j.QueueID != "" {
+			activeByQueue[j.QueueID]++
+		}
+	}
 	// Oldest queued jobs run first, just like an ordinary FIFO queue.
 	for i := len(e.jobs) - 1; i >= 0 && len(e.active) < e.settings.Concurrency; i-- {
 		j := e.jobs[i]
 		if j.Status != "queued" || j.QueueHeld {
+			continue
+		}
+		if limit := queueLimits[j.QueueID]; limit != 0 && activeByQueue[j.QueueID] >= limit {
 			continue
 		}
 		if _, ok := e.active[j.ID]; ok {
@@ -578,6 +593,9 @@ func (e *Engine) pump() {
 			}
 		}
 		ctx, cancel := context.WithCancel(context.Background())
+		if j.QueueID != "" {
+			activeByQueue[j.QueueID]++
+		}
 		e.active[j.ID] = cancel
 		j.Status = "downloading"
 		j.Error = ""

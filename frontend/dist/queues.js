@@ -6,6 +6,33 @@
  const filter = byId('batch-filter');
  const all = byId('batch-select-all'), destination = byId('batch-folder'), queuePicker = byId('batch-queue'), name = byId('batch-name');
  const managerPicker = byId('queue-select'), schedule = byId('queue-schedule');
+ const assignment = document.createElement('dialog');
+ assignment.className='queue-dialog';
+ assignment.setAttribute('aria-labelledby','assignment-heading');
+ assignment.innerHTML=`
+ <form class="dialog-content" id="queue-assignment-form">
+  <div class="dialog-head"><div><h2 id="assignment-heading">Add downloads to queue</h2><p id="assignment-summary"></p></div><button type="button" class="icon-btn" id="assignment-close" aria-label="Close queue assignment"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <label>Destination queue<select id="assignment-queue" data-native-select></select></label>
+  <div id="assignment-new">
+   <label>New queue name<input id="assignment-name" maxlength="80" autocomplete="off"></label>
+   <label>Simultaneous downloads<select id="assignment-limit" data-native-select><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label>
+  </div>
+  <p class="queue-note">Files and partial progress stay where they are. Start them from Named queues. Pause active downloads first.</p>
+  <p id="assignment-feedback" class="queue-feedback" role="status"></p>
+  <div class="dialog-buttons"><button type="button" class="secondary-btn" id="assignment-cancel">Cancel</button><button type="submit" class="primary-btn">Add to queue</button></div>
+ </form>`;
+ document.body.append(assignment);
+ const limitControl=document.createElement('div');
+ limitControl.className='queue-limit-control';
+ limitControl.innerHTML=`<label>Simultaneous downloads<select id="queue-limit" data-native-select><option value="0" disabled>App default</option><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label><button type="button" class="secondary-btn" id="queue-save-limit">Save limit</button>`;
+ byId('queue-summary').before(limitControl);
+ const managerHelp=manager.querySelector('.queue-note');
+ if(managerHelp) managerHelp.textContent=managerHelp.textContent.replace('Downloads use your usual connection and concurrency settings.', 'Downloads use your usual connection settings. The queue limit and the overall app limit both apply.');
+
+ const assignPicker=byId('assignment-queue'), assignName=byId('assignment-name'), assignLimit=byId('assignment-limit');
+ const limitPicker=byId('queue-limit'), limitSave=byId('queue-save-limit');
+ let assignIDs=[], assignTrigger=null, shownLimitKey='', dirtyLimit=false;
+
  let available = [], jobs = [], reviewed = [], selectedQueue = '', busy = false, batchToken = 0;
  let taking = false, pendingBrowserLinks = [];
  const setFeedback = (dialog, message) => byId(dialog === batch ? 'batch-feedback' : 'queue-feedback').textContent = message;
@@ -21,7 +48,16 @@
    const q=available.find(x=>x.id===managerPicker.value);
    const downloads=q?jobs.filter(j=>j.queueId===q.id):[];
    const waiting=downloads.filter(j=>j.queueHeld).length;
-   byId('queue-summary').textContent=q?`${waiting} held · ${downloads.length} total`:'No queue selected. Add links to create a named queue.';
+   const paused=downloads.filter(j=>!j.queueHeld&&['paused','error'].includes(j.status)).length;
+   const limitKey=q ? q.id+':'+(q.concurrency||0) : '';
+   if(limitKey!==shownLimitKey) {
+     shownLimitKey=limitKey;dirtyLimit=false;limitPicker.value=String(q?.concurrency||0);
+   }
+   limitControl.hidden=!q||!api?.SetQueueConcurrency;
+   limitPicker.disabled=busy||!q;
+   limitSave.disabled=busy||!q||!dirtyLimit;
+
+   byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'No queue selected. Add links to create a named queue.';
    byId('queue-jobs').replaceChildren(...downloads.map(job=>{
      const li=document.createElement('li');
      li.textContent=`${job.fileName} · ${job.queueHeld?'Held':job.status}`;
@@ -29,7 +65,8 @@
    }));
    byId('queue-current').textContent=q?.scheduledAt?'Scheduled: '+localFormat.format(new Date(q.scheduledAt)):'No start scheduled.';
    byId('queue-clear').disabled=busy||!q?.scheduledAt;
-   byId('queue-start').disabled=busy||!waiting;
+   byId('queue-start').disabled=busy||!(waiting||paused);
+   byId('queue-start').textContent=paused?'Start / resume selected queue':'Start selected queue';
    byId('queue-set').disabled=busy||!waiting;
    schedule.disabled=busy||!waiting;
    managerPicker.disabled=busy;
@@ -41,11 +78,61 @@
      available=nextQueues;
      if (manager.open) setPicker(managerPicker,'Choose a queue',selectedQueue);
      if (batch.open) {setPicker(queuePicker,'Create a new queue',oldBatch);updateName()}
+     if (assignment.open) {setPicker(assignPicker,'Create a new queue',assignPicker.value);updateAssignment()}
    }
    jobs=nextJobs;
    if (manager.open) renderManager();
  }
  window.syncNamedQueueState=sync;
+ function updateAssignment(){
+   const creating=!assignPicker.value;
+   byId('assignment-new').hidden=!creating;
+   assignName.required=creating;
+ }
+ window.openYwdQueueAssignment = (ids, invoker) => {
+   if (busy||document.querySelector('dialog[open]')||!Array.isArray(ids)||!ids.length) return;
+   if (!api?.AssignQueue) {report('Queue assignment is available in the installed desktop app.');return;}
+   assignIDs=[...new Set(ids)];
+   assignTrigger=invoker;
+   byId('queue-assignment-form').reset();
+   byId('assignment-summary').textContent=`Move ${assignIDs.length} selected download${assignIDs.length===1?'':'s'} without starting them.`;
+   byId('assignment-feedback').textContent='';
+   setPicker(assignPicker,'Create a new queue','');
+   updateAssignment();
+   assignment.showModal();
+   assignPicker.focus();
+   void refreshFromBackend().catch(error=>{if(assignment.open)byId('assignment-feedback').textContent=error?.message||String(error)});
+ };
+ assignPicker.onchange=updateAssignment;
+ for(const id of ['assignment-close','assignment-cancel']) byId(id).onclick=()=>{if(!busy)assignment.close()};
+ assignment.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+ assignment.addEventListener('close',()=>{if(assignTrigger?.isConnected)assignTrigger.focus();assignTrigger=null});
+ byId('queue-assignment-form').onsubmit=async event=>{
+   event.preventDefault();
+   if(busy||!assignIDs.length)return;
+   busy=true;
+   const controls=[...assignment.querySelectorAll('button,input,select')];
+   controls.forEach(control=>control.disabled=true);
+   try {
+     const id=await call('AssignQueue',{ids:assignIDs,queueId:assignPicker.value,queueName:assignName.value.trim(),concurrency:Number(assignLimit.value)});
+     selectedQueue=id;
+     assignment.close();
+     report('Downloads added to the queue. Open Named queues to start them.');
+   } catch(error) {
+     byId('assignment-feedback').textContent=error?.message||String(error);
+   } finally {controls.forEach(control=>control.disabled=false);busy=false}
+ };
+ limitPicker.onchange=()=>{
+   const q=available.find(x=>x.id===managerPicker.value);
+   dirtyLimit=!!q&&Number(limitPicker.value)!==(q.concurrency||0);
+   renderManager();
+ };
+ limitSave.onclick=()=>run(manager,async()=>{
+   await call('SetQueueConcurrency',managerPicker.value,Number(limitPicker.value));
+   await refreshFromBackend();
+   dirtyLimit=false;
+   setFeedback(manager,'Saved. The limit applies when the next downloads start.');
+ });
  function updateName() {
    byId('batch-name-label').hidden=!!queuePicker.value;
    name.required=!queuePicker.value;

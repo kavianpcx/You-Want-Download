@@ -26,12 +26,12 @@ def run(port):
         page.add_init_script(r"""
           const handlers = {};
           window.runtime = {EventsOn: (name, fn) => {handlers[name]=fn}};
-          window.fixture = {checks:[], downloads:[], reviews:[], folderCalls:0, reviewLag:false};
+          window.fixture = {checks:[], downloads:[], singles:[], reviews:[], folderCalls:0, reviewLag:false};
           const clip = 'Readme (https://files.example/one.zip), https://files.example/two.zip\n'
             + 'https://files.example/one.zip    ftp://files.example/unsupported.zip';
           window.go = {main:{App:{
             WindowIsMaximised:async()=>false,
-            State:async()=>({version:'test',settings:{segments:4,autoPaste:false,downloadDirectory:'/downloads'},items:[],queues:[]}),
+            State:async()=>({version:'test',settings:{segments:8,autoPaste:false,downloadDirectory:'/downloads',separatePrograms:true,programsDirectory:'/installers'},items:[],queues:[]}),
             Clipboard:async()=>clip,
             ChooseDirectory:async()=>{fixture.folderCalls++;return '/chosen/downloads'},
             ReviewPastedLinks:async text=>{
@@ -50,6 +50,7 @@ def run(port):
               }
               return results;
             },
+            Add:async data=>{fixture.singles.push(data);return 'single-test';},
             AddReviewedDownloads:async data=>{fixture.downloads.push(data);return data.urls.map((_,i)=>String(i));}
           }}};
         """)
@@ -59,6 +60,9 @@ def run(port):
         expect(dialog).to_be_visible()
         expect(dialog.get_by_role("textbox",name="Paste links")).to_be_focused()
         expect(dialog.get_by_role("button",name="Start selected now")).to_be_disabled()
+        expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/downloads")
+        expect(dialog.locator("#paste-defaults")).to_have_text("8 saved connections per file · Installers use their saved folder.")
+        assert page.evaluate("fixture.folderCalls") == 0
         page.keyboard.press("Escape")
         expect(dialog).not_to_be_visible()
         page.keyboard.press("Control+Shift+v")
@@ -70,7 +74,7 @@ def run(port):
         assert not page.evaluate("fixture.checks.length || fixture.downloads.length")
         assert dialog.locator("#add-advanced").is_hidden()
         assert dialog.evaluate("e => e.scrollWidth <= e.clientWidth")
-        assert dialog.locator("#add-directory").input_value() == ""
+        assert dialog.locator("#add-directory").input_value() == "/downloads"
         dialog.get_by_role("button",name="Check all").click()
         expect(dialog.get_by_text("Server replied")).to_be_visible()
         expect(dialog.get_by_text("Checking…",exact=True)).to_be_visible()
@@ -83,7 +87,7 @@ def run(port):
         assert page.evaluate("fixture.checks.map(x=>x.length)") == [2,1]
         dialog.get_by_role("checkbox",name="Select link 2").press("Space")
         expect(dialog.get_by_text("1 selected · 1 duplicate · 1 invalid")).to_be_visible()
-        dialog.get_by_role("button",name="Choose folder").click()
+        dialog.get_by_role("button",name="Choose another folder").click()
         expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/chosen/downloads")
         screenshot = os.environ.get("PASTED_LINKS_SCREENSHOT")
         assert dialog.get_by_role("button",name="Start selected now").evaluate(
@@ -106,6 +110,28 @@ def run(port):
         page.wait_for_timeout(500)
         expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/current.zip")
         expect(dialog.locator("#add-advanced summary")).to_be_visible()
+        dialog.locator("#add-advanced summary").click()
+        expect(dialog.get_by_role("combobox",name="Connections per file")).to_have_text("8 connections")
+        expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/downloads")
+        dialog.get_by_role("button",name="Choose another folder").click()
+        dialog.get_by_role("button",name="Use saved download folders").click()
+        expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/downloads")
+        field.fill("https://files.example/current.zip https://files.example/tool.exe")
+        expect(dialog.get_by_text("2 selected")).to_be_visible()
+        dialog.get_by_role("button",name="Start selected now").click()
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("fixture.downloads.at(-1)") == {"urls":["https://files.example/current.zip","https://files.example/tool.exe"],"directory":""}
+        page.keyboard.press("Control+n")
+        field.fill("https://files.example/tool.exe")
+        expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/tool.exe")
+        dialog.locator("#add-advanced summary").click()
+        dialog.locator("#add-filename").fill("renamed.exe")
+        dialog.get_by_role("button",name="Start selected now").click()
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("fixture.singles") == [{
+            "url":"https://files.example/tool.exe","fileName":"renamed.exe",
+            "directory":"","connections":0,"scheduledAt":"","sha256":""
+        }]
         assert not errors, errors
         assert not remote, remote
         browser.close()

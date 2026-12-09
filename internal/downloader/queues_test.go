@@ -167,3 +167,136 @@ func waitQueueFile(t *testing.T, path string) {
 	}
 	t.Fatalf("no complete download at %s", path)
 }
+
+func TestAssignQueuePersistsJobsAndEnforcesConfiguredConcurrency(t *testing.T) {
+	var running, peak, requested atomic.Int32
+	gate := make(chan struct{}, 10)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "5")
+		if r.Header.Get("Range") == "bytes=0-0" {
+			_, _ = fmt.Fprint(w, "ready")
+			return
+		}
+		n := running.Add(1)
+		defer running.Add(-1)
+		for m := peak.Load(); n > m; m = peak.Load() {
+			if peak.CompareAndSwap(m, n) {
+				break
+			}
+		}
+		requested.Add(1)
+		select {
+		case <-r.Context().Done():
+			return
+		case <-gate:
+			_, _ = fmt.Fprint(w, "ready")
+		}
+	}))
+	defer server.Close()
+	root := t.TempDir()
+	file := filepath.Join(root, "state.json")
+	e := New(file, root)
+	if err := e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	var ids []string
+	for _, name := range []string{"a", "b", "c", "d"} {
+		id, err := e.Add(AddRequest{URL: server.URL + "/" + name, Connections: 1, ScheduledAt: time.Now().Add(time.Hour).Format(time.RFC3339)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	existing, err := e.Get(ids[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.AssignQueue(QueueAssignment{IDs: []string{ids[0], "missing"}, QueueName: "Atomic", Concurrency: 1}); err == nil {
+		t.Fatal("missing ID accepted")
+	}
+	if len(e.Snapshot().Queues) != 0 {
+		t.Fatal("partial queue created")
+	}
+	if err = os.Mkdir(file+".tmp", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.AssignQueue(QueueAssignment{IDs: ids, QueueName: "Storage failure", Concurrency: 3}); err == nil {
+		t.Fatal("failed save reported success")
+	}
+	if err = os.Remove(file + ".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := e.Get(ids[0]); j.QueueHeld || j.QueueID != "" || j.ScheduledAt != existing.ScheduledAt {
+		t.Fatalf("save failure changed job: %+v", j)
+	}
+	id, err := e.AssignQueue(QueueAssignment{IDs: ids[:3], QueueName: "Movies", Concurrency: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.AssignQueue(QueueAssignment{IDs: ids[3:], QueueID: id}); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.Snapshot().Items) != 4 {
+		t.Fatal("assignment created duplicate jobs")
+	}
+	if j, _ := e.Get(ids[0]); j.Target != existing.Target || j.ScheduledAt != "" || j.Connections != existing.Connections || !j.QueueHeld {
+		t.Fatalf("wrong held job: %+v", j)
+	}
+	if requestCount := requested.Load(); requestCount != 0 {
+		t.Fatalf("assignment started downloads: %d", requestCount)
+	}
+	if n, err := e.StartQueue(id); err != nil || n != 4 {
+		t.Fatalf("start: %d %v", n, err)
+	}
+	waitAssignment(t, func() bool { return requested.Load() >= 1 }, "first file started")
+	time.Sleep(140 * time.Millisecond)
+	if requested.Load() != 1 || peak.Load() != 1 {
+		t.Fatalf("serial limit ignored: requests=%d peak=%d", requested.Load(), peak.Load())
+	}
+
+	if _, err = e.AssignQueue(QueueAssignment{IDs: []string{ids[0], ids[3]}, QueueName: "Another", Concurrency: 1}); err == nil {
+		t.Fatal("active reassignment allowed")
+	}
+	if len(e.Snapshot().Queues) != 1 {
+		t.Fatal("rejected active assignment created a queue")
+	}
+	if err = e.SetQueueConcurrency(id, 3); err != nil {
+		t.Fatal(err)
+	}
+	waitAssignment(t, func() bool { return requested.Load() >= 3 }, "increased limit filled")
+	time.Sleep(140 * time.Millisecond)
+	if requested.Load() != 3 || peak.Load() != 3 {
+		t.Fatalf("concurrency limit ignored: requests=%d peak=%d", requested.Load(), peak.Load())
+	}
+	for i := 0; i < 4; i++ {
+		gate <- struct{}{}
+	}
+	for _, name := range []string{"a", "b", "c", "d"} {
+		waitQueueFile(t, filepath.Join(root, name))
+	}
+	if err = e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopen := New(file, root)
+	if err = reopen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer reopen.Close()
+	saved := reopen.Snapshot()
+	if len(saved.Queues) != 1 || saved.Queues[0].Concurrency != 3 {
+		t.Fatalf("queue config did not persist: %+v", saved.Queues)
+	}
+}
+
+func waitAssignment(t *testing.T, done func() bool, context string) {
+	t.Helper()
+	until := time.Now().Add(5 * time.Second)
+	for time.Now().Before(until) {
+		if done() {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal(context)
+}

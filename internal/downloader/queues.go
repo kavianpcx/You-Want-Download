@@ -18,6 +18,7 @@ type DownloadQueue struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	ScheduledAt string `json:"scheduledAt,omitempty"`
+	Concurrency int    `json:"concurrency,omitempty"`
 }
 
 type BatchReviewRow struct {
@@ -126,7 +127,7 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 				}
 			}
 			queueID = newID()
-			e.queues = append(append([]DownloadQueue(nil), oldQueues...), DownloadQueue{ID: queueID, Name: name})
+			e.queues = append(append([]DownloadQueue(nil), oldQueues...), DownloadQueue{ID: queueID, Name: name, Concurrency: 1})
 		} else {
 			i := e.queueIndexLocked(queueID)
 			if i < 0 {
@@ -171,6 +172,121 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 	}
 	e.broadcast()
 	return queueID, nil
+}
+
+// QueueAssignment reuses the jobs and files already on disk; it never duplicates downloads.
+type QueueAssignment struct {
+	IDs         []string `json:"ids"`
+	QueueID     string   `json:"queueId"`
+	QueueName   string   `json:"queueName"`
+	Concurrency int      `json:"concurrency"`
+}
+
+func validQueueLimit(n int) bool { return n >= 1 && n <= 3 }
+
+func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
+	if len(arg.IDs) < 1 || len(arg.IDs) > maxBatchLinks {
+		return "", fmt.Errorf("select 1–%d downloads", maxBatchLinks)
+	}
+	name := strings.TrimSpace(arg.QueueName)
+	if arg.QueueID == "" && (name == "" || utf8.RuneCountInString(name) > 80 || strings.ContainsFunc(name, unicode.IsControl)) {
+		return "", errors.New("enter a queue name of 1–80 characters")
+	}
+	if arg.QueueID == "" && !validQueueLimit(arg.Concurrency) {
+		return "", errors.New("select 1–3 simultaneous downloads")
+	}
+	queueID := arg.QueueID
+	err := e.queueChange(func() error {
+		if queueID != "" {
+			i := e.queueIndexLocked(queueID)
+			if i < 0 {
+				return errors.New("queue not found")
+			}
+			if e.queues[i].ScheduledAt != "" {
+				return errors.New("clear the destination queue schedule before adding downloads")
+			}
+		} else {
+			for _, q := range e.queues {
+				if strings.EqualFold(q.Name, name) {
+					return errors.New("a queue with that name already exists")
+				}
+			}
+		}
+		selected := make([]*Job, 0, len(arg.IDs))
+		seen := make(map[string]bool, len(arg.IDs))
+		for _, id := range arg.IDs {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			j, err := e.findLocked(id)
+			if err != nil {
+				return err
+			}
+			if _, active := e.active[id]; active || j.Status == "downloading" {
+				return fmt.Errorf("pause %q and wait for it to stop before adding it to a queue", j.FileName)
+			}
+			if j.Status == "completed" {
+				return errors.New("completed downloads cannot be added to a queue")
+			}
+			if i := e.queueIndexLocked(j.QueueID); i >= 0 && e.queues[i].ScheduledAt != "" {
+				return errors.New("clear the source queue schedule before moving its downloads")
+			}
+			selected = append(selected, j)
+		}
+		oldQueues := e.queues
+		if queueID == "" {
+			queueID = newID()
+			e.queues = append(append([]DownloadQueue(nil), e.queues...), DownloadQueue{ID: queueID, Name: name, Concurrency: arg.Concurrency})
+		}
+		type placement struct {
+			queueID, status, scheduledAt string
+			held                         bool
+		}
+		old := make([]placement, 0, len(selected))
+		for _, j := range selected {
+			old = append(old, placement{j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld})
+			j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld = queueID, "held", "", true
+		}
+		if err := e.saveLocked(); err != nil {
+			e.queues = oldQueues
+			for i, j := range selected {
+				p := old[i]
+				j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld = p.queueID, p.status, p.scheduledAt, p.held
+			}
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	e.broadcast()
+	return queueID, nil
+}
+
+func (e *Engine) SetQueueConcurrency(id string, n int) error {
+	if !validQueueLimit(n) {
+		return errors.New("select 1–3 simultaneous downloads")
+	}
+	err := e.queueChange(func() error {
+		i := e.queueIndexLocked(id)
+		if i < 0 {
+			return errors.New("queue not found")
+		}
+		old := e.queues[i].Concurrency
+		e.queues[i].Concurrency = n
+		if err := e.saveLocked(); err != nil {
+			e.queues[i].Concurrency = old
+			return err
+		}
+		return nil
+	})
+	if err == nil {
+		e.broadcast()
+		e.kick()
+	}
+	return err
 }
 
 func (e *Engine) queueIndexLocked(id string) int {
@@ -230,7 +346,7 @@ func (e *Engine) StartQueue(id string) (int, error) {
 			return errors.New("queue not found")
 		}
 		var err error
-		count, err = e.releaseQueueLocked(i)
+		count, err = e.releaseQueueLocked(i, true)
 		return err
 	})
 	if err == nil {
@@ -240,14 +356,20 @@ func (e *Engine) StartQueue(id string) (int, error) {
 	return count, err
 }
 
-func (e *Engine) releaseQueueLocked(i int) (int, error) {
-	var released []*Job
+func (e *Engine) releaseQueueLocked(i int, resume bool) (int, error) {
+	type previous struct {
+		job         *Job
+		status, err string
+		held        bool
+	}
+	var released []previous
 	old := e.queues[i].ScheduledAt
 	for _, j := range e.jobs {
-		if j.QueueID == e.queues[i].ID && j.QueueHeld {
+		if j.QueueID == e.queues[i].ID && (j.QueueHeld || resume && (j.Status == "paused" || j.Status == "error")) {
+			released = append(released, previous{j, j.Status, j.Error, j.QueueHeld})
 			j.QueueHeld = false
 			j.Status = "queued"
-			released = append(released, j)
+			j.Error = ""
 		}
 	}
 	if old == "" && len(released) == 0 {
@@ -256,9 +378,8 @@ func (e *Engine) releaseQueueLocked(i int) (int, error) {
 	e.queues[i].ScheduledAt = ""
 	if err := e.saveLocked(); err != nil {
 		e.queues[i].ScheduledAt = old
-		for _, j := range released {
-			j.QueueHeld = true
-			j.Status = "held"
+		for _, p := range released {
+			p.job.QueueHeld, p.job.Status, p.job.Error = p.held, p.status, p.err
 		}
 		return 0, err
 	}
@@ -284,7 +405,7 @@ func (e *Engine) runDueQueues(now time.Time) {
 		for i, q := range e.queues {
 			at, err := time.Parse(time.RFC3339Nano, q.ScheduledAt)
 			if err == nil && !now.Before(at) {
-				if _, err := e.releaseQueueLocked(i); err == nil {
+				if _, err := e.releaseQueueLocked(i, false); err == nil {
 					changed = true
 				}
 			}

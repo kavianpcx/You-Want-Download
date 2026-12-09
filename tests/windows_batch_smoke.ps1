@@ -27,9 +27,12 @@ import win32con
 
 exe, evidence = map(Path, sys.argv[1:3])
 first_name, second_name = "batch-keep.bin", "batch-skip.bin"
+slow_name = "row-pause-resume.bin"
+resume_fixture = threading.Event()
 payloads = {
     "/" + first_name: bytes(range(256)) * 1024,
     "/" + second_name: b"must not be downloaded",
+    "/" + slow_name: bytes(range(256)) * 2048,
 }
 requests = []
 lock = threading.Lock()
@@ -50,6 +53,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         if write:
             try:
+                if self.path == "/" + slow_name:
+                    resume_fixture.wait(timeout=45)
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):
                 # The engine may close its initial range probe after seeing no range support.
@@ -160,7 +165,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
             second = pick(window, "Select link 2", {"CheckBox"})
             assert first.get_toggle_state() == second.get_toggle_state() == 1, "Valid pasted links were not selected for review"
             save_to = pick(window, "Save to", {"Edit"})
-            assert (save_to.get_value() or "").strip() in ("", "Use saved download folders"), "A per-batch folder override was set"
+            assert Path((save_to.get_value() or "").strip()) == downloads, "Saved Downloads folder is not shown"
             # Check all intentionally denies loopback links. The actual download path permits them.
             time.sleep(0.7)
             assert not snapshot_requests(), "Review unexpectedly contacted the HTTP fixture"
@@ -192,6 +197,28 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
                 "fixtureRequests": seen,
             }, indent=2), encoding="utf-8")
             screenshot(window, "windows-batch-after-download.png")
+
+            set_clipboard(window, uri + "/" + slow_name)
+            pick(window, "Add URL", {"Button"}, timeout=30, prefix=True).click_input()
+            pick(window, "Start selected now", {"Button"}, timeout=25).click_input()
+            wait_for(lambda: ("GET", "/" + slow_name) in snapshot_requests(), "Slow transfer never started", 30)
+            pick(window, "Pause " + slow_name, {"Button"}, timeout=30).click_input()
+            resumable = pick(window, "Resume " + slow_name, {"Button"}, timeout=30)
+            assert not (downloads / slow_name).exists(), "Paused transfer completed before consent to resume"
+            screenshot(window, "windows-row-paused.png")
+            resume_fixture.set()
+            resumable.click_input()
+            slow_hash = hashlib.sha256(payloads["/" + slow_name]).hexdigest()
+            def resumed_bytes_match():
+                try:
+                    path = downloads / slow_name
+                    return path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == slow_hash
+                except OSError:
+                    return False
+            wait_for(resumed_bytes_match, "Resumed row did not produce the expected bytes", 40)
+            assert ("GET", "/" + slow_name) in snapshot_requests()
+            pick(window, "More actions for " + slow_name, {"Button"}, timeout=30)
+            print("PASS Windows inline Pause/Resume and exact resumed bytes", flush=True)
         except Exception:
             if window is not None:
                 screenshot(window, "windows-batch-failure.png")
@@ -202,6 +229,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
                 pass
             raise
         finally:
+            resume_fixture.set()
             app.terminate()
             try:
                 app.wait(timeout=10)

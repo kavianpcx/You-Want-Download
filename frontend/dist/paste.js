@@ -3,6 +3,7 @@
  const dialog=$('add-dialog'), form=$('add-form'), input=$('add-url'), review=$('paste-review'), rowsUI=$('paste-rows');
  const advanced=$('add-advanced'), folder=$('add-directory'), buttonStart=$('paste-start'), checkAll=$('paste-check-all'), selectAll=$('paste-select-all');
  const cap=30;
+ let savedFolder="", savedConnections=4, separateInstallerFolder=false, folderOverride="";
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false;
  const views={
    valid:['Not checked','link',''],
@@ -61,7 +62,7 @@
    const scheduled=advancedEligible()&&$('add-schedule').value;
    buttonStart.lastElementChild.textContent=submitting?'Adding…':scheduled?'Schedule download':'Start selected now';
    $('browse-directory').disabled=locked;
-   $('paste-reset-folder').hidden=!folder.value;
+   $('paste-reset-folder').hidden=!folderOverride;
    $('paste-reset-folder').disabled=locked;
    for(const b of dialog.querySelectorAll('[data-paste-dismiss]'))b.disabled=submitting||choosing;
    for(const row of rows)syncRow(row);
@@ -92,7 +93,7 @@
    $('add-filename').value='';
    $('add-schedule').value='';
    $('add-checksum').value='';
-   $('add-connections').value=String(state.settings.segments||4);
+   $('add-connections').value=String(savedConnections);
    advanced.open=false;
    syncCustomSelect($('add-connections'));
  }
@@ -165,7 +166,11 @@
  async function open(forceClipboard=false){
    if(dialog.open){if(!lockAll())input.focus();return;}
    if(document.querySelector('dialog[open]'))return;
-   form.reset();folder.value='';rows=[];rowsUI.replaceChildren();
+   form.reset();folderOverride='';rows=[];rowsUI.replaceChildren();
+   savedFolder=String(state.settings.downloadDirectory||'');
+   savedConnections=Number(state.settings.segments)||4;
+   separateInstallerFolder=Boolean(state.settings.separatePrograms&&state.settings.programsDirectory);
+   renderDestination();
    currentCheck=null;submitting=choosing=false;
    resetAdvanced();parsing=false;feedback('');sync();
    const token=++generation;
@@ -198,11 +203,17 @@
    for(const row of rows){if(addable(row))row.selected=selectAll.checked&&row.status!=='unavailable';}
    sync();
  });
- $('paste-reset-folder').addEventListener('click',()=>{folder.value='';sync()});
+ function renderDestination(){
+   folder.value=folderOverride||savedFolder;
+   folder.title=folder.value;
+   const connections=`${savedConnections} saved connection${savedConnections===1?'':'s'} per file`;
+   $('paste-defaults').textContent=connections+(folderOverride?' · Different folder for this operation only.':separateInstallerFolder?' · Installers use their saved folder.':' · Using saved download folder.');
+ }
+ $('paste-reset-folder').addEventListener('click',()=>{folderOverride='';renderDestination();sync();$('browse-directory').focus()});
  $('browse-directory').addEventListener('click',async()=>{
    if(lockAll())return;
    choosing=true;sync();
-   try{const dir=await call('ChooseDirectory');if(dir&&dialog.open)folder.value=dir;}
+   try{const dir=await call('ChooseDirectory');if(dir&&dialog.open){folderOverride=dir;renderDestination();}}
    catch(error){feedback(error?.message||String(error),true);}
    finally{choosing=false;sync();}
  });
@@ -226,14 +237,17 @@
      }
      scheduledAt=date.toISOString();
    }
-   const data={url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folder.value.trim(),connections:Number($('add-connections').value),scheduledAt,sha256:$('add-checksum').value.trim()};
-   const customized=single&&(data.fileName||data.scheduledAt||data.sha256||data.connections!==Number(state.settings.segments||4));
+   const chosenConnections=Number($('add-connections').value);
+   // A displayed default is not an explicit override: the engine can still
+   // route installers separately and apply the current saved connections.
+   const data={url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folderOverride,connections:chosenConnections===savedConnections?0:chosenConnections,scheduledAt,sha256:$('add-checksum').value.trim()};
+   const customized=single&&(data.fileName||data.scheduledAt||data.sha256||data.connections);
    submitting=true;feedback('');sync();
    try{
-     const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:folder.value.trim()});
+     const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:folderOverride});
      if(!Array.isArray(ids)||ids.length===0)throw new Error('No downloads were added.');
      dialog.close();
-     selected=ids.length===1?ids[0]:null;
+     selectOnly(ids.length===1?ids[0]:null);
      switchView('all');
      report(data.scheduledAt&&customized?'Download scheduled.':`${ids.length} download${ids.length===1?'':'s'} added. Downloads start as slots become available.`);
    }catch(error){feedback(error?.message||String(error),true);}
