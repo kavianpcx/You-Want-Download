@@ -269,7 +269,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             send_keys("Later", with_spaces=True)
             pick(window, "Create queue", {"Button"}, timeout=30).click_input()
             pick(window, "Queue created.", {"Text"}, timeout=30, prefix=True)
-            pick(window, "No downloads in this queue yet.", {"Text"}, timeout=30)
+            pick(window, "No downloads in this queue yet.", {"ListItem", "Text"}, timeout=30)
             assert pick(window, "Add existing downloads", {"Button"}).is_enabled()
             assert snapshot_requests() == before_queue, "Creating a queue initiated a transfer"
             screenshot(window, "windows-new-empty-queue.png")
