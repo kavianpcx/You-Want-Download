@@ -44,3 +44,5 @@
 #download-properties .properties-restart:not([hidden]){display:flex;align-items:flex-start;gap:8px;margin-top:8px}
 #download-properties .properties-restart input{width:auto;margin:0;accent-color:var(--accent)}
 #download-properties :is(label,button)[hidden]{display:none}
+
+.detail-action-buttons{display:flex;align-items:center;gap:7px;flex-shrink:0}
