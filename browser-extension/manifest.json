@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Send to You Want Download",
   "description": "Review explicitly selected links before sending them to You Want Download.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "permissions": [
     "contextMenus",
     "storage",
@@ -14,5 +14,8 @@
     "service_worker": "worker.js",
     "type": "module"
   },
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp337d0FdVVhnUFrgrN2+BfXBDlNc1hId+LHzPaxV9rFfMjSdR8IrGePopj9ne5Ya+ybazOLJvFPpJxecmSkhlcHEb9kuqATptymD9WDgEAc41ILQtqMUGeITJ96uSzY+mL8uOh2ANS1NvvTB0t8pkT5sD2EAhM6mO5doLBGRCMEZM8ODaYR6+/RVp7adg7uWMP1sPS/e+ZDXcUVdU6K6g/S5/oqxRtx+d+C2XOhWiVxf5sDXOrWV0eYk6U8JKSPW23sBgSjDEwRX+xcCCXWncXNpeGs/QZcO6Of/ibGNMxan7O6mbpGrR7i4ajZzOpUJDO6yLX4BMOkf6l01c0q9fQIDAQAB"
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp337d0FdVVhnUFrgrN2+BfXBDlNc1hId+LHzPaxV9rFfMjSdR8IrGePopj9ne5Ya+ybazOLJvFPpJxecmSkhlcHEb9kuqATptymD9WDgEAc41ILQtqMUGeITJ96uSzY+mL8uOh2ANS1NvvTB0t8pkT5sD2EAhM6mO5doLBGRCMEZM8ODaYR6+/RVp7adg7uWMP1sPS/e+ZDXcUVdU6K6g/S5/oqxRtx+d+C2XOhWiVxf5sDXOrWV0eYk6U8JKSPW23sBgSjDEwRX+xcCCXWncXNpeGs/QZcO6Of/ibGNMxan7O6mbpGrR7i4ajZzOpUJDO6yLX4BMOkf6l01c0q9fQIDAQAB",
+  "action": {
+    "default_title": "Toggle You Want Download button for selected links"
+  }
 }

@@ -68,3 +68,10 @@ func (a *App) RemoveFromQueue(ids []string) error {
 	}
 	return a.engine.RemoveFromQueue(ids)
 }
+
+func (a *App) ScheduleQueueWeekly(id string, input downloader.WeeklyQueueRequest) error {
+	if a.engine == nil {
+		return errors.New("engine not ready")
+	}
+	return a.engine.ScheduleQueueWeekly(id, input)
+}

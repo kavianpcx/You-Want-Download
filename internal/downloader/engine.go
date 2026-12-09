@@ -208,6 +208,13 @@ func (e *Engine) loop() {
 }
 func (e *Engine) snapshotLocked() Snapshot {
 	s := Snapshot{Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
+	for i := range s.Queues {
+		if policy := s.Queues[i].WeeklySchedule; policy != nil {
+			cp := *policy
+			cp.Weekdays = append([]int(nil), policy.Weekdays...)
+			s.Queues[i].WeeklySchedule = &cp
+		}
+	}
 	s.Settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
 	for _, j := range e.jobs {
 		cp := *j

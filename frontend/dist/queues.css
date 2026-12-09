@@ -40,3 +40,76 @@
 
 .queue-create{margin-top:10px;padding:10px 12px;border:1px solid #43546b;border-radius:8px;background:#151e2a}
 .queue-create[hidden]{display:none}
+
+/* Scheduler uses the same controls as the rest of the app, not OS popups. */
+.queue-scheduler{width:min(846px,calc(100vw - 28px))}
+.queue-scheduler .scheduler-shell{padding:16px}
+.queue-scheduler [hidden]{display:none!important}
+.scheduler-header{margin-bottom:13px}
+.scheduler-grid{display:grid;grid-template-columns:clamp(128px,24vw,188px) minmax(0,1fr);gap:13px}
+.scheduler-sidebar,.scheduler-work{background:#151e2a;border:1px solid var(--line,#43546b);border-radius:11px;min-width:0}
+.scheduler-sidebar{display:flex;flex-direction:column;align-self:start;padding:10px;gap:8px}
+.scheduler-sidebar>strong{font-size:11px;color:#bcc8d8}
+.scheduler-sidebar ul{list-style:none;padding:0;margin:0;max-height:228px;overflow:auto;min-height:44px}
+.scheduler-sidebar li{margin:2px 0}
+.scheduler-queue-button{display:flex;text-align:start;align-items:center;width:100%;min-height:34px;padding:6px 7px;gap:7px;overflow-wrap:anywhere;border:1px solid transparent;border-radius:7px;background:transparent;color:inherit;font:inherit}
+.scheduler-queue-button[aria-current="true"]{background:var(--accent-bg,#263a54);border-color:#435f81;color:#e3efff}
+.scheduler-queue-button svg{width:15px;height:15px;color:#8ab9fd}
+.scheduler-sidebar>button{width:100%;justify-content:center}
+.scheduler-queue-header{padding:8px 12px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.scheduler-queue-header h3,.scheduler-queue-header p{margin:0;overflow-wrap:anywhere}
+.scheduler-queue-header h3{font-size:14px}
+.scheduler-tabs {display:flex;gap:4px;padding:0 10px;border-bottom:1px solid var(--line,#43546b)}
+.scheduler-tabs button{font:inherit;padding:8px 9px;border:0;border-bottom:2px solid transparent;border-radius:5px 5px 0 0;background:none;color:#bcc8d8}
+.scheduler-tabs button[aria-selected="true"]{border-bottom-color:#82b5fd;background:var(--accent-bg,#263a54);color:#eaf2ff}
+.scheduler-panel{padding:9px 12px 12px}
+.scheduler-panel fieldset{margin:0 0 6px;padding:0;border:0;min-width:0}
+.scheduler-panel legend,.scheduler-date>label,.scheduler-fields>label{font-weight:650;font-size:12px;color:#e4ecf8}
+.scheduler-panel legend{padding:0;margin-bottom:6px}
+.scheduler-choice,.scheduler-weekdays,.scheduler-inline-actions{display:flex;flex-wrap:wrap;gap:7px}
+.scheduler-choice label,.scheduler-weekdays label{display:flex;align-items:center;gap:5px;padding:4px 7px;margin:0;border:1px solid #43546b;border-radius:6px;background:#1a2534}
+.scheduler-choice label:has(input:checked),.scheduler-weekdays label:has(input:checked){border-color:#80b0ef;background:#263a54;color:#eef6ff}
+.scheduler-choice input,.scheduler-weekdays input{accent-color:#8ab9fd;appearance:auto;width:auto!important;margin:0!important}
+.scheduler-fields{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin:8px 0}
+.scheduler-fields>label,.scheduler-date>label{margin:0}
+.scheduler-fields input{display:block;width:100%;font:inherit;color:inherit;border:1px solid #43546b;background:#151e2a;border-radius:6px;padding:7px;min-height:34px;margin-top:3px}
+#queue-time{width:95px}
+.scheduler-date-input{display:flex;align-items:end;gap:5px}
+.scheduler-date-input input{width:115px}
+.scheduler-date small{color:#a5b6cd;font-size:10px}
+#queue-calendar{width:min(100%,314px);padding:8px;margin:0 0 7px;border:1px solid #43546b;border-radius:8px;background:#1a2534}
+.scheduler-calendar-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.scheduler-calendar-head .secondary-btn{width:34px;height:28px;padding:0}
+.scheduler-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
+.scheduler-calendar-days>span{font-size:10px;padding-block:2px;color:#b4c6de}
+.scheduler-calendar-days>button{width:100%;min-height:26px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent;color:inherit}
+.scheduler-calendar-days>button[aria-pressed="true"],.scheduler-calendar-days>button:hover{background:#263a54;border-color:#80b0ef}
+.scheduler-calendar-days>button[aria-current="date"]{font-weight:800;color:#9ac8ff}
+.scheduler-current{background:#203149;border-radius:6px;margin:5px 0 7px;padding:6px 8px;overflow-wrap:anywhere}
+.scheduler-panel .queue-note{margin:4px 0}
+.scheduler-inline-actions{justify-content:flex-end;margin-top:7px}
+.scheduler-footer{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.scheduler-footer .queue-feedback{flex:1}
+.scheduler-footer .queue-feedback:empty{display:block;min-width:0}
+.queue-scheduler .queue-create{margin:7px;border-radius:7px}
+.queue-dialog select[hidden]{display:none}
+@media (max-width:560px){
+ .scheduler-grid{grid-template-columns:minmax(0,1fr);gap:7px}
+ .scheduler-sidebar ul{max-height:85px}
+ .scheduler-sidebar{padding:7px}
+ .scheduler-footer{align-items:flex-end}
+ .scheduler-footer .scheduler-inline-actions{margin-left:auto}
+}
+@media (prefers-reduced-motion:no-preference){
+ .scheduler-queue-button,.scheduler-tabs button,.scheduler-choice label,.scheduler-weekdays label{transition:background-color .13s ease-out,border-color .13s ease-out,color .13s ease-out}
+}
+.queue-dialog .select-option[aria-disabled=true]{cursor:default;opacity:.62}
+.queue-dialog .select-option[aria-disabled=true]:hover{background:transparent}
+.queue-scheduler{max-height:calc(100vh - 28px);overflow:hidden}
+.queue-scheduler .scheduler-shell{display:flex;flex-direction:column;max-height:inherit;min-height:0}
+.scheduler-header,.scheduler-footer{flex-shrink:0}
+.scheduler-grid{min-height:0;overflow:auto;scrollbar-gutter:stable}
+.scheduler-footer{padding-top:2px}
+.scheduler-footer{flex-wrap:wrap}
+.scheduler-footer .queue-feedback:not(:empty){flex-basis:100%}
+.scheduler-footer .scheduler-inline-actions:last-child{margin-inline-start:auto}

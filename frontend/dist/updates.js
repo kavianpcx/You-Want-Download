@@ -7,16 +7,20 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
  const card = byId('update-notice'), title = byId('update-notice-title');
  const message = byId('update-notice-message'), live = byId('update-notice-live');
  const yes = byId('update-notice-yes'), no = byId('update-notice-no');
- const dismissKey = 'ywd-dismissed-update';
+ const meters = ['update-progress', 'update-notice-progress'].map(id => ({
+  root: byId(id), bar: byId(id+'-bar'), label: byId(id+'-label')
+ }));
  const seen = new Set();
- let choice = null, busy = false, autoStarted = false, closing = false, restoreFocus = null;
- const eligible = info => info?.status === 'available' && info.canInstall && typeof info.version === 'string';
+ let choice = null, busy = false, autoStarted = false, closing = false, installing = false, restoreFocus = null;
+ const availableVersion = info => info?.status === 'available' && typeof info.version === 'string';
+ const eligible = info => availableVersion(info) && info.canInstall;
  const controls = () => {
   check.disabled = busy || closing;
   install.hidden = !eligible(choice);
   install.disabled = busy || closing || install.hidden;
   for (const button of [yes, no]) button.setAttribute('aria-disabled', String(busy || closing));
-  yes.hidden = !eligible(choice) || closing;
+  yes.hidden = !availableVersion(choice) || closing;
+  yes.textContent = eligible(choice) ? 'Update now' : 'Open releases';
  };
  const describe = info => {
   const available = info?.status === 'available';
@@ -32,14 +36,13 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
   restoreFocus = null;
  };
  const offer = info => {
-  if (!eligible(info) || seen.has(info.version)) return;
-  try { if (localStorage.getItem(dismissKey) === info.version) return; } catch {}
+  if (!availableVersion(info) || seen.has(info.version)) return;
   seen.add(info.version);
   restoreFocus = document.activeElement;
   title.textContent = 'Update ' + info.version + ' is available';
-  message.textContent = 'Install now? The app will restart.';
+  message.textContent = eligible(info) ? 'Install now? The app will restart.' : 'Download it from the official release page.';
   card.hidden = false;
-  live.textContent = title.textContent + '. Choose Update now or Not now.';
+  live.textContent = title.textContent + '. Choose ' + (eligible(info) ? 'Update now' : 'Open releases') + ' or Not now.';
  };
  const checkRelease = async manual => {
   if (busy || closing || (!manual && !card.hidden)) return;
@@ -53,21 +56,36 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
   try {
    // Background checks are quiet on temporary network errors and never install anything.
    const info = manual ? await task('CheckUpdate') : await api.CheckUpdate();
-   if (manual || info?.status === 'available' || info?.status === 'current') {
-    choice = info || null;
-    describe(info);
-   } else {
-    // The backend clears its eligible offer on a failed check; clear stale UI consent too.
-    choice = null;
-   }
+   choice = info || null;
+   describe(info);
    if (!manual) offer(info);
   } catch {
    choice = null;
+   describe(null);
   } finally { busy = false; controls(); }
  };
+ const showProgress = ({phase,downloaded,total}={}) => {
+  const hasTotal = Number.isSafeInteger(total) && total > 0;
+  const bytes = hasTotal && Number.isSafeInteger(downloaded) ? Math.min(total, Math.max(0, downloaded)) : 0;
+  const percent = hasTotal ? Math.floor(bytes / total * 100) : null;
+  const text = phase === 'verifying' ? 'Download complete. Verifying package…'
+   : percent == null ? 'Starting update download…' : 'Downloading update · ' + percent + '%';
+  for (const {root, bar, label} of meters) {
+   root.hidden = false;
+   label.textContent = text;
+   if (hasTotal) { bar.max = total; bar.value = bytes; }
+   else { bar.removeAttribute('value'); }
+  }
+ };
+ if (!preview) window.runtime?.EventsOn?.('update:progress', progress => {
+   if (installing && (progress?.phase === 'downloading' || progress?.phase === 'verifying')) showProgress(progress);
+ });
  const installRelease = async () => {
   if (busy || closing || !eligible(choice)) return;
-  busy = true; controls();
+  busy = true;
+  installing = true;
+  showProgress();
+  controls();
   const setStatus = text => {
    status.textContent = text;
    if (!card.hidden) { message.textContent = text; live.textContent = text; }
@@ -82,15 +100,22 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
     setStatus(info.message || 'Update verified. Closing the app to install.');
     await task('WindowClose');
    } else if (info?.status === 'expired') choice = null;
-  } finally { busy = false; controls(); }
+  } finally {
+   installing = false;
+   for (const {root} of meters) root.hidden = true;
+   busy = false; controls();
+  }
  };
  check.addEventListener('click', () => checkRelease(true));
  install.addEventListener('click', installRelease);
- yes.addEventListener('click', installRelease);
+ yes.addEventListener('click', async () => {
+  if (busy || closing || !availableVersion(choice)) return;
+  if (eligible(choice)) await installRelease();
+  else if (await task('OpenReleases') !== undefined) hide();
+ });
  no.addEventListener('click', () => {
   if (busy || closing) return;
-  // Manual update controls remain available; don't prompt for this same version again.
-  if (eligible(choice)) { try { localStorage.setItem(dismissKey, choice.version); } catch {} }
+  // Do not repeat this offer in the same running session. A fresh launch checks again.
   hide();
  });
  card.addEventListener('keydown', event => {

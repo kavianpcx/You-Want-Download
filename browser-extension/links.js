@@ -17,3 +17,18 @@ export function collectLinks(source) {
   }
   return { links: [...links], limited: false };
 }
+
+// The inline page feature is restricted to public-looking HTTP(S) hosts.
+// These are syntactic checks only: the extension resolves or contacts no host.
+export function isInlineLink(value) {
+  if (typeof value !== 'string' || value.length > MAX_URL || !/^https?:\/\//i.test(value)
+      || /[\u0000-\u0020\u007f\\]/u.test(value)) return false;
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (url.username || url.password || !host.includes('.') || /^\d+(?:\.\d+){3}$/.test(host)
+        || host.startsWith('[') || /\.(?:localhost|local|internal|lan|home|localdomain|test|invalid|onion)$/.test(host)
+        || host.endsWith('.home.arpa')) return false;
+    return /\.[a-z][a-z0-9-]*$/i.test(host) && url.pathname.length > 1;
+  } catch { return false; }
+}

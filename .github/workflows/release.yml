@@ -1,7 +1,7 @@
 name: Test and release Windows and Linux apps
 on:
   push:
-    branches: [main, master, feat/ywd-v050-preview, feat/ywd-v051-preview, feat/ywd-v052-preview, feat/ywd-v053-preview, feat/ywd-v054-preview, feat/ywd-v055-preview]
+    branches: [main, master, feat/ywd-v050-preview, feat/ywd-v051-preview, feat/ywd-v052-preview, feat/ywd-v053-preview, feat/ywd-v054-preview, feat/ywd-v055-preview, feat/ywd-v056-preview]
     tags: ['v*']
     paths-ignore: ['**/*.md', 'assets/**']
   pull_request:
@@ -77,6 +77,7 @@ jobs:
           python tests/everyday_ui_smoke.py
           python tests/updater_notice_ui_smoke.py
           python tests/browser_single_review_ui_smoke.py
+          python tests/browser_selection_button_ui.py
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
@@ -156,18 +157,18 @@ jobs:
           $size = (Get-Item $portable).Length / 1MB
           Write-Host "Portable executable: $([math]::Round($size,2)) MB"
           if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
-      - name: Upgrade verified v0.5.2 Windows setup and verify portable parity
+      - name: Upgrade verified v0.5.5 Windows setup and verify portable parity
         shell: pwsh
         run: |
           $target = Join-Path $env:RUNNER_TEMP 'You Want Download Setup Test'
           $args = '/S /D=' + $target
-          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.2-x64-Setup.exe'
-          Invoke-WebRequest -Uri 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.2/You-Want-Download-0.5.2-x64-Setup.exe' -OutFile $old
-          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne 'ea4fcdf1aa9de7343515bad3c3697085899de28bc3563e70aeb9f8fde2814ff0') { throw 'Baseline Setup SHA-256 mismatch' }
+          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.5-x64-Setup.exe'
+          Invoke-WebRequest -Uri 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.5/You-Want-Download-0.5.5-x64-Setup.exe' -OutFile $old
+          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne '7adc147adba2c500de4ddfe765b6b45fe4f4775fb4b8bea116c68fee45fc4896') { throw 'Baseline Setup SHA-256 mismatch' }
           $baseline = Start-Process -FilePath $old -ArgumentList $args -Wait -PassThru
           if ($baseline.ExitCode -ne 0) { throw "Baseline setup failed: $($baseline.ExitCode)" }
           $oldReg = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload'
-          if ($oldReg.DisplayVersion -ne '0.5.2' -or $oldReg.InstallLocation -ne $target) { throw 'Baseline setup installed in the wrong location' }
+          if ($oldReg.DisplayVersion -ne '0.5.5' -or $oldReg.InstallLocation -ne $target) { throw 'Baseline setup installed in the wrong location' }
           $setup = (Resolve-Path "release/You-Want-Download-$env:VERSION-x64-Setup.exe").Path
           $installer = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
           if ($installer.ExitCode -ne 0) { throw "Setup failed: $($installer.ExitCode)" }

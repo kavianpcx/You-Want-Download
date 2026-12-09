@@ -139,6 +139,7 @@
     <div class="update-card"><div class="update-icon"><svg><use href="#i-update"/></svg></div>
     <div class="update-copy"><h2>You're using <span id="update-current">the installed version</span></h2>
     <p id="update-status" role="status" aria-live="polite">Check for an update. Nothing is downloaded or installed without your approval.</p>
+    <div id="update-progress" class="update-progress" hidden><label id="update-progress-label" for="update-progress-bar"></label><progress id="update-progress-bar" max="100"></progress></div>
     <div class="update-buttons"><button id="check-update" class="primary-btn">Check for updates</button>
     <button id="install-update" class="primary-btn" hidden>Download and install</button>
     <button id="visit-release" class="secondary-btn">Open releases</button></div></div></div>
@@ -206,38 +207,99 @@
    <div class="batch-select-row"><label><input id="batch-select-all" type="checkbox"> Check all visible valid links</label><span id="batch-count" role="status"></span></div>
    <ul id="batch-rows" aria-label="Links to review"></ul>
    <div class="field-row"><label>Save to<input id="batch-folder" readonly placeholder="Default Downloads folder"></label><button class="secondary-btn browse-btn" id="batch-browse" type="button">Browse</button><button class="secondary-btn browse-btn" id="batch-folder-reset" type="button">Default</button></div>
-   <label>Queue<select id="batch-queue" data-native-select></select></label>
+   <label>Queue<select id="batch-queue"></select></label>
    <label id="batch-name-label">New queue name<input id="batch-name" maxlength="80" autocomplete="off"></label>
    <div class="dialog-buttons"><button type="button" class="secondary-btn" data-queue-dismiss>Cancel</button><button type="submit" class="primary-btn" id="batch-confirm">Save selected links</button></div>
   </form>
   <p id="batch-feedback" class="queue-feedback" role="status"></p>
  </div>
 </dialog>
-<dialog id="queues-dialog" class="queue-dialog" aria-labelledby="queues-heading">
- <div class="dialog-content">
-  <div class="dialog-head"><div><h2 id="queues-heading">Named queues</h2><p>Start only the queue you choose, or set a one-time start.</p></div><button type="button" class="icon-btn" data-queue-dismiss aria-label="Close named queues"><svg><use href="#i-close"/></svg></button></div>
-  <div class="queue-limit-control">
-   <label>Selected queue<select id="queue-select" data-native-select></select></label>
-   <button id="queue-new" type="button" class="primary-btn" aria-label="New queue" aria-expanded="false" aria-controls="queue-create-form">+ New queue</button>
+<dialog id="queues-dialog" class="queue-dialog queue-scheduler" aria-labelledby="queues-heading">
+ <div class="dialog-content scheduler-shell">
+  <div class="dialog-head scheduler-header">
+   <div><h2 id="queues-heading">Queues</h2><p>Choose a queue, set when it starts, and order its downloads.</p></div>
+   <button type="button" class="icon-btn" data-queue-dismiss aria-label="Close queues"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
-  <form id="queue-create-form" class="queue-create" hidden>
-   <label>Queue name<input id="queue-create-name" required maxlength="80" autocomplete="off"></label>
-   <label>Download limit for new queue<select id="queue-create-limit" data-native-select><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label>
-   <div class="dialog-buttons"><button id="queue-create-cancel" class="secondary-btn" type="button">Cancel</button><button type="submit" class="primary-btn">Create queue</button></div>
-   <p id="queue-create-feedback" class="queue-feedback" role="status"></p>
-  </form>
-  <p id="queue-summary"></p>
-  <ul id="queue-jobs" aria-label="Downloads in selected queue"></ul>
-  <p id="queue-current"></p>
-  <label>Start once at local time <span id="queue-timezone"></span><input id="queue-schedule" type="datetime-local"></label>
-  <p class="queue-note">The time is saved as a fixed instant. The app does not wake your computer or run while closed. Missed starts run the next time the app is open and the computer is awake. Downloads use your usual connection and concurrency settings.</p>
-  <div class="dialog-buttons queue-actions"><button type="button" class="secondary-btn" id="queue-add-batch">Add links</button><button type="button" class="secondary-btn" id="queue-clear">Clear schedule</button><button type="button" class="secondary-btn" id="queue-set">Save schedule</button><button type="button" class="secondary-btn" id="queue-stop" title="Pause this queue and cancel its scheduled start">Stop queue</button><button type="button" class="primary-btn" id="queue-start">Start selected queue</button></div>
-  <p id="queue-feedback" class="queue-feedback" role="status"></p>
+  <div class="scheduler-grid">
+   <aside class="scheduler-sidebar" aria-label="Saved queues">
+    <strong>Queue list</strong>
+    <ul id="queue-list" aria-label="Saved queues"></ul>
+    <input id="queue-select" type="hidden">
+    <button id="queue-new" type="button" class="secondary-btn" aria-label="New queue" aria-expanded="false" aria-controls="queue-create-form">+ New queue</button>
+   </aside>
+   <div class="scheduler-work">
+    <form id="queue-create-form" class="queue-create" hidden>
+     <label>Queue name<input id="queue-create-name" required maxlength="80" autocomplete="off"></label>
+     <label>Download limit for new queue<select id="queue-create-limit"><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label>
+     <div class="dialog-buttons"><button id="queue-create-cancel" class="secondary-btn" type="button">Cancel</button><button type="submit" class="primary-btn">Create queue</button></div>
+     <p id="queue-create-feedback" class="queue-feedback" role="status"></p>
+    </form>
+    <div class="scheduler-queue-header">
+     <h3 id="queue-selected-name">No queue selected</h3>
+     <p id="queue-summary"></p>
+    </div>
+    <div id="queue-tabs" class="scheduler-tabs" role="tablist" aria-label="Queue settings">
+     <button type="button" id="queue-tab-schedule" role="tab" aria-selected="true" aria-controls="queue-schedule-panel">Schedule</button>
+     <button type="button" id="queue-tab-files" role="tab" aria-selected="false" aria-controls="queue-files-panel" tabindex="-1">Files in the queue</button>
+    </div>
+    <div id="queue-schedule-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-schedule">
+     <fieldset id="queue-schedule-settings">
+      <legend>Start schedule</legend>
+      <div class="scheduler-choice" role="group" aria-label="Schedule mode">
+       <label><input id="queue-mode-once" type="radio" name="queue-mode" value="once" checked> Once</label>
+       <label><input id="queue-mode-repeat" type="radio" name="queue-mode" value="repeat"> Repeat on selected days</label>
+      </div>
+      <div class="scheduler-fields">
+       <div id="queue-once-fields" class="scheduler-date">
+        <label for="queue-date">Start date</label>
+        <div class="scheduler-date-input">
+         <input id="queue-date" aria-describedby="queue-date-format" placeholder="YYYY-MM-DD" inputmode="numeric" autocomplete="off" maxlength="10">
+         <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-label="Open calendar" aria-controls="queue-calendar" aria-expanded="false">Calendar</button>
+        </div>
+        <small id="queue-date-format">YYYY-MM-DD</small>
+       </div>
+       <label id="queue-time-label" for="queue-time">Start time <span>(24 hour)</span>
+        <input id="queue-time" placeholder="HH:MM" inputmode="numeric" autocomplete="off" maxlength="5">
+       </label>
+      </div>
+      <div id="queue-calendar" role="group" aria-label="Calendar" hidden>
+       <div class="scheduler-calendar-head"><button type="button" id="queue-prev-month" class="secondary-btn" aria-label="Previous month">‹</button><strong id="queue-calendar-month" aria-live="polite"></strong><button type="button" id="queue-next-month" class="secondary-btn" aria-label="Next month">›</button></div>
+       <div id="queue-calendar-days" class="scheduler-calendar-days"></div>
+      </div>
+      <fieldset id="queue-repeat-fields" hidden>
+       <legend>Days of the week</legend>
+       <div class="scheduler-weekdays"></div>
+      </fieldset>
+     </fieldset>
+     <p id="queue-current" class="scheduler-current"></p>
+     <p class="queue-note" id="queue-schedule-note">Uses the time zone shown below. The app can only start downloads while open and awake.</p>
+     <p class="queue-note">Time zone <b id="queue-timezone"></b></p>
+
+    </div>
+    <div id="queue-files-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-files" hidden>
+     <div id="queue-files-settings"></div>
+     <ul id="queue-jobs" aria-label="Downloads in selected queue"></ul>
+     <button type="button" class="secondary-btn" id="queue-add-batch">Add links</button>
+    </div>
+   </div>
+  </div>
+  <div class="scheduler-footer">
+   <p id="queue-feedback" class="queue-feedback" role="status"></p>
+   <div id="queue-schedule-actions" class="scheduler-inline-actions">
+    <button type="button" class="secondary-btn" id="queue-clear">Clear schedule</button>
+    <button type="button" class="secondary-btn" id="queue-set">Save schedule</button>
+   </div>
+   <div class="scheduler-inline-actions">
+    <button type="button" class="secondary-btn" id="queue-stop" title="Pause this queue and cancel its scheduled start">Stop queue</button>
+    <button type="button" class="primary-btn" id="queue-start">Start selected queue</button>
+   </div>
+  </div>
  </div>
 </dialog>
 <section id="update-notice" class="update-notice" aria-labelledby="update-notice-title" hidden>
  <h2 id="update-notice-title"></h2>
  <p id="update-notice-message"></p>
+ <div id="update-notice-progress" class="update-progress" hidden><label id="update-notice-progress-label" for="update-notice-progress-bar"></label><progress id="update-notice-progress-bar" max="100"></progress></div>
  <div class="update-notice-actions"><button type="button" class="secondary-btn" id="update-notice-no">Not now</button><button type="button" class="primary-btn" id="update-notice-yes">Update now</button></div>
 </section>
 <div id="update-notice-live" class="update-notice-live" role="status" aria-atomic="true"></div>

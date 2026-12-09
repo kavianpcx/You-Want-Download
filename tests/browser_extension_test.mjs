@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { deepEqual, equal, match } from 'node:assert/strict';
-import { collectLinks, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
+import { collectLinks, isInlineLink, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
 
 deepEqual(collectLinks('https://example.test/a\n http://127.0.0.1:8765/item https://example.test/a'), {
   links: ['https://example.test/a', 'http://127.0.0.1:8765/item'], limited: false
@@ -14,6 +14,10 @@ deepEqual(collectLinks('x'.repeat(MAX_SELECTION + 1)), { links: [], limited: tru
 const manifest = JSON.parse(await readFile(new URL('../browser-extension/manifest.json', import.meta.url), 'utf8'));
 deepEqual(manifest.permissions, ['contextMenus', 'storage', 'nativeMessaging', 'activeTab', 'scripting']);
 equal(manifest.host_permissions, undefined);
+equal(manifest.optional_host_permissions, undefined);
+equal(manifest.externally_connectable, undefined);
+equal(isInlineLink('https://files.example.org/archive.zip?token=abc'), true);
+for (const unsafe of ['http://127.1/a','http://[::1]/a','http://printer.local/a','http://printer/a','https://user@files.example.org/a','https://files.example.org/','https://foo.home.arpa/x','file:///x','data:text/plain,x','javascript:1']) equal(isInlineLink(unsafe), false, unsafe);
 equal(manifest.content_scripts, undefined);
 const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)
   .replace(/[0-9a-f]/g, hex => String.fromCharCode(97 + parseInt(hex, 16)));
@@ -22,11 +26,14 @@ match(host, new RegExp(`chrome-extension://${id}/`));
 console.log('Browser extension validation passed');
 
 // Exercise the registered handler with a disposable browser API fixture.
-let install, click, mode = 'ready';
+let install, click, toolbarClick, message, mode = 'ready';
+const badges = [];
 const menus = [], payloads = [], opened = [], stages = [], injected = [];
 globalThis.chrome = {
   runtime: {
+    id: 'extension-test',
     onInstalled: { addListener(fn) { install = fn; } },
+    onMessage: { addListener(fn) { message = fn; } },
     getURL: name => 'chrome-extension://test/' + name,
     async sendNativeMessage(hostName, message) {
       payloads.push([hostName, message]);
@@ -40,9 +47,11 @@ globalThis.chrome = {
     onClicked: { addListener(fn) { click = fn; } }
   },
   storage: { session: { async set(x) { stages.push(x.ywdReview); } } },
-  tabs: { async create(x) { opened.push(x.url); } },
+  tabs: { onUpdated: {addListener(){}}, async create(x) { opened.push(x.url); } },
+  action: { onClicked:{addListener(fn){toolbarClick=fn;}}, async setBadgeText(x){badges.push(x);} },
   scripting: { async executeScript(x) {
     injected.push(x);
+    if(x.files)return [{result:true}];
     return [{ result: ['https://example.test/anchor.zip'] }];
   } }
 };
@@ -76,3 +85,25 @@ equal(payloads.length, 3);
 equal(stages[2].directFallback, false);
 deepEqual(stages[2].links, ['https://example.test/anchor.zip', 'https://example.test/picked.zip']);
 console.log('Direct handoff, invalid/unrelated actions, fallback and multi-link selection passed');
+
+mode='ready';
+await toolbarClick({id:9,url:'chrome://settings'});
+equal(badges.length,0);
+await toolbarClick({id:9,url:'https://public.example.org/list'});
+deepEqual(injected.at(-1),{target:{tabId:9},files:['selection-button.js']});
+deepEqual(badges.at(-1),{tabId:9,text:'ON'});
+const sender = {id:'extension-test',tab:{id:9},frameId:0,url:'https://public.example.org/list'};
+const chosen = 'https://files.example.org/a.zip?sig=a+b%2B!';
+const request = {type:'ywd-inline-review',links:[chosen]};
+const before = payloads.length;
+for(const invalid of [{...sender,id:'other'}, {...sender,frameId:1}, {...sender,url:'chrome://extensions'}, {...sender,tab:undefined}])
+  equal(message(request,invalid,()=>{}),false);
+for(const links of [['http://127.1/a'],['file:///zip'],[chosen,'http://foo.local/a'],[]])
+  equal(message({...request,links},sender,()=>{}),false);
+equal(payloads.length,before);
+const reply = await new Promise(resolve=>equal(message(request,sender,resolve),true));
+deepEqual(reply,{ok:true});
+deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[chosen]}]);
+await new Promise(resolve=>equal(message({...request,links:[chosen,'https://files.example.org/b.zip']},sender,resolve),true));
+deepEqual(stages.at(-1).links,[chosen,'https://files.example.org/b.zip']);
+equal(stages.at(-1).directFallback,false);

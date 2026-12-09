@@ -80,7 +80,12 @@ def run(port):
               jobs.forEach(j=>{j.queueHeld=true;j.status='held'});return jobs.length;
             },
             ScheduleQueue:async (id,when)=>{
-              test.calls.push(['schedule',id,when]);test.queues.find(q=>q.id===id).scheduledAt=when;
+              test.calls.push(['schedule',id,when]);const q=test.queues.find(q=>q.id===id);
+              q.scheduledAt=when;delete q.weeklySchedule;
+            },
+            ScheduleQueueWeekly:async (id,policy)=>{
+              test.calls.push(['weekly',id,policy]);const q=test.queues.find(q=>q.id===id);
+              q.weeklySchedule={...policy,nextAt:'2035-02-02T19:00:00Z'};delete q.scheduledAt;
             },
             StartQueue:async id=>{
               test.calls.push(['start',id]);
@@ -119,8 +124,26 @@ def run(port):
             ["save", {"urls": ["https://example.net/two.zip"], "directory": "/selected folder",
                       "queueId": "", "queueName": "Work files"}]
         ]
+        expect(manager.get_by_role("tab", name="Files in the queue")).to_have_attribute("aria-selected","true")
+        manager.get_by_role("tab", name="Files in the queue").press("ArrowLeft")
+        expect(manager.get_by_role("tab", name="Schedule")).to_be_focused()
         expect(manager.get_by_text("Asia/Tehran")).to_be_visible()
-        manager.locator("#queue-schedule").fill("2035-02-01T22:30")
+        manager.locator("#queue-date").fill("2035-02-01")
+        manager.get_by_role("button", name="Open calendar").click()
+        expect(manager.get_by_role("group", name="Calendar")).to_be_visible()
+        day = manager.get_by_role("button", name="Thursday, February 1, 2035")
+        expect(day).to_be_focused()
+        day.press("ArrowRight")
+        expect(manager.get_by_role("button", name="Friday, February 2, 2035")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(manager.get_by_role("group", name="Calendar")).not_to_be_visible()
+        expect(manager).to_be_visible()
+        manager.locator("#queue-time").fill("22:30")
+        manager.locator("#queue-date").fill("2035-02-30")
+        manager.get_by_role("button", name="Save schedule").click()
+        expect(manager.get_by_text("That local date or time does not exist.", exact=False)).to_be_visible()
+        assert page.evaluate("test.calls.length") == 1
+        manager.locator("#queue-date").fill("2035-02-01")
         manager.get_by_role("button", name="Save schedule").click()
         expect(manager.get_by_text("Scheduled once for", exact=False)).to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == ["schedule", "q", "2035-02-01T19:00:00.000Z"]
@@ -146,7 +169,10 @@ def run(port):
         assignment = page.get_by_role("dialog", name="Add downloads to queue")
         expect(assignment.get_by_text("Move 2 selected downloads", exact=False)).to_be_visible()
         assignment.get_by_label("New queue name").fill("Personal files")
-        assignment.get_by_label("Simultaneous downloads").select_option("2")
+        assignment.get_by_role("combobox", name="Simultaneous downloads").press("ArrowDown")
+        expect(assignment.get_by_role("option",name="2 at a time")).to_be_visible()
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("Enter")
         assignment.get_by_role("button", name="Add to queue").click()
         expect(assignment).not_to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == [
@@ -154,8 +180,11 @@ def run(port):
         ]
         page.locator("#open-named-queues").click()
         expect(manager.get_by_text("2 held · 2 total")).to_be_visible()
-        expect(manager.get_by_label("Simultaneous downloads")).to_have_value("2")
-        manager.get_by_label("Simultaneous downloads").select_option("3")
+        manager.get_by_role("tab", name="Files in the queue").click()
+        expect(manager.locator("#queue-limit")).to_have_value("2")
+        limit = manager.get_by_role("combobox", name="Simultaneous downloads")
+        limit.click()
+        manager.get_by_role("option", name="3 at a time").click()
         manager.get_by_role("button", name="Save limit").click()
         expect(manager.get_by_text("Saved.", exact=False)).to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == ["limit","q2",3]
@@ -205,7 +234,9 @@ def run(port):
         expect(create_form).not_to_be_visible()
         new_queue.click()
         queue_name.fill("  Later  ")
-        create_form.locator("#queue-create-limit").select_option("2")
+        limit_new=create_form.get_by_role("combobox", name="Download limit for new queue")
+        limit_new.click()
+        manager.get_by_role("option",name="2 at a time").click()
         create_form.get_by_role("button", name="Create queue").click()
         expect(manager.get_by_text("No downloads in this queue yet.")).to_be_visible()
         expect(manager.locator("#queue-select")).to_have_value("created0")
@@ -220,6 +251,42 @@ def run(port):
         expect(queue_name).to_be_focused()
         expect(queue_name).to_have_value("later")
         assert page.evaluate("test.queues.length") == 1
+        create_form.get_by_role("button", name="Cancel").click()
+        manager.get_by_role("tab", name="Schedule").click()
+        manager.get_by_role("radio", name="Repeat on selected days").check()
+        expect(manager.locator("#queue-date")).not_to_be_visible()
+        manager.get_by_role("checkbox", name="Monday").check()
+        manager.get_by_role("checkbox", name="Friday").check()
+        manager.locator("#queue-time").fill("20:45")
+        manager.get_by_role("button", name="Save schedule").click()
+        expect(manager.get_by_text("Weekly schedule saved.")).to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == [
+            "weekly", "created0", {"localTime":"20:45","weekdays":[1,5],"timeZone":"Asia/Tehran"}
+        ]
+        manager.get_by_role("button", name="Close queues").click()
+        page.locator("#open-named-queues").click()
+        expect(manager.get_by_text("Repeats Mon, Fri at 20:45", exact=False)).to_be_visible()
+        expect(manager.get_by_role("checkbox", name="Monday")).to_be_checked()
+        if os.environ.get("QUEUE_UI_SCREENSHOT"):
+            manager.screenshot(path=os.environ["QUEUE_UI_SCREENSHOT"], animations="disabled")
+        manager.get_by_role("button", name="Clear schedule").click()
+        expect(manager.get_by_text("No start scheduled.")).to_be_visible()
+
+        # Dynamic list refresh uses app-styled options, not native popup menus.
+        manager.get_by_role("tab", name="Files in the queue").click()
+        manager.get_by_role("button", name="Add links").click()
+        dialog.locator("#batch-input").fill("https://example.net/test.zip")
+        dialog.get_by_role("button",name="Review links").click()
+        menu=dialog.get_by_role("combobox",name="Queue",exact=True)
+        menu.click()
+        expect(dialog.get_by_role("option",name="Later")).to_be_visible()
+        page.evaluate("""test.queues.push({id:'extra',name:'Extra'});window.syncNamedQueueState({queues:test.queues,items:test.items})""")
+        expect(menu).to_have_attribute("aria-expanded","false")
+        menu.click()
+        expect(dialog.get_by_role("option",name="Extra")).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(menu).to_have_attribute("aria-expanded","false")
+        expect(dialog).to_be_visible()
 
         assert not errors, errors
         browser.close()

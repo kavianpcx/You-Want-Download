@@ -34,6 +34,7 @@ const mock = {
 const api = preview ? mock : backend;
 let updateController = null;
 const customSelects = new Map();
+let customSelectDismissBound=false;
 let selectCounter = 0;
 function updateWindowControls(maximized) {
  const button=document.querySelector('[data-window="maximize"]');
@@ -76,15 +77,18 @@ function selectOption(select, option, emit=true) {
 function syncCustomSelect(select) {
  const control=customSelects.get(select);
  if(!control)return;
+ control._syncOptions();
  const options=[...control._selectPopup.querySelectorAll('[role="option"]')];
  const selected=options.find(option=>option.dataset.value===select.value)||options[0];
  control.querySelector('.select-value').textContent=selected?.textContent||'';
  for(const option of options)option.setAttribute('aria-selected',String(option===selected));
  const trigger=control.querySelector('.select-trigger');
- trigger.disabled=select.disabled;
+ trigger.disabled=select.disabled||!options.some(option=>option.getAttribute('aria-disabled')!=='true');
+ if(trigger.disabled&&control.classList.contains('is-open'))closeSelect(control);
 }
-function enhanceSelects() {
- for(const select of document.querySelectorAll('select:not([data-native-select])')){
+function enhanceSelects(root=document) {
+ for(const select of root.querySelectorAll('select:not([data-native-select])')){
+   if(customSelects.has(select))continue;
    const control=document.createElement('div');
    control.className='select-control';
    const trigger=document.createElement('button');
@@ -113,32 +117,49 @@ function enhanceSelects() {
    select.before(control);
    control.append(trigger,popup,select);
    select.hidden=true;
-   const options=[...select.options].map(option=>{
-     const item=document.createElement('div');
-     item.className='select-option';
-     item.setAttribute('role','option');
-     item.dataset.value=option.value;
-     item.textContent=option.textContent;
-     item.id=popup.id+'-option-'+popup.children.length;
-     item.addEventListener('pointerdown',event=>event.preventDefault());
-     item.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();selectOption(select,item)});
-     popup.append(item);
-     return item;
-   });
+   let options=[], signature='';
+   control._syncOptions=()=>{
+     const native=[...select.options];
+     const next=JSON.stringify(native.map(option=>[option.value,option.textContent,option.disabled]));
+     if(next===signature)return;
+     signature=next;
+     if(control.classList.contains('is-open'))closeSelect(control);
+     popup.replaceChildren();
+     options=native.map((option,i)=>{
+       const item=document.createElement('div');
+       item.className='select-option';
+       item.setAttribute('role','option');
+       item.setAttribute('aria-disabled',String(option.disabled));
+       item.dataset.value=option.value;
+       item.textContent=option.textContent;
+       item.id=popup.id+'-option-'+i;
+       item.addEventListener('pointerdown',event=>event.preventDefault());
+       item.addEventListener('click',event=>{event.preventDefault();event.stopPropagation();if(!option.disabled)selectOption(select,item)});
+       popup.append(item);
+       return item;
+     });
+   };
+   const enabledOptions=()=>options.filter(option=>option.getAttribute('aria-disabled')!=='true');
    customSelects.set(select,control);
    select.addEventListener('change',()=>syncCustomSelect(select));
    syncCustomSelect(select);
    const activate=option=>{
      trigger.setAttribute('aria-activedescendant',option.id);
      for(const item of options)item.classList.toggle('is-active',item===option);
-     option.scrollIntoView({block:'nearest'});
+     const rect=option.getBoundingClientRect(), viewport=popup.getBoundingClientRect();
+     if(rect.bottom>viewport.bottom)popup.scrollTop+=rect.bottom-viewport.bottom;
+     else if(rect.top<viewport.top)popup.scrollTop-=viewport.top-rect.top;
    };
    const moveActive=delta=>{
-     let index=options.findIndex(option=>option.id===trigger.getAttribute('aria-activedescendant'));
-     index=Math.max(0,Math.min(options.length-1,index+delta));
-     activate(options[index]);
+     const activeOptions=enabledOptions();
+     if(!activeOptions.length)return;
+     let index=activeOptions.findIndex(option=>option.id===trigger.getAttribute('aria-activedescendant'));
+     index=Math.max(0,Math.min(activeOptions.length-1,index+delta));
+     activate(activeOptions[index]);
    };
    const open=()=>{
+     syncCustomSelect(select);
+     if(trigger.disabled)return;
      for(const other of customSelects.values())if(other!==control&&other.classList.contains('is-open'))closeSelect(other);
      const rect=trigger.getBoundingClientRect();
      const host=control.closest('dialog')||document.body;
@@ -160,7 +181,8 @@ function enhanceSelects() {
      host.append(popup);
      control.classList.add('is-open');
      trigger.setAttribute('aria-expanded','true');
-     const selected=options.find(option=>option.dataset.value===select.value)||options[0];
+     const activeOptions=enabledOptions();
+     const selected=activeOptions.find(option=>option.dataset.value===select.value)||activeOptions[0];
      if(selected)activate(selected);
    };
    trigger.addEventListener('click',()=>control.classList.contains('is-open')?closeSelect(control):open());
@@ -172,14 +194,15 @@ function enhanceSelects() {
      }else if(event.key==='Home'||event.key==='End'){
        if(control.classList.contains('is-open')){
          event.preventDefault();
-         const option=event.key==='Home'?options[0]:options.at(-1);
-         activate(option);
+         const activeOptions=enabledOptions();
+         const option=event.key==='Home'?activeOptions[0]:activeOptions.at(-1);
+         if(option)activate(option);
        }
      }else if(event.key==='Enter'||event.key===' '){
        event.preventDefault();
        if(!control.classList.contains('is-open'))open();
        else{
-         const option=options.find(item=>item.id===trigger.getAttribute('aria-activedescendant'));
+         const option=enabledOptions().find(item=>item.id===trigger.getAttribute('aria-activedescendant'));
          if(option)selectOption(select,option);
        }
      }else if(event.key==='Escape'&&control.classList.contains('is-open')){
@@ -189,48 +212,55 @@ function enhanceSelects() {
      }else if(event.key.length===1&&!event.ctrlKey&&!event.metaKey&&!event.altKey){
        event.preventDefault();
        if(!control.classList.contains('is-open'))open();
-       const start=options.findIndex(option=>option.id===trigger.getAttribute('aria-activedescendant'));
-       for(let offset=1;offset<=options.length;offset++){
-         const index=(start+offset)%options.length;
-         if(options[index].textContent.toLowerCase().startsWith(event.key.toLowerCase())){
-           activate(options[index]);
+       const activeOptions=enabledOptions();
+       const start=activeOptions.findIndex(option=>option.id===trigger.getAttribute('aria-activedescendant'));
+       for(let offset=1;offset<=activeOptions.length;offset++){
+         const index=(start+offset)%activeOptions.length;
+         if(activeOptions[index].textContent.toLowerCase().startsWith(event.key.toLowerCase())){
+           activate(activeOptions[index]);
            break;
          }
        }
      }
    });
    popup.addEventListener('keydown',event=>{
+     const activeOptions=enabledOptions();
      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
        event.preventDefault();moveActive(event.key==='ArrowDown'?1:-1);
      }else if(event.key==='Home'||event.key==='End'){
        event.preventDefault();
-       const option=event.key==='Home'?options[0]:options.at(-1);
-       trigger.setAttribute('aria-activedescendant',option.id);
-       option.scrollIntoView({block:'nearest'});
+       const option=event.key==='Home'?activeOptions[0]:activeOptions.at(-1);
+       if(option)activate(option);
      }else if(event.key==='Enter'||event.key===' '){
        event.preventDefault();
-       const option=options.find(item=>item.id===trigger.getAttribute('aria-activedescendant'));
+       const option=enabledOptions().find(item=>item.id===trigger.getAttribute('aria-activedescendant'));
        if(option)selectOption(select,option);
      }else if(event.key==='Escape'){
        event.preventDefault();event.stopPropagation();closeSelect(control,true);
      }else if(event.key.length===1){
-       const start=options.findIndex(item=>item.id===trigger.getAttribute('aria-activedescendant'));
-       for(let offset=1;offset<=options.length;offset++){
-         const index=(start+offset)%options.length;
-         if(options[index].textContent.toLowerCase().startsWith(event.key.toLowerCase())){
-           trigger.setAttribute('aria-activedescendant',options[index].id);
-           options[index].scrollIntoView({block:'nearest'});
+       const start=activeOptions.findIndex(item=>item.id===trigger.getAttribute('aria-activedescendant'));
+       for(let offset=1;offset<=activeOptions.length;offset++){
+         const index=(start+offset)%activeOptions.length;
+         if(activeOptions[index].textContent.toLowerCase().startsWith(event.key.toLowerCase())){
+           activate(activeOptions[index]);
            break;
          }
        }
      }
    });
  }
+ if(customSelectDismissBound)return;
+ customSelectDismissBound=true;
  document.addEventListener('pointerdown',event=>{
    for(const control of customSelects.values()){
      if(control.classList.contains('is-open')&&!control.contains(event.target)&&!control._selectPopup.contains(event.target))closeSelect(control);
    }
  });
+ document.addEventListener('scroll',event=>{
+   for(const control of customSelects.values()){
+     if(control.classList.contains('is-open')&&event.target!==control._selectPopup&&event.target.contains?.(control))closeSelect(control);
+   }
+ },true);
 }
 function el(tag, cls='', txt='') {const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined&&txt!==null)e.textContent=txt;return e}
 function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#i-'+name);svg.append(use);return svg}

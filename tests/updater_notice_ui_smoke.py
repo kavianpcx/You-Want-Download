@@ -17,30 +17,34 @@ localStorage.setItem('browser-offer-seen','1');
 const flag=new URLSearchParams(location.search).get('mode');
 window.fixture={
     checks:0, installs:0, closes:0, version:'v0.5.3', focusedChecks:[],
-    installState:'blocked',
+    installState:'blocked', releaseOpens:0,
 };
-window.runtime={EventsOn:()=>{}};
+const handlers = {};
+window.runtime={EventsOn:(name, fn)=>{handlers[name]=fn}};
+fixture.progress=(phase,downloaded,total)=>handlers['update:progress']?.({phase,downloaded,total});
 const interval=window.setInterval.bind(window);
 window.setInterval=(cb, delay, ...args)=>{
     if(delay===3600000){fixture.poll=cb;return 0}
     return interval(cb, delay, ...args)
 };
 window.go={main:{App:{
-    State:async()=>({version:'0.5.2',installedUpdateNotifications:flag!=='portable',
+    State:async()=>({version:'0.5.2',installedUpdateNotifications:true,
         items:[],settings:{segments:4,concurrency:3,retries:2,downloadDirectory:'/downloads'}}),
     WindowIsMaximised:async()=>false,
     CheckUpdate:async()=>{
         fixture.checks++;
         fixture.focusedChecks.push(document.activeElement.id);
         if(flag==='offline')throw new Error('test network is offline');
-        return { status:'available',message:'An update is available.',canInstall:true,version:fixture.version };
+        return { status:'available',message:'An update is available.',canInstall:flag!=='manual',version:fixture.version };
     },
     InstallUpdate:async()=>{
         fixture.installs++;
+        if(fixture.installState==='holding')return new Promise(resolve=>{fixture.finish=resolve});
         if(fixture.installState==='blocked')return {status:'blocked',message:'Pause or finish active downloads before installing the update.'};
         return {status:'ready',message:'Verified. Restarting.'};
     },
     WindowClose:async()=>{fixture.closes++},
+    OpenReleases:async()=>{fixture.releaseOpens++},
 }}};
 """
 
@@ -63,32 +67,53 @@ def installed(page, base):
     assert page.evaluate('fixture.checks') == 2
     page.reload()
     page.wait_for_function('() => fixture.checks === 1')
-    expect(card).not_to_be_visible()
+    expect(card).to_be_visible()
+    card.get_by_role('button', name='Not now').click()
     page.evaluate("fixture.version='v0.5.4';fixture.poll()")
     next_card = page.get_by_role('region', name='Update v0.5.4 is available')
     expect(next_card).to_be_visible()
     next_card.get_by_role('button', name='Update now').click()
     expect(next_card.get_by_text('Pause or finish active downloads before installing the update.')).to_be_visible()
     assert page.evaluate('[fixture.installs,fixture.closes]') == [1,0]
-    page.evaluate("fixture.installState='ready'")
+    page.evaluate("fixture.installState='holding'")
     next_card.get_by_role('button', name='Update now').click()
+    meter=next_card.get_by_role('progressbar')
+    expect(meter).to_be_visible()
+    assert meter.evaluate("e=>e.position") == -1
+    page.evaluate("fixture.progress('downloading',31,100)")
+    expect(next_card.get_by_text('Downloading update · 31%')).to_be_visible()
+    expect(meter).to_have_js_property('value',31)
+    page.evaluate("fixture.progress('verifying',100,100)")
+    expect(next_card.get_by_text('Download complete. Verifying package…')).to_be_visible()
+    assert page.evaluate('fixture.closes') == 0
+    page.evaluate("fixture.finish({status:'ready',message:'Verified. Restarting.'})")
     page.wait_for_function('() => fixture.closes===1')
     assert page.evaluate('fixture.installs') == 2
 
 
-def no_auto_and_manual(page, base):
+def portable_and_manual_check(page, base):
     page.goto(base+'?mode=portable')
-    page.wait_for_timeout(2000)
-    assert page.evaluate('[fixture.checks,fixture.installs]') == [0,0]
+    card=page.get_by_role('region', name='Update v0.5.3 is available')
+    expect(card).to_be_visible(timeout=5000)
+    assert page.evaluate('[fixture.checks,fixture.installs]') == [1,0]
+    card.get_by_role('button', name='Not now').click()
     page.locator('[data-view="updates"]').click()
     page.get_by_role('button', name='Check for updates').click()
     installed_button=page.locator('#install-update')
     expect(installed_button).to_be_visible()
-    assert page.evaluate('[fixture.checks,fixture.installs]') == [1,0]
+    assert page.evaluate('[fixture.checks,fixture.installs]') == [2,0]
     expect(page.locator('#update-notice')).not_to_be_visible()
     page.evaluate("fixture.installState='ready'")
     installed_button.click()
     page.wait_for_function('() => fixture.closes===1')
+
+
+def release_page_only(page, base):
+    page.goto(base+'?mode=manual')
+    card=page.get_by_role('region',name='Update v0.5.3 is available')
+    card.get_by_role('button',name='Open releases').click()
+    expect(card).not_to_be_visible()
+    assert page.evaluate('[fixture.releaseOpens,fixture.installs]') == [1,0]
 
 
 def offline(page, base):
@@ -97,13 +122,15 @@ def offline(page, base):
     assert page.evaluate('fixture.installs') == 0
     expect(page.locator('#update-notice')).not_to_be_visible()
     expect(page.locator('#toast')).not_to_be_visible()
+    page.locator('[data-view="updates"]').click()
+    expect(page.locator('#update-status')).to_have_text('Could not check for updates. Try again.')
 
 
 def run(port):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
         base = f'http://127.0.0.1:{port}/'
-        for case in (installed, no_auto_and_manual, offline):
+        for case in (installed, portable_and_manual_check, release_page_only, offline):
             page = browser.new_page(viewport={'width':790,'height':500})
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))

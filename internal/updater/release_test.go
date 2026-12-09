@@ -73,7 +73,7 @@ func TestDownloadTamperingNeverReachesInstalledFile(t *testing.T) {
 				resp.ContentLength = -1
 				return resp, nil
 			})
-			if _, err := download(context.Background(), client, dir, a); err == nil {
+			if _, err := download(context.Background(), client, dir, a, nil); err == nil {
 				t.Fatal("accepted corrupted download")
 			}
 			if _, err := os.Stat(filepath.Join(dir, a.Name)); !os.IsNotExist(err) {
@@ -112,7 +112,7 @@ func TestAPIAndAssetRedirectPolicy(t *testing.T) {
 				}
 				return response(req, 200, good), nil
 			})
-			dst, err := download(context.Background(), client, t.TempDir(), a)
+			dst, err := download(context.Background(), client, t.TempDir(), a, nil)
 			if strings.Contains(redirect, "immutable-fixture") {
 				if err != nil {
 					t.Fatal(err)
@@ -125,5 +125,39 @@ func TestAPIAndAssetRedirectPolicy(t *testing.T) {
 				t.Fatal("accepted untrusted redirect")
 			}
 		})
+	}
+}
+
+func TestUpdateProgressTracksStagedBytesWithoutContentLength(t *testing.T) {
+	const payload = "authenticated fixture payload"
+	_, a := fixture(payload)
+	client := downloadClient()
+	client.Transport = roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		resp := response(r, http.StatusOK, payload)
+		resp.ContentLength = -1
+		resp.Body = io.NopCloser(io.MultiReader(strings.NewReader(payload[:7]), strings.NewReader(payload[7:])))
+		return resp, nil
+	})
+	dir := t.TempDir()
+	var got []Progress
+	path, err := download(context.Background(), client, dir, a, func(progress Progress) {
+		onDisk, err := os.Stat(filepath.Join(dir, a.Name))
+		if err != nil || onDisk.Size() != progress.Downloaded {
+			t.Fatalf("event not based on staged bytes: %+v, %v, %v", progress, onDisk, err)
+		}
+		got = append(got, progress)
+	})
+	if err != nil || path == "" {
+		t.Fatalf("failed to stage fixture: %v", err)
+	}
+	want := []Progress{{Phase: "downloading", Total: a.Size}, {Phase: "downloading", Downloaded: 7, Total: a.Size},
+		{Phase: "downloading", Downloaded: a.Size, Total: a.Size}, {Phase: "verifying", Downloaded: a.Size, Total: a.Size}}
+	if len(got) != len(want) {
+		t.Fatalf("incorrect progression: %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("event %d = %+v, want %+v", i, got[i], want[i])
+		}
 	}
 }

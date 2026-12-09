@@ -132,7 +132,7 @@ func copyFile(dst, src string) error {
 	return copyExclusive(dst, in)
 }
 
-func Prepare(ctx context.Context, current, expected string, beforeArm func() error) (string, error) {
+func Prepare(ctx context.Context, current, expected string, beforeArm func() error, notify func(Progress)) (string, error) {
 	mode := installMode()
 	if mode == Manual {
 		return "", errors.New("use the release page for this installation")
@@ -163,7 +163,7 @@ func Prepare(ctx context.Context, current, expected string, beforeArm func() err
 			_ = os.RemoveAll(dir)
 		}
 	}()
-	if _, err = download(ctx, downloadClient(), dir, a); err != nil {
+	if _, err = download(ctx, downloadClient(), dir, a, notify); err != nil {
 		return "", err
 	}
 	exe, err := os.Executable()

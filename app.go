@@ -248,6 +248,10 @@ func (a *App) InstallUpdate() UpdateInfo {
 		// package has downloaded and no active job needs to be interrupted.
 		a.updateReady = true
 		return nil
+	}, func(progress updater.Progress) {
+		if a.ctx != nil {
+			wailsruntime.EventsEmit(a.ctx, "update:progress", progress)
+		}
 	})
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()

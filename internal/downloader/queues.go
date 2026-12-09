@@ -16,10 +16,11 @@ import (
 const maxBatchLinks = 200
 
 type DownloadQueue struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	ScheduledAt string `json:"scheduledAt,omitempty"`
-	Concurrency int    `json:"concurrency,omitempty"`
+	ID             string               `json:"id"`
+	Name           string               `json:"name"`
+	ScheduledAt    string               `json:"scheduledAt,omitempty"`
+	Concurrency    int                  `json:"concurrency,omitempty"`
+	WeeklySchedule *WeeklyQueueSchedule `json:"weeklySchedule,omitempty"`
 }
 
 type BatchReviewRow struct {
@@ -368,10 +369,11 @@ func (e *Engine) ScheduleQueue(id, at string) error {
 				return errors.New("this queue has no downloads waiting to start")
 			}
 		}
-		old := e.queues[i].ScheduledAt
+		old := e.queues[i]
 		e.queues[i].ScheduledAt = at
+		e.queues[i].WeeklySchedule = nil
 		if err := e.saveLocked(); err != nil {
-			e.queues[i].ScheduledAt = old
+			e.queues[i] = old
 			return err
 		}
 		return nil
@@ -402,27 +404,37 @@ func (e *Engine) StartQueue(id string) (int, error) {
 }
 
 func (e *Engine) releaseQueueLocked(i int, resume bool) (int, error) {
+	next := e.queues[i]
+	next.ScheduledAt = ""
+	return e.commitQueueReleaseLocked(i, next, true, resume)
+}
+
+// Store queue schedule updates and any job releases together. A failed
+// persistence attempt must not consume an occurrence or start transfers.
+func (e *Engine) commitQueueReleaseLocked(i int, next DownloadQueue, release, resume bool) (int, error) {
 	type previous struct {
 		job         *Job
 		status, err string
 		held        bool
 	}
 	var released []previous
-	old := e.queues[i].ScheduledAt
-	for _, j := range e.jobs {
-		if j.QueueID == e.queues[i].ID && (j.QueueHeld || resume && (j.Status == "paused" || j.Status == "error")) {
-			released = append(released, previous{j, j.Status, j.Error, j.QueueHeld})
-			j.QueueHeld = false
-			j.Status = "queued"
-			j.Error = ""
+	old := e.queues[i]
+	if release {
+		for _, j := range e.jobs {
+			if j.QueueID == old.ID && (j.QueueHeld || resume && (j.Status == "paused" || j.Status == "error")) {
+				released = append(released, previous{j, j.Status, j.Error, j.QueueHeld})
+				j.QueueHeld = false
+				j.Status = "queued"
+				j.Error = ""
+			}
 		}
 	}
-	if old == "" && len(released) == 0 {
+	if old == next && len(released) == 0 {
 		return 0, nil
 	}
-	e.queues[i].ScheduledAt = ""
+	e.queues[i] = next
 	if err := e.saveLocked(); err != nil {
-		e.queues[i].ScheduledAt = old
+		e.queues[i] = old
 		for _, p := range released {
 			p.job.QueueHeld, p.job.Status, p.job.Error = p.held, p.status, p.err
 		}
@@ -436,7 +448,7 @@ func (e *Engine) runDueQueues(now time.Time) {
 	e.mu.Lock()
 	pending := false
 	for _, q := range e.queues {
-		if q.ScheduledAt != "" {
+		if q.ScheduledAt != "" || q.WeeklySchedule != nil {
 			pending = true
 			break
 		}
@@ -448,6 +460,12 @@ func (e *Engine) runDueQueues(now time.Time) {
 	changed := false
 	_ = e.queueChange(func() error {
 		for i, q := range e.queues {
+			if q.WeeklySchedule != nil {
+				if e.advanceWeeklyQueueLocked(i, q, now) {
+					changed = true
+				}
+				continue
+			}
 			at, err := time.Parse(time.RFC3339Nano, q.ScheduledAt)
 			if err == nil && !now.Before(at) {
 				if _, err := e.releaseQueueLocked(i, false); err == nil {
@@ -530,7 +548,7 @@ func (e *Engine) MoveQueueJob(queueID, jobID string, delta int) error {
 }
 
 // StopQueue holds this queue's unfinished transfers without deleting files or
-// pausing unrelated work. A pending one-time schedule is cleared.
+// pausing unrelated work. A pending one-time or weekly schedule is cleared.
 func (e *Engine) StopQueue(id string) (int, error) {
 	count := 0
 	err := e.queueChange(func() error {
@@ -544,7 +562,7 @@ func (e *Engine) StopQueue(id string) (int, error) {
 			speed            int64
 		}
 		var changed []previous
-		oldTime := e.queues[index].ScheduledAt
+		oldQueue := e.queues[index]
 		for _, j := range e.jobs {
 			if j.QueueID != id || j.QueueHeld || (j.Status != "downloading" && j.Status != "queued") {
 				continue
@@ -552,12 +570,13 @@ func (e *Engine) StopQueue(id string) (int, error) {
 			changed = append(changed, previous{j, j.Status, j.ScheduledAt, j.Speed})
 			j.QueueHeld, j.Status, j.Speed, j.ScheduledAt = true, "held", 0, ""
 		}
-		if len(changed) == 0 && oldTime == "" {
+		if len(changed) == 0 && oldQueue.ScheduledAt == "" && oldQueue.WeeklySchedule == nil {
 			return nil
 		}
 		e.queues[index].ScheduledAt = ""
+		e.queues[index].WeeklySchedule = nil
 		if err := e.saveLocked(); err != nil {
-			e.queues[index].ScheduledAt = oldTime
+			e.queues[index] = oldQueue
 			for _, change := range changed {
 				change.job.QueueHeld, change.job.Status, change.job.Speed, change.job.ScheduledAt = false, change.status, change.speed, change.schedule
 			}

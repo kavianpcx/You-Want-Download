@@ -38,6 +38,15 @@ type Info struct {
 	Mode       Mode   `json:"mode"`
 	CanInstall bool   `json:"canInstall"`
 }
+
+// Progress describes bytes written to the staging file and the subsequent
+// verification step. Download progress is not permission to run the package.
+type Progress struct {
+	Phase      string `json:"phase"`
+	Downloaded int64  `json:"downloaded"`
+	Total      int64  `json:"total"`
+}
+
 type asset struct {
 	Name   string `json:"name"`
 	URL    string `json:"browser_download_url"`
@@ -167,7 +176,7 @@ func latest(ctx context.Context, client *http.Client) (release, error) {
 	return r, nil
 }
 
-func download(ctx context.Context, client *http.Client, dir string, a asset) (string, error) {
+func download(ctx context.Context, client *http.Client, dir string, a asset, notify func(Progress)) (string, error) {
 	url, err := url.Parse(a.URL)
 	if err != nil || !allowedURL(url, "github.com") || !strings.HasPrefix(a.URL, releaseURL+"/download/") ||
 		filepath.Base(a.Name) != a.Name || strings.ContainsAny(a.Name, `/\:`) || !digestPattern.MatchString(a.Digest) || a.Size <= 0 || a.Size > maxPackage {
@@ -197,7 +206,7 @@ func download(ctx context.Context, client *http.Client, dir string, a asset) (st
 			_ = os.Remove(path)
 		}
 	}()
-	if err = checkBytes(res.Body, out, a); err != nil {
+	if err = checkBytesWithProgress(res.Body, out, a, notify); err != nil {
 		return "", err
 	}
 	if err = out.Sync(); err != nil {
@@ -211,10 +220,40 @@ func download(ctx context.Context, client *http.Client, dir string, a asset) (st
 }
 
 func checkBytes(in io.Reader, out io.Writer, a asset) error {
+	return checkBytesWithProgress(in, out, a, nil)
+}
+
+type updateWriter struct {
+	out            io.Writer
+	notify         func(Progress)
+	total, written int64
+	last           time.Time
+}
+
+func (w *updateWriter) Write(p []byte) (int, error) {
+	n, err := w.out.Write(p)
+	w.written += int64(n)
+	now := time.Now()
+	if err == nil && (w.written == w.total || now.Sub(w.last) >= 150*time.Millisecond) {
+		w.notify(Progress{Phase: "downloading", Downloaded: min(w.written, w.total), Total: w.total})
+		w.last = now
+	}
+	return n, err
+}
+
+func checkBytesWithProgress(in io.Reader, out io.Writer, a asset, notify func(Progress)) error {
 	hash := sha256.New()
-	size, err := io.Copy(io.MultiWriter(out, hash), io.LimitReader(in, a.Size+1))
+	var sink io.Writer = io.MultiWriter(out, hash)
+	if notify != nil {
+		notify(Progress{Phase: "downloading", Total: a.Size})
+		sink = &updateWriter{out: sink, notify: notify, total: a.Size}
+	}
+	size, err := io.Copy(sink, io.LimitReader(in, a.Size+1))
 	if err != nil {
 		return err
+	}
+	if notify != nil && size == a.Size {
+		notify(Progress{Phase: "verifying", Downloaded: size, Total: a.Size})
 	}
 	if size != a.Size || "sha256:"+hex.EncodeToString(hash.Sum(nil)) != a.Digest {
 		return errors.New("release package failed SHA-256 or size verification")
@@ -222,9 +261,10 @@ func checkBytes(in io.Reader, out io.Writer, a asset) error {
 	return nil
 }
 
-// InstalledUpdateNotifications reports whether this executable is the supported
-// Windows installer build. Portable and manual builds still support manual checks.
-func InstalledUpdateNotifications() bool { return installMode() == Setup }
+// InstalledUpdateNotifications keeps the app-state field used by older
+// frontends. All builds now check on launch; only eligible Windows builds
+// actually offer in-app installation.
+func InstalledUpdateNotifications() bool { return true }
 
 func Check(ctx context.Context, current string) Info {
 	var i Info
@@ -237,6 +277,16 @@ func Check(ctx context.Context, current string) Info {
 		return i
 	}
 	i.Version = current
+	if _, ok := version(current); !ok {
+		i.Status = "error"
+		i.Message = "Couldn't compare this app version with the latest release."
+		return i
+	}
+	if newer(current, r.Tag) {
+		i.Status = "current"
+		i.Message = "This build is newer than the latest published release."
+		return i
+	}
 	if !newer(r.Tag, current) {
 		i.Status = "current"
 		i.Message = "You have the latest published version."

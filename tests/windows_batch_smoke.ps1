@@ -278,7 +278,12 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             assert pick(window, "Add existing downloads", {"Button"}).is_enabled()
             assert snapshot_requests() == before_queue, "Creating a queue initiated a transfer"
             screenshot(window, "windows-new-empty-queue.png")
-            print("PASS Windows Queues → New queue without any downloads", flush=True)
+            pick(window, "Schedule", {"TabItem", "Button"}, timeout=30).click_input()
+            pick(window, "Start date", {"Edit"}, timeout=30)
+            pick(window, "Start time", {"Edit"}, timeout=30, prefix=True)
+            assert snapshot_requests() == before_queue, "Viewing schedule initiated a transfer"
+            screenshot(window, "windows-queue-schedule.png")
+            print("PASS Windows Queues → New queue and Schedule controls without starting transfers", flush=True)
         except Exception:
             if window is not None:
                 screenshot(window, "windows-batch-failure.png")

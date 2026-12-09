@@ -13,7 +13,7 @@ import (
 const HostName = "com.you_want_download.browser"
 const Origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
 
-var files = []string{"manifest.json", "links.js", "review.css", "review.html", "review.js", "worker.js"}
+var files = []string{"manifest.json", "links.js", "review.css", "review.html", "review.js", "selection-button.js", "worker.js"}
 
 type Browser struct {
 	ID   string `json:"id"`

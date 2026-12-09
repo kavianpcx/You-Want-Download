@@ -4,7 +4,7 @@ After setup, right-click a direct HTTP(S) download link and choose **Download wi
 
 For several links, highlight them or select plain HTTP(S) URLs and choose **Review selected links in You Want Download**. After you pick the links in the browser's review tab, send them to desktop review. If the native helper is unavailable, the browser review tab offers **Copy link for desktop**. This changes the clipboard only when you click it.
 
-The extension does not watch or interrupt normal browser downloads. It only acts on its own context menu commands and starts no download on its own. It forwards no cookies, credentials, or request headers, so browser-only authenticated files may not work. Browser-restricted pages may allow right-clicking a direct link but prevent reading a highlighted selection.
+The extension does not watch or interrupt normal browser downloads. It only acts on its own context menu commands or when you click its optional selection button, and starts no download on its own. It forwards no cookies, credentials, or request headers, so browser-only authenticated files may not work. Browser-restricted pages may allow right-clicking a direct link but prevent reading a highlighted selection.
 
 ## Set up from the Windows desktop app
 
@@ -48,3 +48,9 @@ go build -o "$host/ywd-browser-host" ./cmd/ywd-browser-host
 ```
 
 Once registered, use the context menu, uncheck any links you don't want, and choose **Send selected links to desktop review**. Registration is per-user and is never performed silently. To disconnect, remove the browser's registration key on Windows or its manifest on Linux, and remove the extension in the browser. The unpacked extension uses a fixed development ID; an eventual Chrome Web Store/Edge Add-ons package needs submission, review and its verified production origin in the native-host manifest. This prototype does not ship a store listing or silently register the helper.
+
+## Optional button next to a selection
+
+Pin the extension in Chrome or Edge, then click its toolbar icon on an ordinary webpage to turn the selection button on for that tab. Highlight the text of one or more direct links and click **Download with You Want Download** beside the selection. The button appears only for actual selected links to public-looking HTTP(S) addresses, not plain text, browser-internal pages, local addresses, or more than 20 links. For plain HTTP(S) URLs, use the existing selection context menu.
+
+One link is sent to the desktop confirmation; several go to the existing review list first. Nothing downloads until you confirm it in the desktop app. Press Escape or × to dismiss the button. Clicking the toolbar icon again disables it, and navigating or reloading resets it; no permanent website access is requested. The optional button does not capture normal downloads or browser authentication.

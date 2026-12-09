@@ -1,4 +1,4 @@
-import { collectLinks } from './links.js';
+import { collectLinks, isInlineLink, MAX_LINKS } from './links.js';
 
 const directMenu = 'download-direct-ywd';
 const selectionMenu = 'send-to-you-want-download';
@@ -90,4 +90,29 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
   if(typeof info.selectionText==='string' && info.selectionText.length<=16384)source.push(info.selectionText);
   try { await stageLinks(source.join('\n')); }
   catch (error) { console.error('Could not open You Want Download review', error); }
+});
+
+// activeTab grants only the current tab on an explicit toolbar click.
+chrome.action.onClicked.addListener(async tab => {
+  if (!Number.isInteger(tab?.id)) return;
+  let page;
+  try { page = new URL(tab.url); } catch { return; }
+  if (!['http:', 'https:'].includes(page.protocol)) return;
+  try {
+    const [result] = await chrome.scripting.executeScript({ target:{tabId:tab.id}, files:['selection-button.js'] });
+    await chrome.action.setBadgeText({ tabId:tab.id, text:result?.result === true ? 'ON' : '' });
+  } catch { /* Restricted pages do not support the bubble. */ }
+});
+chrome.tabs.onUpdated.addListener((tabId, change) => {
+  if (change.status === 'loading') chrome.action.setBadgeText({ tabId, text:'' }).catch(() => {});
+});
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type !== 'ywd-inline-review' || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
+      !Number.isInteger(sender.tab?.id) || !/^https?:\/\//i.test(sender.url || '') ||
+      !Array.isArray(message.links) || !message.links.length || message.links.length > MAX_LINKS ||
+      !message.links.every(isInlineLink)) return false;
+  const links = [...new Set(message.links)];
+  (links.length === 1 ? forwardDirectLink(links[0]) : stageLinks(links.join('\n')))
+    .then(() => reply({ok:true}), () => reply({ok:false}));
+  return true;
 });
