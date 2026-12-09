@@ -158,6 +158,9 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
         try:
             window = Desktop(backend="uia").window(title="You Want Download", process=app.pid)
             window.wait("visible", timeout=40)
+            pick(window, "Maximize", {"Button"}, timeout=30).click_input()
+            pick(window, "Restore", {"Button"}, timeout=15)
+            pick(window, "Not now", {"Button"}, timeout=30).click_input()
             pick(window, "File type", {"ComboBox"}, timeout=30)
             pick(window, "Save to queue", {"Button"}, timeout=30)
             add = pick(window, "Add URL", {"Button"}, timeout=30, prefix=True)
