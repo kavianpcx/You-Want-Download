@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 	"unicode"
@@ -148,7 +149,9 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 			}
 		}
 		now := time.Now().UTC().Format(time.RFC3339)
+		position := e.queueLastPositionLocked(queueID)
 		for _, row := range rows {
+			position++
 			if existing[batchURLKey(row.URL)] {
 				rollback()
 				return errors.New("a selected link is already in this queue")
@@ -158,7 +161,7 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 				rollback()
 				return err
 			}
-			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "held", CreatedAt: now, QueueID: queueID, QueueHeld: true, Connections: e.settings.Segments}
+			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "held", CreatedAt: now, QueueID: queueID, QueuePosition: position, QueueHeld: true, Connections: e.settings.Segments}
 			e.jobs = append([]*Job{j}, e.jobs...)
 		}
 		if err := e.saveLocked(); err != nil {
@@ -223,6 +226,9 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 			if err != nil {
 				return err
 			}
+			if j.QueueID == queueID && queueID != "" {
+				continue
+			}
 			if _, active := e.active[id]; active || j.Status == "downloading" {
 				return fmt.Errorf("pause %q and wait for it to stop before adding it to a queue", j.FileName)
 			}
@@ -234,6 +240,9 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 			}
 			selected = append(selected, j)
 		}
+		if len(selected) == 0 {
+			return errors.New("the selected downloads are already in this queue")
+		}
 		oldQueues := e.queues
 		if queueID == "" {
 			queueID = newID()
@@ -242,10 +251,14 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 		type placement struct {
 			queueID, status, scheduledAt string
 			held                         bool
+			position                     int
 		}
 		old := make([]placement, 0, len(selected))
+		position := e.queueLastPositionLocked(queueID)
 		for _, j := range selected {
-			old = append(old, placement{j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld})
+			position++
+			old = append(old, placement{j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld, j.QueuePosition})
+			j.QueuePosition = position
 			j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld = queueID, "held", "", true
 		}
 		if err := e.saveLocked(); err != nil {
@@ -253,6 +266,7 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 			for i, j := range selected {
 				p := old[i]
 				j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld = p.queueID, p.status, p.scheduledAt, p.held
+				j.QueuePosition = p.position
 			}
 			return err
 		}
@@ -415,4 +429,71 @@ func (e *Engine) runDueQueues(now time.Time) {
 	if changed {
 		e.broadcast()
 	}
+}
+
+// Legacy jobs without positions remain ahead of explicitly appended jobs in their original FIFO order.
+func sortQueueJobs(jobs []*Job) {
+	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].QueuePosition < jobs[j].QueuePosition })
+}
+
+func (e *Engine) queueLastPositionLocked(id string) int {
+	last := 0
+	for _, j := range e.jobs {
+		if j.QueueID == id && j.QueuePosition > last {
+			last = j.QueuePosition
+		}
+	}
+	return last
+}
+
+// MoveQueueJob moves a member one place in its current queue. Running
+// transfers aren't interrupted; the persisted order affects subsequent starts.
+func (e *Engine) MoveQueueJob(queueID, jobID string, delta int) error {
+	if delta != -1 && delta != 1 {
+		return errors.New("move a download up or down one place")
+	}
+	err := e.queueChange(func() error {
+		if e.queueIndexLocked(queueID) < 0 {
+			return errors.New("queue not found")
+		}
+		var members []*Job
+		for i := len(e.jobs) - 1; i >= 0; i-- {
+			if e.jobs[i].QueueID == queueID {
+				members = append(members, e.jobs[i])
+			}
+		}
+		sortQueueJobs(members)
+		index := -1
+		for i, j := range members {
+			if j.ID == jobID {
+				index = i
+				break
+			}
+		}
+		if index < 0 {
+			return errors.New("download not found in this queue")
+		}
+		dest := index + delta
+		if dest < 0 || dest >= len(members) {
+			return errors.New("download is already at that end of the queue")
+		}
+		members[index], members[dest] = members[dest], members[index]
+		old := make([]int, len(members))
+		for i, j := range members {
+			old[i] = j.QueuePosition
+			j.QueuePosition = i + 1
+		}
+		if err := e.saveLocked(); err != nil {
+			for i, j := range members {
+				j.QueuePosition = old[i]
+			}
+			return err
+		}
+		return nil
+	})
+	if err == nil {
+		e.broadcast()
+		e.kick()
+	}
+	return err
 }

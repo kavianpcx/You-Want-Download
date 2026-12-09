@@ -27,3 +27,14 @@
  .table-header,.download-row{grid-template-columns:minmax(96px,1.35fr) minmax(56px,1fr) minmax(55px,.7fr) 65px;column-gap:5px}
  .file-cell .file-icon{display:none}
 }
+
+/* These are app-native category icons, not third-party application logos. */
+.file-icon[data-file-type="archives"]{color:#f3be7d;background:#533d2a}
+.file-icon[data-file-type="images"]{color:#77dbc8;background:#27493e}
+.file-icon[data-file-type="video"]{color:#ceabf8;background:#43365a}
+.file-icon[data-file-type="music"]{color:#f1aaca;background:#513347}
+.file-icon[data-file-type="documents"]{color:#93bbf2;background:#2c4360}
+.file-icon[data-file-type="programs"]{color:#b4cf99;background:#3c4a37}
+.file-type-control .select-control{width:128px}
+.file-type-control .select-trigger{height:34px}
+@media(max-width:520px){.file-type-control .select-control{width:113px}}

@@ -40,3 +40,10 @@ func (a *App) SetQueueConcurrency(id string, n int) error {
 	}
 	return a.engine.SetQueueConcurrency(id, n)
 }
+
+func (a *App) MoveQueueJob(queueID, jobID string, delta int) error {
+	if a.engine == nil {
+		return errors.New("engine not ready")
+	}
+	return a.engine.MoveQueueJob(queueID, jobID, delta)
+}

@@ -300,3 +300,87 @@ func waitAssignment(t *testing.T, done func() bool, context string) {
 	}
 	t.Fatal(context)
 }
+
+func TestQueuePriorityRetainedAcrossRestartAndObservedByScheduler(t *testing.T) {
+	requests := make(chan string, 8)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "5")
+		if r.Header.Get("Range") != "bytes=0-0" {
+			requests <- r.URL.Path
+		}
+		_, _ = fmt.Fprint(w, "ready")
+	}))
+	defer server.Close()
+	root := t.TempDir()
+	file := filepath.Join(root, "state.json")
+	e := New(file, root)
+	if err := e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	q, err := e.SaveBatch(BatchRequest{URLs: []string{server.URL + "/first", server.URL + "/second"}, QueueName: "Ranked"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q2, err := e.SaveBatch(BatchRequest{URLs: []string{server.URL + "/other"}, QueueName: "Other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, j := range e.Snapshot().Items {
+		ids[j.FileName] = j.ID
+	}
+	if err := e.MoveQueueJob(q2, ids["second"], -1); err == nil {
+		t.Fatal("wrong queue accepted")
+	}
+	if err := e.MoveQueueJob(q, ids["first"], -1); err == nil {
+		t.Fatal("out-of-bound move accepted")
+	}
+	if err := os.Mkdir(file+".tmp", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.MoveQueueJob(q, ids["second"], -1); err == nil {
+		t.Fatal("persistence failure accepted")
+	}
+	if err := os.Remove(file + ".tmp"); err != nil {
+		t.Fatal(err)
+	}
+	if j, _ := e.Get(ids["first"]); j.QueuePosition != 1 {
+		t.Fatalf("position not restored: %+v", j)
+	}
+	if err := e.MoveQueueJob(q, ids["second"], -1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.SaveBatch(BatchRequest{URLs: []string{server.URL + "/third"}, QueueID: q}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Close(); err != nil {
+		t.Fatal(err)
+	}
+	next := New(file, root)
+	if err := next.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer next.Close()
+	if n, err := next.StartQueue(q); n != 3 || err != nil {
+		t.Fatalf("start: %d %v", n, err)
+	}
+	for _, want := range []string{"/second", "/first", "/third"} {
+		select {
+		case got := <-requests:
+			if got != want {
+				t.Fatalf("started %q before %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("no request for %q", want)
+		}
+	}
+	for _, name := range []string{"second", "first", "third"} {
+		waitQueueFile(t, filepath.Join(root, name))
+	}
+	select {
+	case got := <-requests:
+		t.Fatalf("unexpected request %q", got)
+	default:
+	}
+}

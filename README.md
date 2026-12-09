@@ -62,9 +62,13 @@ Under **Tools → Options / Settings**:
 
 Settings are **persisted** in `downloads.json` and are used by all **new** downloads. Existing files keep the connection count they started with, preventing corrupted partial downloads. Individual tasks can override the default **before** downloading starts.
 
-**Working with the download list:** Use the Pause or Resume icon on a file without selecting it first. To act on several files, tick their boxes, Ctrl-click individual rows, or Shift-click a range. Right-click a file (or choose its **More actions** button) for **Open folder**, **Remove**, or **Add to queue**. Pause active downloads before moving them to a named queue. Under **Named queues**, choose a queue, set its simultaneous downloads to 1, 2, or 3, and then start it. The app-wide limit still applies.
+**Working with the download list:** Use the Pause or Resume icon on a file without selecting it first. To act on several files, tick their boxes, Ctrl-click individual rows, or Shift-click a range. Right-click a file (or choose its **More actions** button) for **Open folder**, **Remove**, or **Add to queue**. Pause active downloads before moving them to a named queue. In **Queues**, see each queue’s members, add existing jobs, reorder what starts next, set 1, 2, or 3 simultaneous downloads and choose **Start**. The app-wide limit still applies. Reordering does not interrupt files already downloading.
 
 **Add URL** shows your saved download folder and connections. **Choose another folder** overrides only that operation; it does not change Settings. Without an override, separate installer-folder routing still applies if enabled.
+
+**Resume after closing the app:** Unfinished downloads resume from saved parts when the server supports byte ranges and the file has not changed. Downloads you explicitly paused stay paused. If the origin no longer supports resuming that exact file, the app leaves the partial bytes and explains why it cannot continue safely.
+
+**From the browser:** Right-click a single link and pick **Download with You Want Download…**. The app receives the URL without copying from the clipboard and shows its Add URL confirmation. Nothing is downloaded before you choose **Start download**. The separate selected-links browser review remains available for multiple links.
 
 See [named queues and selected-link review](docs/named-download-queues.md), [optional Chrome/Edge setup](docs/browser-extension.md) and [the IDM feature comparison](docs/feature-comparison.md). Start the optional Chrome/Edge setup from app Settings. The app supplies the extension; the browser still requires you to approve loading it. Browser integration does not intercept unrelated downloads. This is independent MIT-licensed software.
 

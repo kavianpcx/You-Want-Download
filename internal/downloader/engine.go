@@ -52,26 +52,27 @@ type RouteUsage struct {
 }
 
 type Job struct {
-	QueueID     string       `json:"queueId,omitempty"`
-	QueueHeld   bool         `json:"queueHeld,omitempty"`
-	ID          string       `json:"id"`
-	URL         string       `json:"url"`
-	FileName    string       `json:"fileName"`
-	Directory   string       `json:"directory"`
-	Target      string       `json:"target"`
-	Status      string       `json:"status"`
-	CreatedAt   string       `json:"createdAt"`
-	ScheduledAt string       `json:"scheduledAt,omitempty"`
-	Total       *int64       `json:"total"`
-	Downloaded  int64        `json:"downloaded"`
-	Speed       int64        `json:"speed"`
-	Error       string       `json:"error,omitempty"`
-	Validator   string       `json:"validator,omitempty"`
-	Connections int          `json:"connections"`
-	Parts       []Part       `json:"parts,omitempty"`
-	Routes      []RouteUsage `json:"routes,omitempty"`
-	SHA256      string       `json:"sha256,omitempty"`
-	Verified    bool         `json:"verified,omitempty"`
+	QueueID       string       `json:"queueId,omitempty"`
+	QueuePosition int          `json:"queuePosition,omitempty"`
+	QueueHeld     bool         `json:"queueHeld,omitempty"`
+	ID            string       `json:"id"`
+	URL           string       `json:"url"`
+	FileName      string       `json:"fileName"`
+	Directory     string       `json:"directory"`
+	Target        string       `json:"target"`
+	Status        string       `json:"status"`
+	CreatedAt     string       `json:"createdAt"`
+	ScheduledAt   string       `json:"scheduledAt,omitempty"`
+	Total         *int64       `json:"total"`
+	Downloaded    int64        `json:"downloaded"`
+	Speed         int64        `json:"speed"`
+	Error         string       `json:"error,omitempty"`
+	Validator     string       `json:"validator,omitempty"`
+	Connections   int          `json:"connections"`
+	Parts         []Part       `json:"parts,omitempty"`
+	Routes        []RouteUsage `json:"routes,omitempty"`
+	SHA256        string       `json:"sha256,omitempty"`
+	Verified      bool         `json:"verified,omitempty"`
 }
 type Snapshot struct {
 	Queues   []DownloadQueue `json:"queues,omitempty"`
@@ -170,6 +171,15 @@ func (e *Engine) Init() error {
 				j.Status = "queued"
 			}
 			j.Speed = 0
+			if j.Status != "completed" {
+				// The JSON progress counter can predate an abrupt shutdown. The
+				// existing partial files describe what is actually recoverable.
+				j.Downloaded = 0
+				j.Routes = nil
+				if _, count, err := e.partialSizes(j, j.Parts); err == nil {
+					j.Downloaded = count
+				}
+			}
 			e.jobs = append(e.jobs, j)
 		}
 		e.mu.Unlock()
@@ -229,13 +239,20 @@ func (e *Engine) saveLocked() error {
 		return err
 	}
 	tmp := e.stateFile + ".tmp"
-	if err = os.WriteFile(tmp, raw, 0600); err != nil {
+	file, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err != nil {
 		return err
 	}
-	if err = os.Rename(tmp, e.stateFile); err != nil {
+	defer os.Remove(tmp)
+	_, writeErr := file.Write(raw)
+	if writeErr == nil {
+		writeErr = file.Sync()
+	}
+	closeErr := file.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
 		return err
 	}
-	return nil
+	return replaceStateFile(tmp, e.stateFile)
 }
 func newID() string {
 	b := make([]byte, 16)
@@ -562,6 +579,11 @@ func (e *Engine) pump() {
 		e.mu.Unlock()
 		return
 	}
+	if len(e.active) >= e.settings.Concurrency {
+		e.mu.Unlock()
+		e.progressEvent()
+		return
+	}
 	queueLimits := make(map[string]int, len(e.queues))
 	activeByQueue := make(map[string]int)
 	for _, q := range e.queues {
@@ -574,23 +596,42 @@ func (e *Engine) pump() {
 			activeByQueue[j.QueueID]++
 		}
 	}
-	// Oldest queued jobs run first, just like an ordinary FIFO queue.
-	for i := len(e.jobs) - 1; i >= 0 && len(e.active) < e.settings.Concurrency; i-- {
+	// Preserve the global FIFO slots, but choose the highest-priority eligible
+	// member each time a named queue gets one of those slots.
+	now := time.Now()
+	ready := make([]*Job, 0)
+	grouped := make(map[string][]*Job)
+	for i := len(e.jobs) - 1; i >= 0; i-- {
 		j := e.jobs[i]
 		if j.Status != "queued" || j.QueueHeld {
 			continue
 		}
-		if limit := queueLimits[j.QueueID]; limit != 0 && activeByQueue[j.QueueID] >= limit {
+		if _, active := e.active[j.ID]; active {
 			continue
 		}
-		if _, ok := e.active[j.ID]; ok {
+		if at, err := time.Parse(time.RFC3339, j.ScheduledAt); err == nil && at.After(now) {
 			continue
 		}
-		if j.ScheduledAt != "" {
-			t, err := time.Parse(time.RFC3339, j.ScheduledAt)
-			if err == nil && t.After(time.Now()) {
+		ready = append(ready, j)
+		if j.QueueID != "" {
+			grouped[j.QueueID] = append(grouped[j.QueueID], j)
+		}
+	}
+	for _, candidates := range grouped {
+		sortQueueJobs(candidates)
+	}
+	for _, slot := range ready {
+		if len(e.active) >= e.settings.Concurrency {
+			break
+		}
+		j := slot
+		if slot.QueueID != "" {
+			if limit := queueLimits[slot.QueueID]; limit != 0 && activeByQueue[slot.QueueID] >= limit {
 				continue
 			}
+			q := grouped[slot.QueueID]
+			j = q[0]
+			grouped[slot.QueueID] = q[1:]
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		if j.QueueID != "" {
@@ -822,23 +863,25 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	}()
 	defer func() { close(samplerDone); <-samplerStopped }()
 	e.mu.Lock()
-	if len(j.Parts) > 0 && ((j.Total != nil && size != nil && *j.Total != *size) ||
-		(strings.HasPrefix(j.Validator, "\"") && validator != "" && j.Validator != validator)) {
+	_, savedBytes, err := e.partialSizes(j, j.Parts)
+	if err != nil {
 		e.mu.Unlock()
-		return errors.New("remote file changed; remove and add the task again")
+		return err
 	}
-	if ranges && len(j.Parts) > 0 && j.Validator != validator {
-		// A legacy task without a strong validator cannot reuse saved bytes.
-		ranges = false
-		routes = routes[:1]
-	}
-	if !ranges && len(j.Parts) > 0 {
-		for i := range j.Parts {
-			if err := os.Remove(e.partPath(j, i)); err != nil && !os.IsNotExist(err) {
-				e.mu.Unlock()
-				return err
-			}
+	if savedBytes > 0 {
+		// Never append a newer representation, or silently delete a partial
+		// download if the server stops supporting validated Range requests.
+		if j.Total != nil && size != nil && *j.Total != *size ||
+			j.Validator != "" && validator != "" && j.Validator != validator {
+			e.mu.Unlock()
+			return errors.New("remote file changed; remove and add the download again to start over")
 		}
+		if !ranges || j.Total == nil || size == nil || j.Validator == "" || j.Validator != validator {
+			e.mu.Unlock()
+			return errors.New("server cannot safely resume the saved bytes; remove and add the download again to start over")
+		}
+	} else {
+		// A snapshot can outlive an empty probe, so recompute its layout.
 		j.Parts = nil
 	}
 	j.Total = size
@@ -875,20 +918,9 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	}
 
 	// Existing bytes on disk are authoritative; speed and progress counters are not.
-	sizes := make([]int64, len(parts))
-	var downloaded int64
-	for i, p := range parts {
-		info, err := os.Stat(e.partPath(j, i))
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		if err == nil {
-			sizes[i] = info.Size()
-		}
-		if p.End >= p.Start && sizes[i] > p.End-p.Start+1 {
-			return errors.New("partial data exceeds its segment boundary")
-		}
-		downloaded += sizes[i]
+	sizes, downloaded, err := e.partialSizes(j, parts)
+	if err != nil {
+		return err
 	}
 	e.mu.Lock()
 	j.Downloaded = downloaded
@@ -961,6 +993,28 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	}
 	return e.assemble(ctx, j)
 }
+func (e *Engine) partialSizes(j *Job, parts []Part) ([]int64, int64, error) {
+	sizes := make([]int64, len(parts))
+	var downloaded int64
+	for i, p := range parts {
+		info, err := os.Stat(e.partPath(j, i))
+		if err != nil && !os.IsNotExist(err) {
+			return nil, 0, err
+		}
+		if err == nil {
+			if !info.Mode().IsRegular() {
+				return nil, 0, errors.New("partial data is not a regular file")
+			}
+			sizes[i] = info.Size()
+		}
+		if p.End >= p.Start && sizes[i] > p.End-p.Start+1 {
+			return nil, 0, errors.New("partial data exceeds its segment boundary")
+		}
+		downloaded += sizes[i]
+	}
+	return sizes, downloaded, nil
+}
+
 func (e *Engine) partPath(j *Job, i int) string {
 	return filepath.Join(j.Directory, fmt.Sprintf(".ywd-%s-%d.part", j.ID, i))
 }
@@ -1006,7 +1060,7 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 	}
 	return preferred, errors.New("exhausted retries")
 }
-func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, dest string, p Part, existing int64, ranges bool, limiter *transferLimiter) error {
+func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, dest string, p Part, existing int64, ranges bool, limiter *transferLimiter) (result error) {
 	h := http.Header{}
 	start := p.Start + existing
 	useRange := ranges && p.End >= 0
@@ -1061,6 +1115,13 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 	if err != nil {
 		return err
 	}
+	defer func() {
+		// Sync before releasing the file even when a pause/close interrupted
+		// the stream, so the recorded byte prefix survives a normal reboot.
+		if err := errors.Join(file.Sync(), file.Close()); result == nil && err != nil {
+			result = err
+		}
+	}()
 	buffer := make([]byte, 64*1024)
 	remaining := p.End - start + 1
 	for {
@@ -1069,12 +1130,10 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 		stall.Stop()
 		if n > 0 {
 			if err := limiter.wait(ctx, n); err != nil {
-				file.Close()
 				return err
 			}
 			if p.End >= p.Start && int64(n) > remaining {
-				file.Close()
-				if err := os.Truncate(dest, existing); err != nil {
+				if err := file.Truncate(existing); err != nil {
 					return err
 				}
 				e.mu.Lock()
@@ -1086,11 +1145,9 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 			}
 			written, writeErr := file.Write(buffer[:n])
 			if writeErr != nil {
-				file.Close()
 				return writeErr
 			}
 			if written != n {
-				file.Close()
 				return io.ErrShortWrite
 			}
 			e.mu.Lock()
@@ -1104,23 +1161,14 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 			break
 		}
 		if readErr != nil {
-			file.Close()
 			if requestCtx.Err() != nil && ctx.Err() == nil {
 				return errors.New("network route stalled while reading the file")
 			}
 			return readErr
 		}
 		if err := ctx.Err(); err != nil {
-			file.Close()
 			return err
 		}
-	}
-	if err := file.Sync(); err != nil {
-		file.Close()
-		return err
-	}
-	if err := file.Close(); err != nil {
-		return err
 	}
 	if p.End >= p.Start {
 		info, err := os.Stat(dest)

@@ -66,10 +66,14 @@ def main():
         page.get_by_role('button', name='Minimize').click()
         page.get_by_role('button', name='Close').click()
         # Navigate all library views and ensure true display switching.
-        for label,title in [('Downloading','Downloading'),('Queue','Queue'),('Completed','Completed'),('Failed','Failed'),('All downloads','All downloads')]:
+        for label,title in [('Downloading','Downloading'),('Completed','Completed'),('Failed','Failed'),('All downloads','All downloads')]:
             page.get_by_role('navigation', name='Main sections').get_by_role('button', name=label).click()
             assert page.locator('#page-title').text_content() == title, (label, page.locator('#page-title').text_content(), errors)
             assert page.locator('.nav-btn.selected').count() == 1
+        page.locator('.menu').filter(has=page.locator('summary',has_text='View')).locator('summary').click()
+        page.get_by_role('button',name='Waiting or paused').click()
+        assert page.locator('#page-title').text_content() == 'Waiting or paused'
+        page.get_by_role('button',name='All downloads',exact=True).click()
         # Test each actual top-level application menu; buttons must do something.
         for top in ['Tasks', 'Downloads', 'View', 'Tools', 'Help']:
             menu = page.locator('.menu').filter(has=page.locator('summary',has_text=top))

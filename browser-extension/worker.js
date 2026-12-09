@@ -1,18 +1,48 @@
 import { collectLinks } from './links.js';
 
-const menu = 'send-to-you-want-download';
+const directMenu = 'download-direct-ywd';
+const selectionMenu = 'send-to-you-want-download';
+const nativeHost = 'com.you_want_download.browser';
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: menu, title: 'Send link(s) to You Want Download', contexts: ['link', 'selection']
+  // Replace the previous menu definitions when an unpacked install is reloaded.
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: directMenu, title: 'Download with You Want Download…', contexts: ['link'],
+      targetUrlPatterns: ['http://*/*', 'https://*/*']
+    });
+    chrome.contextMenus.create({
+      id: selectionMenu, title: 'Review selected links in You Want Download', contexts: ['selection']
+    });
   });
 });
 
+function isDirectLink(url) {
+  // Link URLs supplied by Chrome are already serialized. Do not trim or split a
+  // signed URL; the native host also validates it before writing to the inbox.
+  if (typeof url !== 'string' || url.length > 2048 || !/^https?:\/\//i.test(url)
+      || /[\u0000-\u0020\u007f\\]/u.test(url)) return false;
+  try {
+    const parsed = new URL(url);
+    return !!parsed.hostname && !parsed.username && !parsed.password;
+  } catch { return false; }
+}
+
+export async function forwardDirectLink(url) {
+  if (!isDirectLink(url)) return false;
+  try {
+    const reply = await chrome.runtime.sendNativeMessage(nativeHost, { links: [url] });
+    if (reply?.ok === true) return true;
+  } catch { /* Missing helper: keep the person's chosen URL available for review. */ }
+  await stageLinks(url, true);
+  return false;
+}
+
 let pending = Promise.resolve();
-export function stageLinks(source) {
+export function stageLinks(source, directFallback = false) {
   // Only the most recent request is staged; tokens prevent an older tab showing it.
   pending = pending.catch(() => {}).then(async () => {
     const id = crypto.randomUUID();
-    await chrome.storage.session.set({ ywdReview: { id, ...collectLinks(source) } });
+    await chrome.storage.session.set({ ywdReview: { id, directFallback, ...collectLinks(source) } });
     return chrome.tabs.create({ url: chrome.runtime.getURL('review.html#' + id) });
   });
   return pending;
@@ -41,7 +71,14 @@ function selectedAnchorURLs() {
   return [...found];
 }
 chrome.contextMenus.onClicked.addListener(async (info,tab) => {
-  if (info.menuItemId !== menu) return;
+  if (info.menuItemId === directMenu) {
+    // This is a separate, explicit browser command; ordinary browser downloads
+    // and left-clicks are not observed or intercepted.
+    try { await forwardDirectLink(info.linkUrl); }
+    catch (error) { console.error('Could not forward the link for desktop review', error); }
+    return;
+  }
+  if (info.menuItemId !== selectionMenu) return;
   const source=[info.linkUrl||''];
   if(info.selectionText && Number.isInteger(tab?.id)){
     try{
@@ -51,5 +88,6 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
     }catch{ /* Restricted pages/frames: review only the explicit link or text. */ }
   }
   if(typeof info.selectionText==='string' && info.selectionText.length<=16384)source.push(info.selectionText);
-  stageLinks(source.join('\n')).catch(error=>console.error('Could not open You Want Download review', error));
+  try { await stageLinks(source.join('\n')); }
+  catch (error) { console.error('Could not open You Want Download review', error); }
 });

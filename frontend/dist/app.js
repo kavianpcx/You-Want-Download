@@ -266,8 +266,8 @@ function matches(i){
  return byView&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query));
 }
 function count(s){return state.items.filter(i=>s==='all'||(s==='queued'?isQueued(i):i.status===s)).length}
-function switchView(next){closeDownloadMenu();const previous=view;view=next;document.querySelectorAll('.nav-btn[data-view]').forEach(b=>{const current=b.dataset.view===view;b.classList.toggle('selected',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const labels={all:'All downloads',downloading:'Downloading',queued:'Queue',completed:'Completed',error:'Failed',settings:'Settings',updates:'Updates'};$('page-title').textContent=labels[view]||'Downloads';for(const sec of ['downloads','settings','updates']){const pane=$(sec+'-screen');const active=sec==='downloads'?!['settings','updates'].includes(view):sec===view;pane.hidden=!active;pane.classList.toggle('active-screen',active)}$('search').closest('label').hidden=['settings','updates'].includes(view);$('file-type-control').hidden=['settings','updates'].includes(view);if(view==='settings'&&previous!=='settings'){hydrateSettings();loadAdapters()}renderList()}
-function renderCounts(){for(const s of ['all','downloading','queued','completed','error'])$('cnt-'+s).textContent=count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
+function switchView(next){closeDownloadMenu();const previous=view;view=next;document.querySelectorAll('.nav-btn[data-view]').forEach(b=>{const current=b.dataset.view===view;b.classList.toggle('selected',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting or paused',completed:'Completed',error:'Failed',settings:'Settings',updates:'Updates'};$('page-title').textContent=labels[view]||'Downloads';for(const sec of ['downloads','settings','updates']){const pane=$(sec+'-screen');const active=sec==='downloads'?!['settings','updates'].includes(view):sec===view;pane.hidden=!active;pane.classList.toggle('active-screen',active)}$('search').closest('label').hidden=['settings','updates'].includes(view);$('file-type-control').hidden=['settings','updates'].includes(view);if(view==='settings'&&previous!=='settings'){hydrateSettings();loadAdapters()}renderList()}
+function renderCounts(){for(const s of ['all','downloading','completed','error'])$('cnt-'+s).textContent=count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
 function selectOnly(id){
  selectedIds.clear();
  if(id)selectedIds.add(id);
@@ -376,7 +376,7 @@ function row(i){
  const file=el('div','file-cell'),fileIcon=el('div','file-icon'),fileText=el('div','file-text');
  const mark=el('input','row-select');mark.type='checkbox';mark.checked=checked;mark.dataset.part='select';mark.setAttribute('aria-label','Select '+i.fileName);
  mark.addEventListener('click',e=>{e.stopPropagation();selectRow(i.id,{toggle:true,range:e.shiftKey})});
- fileIcon.append(icon('file'));const name=el('strong','',i.fileName);const host=el('small','');
+ const type=fileType(i.fileName);fileIcon.dataset.fileType=type;fileIcon.append(icon(type==='other'?'file':'file-'+type));const name=el('strong','',i.fileName);const host=el('small','');
  try{host.textContent=new URL(i.url).hostname}catch{host.textContent=i.url}
  fileText.append(name,host);file.append(mark,fileIcon,fileText);
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
@@ -427,7 +427,7 @@ function renderList(){
    empty.append(icon('download'),el('strong','',state.items.length?'No matching downloads':'No downloads yet'),el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
    const filtersOn=query||$('file-type-filter').value!=='all';
    const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':'Add download');
-   btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';renderList();$('search').focus()}:openAdd);
+   btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:openAdd);
    empty.append(btn);list.replaceChildren(emptyRow);
  }else{
    const cells=document.createDocumentFragment();
@@ -449,7 +449,8 @@ function renderSelected(){
  $('details').hidden=!showDetails;
  $('action-resume').disabled=!jobs.some(canResume);
  $('action-pause').disabled=!jobs.some(canPause);
- $('selection-count').textContent=jobs.length>1?`${jobs.length} selected`:'';
+ const selectionText=jobs.length>1?`${jobs.length} selected`:'';
+ if($('selection-count').textContent!==selectionText)$('selection-count').textContent=selectionText;
  const all=$('select-visible');
  all.disabled=!visible.length;all.checked=!!visible.length&&jobs.length===visible.length;
  all.indeterminate=jobs.length>0&&jobs.length<visible.length;
@@ -558,4 +559,4 @@ function bindClicks(){
 }
 async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
  refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'))}
-startup();
+window.ywdStartupReady=startup();

@@ -17,7 +17,7 @@
    <label>New queue name<input id="assignment-name" maxlength="80" autocomplete="off"></label>
    <label>Simultaneous downloads<select id="assignment-limit" data-native-select><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label>
   </div>
-  <p class="queue-note">Files and partial progress stay where they are. Start them from Named queues. Pause active downloads first.</p>
+  <p class="queue-note">Files and partial progress stay where they are. Start them from Queues. Pause active downloads first.</p>
   <p id="assignment-feedback" class="queue-feedback" role="status"></p>
   <div class="dialog-buttons"><button type="button" class="secondary-btn" id="assignment-cancel">Cancel</button><button type="submit" class="primary-btn">Add to queue</button></div>
  </form>`;
@@ -26,6 +26,110 @@
  limitControl.className='queue-limit-control';
  limitControl.innerHTML=`<label>Simultaneous downloads<select id="queue-limit" data-native-select><option value="0" disabled>App default</option><option value="1">1 at a time</option><option value="2">2 at a time</option><option value="3">3 at a time</option></select></label><button type="button" class="secondary-btn" id="queue-save-limit">Save limit</button>`;
  byId('queue-summary').before(limitControl);
+ byId('queues-heading').textContent='Queues';
+ manager.querySelector('[data-queue-dismiss]').setAttribute('aria-label','Close queues');
+ const members=byId('queue-jobs'), imports=document.createElement('section');
+ members.before(imports);
+ imports.className='queue-import';
+ imports.innerHTML=`
+ <button type="button" class="secondary-btn" id="queue-show-existing" aria-expanded="false" aria-controls="queue-existing">Add existing downloads</button>
+ <div id="queue-existing" hidden>
+   <p class="queue-note">Select downloads to move here. Pause running downloads first. Nothing starts until you start the queue.</p>
+   <ul id="queue-existing-list" aria-label="Existing downloads"></ul>
+   <button type="button" id="queue-import-save" class="primary-btn">Add selected downloads</button>
+ </div>`;
+ const importButton=byId('queue-show-existing'), importPanel=byId('queue-existing');
+ const importList=byId('queue-existing-list'), importSave=byId('queue-import-save');
+ let memberKey='', importKey='', importSelection=new Set();
+ const updateImport=()=>{
+   for (const input of importList.querySelectorAll('input')) input.checked=importSelection.has(input.value);
+   importSave.disabled=busy||!importSelection.size||importSelection.size>200;
+ };
+ function closeImports(){
+   importSelection.clear();importPanel.hidden=true;importButton.setAttribute('aria-expanded','false');
+ }
+ function renderImport(q){
+   importButton.disabled=busy||!q||!api?.AssignQueue||!!q.scheduledAt;
+   if(importPanel.hidden)return;
+   if(!q||q.scheduledAt){closeImports();return;}
+   const candidates=jobs.filter(j=>j.queueId!==q.id&&['held','paused','queued','error'].includes(j.status)
+     && !available.find(x=>x.id===j.queueId)?.scheduledAt);
+   const ids=new Set(candidates.map(j=>j.id));
+   for(const id of importSelection)if(!ids.has(id))importSelection.delete(id);
+   const nextKey=JSON.stringify(candidates.map(j=>[j.id,j.fileName,j.queueId,j.status]));
+   if(nextKey!==importKey){
+     importKey=nextKey;
+     const focused=document.activeElement?.closest('#queue-existing input')?.value;
+     importList.replaceChildren(...candidates.map(j=>{
+       const item=document.createElement('li'), label=document.createElement('label');
+       const check=document.createElement('input');check.type='checkbox';check.value=j.id;
+       const name=document.createElement('span');name.textContent=j.fileName;
+       const detail=document.createElement('small');
+       detail.textContent=[displayStatus(j),available.find(x=>x.id===j.queueId)?.name].filter(Boolean).join(' · ');
+       label.append(check,name,detail);item.append(label);
+       check.onchange=()=>{check.checked?importSelection.add(j.id):importSelection.delete(j.id);updateImport()};
+       return item;
+     }));
+     if(!candidates.length){const empty=document.createElement('li');empty.textContent='No eligible downloads. Pause a download first, or add new links.';importList.append(empty)}
+     if(focused) ([...importList.querySelectorAll('input')].find(x=>x.value===focused)||importButton).focus();
+   }
+   for(const input of importList.querySelectorAll('input'))input.disabled=busy;
+   updateImport();
+ }
+ function displayStatus(j) {
+   const status=j.queueHeld?'held':j.status;
+   return ({held:'Waiting to start',paused:'Paused',downloading:'Downloading',queued:'Ready',error:'Failed',completed:'Completed'})[status]||status;
+ }
+ function renderMembers(q,downloads){
+   const key=JSON.stringify([q?.id,downloads.map(j=>[j.id,j.fileName,displayStatus(j)])]);
+   if(key!==memberKey){
+     memberKey=key;
+     const focused=document.activeElement?.closest('#queue-jobs button');
+     const focusedID=focused?.dataset.job, focusedMove=focused?.dataset.move;
+     members.replaceChildren(...downloads.map((job,i)=>{
+       const item=document.createElement('li'), details=document.createElement('div'), actions=document.createElement('div');
+       const name=document.createElement('span'), status=document.createElement('small');
+       name.textContent=(i+1)+'. '+job.fileName;status.textContent=displayStatus(job);
+       details.append(name,status);actions.className='queue-member-actions';
+       for(const [delta,icon,direction,atEnd] of [[-1,'↑','up',i===0],[1,'↓','down',i===downloads.length-1]]){
+         const button=document.createElement('button');button.type='button';button.className='secondary-btn';
+         button.dataset.job=job.id;button.dataset.move=String(delta);button.dataset.end=String(atEnd);
+         button.textContent=icon;button.setAttribute('aria-label',`Move ${job.fileName} ${direction}`);
+         button.title=`Move ${direction}`;button.onclick=()=>void moveMember(q.id,job.id,delta);
+         actions.append(button);
+       }
+       item.append(details,actions);return item;
+     }));
+     if(q&&!downloads.length){const empty=document.createElement('li');empty.textContent='No downloads in this queue yet.';members.append(empty);}
+     if(focusedID) focusMember(focusedID,focusedMove);
+   }
+   for(const button of members.querySelectorAll('button')){
+     button.disabled=busy||button.dataset.end==='true'||!api?.MoveQueueJob;
+   }
+ }
+ function focusMember(id,delta){
+   const candidates=[...members.querySelectorAll('button')].filter(b=>b.dataset.job===id&&b.dataset.end!=='true');
+   (candidates.find(b=>b.dataset.move===String(delta))||candidates[0]||managerPicker).focus();
+ }
+ async function moveMember(queueID,jobID,delta){
+   await run(manager,async()=>{
+     await call('MoveQueueJob',queueID,jobID,delta);
+     await refreshFromBackend();
+     setFeedback(manager,'Queue order saved. Active downloads continue.');
+   });
+   focusMember(jobID,delta);
+ }
+ importButton.onclick=()=>{
+   if(!importPanel.hidden){closeImports();return;}
+   importKey='';importPanel.hidden=false;importButton.setAttribute('aria-expanded','true');
+   renderManager();importList.querySelector('input')?.focus();
+ };
+ importSave.onclick=()=>run(manager,async()=>{
+   await call('AssignQueue',{ids:[...importSelection],queueId:managerPicker.value,queueName:'',concurrency:1});
+   closeImports();await refreshFromBackend();
+   setFeedback(manager,'Downloads added. Start the queue when you are ready.');
+ });
+
  const managerHelp=manager.querySelector('.queue-note');
  if(managerHelp) managerHelp.textContent=managerHelp.textContent.replace('Downloads use your usual connection and concurrency settings.', 'Downloads use your usual connection settings. The queue limit and the overall app limit both apply.');
 
@@ -46,7 +150,7 @@
  }
  function renderManager() {
    const q=available.find(x=>x.id===managerPicker.value);
-   const downloads=q?jobs.filter(j=>j.queueId===q.id):[];
+   const downloads=q?jobs.filter(j=>j.queueId===q.id).reverse().sort((a,b)=>(a.queuePosition||0)-(b.queuePosition||0)):[];
    const waiting=downloads.filter(j=>j.queueHeld).length;
    const paused=downloads.filter(j=>!j.queueHeld&&['paused','error'].includes(j.status)).length;
    const limitKey=q ? q.id+':'+(q.concurrency||0) : '';
@@ -57,12 +161,9 @@
    limitPicker.disabled=busy||!q;
    limitSave.disabled=busy||!q||!dirtyLimit;
 
-   byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'No queue selected. Add links to create a named queue.';
-   byId('queue-jobs').replaceChildren(...downloads.map(job=>{
-     const li=document.createElement('li');
-     li.textContent=`${job.fileName} · ${job.queueHeld?'Held':job.status}`;
-     return li;
-   }));
+   byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'No queue selected. Add links to create a queue.';
+   renderMembers(q,downloads);
+   renderImport(q);
    byId('queue-current').textContent=q?.scheduledAt?'Scheduled: '+localFormat.format(new Date(q.scheduledAt)):'No start scheduled.';
    byId('queue-clear').disabled=busy||!q?.scheduledAt;
    byId('queue-start').disabled=busy||!(waiting||paused);
@@ -117,7 +218,7 @@
      const id=await call('AssignQueue',{ids:assignIDs,queueId:assignPicker.value,queueName:assignName.value.trim(),concurrency:Number(assignLimit.value)});
      selectedQueue=id;
      assignment.close();
-     report('Downloads added to the queue. Open Named queues to start them.');
+     report('Downloads added to the queue. Open Queues to start them.');
    } catch(error) {
      byId('assignment-feedback').textContent=error?.message||String(error);
    } finally {controls.forEach(control=>control.disabled=false);busy=false}
@@ -157,7 +258,7 @@
    updateSelection();
  }
  async function call(method,...args) {
-   if (!api?.[method]) throw new Error('Named queues are available in the installed desktop app.');
+   if (!api?.[method]) throw new Error('Queues are available in the installed desktop app.');
    return api[method](...args);
  }
  async function run(dialog,fn) {
@@ -221,6 +322,7 @@
  async function openManager(id='') {
    if(manager.open||busy||document.querySelector('dialog[open]'))return;
    selectedQueue=id||selectedQueue;
+   closeImports();
    schedule.value='';
    setFeedback(manager,'');
    setPicker(managerPicker,'Choose a queue',selectedQueue);
@@ -239,8 +341,13 @@
    return date;
  }
  // Native inbox integrations may only open review, never select or submit rows.
- window.reviewDownloadLinks = urls => {
-   if(Array.isArray(urls)&&urls.length>0&&urls.length<=200&&urls.every(u=>typeof u==='string'&&u.length<=8192&&!/[\r\n]/.test(u))) return openBatch(urls);
+ window.reviewDownloadLinks = async urls => {
+   if(!Array.isArray(urls)||!urls.length||urls.length>200||!urls.every(u=>typeof u==='string'&&u.length<=8192&&!/[\r\n]/.test(u))) return false;
+   if(busy||document.querySelector('dialog[open]'))return false;
+   if(urls.length===1&&typeof window.openYwdSingleLink==='function'&&await window.openYwdSingleLink(urls[0])!==false)return true;
+   if(busy||document.querySelector('dialog[open]'))return false;
+   await openBatch(urls);
+   return true;
  };
  window.runtime?.EventsOn?.('downloads:review-links',window.reviewDownloadLinks);
  async function takeBrowserLinks() {
@@ -252,8 +359,10 @@
      // Keep the dequeued item in memory rather than dropping it in that race.
      if(pendingBrowserLinks.length&&!busy&&!document.querySelector('dialog[open]')){
        const incoming=pendingBrowserLinks;
-       pendingBrowserLinks=[];
-       await window.reviewDownloadLinks(incoming);
+       if(await window.reviewDownloadLinks(incoming)) {
+         pendingBrowserLinks=[];
+         try {await api?.ShowBrowserReview?.()} catch (_) { /* staged review is still available */ }
+       }
      }
    } catch (error) {
      // Report visibly on focus; the timer retries transient bridge failures.
@@ -266,6 +375,7 @@
    void takeBrowserLinks();
  }
  byId('open-batch-review').onclick=()=>openBatch();
+ window.openYwdQueues=openManager;
  byId('open-named-queues').onclick=()=>openManager();
  for(const dialog of [batch,manager]) {
    dialog.querySelectorAll('[data-queue-dismiss]').forEach(button=>button.onclick=()=>{if(!busy)dialog.close()});
@@ -292,7 +402,7 @@
      batch.close();
    }).then(()=>{if(id){void openManager(id).then(()=>setFeedback(manager,'Links saved. No downloads have started.'))}});
  };
- managerPicker.onchange=()=>{selectedQueue=managerPicker.value;schedule.value='';setFeedback(manager,'');renderManager()};
+ managerPicker.onchange=()=>{closeImports();selectedQueue=managerPicker.value;schedule.value='';setFeedback(manager,'');renderManager()};
  byId('queue-add-batch').onclick=()=>openBatch([],managerPicker.value);
  byId('queue-start').onclick=()=>run(manager,async()=>{
    const started=await call('StartQueue',managerPicker.value);

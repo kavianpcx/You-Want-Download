@@ -19,3 +19,21 @@
 .queue-limit-control[hidden],#assignment-new[hidden]{display:none}
 .queue-limit-control label{flex:1;min-width:145px;margin-bottom:0}
 .queue-limit-control select{margin-top:5px}
+.queue-dialog select[data-native-select] {
+  appearance:none;
+  padding-right:34px;
+  background:#151e2a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23b3c9e6' stroke-width='1.8' d='m4 6 4 4 4-4'/%3E%3C/svg%3E") right 9px center/16px no-repeat;
+}
+.queue-dialog select:focus-visible,.queue-dialog button:focus-visible,.queue-import input:focus-visible {outline:2px solid #8ac2ff;outline-offset:2px}
+.queue-import {margin-top:8px}
+#queue-existing {margin-top:6px;padding:8px;border:1px solid #43546b;border-radius:8px}
+#queue-existing-list {list-style:none;padding:0;max-height:125px;margin:6px 0;overflow:auto}
+#queue-existing-list li {border-bottom:1px solid #43546b}
+#queue-existing-list label {display:flex;gap:8px;align-items:center;margin:0;padding:6px 2px;overflow-wrap:anywhere}
+#queue-existing-list input {appearance:auto;width:auto;margin:0;flex:none;accent-color:#70aaff}
+#queue-existing-list small,#queue-jobs small {color:#b4c6de;font-size:12px}
+#queue-existing-list small {margin-inline-start:auto}
+#queue-jobs li {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 4px 5px 3px}
+#queue-jobs small {display:block}
+.queue-member-actions {display:flex;gap:5px;flex-shrink:0}
+.queue-member-actions button {min-width:32px;padding:4px 7px}

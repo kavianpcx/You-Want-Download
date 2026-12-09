@@ -17,6 +17,18 @@ func (a *App) TakeBrowserLinks() ([]string, error) {
 	return browserinbox.Take()
 }
 
+// ShowBrowserReview is called only when a browser request opens its review UI.
+// Polling an empty inbox does not change window focus or visibility.
+func (a *App) ShowBrowserReview() {
+	if a.ctx == nil {
+		return
+	}
+	if wailsruntime.WindowIsMinimised(a.ctx) {
+		wailsruntime.WindowUnminimise(a.ctx)
+	}
+	wailsruntime.WindowShow(a.ctx)
+}
+
 func (a *App) OpenBrowserExtensionGuide() {
 	wailsruntime.BrowserOpenURL(a.ctx, "https://github.com/kavianpcx/You-Want-Download/blob/main/docs/browser-extension.md")
 }

@@ -198,8 +198,13 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
             }, indent=2), encoding="utf-8")
             screenshot(window, "windows-batch-after-download.png")
 
-            set_clipboard(window, uri + "/" + slow_name)
+            set_clipboard(window, "No URL in the smoke fixture clipboard yet")
             pick(window, "Add URL", {"Button"}, timeout=30, prefix=True).click_input()
+            slow_edit = pick(window, "Paste links", {"Edit"})
+            set_clipboard(window, uri + "/" + slow_name)
+            slow_edit.click_input()
+            send_keys("^v")
+            assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
             pick(window, "Start selected now", {"Button"}, timeout=25).click_input()
             wait_for(lambda: ("GET", "/" + slow_name) in snapshot_requests(), "Slow transfer never started", 30)
             pick(window, "Pause " + slow_name, {"Button"}, timeout=30).click_input()
@@ -207,6 +212,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
             assert not (downloads / slow_name).exists(), "Paused transfer completed before consent to resume"
             screenshot(window, "windows-row-paused.png")
             resume_fixture.set()
+            wait_for(lambda: resumable.is_enabled(), "Resume remains disabled")
             resumable.click_input()
             slow_hash = hashlib.sha256(payloads["/" + slow_name]).hexdigest()
             def resumed_bytes_match():

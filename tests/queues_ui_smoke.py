@@ -56,6 +56,13 @@ def run(port):
               });
               return id;
             },
+            MoveQueueJob:async (queue,id,delta)=>{
+              test.calls.push(['move',queue,id,delta]);
+              const ordered=test.items.filter(j=>j.queueId===queue).reverse().sort((a,b)=>(a.queuePosition||0)-(b.queuePosition||0));
+              const i=ordered.findIndex(j=>j.id===id);
+              [ordered[i],ordered[i+delta]]=[ordered[i+delta],ordered[i]];
+              ordered.forEach((j,i)=>j.queuePosition=i+1);
+            },
             SetQueueConcurrency:async (id,count)=>{
               test.calls.push(['limit',id,count]);
               test.queues.find(q=>q.id===id).concurrency=count;
@@ -94,7 +101,7 @@ def run(port):
         dialog.get_by_label("New queue name").fill("Work files")
         assert page.evaluate("test.calls") == []
         dialog.get_by_role("button", name="Save selected links").click()
-        manager = page.get_by_role("dialog", name="Named queues")
+        manager = page.get_by_role("dialog", name="Queues")
         expect(manager.get_by_text("1 held · 1 total")).to_be_visible()
         assert page.evaluate("test.calls") == [
             ["save", {"urls": ["https://example.net/two.zip"], "directory": "/selected folder",
@@ -116,7 +123,7 @@ def run(port):
         page.evaluate("test.inbox.push('https://example.net/browser.zip')")
         page.wait_for_timeout(1700)
         assert page.evaluate("test.inbox.length") == 1
-        manager.get_by_role("button", name="Close named queues").click()
+        manager.get_by_role("button", name="Close queues").click()
         expect(dialog.get_by_role("checkbox", name="https://example.net/browser.zip")).to_be_visible()
         expect(dialog.get_by_role("checkbox", name="https://example.net/browser.zip")).not_to_be_checked()
         expect(dialog.get_by_role("button", name="Save selected links")).to_be_disabled()
@@ -133,7 +140,7 @@ def run(port):
         assert page.evaluate("test.calls.at(-1)") == [
             "assign",{"ids":["0","paused"],"queueId":"","queueName":"Personal files","concurrency":2}
         ]
-        page.get_by_role("button", name="Named queues").click()
+        page.locator("#open-named-queues").click()
         expect(manager.get_by_text("2 held · 2 total")).to_be_visible()
         expect(manager.get_by_label("Simultaneous downloads")).to_have_value("2")
         manager.get_by_label("Simultaneous downloads").select_option("3")
@@ -143,6 +150,30 @@ def run(port):
         manager.get_by_role("button", name="Start selected queue").click()
         expect(manager.get_by_text("0 held · 2 total")).to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == ["start","q2"]
+
+        page.evaluate("""test.items.push(
+            {id:'import1',fileName:'Available.zip',status:'paused'},
+            {id:'active',fileName:'Active.zip',status:'downloading'},
+            {id:'complete',fileName:'Complete.zip',status:'completed'}
+        ); window.syncNamedQueueState({queues:test.queues,items:test.items})""")
+        manager.get_by_role("button", name="Add existing downloads").press("Enter")
+        pick = manager.get_by_role("checkbox", name="Available.zip", exact=False)
+        expect(pick).to_be_focused()
+        expect(manager.get_by_text("Active.zip")).not_to_be_visible()
+        expect(manager.get_by_text("Complete.zip")).not_to_be_visible()
+        pick.press("Space")
+        manager.get_by_role("button", name="Add selected downloads").click()
+        expect(manager.get_by_text("1 held · 3 total")).to_be_visible()
+        assert page.evaluate("test.calls.at(-1)") == [
+            "assign",{"ids":["import1"],"queueId":"q2","queueName":"","concurrency":1}
+        ]
+        lead = manager.locator("#queue-jobs li").first
+        old = lead.inner_text()
+        move_down = lead.get_by_role("button", name="Move", exact=False).last
+        move_down.press("Enter")
+        expect(manager.get_by_text("Queue order saved.", exact=False)).to_be_visible()
+        assert lead.inner_text() != old
+        assert page.evaluate("test.calls.at(-1)[0]") == "move"
 
         assert not errors, errors
         browser.close()

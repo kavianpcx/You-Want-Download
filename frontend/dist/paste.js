@@ -4,7 +4,7 @@
  const advanced=$('add-advanced'), folder=$('add-directory'), buttonStart=$('paste-start'), checkAll=$('paste-check-all'), selectAll=$('paste-select-all');
  const cap=30;
  let savedFolder="", savedConnections=4, separateInstallerFolder=false, folderOverride="";
- let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false;
+ let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false;
  const views={
    valid:['Not checked','link',''],
    invalid:['Invalid link','alert','This text is not an addable HTTP(S) link.'],
@@ -60,7 +60,7 @@
    selectAll.indeterminate=marked>0&&marked<defaultRows.length;
    buttonStart.disabled=locked||parsing||selectedRows.length===0;
    const scheduled=advancedEligible()&&$('add-schedule').value;
-   buttonStart.lastElementChild.textContent=submitting?'Adding…':scheduled?'Schedule download':'Start selected now';
+   buttonStart.lastElementChild.textContent=submitting?'Adding…':scheduled?'Schedule download':browserReview&&advancedEligible()?'Start download':'Start selected now';
    $('browse-directory').disabled=locked;
    $('paste-reset-folder').hidden=!folderOverride;
    $('paste-reset-folder').disabled=locked;
@@ -163,9 +163,10 @@
    }
  }
  const close=()=>{if(!submitting&&!choosing)dialog.close();};
- async function open(forceClipboard=false){
-   if(dialog.open){if(!lockAll())input.focus();return;}
-   if(document.querySelector('dialog[open]'))return;
+ async function open(forceClipboard=false,browserUrl=''){
+   if(dialog.open){if(!browserUrl&&!lockAll())input.focus();return false;}
+   if(document.querySelector('dialog[open]'))return false;
+   browserReview=Boolean(browserUrl);
    form.reset();folderOverride='';rows=[];rowsUI.replaceChildren();
    savedFolder=String(state.settings.downloadDirectory||'');
    savedConnections=Number(state.settings.segments)||4;
@@ -175,7 +176,16 @@
    resetAdvanced();parsing=false;feedback('');sync();
    const token=++generation;
    dialog.showModal();input.focus();
-   if(!forceClipboard&&state.settings.autoPaste===false)return;
+   if(browserReview){
+     input.value=browserUrl;
+     // This exact URL was explicitly selected in the browser and validated by
+     // the native inbox. The prose parser would trim edge punctuation, which
+     // can change a signed link. Submission still validates on the backend.
+     rows=[rowUI({url:browserUrl,status:'valid'},0)];
+     sync();
+     return true;
+   }
+   if(!forceClipboard&&state.settings.autoPaste===false)return true;
    try {
      const copied=await call('Clipboard');
      if(dialog.open&&generation===token&&!input.value&&typeof copied==='string'&&(forceClipboard||/https?:\/\//i.test(copied))){
@@ -183,8 +193,16 @@
        if(input.value){input.select();scheduleReview();}
      }
    }catch(error){if(forceClipboard&&dialog.open&&generation===token)feedback(error?.message||String(error),true);}
+   return true;
  }
  window.openPastedDownloads=open;
+ window.openYwdSingleLink=async url=>{
+   if(!api?.AddReviewedDownloads||typeof url!=='string'||url.length>2048||!/^https?:\/\//i.test(url)||/[\u0000-\u0020\u007f\\]/u.test(url))return false;
+   try{const parsed=new URL(url);if(!parsed.hostname||parsed.username||parsed.password)return false}catch{return false}
+   // A closed app may have a pending inbox item as it hydrates saved settings.
+   await window.ywdStartupReady;
+   return open(false,url);
+ };
  dialog.addEventListener('click',e=>{if(e.target===dialog)close()});
  dialog.addEventListener('cancel',e=>{if(submitting||choosing)e.preventDefault()});
  dialog.addEventListener('close',()=>{

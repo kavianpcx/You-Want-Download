@@ -76,6 +76,7 @@ jobs:
           python tests/pasted_links_ui_smoke.py
           python tests/everyday_ui_smoke.py
           python tests/updater_notice_ui_smoke.py
+          python tests/browser_single_review_ui_smoke.py
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
