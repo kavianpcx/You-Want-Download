@@ -217,8 +217,18 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(window, "Pause " + slow_name, {"Button"}, timeout=30).click_input()
             resumable = pick(window, "Resume " + slow_name, {"Button"}, timeout=30)
             assert not (downloads / slow_name).exists(), "Paused transfer completed before consent to resume"
-            pick(window, "More actions for " + slow_name, {"Button"}, timeout=30).click_input()
-            pick(window, "Properties", {"MenuItem", "Button"}, timeout=30, prefix=True).click_input()
+            # Open the menu on the keyboard as well as supporting mouse
+            # right-click (covered by Chromium). The app can replace a row
+            # while the paused snapshot settles, so reacquire it on retry.
+            def properties_menu_item():
+                more = pick(window, "More actions for " + slow_name, {"Button"}, timeout=10)
+                more.set_focus()
+                send_keys("+{F10}")
+                try:
+                    return pick(window, "Properties", {"MenuItem", "Button"}, timeout=3, prefix=True)
+                except AssertionError:
+                    return None
+            wait_for(properties_menu_item, "Properties menu did not open on the paused row", 25).click_input()
             source = pick(window, "Download URL", {"Edit"}, timeout=30).get_value()
             folder = pick(window, "Save to folder", {"Edit"}, timeout=30).get_value()
             assert source == uri + "/" + slow_name and Path(folder) == downloads
