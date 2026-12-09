@@ -136,3 +136,56 @@ func TestSpeedLimitBudgetSharedAndCancelable(t *testing.T) {
 		t.Fatalf("expected cancellation, got %v", err)
 	}
 }
+
+func TestTwentyFourAdaptersShareTwoDownloads(t *testing.T) {
+	payload := bytes.Repeat([]byte("route-fixture"), 650000)
+	sum := fmt.Sprintf("%x", sha256.Sum256(payload))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"same-file"`)
+		http.ServeContent(w, r, "payload.bin", time.Time{}, bytes.NewReader(payload))
+	}))
+	defer server.Close()
+	dir := t.TempDir()
+	e := New(filepath.Join(dir, "state.json"), dir)
+	settings := Settings{NetworkMode: "combine", DownloadDirectory: dir, Concurrency: 2, Segments: 12}
+	var routes []downloadRoute
+	for i := range 24 {
+		name := fmt.Sprintf("adapter-%02d", i)
+		settings.Interfaces = append(settings.Interfaces, name)
+		routes = append(routes, downloadRoute{label: name, client: &http.Client{Transport: taggedRoundTripper{base: http.DefaultTransport, tag: name}}})
+	}
+	if err := e.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	for i := len(settings.Interfaces); i < 32; i++ {
+		settings.Interfaces = append(settings.Interfaces, fmt.Sprintf("adapter-%02d", i))
+	}
+	if err := e.UpdateSettings(settings); err != nil {
+		t.Fatalf("32 selected adapters: %v", err)
+	}
+	settings.Interfaces = append(settings.Interfaces, "33rd adapter")
+	if err := e.UpdateSettings(settings); err == nil {
+		t.Fatal("expected adapter cap to reject 33 selected adapters")
+	}
+	contributed := make(map[string]bool)
+	for i := range 2 {
+		name := fmt.Sprintf("file%d", i)
+		job := &Job{ID: name, Status: "downloading", URL: server.URL, Directory: dir, Target: filepath.Join(dir, name),
+			Connections: 12, SHA256: sum}
+		if err := e.downloadWithRoutes(context.Background(), job, settings, routes); err != nil {
+			t.Fatal(err)
+		}
+		if !job.Verified || len(job.Routes) != 12 {
+			t.Fatalf("file %d: verified=%t, contributing routes=%v", i, job.Verified, job.Routes)
+		}
+		for _, route := range job.Routes {
+			if route.Bytes <= 0 || contributed[route.Label] {
+				t.Fatalf("file %d: expected new route with payload bytes, got %+v", i, route)
+			}
+			contributed[route.Label] = true
+		}
+	}
+	if len(contributed) != 24 {
+		t.Fatalf("expected 24 contributing routes, got %d", len(contributed))
+	}
+}

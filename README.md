@@ -18,8 +18,8 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 | Windows 10 / 11 x64 | File |
 | --- | --- |
-| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.5.3-x64-Setup.exe` |
-| Standalone portable program, no installation | `You-Want-Download-0.5.3-Portable.exe` |
+| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.5.7-x64-Setup.exe` |
+| Standalone portable program, no installation | `You-Want-Download-0.5.7-Portable.exe` |
 
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
@@ -74,9 +74,9 @@ See [named queues and selected-link review](docs/named-download-queues.md), [opt
 
 ## Use multiple Internet connections
 
-1. Connect Windows to two independent Internet links before opening the app. A simple setup is modem A over Ethernet and modem B over Wi-Fi. For two Wi-Fi networks, use a second adapter (for example a USB Wi-Fi dongle), with one adapter per network. The app does not connect to or authenticate with a second Wi-Fi itself.
-2. Open **Settings → Connection → Combine adapters**. Select the adapters you want. Leaving the list unchecked considers up to 16 active IPv4 adapters, including VPNs and virtual adapters.
-3. Set **Connections per file** to at least the number of links to use. For ten adapters, choose **10**, **12** or **16**. Start a large direct HTTP(S) download.
+1. Connect independent Internet links in your operating system before opening the app. A simple setup is modem A over Ethernet and modem B over Wi-Fi. For multiple Wi-Fi networks, use one adapter per network (for example a USB Wi-Fi dongle). The app cannot connect a Wi-Fi adapter to another network.
+2. Open **Settings → Connection → Combine adapters**. Select the adapters you want. Leaving the list unchecked considers up to 32 active IPv4 adapters, including VPNs and virtual adapters.
+3. Start large direct HTTP(S) downloads. For one file, set **Connections per file** to the number of links you want to use, up to 16. If you have more than 16 reachable compatible adapters, start multiple files; the app rotates each download’s initial requests across the eligible links.
 4. Select the download and open its details to see how many bytes each route has contributed in the current run.
 
 Each Windows socket uses the IPv4 address and outgoing interface of its assigned adapter. Compatible routes pick up work from a shared queue, so a faster route can download more chunks. A failed chunk can resume on another compatible adapter. The app uses one route when the server only offers a full response or its file version cannot be verified across byte-range responses.

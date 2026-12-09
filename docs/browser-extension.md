@@ -4,7 +4,7 @@ After setup, right-click a direct HTTP(S) download link and choose **Download wi
 
 For several links, highlight them or select plain HTTP(S) URLs and choose **Review selected links in You Want Download**. After you pick the links in the browser's review tab, send them to desktop review. If the native helper is unavailable, the browser review tab offers **Copy link for desktop**. This changes the clipboard only when you click it.
 
-The extension does not watch or interrupt normal browser downloads. It only acts on its own context menu commands or when you click its optional selection button, and starts no download on its own. It forwards no cookies, credentials, or request headers, so browser-only authenticated files may not work. Browser-restricted pages may allow right-clicking a direct link but prevent reading a highlighted selection.
+The extension does not watch or interrupt normal browser downloads. It acts on its context menu commands and, only on an opted-in tab, on the optional selection button or ordinary clicks on clear direct file links. It starts no download on its own. It forwards no cookies, credentials, or request headers, so browser-only authenticated files may not work. Browser-restricted pages may allow right-clicking a direct link but prevent reading a highlighted selection.
 
 ## Set up from the Windows desktop app
 
@@ -54,3 +54,9 @@ Once registered, use the context menu, uncheck any links you don't want, and cho
 Pin the extension in Chrome or Edge, then click its toolbar icon on an ordinary webpage to turn the selection button on for that tab. Highlight the text of one or more direct links and click **Download with You Want Download** beside the selection. The button appears only for actual selected links to public-looking HTTP(S) addresses, not plain text, browser-internal pages, local addresses, or more than 20 links. For plain HTTP(S) URLs, use the existing selection context menu.
 
 One link is sent to the desktop confirmation; several go to the existing review list first. Nothing downloads until you confirm it in the desktop app. Press Escape or × to dismiss the button. Clicking the toolbar icon again disables it, and navigating or reloading resets it; no permanent website access is requested. The optional button does not capture normal downloads or browser authentication.
+
+## Click a direct file without copying
+
+The same toolbar switch also handles ordinary left-clicks on unambiguous file links in the current tab: an explicit download link or a URL ending in a supported file extension. This opens a prefilled desktop confirmation, not a transfer. Browser actions that open a new tab (including Ctrl/Cmd-click), ordinary pages, active text selections, editable content, custom buttons, and the browser's own downloads aren't intercepted. Click the extension icon again to turn this off. The switch is off in other tabs and resets on navigation or reload.
+
+If the desktop helper is missing or can't accept the link, the extension opens its review tab with **Open in browser** and copy options. If the extension itself can't be reached, an **Open in browser** prompt appears next to the file link. Both require a separate click; the extension never starts the transfer for you.

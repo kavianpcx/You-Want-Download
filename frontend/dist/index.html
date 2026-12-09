@@ -4,7 +4,7 @@
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v4h16v-4"/></symbol>
  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
- <symbol id="i-all" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 10h16M10 10v10"/></symbol>
+ <symbol id="i-download-library" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 7v7m-3-3 3 3 3-3m-7 6h8"/></symbol>
  <symbol id="i-active" viewBox="0 0 24 24"><path d="m10 8 6 4-6 4V8Z"/><circle cx="12" cy="12" r="9"/></symbol>
  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h8"/><path d="m17 15 3 3-3 3"/></symbol>
  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
@@ -48,7 +48,7 @@
   <div class="brand"><span class="brand-icon"><svg><use href="#i-download"/></svg></span><div><strong>You Want Download</strong><small>Download manager</small></div></div>
   <div class="nav-caption">LIBRARY</div>
   <nav aria-label="Main sections" id="navigation">
-   <button class="nav-btn selected" data-view="all" aria-label="All downloads" title="All downloads" aria-current="page"><svg><use href="#i-all"/></svg><span>All downloads</span><span class="nav-number" id="cnt-all">0</span></button>
+   <button class="nav-btn selected" data-view="all" aria-label="All downloads" title="All downloads" aria-current="page"><svg aria-hidden="true"><use href="#i-download-library"/></svg><span>All downloads</span><span class="nav-number" id="cnt-all">0</span></button>
    <button class="nav-btn" data-view="downloading" aria-label="Downloading" title="Downloading"><svg><use href="#i-active"/></svg><span>Downloading</span><span class="nav-number" id="cnt-downloading">0</span></button>
    <button class="nav-btn" data-view="completed" aria-label="Completed" title="Completed"><svg><use href="#i-check"/></svg><span>Completed</span><span class="nav-number" id="cnt-completed">0</span></button>
    <button class="nav-btn" data-view="error" aria-label="Failed" title="Failed"><svg><use href="#i-alert"/></svg><span>Failed</span><span class="nav-number" id="cnt-error">0</span></button>
@@ -70,7 +70,7 @@
    <details class="menu"><summary>Help</summary><div class="menu-pop"><button data-command="repository">Source code</button><button data-command="releases">GitHub releases</button></div></details>
   </div>
   <header class="toolbar"><div class="page-name" id="page-title">All downloads</div><div class="toolbar-actions"><label id="file-type-control" class="file-type-control"><span>File type</span><select id="file-type-filter" aria-label="File type"><option value="all">All types</option><option value="archives">Archives</option><option value="documents">Documents</option><option value="images">Images</option><option value="music">Music</option><option value="programs">Programs</option><option value="video">Video</option><option value="other">Other</option></select></label><label class="searchbox"><svg><use href="#i-search"/></svg><input id="search" aria-label="Search downloads" placeholder="Search files…" autocomplete="off"></label></div></header>
-  <div id="browser-offer" class="browser-offer" hidden><span>Review selected links from Chrome or Edge with the optional extension.</span><button type="button" class="secondary-btn" id="browser-offer-setup">Extension setup</button><button type="button" class="secondary-btn" id="browser-offer-dismiss">Not now</button></div>
+  <div id="browser-offer" class="browser-offer" hidden><span>Review selected links from Chrome or Edge with the optional extension.</span><button type="button" class="secondary-btn" id="browser-offer-setup"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Extension setup</span></button><button type="button" class="secondary-btn" id="browser-offer-dismiss">Not now</button></div>
   <section id="downloads-screen" class="screen active-screen">
    <div class="action-strip" aria-label="Download toolbar">
     <button id="new-download" type="button" class="primary-btn"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button>
@@ -78,7 +78,7 @@
      <button id="action-resume" class="tool-btn" title="Resume selected" disabled><svg><use href="#i-play"/></svg>Resume</button>
      <button id="action-pause" class="tool-btn" title="Pause selected" disabled><svg><use href="#i-pause"/></svg>Pause</button>
     </div>
-    <button id="open-batch-review" class="secondary-btn" type="button" title="Save links to a named queue without starting">Save to queue</button>
+    <button id="open-batch-review" class="secondary-btn" type="button" title="Save links to a named queue without starting"><svg aria-hidden="true"><use href="#i-queue"/></svg><span>Save to queue</span></button>
     <span id="selection-count" class="selection-count" aria-live="polite"></span>
     <span class="strip-spacer"></span><span class="speed-readout" id="global-speed">↓ 0 B/s</span>
    </div>
@@ -108,20 +108,21 @@
   </div>
   <form id="settings-form">
    <div class="setting-group" data-setting-group="general">
+    <div class="setting-card" id="start-on-sign-in-card" hidden><div class="setting-info"><h2>Start with Windows</h2><p>Open minimized when you sign in. Windows can still disable this entry in Startup apps.</p><p id="start-on-sign-in-feedback" role="status"></p></div><label class="switch-label"><input type="checkbox" id="start-on-sign-in" aria-label="Start with Windows" aria-describedby="start-on-sign-in-feedback" disabled> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, copied text containing HTTP(S) links fills the input automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
-    <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Review selected links from Chrome or Edge. The app prepares the files; your browser asks you to finish adding it.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn">Set up in browser</button></div>
+    <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Review selected links from Chrome or Edge. The app prepares the files; your browser asks you to finish adding it.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Set up in browser</span></button></div>
     <p class="setting-foot">The clipboard is read only when you open Add URL. No background clipboard monitoring.</p>
    </div>
    <div class="setting-group" data-setting-group="connection" hidden>
     <div class="setting-card"><div class="setting-info"><h2>Connections per file (default)</h2><p>Split a supported file into parallel byte-range requests. All new downloads inherit this setting.</p></div><select id="settings-segments" aria-label="Default connections per file"><option>1</option><option>2</option><option>4</option><option>8</option><option>10</option><option>12</option><option>16</option></select></div>
-    <div class="setting-card"><div class="setting-info"><h2>Use multiple Internet connections</h2><p>Use up to 16 IPv4 adapters for a supported file. Set at least as many connections as the adapters you want to use.</p></div><select id="settings-network-mode" aria-label="Network routing mode"><option value="system">System default</option><option value="combine">Combine adapters</option></select></div>
-    <div id="network-controls" class="network-controls" hidden><div class="setting-info"><h2>Network adapters</h2><p>Connect both in Windows first, for example Ethernet and Wi-Fi, or a second USB Wi-Fi adapter. Select both adapters and set at least two connections per file. A proxy or a server without supported byte ranges or validators can limit downloads to one adapter. With none selected, the app considers up to 16 active IPv4 adapters.</p></div><div id="network-adapters" class="adapter-list"></div><button type="button" id="refresh-adapters" class="secondary-btn">Refresh adapters</button></div>
+    <div class="setting-card"><div class="setting-info"><h2>Use multiple Internet connections</h2><p>Spread downloads across up to 32 active IPv4 adapters, with up to 16 connections per file.</p></div><select id="settings-network-mode" aria-label="Network routing mode"><option value="system">System default</option><option value="combine">Combine adapters</option></select></div>
+    <div id="network-controls" class="network-controls" hidden><div class="setting-info"><h2 class="adapter-heading"><svg aria-hidden="true"><use href="#i-sliders"/></svg> Network adapters</h2><p>Connect your networks in the operating system first, for example Ethernet and Wi-Fi. Each Wi-Fi network needs its own adapter. Leave the boxes empty to consider active adapters automatically, including VPNs. A file server without verified byte ranges may use only one adapter. Use System default if you need a proxy.</p></div><div id="network-adapters" class="adapter-list"></div><div class="adapter-toolbar"><button type="button" id="refresh-adapters" class="secondary-btn"><svg aria-hidden="true"><use href="#i-update"/></svg> Refresh adapters</button><span id="network-adapter-summary" role="status"></span></div></div>
     <p class="setting-foot">Combining requires direct connections and matching HTTP range responses. Disable the configured proxy to use it.</p>
    </div>
    <div class="setting-group" data-setting-group="save" hidden>
-    <div class="setting-card path-card"><div class="setting-info"><h2>Default download folder</h2><p>Where all downloads go unless you choose a folder for a particular file.</p></div><div class="setting-path"><input id="settings-download-dir" aria-label="Default download directory" type="text" readonly><button type="button" class="secondary-btn" id="choose-download-dir">Browse</button></div></div>
+    <div class="setting-card path-card"><div class="setting-info"><h2>Default download folder</h2><p>Where all downloads go unless you choose a folder for a particular file.</p></div><div class="setting-path"><input id="settings-download-dir" aria-label="Default download directory" type="text" readonly><button type="button" class="secondary-btn" id="choose-download-dir"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>Browse</span></button></div></div>
     <div class="setting-card"><div class="setting-info"><h2>Separate software installers</h2><p>Store downloaded .exe, .msi, .msix and .appx installers in another folder.</p></div><label class="switch-label"><input id="settings-separate-programs" type="checkbox"> Enabled</label></div>
-    <div class="setting-card path-card"><div class="setting-info"><h2>Installer downloads folder</h2><p>This sets the destination of downloaded installer files. It does not change where programs are installed by Windows.</p></div><div class="setting-path"><input id="settings-programs-dir" aria-label="Software installers folder" type="text" readonly placeholder="Choose an installer folder"><button type="button" class="secondary-btn" id="choose-programs-dir">Browse</button></div></div>
+    <div class="setting-card path-card"><div class="setting-info"><h2>Installer downloads folder</h2><p>This sets the destination of downloaded installer files. It does not change where programs are installed by Windows.</p></div><div class="setting-path"><input id="settings-programs-dir" aria-label="Software installers folder" type="text" readonly placeholder="Choose an installer folder"><button type="button" class="secondary-btn" id="choose-programs-dir"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>Browse</span></button></div></div>
    </div>
    <div class="setting-group" data-setting-group="downloads" hidden>
     <div class="setting-card"><div class="setting-info"><h2>Simultaneous downloads</h2><p>How many different files can transfer at once. Jobs start in FIFO order.</p></div><select id="settings-concurrency" aria-label="Simultaneous downloads"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></div>
@@ -132,7 +133,7 @@
     <div class="setting-card path-card"><div class="setting-info"><h2>HTTP / HTTPS / SOCKS5 proxy</h2><p>Optional proxy URL for new transfers. Leave empty to use system environment proxy settings. Credentials are not stored.</p></div><div class="setting-path"><input id="settings-proxy" aria-label="Proxy URL" type="text" placeholder="socks5://127.0.0.1:1080"></div></div>
     <p class="setting-foot">Proxy settings apply to future or resumed downloads, not transfers already in progress.</p>
    </div>
-   <div class="setting-savebar"><span id="settings-saved-hint">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings">Save settings</button></div>
+   <div class="setting-savebar"><span id="settings-saved-hint">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save settings</span></button></div>
   </form>
  </section>
    <section id="updates-screen" class="screen updates-screen" hidden>
@@ -141,9 +142,9 @@
     <div class="update-copy"><h2>You're using <span id="update-current">the installed version</span></h2>
     <p id="update-status" role="status" aria-live="polite">Check for an update. Nothing is downloaded or installed without your approval.</p>
     <div id="update-progress" class="update-progress" hidden><label id="update-progress-label" for="update-progress-bar"></label><progress id="update-progress-bar" max="100"></progress></div>
-    <div class="update-buttons"><button id="check-update" class="primary-btn">Check for updates</button>
-    <button id="install-update" class="primary-btn" hidden>Download and install</button>
-    <button id="visit-release" class="secondary-btn">Open releases</button></div></div></div>
+    <div class="update-buttons"><button id="check-update" class="primary-btn"><svg aria-hidden="true"><use href="#i-update"/></svg><span>Check for updates</span></button>
+    <button id="install-update" class="primary-btn" hidden><svg aria-hidden="true"><use href="#i-download"/></svg><span>Download and install</span></button>
+    <button id="visit-release" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Open releases</span></button></div></div></div>
     <div class="update-hint"><strong>Before installing</strong><p>The app will close to apply the update. Finish or pause your downloads first. Open releases if you prefer to update manually.</p></div>
    </section>
  </main>
@@ -157,7 +158,7 @@
   <p id="properties-help" class="queue-note"></p>
   <label id="properties-restart-row" class="properties-restart" hidden><input id="properties-restart" type="checkbox"> Discard partial data and restart from zero when resumed</label>
   <p id="properties-feedback" class="queue-feedback" role="status"></p>
-  <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button">Pause to edit</button><button id="properties-save" class="primary-btn" type="submit">Save changes</button></div>
+  <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause to edit</span></button><button id="properties-save" class="primary-btn" type="submit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save changes</span></button></div>
  </form>
 </dialog>
 <dialog id="add-dialog" aria-labelledby="dialog-heading">
@@ -169,8 +170,8 @@
   </div>
   <div class="paste-stage">
    <label for="add-url">Paste links</label>
-   <textarea id="add-url" rows="3" maxlength="262144" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="paste-help" placeholder="https://example.com/archive.zip" autofocus></textarea>
-   <p id="paste-help">Paste one or more HTTP(S) links, even from a paragraph. Reviewing the text does not contact any website.</p>
+   <textarea id="add-url" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="paste-help" placeholder="https://example.com/archive.zip" autofocus></textarea>
+   <p id="paste-help">Paste up to 200 direct HTTP(S) links, including links inside text. Previewing them does not contact any website.</p>
   </div>
   <section id="paste-review" class="paste-review" aria-label="Review links" hidden>
    <div class="paste-review-head">
@@ -281,7 +282,7 @@
       <div class="queue-retry-row">
        <label for="queue-retry-count">Retries per file</label>
        <input id="queue-retry-count" type="number" min="1" max="10" step="1" inputmode="numeric" value="2">
-       <button id="queue-retry-save" type="button" class="secondary-btn">Save retry settings</button>
+       <button id="queue-retry-save" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save retry settings</span></button>
       </div>
       <p class="queue-note">Does not retry permanent errors such as 404, or bypass file verification.</p>
      </fieldset>
@@ -295,7 +296,7 @@
        <tbody id="queue-jobs"></tbody>
       </table>
      </div>
-     <button type="button" class="secondary-btn" id="queue-add-batch">Add links</button>
+     <button type="button" class="secondary-btn" id="queue-add-batch"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>Add links</span></button>
     </div>
    </div>
   </div>
@@ -303,7 +304,7 @@
    <p id="queue-feedback" class="queue-feedback" role="status"></p>
    <div id="queue-schedule-actions" class="scheduler-inline-actions">
     <button type="button" class="secondary-btn" id="queue-clear">Clear schedule</button>
-    <button type="button" class="secondary-btn" id="queue-set">Save schedule</button>
+    <button type="button" class="secondary-btn" id="queue-set"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save schedule</span></button>
    </div>
    <div class="scheduler-inline-actions">
     <button type="button" class="secondary-btn" id="queue-stop" title="Pause this queue and cancel its scheduled start"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Stop queue</span></button>

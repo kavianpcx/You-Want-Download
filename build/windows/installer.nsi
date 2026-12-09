@@ -93,6 +93,11 @@ Section "Install"
 SectionEnd
 Section "Uninstall"
   SetShellVarContext current
+  ; Only remove the sign-in entry if it belongs to this exact installed copy.
+  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KavianPCX.YouWantDownload"
+  ${If} $0 == '"$INSTDIR\You-Want-Download.exe" --windows-sign-in'
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KavianPCX.YouWantDownload"
+  ${EndIf}
   ReadRegDWORD $0 HKCU "${YWD_UNINSTALL}" "DesktopShortcut"
   ${If} $0 == 1
     Delete "$DESKTOP\You Want Download.lnk"

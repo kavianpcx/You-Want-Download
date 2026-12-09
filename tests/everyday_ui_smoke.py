@@ -253,9 +253,56 @@ def connection_edit_uses_only_visible_selected_row(page, base):
     grid.get_by_role('checkbox',name='Select Failed.zip').check()
     grid.get_by_role('checkbox',name='Select Complete.zip').check()
     page.get_by_role('navigation',name='Main sections').get_by_role('button',name='Failed').click()
+    expect(page.locator('#details')).not_to_be_visible()
+    grid.get_by_text('Failed.zip',exact=True).click()
     expect(page.locator('#details-title')).to_have_text('Failed.zip')
     page.locator('#save-connections').click()
     assert page.evaluate('fixture.calls.at(-1)') == ['connections','failed',4]
+
+
+def checkboxes_never_open_details(page, base):
+    page.goto(base+'?existing')
+    grid=page.get_by_role('grid',name='Downloads')
+    details=page.locator('#details')
+    expect(grid.get_by_text('Existing.zip',exact=True)).to_be_visible()
+    page.evaluate("""() => {
+        for(let i=1;i<=20;i++) fixture.jobs.push({
+            id:'batch-'+i,fileName:'Bulk '+i+'.zip',url:'https://files.example/'+i+'.zip',
+            status:'paused',connections:4
+        });
+        fixture.jobs[1].error='A long detail. '.repeat(60);
+        fixture.emit();
+    }""")
+    first=grid.get_by_role('checkbox',name='Select Existing.zip',exact=True)
+    first.press('Space')
+    expect(first).to_be_checked()
+    expect(details).not_to_be_visible()
+    grid.get_by_role('checkbox',name='Select Bulk 17.zip',exact=True).click(modifiers=['Shift'])
+    expect(page.locator('#selection-count')).to_have_text('20 selected')
+    expect(details).not_to_be_visible()
+    page.locator('#select-visible').check()
+    expect(page.locator('#selection-count')).to_have_text('23 selected')
+    expect(details).not_to_be_visible()
+    page.locator('#select-visible').uncheck()
+    expect(first).not_to_be_checked()
+    failed=grid.get_by_role('row',name='Failed.zip',exact=False)
+    failed.press('Space')
+    expect(details).not_to_be_visible()
+    failed.press('Enter')
+    expect(details).to_be_visible()
+    expect(page.locator('#details-title')).to_have_text('Failed.zip')
+    assert details.evaluate("el=>el.scrollHeight>el.clientHeight&&getComputedStyle(el).scrollbarWidth==='thin'")
+    expect(page.locator('[data-view=all] use')).to_have_attribute('href','#i-download-library')
+    page.locator('#close-details').click()
+    expect(details).not_to_be_visible()
+    expect(grid.get_by_role('checkbox',name='Select Failed.zip')).to_be_checked()
+    grid.get_by_text('Existing.zip',exact=True).click()
+    expect(page.locator('#details-title')).to_have_text('Existing.zip')
+    grid.get_by_role('checkbox',name='Select Failed.zip').check()
+    first.uncheck()
+    page.evaluate("fixture.jobs[0].downloaded += 1; fixture.emit()")
+    expect(details).not_to_be_visible()
+    expect(grid.get_by_role('checkbox',name='Select Failed.zip')).to_be_checked()
 
 
 def inline_extension_setup(page, base):
@@ -354,7 +401,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,inline_extension_setup,dst_schedule,download_properties,sortable_downloads]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,inline_extension_setup,dst_schedule,download_properties,sortable_downloads]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

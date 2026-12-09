@@ -55,3 +55,13 @@
 }
 /* Keep the transfer list usable while details are open at short viewport heights. */
 .details{max-height:min(248px, 30vh)}
+
+/* Style only the scrolling surfaces used to browse transfers and their details. */
+#download-list,.details{scrollbar-color:#586f8d var(--panel);scrollbar-width:thin}
+#download-list::-webkit-scrollbar,.details::-webkit-scrollbar{width:9px;height:9px}
+#download-list::-webkit-scrollbar-track,.details::-webkit-scrollbar-track{background:var(--panel)}
+#download-list::-webkit-scrollbar-thumb,.details::-webkit-scrollbar-thumb{background:#586f8d;background-clip:padding-box;border:2px solid transparent;border-radius:8px}
+#download-list::-webkit-scrollbar-thumb:hover,.details::-webkit-scrollbar-thumb:hover{background-color:#7994b6}
+@media (forced-colors:active){
+ #download-list,.details{scrollbar-color:auto}
+}

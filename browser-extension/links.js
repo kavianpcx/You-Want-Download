@@ -32,3 +32,10 @@ export function isInlineLink(value) {
     return /\.[a-z][a-z0-9-]*$/i.test(host) && url.pathname.length > 1;
   } catch { return false; }
 }
+
+// No response inspection or interception of already-created downloads.
+const FILE_PATH = /\.(?:7z|apk|avi|bin|bz2|deb|dmg|exe|flac|gz|iso|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|ogg|pdf|rar|rpm|tar|tgz|wav|webm|xz|zip|zst)$/i;
+
+export function isInlineDirectFile(url, hasDownloadAttribute = false) {
+  return isInlineLink(url) && (hasDownloadAttribute === true || FILE_PATH.test(new URL(url).pathname));
+}

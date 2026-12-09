@@ -1,4 +1,4 @@
-import { collectLinks, isInlineLink, MAX_LINKS } from './links.js';
+import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS } from './links.js';
 
 const directMenu = 'download-direct-ywd';
 const selectionMenu = 'send-to-you-want-download';
@@ -107,10 +107,12 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === 'loading') chrome.action.setBadgeText({ tabId, text:'' }).catch(() => {});
 });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (message?.type !== 'ywd-inline-review' || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
+  if (!['ywd-inline-review','ywd-inline-click'].includes(message?.type) || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
       !Number.isInteger(sender.tab?.id) || !/^https?:\/\//i.test(sender.url || '') ||
       !Array.isArray(message.links) || !message.links.length || message.links.length > MAX_LINKS ||
       !message.links.every(isInlineLink)) return false;
+  if (message.type === 'ywd-inline-click' && (message.links.length !== 1 ||
+      !isInlineDirectFile(message.links[0], message.download))) return false;
   const links = [...new Set(message.links)];
   (links.length === 1 ? forwardDirectLink(links[0]) : stageLinks(links.join('\n')))
     .then(() => reply({ok:true}), () => reply({ok:false}));

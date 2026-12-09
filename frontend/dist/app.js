@@ -8,7 +8,7 @@ let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'
 let view = 'all', query = '', selected = null;
 const selectedIds = new Set(), busyRows = new Set();
 let selectionAnchor = null, contextRow = null, contextScrollTop = 0;
-let deferredDetailsFor = null, detailsTimer = 0;
+let detailsID = null, deferredDetailsFor = null, detailsTimer = 0;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
 const samples = [
  {id:'demo-1',fileName:'Design-assets.zip',url:'https://example.com/design-assets.zip',status:'downloading',total:912680550,downloaded:593240200,speed:6453451,connections:8,routes:[{label:'Wi-Fi',bytes:380000},{label:'Ethernet',bytes:890000}],directory:'C:\\Downloads',target:'C:\\Downloads\\Design-assets.zip',parts:[{start:0,end:100}]},
@@ -305,9 +305,14 @@ function matches(i){
  return byView&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query));
 }
 function count(s){return state.items.filter(i=>s==='all'||(s==='queued'?isQueued(i):i.status===s)).length}
-function switchView(next){closeDownloadMenu();const previous=view;view=next;document.querySelectorAll('.nav-btn[data-view]').forEach(b=>{const current=b.dataset.view===view;b.classList.toggle('selected',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting or paused',completed:'Completed',error:'Failed',settings:'Settings',updates:'Updates'};$('page-title').textContent=labels[view]||'Downloads';for(const sec of ['downloads','settings','updates']){const pane=$(sec+'-screen');const active=sec==='downloads'?!['settings','updates'].includes(view):sec===view;pane.hidden=!active;pane.classList.toggle('active-screen',active)}$('search').closest('label').hidden=['settings','updates'].includes(view);$('file-type-control').hidden=['settings','updates'].includes(view);if(view==='settings'&&previous!=='settings'){hydrateSettings();loadAdapters()}renderList()}
+function switchView(next){closeDownloadMenu();const previous=view;view=next;document.querySelectorAll('.nav-btn[data-view]').forEach(b=>{const current=b.dataset.view===view;b.classList.toggle('selected',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting or paused',completed:'Completed',error:'Failed',settings:'Settings',updates:'Updates'};$('page-title').textContent=labels[view]||'Downloads';for(const sec of ['downloads','settings','updates']){const pane=$(sec+'-screen');const active=sec==='downloads'?!['settings','updates'].includes(view):sec===view;pane.hidden=!active;pane.classList.toggle('active-screen',active)}$('search').closest('label').hidden=['settings','updates'].includes(view);$('file-type-control').hidden=['settings','updates'].includes(view);if(view==='settings'&&previous!=='settings'){hydrateSettings();loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting()}renderList()}
 function renderCounts(){for(const s of ['all','downloading','completed','error'])$('cnt-'+s).textContent=count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
+function closeDetails(){
+ clearTimeout(detailsTimer);
+ detailsID=deferredDetailsFor=null;
+}
 function selectOnly(id){
+ closeDetails();
  selectedIds.clear();
  if(id)selectedIds.add(id);
  selected=selectionAnchor=id;
@@ -366,8 +371,8 @@ function syncRowSelection(){
  }
  renderSelected();
 }
-function selectRow(id,{toggle=false,range=false,detailsNow=true}={}){
- clearTimeout(detailsTimer);deferredDetailsFor=null;
+function selectRow(id,{toggle=false,range=false,openDetails=false,detailsNow=true}={}){
+ closeDetails();
  const visible=visibleDownloads().map(i=>i.id);
  const start=visible.indexOf(selectionAnchor),end=visible.indexOf(id);
  if(range&&start>=0&&end>=0){
@@ -380,13 +385,15 @@ function selectRow(id,{toggle=false,range=false,detailsNow=true}={}){
   selectionAnchor=id;
  }else selectOnly(id);
  // Do not move the click target before a second click on a completed row.
- if(!detailsNow&&selectedIds.size===1&&selected===id){
+ if(openDetails&&!toggle&&!range)detailsID=id;
+ if(detailsID===id&&!detailsNow){
    deferredDetailsFor=id;
    detailsTimer=setTimeout(()=>{deferredDetailsFor=null;renderSelected()},500);
  }
  syncRowSelection();
 }
 function selectVisible(on){
+ closeDetails();
  const ids=visibleDownloads().map(i=>i.id);
  ids.forEach(id=>on?selectedIds.add(id):selectedIds.delete(id));
  if(on&&ids.length){selected=selectionAnchor=ids[0]}else if(!selectedIds.has(selected)){selected=selectionAnchor=null}
@@ -483,14 +490,14 @@ function row(i){
  more.addEventListener('click',e=>{e.stopPropagation();openFromButton(more)});
  controls.append(toggle,more);
  for(const cell of [file,size,progress,status,speed,connections,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
- r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,detailsNow:i.status!=='completed'}));
+ r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:true,detailsNow:i.status!=='completed'}));
  r.addEventListener('dblclick',e=>{if(!e.target.closest('button,input')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&i.status==='completed'){clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();task('ShowFile',i.id)}});
  r.addEventListener('contextmenu',e=>{e.preventDefault();if(e.clientX||e.clientY)showDownloadMenu(i,e.clientX,e.clientY);else openFromButton(more)});
  r.addEventListener('keydown',e=>{
   if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();openFromButton(more);return}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selectVisible(true);return}
   if(e.target!==r)return;
-  if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRow(i.id,{toggle:e.key===' '||e.ctrlKey||e.metaKey,range:e.shiftKey});return}
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRow(i.id,{toggle:e.key===' '||e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:e.key==='Enter'});return}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
    const next=e.key==='ArrowDown'?r.nextElementSibling:r.previousElementSibling;
    if(next?.dataset.id){e.preventDefault();if(e.shiftKey)selectRow(next.dataset.id,{range:true});next.focus()}
@@ -507,6 +514,7 @@ function renderList(){
  const live=new Set(state.items.map(i=>i.id));
  for(const id of selectedIds)if(!live.has(id))selectedIds.delete(id);
  if(selected&&!live.has(selected))selected=null;
+ if(detailsID&&!live.has(detailsID))closeDetails();
  const show=visibleDownloads();
  // Wails sends progress ticks even when a server is stalled. Replacing an
  // identical row can lose pointer-up/keyboard focus on its Pause button.
@@ -538,7 +546,7 @@ function renderList(){
 function renderSelected(){
  const jobs=selectedItems(), visible=visibleDownloads();
  const i=jobs.length===1?jobs[0]:null;
- const showDetails=i&&i.id!==deferredDetailsFor;
+ const showDetails=i&&i.id===detailsID&&i.id!==deferredDetailsFor;
  $('details').hidden=!showDetails;
  $('action-resume').disabled=!jobs.some(canResume);
  $('action-pause').disabled=!jobs.some(canPause);
@@ -575,8 +583,27 @@ function hydrateSettings(){
  $('network-controls').hidden=$('settings-network-mode').value!=='combine';
  renderAdapters();
 }
-function showSettingsTab(tab){settingsTab=tab;document.querySelectorAll('[data-settings-tab]').forEach(b=>{b.classList.toggle('selected',b.dataset.settingsTab===tab);b.setAttribute('aria-selected',String(b.dataset.settingsTab===tab))});document.querySelectorAll('[data-setting-group]').forEach(g=>g.hidden=g.dataset.settingGroup!==tab)}
+let signInBusy=false, signInEnabled=false;
+async function showWindowsStartupSetting(){
+ if(signInBusy||preview||!api?.WindowsStartupState||!api?.SetWindowsStartup)return;
+ const card=$('start-on-sign-in-card'), checkbox=$('start-on-sign-in');
+ signInBusy=true;checkbox.disabled=true;
+ try {
+  const info=await api.WindowsStartupState();
+  card.hidden=!info?.supported;
+  if(info?.supported){signInEnabled=!!info.enabled;checkbox.checked=signInEnabled;checkbox.disabled=false;}
+  $('start-on-sign-in-feedback').textContent='';
+ }catch(e){card.hidden=false;$('start-on-sign-in-feedback').textContent=e?.message||'Could not read Windows Startup apps.';}
+ finally{signInBusy=false}
+}
+function showSettingsTab(tab){settingsTab=tab;if(tab==='general'&&view==='settings')void showWindowsStartupSetting();document.querySelectorAll('[data-settings-tab]').forEach(b=>{b.classList.toggle('selected',b.dataset.settingsTab===tab);b.setAttribute('aria-selected',String(b.dataset.settingsTab===tab))});document.querySelectorAll('[data-setting-group]').forEach(g=>g.hidden=g.dataset.settingGroup!==tab)}
+const maxNetworkAdapters=32;
+function updateAdapterSummary(){
+ const count=selectedAdapters.size;
+ $('network-adapter-summary').textContent=count?count+' of '+maxNetworkAdapters+' selected':'Auto · up to '+maxNetworkAdapters+' active adapters';
+}
 function renderAdapters(){
+ updateAdapterSummary();
  const container=$('network-adapters');container.replaceChildren();
  if(!adapters.length)container.append(el('span','adapter-empty','No active IPv4 adapters detected.'));
  const visible=[...adapters,...[...selectedAdapters]
@@ -586,9 +613,10 @@ function renderAdapters(){
    const label=el('label','adapter-item'),input=el('input');
    input.type='checkbox';input.value=adapter.id;input.checked=selectedAdapters.has(adapter.id);
    input.addEventListener('change',()=>{
-     if(input.checked&&selectedAdapters.size>=16){input.checked=false;report('Choose up to 16 adapters.');return}
+     if(input.checked&&selectedAdapters.size>=maxNetworkAdapters){input.checked=false;report('Choose up to '+maxNetworkAdapters+' adapters.');return}
      if(input.checked)selectedAdapters.add(adapter.id);
      else selectedAdapters.delete(adapter.id);
+     updateAdapterSummary();
    });
    label.append(input,el('span','',adapter.label));container.append(label);
  }
@@ -608,6 +636,16 @@ function bindClicks(){
  });
  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));$('new-download').addEventListener('click',()=>openAdd());
  document.querySelectorAll('[data-settings-tab]').forEach(b=>b.addEventListener('click',()=>showSettingsTab(b.dataset.settingsTab)));
+ $('start-on-sign-in').addEventListener('change',async e=>{
+  if(signInBusy||!api?.SetWindowsStartup)return;
+  const checkbox=e.currentTarget, message=$('start-on-sign-in-feedback');
+  signInBusy=true;checkbox.disabled=true;
+  try {
+   signInEnabled=!!(await api.SetWindowsStartup(checkbox.checked));
+   message.textContent=signInEnabled?'Enabled for your Windows account.':'Removed from Windows Startup apps.';
+  }catch(error){message.textContent=error?.message||'Could not change the Windows sign-in setting.'}
+  finally{checkbox.checked=signInEnabled;checkbox.disabled=false;signInBusy=false;}
+ });
  $('settings-network-mode').addEventListener('change',e=>{$('network-controls').hidden=e.target.value!=='combine'});
  $('refresh-adapters').addEventListener('click',loadAdapters);
  $('choose-download-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder)$('settings-download-dir').value=folder});
@@ -637,7 +675,7 @@ function bindClicks(){
  $('download-list').addEventListener('scroll',e=>{if(e.currentTarget.scrollTop!==contextScrollTop)closeDownloadMenu()});
  window.addEventListener('resize',()=>closeDownloadMenu());
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openDownloadProperties(items[0].id)});
- $('close-details').addEventListener('click',()=>{selectOnly(null);refresh()});$('save-connections').addEventListener('click',async()=>{const jobs=selectedItems();if(jobs.length!==1)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',jobs[0].id,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
+ $('close-details').addEventListener('click',()=>{closeDetails();renderSelected()});$('save-connections').addEventListener('click',async()=>{const jobs=selectedItems();if(jobs.length!==1)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',jobs[0].id,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
  $('settings-form').addEventListener('submit',async e=>{e.preventDefault();const s={
  concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),retries:Number($('settings-retries').value),speedLimitKiB:Number($('settings-speed-limit').value),
  downloadDirectory:$('settings-download-dir').value.trim(),programsDirectory:$('settings-programs-dir').value.trim(),separatePrograms:$('settings-separate-programs').checked,

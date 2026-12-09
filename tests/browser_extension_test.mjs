@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { deepEqual, equal, match } from 'node:assert/strict';
-import { collectLinks, isInlineLink, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
+import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
 
 deepEqual(collectLinks('https://example.test/a\n http://127.0.0.1:8765/item https://example.test/a'), {
   links: ['https://example.test/a', 'http://127.0.0.1:8765/item'], limited: false
@@ -107,3 +107,17 @@ deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[chosen]}]);
 await new Promise(resolve=>equal(message({...request,links:[chosen,'https://files.example.org/b.zip']},sender,resolve),true));
 deepEqual(stages.at(-1).links,[chosen,'https://files.example.org/b.zip']);
 equal(stages.at(-1).directFallback,false);
+
+equal(isInlineDirectFile('https://files.example.org/retrieve?id=1'),false);
+equal(isInlineDirectFile('https://files.example.org/retrieve?id=1',true),true);
+equal(isInlineDirectFile('https://files.example.org/item.ZIP?sig=exact'),true);
+equal(isInlineDirectFile('http://127.0.0.1/item.zip',true),false);
+const inlineClick = {...request,type:'ywd-inline-click',download:false};
+equal(message({...inlineClick,links:['https://files.example.org/html']},sender,()=>{}),false);
+equal(message({...inlineClick,links:[chosen,'https://files.example.org/other.zip']},sender,()=>{}),false);
+await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true));
+deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[chosen]}]);
+mode = 'throw';
+await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true));
+equal(stages.at(-1).directFallback,true);
+deepEqual(stages.at(-1).links,[chosen]);

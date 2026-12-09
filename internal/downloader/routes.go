@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const MaxAdapters = 16
+const MaxAdapters = 32
 
 type downloadRoute struct {
 	client *http.Client

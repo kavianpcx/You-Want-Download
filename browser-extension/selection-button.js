@@ -10,7 +10,9 @@
   const listeners = new AbortController();
   const options = {signal:listeners.signal};
   globalThis[key] = listeners;
-  let host, bar, action, chosen = [], dismissed = '', displayed = '', pointerStart;
+  let host, bar, action, label, chosen = [], dismissed = '', displayed = '', pointerStart;
+  let directStatus, inFlight = false;
+  const filePath = /\.(?:7z|apk|avi|bin|bz2|deb|dmg|exe|flac|gz|iso|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|ogg|pdf|rar|rpm|tar|tgz|wav|webm|xz|zip|zst)$/i;
   // Validate in the worker as well, at the trust boundary before native messaging.
   function candidate(url) {
     try {
@@ -58,14 +60,27 @@
     host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;display:none!important';
     const shadow=host.attachShadow({mode:'closed'});
     const css=`
-      .ywd{display:flex;align-items:center;gap:4px;padding:4px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:8px;box-shadow:0 4px 16px #0e162a70;font:13px system-ui,sans-serif;white-space:nowrap;max-width:calc(100vw - 20px)}
-      button{color:inherit;background:transparent;border:0;border-radius:5px;font:inherit;cursor:pointer;padding:7px 8px}
-      button:first-child{background:#3569b3;font-weight:650;overflow:hidden;text-overflow:ellipsis}
-      button:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:1px}
+      .ywd{display:flex;align-items:center;gap:2px;padding:2px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;box-shadow:0 3px 12px #0e162a70;font:12px system-ui,sans-serif;white-space:nowrap;max-width:calc(100vw - 20px)}
+      button{color:inherit;background:transparent;border:0;border-radius:4px;font:inherit;cursor:pointer;padding:3px 5px;line-height:16px}
+      button:first-child{display:flex;align-items:center;gap:5px;min-width:0;background:#2e5e9d;font-weight:650}
+      button:first-child span{overflow:hidden;text-overflow:ellipsis}
+      button:last-child{font-size:15px}
+      button:hover,button:first-child:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:1px}
+      svg{flex:none}
       @media(prefers-reduced-motion:no-preference){button{transition:background-color 120ms ease-out}}
     `;
     bar=document.createElement('div');bar.className='ywd';bar.setAttribute('role','group');bar.setAttribute('aria-label','You Want Download');
     action=document.createElement('button');action.type='button';
+    const svgNS='http://www.w3.org/2000/svg';
+    const icon=document.createElementNS(svgNS,'svg');
+    icon.setAttribute('viewBox','0 0 512 512');icon.setAttribute('width','16');icon.setAttribute('height','16');icon.setAttribute('aria-hidden','true');
+    // Inline outline of build/appicon.png. No network request or page CSP exception needed.
+    for(const [tag,attrs] of [
+      ['rect',{x:25,y:25,width:462,height:462,rx:124,fill:'#488cdf'}],
+      ['rect',{x:52,y:51,width:408,height:409,rx:100,fill:'none',stroke:'#76acec','stroke-width':5}],
+      ['path',{d:'M235 132h44v146l63-63 28 29-99 98q-15 13-30 0l-98-98 28-29 64 64zM128 362h36v22h185v-22h36v38q0 20-20 20H148q-20 0-20-20z',fill:'#fff'}]
+    ]){const node=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));icon.append(node);}
+    label=document.createElement('span');action.append(icon,label);
     const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='×';dismiss.setAttribute('aria-label','Dismiss You Want Download');
     const sheet=new CSSStyleSheet();
     sheet.replaceSync(css);
@@ -89,7 +104,7 @@
       } catch {
         // Keep a visible recoverable failure; only retry on another real click.
         chosen=links;
-        action.textContent='Retry or use right-click';
+        label.textContent='Retry or use right-click';
         host.style.setProperty('display','block','important');
       }
     });
@@ -105,12 +120,63 @@
     const rect=sel.getRangeAt(sel.rangeCount-1).getBoundingClientRect();
     if(!rect.width || rect.bottom<0 || rect.top>innerHeight){hide();return;}
     if(!host?.isConnected)make();
-    chosen=links;action.textContent='↓ Download with You Want Download'+(links.length>1?' ('+links.length+')':'');
+    chosen=links;label.textContent='Download with You Want Download'+(links.length>1?' ('+links.length+')':'');
     host.style.setProperty('display','block','important');
     const width=bar.offsetWidth,height=bar.offsetHeight;
     host.style.setProperty('left',Math.max(6,Math.min(innerWidth-width-6,rect.left))+'px','important');
     host.style.setProperty('top',Math.max(6,rect.bottom+height+8<innerHeight?rect.bottom+6:rect.top-height-6)+'px','important');
   }
+  function browserFallback(link, url, download) {
+    if(listeners.signal.aborted)return;
+    const rect=link.getBoundingClientRect();
+    directStatus?.remove();
+    const box=document.createElement('span');
+    box.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important';
+    const shadow=box.attachShadow({mode:'closed'});
+    const sheet=new CSSStyleSheet();
+    sheet.replaceSync('div{display:flex;align-items:center;gap:7px;padding:6px 8px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;font:12px system-ui,sans-serif;max-width:calc(100vw - 30px);box-shadow:0 3px 12px #0e162a70} a{color:#c3e1ff;white-space:nowrap}button{font:inherit;color:#fff;background:none;border:0;font-size:15px;cursor:pointer}');
+    shadow.adoptedStyleSheets=[sheet];
+    const panel=document.createElement('div');panel.setAttribute('role','group');panel.setAttribute('aria-label','Download handoff unavailable');
+    const text=document.createElement('span');text.textContent='Desktop unavailable.';
+    const open=document.createElement('a');open.href=url;open.rel='noreferrer';open.textContent='Open in browser';
+    if(download!==null)open.setAttribute('download',download);
+    const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','Dismiss');
+    panel.append(text,open,close);shadow.append(panel);document.documentElement.append(box);directStatus=box;
+    box.style.setProperty('left',Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,rect.left))+'px','important');
+    box.style.setProperty('top',Math.max(6,Math.min(innerHeight-panel.offsetHeight-6,rect.bottom+5))+'px','important');
+    close.addEventListener('click',e=>{if(e.isTrusted)box.remove()});
+    // A real click on the link now performs the browser's normal action.
+    open.addEventListener('click',e=>{if(!e.isTrusted)e.preventDefault();});
+  }
+  window.addEventListener('click',async e=>{
+    if(!e.isTrusted || e.defaultPrevented || !e.cancelable || e.button!==0 ||
+        e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    const anchor=e.composedPath().find(node=>node instanceof HTMLAnchorElement);
+    if(!anchor || anchor.getRootNode()!==document || !anchor.hasAttribute('href') ||
+        anchor.onclick || anchor.hasAttribute('onclick') || anchor.hasAttribute('ping') ||
+        anchor.closest('[contenteditable]:not([contenteditable=false])') ||
+        (anchor.getAttribute('role') && anchor.getAttribute('role')!=='link'))return;
+    const target=(anchor.getAttribute('target')||document.querySelector('base[target]')?.target||'').trim().toLowerCase();
+    if(target && target!=='_self')return;
+    const url=anchor.href;
+    if(!candidate(url))return;
+    const parsed=new URL(url);
+    const current=new URL(location.href);
+    if(parsed.origin===current.origin && parsed.pathname===current.pathname && parsed.search===current.search)return;
+    const download=anchor.getAttribute('download');
+    if(download===null && !filePath.test(parsed.pathname))return;
+    const sel=getSelection();
+    if(sel&&!sel.isCollapsed&&sel.toString().trim())return;
+    e.preventDefault();
+    if(inFlight)return;
+    directStatus?.remove();
+    inFlight=true;
+    try{
+      const response=await chrome.runtime.sendMessage({type:'ywd-inline-click',links:[url],download:download!==null});
+      if(!response?.ok)browserFallback(anchor,url,download);
+    }catch{browserFallback(anchor,url,download);}
+    finally{inFlight=false;}
+  },options);
   function points() {
     const sel=getSelection();
     return sel ? [sel.anchorNode,sel.anchorOffset,sel.focusNode,sel.focusOffset] : [];
@@ -130,10 +196,10 @@
   document.addEventListener('keyup',e=>{
     if(e.isTrusted && e.shiftKey && /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key))sync();
   },options);
-  document.addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Escape'){dismissed=displayed;hide();}},options);
+  document.addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Escape'){dismissed=displayed;hide();directStatus?.remove();}},options);
   window.addEventListener('scroll',hide,{...options,capture:true,passive:true});
   window.addEventListener('resize',hide,options);
-  listeners.signal.addEventListener('abort',()=>{host?.remove();},{once:true});
+  listeners.signal.addEventListener('abort',()=>{host?.remove();directStatus?.remove();},{once:true});
   sync();
   return true;
 })();

@@ -47,7 +47,18 @@ async function show() {
         status.textContent = 'Clipboard access failed. Select and copy the displayed link manually.';
       }
     });
-    entry.append(label, button);
+    const actions = document.createElement('div');
+    actions.className = 'link-actions';
+    actions.append(button);
+    if (ywdReview.directFallback) {
+      const open = document.createElement('a');
+      open.href = link;
+      open.target = '_blank';
+      open.rel = 'noopener noreferrer';
+      open.textContent = 'Open in browser';
+      actions.append(open);
+    }
+    entry.append(label, actions);
     list.append(entry);
   }
 }

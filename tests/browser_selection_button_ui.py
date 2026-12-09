@@ -10,7 +10,11 @@ HTML = b'''<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fi
 <div><span>File: </span><a id="direct" href="https://files.example.org/book.zip?sig=a+b%2B!">Direct download link</a></div>
 <div><span>File: </span><a id="other" href="https://cdn.example.org/picture.png">Another download link</a></div>
 <div><span>File: </span><a id="private" href="http://127.1/private.zip">Private loopback link</a></div>
-<div id="plain">Plain text without a download link</div>'''
+<div id="plain">Plain text without a download link</div>
+<div><a id="article" href="https://files.example.org/article">Read normal article</a></div>
+<div><a id="explicit" href="https://files.example.org/fetch?item=1" download="demo.zip">Download named file</a></div>
+<div><a id="external" target="_blank" href="https://files.example.org/other.zip">Open in new tab</a></div>
+<div><a id="fallback" href="https://files.example.org/unavailable.zip">Browser fallback test</a></div>'''
 CSS = b'body{margin:60px;font:18px Arial, sans-serif} div{padding:10px 0}'
 
 
@@ -51,9 +55,9 @@ def run(port):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"http://127.0.0.1:{port}/")
         page.evaluate("""() => {
-          window.sentMessages=[];
+          window.sentMessages=[]; window.bridgeOK=true;
           window.chrome ||= {};
-          window.chrome.runtime={sendMessage:async msg=>{sentMessages.push(msg);return {ok:true};}};
+          window.chrome.runtime={sendMessage:async msg=>{sentMessages.push(msg);return {ok:window.bridgeOK};}};
         }""")
         bubble = page.locator("span[style*='2147483647']")
         drag(page, "#direct")
@@ -70,6 +74,7 @@ def run(port):
         drag(page, "#direct")
         expect(bubble).to_be_visible()
         assert page.evaluate("sentMessages") == []
+        assert bubble.bounding_box()["height"] <= 30
         rect = bubble.bounding_box()
         page.mouse.click(rect["x"]+22, rect["y"]+rect["height"]/2)
         assert page.evaluate("sentMessages[0]") == {
@@ -88,10 +93,44 @@ def run(port):
         page.keyboard.press("Escape")
         expect(bubble).to_be_hidden()
         assert len(page.evaluate("sentMessages")) == 2
+        # Browser-native navigation is observed without leaving the local test fixture.
+        page.evaluate("""() => {
+          window.normalClicks=[];
+          window.addEventListener('click', event => {
+            const link=event.target.closest('a');
+            if(link) {normalClicks.push([link.id,event.defaultPrevented]);event.preventDefault();}
+          });
+        }""")
+        page.evaluate("getSelection().removeAllRanges()")
+        page.locator("#article").click()
+        page.locator("#external").click()
+        page.locator("#direct").click(modifiers=["Control"])
+        page.locator("#direct").evaluate("(a)=>a.click()")
+        assert page.evaluate("normalClicks") == [
+            ["article", False], ["external", False], ["direct", False], ["direct", False]]
+        assert len(page.evaluate("sentMessages")) == 2
+        page.locator("#direct").click()
+        assert page.evaluate("normalClicks.at(-1)") == ["direct", True]
+        assert page.evaluate("sentMessages.at(-1)") == {"type":"ywd-inline-click",
+            "links":["https://files.example.org/book.zip?sig=a+b%2B!"],"download":False}
+        page.locator("#explicit").click()
+        assert page.evaluate("sentMessages.at(-1)") == {"type":"ywd-inline-click",
+            "links":["https://files.example.org/fetch?item=1"],"download":True}
+        page.evaluate("window.bridgeOK=false")
+        page.locator("#fallback").click()
+        # The worker is unavailable. The prompt requires a separate click, not automatic navigation.
+        expect(page.locator("span[style*='2147483647']").last).to_be_visible()
+        assert page.evaluate("location.hostname") == "127.0.0.1"
+        assert page.evaluate("normalClicks.at(-1)") == ["fallback", True]
+        page.keyboard.press("Escape")
+        expect(page.locator("span[style*='2147483647']").last).to_be_hidden()
+        page.evaluate("window.bridgeOK=true")
         assert page.evaluate(SCRIPT) is False
         expect(bubble).to_have_count(0)
+        page.locator("#direct").click()
+        assert page.evaluate("normalClicks.at(-1)") == ["direct", False]
         assert not errors, errors
-        print("PASS: opt-in, real drag, public/private link separation, explicit click, multiple links, dismissal")
+        print("PASS: opt-in, real drag, public/private link separation, explicit click, multiple links, dismissal, eligible native clicks, ordinary navigation, browser fallback")
 
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:

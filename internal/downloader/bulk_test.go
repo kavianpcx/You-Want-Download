@@ -61,6 +61,23 @@ func TestPastedLinksBoundariesAndDuplicateReview(t *testing.T) {
 	}
 }
 
+func TestPastedLinksAcceptTwoHundredDirectURLsWithoutFileTypeFilter(t *testing.T) {
+	var input strings.Builder
+	for i := range maxBatchLinks {
+		fmt.Fprintf(&input, "file %d <https://example.net/%03d.unrecognized?from=clipboard>\n", i, i)
+	}
+	rows, err := ReviewPastedLinks(input.String())
+	if err != nil || len(rows) != 200 {
+		t.Fatalf("batch: %d rows: %v", len(rows), err)
+	}
+	for i, row := range rows {
+		want := fmt.Sprintf("https://example.net/%03d.unrecognized?from=clipboard", i)
+		if row.Status != "valid" || row.URL != want {
+			t.Fatalf("row %d: %+v, want %s", i, row, want)
+		}
+	}
+}
+
 func TestAvailabilityUsesOnlyValidatedPublicAddressesAndConservativeStatuses(t *testing.T) {
 	good := netip.MustParseAddr("93.184.216.34")
 	private := netip.MustParseAddr("10.2.3.4")
@@ -217,12 +234,12 @@ func TestAddReviewedDownloadsPersistsAtomicallyBeforeStarting(t *testing.T) {
 	if err := os.Remove(state + ".tmp"); err != nil {
 		t.Fatal(err)
 	}
-	ids, err := e.AddReviewedDownloads(ReviewedDownloadsRequest{URLs: []string{srv.URL + "/v1/a", srv.URL + "/v2/a"}, Directory: dest})
+	ids, err := e.AddReviewedDownloads(ReviewedDownloadsRequest{URLs: []string{srv.URL + "/v1/a.fixtureext", srv.URL + "/v2/a.fixtureext"}, Directory: dest})
 	if err != nil || len(ids) != 2 {
 		t.Fatalf("saved links %v %v", ids, err)
 	}
-	waitQueueFile(t, filepath.Join(dest, "a"))
-	waitQueueFile(t, filepath.Join(dest, "a (1)"))
+	waitQueueFile(t, filepath.Join(dest, "a.fixtureext"))
+	waitQueueFile(t, filepath.Join(dest, "a (1).fixtureext"))
 	s := e.Snapshot()
 	if len(s.Items) != 2 || len(s.Queues) != 0 {
 		t.Fatalf("expected only ordinary downloads; %+v", s)

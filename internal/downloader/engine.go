@@ -103,6 +103,7 @@ type Engine struct {
 	wg                sync.WaitGroup
 	onChange          func()
 	lastEvent         atomic.Int64
+	routeCursor       atomic.Uint64
 	closed            bool
 	freezingForUpdate bool
 }
@@ -791,6 +792,7 @@ func strongValidator(h http.Header) string {
 
 func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settings, routes []downloadRoute) error {
 	type probeResult struct {
+		index     int
 		route     downloadRoute
 		size      *int64
 		ranges    bool
@@ -802,12 +804,12 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	if len(routes) > 1 {
 		timeout = 5 * time.Second
 	}
-	for _, route := range routes {
+	for index, route := range routes {
 		go func() {
 			probeCtx, stop := context.WithTimeout(ctx, timeout)
 			defer stop()
 			n, r, v, err := e.probe(probeCtx, route.client, j.URL)
-			probes <- probeResult{route, n, r, v, err}
+			probes <- probeResult{index, route, n, r, v, err}
 		}()
 	}
 	e.mu.Lock()
@@ -816,7 +818,7 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	var firstProbeErr error
 	var fallback probeResult
 	var primary probeResult
-	var compatible []downloadRoute
+	matches := make([]bool, len(routes))
 	for range routes {
 		result := <-probes
 		if result.err != nil {
@@ -836,7 +838,7 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 			primary = result
 		}
 		if *primary.size == *result.size && primary.validator == result.validator {
-			compatible = append(compatible, result.route)
+			matches[result.index] = true
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -844,6 +846,12 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	}
 	if fallback.route.client == nil {
 		return fmt.Errorf("download server unreachable through the selected routes: %w", firstProbeErr)
+	}
+	compatible := make([]downloadRoute, 0, len(routes))
+	for i, route := range routes {
+		if matches[i] {
+			compatible = append(compatible, route)
+		}
 	}
 	if len(compatible) == 0 {
 		primary = fallback
@@ -958,6 +966,15 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 		}
 	}
 	workers = min(workers, len(pending))
+	// Distribute initial workers across compatible routes between downloads,
+	// including when each file permits fewer connections than available routes.
+	if workers > 0 && len(routes) > 1 {
+		span := uint64(min(workers, len(routes)))
+		offset := int((e.routeCursor.Add(span) - span) % uint64(len(routes)))
+		if offset > 0 {
+			routes = append(append(make([]downloadRoute, 0, len(routes)), routes[offset:]...), routes[:offset]...)
+		}
+	}
 	jobs := make(chan int, len(pending)-workers)
 	for _, i := range pending[workers:] {
 		jobs <- i

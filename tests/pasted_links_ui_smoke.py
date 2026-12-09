@@ -26,13 +26,13 @@ def run(port):
         page.add_init_script(r"""
           const handlers = {};
           window.runtime = {EventsOn: (name, fn) => {handlers[name]=fn}};
-          window.fixture = {checks:[], downloads:[], singles:[], reviews:[], folderCalls:0, reviewLag:false};
+          window.fixture = {checks:[], downloads:[], singles:[], reviews:[], folderCalls:0, reviewLag:false, clipboardReads:0};
           const clip = 'Readme (https://files.example/one.zip), https://files.example/two.zip\n'
             + 'https://files.example/one.zip    ftp://files.example/unsupported.zip';
           window.go = {main:{App:{
             WindowIsMaximised:async()=>false,
             State:async()=>({version:'test',settings:{segments:8,autoPaste:false,downloadDirectory:'/downloads',separatePrograms:true,programsDirectory:'/installers'},items:[],queues:[]}),
-            Clipboard:async()=>clip,
+            Clipboard:async()=>{fixture.clipboardReads++;return fixture.clip ?? clip},
             ChooseDirectory:async()=>{fixture.folderCalls++;return '/chosen/downloads'},
             ReviewPastedLinks:async text=>{
               fixture.reviews.push(text);
@@ -65,7 +65,17 @@ def run(port):
         assert page.evaluate("fixture.folderCalls") == 0
         page.keyboard.press("Escape")
         expect(dialog).not_to_be_visible()
-        page.keyboard.press("Control+Shift+v")
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=base)
+        search = page.locator("#search")
+        search.focus()
+        page.evaluate("navigator.clipboard.writeText('ordinary search paste')")
+        page.keyboard.press("Control+v")
+        expect(search).to_have_value("ordinary search paste")
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("fixture.clipboardReads") == 0
+        search.fill("")
+        page.locator("#new-download").focus()
+        page.keyboard.press("Control+v")
         expect(dialog).to_be_visible()
         expect(dialog.get_by_text("2 selected · 1 duplicate · 1 invalid")).to_be_visible()
         expect(dialog.locator("#paste-rows li")).to_have_count(4)
@@ -132,10 +142,42 @@ def run(port):
             "url":"https://files.example/tool.exe","fileName":"renamed.exe",
             "directory":"","connections":0,"scheduledAt":"","sha256":""
         }]
+        page.evaluate("fixture.clip=Array.from({length:200}, (_,i)=>'https://files.example/'+i+'.fixtureext').join('\\n')")
+        page.locator("#new-download").focus()
+        page.keyboard.press("Control+v")
+        expect(dialog.locator("#paste-rows li")).to_have_count(200)
+        expect(dialog.get_by_text("200 selected")).to_be_visible()
+        # Pasting into the existing dialog is native; it must not read the app clipboard.
+        reads = page.evaluate("fixture.clipboardReads")
+        page.evaluate("navigator.clipboard.writeText('https://files.example/replacement.oddextension')")
+        field.focus()
+        page.keyboard.press("Control+a")
+        page.keyboard.press("Control+v")
+        expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/replacement.oddextension")
+        assert page.evaluate("fixture.clipboardReads") == reads
+        # Submit the 200-row batch with a deliberately excluded URL. No HEAD
+        # checks are required and no link outside this explicit selection is added.
+        page.keyboard.press("Escape")
+        page.locator("#new-download").focus()
+        page.keyboard.press("Control+v")
+        expect(dialog.locator("#paste-rows li")).to_have_count(200)
+        dialog.get_by_role("checkbox", name="Select link 100", exact=True).uncheck()
+        expect(dialog.get_by_text("199 selected")).to_be_visible()
+        dialog.get_by_role("button", name="Start selected now").click()
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("fixture.downloads.at(-1).urls") == [
+            f"https://files.example/{i}.fixtureext" for i in range(200) if i != 99
+        ]
+        assert page.evaluate("fixture.checks.map(x=>x.length)") == [2,1]
+        page.evaluate("fixture.clip='é'.repeat(530000)")
+        page.locator("#new-download").focus()
+        page.keyboard.press("Control+v")
+        expect(dialog.get_by_text("Clipboard text exceeds 1 MiB.", exact=False)).to_be_visible()
+        expect(field).to_have_value("")
         assert not errors, errors
         assert not remote, remote
         browser.close()
-        print("PASS: Ctrl+N, clipboard, mixed paste, duplicate/invalid, passive review, progressive explicit checks, keyboard selection, folder, immediate start, stale review, 790px.")
+        print("PASS: Ctrl+N, global Ctrl+V, native editor paste, mixed paste, passive review, progressive explicit checks, folder, stale review, 200-link review/selected submission, unknown extensions, oversized clipboard guard, 790px.")
 
 
 if __name__ == "__main__":

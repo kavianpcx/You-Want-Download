@@ -164,14 +164,11 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(window, "Not now", {"Button"}, timeout=30).click_input()
             pick(window, "File type", {"ComboBox"}, timeout=30)
             pick(window, "Save to queue", {"Button"}, timeout=30)
-            add = pick(window, "Add URL", {"Button"}, timeout=30, prefix=True)
             window.set_focus()
-            set_clipboard(window, "No URL in the smoke fixture clipboard yet")
-            add.click_input()
-            edit = pick(window, "Paste links", {"Edit"})
+            pick(window, "All downloads", {"Button"}, timeout=30).click_input()
             set_clipboard(window, uri + "/" + first_name + "\r\n" + uri + "/" + second_name)
-            edit.click_input()
             send_keys("^v")
+            pick(window, "Paste links", {"Edit"}, timeout=30)
             first = pick(window, "Select link 1", {"CheckBox"})
             second = pick(window, "Select link 2", {"CheckBox"})
             assert first.get_toggle_state() == second.get_toggle_state() == 1, "Valid pasted links were not selected for review"
@@ -240,10 +237,9 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                 try:
                     details_button = pick(window, "Properties", {"Button"}, timeout=1)
                 except AssertionError:
-                    # Selecting via the live checkbox avoids querying a
-                    # WebView Toggle pattern on a replaced row.
+                    # A checkbox is batch selection, not an instruction to open details.
                     try:
-                        pick(window, "Select " + slow_name, {"CheckBox"}, timeout=2).click_input()
+                        pick(window, slow_name, {"Text"}, timeout=2).click_input()
                     except (AssertionError, COMError):
                         pass
                     return False

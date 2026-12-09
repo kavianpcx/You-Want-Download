@@ -2,13 +2,15 @@
 (() => {
  const dialog=$('add-dialog'), form=$('add-form'), input=$('add-url'), review=$('paste-review'), rowsUI=$('paste-rows');
  const advanced=$('add-advanced'), folder=$('add-directory'), buttonStart=$('paste-start'), checkAll=$('paste-check-all'), selectAll=$('paste-select-all');
- const cap=30;
+ const cap=30, maxPasteBytes=1024*1024;
+ // Keep this aligned with maxPastedBytes in the native review parser.
+ const pasteBytes=new TextEncoder();
  let savedFolder="", savedConnections=4, separateInstallerFolder=false, folderOverride="";
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false;
  const views={
    valid:['Not checked','link',''],
    invalid:['Invalid link','alert','This text is not an addable HTTP(S) link.'],
-   duplicate:['Duplicate','file','This link is already in this paste or your download list.'],
+   duplicate:['Duplicate','file','This link appears earlier in this batch.'],
    checking:['Checking…','clock','Waiting for the server’s HEAD response.'],
    available:['Server replied','check','The HEAD request succeeded. The file download has not been tested.'],
    unavailable:['Unavailable','close','The server rejected the HEAD request.'],
@@ -31,10 +33,14 @@
  function syncRow(row){
    const code=row.checking?'checking':row.status;
    const [label,symbol,context]=views[code]||views.unknown;
-   row.chip.className='paste-status '+code;
-   row.chip.replaceChildren(icon(symbol),document.createTextNode(label));
-   row.detail.textContent=row.checking?context:(row.reason?(row.status==='available'?context:row.reason):context);
-   row.detail.hidden=!row.detail.textContent;
+   if(row.renderedStatus!==code){
+     row.chip.className='paste-status '+code;
+     row.chip.replaceChildren(icon(symbol),document.createTextNode(label));
+     row.renderedStatus=code;
+   }
+   const detail=row.checking?context:(row.reason?(row.status==='available'?context:row.reason):context);
+   if(row.detail.textContent!==detail)row.detail.textContent=detail;
+   row.detail.hidden=!detail;
    row.mark.checked=row.selected;
    row.mark.disabled=lockAll()||!addable(row);
    row.check.hidden=!addable(row);
@@ -105,6 +111,9 @@
    clearTimeout(timer);
    const token=++generation,text=input.value;
    rows=[];rowsUI.replaceChildren();resetAdvanced();
+   if(pasteBytes.encode(text).length>maxPasteBytes){
+     parsing=false;feedback('Pasted text exceeds 1 MiB. Split it into smaller batches.',true);sync();return;
+   }
    parsing=Boolean(text.trim());
    feedback(parsing?'Reading links…':'');
    sync();
@@ -189,13 +198,30 @@
    try {
      const copied=await call('Clipboard');
      if(dialog.open&&generation===token&&!input.value&&typeof copied==='string'&&(forceClipboard||/https?:\/\//i.test(copied))){
-       input.value=copied.slice(0,input.maxLength).trim();
+       if(pasteBytes.encode(copied).length>maxPasteBytes){
+         feedback('Clipboard text exceeds 1 MiB. Split it into smaller batches.',true);
+         return true;
+       }
+       input.value=copied.trim();
        if(input.value){input.select();scheduleReview();}
      }
    }catch(error){if(forceClipboard&&dialog.open&&generation===token)feedback(error?.message||String(error),true);}
    return true;
  }
  window.openPastedDownloads=open;
+ const editing=target=>target instanceof Element&&(
+   target.isContentEditable||Boolean(target.closest('textarea,select,[role="textbox"],[role="combobox"]'))||
+   (target instanceof HTMLInputElement&&!['button','checkbox','radio','range','reset','submit','image','color','file','hidden'].includes(target.type))
+ );
+ // Only intercept paste on the app surface. An active editor or modal owns its
+ // normal paste, including when the Add URLs dialog is already displaying text.
+ document.addEventListener('keydown',event=>{
+   if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||event.shiftKey||
+      !(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='v'||
+      document.querySelector('dialog[open]')||event.composedPath().some(editing)||editing(document.activeElement))return;
+   event.preventDefault();
+   void open(true);
+ });
  window.openYwdSingleLink=async url=>{
    if(!api?.AddReviewedDownloads||typeof url!=='string'||url.length>2048||!/^https?:\/\//i.test(url)||/[\u0000-\u0020\u007f\\]/u.test(url))return false;
    try{const parsed=new URL(url);if(!parsed.hostname||parsed.username||parsed.password)return false}catch{return false}

@@ -106,3 +106,7 @@ select[hidden]{display:none!important}
  .searchbox{width:min(150px,34vw)}
  .transfer-actions{flex-wrap:wrap}
 }
+
+.adapter-heading,.adapter-toolbar,#refresh-adapters{display:flex;align-items:center;gap:8px}.adapter-toolbar{flex-wrap:wrap;justify-content:space-between}.adapter-heading svg,#refresh-adapters svg{width:1em;height:1em;flex:none;stroke:currentColor;fill:none;stroke-width:1.75}#network-adapter-summary{color:var(--muted);font-size:.875em}
+
+#start-on-sign-in-card[hidden]{display:none}
