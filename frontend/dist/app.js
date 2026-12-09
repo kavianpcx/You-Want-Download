@@ -357,6 +357,7 @@ function showDownloadMenu(i,x,y){
  add('Add to queue…',jobs=>window.openYwdQueueAssignment?.(jobs.map(j=>j.id),document.activeElement),
    group.every(j=>!busyRows.has(j.id)&&!['downloading','completed'].includes(j.status)),
    'Pause active downloads before moving them to a named queue');
+ add('Properties…',()=>openDownloadProperties(i.id),true);
  const remove=jobs=>{
   const msg=jobs.length===1?`Remove "${jobs[0].fileName}" from the list?`:`Remove ${jobs.length} downloads from the list?`;
   if(confirm(msg+'\nDownloaded files will not be deleted.'))runRows('Remove',jobs);
@@ -464,7 +465,7 @@ function renderSelected(){
  $('detail-routes').replaceChildren(...routes.map(route=>el('li','',route.label+' · '+formatSize(route.bytes))));
  const select=$('detail-connections');select.value=String(i.connections||state.settings.segments);const canEdit=!['downloading','completed'].includes(i.status)&&!(i.parts?.length>0)&&!(i.downloaded>0);select.disabled=!canEdit;syncCustomSelect(select);$('save-connections').disabled=!canEdit;$('detail-info').textContent=canEdit?'Choose 1–16 connections. The server must support byte ranges to use more than one.':'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.';
 }
-function refresh(){renderList()}
+function refresh(){renderList();propertiesUpdate()}
 function hydrateSettings(){
  const s=state.settings;
  $('settings-concurrency').value=String(s.concurrency||3);
@@ -555,8 +556,78 @@ function bindClicks(){
  $('browser-offer-setup').addEventListener('click',async()=>{dismissBrowserOffer();await window.openYwdBrowserSetup()});
  $('browser-offer-dismiss').addEventListener('click',dismissBrowserOffer);
  $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
- document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'&&!document.querySelector('.queue-dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'&&!document.querySelector('dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
 }
 async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
  refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'))}
+const props=$('download-properties');
+const propFields=[$('properties-url'),$('properties-folder'),$('properties-name')];
+const propRestart=$('properties-restart'), propSave=$('properties-save'), propPause=$('properties-pause');
+let propID='', propInitial=[], propBusy=false, propNeedsRestart=false;
+const propJob=()=>state.items.find(i=>i.id===propID);
+function propertiesUpdate(){
+ if(!props.open)return;
+ const item=propJob();
+ const editable=!!api?.EditDownload&&!!item&&['held','paused','error'].includes(item.status);
+ const [url,folder]=propFields.map(f=>f.value.trim());
+ const changedSource=url!==propInitial[0]||folder!==propInitial[1];
+ const restart=editable&&changedSource&&(item.downloaded>0||propNeedsRestart);
+ $('properties-status').textContent=item?(item.queueHeld?'Held':(statuses[item.status]||item.status)):'Download no longer exists';
+ $('properties-help').textContent=editable?'Saving does not start the download. Changing only the file name keeps any partial data.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
+ for(const field of propFields)field.readOnly=!editable||propBusy;
+ $('properties-browse').disabled=!editable||propBusy||!api?.ChooseDirectory;
+ propPause.hidden=!item||!['queued','downloading'].includes(item.status)||item.queueHeld||!api?.Pause;
+ propPause.disabled=propBusy;
+ $('properties-restart-row').hidden=!restart;
+ if(!restart)propRestart.checked=false;
+ propSave.hidden=!editable;
+ propSave.disabled=propBusy||(restart&&!propRestart.checked)||!propFields.some((f,i)=>f.value.trim()!==propInitial[i]);
+}
+function openDownloadProperties(id){
+ if(document.querySelector('dialog[open]'))return;
+ const item=state.items.find(i=>i.id===id);
+ if(!item)return;
+ propID=id;propNeedsRestart=false;
+ propInitial=[item.url||'',item.directory||'',item.fileName||''];
+ propFields.forEach((f,i)=>{f.value=propInitial[i]});
+ propRestart.checked=false;
+ $('properties-feedback').textContent='';
+ props.showModal();propertiesUpdate();propFields[0].focus();
+}
+const propsClose=()=>{if(!propBusy)props.close()};
+ $('properties-close').onclick=propsClose;
+ $('properties-cancel').onclick=propsClose;
+ props.addEventListener('cancel',e=>{if(propBusy)e.preventDefault()});
+ props.addEventListener('close',()=>document.querySelector('#download-list .download-row[aria-selected="true"]')?.focus({preventScroll:true}));
+ $('properties-form').addEventListener('input',propertiesUpdate);
+ async function propsRun(fn){
+  if(propBusy)return;
+  propBusy=true;$('properties-feedback').textContent='';propertiesUpdate();
+  try{await fn()}catch(err){
+   const msg=err?.message||String(err);
+   if(msg.includes('confirm the restart'))propNeedsRestart=true;
+   $('properties-feedback').textContent=msg;
+  }finally{propBusy=false;propertiesUpdate()}
+ }
+ async function propsRefresh(){
+  const next=await api.State();
+  state.items=next.items||[];window.syncNamedQueueState?.(next);refresh();
+ }
+ propPause.onclick=()=>propsRun(async()=>{await api.Pause(propID);await propsRefresh();});
+ $('properties-browse').onclick=()=>propsRun(async()=>{const folder=await api.ChooseDirectory();if(folder)propFields[1].value=folder;});
+ $('properties-form').onsubmit=e=>{
+  e.preventDefault();
+  if(propSave.disabled||propSave.hidden)return;
+  void propsRun(async()=>{
+   const [url,directory,fileName]=propFields.map(f=>f.value.trim());
+   const id=await api.EditDownload(propID,{url,directory,fileName,restart:propRestart.checked});
+   const wasSelected=selectedIds.delete(propID);
+   if(wasSelected)selectedIds.add(id);
+   if(selected===propID)selected=id;
+   if(selectionAnchor===propID)selectionAnchor=id;
+   props.close();
+   try{await propsRefresh()}catch(_){}
+   report('Download properties saved.');
+  });
+ };
 window.ywdStartupReady=startup();

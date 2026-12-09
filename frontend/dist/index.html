@@ -146,6 +146,18 @@
    </section>
  </main>
 </div>
+<dialog id="download-properties" aria-labelledby="properties-title">
+ <form id="properties-form" class="dialog-content">
+  <div class="dialog-head"><div><h2 id="properties-title">Download properties</h2><p id="properties-status"></p></div><button id="properties-close" type="button" class="icon-btn" aria-label="Close download properties"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <label>Download URL<input id="properties-url" type="url" required maxlength="8192" spellcheck="false"></label>
+  <div class="field-row"><label>Save to folder<input id="properties-folder" type="text" required spellcheck="false"></label><button id="properties-browse" type="button" class="secondary-btn browse-btn">Browse</button></div>
+  <label>File name<input id="properties-name" type="text" required maxlength="170"></label>
+  <p id="properties-help" class="queue-note"></p>
+  <label id="properties-restart-row" class="properties-restart" hidden><input id="properties-restart" type="checkbox"> Discard partial data and restart from zero when resumed</label>
+  <p id="properties-feedback" class="queue-feedback" role="status"></p>
+  <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button">Pause to edit</button><button id="properties-save" class="primary-btn" type="submit">Save changes</button></div>
+ </form>
+</dialog>
 <dialog id="add-dialog" aria-labelledby="dialog-heading">
  <form id="add-form" class="dialog-content paste-dialog">
   <div class="dialog-head paste-heading">

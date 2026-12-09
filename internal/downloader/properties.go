@@ -1,0 +1,103 @@
+package downloader
+
+import (
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+type DownloadEdit struct {
+	URL       string `json:"url"`
+	Directory string `json:"directory"`
+	FileName  string `json:"fileName"`
+	Restart   bool   `json:"restart"`
+}
+
+// EditDownload does not start transfers. A replacement source or destination
+// directory gets a fresh part-file identity; it cannot reuse unrelated bytes.
+func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
+	if len(arg.URL) > 8192 {
+		return "", errors.New("download URL is too long")
+	}
+	link, err := validateURL(arg.URL)
+	if err != nil {
+		return "", errors.New("enter a valid HTTP(S) download URL without credentials")
+	}
+	dir := strings.TrimSpace(arg.Directory)
+	if !filepath.IsAbs(dir) {
+		return "", errors.New("choose an absolute download folder")
+	}
+	dir = filepath.Clean(dir)
+	name := strings.TrimSpace(arg.FileName)
+	if name == "" || cleanName(name) != name {
+		return "", errors.New("enter a valid file name without folder separators or reserved characters")
+	}
+	newIDValue := id
+	err = e.queueChange(func() error {
+		j, err := e.findLocked(id)
+		if err != nil {
+			return err
+		}
+		switch j.Status {
+		case "held", "paused", "error":
+		default:
+			return errors.New("pause the download before editing; completed downloads cannot be edited")
+		}
+		if _, active := e.active[id]; active {
+			return errors.New("the download is still pausing; try saving again in a moment")
+		}
+		old := *j
+		replaceParts := link != j.URL || dir != j.Directory
+		if replaceParts {
+			_, bytes, err := e.partialSizes(j, j.Parts)
+			if err != nil {
+				return err
+			}
+			if max(bytes, j.Downloaded) > 0 && !arg.Restart {
+				return errors.New("changing the link or folder would discard partial data; confirm the restart to continue")
+			}
+		}
+		target := j.Target
+		if dir != j.Directory || name != j.FileName {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				return err
+			}
+			target, err = e.uniqueTargetLocked(dir, name)
+			if err != nil {
+				return err
+			}
+		}
+		j.URL, j.Directory, j.Target, j.FileName = link, dir, target, filepath.Base(target)
+		j.Error = ""
+		if j.Status == "error" {
+			j.Status = "paused"
+		}
+		if replaceParts {
+			j.ID = newID()
+			j.Parts, j.Routes, j.Total = nil, nil, nil
+			j.Downloaded, j.Speed, j.Validator, j.Verified = 0, 0, "", false
+		}
+		if err := e.saveLocked(); err != nil {
+			*j = old
+			return err
+		}
+		newIDValue = j.ID
+		// Commit before deleting old data, and only remove this download's
+		// generated temporary names, never the user's completed target.
+		if replaceParts && len(old.ID) == 32 {
+			if _, err := hex.DecodeString(old.ID); err == nil {
+				for i := range old.Parts {
+					_ = os.Remove(e.partPath(&old, i))
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	e.broadcast()
+	return newIDValue, nil
+}

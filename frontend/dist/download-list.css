@@ -38,3 +38,9 @@
 .file-type-control .select-control{width:128px}
 .file-type-control .select-trigger{height:34px}
 @media(max-width:520px){.file-type-control .select-control{width:113px}}
+
+#download-properties{width:min(540px,calc(100vw - 30px))}
+#download-properties input[readonly]{color:var(--muted)}
+#download-properties .properties-restart:not([hidden]){display:flex;align-items:flex-start;gap:8px;margin-top:8px}
+#download-properties .properties-restart input{width:auto;margin:0;accent-color:var(--accent)}
+#download-properties :is(label,button)[hidden]{display:none}

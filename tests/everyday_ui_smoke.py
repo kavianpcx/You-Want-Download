@@ -50,6 +50,12 @@ window.go={main:{App:{
     Pause:async id=>transfer(id,'paused','pause'),
     Resume:async id=>transfer(id,'downloading','resume'),
     ShowFile:async id=>fixture.calls.push(['show file',id]),
+    EditDownload:async (id,edit)=>{
+        fixture.calls.push(['edit',id,edit]);
+        const item=fixture.jobs.find(j=>j.id===id);
+        item.url=edit.url;item.fileName=edit.fileName;item.directory=edit.directory;
+        fixture.emit();return id;
+    },
     SetConnections:async (id,n)=>fixture.calls.push(['connections',id,n]),
     Remove:async id=>{fixture.calls.push(['remove',id]);fixture.jobs=fixture.jobs.filter(j=>j.id!==id);fixture.emit()}
 }}};
@@ -280,12 +286,37 @@ def dst_schedule(page,base):
     assert page.evaluate("fixture.calls.at(-1)[1].scheduledAt") == '2030-03-10T07:30:00.000Z'
 
 
+def download_properties(page, base):
+    page.goto(base+'?existing')
+    row=page.get_by_role('row',name='Existing.zip',exact=False)
+    row.click(button='right')
+    page.get_by_role('menuitem',name='Properties…').click()
+    dialog=page.get_by_role('dialog',name='Download properties')
+    url=dialog.get_by_role('textbox',name='Download URL')
+    expect(url).to_have_value('https://files.example/existing.zip')
+    expect(url).to_have_js_property('readOnly',True)
+    dialog.get_by_role('button',name='Pause to edit').click()
+    expect(url).to_be_editable()
+    url.fill('https://files.example/refreshed.zip')
+    dialog.get_by_role('button',name='Browse').click()
+    expect(dialog.get_by_role('textbox',name='Save to folder')).to_have_value('/selected folder')
+    save=dialog.get_by_role('button',name='Save changes')
+    expect(save).to_be_disabled()
+    dialog.get_by_role('checkbox',name='Discard partial data',exact=False).check()
+    save.click()
+    expect(dialog).not_to_be_visible()
+    assert page.evaluate('fixture.calls.slice(-2)') == [
+        ['pause','older'],['edit','older',{'url':'https://files.example/refreshed.zip',
+            'directory':'/selected folder','fileName':'Existing.zip','restart':True}]
+    ]
+
+
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,inline_extension_setup,dst_schedule]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,inline_extension_setup,dst_schedule,download_properties]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

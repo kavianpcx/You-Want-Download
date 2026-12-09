@@ -82,11 +82,18 @@ def wait_for(predicate, message, timeout=15):
 
 def pick(window, text, kinds, timeout=15, prefix=False):
     def info():
-        return [
-            (item, item.element_info.control_type, item.window_text())
-            for item in window.descendants()
-            if item.is_visible()
-        ]
+        try:
+            return [
+                (item, item.element_info.control_type, item.window_text())
+                for item in window.descendants()
+                if item.is_visible()
+            ]
+        except KeyError as error:
+            # WebView2 can drop an element while UIA is wrapping the old
+            # tree. Retry the observation, not the user's action.
+            if error.args != (None,):
+                raise
+            return []
 
     def find():
         return next(
@@ -134,7 +141,7 @@ def screenshot(window, name):
         print("Screenshot unavailable:", type(error).__name__, flush=True)
 
 
-with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
+with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=True) as root:
     home = Path(root) / "home"
     roaming = home / "AppData" / "Roaming"
     downloads = home / "Downloads"
@@ -210,6 +217,14 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-") as root:
             pick(window, "Pause " + slow_name, {"Button"}, timeout=30).click_input()
             resumable = pick(window, "Resume " + slow_name, {"Button"}, timeout=30)
             assert not (downloads / slow_name).exists(), "Paused transfer completed before consent to resume"
+            pick(window, "More actions for " + slow_name, {"Button"}, timeout=30).click_input()
+            pick(window, "Properties", {"MenuItem", "Button"}, timeout=30, prefix=True).click_input()
+            source = pick(window, "Download URL", {"Edit"}, timeout=30).get_value()
+            folder = pick(window, "Save to folder", {"Edit"}, timeout=30).get_value()
+            assert source == uri + "/" + slow_name and Path(folder) == downloads
+            pick(window, "Close download properties", {"Button"}, timeout=30).click_input()
+            resumable = pick(window, "Resume " + slow_name, {"Button"}, timeout=30)
+            print("PASS Windows Properties shows the exact source URL and save folder", flush=True)
             screenshot(window, "windows-row-paused.png")
             resume_fixture.set()
             wait_for(lambda: resumable.is_enabled(), "Resume remains disabled")
