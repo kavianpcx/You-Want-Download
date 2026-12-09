@@ -172,10 +172,10 @@
    }
  }
  const close=()=>{if(!submitting&&!choosing)dialog.close();};
- async function open(forceClipboard=false,browserUrl=''){
+ async function open(forceClipboard=false,browserUrl='',browserRows=null){
    if(dialog.open){if(!browserUrl&&!lockAll())input.focus();return false;}
    if(document.querySelector('dialog[open]'))return false;
-   browserReview=Boolean(browserUrl);
+   browserReview=Boolean(browserUrl||browserRows);
    form.reset();folderOverride='';rows=[];rowsUI.replaceChildren();
    savedFolder=String(state.settings.downloadDirectory||'');
    savedConnections=Number(state.settings.segments)||4;
@@ -185,6 +185,12 @@
    resetAdvanced();parsing=false;feedback('');sync();
    const token=++generation;
    dialog.showModal();input.focus();
+   if(browserRows){
+     input.value=browserRows.map(row=>row.url).join('\n');
+     rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=false;return row});
+     sync();
+     return true;
+   }
    if(browserReview){
      input.value=browserUrl;
      // This exact URL was explicitly selected in the browser and validated by
@@ -228,6 +234,18 @@
    // A closed app may have a pending inbox item as it hydrates saved settings.
    await window.ywdStartupReady;
    return open(false,url);
+ };
+ window.openYwdBrowserBatch=async urls=>{
+   if(!api?.ReviewBatch||!api?.AddReviewedDownloads)return false;
+   await window.ywdStartupReady;
+   const reviewed=await call('ReviewBatch',urls);
+   if(!Array.isArray(reviewed)||!reviewed.length)return false;
+   const result=reviewed.map((entry,i)=>({
+     url:typeof entry.url==='string'?entry.url:urls[i],
+     reason:entry.error||'',
+     status:entry.error==='Duplicate link'?'duplicate':entry.error?'invalid':'valid'
+   }));
+   return open(false,'',result);
  };
  dialog.addEventListener('click',e=>{if(e.target===dialog)close()});
  dialog.addEventListener('cancel',e=>{if(submitting||choosing)e.preventDefault()});

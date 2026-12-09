@@ -205,23 +205,6 @@
   <div class="dialog-buttons paste-footer"><button type="button" class="secondary-btn" data-paste-dismiss>Cancel</button><button id="paste-start" type="submit" class="primary-btn" disabled><svg aria-hidden="true"><use href="#i-download"/></svg><span>Start selected now</span></button></div>
  </form>
 </dialog>
-<dialog id="batch-dialog" class="queue-dialog" aria-labelledby="batch-heading">
- <div class="dialog-content">
-  <div class="dialog-head"><div><h2 id="batch-heading">Add multiple links</h2><p>Review and choose what to save. Nothing downloads until you start or schedule the queue.</p></div><button type="button" class="icon-btn" data-queue-dismiss aria-label="Close batch review"><svg><use href="#i-close"/></svg></button></div>
-  <label>Direct HTTP(S) links, one per line<textarea id="batch-input" rows="4" spellcheck="false" maxlength="1638600" placeholder="https://example.com/archive.zip"></textarea></label>
-  <button class="secondary-btn" id="batch-review" type="button">Review links</button>
-  <form id="batch-save" hidden>
-   <label>Filter reviewed links<input id="batch-filter" type="search" placeholder="Filter by link or reason"></label>
-   <div class="batch-select-row"><label><input id="batch-select-all" type="checkbox"> Check all visible valid links</label><span id="batch-count" role="status"></span></div>
-   <ul id="batch-rows" aria-label="Links to review"></ul>
-   <div class="field-row"><label>Save to<input id="batch-folder" readonly placeholder="Default Downloads folder"></label><button class="secondary-btn browse-btn" id="batch-browse" type="button">Browse</button><button class="secondary-btn browse-btn" id="batch-folder-reset" type="button">Default</button></div>
-   <label>Queue<select id="batch-queue"></select></label>
-   <label id="batch-name-label">New queue name<input id="batch-name" maxlength="80" autocomplete="off"></label>
-   <div class="dialog-buttons"><button type="button" class="secondary-btn" data-queue-dismiss>Cancel</button><button type="submit" class="primary-btn" id="batch-confirm">Save selected links</button></div>
-  </form>
-  <p id="batch-feedback" class="queue-feedback" role="status"></p>
- </div>
-</dialog>
 <dialog id="queues-dialog" class="queue-dialog queue-scheduler" aria-labelledby="queues-heading">
  <div class="dialog-content scheduler-shell">
   <div class="dialog-head scheduler-header">
