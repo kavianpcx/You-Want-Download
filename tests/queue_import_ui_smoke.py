@@ -1,0 +1,122 @@
+"""Exercise the actual queue import popup with a Wails bridge fixture."""
+from functools import partial
+from http.server import ThreadingHTTPServer
+import os
+from pathlib import Path
+import re
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+from queues_ui_smoke import QuietHandler
+
+
+BRIDGE = r"""
+const hooks={};
+window.runtime={EventsOn:(name, fn)=>{hooks[name]=fn}};
+window.fixture={calls:[], failure:false, queues:[
+ {id:'later',name:'Later',concurrency:1},
+ {id:'scheduled',name:'Tomorrow',concurrency:1,scheduledAt:'2040-01-01T10:00:00Z'}
+], items:[
+ {id:'active',fileName:'Active.zip',url:'https://files.example/active.zip',status:'downloading',downloaded:54,total:100},
+ {id:'paused',fileName:'Paused.png',url:'https://files.example/paused.png',status:'paused'},
+ {id:'completed',fileName:'Finished.zip',url:'https://files.example/complete.zip',status:'completed'},
+ {id:'held',fileName:'Here.mp4',url:'https://files.example/here.mp4',status:'held',queueId:'later',queueHeld:true},
+ {id:'blocked',fileName:'Scheduled.iso',url:'https://files.example/scheduled.iso',status:'held',queueId:'scheduled',queueHeld:true}
+]};
+const snapshot=()=>({version:'test',items:fixture.items,queues:fixture.queues,settings:{segments:4,concurrency:3,downloadDirectory:'/downloads'}});
+fixture.emit=()=>hooks['downloads:changed']?.(snapshot());
+window.go={main:{App:{
+ State:async()=>snapshot(),
+ WindowIsMaximised:async()=>false,
+ AssignQueue:async arg=>{
+   fixture.calls.push(['import',arg]);
+   if(fixture.failure)throw new Error('Could not write saved queue');
+   for(const job of fixture.items.filter(j=>arg.ids.includes(j.id))){
+      if(job.status==='downloading'&&!arg.pauseActive)throw new Error('No consent to pause a running download.');
+      job.status='held';job.queueId=arg.queueId;job.queueHeld=true;
+   }
+   fixture.emit();
+   return arg.queueId;
+ },
+ StartQueue:async id=>{fixture.calls.push(['start',id]);return 2}
+}}};
+"""
+
+
+def exercise(port):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"), args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width":790,"height":500})
+        page.set_default_timeout(7000)
+        errors=[]
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script(BRIDGE)
+        page.goto(f"http://127.0.0.1:{port}/")
+        page.get_by_role("button", name="Queues",exact=True).click()
+        manager=page.get_by_role("dialog",name="Queues",exact=True)
+        manager.get_by_role("tab",name="Files in the queue").click()
+        launch=manager.get_by_role("button",name="Add downloads",exact=True)
+        expect(launch.locator("svg use")).to_have_attribute("href","#i-plus")
+        launch.press("Enter")
+        popup=page.get_by_role("dialog",name="Import downloads")
+        expect(popup).to_contain_text("Into “Later”")
+        expect(popup).to_contain_text("keeps its partial data")
+        for filename, reason in [
+            ("Finished.zip","Completed files aren’t moved"),
+            ("Here.mp4","Already in this queue"),
+            ("Scheduled.iso","Clear the source queue schedule first"),
+        ]:
+            check=popup.get_by_role("checkbox",name=filename,exact=True)
+            expect(check).to_be_disabled()
+            expect(check).to_have_accessible_description(re.compile(reason))
+        active=popup.get_by_role("checkbox",name="Active.zip",exact=True)
+        expect(active).to_be_enabled()
+        expect(active).to_be_focused()
+        expect(active.locator("..").locator("svg use")).to_have_attribute("href","#i-file-archives")
+        confirm=popup.get_by_role("button",name="Import selected",exact=True)
+        expect(confirm.locator("svg use")).to_have_attribute("href","#i-download")
+        expect(confirm).to_be_disabled()
+        active.press("Space")
+        expect(active).to_be_checked()
+        page.evaluate("fixture.items[0].downloaded += 1; fixture.emit()")
+        expect(active).to_be_focused()
+        expect(active).to_be_checked()
+        page.keyboard.press("Escape")
+        expect(popup).not_to_be_visible()
+        expect(launch).to_be_focused()
+        assert page.evaluate("fixture.calls") == []
+
+        launch.click()
+        expect(active).not_to_be_checked()
+        active.check()
+        popup.get_by_role("checkbox",name="Paused.png",exact=True).check()
+        page.evaluate("fixture.failure=true")
+        confirm.click()
+        expect(popup.get_by_role("status")).to_have_text("Could not write saved queue")
+        expect(active).to_be_checked()
+        expect(confirm).to_be_focused()
+        assert page.evaluate("fixture.items[0].status")=="downloading"
+        page.evaluate("fixture.failure=false")
+        confirm.press("Enter")
+        expect(popup).not_to_be_visible()
+        expect(launch).to_be_focused()
+        expect(manager.get_by_role("rowheader",name="Active.zip")).to_be_visible()
+        expect(manager.get_by_role("rowheader",name="Paused.png")).to_be_visible()
+        assert page.evaluate("fixture.calls.map(x=>x[0])")==["import","import"]
+        assert page.evaluate("fixture.calls.at(-1)[1]")=={
+            "ids":["active","paused"],"queueId":"later","queueName":"","concurrency":1,"pauseActive":True,
+        }
+        assert page.evaluate("fixture.items[0].downloaded")==55
+        assert not errors,errors
+        print("PASS queue import popup: visible active and disabled history; checkbox focus and escape; atomic failure/retry; no start")
+        browser.close()
+
+
+if __name__=="__main__":
+    directory=Path(__file__).resolve().parents[1]/"frontend"/"dist"
+    with ThreadingHTTPServer(("127.0.0.1",0),partial(QuietHandler,directory=directory)) as server:
+        Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            exercise(server.server_port)
+        finally:
+            server.shutdown()

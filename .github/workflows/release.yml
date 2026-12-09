@@ -73,6 +73,8 @@ jobs:
         run: |
           python tests/ui_smoke.py
           python tests/queues_ui_smoke.py
+          python tests/queue_calendar_ui_smoke.py
+          python tests/queue_import_ui_smoke.py
           python tests/pasted_links_ui_smoke.py
           python tests/everyday_ui_smoke.py
           python tests/updater_notice_ui_smoke.py

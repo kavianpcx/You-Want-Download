@@ -186,6 +186,7 @@ type QueueAssignment struct {
 	QueueID     string   `json:"queueId"`
 	QueueName   string   `json:"queueName"`
 	Concurrency int      `json:"concurrency"`
+	PauseActive bool     `json:"pauseActive"`
 }
 
 func validQueueLimit(n int) bool { return n >= 1 && n <= 8 }
@@ -263,7 +264,7 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 			if j.QueueID == queueID && queueID != "" {
 				continue
 			}
-			if _, active := e.active[id]; active || j.Status == "downloading" {
+			if _, active := e.active[id]; (active || j.Status == "downloading") && !arg.PauseActive {
 				return fmt.Errorf("pause %q and wait for it to stop before adding it to a queue", j.FileName)
 			}
 			if j.Status == "completed" {
@@ -286,24 +287,32 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 			queueID, status, scheduledAt, retryAt string
 			held                                  bool
 			position, retryCount                  int
+			speed                                 int64
 		}
 		old := make([]placement, 0, len(selected))
 		position := e.queueLastPositionLocked(queueID)
 		for _, j := range selected {
 			position++
-			old = append(old, placement{j.QueueID, j.Status, j.ScheduledAt, j.QueueRetryAt, j.QueueHeld, j.QueuePosition, j.QueueRetryCount})
+			old = append(old, placement{j.QueueID, j.Status, j.ScheduledAt, j.QueueRetryAt, j.QueueHeld, j.QueuePosition, j.QueueRetryCount, j.Speed})
 			j.QueuePosition = position
 			j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld = queueID, "held", "", true
-			j.QueueRetryAt, j.QueueRetryCount = "", 0
+			j.QueueRetryAt, j.QueueRetryCount, j.Speed = "", 0, 0
 		}
 		if err := e.saveLocked(); err != nil {
 			e.queues = oldQueues
 			for i, j := range selected {
 				p := old[i]
 				j.QueueID, j.Status, j.ScheduledAt, j.QueueHeld = p.queueID, p.status, p.scheduledAt, p.held
-				j.QueuePosition, j.QueueRetryAt, j.QueueRetryCount = p.position, p.retryAt, p.retryCount
+				j.QueuePosition, j.QueueRetryAt, j.QueueRetryCount, j.Speed = p.position, p.retryAt, p.retryCount, p.speed
 			}
 			return err
+		}
+		// Workers can only finalize under e.mu, and skip publishing if their
+		// job is held. Cancel only once the held state has been persisted.
+		for _, j := range selected {
+			if cancel := e.active[j.ID]; cancel != nil {
+				cancel()
+			}
 		}
 		return nil
 	})

@@ -220,10 +220,6 @@
    </aside>
    <div class="scheduler-work" id="queue-work" hidden>
     <div class="scheduler-queue-header">
-     <div class="queue-management">
-      <button id="queue-rename" type="button" class="icon-btn" title="Rename queue" aria-label="Rename queue"><svg aria-hidden="true"><use href="#i-queue-edit"/></svg></button>
-      <button id="queue-delete" type="button" class="icon-btn" title="Delete queue" aria-label="Delete queue"><svg aria-hidden="true"><use href="#i-queue-trash"/></svg></button>
-     </div>
      <h3 id="queue-selected-name">No queue selected</h3>
      <p id="queue-summary"></p>
     </div>
@@ -233,31 +229,34 @@
     </div>
     <div id="queue-schedule-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-schedule">
      <fieldset id="queue-schedule-settings">
-      <legend>Schedule</legend>
-      <label class="queue-toggle"><input type="checkbox" id="queue-start-enabled"> Start downloads at</label>
-       <label class="queue-toggle"><input type="checkbox" id="queue-end-enabled"> Stop downloads at</label>
-      <div id="queue-start-fields">
-       <div class="scheduler-choice" role="group" aria-label="Schedule mode">
-        <label><input id="queue-mode-once" type="radio" name="queue-mode" value="once" checked> Once</label>
-        <label><input id="queue-mode-repeat" type="radio" name="queue-mode" value="repeat"> Repeat on selected days</label>
-       </div>
-       <div class="scheduler-fields">
-        <div id="queue-once-fields" class="scheduler-date">
-         <span class="time-caption">Start date</span>
-         <input id="queue-date" type="hidden">
-         <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-controls="queue-calendar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>Choose date</span></button>
-        </div>
-        <div id="queue-start-clock" class="queue-clock"><span class="time-caption">Start time (24 hour)</span><input id="queue-time" type="hidden"></div>
-       </div>
-       <div id="queue-calendar" role="group" aria-label="Calendar" hidden>
-        <div class="scheduler-calendar-head"><button type="button" id="queue-prev-month" class="secondary-btn" aria-label="Previous month">‹</button><strong id="queue-calendar-month" aria-live="polite"></strong><button type="button" id="queue-next-month" class="secondary-btn" aria-label="Next month">›</button></div>
-        <div id="queue-calendar-days" class="scheduler-calendar-days"></div>
+      <legend>Schedule mode</legend>
+      <div class="scheduler-choice" role="group" aria-label="Schedule mode">
+       <label><input id="queue-mode-once" type="radio" name="queue-mode" value="once" checked> Once</label>
+       <label><input id="queue-mode-repeat" type="radio" name="queue-mode" value="repeat"> Repeat on selected days</label>
+      </div>
+      <div id="queue-start-fields" class="scheduler-window">
+       <div id="queue-once-fields" class="scheduler-date scheduler-window-row" hidden>
+        <span class="time-caption" id="queue-date-caption">Date</span>
+        <input id="queue-date" type="hidden">
+        <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-controls="queue-calendar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>Choose date</span></button>
        </div>
        <fieldset id="queue-repeat-fields" hidden>
         <legend>Days of the week</legend>
         <div class="scheduler-weekdays"></div>
        </fieldset>
-       <div id="queue-end-clock" class="queue-clock" hidden><span class="time-caption">End time (24 hour)</span><input id="queue-end-time" type="hidden"></div>
+       <div class="scheduler-window-row">
+        <label class="queue-toggle"><input type="checkbox" id="queue-start-enabled" aria-controls="queue-start-clock"> Start downloads at</label>
+        <div id="queue-start-clock" class="queue-clock"><input id="queue-time" type="hidden"></div>
+       </div>
+       <div class="scheduler-window-row">
+        <label class="queue-toggle"><input type="checkbox" id="queue-end-enabled" aria-controls="queue-end-clock"> Stop downloads at</label>
+        <div id="queue-end-clock" class="queue-clock" hidden><input id="queue-end-time" type="hidden"></div>
+       </div>
+       <p id="queue-clock-note" class="queue-note" hidden>Times use a 24-hour clock.</p>
+       <div id="queue-calendar" popover="manual" role="group" aria-label="Calendar" hidden>
+        <div class="scheduler-calendar-head"><button type="button" id="queue-prev-month" class="secondary-btn" aria-label="Previous month">‹</button><strong id="queue-calendar-month" aria-live="polite"></strong><button type="button" id="queue-next-month" class="secondary-btn" aria-label="Next month">›</button></div>
+        <div id="queue-calendar-days" class="scheduler-calendar-days"></div>
+       </div>
       </div>
      </fieldset>
      <p id="queue-current" class="scheduler-current"></p>

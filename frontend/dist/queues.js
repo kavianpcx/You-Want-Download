@@ -8,7 +8,9 @@
  const scheduleZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
  const startEnabled=byId('queue-start-enabled'),endEnabled=byId('queue-end-enabled'),endTime=byId('queue-end-time');
  const work=byId('queue-work'), sidebar=byId('queue-sidebar');
- const startFields=byId('queue-start-fields'), endClock=byId('queue-end-clock');
+ const endClock=byId('queue-end-clock');
+ // Keep the fixed-position fallback outside the scheduler grid's scroll clip.
+ manager.append(calendar);
  function setupClock(parent,hidden,label) {
    const row=el('div','clock-selectors'), selects=[];
    for(const [unit,count] of [['hour',24],['minute',60]]){
@@ -32,7 +34,7 @@
    byId('queue-repeat-fields').querySelector('.scheduler-weekdays').append(label);
    return input;
  });
- let queueListKey='', scheduleKey='', calendarDate=null;
+ let queueListKey='', scheduleKey='', calendarDate=null, calendarTopLayer=false;
  const currentQueue=()=>available.find(x=>x.id===managerPicker.value);
  const scheduleTimeZone=()=>scheduleMode.checked?(currentQueue()?.weeklySchedule?.timeZone||scheduleZone):scheduleZone;
 
@@ -58,34 +60,55 @@
      showTab(event.key==='Home'?0:event.key==='End'?1:1-i,true);
    };
  });
- function selectedQueueButton(){return queueList.querySelector('[aria-current=true]')||newQueue}
+ const queueRows=new Map();
+ function selectedQueueButton(){return queueRows.get(managerPicker.value)?.button||newQueue}
  function renderQueueList(){
    const key=JSON.stringify(available.map(q=>[q.id,q.name]));
    const focused=key!==queueListKey&&queueList.contains(document.activeElement);
    if(key!==queueListKey){
-     queueListKey=key;
+     queueListKey=key;queueRows.clear();
      queueList.replaceChildren(...available.map(q=>{
-       const item=document.createElement('li'), button=document.createElement('button');
-       button.type='button';button.className='scheduler-queue-button';button.dataset.queue=q.id;
-       button.innerHTML='<svg aria-hidden="true"><use href="#i-folder"/></svg>';
-       button.append(document.createTextNode(q.name)); item.append(button);
+       const item=el('li','scheduler-queue-row'), button=el('button','scheduler-queue-button');
+       button.type='button';button.dataset.queue=q.id;button.title=q.name;
+       button.append(icon('folder'),el('span','scheduler-queue-name',q.name));
        button.onclick=()=>selectQueue(q.id);
+       const rename=el('button','icon-btn scheduler-row-action'), del=el('button','icon-btn scheduler-row-action scheduler-row-delete');
+       for(const [control,name,glyph] of [[rename,'Rename queue','queue-edit'],[del,'Delete queue','queue-trash']]){
+         control.type='button';control.title=name;
+         control.setAttribute('aria-label',name+': '+q.name);control.append(icon(glyph));
+       }
+       rename.setAttribute('aria-controls','queue-create-form');
+       rename.onclick=()=>{
+         if(busy)return;
+         const open=createForm.hidden||renameID!==q.id;
+         if(managerPicker.value!==q.id)selectQueue(q.id);
+         toggleCreate(open,q);
+         if(!open)rename.focus();
+       };
+       del.onclick=()=>{
+         if(busy)return;
+         if(managerPicker.value!==q.id)selectQueue(q.id);
+         toggleCreate(false);promptDelete(q);
+       };
+       item.append(button,rename,del);queueRows.set(q.id,{button,rename,del,item});
        return item;
      }));
-     if(!available.length){
-       const empty=document.createElement('li');empty.className='queue-note';empty.textContent='No saved queues yet.';queueList.append(empty);
-     }
    }
-   for(const button of queueList.querySelectorAll('button')){
-     const selected=button.dataset.queue===managerPicker.value;
-     button.setAttribute('aria-current',String(selected));button.disabled=busy;
-     button.tabIndex=selected||!managerPicker.value&&button===queueList.querySelector('button')?0:-1;
+   for(const [id,row] of queueRows){
+     const selected=id===managerPicker.value, first=queueRows.values().next().value===row;
+     row.item.classList.toggle('is-current',selected);
+     if(selected)row.button.setAttribute('aria-current','true');else row.button.removeAttribute('aria-current');
+     row.button.disabled=busy;
+     row.button.tabIndex=selected||!managerPicker.value&&first?0:-1;
+     row.rename.disabled=busy||!api?.RenameQueue;row.del.disabled=busy||!api?.DeleteQueue;
+     row.rename.tabIndex=row.del.tabIndex=selected?0:-1;
+     row.rename.setAttribute('aria-expanded',String(renameID===id&&!createForm.hidden));
    }
    if(focused)selectedQueueButton().focus();
  }
  queueList.onkeydown=event=>{
    if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
-   const buttons=[...queueList.querySelectorAll('button')], current=buttons.indexOf(event.target);
+   const buttons=[...queueRows.values()].map(row=>row.button), current=buttons.indexOf(event.target);
    if(current<0||!buttons.length||busy)return;
    event.preventDefault();
    const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,current+(event.key==='ArrowDown'?1:-1)));
@@ -111,17 +134,26 @@
  function updateScheduleMode(){
    const repeat=scheduleMode.checked;
    byId('queue-timezone').textContent=scheduleTimeZone();
-   byId('queue-once-fields').hidden=repeat;
-   byId('queue-repeat-fields').hidden=!repeat;
+   const settingTime=startEnabled.checked||endEnabled.checked;
+   byId('queue-once-fields').hidden=repeat||!settingTime;
+   byId('queue-repeat-fields').hidden=!repeat||!settingTime;
+   byId('queue-date-caption').textContent=startEnabled.checked?'Start date':'Stop date';
+   byId('queue-clock-note').hidden=!settingTime;
    byId('queue-start-clock').hidden=!startEnabled.checked;
    endClock.hidden=!endEnabled.checked;
-   startFields.hidden=!(startEnabled.checked||endEnabled.checked);
-   // Both switches remain reachable so end-only schedules do not require a start.
-   if(startFields.hidden)toggleCalendar(false);
-   if(repeat)toggleCalendar(false);
-   byId('queue-schedule-note').textContent=repeat?
-     'Repeats on the selected days while the app is open. Missed weekly starts are skipped.':
-     'A one-time start is saved as a fixed instant. Missed starts run the next time the app is open and awake.';
+   if(repeat||!settingTime)toggleCalendar(false);
+   byId('queue-schedule-note').textContent = !settingTime
+     ? 'Enable a start, a stop, or both. The app must be open and awake to run the queue.'
+     : repeat
+       ? (startEnabled.checked ? 'Repeats on selected days. Missed weekly starts are skipped.' :
+         'Stops on selected days. A missed stop is applied when the app next opens.')
+       : (startEnabled.checked && !endEnabled.checked ?
+         'Runs once. A start without a cutoff can run when the app next opens.' : 'Runs once on the selected date.');
+   if(startEnabled.checked&&endEnabled.checked){
+     byId('queue-schedule-note').textContent += ' A stop time earlier than the start falls on the next day.';
+   }else if(!startEnabled.checked&&endEnabled.checked){
+     byId('queue-schedule-note').textContent += ' A stop holds the queue without starting it or deleting partial downloads.';
+   }
  }
  const retryEnabled=byId('queue-retry-enabled'),retryCount=byId('queue-retry-count'),retrySave=byId('queue-retry-save');
  let retryKey='';
@@ -159,13 +191,42 @@
    updateScheduleMode();
  }
  byId('queue-mode-once').onchange=scheduleMode.onchange=startEnabled.onchange=endEnabled.onchange=()=>renderManager();
+ function positionCalendar(){
+   if(calendar.hidden)return;
+   const anchor=calendarToggle.getBoundingClientRect();
+   const dialog=manager.getBoundingClientRect();
+   const grid=manager.querySelector('.scheduler-grid').getBoundingClientRect();
+   if(anchor.bottom<=grid.top||anchor.top>=grid.bottom||!anchor.width){
+     toggleCalendar(false);
+     return;
+   }
+   const margin=8,gap=5;
+   const leftLimit=Math.max(margin,dialog.left+margin),rightLimit=Math.min(innerWidth-margin,dialog.right-margin);
+   const upper=Math.max(margin,dialog.top+margin),lower=Math.min(innerHeight-margin,dialog.bottom-margin);
+   const {width,height}=calendar.getBoundingClientRect();
+   const left=Math.max(leftLimit,Math.min(anchor.left,rightLimit-width));
+   const below=lower-anchor.bottom-gap,above=anchor.top-upper-gap;
+   const best=below>=height||below>=above?anchor.bottom+gap:anchor.top-height-gap;
+   calendar.style.left=Math.round(left)+'px';
+   calendar.style.top=Math.round(Math.max(upper,Math.min(best,lower-height)))+'px';
+ }
  function toggleCalendar(open,focus=false){
-   calendar.hidden=!open;calendarToggle.setAttribute('aria-expanded',String(open));
-   if(open){
-     const inputDate=/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate.value)?new Date(scheduleDate.value+'T12:00'):null;
-     calendarDate=inputDate&&!Number.isNaN(inputDate.getTime())?inputDate:new Date();
-     renderCalendar(focus);
-   }else if(focus)calendarToggle.focus();
+   if(!open){
+     if(calendarTopLayer){calendar.hidePopover();calendarTopLayer=false;}
+     calendar.hidden=true;
+     calendarToggle.setAttribute('aria-expanded','false');
+     if(focus)calendarToggle.focus({preventScroll:true});
+     return;
+   }
+   const inputDate=/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate.value)?new Date(scheduleDate.value+'T12:00'):null;
+   calendarDate=inputDate&&!Number.isNaN(inputDate.getTime())?inputDate:new Date();
+   calendar.hidden=false;
+   calendarToggle.setAttribute('aria-expanded','true');
+   if(typeof calendar.showPopover==='function'&&calendar.hasAttribute('popover')){
+     try{calendar.showPopover();calendarTopLayer=true;}
+     catch{calendar.removeAttribute('popover');}
+   }
+   renderCalendar(focus);
  }
  function renderCalendar(focus=false){
    const y=calendarDate.getFullYear(),m=calendarDate.getMonth(), first=new Date(y,m,1,12), days=new Date(y,m+1,0,12).getDate();
@@ -191,8 +252,10 @@
      };
      fields.append(button);
    }
+   while(fields.children.length<49)fields.append(document.createElement('span'));
    byId('queue-calendar-days').replaceChildren(fields);
-   if(focus)lead?.focus();
+   positionCalendar();
+   if(focus&&!calendar.hidden)lead?.focus({preventScroll:true});
  }
  calendarToggle.onclick=()=>toggleCalendar(calendar.hidden,true);
  for(const [id,direction] of [['queue-prev-month',-1],['queue-next-month',1]])byId(id).onclick=()=>{
@@ -200,24 +263,31 @@
  };
  manager.addEventListener('keydown',event=>{
    if(event.key==='Escape'&&!calendar.hidden){event.preventDefault();event.stopPropagation();toggleCalendar(false,true)}
+ },true);
+ document.addEventListener('pointerdown',event=>{
+   if(!calendar.hidden&&!calendar.contains(event.target)&&!calendarToggle.contains(event.target))toggleCalendar(false);
+ },true);
+ manager.addEventListener('focusin',event=>{
+   if(!calendar.hidden&&!calendar.contains(event.target)&&!calendarToggle.contains(event.target))toggleCalendar(false);
  });
+ manager.addEventListener('scroll',positionCalendar,true);
+ window.addEventListener('resize',positionCalendar);
+ manager.addEventListener('close',()=>toggleCalendar(false));
  const createForm=byId('queue-create-form'), newQueue=byId('queue-new'), createName=byId('queue-create-name');
  const createFeedback=byId('queue-create-feedback');
  let renameID='';
- const rename=byId('queue-rename'), removeQueue=byId('queue-delete');
  const renderCreateLabel=(editing)=>{createForm.querySelector('[type=submit]').textContent=editing?'Rename':'Create'};
  function toggleCreate(open, editing=null) {
    createForm.hidden=!open;
    newQueue.setAttribute('aria-expanded',String(open&&!editing));
-   rename.setAttribute('aria-expanded',String(open&&!!editing));
-   renameID=editing?.id||'';
+   renameID=open?editing?.id||'':'';
+   for(const [id,row] of queueRows)row.rename.setAttribute('aria-expanded',String(renameID===id));
    createForm.reset();createName.value=editing?.name||'';
    createFeedback.textContent='';renderCreateLabel(!!editing);
    if (open) {createName.focus();if(editing)createName.select()}
  }
  newQueue.onclick=()=>{setFeedback(manager,'');toggleCreate(createForm.hidden||!!renameID)};
- rename.onclick=()=>toggleCreate(createForm.hidden||!renameID,currentQueue());
- byId('queue-create-cancel').onclick=()=>{const invoker=renameID?rename:newQueue;toggleCreate(false);invoker.focus()};
+ byId('queue-create-cancel').onclick=()=>{const invoker=queueRows.get(renameID)?.rename||newQueue;toggleCreate(false);invoker.focus()};
  createForm.onsubmit=event=>{
    event.preventDefault();
    const queueName=createName.value.trim();
@@ -237,7 +307,7 @@
      toggleCreate(false);
      await refreshFromBackend();
      managerPicker.value=id;if(!editing)showTab(1);
-     setFeedback(manager,editing?'Queue renamed.':'Queue created. Add existing downloads when ready.');
+     setFeedback(manager,editing?'Queue renamed.':'Queue created. Add downloads when ready.');
    }).then(()=>{(saved?selectedQueueButton():createName).focus()});
  };
  const deletePrompt=document.createElement('dialog');
@@ -246,18 +316,20 @@
  deletePrompt.innerHTML='<div class="dialog-content"><h2 id="queue-delete-heading">Delete queue?</h2><p id="queue-delete-description"></p><p id="queue-delete-feedback" class="queue-feedback" role="status"></p><div class="dialog-buttons"><button id="queue-delete-cancel" class="secondary-btn">Cancel</button><button id="queue-delete-confirm" class="primary-btn">Delete queue</button></div></div>';
  document.body.append(deletePrompt);
  byId('queue-delete-cancel').onclick=()=>deletePrompt.close();
- removeQueue.onclick=()=>{
-   const q=currentQueue();if(!q||busy)return;
+ let deleteID='';
+ function promptDelete(q){
+   if(!q||busy)return;
+   deleteID=q.id;
    byId('queue-delete-description').textContent=`Delete “${q.name}” and its schedule? Downloads and partial progress will stay in the app.`;
    byId('queue-delete-feedback').textContent='';
    deletePrompt.showModal();byId('queue-delete-cancel').focus();
  };
  byId('queue-delete-confirm').onclick=async()=>{
-   if(busy||!currentQueue())return;
-   const confirm=byId('queue-delete-confirm');confirm.disabled=true;
+   if(busy||!deleteID)return;
+   const id=deleteID,confirm=byId('queue-delete-confirm');confirm.disabled=true;
    busy=true;let deleted=false;
    try {
-     await call('DeleteQueue',currentQueue().id);
+     await call('DeleteQueue',id);
      deletePrompt.close();toggleCreate(false);await refreshFromBackend();
      setFeedback(manager,'Queue deleted. Downloads kept.');deleted=true;
    }catch(error){byId('queue-delete-feedback').textContent=error?.message||String(error)}
@@ -298,52 +370,85 @@
  enhanceSelects(manager);
  byId('queues-heading').textContent='Queues';
  manager.querySelector('[data-queue-dismiss]').setAttribute('aria-label','Close queues');
- const members=byId('queue-jobs'), imports=document.createElement('section');
- members.closest(".queue-table-scroll").before(imports);
- imports.className='queue-import';
- imports.innerHTML=`
- <button type="button" class="secondary-btn" id="queue-show-existing" aria-expanded="false" aria-controls="queue-existing"><svg aria-hidden="true"><use href="#i-plus"/></svg> Add existing downloads</button>
- <div id="queue-existing" hidden>
-   <p class="queue-note">Select downloads to move here. Pause running downloads first. Nothing starts until you start the queue.</p>
-   <ul id="queue-existing-list" aria-label="Existing downloads"></ul>
-   <button type="button" id="queue-import-save" class="primary-btn">Add selected downloads</button>
+ const members=byId('queue-jobs'), imports=el('div','queue-import');
+ members.closest('.queue-table-scroll').before(imports);
+ imports.innerHTML='<button type="button" class="secondary-btn" id="queue-show-existing" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-plus"/></svg> Add downloads</button>';
+ const importButton=byId('queue-show-existing'), importPanel=el('dialog','queue-dialog queue-assignment queue-import-dialog');
+ importPanel.id='queue-import-dialog';
+ importPanel.setAttribute('aria-labelledby','queue-import-heading');
+ importPanel.setAttribute('aria-describedby','queue-import-note');
+ importPanel.innerHTML=`
+ <div class="dialog-content">
+   <div class="dialog-head"><div><h2 id="queue-import-heading">Import downloads</h2><p id="queue-import-target"></p></div><button type="button" class="icon-btn" id="queue-import-close" aria-label="Close import"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+   <p class="queue-note" id="queue-import-note">Moving a running download pauses it and keeps its partial data. It can resume when the queue starts, manually or on its schedule, if the file server supports resuming.</p>
+   <ul id="queue-existing-list" aria-label="Downloads in the app"></ul>
+   <p id="queue-import-feedback" class="queue-feedback" role="status"></p>
+   <div class="dialog-buttons"><button type="button" class="secondary-btn" id="queue-import-cancel">Cancel</button><button type="button" id="queue-import-save" class="primary-btn"><svg aria-hidden="true"><use href="#i-download"/></svg> Import selected</button></div>
  </div>`;
- const importButton=byId('queue-show-existing'), importPanel=byId('queue-existing');
+ document.body.append(importPanel);
  const importList=byId('queue-existing-list'), importSave=byId('queue-import-save');
- let memberKey='', importKey='', importSelection=new Set();
+ const importClose=byId('queue-import-close'), importCancel=byId('queue-import-cancel'), importFeedback=byId('queue-import-feedback');
+ let memberKey='', importKey='', importQueueID='', importSelection=new Set();
  const updateImport=()=>{
-   for (const input of importList.querySelectorAll('input')) input.checked=importSelection.has(input.value);
-   importSave.disabled=busy||!importSelection.size||importSelection.size>200;
+   for (const input of importList.querySelectorAll('input')){
+     input.checked=importSelection.has(input.value);
+     input.disabled=busy||input.dataset.blocked==='true';
+   }
+   importSave.disabled=busy||!importSelection.size||importSelection.size>200||!available.some(q=>q.id===importQueueID&&!q.scheduledAt);
+   importClose.disabled=importCancel.disabled=busy;
  };
  function closeImports(){
-   importSelection.clear();importPanel.hidden=true;importButton.setAttribute('aria-expanded','false');
+   if(importPanel.open)importPanel.close();
+   importSelection.clear();importKey='';importQueueID='';
+ }
+ function importReason(job,queue){
+   if(job.queueId===queue.id)return 'Already in this queue';
+   if(job.status==='completed')return 'Completed files aren’t moved';
+   if(available.find(x=>x.id===job.queueId)?.scheduledAt)return 'Clear the source queue schedule first';
+   if(!['held','paused','queued','error','downloading'].includes(job.status))return 'Unavailable for import';
+   return '';
  }
  function renderImport(q){
    importButton.disabled=busy||!q||!api?.AssignQueue||!!q.scheduledAt;
-   if(importPanel.hidden)return;
-   if(!q||q.scheduledAt){closeImports();return;}
-   const candidates=jobs.filter(j=>j.queueId!==q.id&&['held','paused','queued','error'].includes(j.status)
-     && !available.find(x=>x.id===j.queueId)?.scheduledAt);
-   const ids=new Set(candidates.map(j=>j.id));
+   importButton.title=q?.scheduledAt?'Clear the one-time schedule before adding downloads':'Import from downloads already in the app';
+   if(!importPanel.open)return;
+   const destination=available.find(x=>x.id===importQueueID);
+   if(!destination){if(!busy)closeImports();return;}
+   byId('queue-import-target').textContent='Into “'+destination.name+'”';
+   const candidates=jobs.map(j=>[j,importReason(j,destination)]);
+   const ids=new Set(candidates.filter(([,reason])=>!reason).map(([j])=>j.id));
    for(const id of importSelection)if(!ids.has(id))importSelection.delete(id);
-   const nextKey=JSON.stringify(candidates.map(j=>[j.id,j.fileName,j.queueId,j.status]));
+   const nextKey=JSON.stringify(candidates.map(([j,reason])=>[j.id,j.fileName,j.queueId,j.status,j.queueHeld,reason,available.find(x=>x.id===j.queueId)?.name]));
    if(nextKey!==importKey){
      importKey=nextKey;
-     const focused=document.activeElement?.closest('#queue-existing input')?.value;
-     importList.replaceChildren(...candidates.map(j=>{
-       const item=document.createElement('li'), label=document.createElement('label');
-       const check=document.createElement('input');check.type='checkbox';check.value=j.id;
-       const name=document.createElement('span');name.textContent=j.fileName;
-       const detail=document.createElement('small');
-       detail.textContent=[displayStatus(j),available.find(x=>x.id===j.queueId)?.name].filter(Boolean).join(' · ');
-       label.append(check,name,detail);item.append(label);
-       check.onchange=()=>{check.checked?importSelection.add(j.id):importSelection.delete(j.id);updateImport()};
+     const focused=document.activeElement?.closest('#queue-existing-list input')?.value;
+     importList.replaceChildren(...candidates.map(([j,reason])=>{
+       const item=el('li'), label=el('label','queue-import-row');
+       const check=el('input');check.type='checkbox';check.value=j.id;check.dataset.blocked=String(!!reason);
+       check.setAttribute('aria-label',j.fileName);
+       const type=fileType(j.fileName), fileIcon=icon(type==='other'?'file':'file-'+type);
+       const name=el('span','queue-import-name',j.fileName), status=el('small','queue-import-status',displayStatus(j));
+       name.title=j.fileName;
+       const description=el('small','queue-import-reason',reason||available.find(x=>x.id===j.queueId)?.name||'');
+       description.id='queue-import-reason-'+importList.id+'-'+j.id;
+       status.id='queue-import-status-'+j.id;
+       check.setAttribute('aria-describedby',status.id+' '+description.id);
+       label.append(check,fileIcon,name,status,description);item.append(label);
+       check.onchange=()=>{
+         if(check.checked&&importSelection.size>=200){
+           importFeedback.textContent='Select up to 200 downloads at a time.';
+         }else{
+           check.checked?importSelection.add(j.id):importSelection.delete(j.id);
+           importFeedback.textContent='';
+         }
+         updateImport();
+       };
        return item;
      }));
-     if(!candidates.length){const empty=document.createElement('li');empty.textContent='No eligible downloads. Pause a download first or add one from the Downloads screen.';importList.append(empty)}
-     if(focused) ([...importList.querySelectorAll('input')].find(x=>x.value===focused)||importButton).focus();
+     if(!candidates.length)importList.append(el('li','queue-note','No downloads yet. Add one from the Downloads screen first.'));
+     updateImport();
+     if(focused) ([...importList.querySelectorAll('input:not(:disabled)')].find(x=>x.value===focused)||importCancel).focus();
    }
-   for(const input of importList.querySelectorAll('input'))input.disabled=busy;
    updateImport();
  }
  function displayStatus(j) {
@@ -416,15 +521,37 @@
    focusMember(jobID,delta);
  }
  importButton.onclick=()=>{
-   if(!importPanel.hidden){closeImports();return;}
-   importKey='';importPanel.hidden=false;importButton.setAttribute('aria-expanded','true');
-   renderManager();importList.querySelector('input')?.focus();
+   const q=currentQueue();
+   if(!q||q.scheduledAt||busy||importPanel.open)return;
+   importQueueID=q.id;importKey='';importSelection.clear();importFeedback.textContent='';
+   importPanel.showModal();
+   renderImport(q);
+   (importList.querySelector('input:not(:disabled)')||importCancel).focus();
  };
- importSave.onclick=()=>run(manager,async()=>{
-   await call('AssignQueue',{ids:[...importSelection],queueId:managerPicker.value,queueName:'',concurrency:1});
-   closeImports();await refreshFromBackend();
-   setFeedback(manager,'Downloads added. Start the queue when you are ready.');
+ importClose.onclick=importCancel.onclick=()=>{if(!busy)closeImports()};
+ importPanel.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+ importPanel.addEventListener('close',()=>{
+   importSelection.clear();importKey='';importQueueID='';
+   if(manager.open)(importButton.disabled?selectedQueueButton():importButton).focus();
  });
+ importSave.onclick=async()=>{
+   if(busy||importSave.disabled)return;
+   const ids=[...importSelection], queueId=importQueueID;
+   const pauseActive=jobs.some(j=>j.status==='downloading'&&importSelection.has(j.id));
+   busy=true;importFeedback.textContent='';renderManager();
+   try{
+     await call('AssignQueue',{ids,queueId,queueName:'',concurrency:1,pauseActive});
+     closeImports();
+     setFeedback(manager,'Downloads imported. They wait for the queue to start.');
+     try{await refreshFromBackend()}
+     catch{setFeedback(manager,'Downloads imported. Reopen Queues to refresh the list.')}
+   }catch(error){importFeedback.textContent=error?.message||String(error)}
+   finally{
+     busy=false;renderManager();
+     if(importPanel.open)(importSave.disabled?importCancel:importSave).focus();
+     else if(manager.open)(importButton.disabled?selectedQueueButton():importButton).focus();
+   }
+ };
 
  const assignName=byId('assignment-name'), assignChoices=byId('assignment-queues');
  const limitPicker=byId('queue-limit'), limitSave=byId('queue-save-limit');
@@ -460,7 +587,6 @@
    work.hidden=!q;byId('queue-footer').hidden=!q;
    byId('queue-list-title').hidden=!q;queueList.hidden=!q;
    manager.classList.toggle('empty-queues',!q);
-   rename.disabled=busy||!q||!api?.RenameQueue;removeQueue.disabled=busy||!q||!api?.DeleteQueue;
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
    byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    renderMembers(q,downloads);

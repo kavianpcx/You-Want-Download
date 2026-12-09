@@ -26,11 +26,9 @@
 }
 .queue-dialog select:focus-visible,.queue-dialog button:focus-visible,.queue-import input:focus-visible {outline:2px solid #8ac2ff;outline-offset:2px}
 .queue-import {margin-top:8px}
-#queue-existing {margin-top:6px;padding:8px;border:1px solid #43546b;border-radius:8px}
 #queue-existing-list {list-style:none;padding:0;max-height:125px;margin:6px 0;overflow:auto}
 #queue-existing-list li {border-bottom:1px solid #43546b}
 #queue-existing-list label {display:flex;gap:8px;align-items:center;margin:0;padding:6px 2px;overflow-wrap:anywhere}
-#queue-existing-list input {appearance:auto;width:auto;margin:0;flex:none;accent-color:#70aaff}
 #queue-existing-list small,#queue-jobs small {color:#b4c6de;font-size:12px}
 #queue-existing-list small {margin-inline-start:auto}
 #queue-jobs li {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 4px 5px 3px}
@@ -77,12 +75,16 @@
 .scheduler-date-input{display:flex;align-items:end;gap:5px}
 .scheduler-date-input input{width:115px}
 .scheduler-date small{color:#a5b6cd;font-size:10px}
-#queue-calendar{width:min(100%,314px);padding:8px;margin:0 0 7px;border:1px solid #43546b;border-radius:8px;background:#1a2534}
+#queue-calendar{
+ position:fixed;inset:auto;z-index:125;width:min(266px,calc(100vw - 32px));max-height:calc(100vh - 45px);overflow:auto;
+ padding:8px;margin:0;border:1px solid #6380a7;border-radius:9px;background:#1d2b3c;color:#eaf1fa;
+ box-shadow:0 11px 26px #050b16c0;overscroll-behavior:contain
+}
 .scheduler-calendar-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
-.scheduler-calendar-head .secondary-btn{width:34px;height:28px;padding:0}
+.scheduler-calendar-head .secondary-btn{width:29px;height:26px;padding:0}
 .scheduler-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;text-align:center}
-.scheduler-calendar-days>span{font-size:10px;padding-block:2px;color:#b4c6de}
-.scheduler-calendar-days>button{width:100%;min-height:26px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent;color:inherit}
+.scheduler-calendar-days>span{font-size:10px;min-height:23px;padding-block:4px;color:#b4c6de}
+.scheduler-calendar-days>button{width:100%;min-height:23px;padding:0;border:1px solid transparent;border-radius:4px;background:transparent;color:inherit}
 .scheduler-calendar-days>button[aria-pressed="true"],.scheduler-calendar-days>button:hover{background:#263a54;border-color:#80b0ef}
 .scheduler-calendar-days>button[aria-current="date"]{font-weight:800;color:#9ac8ff}
 .scheduler-current{background:#203149;border-radius:6px;margin:5px 0 7px;padding:6px 8px;overflow-wrap:anywhere}
@@ -152,37 +154,93 @@
 .empty-queues .scheduler-sidebar #queue-new{width:auto;color:#e3efff;border-color:#76aefe;background:#263a54}
 .queue-scheduler .queue-create{margin:8px 0 0}
 .scheduler-queue-header{align-items:center}
-.queue-management{order:3;display:flex;gap:4px;margin-inline-start:auto}
-.queue-management .icon-btn{width:30px;height:30px}
-.queue-management svg,.queue-assignment svg,.queue-import button svg{width:15px;height:15px}
+.queue-assignment svg,.queue-import button svg{width:15px;height:15px}
 .queue-assignment{width:min(305px,calc(100vw - 12px));max-height:calc(100vh - 12px)}
 .queue-assignment .dialog-head h2{margin:0;font-size:15px}
 .queue-assignment .dialog-content{padding:12px}
 #assignment-queues{display:grid;gap:5px;max-height:190px;overflow:auto}
 #assignment-queues button{justify-content:flex-start;text-align:start;overflow-wrap:anywhere;white-space:normal}
 #assignment-new-fields{margin-top:7px}
-#queue-schedule-settings .queue-toggle{display:flex;align-items:center;gap:8px;margin:6px 0}
-#queue-start-fields{border-top:1px solid var(--line,#43546b);padding-top:8px}
-.queue-clock{min-width:0;margin-block:0 6px}
-.clock-selectors{display:flex;align-items:center;gap:5px;margin-top:3px}
+#queue-schedule-settings .queue-toggle{display:flex;align-items:center;gap:8px;margin:0}
+.scheduler-window{margin-top:9px;border-top:1px solid var(--line,#43546b);padding-top:6px}
+.scheduler-window-row{display:grid;grid-template-columns:minmax(122px,150px) minmax(0,1fr);align-items:center;gap:5px 10px;min-height:35px}
+.scheduler-window-row+.scheduler-window-row{margin-top:3px}
+#queue-repeat-fields{margin:0 0 7px}
+#queue-clock-note{margin-top:4px}
+.queue-clock{min-width:0}
+.clock-selectors{display:flex;align-items:center;gap:5px}
+.scheduler-window-row .time-caption{margin:0}
+.scheduler-window-row #queue-calendar-toggle{width:max-content;max-width:100%;min-width:0}
+#queue-calendar-toggle span{overflow:hidden;text-overflow:ellipsis}
+@media (max-width:400px){
+ .scheduler-window-row{grid-template-columns:minmax(0,1fr);gap:4px}
+ .scheduler-window-row .queue-clock{padding-inline-start:24px;padding-bottom:4px}
+}
 .clock-selectors .select-control{width:72px}
 .clock-selectors select{width:70px}
 .clock-colon{color:#a5b6cd}
 .time-caption{color:#e4ecf8;font-size:12px;font-weight:650;display:block;margin-bottom:3px}
 .scheduler-date #queue-calendar-toggle{font-size:12px;margin:0}
-.queue-scheduler input[type="checkbox"],.queue-scheduler input[type="radio"]{
+:is(.queue-scheduler,.queue-import-dialog) input[type="checkbox"],.queue-scheduler input[type="radio"]{
  appearance:none;display:inline-grid;place-content:center;flex:none;width:16px!important;height:16px;min-height:0;
  margin:0!important;padding:0;border:1px solid #6b83a3;border-radius:4px;background:#172336;color:#14243b;
 }
 .queue-scheduler input[type="radio"]{border-radius:50%}
-.queue-scheduler input[type="checkbox"]:checked,.queue-scheduler input[type="radio"]:checked{background:#89baff;border-color:#a8cdff}
-.queue-scheduler input[type="checkbox"]:checked::before{content:"";width:8px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+:is(.queue-scheduler,.queue-import-dialog) input[type="checkbox"]:checked,.queue-scheduler input[type="radio"]:checked{background:#89baff;border-color:#a8cdff}
+:is(.queue-scheduler,.queue-import-dialog) input[type="checkbox"]:checked::before{content:"";width:8px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
 .queue-scheduler input[type="radio"]:checked::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.queue-scheduler input:focus-visible{outline:2px solid #a8cdff;outline-offset:2px}
-.queue-scheduler input:disabled{opacity:.52}
+:is(.queue-scheduler,.queue-import-dialog) input:focus-visible{outline:2px solid #a8cdff;outline-offset:2px}
+:is(.queue-scheduler,.queue-import-dialog) input:disabled{opacity:.52}
 @media (prefers-reduced-motion:no-preference){
  .queue-scheduler:not(.empty-queues) .scheduler-sidebar{animation:queue-sidebar-in .23s ease-out both}
  .queue-scheduler:not(.empty-queues) .scheduler-work{animation:queue-panel-in .23s ease-out both}
  @keyframes queue-sidebar-in{from{transform:translateX(min(24vw,140px));opacity:.48}to{transform:none;opacity:1}}
  @keyframes queue-panel-in{from{transform:translateX(12px);opacity:0}to{transform:none;opacity:1}}
 }
+
+
+/* Put management with its queue instead of in the editor header. */
+.scheduler-sidebar li.scheduler-queue-row{
+ display:grid;grid-template-columns:minmax(0,1fr) repeat(2,26px);
+ align-items:center;gap:1px;padding:2px 3px;border:1px solid transparent;border-radius:8px;
+}
+.scheduler-queue-row.is-current{background:var(--accent-bg,#263a54);border-color:#435f81}
+.scheduler-queue-row .scheduler-queue-button{min-width:0;padding:4px;gap:5px;border:0;background:transparent}
+.scheduler-queue-row .scheduler-queue-button svg{flex:none}
+.scheduler-queue-name{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scheduler-queue-row .scheduler-row-action{width:25px;height:29px;padding:0;justify-content:center;flex:none;color:#b9d1ef;background:transparent;border-color:transparent}
+.scheduler-row-action svg{width:14px;height:14px}
+.scheduler-row-action:not(:disabled):hover,.scheduler-row-action:focus-visible{background:var(--panel2,#243145);color:var(--text)}
+.scheduler-row-delete:not(:disabled):hover{color:#f3a5a9}
+/* Theme the scheduler, queue lists, imports and popups consistently in
+   WebView2 (Chromium) and standards-based engines. */
+.queue-dialog,.queue-dialog *{
+ scrollbar-width:thin;scrollbar-color:#586f8c #172232
+}
+.queue-dialog::-webkit-scrollbar,.queue-dialog *::-webkit-scrollbar{width:9px;height:9px}
+.queue-dialog::-webkit-scrollbar-track,.queue-dialog *::-webkit-scrollbar-track,.queue-dialog *::-webkit-scrollbar-corner{background:#172232}
+.queue-dialog::-webkit-scrollbar-thumb,.queue-dialog *::-webkit-scrollbar-thumb{
+ background:#586f8c;border:2px solid #172232;border-radius:10px
+}
+.queue-dialog::-webkit-scrollbar-thumb:hover,.queue-dialog *::-webkit-scrollbar-thumb:hover{background:#7996bc}
+@media (forced-colors:active){
+ .queue-dialog,.queue-dialog *{scrollbar-color:auto}
+}
+@media (prefers-reduced-motion:no-preference){
+ #queue-calendar:not([hidden]){animation:queue-calendar-open .12s ease-out both}
+ @keyframes queue-calendar-open{from{opacity:0}to{opacity:1}}
+}
+.queue-import-dialog{width:min(440px,calc(100vw - 24px))}
+.queue-import-dialog #queue-existing-list{max-height:min(190px,29vh);border:1px solid #43546b;border-radius:8px;scrollbar-color:#586f8d #191f2a;scrollbar-width:thin}
+.queue-import-dialog #queue-existing-list:empty{border:0}
+.queue-import-dialog #queue-existing-list li:last-child{border-bottom:0}
+.queue-import-dialog #queue-existing-list li.queue-note{padding:10px}
+.queue-import-dialog #queue-existing-list .queue-import-row{display:grid;grid-template-columns:16px 16px minmax(0,1fr) max-content;gap:3px 8px;padding:8px;align-items:center}
+.queue-import-row svg,.queue-import-dialog button svg{width:15px;height:15px;color:#8fb7eb}
+.queue-import-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.queue-import-dialog #queue-existing-list .queue-import-status{margin:0}
+.queue-import-dialog #queue-existing-list .queue-import-reason{grid-column:3/-1;margin:0;text-align:left}
+.queue-import-dialog #queue-existing-list .queue-import-reason:empty{display:none}
+.queue-import-dialog #queue-existing-list input{width:15px;height:15px;outline-offset:2px}
+.queue-import-dialog #queue-existing-list input:disabled~span{color:#99a9bf}
+.queue-import-dialog .dialog-buttons{justify-content:flex-end}

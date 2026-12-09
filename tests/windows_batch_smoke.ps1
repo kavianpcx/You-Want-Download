@@ -294,7 +294,18 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(window, "Create", {"Button"}, timeout=30).click_input()
             pick(window, "Queue created.", {"Text"}, timeout=30, prefix=True)
             pick(window, "No downloads in this queue yet.", {"DataItem", "Custom", "ListItem", "Text"}, timeout=30)
-            assert pick(window, "Add existing downloads", {"Button"}).is_enabled()
+            assert pick(window, "Add downloads", {"Button"}).is_enabled()
+            rename_icon = pick(window, "Rename queue: Later", {"Button"})
+            delete_icon = pick(window, "Delete queue: Later", {"Button"})
+            queue_header = pick(window, "Files in the queue", {"TabItem", "Button"}, timeout=30)
+            assert rename_icon.rectangle().right < queue_header.rectangle().left
+            assert delete_icon.rectangle().right < queue_header.rectangle().left
+            pick(window, "Add downloads", {"Button"}).click_input()
+            pick(window, "Import downloads", {"Text", "Group", "Pane"}, timeout=30)
+            import_action = pick(window, "Import selected", {"Button"}, timeout=30)
+            assert not import_action.is_enabled()
+            screenshot(window, "windows-queue-import.png")
+            pick(window, "Close import", {"Button"}, timeout=30).click_input()
             assert snapshot_requests() == before_queue, "Creating a queue initiated a transfer"
             screenshot(window, "windows-new-empty-queue.png")
             pick(window, "Schedule", {"TabItem", "Button"}, timeout=30).click_input()

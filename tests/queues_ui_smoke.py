@@ -146,7 +146,7 @@ def run(port):
 
         open_queues.click()
         expect(manager.get_by_text("2 held · 2 total")).to_be_visible()
-        edit = manager.get_by_role("button", name="Rename queue")
+        edit = manager.get_by_role("button", name="Rename queue: Work files")
         expect(edit.locator("svg use")).to_have_attribute("href","#i-queue-edit")
         edit.click()
         create.get_by_role("textbox", name="Queue name").fill("Work renamed")
@@ -210,11 +210,14 @@ def run(port):
         for heading in ["File name","Size","Status","Time left"]:
             expect(table.get_by_role("columnheader",name=heading)).to_be_visible()
         expect(manager.get_by_role("button",name="Add links",exact=True)).to_have_count(0)
-        manager.get_by_role("button", name="Add existing downloads").click()
-        expect(manager.get_by_text("No eligible downloads.",exact=False)).to_be_visible()
+        manager.get_by_role("button", name="Add downloads", exact=True).click()
+        import_dialog=page.get_by_role("dialog",name="Import downloads")
+        expect(import_dialog.get_by_role("checkbox",name="Active.zip",exact=False)).to_be_enabled()
+        expect(import_dialog.get_by_role("checkbox",name="Complete.zip",exact=False)).to_be_disabled()
         page.evaluate("test.items.push({id:'extra',fileName:'Available.zip',status:'paused'});window.syncNamedQueueState({queues:test.queues,items:test.items})")
-        manager.get_by_role("checkbox", name="Available.zip", exact=False).check()
-        manager.get_by_role("button", name="Add selected downloads").click()
+        import_dialog.get_by_role("checkbox", name="Available.zip", exact=False).check()
+        import_dialog.get_by_role("button", name="Import selected").click()
+        expect(import_dialog).not_to_be_visible()
         expect(table.get_by_role("rowheader",name="Available.zip")).to_be_visible()
         move_down = table.locator("tbody tr").first.locator("button[data-move='1']").last
         move_down.press("Enter")
@@ -222,7 +225,7 @@ def run(port):
         assert page.evaluate("test.calls.at(-1)[0]") == "move"
         if os.environ.get("QUEUE_UI_SCREENSHOT"):
             manager.screenshot(path=os.environ["QUEUE_UI_SCREENSHOT"], animations="disabled")
-        delete = manager.get_by_role("button", name="Delete queue")
+        delete = manager.get_by_role("button", name="Delete queue: Work renamed")
         expect(delete.locator("svg use")).to_have_attribute("href","#i-queue-trash")
         delete.click()
         page.get_by_role("dialog", name="Delete queue?").get_by_role("button",name="Cancel").click()
@@ -239,6 +242,23 @@ def run(port):
         expect(manager.get_by_role("heading",name="Later")).to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == ["create","Later",1]
         expect(manager.get_by_role("button",name="Start selected queue")).to_be_disabled()
+
+        # Each sidebar row owns its controls, including when another queue is selected.
+        manager.get_by_role("button",name="New queue").click()
+        create.get_by_role("textbox",name="Queue name").fill("Second")
+        create.get_by_role("button",name="Create",exact=True).click()
+        expect(manager.get_by_role("heading",name="Second")).to_be_visible()
+        sidebar=manager.get_by_role("complementary",name="Saved queues")
+        inactive=sidebar.get_by_role("button",name="Rename queue: Later")
+        expect(inactive).to_be_visible()
+        inactive.click()
+        expect(create.get_by_role("textbox",name="Queue name")).to_have_value("Later")
+        expect(manager.get_by_role("heading",name="Later")).to_be_visible()
+        create.get_by_role("button",name="Cancel").click()
+        expect(inactive).to_be_focused()
+        sidebar.get_by_role("button",name="Later",exact=True).press("ArrowDown")
+        expect(sidebar.get_by_role("button",name="Second",exact=True)).to_be_focused()
+        expect(manager.get_by_role("heading",name="Second")).to_be_visible()
 
         assert not errors, errors
         browser.close()
