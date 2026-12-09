@@ -229,10 +229,23 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             # The Chromium test covers the actual right-click menu. Use the
             # same editor from the visible details panel to verify the native
             # WebView bridge without relying on UIA's transient menu tree.
-            row_check = pick(window, "Select " + slow_name, {"CheckBox"}, timeout=30)
-            if row_check.get_toggle_state() == 0:
-                row_check.click_input()
-            pick(window, "Properties", {"Button"}, timeout=30).click_input()
+            def open_current_properties():
+                try:
+                    details_button = pick(window, "Properties", {"Button"}, timeout=1)
+                except AssertionError:
+                    # Selecting via the live checkbox avoids querying a
+                    # WebView Toggle pattern on a replaced row.
+                    try:
+                        pick(window, "Select " + slow_name, {"CheckBox"}, timeout=2).click_input()
+                    except (AssertionError, COMError):
+                        pass
+                    return False
+                try:
+                    details_button.click_input()
+                    return True
+                except COMError:
+                    return False
+            wait_for(open_current_properties, "Properties could not open on the paused download", 20)
             source = pick(window, "Download URL", {"Edit"}, timeout=30).get_value()
             folder = pick(window, "Save to folder", {"Edit"}, timeout=30).get_value()
             assert source == uri + "/" + slow_name and Path(folder) == downloads
