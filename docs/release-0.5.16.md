@@ -12,3 +12,5 @@
 - On Windows, Queues opens the full Scheduler in its own desktop window without hiding the main download list. Add to queue still opens only the selection menu.
 
 - Update checks read a small release file, not the GitHub API. The app compares versions locally, checks the package size and SHA-256, retries a transient download failure once, and explains when to use the official manual installer.
+
+- In-app notices and update prompts follow the active theme, avoid overlapping, and keep update consent and short-lived status messages separate. Browser review and import controls use the same saved-theme palette.

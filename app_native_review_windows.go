@@ -28,6 +28,17 @@ import (
 //go:embed native-review/*
 var nativeReviewAssets embed.FS
 
+type reviewAssetFS struct{ fs.FS }
+
+func (r reviewAssetFS) Open(name string) (fs.File, error) {
+	switch name {
+	case "theme-tokens.css", "pink-brand.svg":
+		return assets.Open("frontend/dist/" + name)
+	default:
+		return r.FS.Open(name)
+	}
+}
+
 var nativeReviewRunning atomic.Bool
 
 var nativeReviewFallback struct {
@@ -83,6 +94,7 @@ func (a *App) openNativeBrowserReview(links []string) bool {
 	}
 	defer nativeReviewRunning.Store(false)
 	input, err := prepareNativeReview(links, a.engine.Snapshot())
+	input.Theme = a.companionTheme()
 	if err != nil {
 		return false
 	}
@@ -245,13 +257,18 @@ func tryNativeReviewMode() bool {
 			}
 		}
 	}()
+	model.Theme = (schedulerOpen{Theme: model.Theme}).normalized().Theme
+	titleTheme := winopts.Dark
+	if model.Theme == "light" {
+		titleTheme = winopts.Light
+	}
 	child := &NativeReviewWindow{input: model, reply: reply, disconnected: gone}
 	_ = wails.Run(&options.App{
 		Title: "You Want Download - Review browser downloads", Width: 650, Height: 510, MinWidth: 500, MinHeight: 400,
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 255},
 		LogLevel:         logger.ERROR,
-		AssetServer:      &assetserver.Options{Assets: data},
-		Windows:          &winopts.Options{Theme: winopts.Dark, WebviewUserDataPath: filepath.Join(cfg, "YouWantDownload", "ReviewWebView")},
+		AssetServer:      &assetserver.Options{Assets: reviewAssetFS{data}},
+		Windows:          &winopts.Options{Theme: titleTheme, WebviewUserDataPath: filepath.Join(cfg, "YouWantDownload", "ReviewWebView")},
 		OnStartup: func(ctx context.Context) {
 			child.ctx = ctx
 			go func() {

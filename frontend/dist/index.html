@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v4h16v-4"/></symbol>
@@ -141,8 +141,8 @@
        <label class="appearance-choice"><input type="radio" name="app-theme" value="cinema"><span class="appearance-swatch swatch-cinema" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Cinema</strong><small>Black and red</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="light"><span class="appearance-swatch swatch-light" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Light</strong><small>Same icons, lighter colors</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="cute"><span class="appearance-swatch swatch-cute" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pink</strong><small>Dark rose with playful icons</small></span></label>
-       <label class="appearance-choice"><input type="radio" name="app-theme" value="black"><span class="appearance-swatch swatch-black" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pure Black</strong><small>Black surfaces, neutral controls</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="matrix"><span class="appearance-swatch swatch-matrix" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Matrix</strong><small>Black and terminal green</small></span></label>
+       <label class="appearance-choice"><input type="radio" name="app-theme" value="black"><span class="appearance-swatch swatch-black" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pure Black</strong><small>Black surfaces, neutral controls</small></span></label>
       </div>
      </fieldset>
      <fieldset id="appearance-language" class="appearance-field">
@@ -379,15 +379,21 @@
   </div>
  </div>
 </dialog>
-<section id="update-notice" class="update-notice" aria-labelledby="update-notice-title" hidden>
- <h2 id="update-notice-title"></h2>
- <p id="update-notice-message"></p>
- <div id="update-notice-progress" class="update-progress" hidden><label id="update-notice-progress-label" for="update-notice-progress-bar"></label><progress id="update-notice-progress-bar" max="100"></progress></div>
- <div class="update-notice-actions"><button type="button" class="secondary-btn" id="update-notice-no">Not now</button><button type="button" class="primary-btn" id="update-notice-yes">Update now</button></div>
-</section>
+<div class="notice-stack">
+ <section id="update-notice" class="update-notice notice-card" aria-labelledby="update-notice-title" hidden>
+  <div class="update-notice-heading">
+   <span class="notice-mark" aria-hidden="true"><svg><use href="#i-update-check"/></svg></span>
+   <div><h2 id="update-notice-title"></h2><p id="update-notice-message"></p></div>
+  </div>
+  <div id="update-notice-progress" class="update-progress" hidden><label id="update-notice-progress-label" for="update-notice-progress-bar"></label><progress id="update-notice-progress-bar" max="100"></progress></div>
+  <div class="update-notice-actions"><button type="button" class="secondary-btn" id="update-notice-no">Not now</button><button type="button" class="primary-btn" id="update-notice-yes">Update now</button></div>
+ </section>
+ <div id="toast" class="toast notice-card" aria-hidden="true" hidden>
+  <span class="notice-mark"><svg><use id="toast-icon" href="#i-info"/></svg></span><span id="toast-copy"></span>
+ </div>
+</div>
 <div id="update-notice-live" class="update-notice-live" role="status" aria-atomic="true"></div>
 <div id="download-context" class="download-context" role="menu" aria-label="Download actions" hidden></div>
 <div id="toast-status" class="toast-sr-only" role="status" aria-atomic="true"></div>
-<div id="toast" class="toast" aria-hidden="true" hidden></div>
 
 </body></html>

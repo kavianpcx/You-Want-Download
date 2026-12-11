@@ -6,17 +6,25 @@ from pathlib import Path
 from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
+ROOT=Path(__file__).resolve().parents[1]
+class ReviewHandler(SimpleHTTPRequestHandler):
+    def translate_path(self,path):
+        if path in ('/theme-tokens.css','/pink-brand.svg'):
+            return str(ROOT/'frontend'/'dist'/path.lstrip('/'))
+        return super().translate_path(path)
+
 BRIDGE = """
+
 window.calls=[];
 window.go={main:{NativeReviewWindow:{
-Review: async()=>({links:['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.zip?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png'],previewNames:['path','index.html','view','files.zip','fetch','a.png'],directory:'C:/Downloads',queues:[{id:'work',name:'Work'}]}),
+Review: async()=>({theme:new URLSearchParams(location.search).get('theme')||'cute',links:['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.zip?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png'],previewNames:['path','index.html','view','files.zip','fetch','a.png'],directory:'C:/Downloads',queues:[{id:'work',name:'Work'}]}),
 ChooseFolder: async()=> 'C:/Videos',
 FileTypeIcon: async()=> '',
 Confirm: async x=>{calls.push(x);if(calls.length===1)throw Error('Folder is not writable')},
 Close:async()=>calls.push('closed')
 }}};
 """
-with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,directory=Path(__file__).resolve().parents[1]/'native-review')) as server:
+with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'native-review')) as server:
     Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
@@ -46,5 +54,14 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         page.get_by_role('button',name='Add selected to queue').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested
+        palettes={}
+        for theme in ['classic','cinema','light','cute','matrix','black']:
+            page.goto(f'http://127.0.0.1:{server.server_port}/?theme={theme}')
+            expect(page.locator('#hidden-count')).to_have_text('3 links hidden')
+            bg=page.locator('html').evaluate('el=>getComputedStyle(el).backgroundColor')
+            action=page.locator('#primary').evaluate('el=>getComputedStyle(el).backgroundColor')
+            palettes[theme]=(bg,action)
+        assert len(set(palettes.values()))==6,palettes
+        assert palettes['cute'][0]=='rgb(43, 20, 37)',palettes
     server.shutdown()
 print('PASS: native review assets filter, no fetch, explicit selection, folder and named queue, correction and close')

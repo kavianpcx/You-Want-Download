@@ -43,6 +43,7 @@
  try {
    if(!api)throw Error('Open this review from the desktop app.');
    const model=await api.Review();
+   if (['cinema','light','cute','black','matrix'].includes(model.theme)) document.documentElement.dataset.theme=model.theme;
    model.links.forEach((url,i)=>{
      const li=document.createElement('li'), label=document.createElement('label'), box=document.createElement('input');
      box.type='checkbox';box.checked=model.links.length===1;box.onchange=sync;checks.push(box);

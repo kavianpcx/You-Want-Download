@@ -34,6 +34,7 @@ type App struct {
 	stopTray         func()
 	trayUpdateNotice func()
 	windowInTray     atomic.Bool
+	reviewTheme      atomic.Pointer[string]
 }
 type AppState struct {
 	downloader.Snapshot

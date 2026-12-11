@@ -286,13 +286,15 @@ function formatETA(item) {
  return Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min';
 }
 function percent(i){return i.status==='completed'?100:i.total>0?Math.min(100,Math.round(100*i.downloaded/i.total)):0}
-function report(msg){
- const div=$('toast'),live=$('toast-status');
- div.textContent=String(msg);div.hidden=false;
- live.textContent=String(msg);
+function report(msg,tone='info'){
+ const div=$('toast'),live=$('toast-status'),text=String(msg);
+ div.dataset.tone=tone;
+ $('toast-icon').setAttribute('href',tone==='error'?'#i-alert':tone==='success'?'#i-check':'#i-info');
+ $('toast-copy').textContent=text;div.hidden=false;
+ live.textContent=text;
  clearTimeout(report.timer);report.timer=setTimeout(()=>{div.hidden=true},2800);
 }
-async function task(method,...args){if(!api||!api[method]){report('This action is available in the installed Windows app.');return undefined};try{const result=await api[method](...args);return result===undefined?null:result}catch(e){report(e?.message||e);return undefined}}
+async function task(method,...args){if(!api||!api[method]){report('This action is available in the installed Windows app.');return undefined};try{const result=await api[method](...args);return result===undefined?null:result}catch(e){report(e?.message||e,'error');return undefined}}
 function isQueued(i){return i.queueHeld||i.status==='queued'||i.status==='paused'}
 const fileTypes = {
  archives:/\.(?:zip|rar|7z|tar|gz|bz2|xz|zst|tgz|tbz2|txz)$/,
@@ -742,8 +744,9 @@ async function saveSettings(){
    savedPart=true;
   }
   window.ywdAppearance?.commit();
+  await window.ywdAppearance?.syncNative(api);
   settingsHint.textContent='Saved. Settings apply to new downloads.';
-  report('Settings saved.');
+  report('Settings saved.','success');
   return true;
  }catch(error){
   const message=(savedPart?'Some changes were saved. Remaining changes not saved: ':'Settings not saved: ')+(error?.message||String(error));
@@ -873,11 +876,11 @@ function watchResumedLinks(items){
   if(job.status==='queued'||job.status==='downloading')watch.started=true;
   if(job.status==='error'&&(watch.started||job.error!==watch.previousError)){
    resumedLinks.delete(id);
-   report('Resume failed. Select the file to see the error.');
+   report('Resume failed. Select the file to see the error.','error');
   }
  }
 }
-async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;window.syncNamedQueueState?.(live);updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];watchResumedLinks(state.items);state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
+async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{await window.ywdAppearance?.syncNative(api);const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;window.syncNamedQueueState?.(live);updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];watchResumedLinks(state.items);state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
  refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'))}
 const props=$('download-properties');
 const propFields=[$('properties-url'),$('properties-folder'),$('properties-name')];

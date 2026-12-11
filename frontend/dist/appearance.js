@@ -33,6 +33,7 @@
   }
 
   window.ywdAppearance = {
+    syncNative: (api) => api?.SetCompanionTheme?.(saved.theme),
     dirty: () => prefs.theme !== saved.theme || prefs.language !== saved.language,
     commit: () => {
       if (!window.ywdAppearance.dirty()) return;

@@ -1,0 +1,47 @@
+/* Shared desktop and companion-window theme tokens. */
+html[data-theme="cinema"] {
+  color-scheme: dark;
+  --bg:#000; --rail:#000; --panel:#090909; --panel2:#111; --line:#424242;
+  --text:#f7f4f4; --muted:#c5bebe; --dim:#a69c9c;
+  --accent:#ff7077; --accent-bg:#151515; --theme-action:#e50914; --theme-action-hover:#be101a;
+  --theme-on-action:#fff; --theme-input:#090909; --theme-header:#000; --theme-hover:#151515;
+  --theme-track:#000; --theme-thumb:#76545f; --theme-thumb-hover:#a46b7f;
+  --good:#6ee0b1; --bad:#ff9299; --theme-warn:#ffce85;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --bg:#f4f7fc; --rail:#eaf0fa; --panel:#fff; --panel2:#edf2fa; --line:#b6c4d9;
+  --text:#152a49; --muted:#445b78; --dim:#5b6d84;
+  --accent:#2456ad; --accent-bg:#e1ebff; --theme-action:#2255b0; --theme-action-hover:#19448f;
+  --theme-on-action:#fff; --theme-input:#fff; --theme-header:#edf2fc; --theme-hover:#edf3ff;
+  --theme-track:#e8eef7; --theme-thumb:#8195b5; --theme-thumb-hover:#586f93;
+  --good:#00694a; --bad:#aa2337; --theme-warn:#874901;
+}
+html[data-theme="cute"] {
+  color-scheme: dark;
+  --bg:#2b1425; --rail:#34182e; --panel:#381b31; --panel2:#49213d; --line:#774464;
+  --text:#ffe5f2; --muted:#efb6d2; --dim:#dc9bbd;
+  --accent:#ff92c5; --accent-bg:#592741; --theme-action:#a92766; --theme-action-hover:#bb3073;
+  --theme-on-action:#ffe8f4; --theme-input:#301429; --theme-header:#36192e; --theme-hover:#502740;
+  --theme-track:#31162a; --theme-thumb:#c26596; --theme-thumb-hover:#df7dab;
+  --cute-control-border:#bb729d;
+  --good:#8ee8c8; --bad:#ff9fbb; --theme-warn:#ffd0a4;
+}
+html[data-theme="black"]{
+ color-scheme:dark;
+ --bg:#000;--rail:#000;--panel:#000;--panel2:#111;--line:#525252;
+ --text:#f2f2f2;--muted:#c5c5c5;--dim:#a0a0a0;
+ --accent:#f2f2f2;--accent-bg:#171717;--theme-action:#dddddd;--theme-action-hover:#fff;
+ --theme-on-action:#111;--theme-input:#000;--theme-header:#000;--theme-hover:#161616;
+ --theme-track:#000;--theme-thumb:#777;--theme-thumb-hover:#999;
+ --good:#70e1ae;--bad:#fa8e94;--theme-warn:#f4c47f;
+}
+html[data-theme="matrix"]{
+ color-scheme:dark;
+ --bg:#000;--rail:#020b06;--panel:#06110a;--panel2:#0a1a0f;--line:#305a3d;
+ --text:#e2fae9;--muted:#a3d5b1;--dim:#80b88f;
+ --accent:#80ffa5;--accent-bg:#112b1a;--theme-action:#65ed91;--theme-action-hover:#90ffaf;
+ --theme-on-action:#08150b;--theme-input:#030b06;--theme-header:#020b06;--theme-hover:#142a1b;
+ --theme-track:#06110a;--theme-thumb:#4a9661;--theme-thumb-hover:#68cb86;
+ --good:#8cffac;--bad:#ffa49e;--theme-warn:#f5dc8c;
+}

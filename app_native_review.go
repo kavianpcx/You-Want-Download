@@ -23,6 +23,7 @@ type reviewQueue struct {
 	Name string `json:"name"`
 }
 type reviewInput struct {
+	Theme        string        `json:"theme,omitempty"`
 	Links        []string      `json:"links"`
 	PreviewNames []string      `json:"previewNames"`
 	Directory    string        `json:"directory"`
@@ -37,6 +38,19 @@ type reviewChoice struct {
 }
 type reviewReply struct {
 	Error string `json:"error,omitempty"`
+}
+
+// The renderer sends only its saved theme. Browser payloads cannot choose it.
+func (a *App) SetCompanionTheme(theme string) {
+	theme = (schedulerOpen{Theme: theme}).normalized().Theme
+	a.reviewTheme.Store(&theme)
+}
+
+func (a *App) companionTheme() string {
+	if theme := a.reviewTheme.Load(); theme != nil {
+		return *theme
+	}
+	return "classic"
 }
 
 func reviewScanner(r io.Reader) *bufio.Scanner {

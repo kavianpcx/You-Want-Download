@@ -156,11 +156,44 @@ def offline(page, base):
     expect(page.locator('#update-status')).to_have_text('Could not check for updates. Try again.')
 
 
+def themed_notice_stack(page, base):
+    page.add_init_script("""localStorage.setItem('ywd.appearance.v1',
+        JSON.stringify({theme:'cute',language:'en'}));""")
+    page.goto(base)
+    page.locator('#search').focus()
+    card = page.get_by_role('region', name='Update v0.5.3 is available')
+    expect(card).to_be_visible(timeout=5000)
+    # The update prompt cannot steal focus, even when a short notice also shows.
+    page.evaluate("report('Settings saved.', 'success')")
+    toast = page.locator('#toast')
+    expect(toast).to_be_visible()
+    expect(toast.locator('#toast-icon')).to_have_attribute('href','#i-check')
+    expect(page.locator('#toast-status')).to_have_text('Settings saved.')
+    assert card.bounding_box()['y']+card.bounding_box()['height'] < toast.bounding_box()['y']
+    expect(page.locator('#search')).to_be_focused()
+    assert card.evaluate("e=>getComputedStyle(e).borderInlineStartColor") == 'rgb(255, 146, 197)'
+    assert toast.evaluate("e=>getComputedStyle(e).backgroundColor") == 'rgb(56, 27, 49)'
+    assert toast.evaluate("e=>getComputedStyle(e).pointerEvents") == 'none'
+    assert card.evaluate("e=>getComputedStyle(e).pointerEvents") == 'auto'
+    expect(toast).not_to_be_visible(timeout=3400)
+    expect(card).to_be_visible()
+    page.locator('[data-view="settings"]').click()
+    accents=set()
+    for theme in ['classic','cinema','light','cute','matrix','black']:
+        page.locator(f'input[name=app-theme][value={theme}]').check()
+        accents.add(card.evaluate("e=>getComputedStyle(e).borderInlineStartColor"))
+        # Theme settings use the actual preview controller; notifications remain in the viewport.
+        assert card.bounding_box()['x'] >= 0
+    assert len(accents)==6, accents
+    card.get_by_role('button',name='Not now').press('Enter')
+    expect(card).not_to_be_visible()
+
+
 def run(port):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
         base = f'http://127.0.0.1:{port}/'
-        for case in (installed, portable_and_manual_check, release_page_only, blocked_shell, fast_clicks, offline):
+        for case in (installed, portable_and_manual_check, release_page_only, blocked_shell, fast_clicks, offline, themed_notice_stack):
             page = browser.new_page(viewport={'width':790,'height':500})
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))

@@ -98,7 +98,14 @@ def main():
             duplicate = subprocess.Popen([str(exe)], env=env)
             assert duplicate.wait(timeout=15) == 0
             wait(lambda: not ctypes.windll.user32.IsIconic(handle), "normal shortcut did not restore existing window")
-            assert process.poll() is None and int(app_window(process).handle) == handle
+            # UI Automation omits the intentionally hidden main window. Query the
+            # original HWND directly and make sure it still belongs to this process.
+            owner_pid = ctypes.c_ulong()
+            owner = ctypes.windll.user32.GetWindowThreadProcessId
+            owner.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+            owner.restype = ctypes.c_ulong
+            assert process.poll() is None and owner(handle, ctypes.byref(owner_pid))
+            assert owner_pid.value == process.pid, "the original main window changed ownership"
             control(window,"Settings","Button").click_input()
             checkbox = control(window,"Start with Windows","CheckBox")
             assert checkbox.get_toggle_state() == 1, "saved opt-in was not restored"
@@ -124,7 +131,14 @@ def main():
             review.wait("visible", timeout=40)
             assert review.handle != handle, "browser handoff reused the main window"
             assert not ctypes.windll.user32.IsWindowVisible(handle), "browser review brought the main window out of the tray"
-            assert process.poll() is None and int(app_window(process).handle) == handle
+            # UI Automation omits the intentionally hidden main window. Query the
+            # original HWND directly and make sure it still belongs to this process.
+            owner_pid = ctypes.c_ulong()
+            owner = ctypes.windll.user32.GetWindowThreadProcessId
+            owner.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)]
+            owner.restype = ctypes.c_ulong
+            assert process.poll() is None and owner(handle, ctypes.byref(owner_pid))
+            assert owner_pid.value == process.pid, "the original main window changed ownership"
             wait(lambda: any(element.window_text() == url for element in review.descendants()),
                  "review did not retain the exact browser URL")
             control(review,"Start download","Button")
