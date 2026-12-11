@@ -1,8 +1,11 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v4h16v-4"/></symbol>
+ <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+ <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
+ <symbol id="i-arrow-down" viewBox="0 0 24 24"><path d="M12 5v14m-6-6 6 6 6-6"/></symbol>
  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
  <symbol id="i-download-library" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 7v7m-3-3 3 3 3-3m-7 6h8"/></symbol>
  <symbol id="i-active" viewBox="0 0 24 24"><path d="m10 8 6 4-6 4V8Z"/><circle cx="12" cy="12" r="9"/></symbol>
@@ -114,7 +117,7 @@
   </div>
   <form id="settings-form">
    <div class="setting-group" data-setting-group="general">
-    <div class="setting-card" id="start-on-sign-in-card" hidden><div class="setting-info"><h2>Start with Windows</h2><p>Open minimized when you sign in. Windows can still disable this entry in Startup apps.</p><p id="start-on-sign-in-feedback" role="status"></p></div><label class="switch-label"><input type="checkbox" id="start-on-sign-in" aria-label="Start with Windows" aria-describedby="start-on-sign-in-feedback" disabled> Enabled</label></div>
+    <div class="setting-card" id="start-on-sign-in-card" hidden><div class="setting-info"><h2>Start with Windows</h2><p>Open minimized at sign-in. Closing the window keeps the app in the notification area; use Exit from its tray menu to quit. Windows can override this in Startup apps.</p><p id="start-on-sign-in-feedback" role="status"></p></div><label class="switch-label"><input type="checkbox" id="start-on-sign-in" aria-label="Start with Windows" aria-describedby="start-on-sign-in-feedback" disabled> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, copied text containing HTTP(S) links fills the input automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Send download links from a supported Chromium browser. The app prepares the extension; you finish enabling it in your browser.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Set up in browser</span></button></div>
     <p class="setting-foot">The clipboard is read only when you open Add URL. No background clipboard monitoring.</p>
@@ -287,13 +290,13 @@
   </div>
     <form id="queue-create-form" class="queue-create" hidden>
      <label>Queue name<input id="queue-create-name" required maxlength="80" autocomplete="off"></label>
-     <div class="dialog-buttons"><button id="queue-create-cancel" class="secondary-btn" type="button">Cancel</button><button type="submit" class="primary-btn">Create</button></div>
+     <div class="dialog-buttons"><button id="queue-create-cancel" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-close"/></svg><span>Cancel</span></button><button type="submit" class="primary-btn">Create</button></div>
      <p id="queue-create-feedback" class="queue-feedback" role="status"></p>
     </form>
   <div class="scheduler-footer" id="queue-footer" hidden>
    <p id="queue-feedback" class="queue-feedback" role="status"></p>
    <div id="queue-schedule-actions" class="scheduler-inline-actions">
-    <button type="button" class="secondary-btn" id="queue-clear">Clear schedule</button>
+    <button type="button" class="secondary-btn" id="queue-clear"><svg aria-hidden="true"><use href="#i-close"/></svg><span>Clear schedule</span></button>
     <button type="button" class="secondary-btn" id="queue-set"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save schedule</span></button>
    </div>
    <div class="scheduler-inline-actions">
@@ -312,4 +315,13 @@
 <div id="update-notice-live" class="update-notice-live" role="status" aria-atomic="true"></div>
 <div id="download-context" class="download-context" role="menu" aria-label="Download actions" hidden></div>
 <div id="toast" class="toast" role="alert" hidden></div>
+<aside id="startup-offer" class="startup-offer" aria-label="Windows startup preference" hidden>
+ <div class="startup-offer-heading"><svg aria-hidden="true"><use href="#i-download"/></svg><strong>Start with Windows?</strong></div>
+ <p>The app opens minimized at sign-in. Closing the window keeps it running in the notification area. Right-click its tray icon and choose Exit to quit.</p>
+ <div class="startup-offer-actions">
+  <button type="button" class="secondary-btn" id="startup-offer-no">No thanks</button>
+  <button type="button" class="primary-btn" id="startup-offer-yes">Start with Windows</button>
+ </div>
+ <p id="startup-offer-feedback" role="status"></p>
+</aside>
 </body></html>

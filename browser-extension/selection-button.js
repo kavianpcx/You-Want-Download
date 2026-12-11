@@ -1,11 +1,7 @@
 /* Injected into the isolated world only after a click on the extension's toolbar icon. */
 (() => {
   const key = '__ywdSelectionBubble';
-  if (globalThis[key]) {
-    globalThis[key].abort();
-    delete globalThis[key];
-    return false;
-  }
+  if (globalThis[key]) return true; // reinjection after same-origin navigation is idempotent
   if (!document.documentElement || !/^https?:$/.test(location.protocol)) return false;
   const listeners = new AbortController();
   const options = {signal:listeners.signal};
@@ -167,8 +163,8 @@
     if(download===null && !filePath.test(parsed.pathname))return;
     const sel=getSelection();
     if(sel&&!sel.isCollapsed&&sel.toString().trim())return;
+    if(inFlight)return; // preserve the browser action when another handoff is pending
     e.preventDefault();
-    if(inFlight)return;
     directStatus?.remove();
     inFlight=true;
     try{

@@ -25,3 +25,11 @@
  .settings-screen :is(input[type=checkbox],input[type=radio]){appearance:auto;-webkit-appearance:auto}
  .settings-screen :is(input[type=checkbox],input[type=radio]):checked::after{display:none}
 }
+
+.startup-offer{position:fixed;z-index:91;top:82px;right:22px;width:min(330px,calc(100vw - 42px));padding:14px;border:1px solid #536e93;border-radius:11px;background:#1a2536;color:#edf4ff;box-shadow:0 12px 30px #040a1480}
+.startup-offer[hidden]{display:none}
+.startup-offer-heading{display:flex;align-items:center;gap:8px;font-size:15px}
+.startup-offer-heading svg{width:18px;height:18px;color:#99c9ff}
+.startup-offer p{font-size:12px;line-height:1.55;color:#c1d0e4;margin:8px 0}
+.startup-offer-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.startup-offer #startup-offer-feedback:empty{display:none}

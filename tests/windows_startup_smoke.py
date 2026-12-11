@@ -1,8 +1,10 @@
 """Opt-in native sign-in smoke, only for an isolated GitHub Windows runner."""
 import ctypes
+import json
 import os
 from pathlib import Path
 import subprocess
+import struct
 import sys
 import tempfile
 import time
@@ -13,6 +15,7 @@ from pywinauto import Desktop
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 VALUE = "KavianPCX.YouWantDownload"
 FLAG = "--windows-sign-in"
+ORIGIN = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
 
 
 def value():
@@ -67,6 +70,10 @@ def main():
         try:
             process = subprocess.Popen([str(exe)], env=env)
             window = app_window(process)
+            control(window,"No thanks","Button").click_input()
+            choice = appdata / "YouWantDownload" / "startup-choice-v1"
+            wait(choice.exists, "declining the offer did not save its dismissal")
+            assert value() is None, "declining the offer unexpectedly enabled sign-in"
             control(window,"Settings","Button").click_input()
             checkbox = control(window,"Start with Windows","CheckBox")
             assert checkbox.get_toggle_state() == 0 and value() is None
@@ -90,9 +97,43 @@ def main():
             control(window,"Settings","Button").click_input()
             checkbox = control(window,"Start with Windows","CheckBox")
             assert checkbox.get_toggle_state() == 1, "saved opt-in was not restored"
+            # Click the custom X, not a process-kill: the app should disappear
+            # from the Windows taskbar and keep the same process alive.
+            control(window,"Close","Button").click_input()
+            wait(lambda: not ctypes.windll.user32.IsWindowVisible(handle), "opted-in X did not hide the main window")
+            assert process.poll() is None, "X exited the app instead of sending it to the tray"
+            ctrl = ctypes.windll.user32.FindWindowW
+            ctrl.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+            ctrl.restype = ctypes.c_void_p
+            assert ctrl("KavianPCX.YouWantDownload.Tray", None), "native tray controller window is missing"
+            # Feed the exact Chromium native-message framing to the bundled host.
+            # No browser or external website is opened and nothing is downloaded.
+            helper = Path(__file__).resolve().parents[1] / "browser-setup-payload" / "ywd-browser-host.exe"
+            url = "https://example.org/ywd-tray-fixture.zip?ref=tray%2Bfixture"
+            data = json.dumps({"links":[url]}, separators=(",",":")).encode()
+            reply = subprocess.run([str(helper), ORIGIN], input=struct.pack("<I", len(data)) + data,
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, check=True, timeout=15).stdout
+            assert len(reply) >= 4 and len(reply) == 4 + struct.unpack("<I", reply[:4])[0], "invalid native host reply"
+            assert json.loads(reply[4:]) == {"ok":True}, "native host rejected the fixture"
+            wait(lambda: ctypes.windll.user32.IsWindowVisible(handle), "browser handoff did not reveal the tray window")
+            assert process.poll() is None and int(app_window(process).handle) == handle
+            edit = control(window,"Paste links","Edit")
+            assert edit.get_value() == url, "review did not retain the exact browser URL"
+            control(window,"Start download","Button")
+            state_file = appdata / "YouWantDownload" / "downloads.json"
+            assert not state_file.exists() or url not in state_file.read_text(encoding="utf-8"), "link was downloaded before approval"
+            control(window,"Close Add URLs","Button").click_input()
+            control(window,"Close","Button").click_input()
+            wait(lambda: not ctypes.windll.user32.IsWindowVisible(handle), "after closing review X did not return to tray")
+            duplicate = subprocess.Popen([str(exe)], env=env)
+            assert duplicate.wait(timeout=15) == 0
+            wait(lambda: ctypes.windll.user32.IsWindowVisible(handle), "normal shortcut did not reopen the hidden window")
+            checkbox = control(window,"Start with Windows","CheckBox")
             checkbox.toggle()
             wait(lambda: value() is None, "last opt-out did not remove the app's entry")
-            print("PASS Windows explicit sign-in opt-in/out, minimized first launch, ordinary shortcut restoration")
+            control(window,"Close","Button").click_input()
+            assert process.wait(timeout=15) == 0, "X did not quit after opting out"
+            print("PASS Windows prompt, sign-in opt-in/out, minimized launch, X-to-tray, browser review without downloading, old-window restore and clean exit")
         finally:
             stop(duplicate)
             stop(process)

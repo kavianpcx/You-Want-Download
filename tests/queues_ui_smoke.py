@@ -132,7 +132,9 @@ def run(port):
         parent_menu=page.locator('#download-context')
         expect(parent_menu).to_be_visible()
         parent_box, child_box=parent_menu.bounding_box(), assignment.bounding_box()
-        assert child_box["x"]>=parent_box["x"]+parent_box["width"] or child_box["x"]+child_box["width"]<=parent_box["x"]
+        assert child_box["x"]>=parent_box["x"]+parent_box["width"]
+        arrow=parent_menu.locator("button[aria-expanded=true]").bounding_box()
+        assert abs(child_box["y"]+24-arrow["y"]-arrow["height"]/2)<3
         assignment.get_by_role("button", name="Create queue").click()
         name=assignment.get_by_role("textbox", name="Queue name")
         expect(name).to_be_focused()
@@ -143,10 +145,16 @@ def run(port):
         assert page.evaluate("test.calls.at(-1)") == [
             "assign",{"ids":["one"],"queueId":"","queueName":"Work files","concurrency":1,"pauseActive":True}
         ]
+        page.set_viewport_size({"width":590,"height":520})
         grid.get_by_role("row", name="Two.zip", exact=False).click(button="right")
         running_add=page.get_by_role("menuitem",name="Add to queue…")
         expect(running_add).to_be_enabled()
         running_add.press("ArrowRight")
+        expect(parent_menu).to_be_visible()
+        parent_box, child_box=parent_menu.bounding_box(), assignment.bounding_box()
+        assert child_box["x"]>=parent_box["x"]+parent_box["width"]
+        assert child_box["x"]+child_box["width"]<=590
+        page.set_viewport_size({"width":790,"height":500})
         expect(assignment.get_by_text("Running downloads pause and keep their progress.")).to_be_visible()
         expect(assignment.get_by_role("button", name="Create queue")).not_to_be_visible()
         assignment.get_by_role("button", name="Work files").click()

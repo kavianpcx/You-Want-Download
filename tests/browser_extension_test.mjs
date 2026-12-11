@@ -36,7 +36,9 @@ match(host, new RegExp(`chrome-extension://${id}/`));
 console.log('Browser extension validation passed');
 
 // Exercise the registered handler with a disposable browser API fixture.
-let install, click, toolbarClick, message, mode = 'ready';
+let install, click, toolbarClick, message, updated, removed, mode = 'ready';
+let inlineActive=false;
+const session={};
 const badges = [];
 const menus = [], payloads = [], opened = [], stages = [], injected = [];
 globalThis.chrome = {
@@ -56,12 +58,17 @@ globalThis.chrome = {
     create(definition) { menus.push(definition); },
     onClicked: { addListener(fn) { click = fn; } }
   },
-  storage: { session: { async set(x) { stages.push(x.ywdReview); } } },
-  tabs: { onUpdated: {addListener(){}}, async create(x) { opened.push(x.url); } },
+  storage: { session: {
+    async set(x) { Object.assign(session,x); if(x.ywdReview)stages.push(x.ywdReview); },
+    async get(key) { return {[key]:session[key]}; },
+    async remove(key) { delete session[key]; }
+  } },
+  tabs: { onUpdated: {addListener(fn){updated=fn;}}, onRemoved: {addListener(fn){removed=fn;}}, async create(x) { opened.push(x.url); } },
   action: { onClicked:{addListener(fn){toolbarClick=fn;}}, async setBadgeText(x){badges.push(x);}, async setTitle(){} },
   scripting: { async executeScript(x) {
     injected.push(x);
-    if(x.files)return [{result:true}];
+    if(x.files){inlineActive=true;return [{result:true}];}
+    if(x.func?.name==='stopInline'){const was=inlineActive;inlineActive=false;return [{result:was}];}
     return [{ result: ['https://example.test/anchor.zip'] }];
   } }
 };
@@ -102,6 +109,26 @@ equal(badges.length,0);
 await toolbarClick({id:9,url:'https://public.example.org/list'});
 deepEqual(injected.at(-1),{target:{tabId:9},files:['selection-button.js']});
 deepEqual(badges.at(-1),{tabId:9,text:'ON'});
+equal(session['ywd-file-review-tab-9'],'https://public.example.org');
+await updated(9,{status:'loading',url:'https://public.example.org/next'},{url:'https://public.example.org/next'});
+await updated(9,{status:'complete'},{url:'https://public.example.org/next'});
+deepEqual(injected.at(-1),{target:{tabId:9},files:['selection-button.js']});
+const injectionsAfterReload=injected.length;
+await updated(9,{status:'loading',url:'https://other.example.net/'},{url:'https://other.example.net/'});
+equal(session['ywd-file-review-tab-9'],undefined);
+await updated(9,{status:'complete'},{url:'https://public.example.org/list'});
+await updated(10,{status:'complete'},{url:'https://public.example.org/list'});
+equal(injected.length,injectionsAfterReload);
+inlineActive=false;
+await toolbarClick({id:9,url:'https://public.example.org/list'});
+equal(session['ywd-file-review-tab-9'],'https://public.example.org');
+await toolbarClick({id:9,url:'https://public.example.org/list'});
+equal(session['ywd-file-review-tab-9'],undefined);
+equal(badges.at(-1).text,'');
+await toolbarClick({id:9,url:'https://public.example.org/list'});
+await removed(9);
+equal(session['ywd-file-review-tab-9'],undefined);
+inlineActive=false;
 await toolbarClick({id:11}); // browser may omit tab.url; the injected script still checks it
 deepEqual(injected.at(-1),{target:{tabId:11},files:['selection-button.js']});
 const sender = {id:'extension-test',tab:{id:9},frameId:0,url:'https://public.example.org/list'};

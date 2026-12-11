@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/kavianpcx/You-Want-Download/internal/startup"
+	"github.com/kavianpcx/You-Want-Download/internal/tray"
 	"github.com/kavianpcx/You-Want-Download/internal/updater"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -44,9 +45,15 @@ func main() {
 		WindowStartState: windowState,
 		OnStartup: func(ctx context.Context) {
 			application.Startup(ctx)
+			enabled, _ := startup.Enabled()
+			application.signInEnabled.Store(enabled)
+			stopTray, available := tray.Start(application.ShowBrowserReview, application.quitApp)
+			application.stopTray = stopTray
+			application.trayAvailable.Store(available)
 			listen(application.ShowBrowserReview)
 		},
-		OnShutdown: application.Shutdown, Bind: []interface{}{application},
+		OnBeforeClose: application.hideForWindowClose,
+		OnShutdown:    application.Shutdown, Bind: []interface{}{application},
 	})
 	if err != nil {
 		log.Fatal(err)

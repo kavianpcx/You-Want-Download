@@ -656,6 +656,7 @@ function bindClicks(){
   try {
    signInEnabled=!!(await api.SetWindowsStartup(checkbox.checked));
    message.textContent=signInEnabled?'Enabled for your Windows account.':'Removed from Windows Startup apps.';
+   window.dispatchEvent(new Event('ywd-startup-choice'));
   }catch(error){message.textContent=error?.message||'Could not change the Windows sign-in setting.'}
   finally{checkbox.checked=signInEnabled;checkbox.disabled=false;signInBusy=false;}
  });
@@ -688,7 +689,7 @@ function bindClicks(){
  });
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('.queue-context-assignment')&&!$('download-context').contains(e.target))closeDownloadMenu()});
  $('download-list').addEventListener('scroll',e=>{if(e.currentTarget.scrollTop!==contextScrollTop)closeDownloadMenu()});
- window.addEventListener('resize',()=>closeDownloadMenu());
+ window.addEventListener('resize',()=>{if(!$('download-context').querySelector('[aria-expanded=true]'))closeDownloadMenu()});
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openDownloadProperties(items[0].id)});
  $('close-details').addEventListener('click',()=>{closeDetails();renderSelected()});$('save-connections').addEventListener('click',async()=>{const jobs=selectedItems();if(jobs.length!==1)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',jobs[0].id,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
  $('settings-form').addEventListener('submit',async e=>{e.preventDefault();const s={

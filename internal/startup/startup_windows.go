@@ -90,11 +90,30 @@ func SetEnabled(enabled bool) (bool, error) {
 	return enabled, nil
 }
 
+const windowEventName = `Local\KavianPCX.YouWantDownload.Window.v1`
+
+// NotifyRunningWindow wakes the app after the optional browser helper has
+// staged a valid review. It does not create an event or start the application.
+func NotifyRunningWindow() { signalExistingWindow(windowEventName) }
+
+func signalExistingWindow(name string) bool {
+	id, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return false
+	}
+	event, err := windows.OpenEvent(windows.EVENT_MODIFY_STATE, false, id)
+	if err != nil {
+		return false
+	}
+	defer windows.CloseHandle(event)
+	return windows.SetEvent(event) == nil
+}
+
 // PrimaryWindow provides one app instance per Windows desktop session. A
 // normal shortcut launch requests to show the existing taskbar window;
 // a duplicate sign-in launch never steals focus.
 func PrimaryWindow(quiet bool) (listen func(func()), closeEvent func(), primary bool, err error) {
-	id, err := windows.UTF16PtrFromString(`Local\KavianPCX.YouWantDownload.Window.v1`)
+	id, err := windows.UTF16PtrFromString(windowEventName)
 	if err != nil {
 		return nil, nil, false, err
 	}

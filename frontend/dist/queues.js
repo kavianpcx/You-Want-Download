@@ -276,7 +276,7 @@
  const createForm=byId('queue-create-form'), newQueue=byId('queue-new'), createName=byId('queue-create-name');
  const createFeedback=byId('queue-create-feedback');
  let renameID='';
- const renderCreateLabel=(editing)=>{createForm.querySelector('[type=submit]').textContent=editing?'Rename':'Create'};
+ const renderCreateLabel=(editing)=>{createForm.querySelector('[type=submit]').replaceChildren(icon(editing?'queue-edit':'plus'),el('span','',editing?'Rename':'Create'))};
  function toggleCreate(open, editing=null) {
    createForm.hidden=!open;
    newQueue.setAttribute('aria-expanded',String(open&&!editing));
@@ -342,14 +342,14 @@
  assignment.setAttribute('aria-describedby','assignment-note');
  assignment.innerHTML=`
  <form class="dialog-content" id="queue-assignment-form">
-  <div class="dialog-head"><h2 id="assignment-heading">Add to queue</h2><button type="button" class="icon-btn" id="assignment-close" aria-label="Close queue assignment"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <div class="dialog-head"><h2 id="assignment-heading"><svg aria-hidden="true"><use href="#i-queue"/></svg><span>Add to queue</span></h2><button type="button" class="icon-btn" id="assignment-close" aria-label="Close queue assignment"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
   <p class="queue-note" id="assignment-note">Running downloads pause and keep their progress.</p>
   <div id="assignment-queues" aria-label="Existing queues"></div>
   <div id="assignment-new" hidden>
    <button id="assignment-create" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-plus"/></svg> Create queue</button>
    <div id="assignment-new-fields" hidden>
     <label>Queue name<input id="assignment-name" maxlength="80" placeholder="e.g. Work files" autocomplete="off"></label>
-    <button type="submit" class="primary-btn">Create and add</button>
+    <button type="submit" class="primary-btn"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Create and add</span></button>
    </div>
   </div>
   <p id="assignment-feedback" class="queue-feedback" role="status"></p>
@@ -361,11 +361,11 @@
  <div class="queue-limit-fields">
   <label for="queue-limit">Simultaneous downloads</label>
   <div class="queue-stepper">
-   <button id="queue-limit-down" type="button" class="secondary-btn" aria-label="Decrease simultaneous downloads">−</button>
+   <button id="queue-limit-down" type="button" class="secondary-btn" aria-label="Decrease simultaneous downloads"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
    <input id="queue-limit" type="number" min="1" max="8" step="1" inputmode="numeric" aria-describedby="queue-global-limit">
-   <button id="queue-limit-up" type="button" class="secondary-btn" aria-label="Increase simultaneous downloads">+</button>
+   <button id="queue-limit-up" type="button" class="secondary-btn" aria-label="Increase simultaneous downloads"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
   </div>
-  <button type="button" class="secondary-btn" id="queue-save-limit">Save limit</button>
+  <button type="button" class="secondary-btn" id="queue-save-limit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save limit</span></button>
  </div>
  <small id="queue-global-limit" class="queue-note"></small>`;
  byId('queue-files-settings').append(limitControl);
@@ -389,7 +389,7 @@
    </div>
    <ul id="queue-existing-list" aria-label="Downloads in the app"></ul>
    <p class="queue-note" id="queue-import-empty" hidden>No matching downloads.</p>
-   <div class="queue-import-selection"><p class="queue-note" id="queue-import-count" aria-live="polite"></p><button id="queue-import-clear" type="button" class="secondary-btn">Clear selection</button></div>
+   <div class="queue-import-selection"><p class="queue-note" id="queue-import-count" aria-live="polite"></p><button id="queue-import-clear" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-close"/></svg><span>Clear selection</span></button></div>
    <p id="queue-import-feedback" class="queue-feedback" role="status"></p>
    <div class="dialog-buttons"><button type="button" class="secondary-btn" id="queue-import-cancel">Cancel</button><button type="button" id="queue-import-save" class="primary-btn"><svg aria-hidden="true"><use href="#i-download"/></svg> Import selected</button></div>
  </div>`;
@@ -518,14 +518,14 @@
        const eta=el('td'), actionCell=el('td'), actions=el('div','queue-member-actions');
        name.scope='row';const type=fileType(job.fileName);name.append(icon(type==='other'?'file':'file-'+type),el('span','',job.fileName));
        const controls=[];
-       for(const [delta,symbol,direction,atEnd] of [[-1,'↑','up',i===0],[1,'↓','down',i===downloads.length-1]]){
-         const button=el('button','secondary-btn',symbol);button.type='button';
+       for(const [delta,direction,atEnd] of [[-1,'up',i===0],[1,'down',i===downloads.length-1]]){
+         const button=el('button','secondary-btn');button.type='button';button.append(icon(delta<0?'arrow-up':'arrow-down'));
          button.dataset.job=job.id;button.dataset.move=String(delta);button.dataset.end=String(atEnd);
          button.setAttribute('aria-label',`Move ${job.fileName} ${direction}`);
          button.title=`Move ${direction}`;button.onclick=()=>void moveMember(q.id,job.id,delta);
          actions.append(button);controls.push(button);
        }
-       const remove=el('button','secondary-btn','×');remove.type='button';remove.dataset.job=job.id;remove.dataset.move='remove';
+       const remove=el('button','secondary-btn');remove.type='button';remove.append(icon('close'));remove.dataset.job=job.id;remove.dataset.move='remove';
        remove.setAttribute('aria-label',`Remove ${job.fileName} from queue`);remove.title='Remove from queue (keep the download)';
        remove.onclick=()=>run(manager,async()=>{
          await call('RemoveFromQueue',[job.id]);await refreshFromBackend();
@@ -680,19 +680,28 @@
  }
  function positionAssignment(){
    if(!assignment.open||!assignAnchor)return;
-   const anchor=assignTrigger?.isConnected?assignTrigger.closest('#download-context')?.getBoundingClientRect():null;
-   const bounds=anchor?.width?anchor:assignAnchor;
+   const parent=assignTrigger?.closest('#download-context');
+   const gap=6, margin=6;
+   const parentWidth=parent?.getBoundingClientRect().width||assignAnchor.width;
+   const space=innerWidth-parentWidth-gap-2*margin;
+   assignment.style.width=space>=146?Math.min(305,space)+'px':'';
    const rect=assignment.getBoundingClientRect();
-   const gap=5,margin=6;
-   const right=bounds.right+gap, left=bounds.left-rect.width-gap;
-   const x=right+rect.width+margin<=innerWidth?right:left>=margin?left:
-     Math.max(margin,Math.min(bounds.left,innerWidth-rect.width-margin));
-   const y=right+rect.width+margin<=innerWidth||left>=margin?bounds.top:
+   const sideBySide=space>=146;
+   let bounds=assignAnchor;
+   if(parent&&sideBySide){
+     const x=Math.max(margin,Math.min(assignAnchor.left,innerWidth-parentWidth-gap-rect.width-margin));
+     parent.style.left=x+'px';
+     bounds=parent.getBoundingClientRect();
+   }
+   const trigger=assignTrigger?.getBoundingClientRect();
+   const x=sideBySide?bounds.right+gap:Math.max(margin,Math.min(bounds.left,innerWidth-rect.width-margin));
+   const y=sideBySide?(trigger?.height?trigger.top+trigger.height/2-24:bounds.top):
      bounds.bottom+gap+rect.height+margin<=innerHeight?bounds.bottom+gap:bounds.top-rect.height-gap;
    assignment.style.left=x+'px';
    assignment.style.top=Math.max(margin,Math.min(y,innerHeight-rect.height-margin))+'px';
  }
  if(typeof ResizeObserver==='function')new ResizeObserver(positionAssignment).observe(assignment);
+ window.addEventListener('resize',positionAssignment);
  byId('assignment-create').onclick=()=>{
    byId('assignment-new-fields').hidden=false;byId('assignment-create').hidden=true;
    assignName.required=true;positionAssignment();assignName.focus();

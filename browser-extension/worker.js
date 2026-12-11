@@ -92,29 +92,80 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
   catch (error) { console.error('Could not open You Want Download review', error); }
 });
 
-// activeTab grants only the current tab on an explicit toolbar click.
-chrome.action.onClicked.addListener(async tab => {
-  if (!Number.isInteger(tab?.id)) return;
-  // Some Chromium builds omit tab.url here even after activeTab is granted.
-  // If absent, the injected script checks the scheme too; Chrome denies
-  // injection into browser settings, stores and other restricted documents.
-  if (typeof tab.url === 'string' && !/^https?:\/\//i.test(tab.url)) return;
+// The opt-in is scoped to one tab and origin, and never outlives the browser session.
+const tabKey = tabId => 'ywd-file-review-tab-' + tabId;
+const enableTitle = 'You Want Download: enable direct-file review on this tab';
+function tabOrigin(url) {
   try {
-    const [result] = await chrome.scripting.executeScript({ target:{tabId:tab.id}, files:['selection-button.js'] });
-    const on = result?.result === true;
-    await chrome.action.setBadgeText({ tabId:tab.id, text:on ? 'ON' : '' });
-    await chrome.action.setTitle({ tabId:tab.id, title:on ? 'You Want Download: enabled for this tab (click to turn off)' : 'You Want Download: click to enable direct-file review on this tab' });
+    const site = new URL(url);
+    return /^https?:$/.test(site.protocol) && !site.username && !site.password ? site.origin : '';
+  } catch { return ''; }
+}
+async function setInlineBadge(tabId, enabled, title = enableTitle) {
+  await chrome.action.setBadgeText({ tabId, text:enabled ? 'ON' : '' }).catch(() => {});
+  await chrome.action.setTitle({ tabId, title:enabled ? 'You Want Download: reviewing direct file clicks on this tab (click to turn off)' : title }).catch(() => {});
+}
+async function enableInline(tabId) {
+  const [result] = await chrome.scripting.executeScript({ target:{tabId}, files:['selection-button.js'] });
+  return result?.result === true;
+}
+function stopInline() {
+  const listener = globalThis.__ywdSelectionBubble;
+  if (!listener) return false;
+  listener.abort();
+  delete globalThis.__ywdSelectionBubble;
+  return true;
+}
+chrome.action.onClicked.addListener(async tab => {
+  const tabId=tab?.id, origin=tabOrigin(tab?.url);
+  if (!Number.isInteger(tabId) || typeof tab.url === 'string' && !origin) return;
+  const key=tabKey(tabId);
+  try {
+    const [result] = await chrome.scripting.executeScript({ target:{tabId}, func:stopInline });
+    if (result?.result === true) {
+      await chrome.storage.session.remove(key);
+      await setInlineBadge(tabId,false);
+      return;
+    }
+    const on=await enableInline(tabId);
+    if (on && origin) await chrome.storage.session.set({[key]:origin});
+    await setInlineBadge(tabId,on);
   } catch {
-    // Don't report that click-to-review is enabled if injection was refused.
-    await chrome.action.setBadgeText({tabId:tab.id,text:''}).catch(() => {});
-    await chrome.action.setTitle({tabId:tab.id,title:'You Want Download: direct-file review is unavailable on this page'}).catch(() => {});
+    await chrome.storage.session.remove(key).catch(() => {});
+    await setInlineBadge(tabId,false,'You Want Download: direct-file review is unavailable on this page');
   }
 });
-chrome.tabs.onUpdated.addListener((tabId, change) => {
-  if (change.status === 'loading') {
-    chrome.action.setBadgeText({ tabId, text:'' }).catch(() => {});
-    chrome.action.setTitle({tabId,title:'You Want Download: click to enable direct-file review on this tab'}).catch(() => {});
+chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
+  const key=tabKey(tabId);
+  if (change.status === 'loading' || change.url) {
+    await setInlineBadge(tabId,false);
+    const active=(await chrome.storage.session.get(key).catch(() => ({})))[key];
+    if (active && active !== tabOrigin(change.url || tab?.url)) {
+      // Clear early on a cross-origin load, even if it is redirected again
+      // before reaching "complete". A missing URL is a conservative reset.
+      await chrome.storage.session.remove(key).catch(() => {});
+    }
   }
+  if (change.status !== 'complete') return;
+  try {
+    const active=(await chrome.storage.session.get(key))[key];
+    if (!active) return;
+    if (active !== tabOrigin(tab?.url)) {
+      // Chrome revokes activeTab access on cross-origin navigation. A missing
+      // URL is also treated as a loss of authorization, never as approval.
+      await chrome.storage.session.remove(key);
+      return;
+    }
+    const on=await enableInline(tabId);
+    if (!on) await chrome.storage.session.remove(key);
+    await setInlineBadge(tabId,on);
+  } catch {
+    await chrome.storage.session.remove(key).catch(() => {});
+    await setInlineBadge(tabId,false);
+  }
+});
+chrome.tabs.onRemoved.addListener(tabId => {
+  chrome.storage.session.remove(tabKey(tabId)).catch(() => {});
 });
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (!['ywd-inline-review','ywd-inline-click'].includes(message?.type) || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
+	"github.com/kavianpcx/You-Want-Download/internal/startup"
 )
 
 const name = "com.you_want_download.browser"
@@ -85,6 +86,9 @@ func main() {
 		os.Exit(1)
 	}
 	ok := receive(os.Stdin, browserinbox.Put) == nil
+	if ok {
+		startup.NotifyRunningWindow()
+	}
 	if reply(os.Stdout, ok) != nil {
 		os.Exit(1)
 	}

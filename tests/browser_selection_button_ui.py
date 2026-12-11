@@ -128,7 +128,8 @@ def run(port):
         page.keyboard.press("Escape")
         expect(page.locator("span[style*='2147483647']").last).to_be_hidden()
         page.evaluate("window.bridgeOK=true")
-        assert page.evaluate(SCRIPT) is False
+        assert page.evaluate(SCRIPT) is True  # duplicate injection is harmless
+        page.evaluate("globalThis.__ywdSelectionBubble.abort(); delete globalThis.__ywdSelectionBubble")
         expect(bubble).to_have_count(0)
         page.locator("#direct").click()
         assert page.evaluate("normalClicks.at(-1)") == ["direct", False]

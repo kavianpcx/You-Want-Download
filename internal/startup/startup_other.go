@@ -14,3 +14,6 @@ func SetEnabled(bool) (bool, error) {
 func PrimaryWindow(bool) (func(func()), func(), bool, error) {
 	return func(func()) {}, func() {}, true, nil
 }
+
+// NotifyRunningWindow is a no-op on platforms without a Windows tray.
+func NotifyRunningWindow() {}

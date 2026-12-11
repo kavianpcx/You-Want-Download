@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,6 +27,10 @@ type App struct {
 	updateReady      bool
 	updateInProgress bool
 	updateOffered    string
+	trayAvailable    atomic.Bool
+	signInEnabled    atomic.Bool
+	forceQuit        atomic.Bool
+	stopTray         func()
 }
 type AppState struct {
 	downloader.Snapshot
@@ -81,9 +86,35 @@ func (a *App) WindowIsMaximised() bool {
 	return wailsruntime.WindowIsMaximised(a.ctx)
 }
 func (a *App) WindowClose() {
+	if !a.hideForWindowClose(a.ctx) {
+		a.quitApp()
+	}
+}
+
+func (a *App) quitApp() {
+	a.forceQuit.Store(true)
 	wailsruntime.Quit(a.ctx)
 }
+
+// Close-to-tray is enabled only with the explicit Windows sign-in opt-in
+// and only after the actual system icon was registered successfully.
+func (a *App) hideForWindowClose(ctx context.Context) bool {
+	a.updateMu.Lock()
+	updateReady := a.updateReady
+	a.updateMu.Unlock()
+	if !shouldHideForWindowClose(a.trayAvailable.Load(), a.signInEnabled.Load(), a.forceQuit.Load(), updateReady) {
+		return false
+	}
+	wailsruntime.WindowHide(ctx)
+	return true
+}
+func shouldHideForWindowClose(tray, enabled, exiting, updating bool) bool {
+	return tray && enabled && !exiting && !updating
+}
 func (a *App) Shutdown(_ context.Context) {
+	if a.stopTray != nil {
+		a.stopTray()
+	}
 	if a.engine != nil {
 		_ = a.engine.Close()
 	}

@@ -19,17 +19,19 @@ def run(url):
         page = browser.new_page(viewport={"width":790, "height":500})
         page.add_init_script("""
         localStorage.setItem('browser-offer-seen','1');
-        window.startupFixture={writes:[], reads:0, enabled:false, fail:false, supported:!location.search};
+        window.startupFixture={writes:[], reads:0, enabled:false, fail:false, supported:location.search!=='?unsupported',
+          offered:new URLSearchParams(location.search).has('offer')&&sessionStorage.getItem('startup-choice')!=='seen',dismissals:0};
         window.go={main:{App:{
           State:async()=>({version:'0.5.6',items:[],settings:{segments:4,concurrency:3,retries:2,downloadDirectory:'/downloads'}}),
           WindowIsMaximised:async()=>false,
           NetworkInterfaces:async()=>[],
-          WindowsStartupState:async()=>{startupFixture.reads++;return {supported:startupFixture.supported,enabled:startupFixture.enabled}},
+          WindowsStartupState:async()=>{startupFixture.reads++;return {supported:startupFixture.supported,enabled:startupFixture.enabled,offer:startupFixture.offered,tray:true}},
           SetWindowsStartup:async enabled=>{
             startupFixture.writes.push(enabled);
             if(startupFixture.fail)throw new Error('Current account cannot change startup settings.');
-            startupFixture.enabled=enabled;return enabled;
+            startupFixture.enabled=enabled;sessionStorage.setItem('startup-choice','seen');return enabled;
           },
+          DismissWindowsStartupOffer:async()=>{startupFixture.dismissals++;sessionStorage.setItem('startup-choice','seen');},
           UpdateSettings:async()=>{},
         }}};
         """)
@@ -53,10 +55,28 @@ def run(url):
         assert page.evaluate("startupFixture.writes") == [True,False,False]
         page.goto(url+"?unsupported")
         page.get_by_role("button", name="Settings", exact=True).click()
-        page.wait_for_function("() => startupFixture.reads === 1")
+        page.wait_for_function("() => startupFixture.reads >= 2")
         expect(toggle).to_have_count(0)
+        page.evaluate("sessionStorage.removeItem('startup-choice')")
+        offer=page.get_by_role("complementary",name="Windows startup preference")
+        page.goto(url+"?offer")
+        expect(offer).to_be_visible()
+        assert page.evaluate("startupFixture.writes") == []
+        offer.get_by_role("button",name="No thanks").click()
+        expect(offer).to_be_hidden()
+        assert page.evaluate("startupFixture.writes") == []
+        assert page.evaluate("startupFixture.dismissals") == 1
+        page.reload()
+        page.wait_for_function("startupFixture.reads >= 1")
+        expect(offer).to_be_hidden()
+        page.evaluate("sessionStorage.removeItem('startup-choice')")
+        page.reload()
+        expect(offer).to_be_visible()
+        offer.get_by_role("button",name="Start with Windows").click()
+        expect(offer).to_be_hidden()
+        assert page.evaluate("startupFixture.writes") == [True]
         browser.close()
-        print("PASS Windows-only sign-in checkbox, explicit writes, failed-write rollback, opt-out")
+        print("PASS Windows-only sign-in prompt and checkbox, no implicit writes, persistent dismissal, failed-write rollback, opt-out")
 
 
 if __name__ == "__main__":

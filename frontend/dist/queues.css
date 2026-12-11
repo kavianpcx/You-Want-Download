@@ -272,3 +272,12 @@
 .queue-context-assignment.is-anchored{margin:0;inset:auto;position:fixed;max-height:calc(100vh - 12px)}
 .queue-context-assignment.is-anchored::backdrop{background:transparent;backdrop-filter:none}
 #assignment-note{margin:2px 0 8px}
+
+#assignment-heading{display:flex;align-items:center;gap:7px}
+#assignment-heading svg{flex:none;color:#94c2ff}
+.queue-context-assignment .dialog-head{gap:4px}
+.queue-context-assignment .dialog-head button{flex:none}
+.queue-context-assignment #assignment-new-fields button{max-width:100%;white-space:normal}
+.queue-scheduler :is(.queue-create,.queue-limit-control,.queue-member-actions) button svg{width:15px;height:15px;flex:none}
+.queue-member-actions button:last-child svg{color:#f3a5a9}
+.queue-import-selection button svg{flex:none}
