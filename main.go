@@ -19,6 +19,9 @@ import (
 var assets embed.FS
 
 func main() {
+	if tryNativeReviewMode() {
+		return
+	}
 	if updater.RunHelper(Version) {
 		return
 	}
@@ -52,6 +55,7 @@ func main() {
 			application.stopTray = stopTray
 			application.trayAvailable.Store(available)
 			listen(application.ShowBrowserReview)
+			application.startNativeReviewInbox(ctx)
 		},
 		OnBeforeClose: application.hideForWindowClose,
 		OnShutdown:    application.Shutdown, Bind: []interface{}{application},

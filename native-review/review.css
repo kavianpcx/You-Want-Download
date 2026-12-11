@@ -1,0 +1,21 @@
+:root{color-scheme:dark;font:15px/1.35 "Segoe UI",sans-serif;background:#10151e;color:#edf3ff;--border:#2e3b4e;--muted:#a9bad3}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0}main{min-height:100vh;display:flex;flex-direction:column;gap:12px;padding:18px 22px}
+header{display:flex;gap:13px;align-items:center}header svg{width:40px;height:40px;padding:7px;stroke:#c3d9ff;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;border-radius:10px;background:#253c60}
+h1{font-size:20px;margin:0}p{margin:4px 0 0;color:var(--muted)}
+section{border:1px solid var(--border);border-radius:8px;overflow:auto;min-height:64px;max-height:28vh;background:#171e29;scrollbar-color:#45618b #1d2735}
+ul{list-style:none;padding:0;margin:0}li:not(:last-child){border-bottom:1px solid var(--border)}
+li label{display:grid;grid-template-columns:16px 27px minmax(0,1fr);align-items:center;gap:10px;padding:10px 12px;cursor:pointer}
+li label:hover{background:#202d40}.file-name,.link,output{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.link,output{color:var(--muted);font-size:13px}.type{width:27px;height:27px;display:grid;place-items:center;background:#284064;border-radius:6px;color:#dcecff;font-size:10px;overflow:hidden}.type img{width:24px;height:24px}
+.field{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.field>div{min-width:0;flex:1}
+.field label{font-weight:600}.inline{display:inline-flex;align-items:center;gap:7px}
+button,input[type=text],select{border:1px solid #43546e;border-radius:7px;padding:7px 10px;background:#202b3c;color:inherit;font:inherit}
+input[type=text],select{max-width:215px}input[type=checkbox]{accent-color:#83b4ff;margin:0}button{white-space:nowrap;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+button:not(:disabled):hover{background:#293951}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #aacaff;outline-offset:2px}
+footer{display:flex;justify-content:flex-end;gap:8px;margin-top:auto;padding-top:4px}
+#primary{background:#83b4ff;color:#122036;border-color:#83b4ff;font-weight:650}#primary:not(:disabled):hover{background:#aacaff}
+#feedback{margin:0;color:#ffbdab;font-size:13px;overflow-wrap:anywhere}#feedback:empty{display:none}
+
+input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;width:16px;height:16px;border:1px solid #6b819e;border-radius:4px;background:#141e2e;cursor:pointer} input[type=checkbox]:checked,input[type=checkbox]:indeterminate{background:#83b4ff;border-color:#83b4ff} input[type=checkbox]:checked::after{content:'';width:7px;height:4px;border:solid #122036;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)} input[type=checkbox]:indeterminate::after{content:'';width:8px;height:2px;background:#122036}

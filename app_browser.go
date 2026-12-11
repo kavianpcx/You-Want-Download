@@ -6,14 +6,13 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 	"github.com/kavianpcx/You-Want-Download/internal/browsersetup"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // TakeBrowserLinks consumes a single optional browser handoff for review only.
 func (a *App) TakeBrowserLinks() ([]string, error) {
-	return browserinbox.Take()
+	return takeBrowserReviewLinks()
 }
 
 // ShowBrowserReview is called only when a browser request opens its review UI.
@@ -74,7 +73,6 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	if manifest != "" {
 		result.NativeHandoff = browsersetup.Register(browser, manifest) == nil
 	}
-	result.Opened = exe != "" && browsersetup.Open(exe, page)
 	return result, nil
 }
 

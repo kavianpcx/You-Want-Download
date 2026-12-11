@@ -93,15 +93,25 @@ def run(base):
         page.evaluate("window.calls=[]")
         html = "https://example.test/notes.html"
         rar = "https://example.test/part01.rar?token=exact%2B!"
-        assert page.evaluate("urls=>window.reviewDownloadLinks(urls)", [html,rar,other])
+        nav = "https://example.test/downloads/?C=N;O=D"
+        image = "https://example.test/poster.png"
+        assert page.evaluate("urls=>window.reviewDownloadLinks(urls)", [html,rar,other,nav,image])
         expect(dialog.get_by_text("RAR · Archive", exact=True)).to_be_visible()
+        expect(dialog.get_by_text("HTML · Web page", exact=True)).not_to_be_visible()
+        expect(dialog.locator("#paste-summary")).to_contain_text("2 hidden")
+        dialog.get_by_role("checkbox", name="Hide images").check()
+        expect(dialog.get_by_text("PNG · Image", exact=True)).not_to_be_visible()
+        show_html = dialog.get_by_role("checkbox", name="Hide HTML")
+        show_html.uncheck()
         expect(dialog.get_by_text("HTML · Web page", exact=True)).to_be_visible()
-        dialog.get_by_role("checkbox", name="Select all addable").check()
-        dialog.get_by_role("checkbox", name="Select link 1").uncheck()
         expect(dialog.locator(".paste-file-icon[data-file-type=archives] img")).to_be_visible()
         expect(dialog.locator(".paste-file-icon[data-file-type=pages] use")).to_have_attribute("href","#i-file-documents")
         assert dialog.get_by_role("checkbox", name="Select link 2").evaluate("el=>getComputedStyle(el).appearance")=="none"
+        dialog.get_by_role("checkbox", name="Select link 1").check()
         expect(dialog.get_by_role("checkbox", name="Select all addable")).to_have_js_property("indeterminate",True)
+        show_html.check()
+        assert not dialog.locator("#paste-rows li").first.locator("input").is_checked()
+        dialog.get_by_role("checkbox", name="Select all addable").check()
         dialog.get_by_role("radio", name="Add to queue").check()
         dialog.get_by_role("combobox", name="Queue",exact=True).click()
         expect(dialog.get_by_role("option", name="Weekly (scheduled)")).to_have_attribute("aria-disabled", "true")

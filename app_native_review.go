@@ -1,0 +1,160 @@
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"path"
+	"strings"
+
+	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
+	"github.com/kavianpcx/You-Want-Download/internal/downloader"
+)
+
+const nativeReviewArgument = "--ywd-private-browser-review"
+const reviewFrameMax = 1 << 19
+
+type reviewQueue struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+type reviewInput struct {
+	Links        []string      `json:"links"`
+	PreviewNames []string      `json:"previewNames"`
+	Directory    string        `json:"directory"`
+	Queues       []reviewQueue `json:"queues"`
+}
+type reviewChoice struct {
+	Action    string `json:"action"`
+	Picked    []int  `json:"picked,omitempty"`
+	Directory string `json:"directory,omitempty"`
+	QueueID   string `json:"queueId,omitempty"`
+	QueueName string `json:"queueName,omitempty"`
+}
+type reviewReply struct {
+	Error string `json:"error,omitempty"`
+}
+
+func reviewScanner(r io.Reader) *bufio.Scanner {
+	s := bufio.NewScanner(r)
+	s.Buffer(make([]byte, 4096), reviewFrameMax)
+	return s
+}
+func readReview(s *bufio.Scanner, value any) error {
+	if !s.Scan() {
+		if err := s.Err(); err != nil {
+			return err
+		}
+		return io.EOF
+	}
+	d := json.NewDecoder(bytes.NewReader(s.Bytes()))
+	d.DisallowUnknownFields()
+	if err := d.Decode(value); err != nil {
+		return err
+	}
+	if d.Decode(new(any)) != io.EOF {
+		return errors.New("invalid review packet")
+	}
+	return nil
+}
+func writeReview(w io.Writer, value any) error {
+	b, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	if len(b) >= reviewFrameMax-1 {
+		return errors.New("review packet too large")
+	}
+	b = append(b, '\n')
+	_, err = w.Write(b)
+	return err
+}
+func prepareNativeReview(links []string, state downloader.Snapshot) (reviewInput, error) {
+	safe, err := browserinbox.Validate(links)
+	if err != nil {
+		return reviewInput{}, err
+	}
+	model := reviewInput{Links: safe, Directory: state.Settings.DownloadDirectory, Queues: []reviewQueue{}, PreviewNames: make([]string, 0, len(safe))}
+	for _, urlValue := range safe {
+		u, _ := url.Parse(urlValue)
+		name := path.Base(u.Path)
+		if name == "." || name == "/" {
+			name = u.Hostname()
+		}
+		model.PreviewNames = append(model.PreviewNames, strings.Map(func(r rune) rune {
+			if r == 0x061c || r == 0x200e || r == 0x200f || r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 {
+				return -1
+			}
+			return r
+		}, name))
+	}
+	for _, q := range state.Queues {
+		if q.ScheduledAt == "" && q.StopAt == "" && q.WeeklySchedule == nil && len(model.Queues) < 200 {
+			model.Queues = append(model.Queues, reviewQueue{q.ID, q.Name})
+		}
+	}
+	return model, nil
+}
+func reviewSelected(input reviewInput, choice reviewChoice) ([]string, error) {
+	if choice.Action != "start" && choice.Action != "queue" {
+		return nil, errors.New("invalid review action")
+	}
+	if len(choice.Picked) == 0 || len(choice.Picked) > len(input.Links) {
+		return nil, errors.New("select at least one download")
+	}
+	if len(choice.Directory) > 4096 || strings.ContainsAny(choice.Directory, "\x00\r\n") {
+		return nil, errors.New("invalid download folder")
+	}
+	if choice.Action == "start" && (choice.QueueID != "" || choice.QueueName != "") {
+		return nil, errors.New("unexpected queue")
+	}
+	if choice.Action == "queue" {
+		if choice.QueueID == "" {
+			if n := strings.TrimSpace(choice.QueueName); n == "" || len(n) > 128 {
+				return nil, errors.New("enter a name for the new queue")
+			}
+		} else {
+			found := false
+			for _, q := range input.Queues {
+				if q.ID == choice.QueueID {
+					found = true
+					break
+				}
+			}
+			if !found || choice.QueueName != "" {
+				return nil, errors.New("choose one of the displayed queues")
+			}
+		}
+	}
+	selected := make([]string, 0, len(choice.Picked))
+	seen := make(map[int]bool)
+	for _, idx := range choice.Picked {
+		if idx < 0 || idx >= len(input.Links) || seen[idx] {
+			return nil, fmt.Errorf("invalid download selection")
+		}
+		seen[idx] = true
+		selected = append(selected, input.Links[idx])
+	}
+	return selected, nil
+}
+func (a *App) applyNativeReview(input reviewInput, choice reviewChoice) error {
+	links, err := reviewSelected(input, choice)
+	if err != nil {
+		return err
+	}
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	if a.updateReady || a.updateInProgress || a.forceQuit.Load() {
+		return errors.New("The download manager is restarting. Try again after it opens.")
+	}
+	if choice.Action == "queue" {
+		_, err = a.SaveBatch(downloader.BatchRequest{URLs: links, Directory: choice.Directory, QueueID: choice.QueueID, QueueName: strings.TrimSpace(choice.QueueName), ManualOnly: true})
+	} else {
+		_, err = a.AddReviewedDownloads(downloader.ReviewedDownloadsRequest{URLs: links, Directory: choice.Directory})
+	}
+	return err
+}

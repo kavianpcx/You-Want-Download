@@ -3,6 +3,7 @@
  const dialog=$('add-dialog'), form=$('add-form'), input=$('add-url'), review=$('paste-review'), rowsUI=$('paste-rows');
  const advanced=$('add-advanced'), folder=$('add-directory'), buttonStart=$('paste-start'), checkAll=$('paste-check-all'), selectAll=$('paste-select-all');
  const batchMode=$('paste-batch-mode'), queueChoice=$('paste-queue'), queuePicker=$('paste-queue-picker'), queueName=$('paste-queue-name');
+ const filters=$('paste-file-filters'), hideHTML=$('paste-hide-html'), hideNav=$('paste-hide-nav'), hideImages=$('paste-hide-images');
  const cap=30, maxPasteBytes=1024*1024;
  // Keep this aligned with maxPastedBytes in the native review parser.
  const pasteBytes=new TextEncoder();
@@ -17,7 +18,7 @@
    unavailable:['Unavailable','close','The server rejected the HEAD request.'],
    unknown:['Not confirmed','info','An availability check could not confirm this link.']
  };
- const addable=row=>row.status!=='invalid'&&row.status!=='duplicate';
+ const addable=row=>!row.filtered&&row.status!=='invalid'&&row.status!=='duplicate';
  const feedback=(message,error=false)=>{
    $('paste-feedback').textContent=message;
    $('paste-feedback').classList.toggle('error',error);
@@ -50,12 +51,22 @@
  function advancedEligible(){return !browserBatch&&rows.length===1&&addable(rows[0]);}
  function remainingChecks(){return rows.filter(r=>addable(r)&&!r.checked);}
  function sync(){
+   let hiddenCount=0;
+   for(const row of rows){
+     row.filtered=browserBatch&&!['invalid','duplicate'].includes(row.status)&&(
+       (hideHTML.checked&&row.fileKind==='pages')||
+       (hideNav.checked&&row.navigation)||
+       (hideImages.checked&&row.fileKind==='images'));
+     row.element.hidden=Boolean(row.filtered);
+     if(row.filtered){row.selected=false;hiddenCount++;}
+   }
    const selectedRows=rows.filter(r=>r.selected&&addable(r));
    const defaultRows=rows.filter(r=>addable(r)&&r.status!=='unavailable');
    const marked=defaultRows.filter(r=>r.selected).length;
    const duplicates=rows.filter(r=>r.status==='duplicate').length,invalid=rows.filter(r=>r.status==='invalid').length;
    const locked=lockAll();
    input.readOnly=locked;
+   filters.hidden=!browserBatch;filters.disabled=locked;
    review.hidden=rows.length===0;
    const savingQueue=browserReview&&queueChoice.checked;
    advanced.hidden=!advancedEligible()||savingQueue;
@@ -87,13 +98,13 @@
      const n=currentCheck.checked.size;
      $('paste-summary').textContent=`Checking ${n} of ${currentCheck.rows.length}…`;
    }else{
-     $('paste-summary').textContent=[`${selectedRows.length} selected`,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
+     $('paste-summary').textContent=[`${selectedRows.length} selected` ,hiddenCount?hiddenCount+' hidden':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
    }
  }
  function rowUI(value,index){
    const row={url:typeof value.url==='string'?value.url:'',reason:value.reason||'',status:Object.hasOwn(views,value.status)&&value.status!=='checking'?value.status:'invalid',checked:false,checking:false};
    row.selected=addable(row);
-   const item=el('li','paste-row');
+   const item=el('li','paste-row');row.element=item;
    row.mark=el('input');row.mark.type='checkbox';row.mark.setAttribute('aria-label',`Select link ${index+1}`);
    row.mark.addEventListener('change',()=>{row.selected=row.mark.checked;sync()});
    const info=el('div','paste-url'),url=el('bdi','',row.url||`Link ${index+1}`);
@@ -101,10 +112,16 @@
    let glyph, badge;
    if(browserBatch){
      let name='';
-     try{const portion=new URL(row.url).pathname.split('/').pop();name=decodeURIComponent(portion)||'';}catch{}
+     try{
+       const parsed=new URL(row.url),portion=parsed.pathname.split('/').pop();
+       name=decodeURIComponent(portion)||'';
+       // Folder indexes can have sort queries; keep extensionless endpoints
+       // with real query parameters available to review.
+       row.navigation=parsed.pathname.endsWith('/')&&(!parsed.search||/^\?C=[a-z](?:[;&]O=[ad])?$/i.test(parsed.search));
+     }catch{}
      name=name.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'');
      const ext=name.match(/\.([a-z0-9]{1,12})$/i)?.[1]?.toUpperCase();
-     const type=/^(?:HTML?|XHTML)$/.test(ext||'')?'pages':fileType(name);
+     const type=/^(?:HTML?|XHTML|SHTML)$/.test(ext||'')?'pages':fileType(name);row.fileKind=type;
      const labels={archives:'Archive',documents:'Document',images:'Image',music:'Audio',programs:'Program',video:'Video',pages:'Web page',other:ext?'Other file':'Unknown type'};
      glyph=el('span','file-icon paste-file-icon');renderFileTypeIcon(glyph,name,type);
      const filename=el('bdi','paste-filename',name||'Download link');filename.title=name;
@@ -302,6 +319,7 @@
  $('add-schedule').addEventListener('input',sync);
  for(const field of [$('paste-now'),queueChoice,queuePicker,queueName])field.addEventListener('input',sync);
  queuePicker.addEventListener('change',sync);
+ filters.addEventListener('change',sync);
  checkAll.addEventListener('click',()=>{
    const fresh=remainingChecks();
    void check(fresh.length?fresh:rows.filter(addable));

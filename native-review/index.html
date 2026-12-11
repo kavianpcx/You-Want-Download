@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'">
+<title>You Want Download - Review browser downloads</title>
+<link rel="stylesheet" href="review.css"><script defer src="review.js"></script>
+</head>
+<body>
+<main>
+<header><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><div><h1>Review browser downloads</h1><p>Choose what to start now or hold in a queue.</p></div></header>
+<div class="field"><label class="inline"><input id="hide-pages" type="checkbox" checked disabled> Hide HTML and web pages</label><label class="inline"><input id="hide-images" type="checkbox" disabled> Hide images</label><label class="inline"><input id="select-visible" type="checkbox" disabled> Select all visible</label><span id="hidden-count" aria-live="polite"></span></div>
+<section aria-label="Browser links"><ul id="files"></ul></section>
+<div class="field"><div><strong>Save to</strong><output id="directory"></output></div><button id="folder" type="button" disabled>Choose folder</button></div>
+<div class="field"><label class="inline"><input id="queue" type="checkbox" disabled> Add to queue</label>
+<label id="queue-options" hidden>Queue <select id="queue-picker" aria-label="Queue"></select></label>
+<input id="queue-name" type="text" maxlength="64" aria-label="New queue name" placeholder="New queue name" hidden></div>
+<p id="feedback" aria-live="polite"></p>
+<footer><button id="cancel" type="button">Cancel</button><button id="primary" type="button" disabled>Start download</button></footer>
+</main>
+</body></html>

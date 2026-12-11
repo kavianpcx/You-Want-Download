@@ -10,6 +10,8 @@ $exe = (Resolve-Path -LiteralPath $Executable).Path
 $out = (New-Item -ItemType Directory -Force -Path $EvidenceDirectory).FullName
 @'
 from _ctypes import COMError
+import ctypes
+from datetime import datetime, timezone
 import hashlib
 import http.server
 import json
@@ -29,11 +31,14 @@ import win32con
 exe, evidence = map(Path, sys.argv[1:3])
 first_name, second_name = "batch-keep.bin", "batch-skip.bin"
 slow_name = "row-pause-resume.bin"
+review_name, review_html = "browser-review-fixture.rar", "browser-review-index.html"
 resume_fixture = threading.Event()
 payloads = {
     "/" + first_name: bytes(range(256)) * 1024,
     "/" + second_name: b"must not be downloaded",
     "/" + slow_name: bytes(range(256)) * 2048,
+    "/" + review_name: b"exact browser-review fixture bytes",
+    "/" + review_html: b"must remain hidden and must not be fetched",
 }
 requests = []
 lock = threading.Lock()
@@ -316,6 +321,53 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             assert snapshot_requests() == before_queue, "Viewing schedule initiated a transfer"
             screenshot(window, "windows-queue-schedule.png")
             print("PASS Windows Queues → New queue and Schedule controls without starting transfers", flush=True)
+            pick(window, "Close queues", {"Button"}, timeout=30).click_input()
+            before_review = snapshot_requests()
+            inbox = roaming / "YouWantDownload" / "browser-inbox"
+            inbox.mkdir(exist_ok=True)
+            def send_browser_links():
+                pending = inbox / ".windows-smoke"
+                pending.write_text(json.dumps({
+                    "links": [uri + "/" + review_name, uri + "/" + review_html],
+                    "created": datetime.now(timezone.utc).isoformat(),
+                }), encoding="utf-8")
+                pending.replace(inbox / "review.json")
+                companion = Desktop(backend="uia").window(title="You Want Download - Review browser downloads")
+                companion.wait("visible", timeout=40)
+                return companion
+
+            review = send_browser_links()
+            assert review.handle != window.handle, "Review must be a new top-level HWND"
+            assert review.element_info.process_id != app.pid, "Review must be owned by the independent companion process"
+            user32 = ctypes.windll.user32
+            user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            user32.GetAncestor.restype = ctypes.c_void_p
+            user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            user32.GetWindowLongW.restype = ctypes.c_long
+            assert user32.GetAncestor(review.handle, 3) == review.handle, "The review is not an independent root-owner window"
+            assert not (user32.GetWindowLongW(review.handle, -20) & 0x80), "The review window is hidden from the taskbar as a tool window"
+            assert window.exists(), "The main app has been replaced by review instead of staying open"
+            pick(review, "Cancel", {"Button"}, timeout=30)
+            assert snapshot_requests() == before_review, "Opening browser review made a request before approval"
+            screenshot(review, "windows-browser-review-companion.png")
+            pick(review, "Cancel", {"Button"}, timeout=30).click_input()
+            review.wait_not("visible", timeout=15)
+            assert window.exists() and app.poll() is None, "Closing review closed the main application"
+            assert snapshot_requests() == before_review, "Canceling browser review made a network request"
+            review = send_browser_links()
+            pick(review, "Hide HTML and web pages", {"CheckBox"}, timeout=30)
+            pick(review, "Select all visible", {"CheckBox"}, timeout=30).click_input()
+            pick(review, "Start selected now", {"Button"}, timeout=30).click_input()
+            review.wait_not("visible", timeout=15)
+            def review_bytes_match():
+                path = downloads / review_name
+                try:
+                    return path.read_bytes() == payloads["/" + review_name]
+                except OSError:
+                    return False
+            wait_for(review_bytes_match, "The selected file was not downloaded intact by the main app", 30)
+            assert all(path != "/" + review_html for _, path in snapshot_requests()), "Hidden HTML was requested"
+            print("PASS Windows native browser review has its own taskbar-eligible window; Cancel stays passive", flush=True)
         except Exception:
             if window is not None:
                 screenshot(window, "windows-batch-failure.png")

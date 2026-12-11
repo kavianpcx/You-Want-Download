@@ -233,6 +233,12 @@
     <div><h3>Review links</h3><span id="paste-summary" role="status"></span></div>
     <button id="paste-check-all" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-search"/></svg><span>Check all</span></button>
    </div>
+   <fieldset id="paste-file-filters" hidden>
+    <legend>Show files</legend>
+    <label><input id="paste-hide-html" type="checkbox" checked> Hide HTML</label>
+    <label><input id="paste-hide-nav" type="checkbox" checked> Hide folder links</label>
+    <label><input id="paste-hide-images" type="checkbox"> Hide images</label>
+   </fieldset>
    <ul id="paste-rows" aria-label="Recognized links"></ul>
    <div class="paste-review-foot"><label><input id="paste-select-all" type="checkbox">Select all addable</label><span>Optional checks use HEAD requests. They do not download files.</span></div>
   </section>

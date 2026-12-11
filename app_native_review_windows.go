@@ -1,0 +1,268 @@
+//go:build windows
+
+package main
+
+import (
+	"context"
+	"embed"
+	"errors"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
+	"github.com/kavianpcx/You-Want-Download/internal/downloader"
+	"github.com/kavianpcx/You-Want-Download/internal/fileicons"
+	"github.com/wailsapp/wails/v2"
+	"github.com/wailsapp/wails/v2/pkg/logger"
+	"github.com/wailsapp/wails/v2/pkg/options"
+	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+	winopts "github.com/wailsapp/wails/v2/pkg/options/windows"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+//go:embed native-review/*
+var nativeReviewAssets embed.FS
+
+var nativeReviewRunning atomic.Bool
+
+var nativeReviewFallback struct {
+	sync.Mutex
+	links []string
+}
+
+func takeBrowserReviewLinks() ([]string, error) {
+	nativeReviewFallback.Lock()
+	defer nativeReviewFallback.Unlock()
+	links := nativeReviewFallback.links
+	nativeReviewFallback.links = nil
+	return links, nil
+}
+func (a *App) startNativeReviewInbox(ctx context.Context) {
+	go func() {
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+			if a.forceQuit.Load() {
+				return
+			}
+			nativeReviewFallback.Lock()
+			pending := len(nativeReviewFallback.links) > 0
+			nativeReviewFallback.Unlock()
+			if pending {
+				continue
+			}
+			links, err := browserinbox.Take()
+			if err != nil || len(links) == 0 {
+				continue
+			}
+			if !a.openNativeBrowserReview(links) && !a.forceQuit.Load() && ctx.Err() == nil {
+				nativeReviewFallback.Lock()
+				nativeReviewFallback.links = links
+				nativeReviewFallback.Unlock()
+				a.ShowBrowserReview()
+			}
+		}
+	}()
+}
+
+// Only browser inbox data is passed to the same executable over two inherited
+// stdio pipes, never via a command line, shell, local port, or state file.
+func (a *App) openNativeBrowserReview(links []string) bool {
+	if a.ctx == nil || a.engine == nil || !nativeReviewRunning.CompareAndSwap(false, true) {
+		return false
+	}
+	defer nativeReviewRunning.Store(false)
+	input, err := prepareNativeReview(links, a.engine.Snapshot())
+	if err != nil {
+		return false
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	lifetime, cancel := context.WithTimeout(a.ctx, 15*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(lifetime, exe, nativeReviewArgument)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return false
+	}
+	defer in.Close()
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return false
+	}
+	defer out.Close()
+	if err = cmd.Start(); err != nil {
+		return false
+	}
+	defer func() {
+		_ = in.Close()
+		finished := make(chan struct{})
+		go func() { _ = cmd.Wait(); close(finished) }()
+		select {
+		case <-finished:
+		case <-time.After(4 * time.Second):
+			_ = cmd.Process.Kill()
+			<-finished
+		}
+	}()
+	watchdog := time.AfterFunc(15*time.Second, cancel)
+	defer watchdog.Stop()
+	if writeReview(in, input) != nil {
+		return false
+	}
+	scanner := reviewScanner(out)
+	var first reviewChoice
+	if readReview(scanner, &first) != nil || first.Action != "ready" || !watchdog.Stop() {
+		return false
+	}
+	// After the child presents its own window, closing or crashing must not
+	// reopen the old dialog, and one committed choice can never be replayed.
+	for attempts := 0; attempts < 20; attempts++ {
+		var choice reviewChoice
+		if readReview(scanner, &choice) != nil || choice.Action == "cancel" {
+			return true
+		}
+		if choice.Directory != "" && (!filepath.IsAbs(choice.Directory) || len(filepath.VolumeName(choice.Directory)) != 2) {
+			if writeReview(in, reviewReply{Error: "Choose a folder on a local drive."}) != nil {
+				return true
+			}
+			continue
+		}
+		err = a.applyNativeReview(input, choice)
+		if err == nil {
+			_ = writeReview(in, reviewReply{})
+			return true
+		}
+		if writeReview(in, reviewReply{Error: err.Error()}) != nil {
+			return true
+		}
+	}
+	return true
+}
+
+type NativeReviewWindow struct {
+	ctx          context.Context
+	input        reviewInput
+	reply        <-chan reviewReply
+	disconnected <-chan struct{}
+	mu           sync.Mutex
+	ready        bool
+	completed    bool
+}
+
+func (n *NativeReviewWindow) Review() (reviewInput, error) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if !n.ready {
+		if err := writeReview(os.Stdout, reviewChoice{Action: "ready"}); err != nil {
+			return reviewInput{}, err
+		}
+		n.ready = true
+	}
+	return n.input, nil
+}
+func (n *NativeReviewWindow) FileTypeIcon(extension string) string {
+	return fileicons.DataURL(extension)
+}
+func (n *NativeReviewWindow) ChooseFolder() (string, error) {
+	return wailsruntime.OpenDirectoryDialog(n.ctx, wailsruntime.OpenDialogOptions{Title: "Choose download folder", DefaultDirectory: n.input.Directory})
+}
+func (n *NativeReviewWindow) Confirm(choice reviewChoice) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if !n.ready || n.completed {
+		return errors.New("This review is no longer available.")
+	}
+	if _, err := reviewSelected(n.input, choice); err != nil {
+		return err
+	}
+	if writeReview(os.Stdout, choice) != nil {
+		return errors.New("The download manager is no longer available.")
+	}
+	select {
+	case ack, ok := <-n.reply:
+		if !ok {
+			return errors.New("The download manager closed.")
+		}
+		if ack.Error != "" {
+			return errors.New(ack.Error)
+		}
+		n.completed = true
+		return nil
+	case <-n.disconnected:
+		return errors.New("The download manager closed.")
+	}
+}
+func (n *NativeReviewWindow) Close() { wailsruntime.Quit(n.ctx) }
+
+func tryNativeReviewMode() bool {
+	if len(os.Args) != 2 || os.Args[1] != nativeReviewArgument {
+		return false
+	}
+	source := reviewScanner(os.Stdin)
+	var model reviewInput
+	if readReview(source, &model) != nil || len(model.Links) != len(model.PreviewNames) {
+		return true
+	}
+	if _, err := prepareNativeReview(model.Links, downloader.Snapshot{}); err != nil {
+		return true
+	}
+	data, err := fs.Sub(nativeReviewAssets, "native-review")
+	if err != nil {
+		return true
+	}
+	// Isolate WebView2 data from the currently running main UI.
+	cfg, err := os.UserConfigDir()
+	if err != nil {
+		return true
+	}
+	reply := make(chan reviewReply, 1)
+	gone := make(chan struct{})
+	go func() {
+		defer close(gone)
+		defer close(reply)
+		for {
+			var ack reviewReply
+			if readReview(source, &ack) != nil {
+				return
+			}
+			select {
+			case reply <- ack:
+			default:
+				return
+			}
+		}
+	}()
+	child := &NativeReviewWindow{input: model, reply: reply, disconnected: gone}
+	_ = wails.Run(&options.App{
+		Title: "You Want Download - Review browser downloads", Width: 650, Height: 510, MinWidth: 500, MinHeight: 400,
+		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 255},
+		LogLevel:         logger.ERROR,
+		AssetServer:      &assetserver.Options{Assets: data},
+		Windows:          &winopts.Options{Theme: winopts.Dark, WebviewUserDataPath: filepath.Join(cfg, "YouWantDownload", "ReviewWebView")},
+		OnStartup: func(ctx context.Context) {
+			child.ctx = ctx
+			go func() {
+				select {
+				case <-gone:
+					wailsruntime.Quit(ctx)
+				case <-ctx.Done():
+				}
+			}()
+		},
+		Bind: []interface{}{child},
+	})
+	return true
+}
