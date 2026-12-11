@@ -264,7 +264,7 @@ func tryNativeReviewMode() bool {
 	}
 	child := &NativeReviewWindow{input: model, reply: reply, disconnected: gone}
 	_ = wails.Run(&options.App{
-		Title: "You Want Download - Review browser downloads", Width: 650, Height: 510, MinWidth: 500, MinHeight: 400,
+		Title: "You Want Download - Review browser downloads", Width: 810, Height: 550, MinWidth: 500, MinHeight: 400,
 		// Browser-initiated reviews must surface even when the main window is in the tray.
 		// Temporarily raise only this window; don't permanently pin it above other apps.
 		AlwaysOnTop:      true,

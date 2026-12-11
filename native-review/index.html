@@ -8,14 +8,29 @@
 <main>
 <header><span class="review-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><svg class="terminal-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v14H3z M6 9l3 3-3 3m6 0h6"/></svg></span><div><h1>Review browser downloads</h1><p>Choose what to start now or hold in a queue.</p></div></header>
 <div class="review-list">
- <div class="field review-filters"><label class="inline"><input id="hide-pages" type="checkbox" checked disabled> Hide HTML and web pages</label><label class="inline"><input id="hide-images" type="checkbox" disabled> Hide images</label><label class="inline"><input id="select-visible" type="checkbox" disabled> Select all visible</label><span id="hidden-count" aria-live="polite"></span></div>
- <div class="list-head" aria-hidden="true"><span>File and source</span><span>Type</span></div>
- <section aria-label="Browser links"><ul id="files"></ul></section>
+ <section aria-label="Browser links">
+  <table class="files-table">
+   <thead><tr><th scope="col" class="check-col"><span class="sr-only">Select</span></th><th scope="col">File name</th><th scope="col">Type</th><th scope="col">Size</th><th scope="col">Download from</th></tr></thead>
+   <tbody id="files"></tbody>
+  </table>
+ </section>
 </div>
-<div class="field destination"><div><strong>Save to</strong><output id="directory"></output></div><button id="folder" type="button" disabled>Choose folder</button></div>
-<div class="field queue-field"><label class="inline"><input id="queue" type="checkbox" disabled> Add to queue</label>
- <label id="queue-options">Queue <span class="queue-select"><select id="queue-picker" aria-label="Queue" disabled></select></span></label>
- <small id="queue-hint">Queued files wait until you start the queue.</small>
+<div class="review-options">
+ <div class="review-destination">
+  <div class="field destination"><div><strong>Save to</strong><output id="directory"></output></div><button id="folder" type="button" disabled>Choose folder</button></div>
+  <div class="field queue-field"><label class="inline"><input id="queue" type="checkbox" disabled> Add to queue</label>
+   <label id="queue-options">Queue <span class="queue-select"><select id="queue-picker" aria-label="Queue" disabled></select></span></label>
+   <small id="queue-hint">Queued files wait until you start the queue.</small>
+  </div>
+ </div>
+ <fieldset class="review-filters">
+  <legend>Show and select</legend>
+  <label class="inline"><input id="select-visible" type="checkbox" disabled> Select all visible</label>
+  <label class="inline"><input id="hide-pages" type="checkbox" checked disabled> Hide HTML and web pages</label>
+  <label class="inline"><input id="hide-nav" type="checkbox" checked disabled> Hide folder and navigation links</label>
+  <label class="inline"><input id="hide-images" type="checkbox" disabled> Hide images</label>
+  <span id="hidden-count" aria-live="polite"></span>
+ </fieldset>
 </div>
 <p id="feedback" aria-live="polite"></p>
 <footer><button id="cancel" type="button">Cancel</button><button id="primary" type="button" disabled>Start download</button></footer>

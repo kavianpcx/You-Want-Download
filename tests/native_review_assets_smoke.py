@@ -37,7 +37,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert page.locator('header').evaluate("e=>getComputedStyle(e).getPropertyValue('--wails-draggable').trim()")=='drag'
         assert 'pink-pointer.svg' in page.locator('#cancel').evaluate('e=>getComputedStyle(e).cursor')
         assert not page.get_by_role('checkbox', name='files.rar', exact=False).is_checked()
-        expect(page.locator("li").filter(has_text="files.rar").locator('.type[data-kind="archive"] svg')).to_be_visible()
+        expect(page.locator("tbody tr").filter(has_text="files.rar").locator('.type[data-kind="archive"] svg')).to_be_visible()
         page.get_by_role('checkbox',name='Hide HTML and web pages').uncheck()
         assert not page.get_by_role('checkbox',name='index.html',exact=False).is_checked()
         page.get_by_role('checkbox',name='index.html',exact=False).check()
@@ -57,6 +57,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.get_by_role('checkbox',name='Add to queue').check()
         assert footer_before == page.locator('footer').bounding_box()
         assert list_before == page.locator('section[aria-label="Browser links"]').bounding_box()
+        assert page.locator('section[aria-label="Browser links"]').evaluate('e=>e.scrollWidth>e.clientWidth')
+        assert page.locator('#queue-picker').evaluate("e=>getComputedStyle(e).appearance") in ('none','base-select')
+        assert page.locator('#hide-nav').is_checked()
         assert not page.locator('#queue-picker').is_disabled()
         page.get_by_role('button',name='Add selected to queue').click()
         expect(page.locator('#feedback')).to_have_text('Folder is not writable')
