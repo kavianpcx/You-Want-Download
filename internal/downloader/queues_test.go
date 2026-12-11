@@ -525,9 +525,9 @@ func TestManualBrowserBatchStaysHeldAndRejectsTimedQueue(t *testing.T) {
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		w.Header().Set("Content-Length", "4")
+		w.Header().Set("Content-Length", "5")
 		if r.Method != "HEAD" {
-			_, _ = fmt.Fprint(w, "file")
+			_, _ = fmt.Fprint(w, "ready")
 		}
 	}))
 	defer server.Close()
@@ -550,7 +550,7 @@ func TestManualBrowserBatchStaysHeldAndRejectsTimedQueue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = e.ScheduleQueueWeekly(timed, WeeklyQueueRequest{LocalTime: "10:17", Weekdays: []int{1}, TimeZone: "UTC"}); err != nil {
+	if err = e.ScheduleQueueWeekly(timed, WeeklyQueueRequest{LocalTime: "10:17", Weekdays: []int{int(time.Now().UTC().AddDate(0, 0, 2).Weekday())}, TimeZone: "UTC"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = e.SaveBatch(BatchRequest{URLs: []string{server.URL + "/extra.zip"}, QueueID: timed, ManualOnly: true}); err == nil {
