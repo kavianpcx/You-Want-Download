@@ -112,6 +112,32 @@ def run(page, base):
     expect(page.locator('html')).to_have_attribute('data-theme', 'matrix')
     page.locator('.nav-btn[data-view=all]').click()
     expect(page.get_by_text('Design-assets.zip', exact=True)).to_be_visible()
+    for theme in ['matrix', 'cute', 'classic']:
+        page.evaluate(
+            "(theme) => localStorage.setItem('ywd.appearance.v1', JSON.stringify({theme, language:'en'}))",
+            theme,
+        )
+        page.reload()
+        for width in [520, 690, 790, 1080]:
+            page.set_viewport_size({'width':width, 'height':540})
+            assert page.locator('#navigation').evaluate("""(nav,width)=>{
+              const counts=[...nav.querySelectorAll('.nav-number')];
+              if(width<=520) return counts.every(el=>getComputedStyle(el).display==='none');
+              counts[0].textContent='1538';
+              const edge=counts[0].getBoundingClientRect().right;
+              return counts.every(el=>{
+                const css=getComputedStyle(el), box=el.getBoundingClientRect();
+                return css.backgroundColor==='rgba(0, 0, 0, 0)' &&
+                  css.borderTopWidth==='0px' && css.fontVariantNumeric==='tabular-nums' &&
+                  box.left-el.previousElementSibling.getBoundingClientRect().right>=7 &&
+                  Math.abs(box.right-edge)<1 && el.scrollWidth<=el.clientWidth;
+              })
+            }""",width), (theme,width)
+        if theme=='cute':
+            assert page.locator('.brand-icon').bounding_box()['width'] >= 38
+            assert page.locator('.brand-icon').evaluate("el=>parseFloat(getComputedStyle(el,'::after').top)<-15")
+            assert 'Segoe UI' in page.locator('body').evaluate("el=>getComputedStyle(el).fontFamily")
+            assert page.locator('#new-download').bounding_box()['height'] >= 36
     assert not errors, errors
 
 
