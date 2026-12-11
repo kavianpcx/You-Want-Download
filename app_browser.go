@@ -35,6 +35,20 @@ func (a *App) OpenBrowserExtensionGuide() {
 //go:embed browser-extension/*.js browser-extension/*.css browser-extension/*.html browser-extension/*.png browser-extension/manifest.json browser-setup-payload/*
 var browserSetupAssets embed.FS
 
+// Refresh files only in the package the user previously prepared. Chromium
+// still owns the installed extension and may need a one-time Reload.
+func refreshPreparedBrowserExtension() {
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return
+	}
+	source, err := fs.Sub(browserSetupAssets, "browser-extension")
+	if err != nil {
+		return
+	}
+	_, _ = browsersetup.RefreshPrepared(root, source)
+}
+
 func (a *App) BrowserSetupChoices() []browsersetup.Browser {
 	return append(browsersetup.Browsers(), browsersetup.ManualChoice)
 }

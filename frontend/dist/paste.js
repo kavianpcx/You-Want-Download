@@ -2,7 +2,7 @@
 (() => {
  const dialog=$('add-dialog'), form=$('add-form'), input=$('add-url'), review=$('paste-review'), rowsUI=$('paste-rows');
  const advanced=$('add-advanced'), folder=$('add-directory'), buttonStart=$('paste-start'), checkAll=$('paste-check-all'), selectAll=$('paste-select-all');
- const batchMode=$('paste-batch-mode'), queueChoice=$('paste-queue'), queuePicker=$('paste-queue-picker'), queueName=$('paste-queue-name');
+ const batchMode=$('paste-batch-mode'), queueChoice=$('paste-queue'), queuePicker=$('paste-queue-picker');
  const filters=$('paste-file-filters'), hideHTML=$('paste-hide-html'), hideNav=$('paste-hide-nav'), hideImages=$('paste-hide-images');
  const cap=30, maxPasteBytes=1024*1024;
  // Keep this aligned with maxPastedBytes in the native review parser.
@@ -77,15 +77,14 @@
    selectAll.disabled=locked||parsing||defaultRows.length===0;
    selectAll.checked=marked>0&&marked===defaultRows.length;
    selectAll.indeterminate=marked>0&&marked<defaultRows.length;
-   const namingQueue=savingQueue&&!queuePicker.value;
-   $('paste-queue-fields').hidden=!savingQueue;
-   $('paste-queue-name-label').hidden=!namingQueue;
-   queuePicker.disabled=!savingQueue||locked;
-   queueName.disabled=!namingQueue||locked;
+   const noQueue=!queuePicker.value;
+   $('paste-queue-fields').hidden=!browserReview||noQueue;
+   $('paste-no-queues').hidden=!browserReview||!noQueue;
+   queuePicker.disabled=!savingQueue||locked||noQueue;
    $('paste-now').disabled=locked;
-   queueChoice.disabled=locked||!api?.SaveBatch;
+   queueChoice.disabled=locked||!api?.SaveBatch||noQueue;
    syncCustomSelect(queuePicker);
-   buttonStart.disabled=locked||parsing||selectedRows.length===0||(namingQueue&&!queueName.value.trim());
+   buttonStart.disabled=locked||parsing||selectedRows.length===0||(savingQueue&&noQueue);
    buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
    const scheduled=advancedEligible()&&$('add-schedule').value;
    buttonStart.lastElementChild.textContent=submitting?'Adding…':savingQueue?'Add selected to queue':scheduled?'Schedule download':browserReview&&advancedEligible()?'Start download':'Start selected now';
@@ -232,7 +231,6 @@
        const timed=Boolean(q.scheduledAt||q.weeklySchedule||q.stopAt);
        const opt=new Option(q.name+(timed?' (scheduled)':''),q.id);opt.disabled=timed;queuePicker.append(opt);
      }
-     queuePicker.append(new Option('New queue…',''));
      const first=[...queuePicker.options].find(o=>!o.disabled);
      queuePicker.value=first?.value||'';
    }
@@ -317,7 +315,7 @@
  dialog.querySelectorAll('[data-paste-dismiss]').forEach(button=>button.addEventListener('click',close));
  input.addEventListener('input',scheduleReview);
  $('add-schedule').addEventListener('input',sync);
- for(const field of [$('paste-now'),queueChoice,queuePicker,queueName])field.addEventListener('input',sync);
+ for(const field of [$('paste-now'),queueChoice,queuePicker])field.addEventListener('input',sync);
  queuePicker.addEventListener('change',sync);
  filters.addEventListener('change',sync);
  checkAll.addEventListener('click',()=>{
@@ -370,9 +368,9 @@
    submitting=true;feedback('');sync();
    try{
      if(browserReview&&queueChoice.checked){
-       const name=queueName.value.trim(),queueId=queuePicker.value;
-       if(!queueId&&!name)throw new Error('Enter a name for the new queue.');
-       const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:folderOverride,queueId,queueName:queueId?'':name,manualOnly:true});
+       const queueId=queuePicker.value;
+       if(!queueId)throw new Error('Create a queue in Queues first.');
+       const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:folderOverride,queueId,queueName:'',manualOnly:true});
        if(!saved)throw new Error('No downloads were added to the queue.');
        dialog.close();
        report(`${picked.length} download${picked.length===1?'':'s'} saved to queue. Open Queues to start.`);

@@ -56,7 +56,7 @@ func associatedIcon(ext string) image.Image {
 
 	// No pathname or URL from a download reaches the Shell. FILE_ATTRIBUTE_NORMAL
 	// with SHGFI_USEFILEATTRIBUTES asks for the registered extension icon only.
-	extension, err := windows.UTF16PtrFromString("." + ext)
+	extension, err := windows.UTF16PtrFromString("placeholder." + ext)
 	if err != nil {
 		return nil
 	}

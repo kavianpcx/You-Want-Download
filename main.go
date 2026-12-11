@@ -49,6 +49,7 @@ func main() {
 		WindowStartState: windowState,
 		OnStartup: func(ctx context.Context) {
 			application.Startup(ctx)
+			go refreshPreparedBrowserExtension()
 			enabled, _ := startup.Enabled()
 			application.signInEnabled.Store(enabled)
 			stopTray, updateNotice, available := tray.Start(application.ShowBrowserReview, application.quitApp)

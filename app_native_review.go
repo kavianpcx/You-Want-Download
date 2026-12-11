@@ -127,21 +127,15 @@ func reviewSelected(input reviewInput, choice reviewChoice) ([]string, error) {
 		return nil, errors.New("unexpected queue")
 	}
 	if choice.Action == "queue" {
-		if choice.QueueID == "" {
-			if n := strings.TrimSpace(choice.QueueName); n == "" || len(n) > 128 {
-				return nil, errors.New("enter a name for the new queue")
+		found := false
+		for _, q := range input.Queues {
+			if q.ID == choice.QueueID && choice.QueueID != "" {
+				found = true
+				break
 			}
-		} else {
-			found := false
-			for _, q := range input.Queues {
-				if q.ID == choice.QueueID {
-					found = true
-					break
-				}
-			}
-			if !found || choice.QueueName != "" {
-				return nil, errors.New("choose one of the displayed queues")
-			}
+		}
+		if !found || choice.QueueName != "" {
+			return nil, errors.New("choose one of the displayed queues; create queues in Queues")
 		}
 	}
 	selected := make([]string, 0, len(choice.Picked))
@@ -166,7 +160,7 @@ func (a *App) applyNativeReview(input reviewInput, choice reviewChoice) error {
 		return errors.New("The download manager is restarting. Try again after it opens.")
 	}
 	if choice.Action == "queue" {
-		_, err = a.SaveBatch(downloader.BatchRequest{URLs: links, Directory: choice.Directory, QueueID: choice.QueueID, QueueName: strings.TrimSpace(choice.QueueName), ManualOnly: true})
+		_, err = a.SaveBatch(downloader.BatchRequest{URLs: links, Directory: choice.Directory, QueueID: choice.QueueID, ManualOnly: true})
 	} else {
 		_, err = a.AddReviewedDownloads(downloader.ReviewedDownloadsRequest{URLs: links, Directory: choice.Directory})
 	}

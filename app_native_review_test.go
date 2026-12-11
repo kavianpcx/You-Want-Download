@@ -22,6 +22,7 @@ func TestNativeReviewValidation(t *testing.T) {
 		{Action: "queue", Picked: []int{0}, QueueID: "timed"},
 		{Action: "queue", Picked: []int{0}, QueueID: "safe", QueueName: "Wrong"},
 		{Action: "queue", Picked: []int{0}, QueueName: " "},
+		{Action: "queue", Picked: []int{0}, QueueName: "New from review"},
 		{Action: "start", Picked: []int{0}, Directory: "C:\\bad\npath"},
 	} {
 		if _, err := reviewSelected(input, c); err == nil {

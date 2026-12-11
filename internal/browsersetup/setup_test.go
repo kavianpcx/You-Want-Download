@@ -136,3 +136,38 @@ func TestPreparedDirectoryAndPackageVersion(t *testing.T) {
 		t.Fatal("invalid extension version accepted")
 	}
 }
+
+func TestRefreshPreparedOnlyUpdatesKnownOlderBundle(t *testing.T) {
+	makeSource := func(version, key string) fstest.MapFS {
+		out := fstest.MapFS{}
+		for _, name := range files {
+			out[name] = &fstest.MapFile{Data: []byte("asset-" + version)}
+		}
+		out["manifest.json"].Data = []byte(`{"version":"` + version + `","name":"Send to You Want Download","key":"` + key + `"}`)
+		return out
+	}
+	root := t.TempDir()
+	newer := makeSource("0.4.6", "owned-id")
+	if ok, err := RefreshPrepared(root, newer); ok || err != nil {
+		t.Fatalf("created an unrequested extension: %v %v", ok, err)
+	}
+	directory, _, err := Prepare(root, makeSource("0.4.4", "owned-id"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := RefreshPrepared(root, makeSource("0.4.6", "foreign-id")); ok || err != nil {
+		t.Fatalf("updated mismatched identity: %v %v", ok, err)
+	}
+	if ok, err := RefreshPrepared(root, newer); !ok || err != nil {
+		t.Fatalf("did not update the existing folder: %v %v", ok, err)
+	}
+	if file, err := os.ReadFile(filepath.Join(directory, "review.js")); err != nil || string(file) != "asset-0.4.6" {
+		t.Fatalf("legacy page script was not replaced: %s %v", file, err)
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(directory), HostName+".json")); !os.IsNotExist(err) {
+		t.Fatalf("update installed a native host: %v", err)
+	}
+	if ok, err := RefreshPrepared(root, makeSource("0.4.5", "owned-id")); ok || err != nil {
+		t.Fatalf("downgraded the extension: %v %v", ok, err)
+	}
+}

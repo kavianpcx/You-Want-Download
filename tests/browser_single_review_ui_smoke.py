@@ -131,12 +131,12 @@ def run(base):
         dialog.get_by_role("checkbox", name="Select link 1").check()
         dialog.get_by_role("radio", name="Add to queue").check()
         dialog.get_by_role("combobox", name="Queue",exact=True).click()
-        dialog.get_by_role("option", name="New queue…").click()
-        expect(dialog.get_by_role("button", name="Add selected to queue")).to_be_disabled()
-        dialog.get_by_role("textbox", name="Queue name").fill("Weekend")
+        expect(dialog.get_by_role("option", name="New queue…")).to_have_count(0)
+        expect(dialog.get_by_role("textbox", name="Queue name")).to_have_count(0)
+        dialog.get_by_role("option", name="Work").click()
         dialog.get_by_role("button", name="Add selected to queue").click()
         expect(dialog).not_to_be_visible()
-        assert page.evaluate("calls") == [["queue", {"urls":[rar],"directory":"","queueId":"","queueName":"Weekend","manualOnly":True}]]
+        assert page.evaluate("calls") == [["queue", {"urls":[rar],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
         assert page.locator("#batch-dialog").count() == 0
         assert not errors, errors
         assert not remote, remote

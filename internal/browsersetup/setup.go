@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
+	"strings"
 )
 
 const HostName = "com.you_want_download.browser"
@@ -70,6 +72,61 @@ func PackageVersion(source fs.FS) (string, error) {
 		return "", errors.New("invalid extension package version")
 	}
 	return manifest.Version, nil
+}
+
+// Refresh only a previously prepared app-owned copy. Never register the
+// host, open a browser, alter profiles, or overwrite a newer unpacked build.
+func RefreshPrepared(root string, source fs.FS) (bool, error) {
+	directory, err := VerifyDirectory(root)
+	if err != nil {
+		return false, nil
+	}
+	oldData, err := os.ReadFile(filepath.Join(directory, "manifest.json"))
+	if err != nil {
+		return false, err
+	}
+	newData, err := fs.ReadFile(source, "manifest.json")
+	if err != nil {
+		return false, err
+	}
+	var old, next struct{ Version, Name, Key string }
+	if json.Unmarshal(oldData, &old) != nil || json.Unmarshal(newData, &next) != nil ||
+		old.Key == "" || old.Key != next.Key || old.Name != next.Name {
+		return false, nil
+	}
+	if !isLaterExtensionVersion(next.Version, old.Version) {
+		return false, nil
+	}
+	_, _, err = Prepare(root, source, nil)
+	return err == nil, err
+}
+
+func isLaterExtensionVersion(newVersion, currentVersion string) bool {
+	if !extensionVersionPattern.MatchString(newVersion) || !extensionVersionPattern.MatchString(currentVersion) {
+		return false
+	}
+	a, b := strings.Split(newVersion, "."), strings.Split(currentVersion, ".")
+	for i := 0; i < 4; i++ {
+		var x, y int
+		if i < len(a) {
+			var err error
+			x, err = strconv.Atoi(a[i])
+			if err != nil {
+				return false
+			}
+		}
+		if i < len(b) {
+			var err error
+			y, err = strconv.Atoi(b[i])
+			if err != nil {
+				return false
+			}
+		}
+		if x != y {
+			return x > y
+		}
+	}
+	return false
 }
 
 func ExtensionDirectory(root string) string {
