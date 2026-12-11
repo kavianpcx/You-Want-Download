@@ -718,15 +718,22 @@ const propFields=[$('properties-url'),$('properties-folder'),$('properties-name'
 const propRestart=$('properties-restart'), propSave=$('properties-save'), propPause=$('properties-pause');
 let propID='', propInitial=[], propBusy=false, propNeedsRestart=false;
 const propJob=()=>state.items.find(i=>i.id===propID);
+function propertyEditPlan(item){
+ const [url,folder]=propFields.map(f=>f.value.trim());
+ const urlChanged=url!==propInitial[0],folderChanged=folder!==propInitial[1];
+ const hasPartial=!!(item?.downloaded>0||propNeedsRestart);
+ return {keepPartial:hasPartial&&urlChanged&&!folderChanged,restart:hasPartial&&folderChanged};
+}
 function propertiesUpdate(){
  if(!props.open)return;
  const item=propJob();
  const editable=!!api?.EditDownload&&!!item&&['held','paused','error'].includes(item.status);
- const [url,folder]=propFields.map(f=>f.value.trim());
- const changedSource=url!==propInitial[0]||folder!==propInitial[1];
- const restart=editable&&changedSource&&(item.downloaded>0||propNeedsRestart);
+ const plan=propertyEditPlan(item);
+ const restart=editable&&plan.restart;
+ const keep=editable&&plan.keepPartial;
  $('properties-status').textContent=item?(item.queueHeld?'Held':(statuses[item.status]||item.status)):'Download no longer exists';
- $('properties-help').textContent=editable?'Saving does not start the download. Changing only the file name keeps any partial data.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
+ $('properties-help').textContent=keep?'The new link must keep the original server and file path. If it can’t be verified, your saved progress stays unchanged. After saving, choose Resume.':editable?'Saving does not start the download. Changing only the file name keeps any partial data.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
+ propSave.querySelector('span').textContent=keep?(propBusy?'Verifying link…':'Verify and save link'):'Save changes';
  for(const field of propFields)field.readOnly=!editable||propBusy;
  $('properties-browse').disabled=!editable||propBusy||!api?.ChooseDirectory;
  propPause.hidden=!item||!['queued','downloading'].includes(item.status)||item.queueHeld||!api?.Pause;
@@ -773,14 +780,17 @@ const propsClose=()=>{if(!propBusy)props.close()};
   if(propSave.disabled||propSave.hidden)return;
   void propsRun(async()=>{
    const [url,directory,fileName]=propFields.map(f=>f.value.trim());
-   const id=await api.EditDownload(propID,{url,directory,fileName,restart:propRestart.checked});
+   const plan=propertyEditPlan(propJob());
+   const edit={url,directory,fileName,restart:propRestart.checked};
+   if(plan.keepPartial)edit.keepPartial=true;
+   const id=await api.EditDownload(propID,edit);
    const wasSelected=selectedIds.delete(propID);
    if(wasSelected)selectedIds.add(id);
    if(selected===propID)selected=id;
    if(selectionAnchor===propID)selectionAnchor=id;
    props.close();
    try{await propsRefresh()}catch(_){}
-   report('Download properties saved.');
+   report(plan.keepPartial?'Link verified. Saved progress kept. Choose Resume to continue.':'Download properties saved.');
   });
  };
 window.ywdStartupReady=startup();

@@ -67,6 +67,7 @@ type Job struct {
 	Downloaded      int64        `json:"downloaded"`
 	Speed           int64        `json:"speed"`
 	Error           string       `json:"error,omitempty"`
+	DirectRefresh   bool         `json:"directRefresh,omitempty"`
 	Validator       string       `json:"validator,omitempty"`
 	Connections     int          `json:"connections"`
 	Parts           []Part       `json:"parts,omitempty"`
@@ -803,6 +804,11 @@ func strongValidator(h http.Header) string {
 }
 
 func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settings, routes []downloadRoute) error {
+	if j.DirectRefresh {
+		for i := range routes {
+			routes[i].client = withoutRedirects(routes[i].client)
+		}
+	}
 	type probeResult struct {
 		index     int
 		route     downloadRoute

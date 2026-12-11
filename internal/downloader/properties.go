@@ -9,14 +9,15 @@ import (
 )
 
 type DownloadEdit struct {
-	URL       string `json:"url"`
-	Directory string `json:"directory"`
-	FileName  string `json:"fileName"`
-	Restart   bool   `json:"restart"`
+	URL         string `json:"url"`
+	Directory   string `json:"directory"`
+	FileName    string `json:"fileName"`
+	Restart     bool   `json:"restart"`
+	KeepPartial bool   `json:"keepPartial"`
 }
 
 // EditDownload does not start transfers. A replacement source or destination
-// directory gets a fresh part-file identity; it cannot reuse unrelated bytes.
+// directory gets a fresh part-file identity unless a refreshed URL was verified.
 func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 	if len(arg.URL) > 8192 {
 		return "", errors.New("download URL is too long")
@@ -34,6 +35,16 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 	if name == "" || cleanName(name) != name {
 		return "", errors.New("enter a valid file name without folder separators or reserved characters")
 	}
+	var proof *refreshProof
+	if arg.KeepPartial {
+		if arg.Restart {
+			return "", errors.New("choose either keep progress or restart, not both")
+		}
+		proof, err = e.verifyRefreshedURL(id, link, dir, name)
+		if err != nil {
+			return "", err
+		}
+	}
 	newIDValue := id
 	err = e.queueChange(func() error {
 		j, err := e.findLocked(id)
@@ -49,7 +60,10 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 			return errors.New("the download is still pausing; try saving again in a moment")
 		}
 		old := *j
-		replaceParts := link != j.URL || dir != j.Directory
+		if proof != nil && !proof.matches(j) {
+			return errors.New("the download changed while checking the new link; try again")
+		}
+		replaceParts := proof == nil && (link != j.URL || dir != j.Directory)
 		if replaceParts {
 			_, bytes, err := e.partialSizes(j, j.Parts)
 			if err != nil {
@@ -71,11 +85,18 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		}
 		j.URL, j.Directory, j.Target, j.FileName = link, dir, target, filepath.Base(target)
 		j.Error = ""
+		if proof != nil {
+			j.Downloaded = proof.downloaded
+			j.DirectRefresh = true
+			j.QueueRetryAt, j.QueueRetryCount = "", 0
+			j.Routes, j.Speed = nil, 0
+		}
 		if j.Status == "error" {
 			j.Status = "paused"
 		}
 		if replaceParts {
 			j.ID = newID()
+			j.DirectRefresh = false
 			j.QueueRetryAt, j.QueueRetryCount = "", 0
 			j.Parts, j.Routes, j.Total = nil, nil, nil
 			j.Downloaded, j.Speed, j.Validator, j.Verified = 0, 0, "", false

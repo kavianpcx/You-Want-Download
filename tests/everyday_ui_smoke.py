@@ -54,6 +54,8 @@ window.go={main:{App:{
     EditDownload:async (id,edit)=>{
         fixture.calls.push(['edit',id,edit]);
         const item=fixture.jobs.find(j=>j.id===id);
+        if(edit.keepPartial&&fixture.rejectResumeLink)throw new Error('Cannot verify the same file. Saved progress was not changed.');
+        if(edit.keepPartial)item.status='paused';
         item.url=edit.url;item.fileName=edit.fileName;item.directory=edit.directory;
         fixture.emit();return id;
     },
@@ -436,6 +438,33 @@ def download_properties(page, base):
     ]
 
 
+def refreshed_url_preserves_progress(page,base):
+    page.goto(base+'?existing')
+    page.evaluate("Object.assign(fixture.jobs[0],{status:'error',downloaded:2048,total:8192,directory:'/downloads'});fixture.rejectResumeLink=true;fixture.emit()")
+    row=page.get_by_role('row',name='Existing.zip',exact=False)
+    row.click(button='right')
+    page.get_by_role('menuitem',name='Properties…').click()
+    dialog=page.get_by_role('dialog',name='Download properties')
+    url=dialog.get_by_role('textbox',name='Download URL')
+    new_url='https://files.example/existing.zip?token=fresh'
+    url.fill(new_url)
+    expect(dialog.get_by_role('checkbox',name='Discard partial data',exact=False)).not_to_be_visible()
+    save=dialog.get_by_role('button',name='Verify and save link')
+    save.click()
+    expect(dialog.get_by_role('status')).to_have_text('Cannot verify the same file. Saved progress was not changed.')
+    assert page.evaluate('fixture.jobs[0].downloaded')==2048
+    assert page.evaluate('fixture.jobs[0].url')=='https://files.example/existing.zip'
+    page.evaluate('fixture.rejectResumeLink=false')
+    save.click()
+    expect(dialog).not_to_be_visible()
+    expect(row.get_by_role('button',name='Resume Existing.zip')).to_be_visible()
+    assert page.evaluate('fixture.calls.at(-1)[2].keepPartial') is True
+    assert page.evaluate('fixture.calls.at(-1)[2].restart') is False
+    assert page.evaluate('fixture.jobs[0].downloaded')==2048
+    row.get_by_role('button',name='Resume Existing.zip').click()
+    assert page.evaluate("fixture.calls.at(-1)") == ['resume','older']
+
+
 def sortable_downloads(page, base):
     page.goto(base+'?existing')
     names=lambda: page.locator('#download-list .file-text strong').all_text_contents()
@@ -479,13 +508,14 @@ def numeric_columns_stay_separate(page, base):
             Math.abs(header[i].getBoundingClientRect().left-rects[i].left)<=1) &&
             [...row.querySelectorAll('.size-cell,.speed-cell,.connection-cell')].every(el=>!el.offsetWidth||el.scrollWidth<=el.clientWidth);
         }"""), f"numeric layout at {width}px"
+        assert page.locator('#navigation').evaluate("nav=>[...nav.querySelectorAll('.nav-number')].every(badge=>badge.getBoundingClientRect().left-badge.previousElementSibling.getBoundingClientRect().right>=6&&badge.parentElement.getBoundingClientRect().right-badge.getBoundingClientRect().right>=7)"), f"sidebar badge at {width}px"
 
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,sortable_downloads,numeric_columns_stay_separate]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,refreshed_url_preserves_progress,sortable_downloads,numeric_columns_stay_separate]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

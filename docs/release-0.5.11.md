@@ -19,3 +19,8 @@
 ## Downloads layout
 - Download sizes, speeds, connection counts and progress use aligned numeric columns and more space between values at smaller window widths.
 - The **Add to queue** chooser stays compact, and the Updates entry has a new package icon.
+- The library sidebar puts its counts in separate badges with room around the labels.
+
+## Replace an expired download link
+- For a stopped download with saved bytes, open **Properties**, replace the expired download URL and choose **Verify and save link**. Keep the same destination folder and then click **Resume** after verification. This supports refreshed signed query links for the same file.
+- The app verifies the file before keeping the old bytes. A different or unverifiable source is rejected without discarding the partial download.
