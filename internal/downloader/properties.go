@@ -131,3 +131,39 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 	e.broadcast()
 	return newIDValue, nil
 }
+
+// ResumeOriginalLink is the explicit one-shot fallback for a rejected URL
+// replacement. Never release queued items or pick up a file changed in parallel.
+func (e *Engine) ResumeOriginalLink(id, original, mirror string) error {
+	if err := e.queueChange(func() error {
+		j, err := e.findLocked(id)
+		if err != nil {
+			return err
+		}
+		if j.QueueHeld || j.URL != original || j.MirrorURL != mirror ||
+			(j.Status != "paused" && j.Status != "error") || e.active[id] != nil {
+			return errors.New("the download changed; open Properties again")
+		}
+		_, saved, err := e.partialSizes(j, j.Parts)
+		if err != nil {
+			return err
+		}
+		if saved == 0 {
+			return errors.New("there are no saved bytes to resume")
+		}
+		old := *j
+		j.MirrorURL, j.MirrorValidator = "", ""
+		j.Status, j.Error, j.ScheduledAt = "queued", "", ""
+		j.QueueRetryAt, j.QueueRetryCount = "", 0
+		if err := e.saveLocked(); err != nil {
+			*j = old
+			return err
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	e.broadcast()
+	e.kick()
+	return nil
+}

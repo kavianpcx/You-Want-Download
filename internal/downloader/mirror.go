@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+var errMirrorIntegrity = errors.New("alternate server file does not match the trusted SHA-256")
+
 func trustedMirrorDigest(s string) bool {
 	b, err := hex.DecodeString(s)
 	return err == nil && len(b) == sha256.Size && strings.ToLower(s) == s
@@ -147,7 +149,7 @@ func (e *Engine) downloadFromMirror(ctx context.Context, j *Job, s Settings) err
 		}
 	}
 	if hex.EncodeToString(hash.Sum(nil)) != j.SHA256 {
-		return errors.New("alternate server file does not match the trusted SHA-256; saved progress was kept")
+		return errMirrorIntegrity
 	}
 	if err = out.Sync(); err != nil {
 		return err

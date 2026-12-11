@@ -779,8 +779,42 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	mirror := j.MirrorURL != ""
 	e.mu.Unlock()
 	if mirror {
-		return e.downloadFromMirror(ctx, j, settings)
+		err := e.downloadFromMirror(ctx, j, settings)
+		if !errors.Is(err, errMirrorIntegrity) {
+			return err
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err := e.queueChange(func() error {
+			current, err := e.findLocked(j.ID)
+			if err != nil || current != j || j.Status != "downloading" || ctx.Err() != nil {
+				return context.Canceled
+			}
+			link, tag := j.MirrorURL, j.MirrorValidator
+			j.MirrorURL, j.MirrorValidator = "", ""
+			if err := e.saveLocked(); err != nil {
+				j.MirrorURL, j.MirrorValidator = link, tag
+				return err
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		e.broadcast()
+		if err := e.downloadUsingOriginal(ctx, j, settings); err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			reason := strings.ReplaceAll(err.Error(), j.URL, "the original link")
+			return fmt.Errorf("%s; the original link could not resume: %s. Saved progress was kept", errMirrorIntegrity, reason)
+		}
+		return nil
 	}
+	return e.downloadUsingOriginal(ctx, j, settings)
+}
+
+func (e *Engine) downloadUsingOriginal(ctx context.Context, j *Job, settings Settings) error {
 	run := func(links []NetworkLink) error {
 		routes, clean, err := e.clientsForLinks(settings, links)
 		if err != nil {

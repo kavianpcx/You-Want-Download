@@ -19,7 +19,8 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 	const originalTag = `"origin-Etag-1"`
 	const mirrorTag = `"mirror-Etag-2"`
 	data := bytes.Repeat([]byte("original mirror fixture data"), 6500)
-	var expired, continued, redirected atomic.Bool
+	var expired, continued, redirected, allowOriginal, originalContinued atomic.Bool
+	var originalRejected atomic.Int32
 	blocked := make(chan struct{}, 1)
 	rangeData := func(w http.ResponseWriter, r *http.Request, tag string, origin bool) {
 		var start, end int
@@ -37,9 +38,16 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 			} else if start != prefix-16*1024 || end != prefix-1 || r.Header.Get("If-Range") != "" {
 				t.Error("unexpected verification request or cross-origin validator")
 			}
-		} else if expired.Load() {
+		} else if expired.Load() && !allowOriginal.Load() {
+			originalRejected.Add(1)
 			w.WriteHeader(http.StatusForbidden)
 			return
+		}
+		if origin && start == prefix {
+			if r.Header.Get("If-Range") != originalTag {
+				t.Error("did not use the original validator for fallback")
+			}
+			originalContinued.Store(true)
 		}
 		if !origin && r.URL.Query().Get("mode") == "blocking" && start == prefix {
 			select {
@@ -65,7 +73,7 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
 		w.Header().Set("Content-Length", fmt.Sprint(len(body)))
 		w.WriteHeader(http.StatusPartialContent)
-		if origin && end > 0 {
+		if origin && end > 0 && !allowOriginal.Load() {
 			expired.Store(true)
 			w.Write(body[:prefix])
 			return
@@ -161,11 +169,14 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 	if staged.MirrorURL != arg.URL || staged.MirrorValidator != mirrorTag || staged.Status != "paused" || continued.Load() {
 		t.Fatal("mirror was not staged without transfer", staged)
 	}
+	rejectedBefore := originalRejected.Load()
 	if err = e.Resume(id); err != nil {
 		t.Fatal(err)
 	}
 	bad := awaitError(e)
-	if bad.Error != "alternate server file does not match the trusted SHA-256; saved progress was kept" || !continued.Load() {
+	if !strings.Contains(bad.Error, "does not match the trusted SHA-256") ||
+		!strings.Contains(bad.Error, "the original link could not resume") || !continued.Load() ||
+		bad.MirrorURL != "" || originalRejected.Load() <= rejectedBefore {
 		t.Fatal("expected final checksum refusal", bad)
 	}
 	preserved(e)
@@ -231,6 +242,55 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 	if err != nil || !bytes.Equal(got, data) || !continued.Load() || !complete.Verified || complete.URL != arg.URL || complete.MirrorURL != "" {
 		t.Fatal("cross-origin resume failed", complete, err)
 	}
+	// If the old server has become available, a failed full-file verification
+	// at the mirror resumes from the original part without a second click.
+	expired.Store(false)
+	originalURL = original.URL + "/fallback"
+	id, err = reopened.Add(AddRequest{URL: originalURL, FileName: "fallback.zip", Connections: 1, SHA256: sum})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j = awaitError(reopened)
+	partial := reopened.partPath(j, 0)
+	if err = reopened.ResumeOriginalLink(id, original.URL+"/not-this-file", ""); err == nil {
+		t.Fatal("resumed against a stale claim")
+	}
+	allowOriginal.Store(true)
+	if err = reopened.ResumeOriginalLink(id, originalURL, ""); err != nil {
+		t.Fatal(err)
+	}
+	fallback := await(t, reopened, id)
+	got, err = os.ReadFile(fallback.Target)
+	if err != nil || !bytes.Equal(got, data) || !originalContinued.Load() || !fallback.Verified || fallback.URL != originalURL {
+		t.Fatal("original fallback did not resume at the saved offset", fallback, err)
+	}
+	if _, err := os.Stat(partial); !os.IsNotExist(err) {
+		t.Fatal("old part was not removed after verification")
+	}
+
+	expired.Store(false)
+	allowOriginal.Store(false)
+	originalContinued.Store(false)
+	originalURL = original.URL + "/fallback-from-corruption"
+	id, err = reopened.Add(AddRequest{URL: originalURL, FileName: "corrupt-mirror.zip", Connections: 1, SHA256: sum})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j = awaitError(reopened)
+	arg = DownloadEdit{URL: mirror.URL + "/moved?mode=wrong-content", FileName: j.FileName, Directory: dir, KeepPartial: true}
+	if _, err = reopened.EditDownload(id, arg); err != nil {
+		t.Fatal(err)
+	}
+	allowOriginal.Store(true)
+	if err = reopened.Resume(id); err != nil {
+		t.Fatal(err)
+	}
+	fallback = await(t, reopened, id)
+	got, err = os.ReadFile(fallback.Target)
+	if err != nil || !bytes.Equal(got, data) || !originalContinued.Load() || !fallback.Verified || fallback.URL != originalURL {
+		t.Fatal("automatic fallback after mirror checksum mismatch failed", fallback, err)
+	}
+
 }
 
 func TestMirrorCleanupLeavesOriginalAndRecentFiles(t *testing.T) {

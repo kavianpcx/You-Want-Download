@@ -51,6 +51,12 @@ window.go={main:{App:{
     Add:async req=>{fixture.calls.push(['single',req]);return 'new'},
     Pause:async id=>transfer(id,'paused','pause'),
     Resume:async id=>transfer(id,'downloading','resume'),
+    ResumeOriginalLink:async(id,original,mirror)=>{
+        const job=fixture.jobs.find(j=>j.id===id);
+        if(job.url!==original || (job.mirrorUrl||'')!==mirror || job.queueHeld)throw new Error('Download changed');
+        delete job.mirrorUrl;job.status='downloading';job.error='';
+        fixture.calls.push(['original',id,original]);fixture.emit();
+    },
     ShowFile:async id=>fixture.calls.push(['show file',id]),
     EditDownload:async (id,edit)=>{
         fixture.calls.push(['edit',id,edit]);
@@ -472,12 +478,14 @@ def refreshed_url_preserves_progress(page,base):
     expect(dialog.get_by_role('checkbox',name='Discard partial data',exact=False)).not_to_be_visible()
     save=dialog.get_by_role('button',name='Verify and resume')
     save.click()
-    expect(dialog.get_by_role('status')).to_have_text('Cannot verify the same file. Saved progress was not changed.')
+    expect(dialog.get_by_role('status')).to_have_text('Cannot verify the same file. Saved progress was not changed. · Trying the original link.')
     assert page.evaluate('fixture.jobs[0].downloaded')==2048
     assert page.evaluate('fixture.jobs[0].url')=='https://files.example/existing.zip'
     assert not page.evaluate("fixture.calls.some(c=>c[0]==='resume')")
     expect(url).to_have_attribute('aria-invalid','true')
-    page.evaluate('fixture.rejectResumeLink=false')
+    assert page.evaluate('fixture.calls.at(-1)') == ['original','older','https://files.example/existing.zip']
+    page.evaluate("fixture.rejectResumeLink=false;Object.assign(fixture.jobs[0],{status:'error',error:'The original server refused access (HTTP 403).'});fixture.emit()")
+    expect(dialog.locator('#properties-last-error')).to_contain_text('HTTP 403')
     save.click()
     expect(dialog).not_to_be_visible()
     expect(row.get_by_role('button',name='Pause Existing.zip')).to_be_visible()

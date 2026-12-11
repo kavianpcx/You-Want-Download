@@ -801,7 +801,7 @@ function propertiesUpdate(){
  let help=editable?'Changing only the name keeps saved data. Paused downloads resume only when you choose to.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
  if(editable&&item?.mirrorUrl)help='A replacement server is selected. Resume checks the finished file against the original SHA-256. Paste the original URL again to switch back.';
  if(keep){
-  const next=plan.resume?' If the check passes, downloading resumes right away.':item?.queueHeld?' The file stays in its queue until the queue runs.':' The file stays paused.';
+  const next=plan.resume?' If the check passes, the new link resumes. Otherwise the app tries the original link once.':item?.queueHeld?' The file stays in its queue until the queue runs.':' The file stays paused.';
   if(plan.blocked)help='A link from another server needs the trusted SHA-256 saved with the original download. Your partial file is unchanged.';
   else if(plan.restore)help='This removes the replacement link without changing the saved bytes.';
   else if(plan.otherServer)help='The app checks the new server first and verifies the whole file against the original SHA-256 before saving it.'+next;
@@ -864,9 +864,25 @@ const propsClose=()=>{if(!propBusy)props.close()};
    const plan=propertyEditPlan(propJob());
    const edit={url,directory,fileName,restart:propRestart.checked};
    if(plan.keepPartial)edit.keepPartial=true;
+   const previous=propJob();
    let id;
    try{id=await api.EditDownload(propID,edit)}
-   catch(error){if(plan.keepPartial)propFields[0].setAttribute('aria-invalid','true');throw error}
+   catch(error){
+    if(plan.keepPartial)propFields[0].setAttribute('aria-invalid','true');
+    if(plan.keepPartial&&plan.resume&&previous&&typeof api.ResumeOriginalLink==='function'){
+     const reason=error?.message||String(error);
+     resumedLinks.set(propID,{started:false,previousError:previous.error||''});
+     try{await api.ResumeOriginalLink(propID,previous.url,previous.mirrorUrl||'')}
+     catch(fallbackError){
+      resumedLinks.delete(propID);
+      throw new Error(reason+' · The original link could not be restarted: '+(fallbackError?.message||String(fallbackError)));
+     }
+     $('properties-feedback').textContent=reason+' · Trying the original link.';
+     try{await propsRefresh()}catch(_){}
+     return;
+    }
+    throw error;
+   }
    const wasSelected=selectedIds.delete(propID);
    if(wasSelected)selectedIds.add(id);
    if(selected===propID)selected=id;

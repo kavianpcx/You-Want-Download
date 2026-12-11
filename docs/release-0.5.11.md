@@ -29,3 +29,4 @@
 - Short confirmation toasts clear after about three seconds. Settings errors stay next to Save; update offers are not automatically dismissed.
 - Settings and Updates each use one clear page heading. Narrow download lists prioritize readable file names.
 - With a trusted publisher SHA-256 saved on the original download, you can also verify a link from an alternate server and resume from saved parts. The finished file is only published after a full SHA-256 match. A failed alternate download does not destroy original parts.
+- If the replacement fails verification, **Verify and resume** tries the original link once. A failed whole-file checksum on a mirror also falls back once. If both links fail, the saved original parts remain available and an error explains why the resume failed.
