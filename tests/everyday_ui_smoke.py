@@ -32,7 +32,17 @@ const transfer=(id,status,action)=>{
     job.status=status;job.error='';fixture.emit();
 };
 window.go={main:{App:{
-    State:async()=>snapshot(), WindowIsMaximised:async()=>false,
+    State:async()=>{
+      if(location.search.includes('system-icons')&&!fixture.jobs.some(x=>x.id==='rar'))fixture.jobs.push(
+        {id:'rar',fileName:'Sample.RAR',url:'https://files.example/sample.rar',status:'downloading',connections:4},
+        {id:'markup',fileName:'Sample.HTML',url:'https://files.example/sample.html',status:'queued',connections:4},
+        {id:'arbitrary',fileName:'Sample.url',url:'https://files.example/sample.url',status:'queued',connections:4});
+      return snapshot();
+    }, WindowIsMaximised:async()=>false,
+    DownloadTypeIcon:location.search.includes('system-icons')?async ext=>{
+      fixture.calls.push(['icon',ext]);
+      return ext==='rar'||ext==='zip'?'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPQyfv/HwAE/AKZA3hCDgAAAABJRU5ErkJggg==':ext==='html'?'https://example.test/untrusted-logo.png':'';
+    }:undefined,
     UpdateSettings:async saved=>{if(fixture.settingReject)throw new Error('Folder is not writable.');fixture.calls.push(['save-settings',saved])},
     Clipboard:async()=>{fixture.calls.push(['clipboard']);return fixture.clipboard},
     ChooseDirectory:async()=>'/selected folder',
@@ -285,6 +295,22 @@ def connection_edit_uses_only_visible_selected_row(page, base):
     expect(page.locator('#details-title')).to_have_text('Failed.zip')
     page.locator('#save-connections').click()
     assert page.evaluate('fixture.calls.at(-1)') == ['connections','failed',4]
+
+
+def native_type_icons(page, base):
+    page.goto(base+'?existing&system-icons')
+    listing=page.locator('#download-list')
+    expect(listing.locator('.windows-file-icon')).to_have_count(4)
+    rar=listing.locator('[data-id=rar]')
+    expect(rar.get_by_text('Sample.RAR',exact=True)).to_be_visible()
+    expect(rar.locator('.windows-file-icon')).to_be_visible()
+    assert rar.locator('.windows-file-icon').evaluate("el=>el.complete&&el.naturalWidth===1")
+    assert listing.locator('[data-id=markup] .file-icon svg').count() == 1
+    assert listing.locator('[data-id=arbitrary] .file-icon svg').count() == 1
+    assert page.evaluate("fixture.calls.filter(c=>c[0]==='icon').map(c=>c[1]).sort()") == ['html','rar','zip']
+    page.evaluate("fixture.jobs[0].downloaded=35;fixture.emit()")
+    expect(listing.locator('.windows-file-icon')).to_have_count(4)
+    assert page.evaluate("fixture.calls.filter(c=>c[0]==='icon').length") == 3
 
 
 def checkboxes_never_open_details(page, base):
@@ -599,7 +625,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

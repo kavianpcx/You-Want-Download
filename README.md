@@ -73,6 +73,8 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 
 **Appearance and language:** In **Settings → General → Appearance**, pick Classic, Cinema (black and red), Light, or Pink. Cinema and Pink have their own icons; Light keeps the original set. Choose **فارسی** to translate common labels and help without mirroring the layout. These preferences save immediately on this device. Download names, URLs, and paths are unchanged.
 
+**Windows file icons:** The download list uses the icons registered in Windows for extensions like RAR, ZIP, HTML, and EXE. The exact icon depends on your installed file associations. The app does not open downloads or fetch logos from websites. If the system icon is unavailable, the built-in type icon stays visible.
+
 **Working with the download list:** Use the Pause or Resume icon on a file without selecting it first. To act on several files, tick their boxes, Ctrl-click individual rows, or Shift-click a range. Right-click a file (or choose its **More actions** button) for **Open folder**, **Remove**, or **Add to queue**. In **Queues → Files in the queue → Add downloads**, search by file name and use **Select visible** or choose files individually. Your selections stay checked while you search; use **Clear selection** to reset. Import pauses running files and keeps their partial data. Reorder what starts next, set 1–8 simultaneous downloads and choose **Start**. The app-wide limit still applies. Reordering does not interrupt files already downloading.
 
 **Add URL** shows your saved download folder and connections. **Choose another folder** overrides only that operation; it does not change Settings. Without an override, separate installer-folder routing still applies if enabled.

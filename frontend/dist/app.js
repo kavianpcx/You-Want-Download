@@ -501,6 +501,34 @@ function showDownloadMenu(i,x,y){
  menu.style.top=Math.max(4,Math.min(y,innerHeight-bounds.height-4))+'px';
  menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
 }
+const associatedIcons=new Map();
+let associatedIconQueue=Promise.resolve();
+function downloadRowIcon(node,name,type){
+ node.dataset.fileType=type;
+ node.setAttribute('aria-hidden','true');
+ const ext=String(name||'').trim().match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase();
+ const generic=()=>node.replaceChildren(icon(type==='other'?'file':'file-'+type));
+ const real=data=>{
+   if(!data)return;
+   const picture=el('img','windows-file-icon');picture.alt='';picture.src=data;
+   picture.addEventListener('error',generic,{once:true});
+   node.replaceChildren(picture);
+ };
+ if(preview||!api?.DownloadTypeIcon||!ext||(type==='other'&&!['html','htm','iso','cab'].includes(ext)))return generic();
+ let entry=associatedIcons.get(ext);
+ if(!entry){
+   if(associatedIcons.size>=96)return generic();
+   entry={data:''};
+   associatedIcons.set(ext,entry);
+   entry.ready=associatedIconQueue.then(()=>api.DownloadTypeIcon(ext)).then(data=>{
+     if(typeof data==='string'&&data.length<=30000&&/^data:image\/png;base64,[a-z0-9+/]+=*$/i.test(data))entry.data=data;
+   }).catch(()=>{});
+   associatedIconQueue=entry.ready;
+ }
+ if(entry.data)return real(entry.data);
+ generic();
+ entry.ready.then(()=>{if(node.isConnected)real(entry.data);});
+}
 function row(i){
  const r=el('div','download-row');
  r.dataset.id=i.id;r.setAttribute('role','row');r.tabIndex=0;
@@ -510,7 +538,7 @@ function row(i){
  const file=el('div','file-cell'),fileIcon=el('div','file-icon'),fileText=el('div','file-text');
  const mark=el('input','row-select');mark.type='checkbox';mark.checked=checked;mark.dataset.part='select';mark.setAttribute('aria-label','Select '+i.fileName);
  mark.addEventListener('click',e=>{e.stopPropagation();selectRow(i.id,{toggle:true,range:e.shiftKey})});
- const type=fileType(i.fileName);fileIcon.dataset.fileType=type;fileIcon.append(icon(type==='other'?'file':'file-'+type));const name=el('strong','',i.fileName);const host=el('small','');
+ const type=fileType(i.fileName);downloadRowIcon(fileIcon,i.fileName,type);const name=el('strong','',i.fileName);const host=el('small','');
  try{host.textContent=new URL(activeURL).hostname}catch{host.textContent=activeURL}
  fileText.append(name,host);file.append(mark,fileIcon,fileText);
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
