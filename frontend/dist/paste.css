@@ -76,3 +76,6 @@
  .browser-batch .paste-file-kind{grid-column:3;grid-row:2}
  .browser-batch .paste-check-row{grid-column:4;grid-row:2;justify-self:end}
 }
+.browser-batch .paste-footer{position:sticky;bottom:0;z-index:1;margin:8px -2px -1px;padding:7px 2px;background:#1a222d}
+.browser-batch #paste-batch-mode{border:1px solid #3a485e;border-radius:8px;padding:6px 9px 8px;min-width:0}
+.browser-batch #paste-batch-mode legend{color:#c6d6ea;font-size:11px;padding:0 4px}

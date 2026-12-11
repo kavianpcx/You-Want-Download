@@ -96,6 +96,12 @@ def run(base):
         expect(dialog.get_by_role("option", name="Weekly (scheduled)")).to_have_attribute("aria-disabled", "true")
         dialog.get_by_role("option", name="Work").click()
         assert page.evaluate("calls") == []
+        confirm = dialog.get_by_role("button", name="Add selected to queue")
+        for height in [500,650]:
+            page.set_viewport_size({"width":790,"height":height})
+            bounds = confirm.bounding_box()
+            assert bounds and 0 <= bounds["y"] and bounds["y"]+bounds["height"] <= height, bounds
+        page.set_viewport_size({"width":790,"height":500})
         dialog.get_by_role("button", name="Add selected to queue").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("calls") == [["queue", {"urls":[rar,other],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
