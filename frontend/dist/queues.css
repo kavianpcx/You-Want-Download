@@ -244,3 +244,13 @@
 .queue-import-dialog #queue-existing-list input{width:15px;height:15px;outline-offset:2px}
 .queue-import-dialog #queue-existing-list input:disabled~span{color:#99a9bf}
 .queue-import-dialog .dialog-buttons{justify-content:flex-end}
+
+.queue-import-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+.queue-import-search{display:flex;align-items:center;gap:6px;flex:1 1 165px;min-width:0}
+.queue-import-search svg{flex:none;width:15px;height:15px;color:#8fb7eb}
+.queue-import-search input{width:100%;min-width:0}
+.queue-import-select{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
+.queue-import-select input:indeterminate{background:#89baff;border-color:#a8cdff}
+.queue-import-select input:indeterminate::before{content:"";width:8px;height:2px;background:currentColor}
+#queue-existing-list li[hidden]{display:none}
+.queue-import-selection{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}

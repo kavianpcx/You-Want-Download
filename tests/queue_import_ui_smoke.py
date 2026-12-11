@@ -71,7 +71,10 @@ def exercise(port):
             expect(check).to_have_accessible_description(re.compile(reason))
         active=popup.get_by_role("checkbox",name="Active.zip",exact=True)
         expect(active).to_be_enabled()
-        expect(active).to_be_focused()
+        find=popup.get_by_role("searchbox",name="Find downloads")
+        select_visible=popup.get_by_role("checkbox",name="Select visible")
+        expect(find).to_be_focused()
+        active.focus()
         expect(active.locator("..").locator("svg use")).to_have_attribute("href","#i-file-archives")
         confirm=popup.get_by_role("button",name="Import selected",exact=True)
         expect(confirm.locator("svg use")).to_have_attribute("href","#i-download")
@@ -88,8 +91,21 @@ def exercise(port):
 
         launch.click()
         expect(active).not_to_be_checked()
-        active.check()
-        popup.get_by_role("checkbox",name="Paused.png",exact=True).check()
+        expect(find).to_have_value("")
+        find.fill("ZIP")
+        expect(popup.get_by_role("checkbox",name="Paused.png",exact=True)).not_to_be_visible()
+        select_visible.check()
+        expect(active).to_be_checked()
+        expect(popup.get_by_role("checkbox",name="Finished.zip",exact=True)).not_to_be_checked()
+        find.fill("no matches")
+        expect(popup.get_by_text("No matching downloads.")).to_be_visible()
+        expect(select_visible).to_be_disabled()
+        expect(popup.get_by_text("1 selected",exact=True)).to_be_visible()
+        find.fill("png")
+        select_visible.check()
+        expect(popup.get_by_text("2 selected",exact=True)).to_be_visible()
+        find.clear()
+        expect(select_visible).to_be_checked()
         page.evaluate("fixture.failure=true")
         confirm.click()
         expect(popup.get_by_role("status")).to_have_text("Could not write saved queue")
@@ -107,8 +123,25 @@ def exercise(port):
             "ids":["active","paused"],"queueId":"later","queueName":"","concurrency":1,"pauseActive":True,
         }
         assert page.evaluate("fixture.items[0].downloaded")==55
+        page.evaluate("""() => {
+            fixture.items.push(...Array.from({length:201},(_,i)=>({
+                id:'extra-'+i, fileName:'Extra-'+i+'.zip',status:'paused'
+            })));
+            fixture.emit();
+        }""")
+        launch.click()
+        find.fill("extra-")
+        select_visible.click()
+        expect(popup.get_by_text("200 selected",exact=True)).to_be_visible()
+        expect(select_visible).to_have_js_property("indeterminate",True)
+        expect(popup.get_by_role("status")).to_have_text("Select up to 200 downloads at a time.")
+        popup.get_by_role("button",name="Clear selection").click()
+        expect(popup.get_by_text("0 selected",exact=True)).to_be_visible()
+        expect(confirm).to_be_disabled()
+        expect(find).to_be_focused()
+        page.keyboard.press("Escape")
         assert not errors,errors
-        print("PASS queue import popup: visible active and disabled history; checkbox focus and escape; atomic failure/retry; no start")
+        print("PASS queue import popup: search and capped bulk selection; active and disabled history; atomic failure/retry; no start")
         browser.close()
 
 

@@ -18,8 +18,8 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 | Windows 10 / 11 x64 | File |
 | --- | --- |
-| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.5.8-x64-Setup.exe` |
-| Standalone portable program, no installation | `You-Want-Download-0.5.8-Portable.exe` |
+| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.5.10-x64-Setup.exe` |
+| Standalone portable program, no installation | `You-Want-Download-0.5.10-Portable.exe` |
 
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
@@ -62,7 +62,7 @@ Under **Tools → Options / Settings**:
 
 Settings are **persisted** in `downloads.json` and are used by all **new** downloads. Existing files keep the connection count they started with, preventing corrupted partial downloads. Individual tasks can override the default **before** downloading starts.
 
-**Working with the download list:** Use the Pause or Resume icon on a file without selecting it first. To act on several files, tick their boxes, Ctrl-click individual rows, or Shift-click a range. Right-click a file (or choose its **More actions** button) for **Open folder**, **Remove**, or **Add to queue**. Pause active downloads before moving them to a named queue. In **Queues**, see each queue’s members, add existing jobs, reorder what starts next, set 1–8 simultaneous downloads and choose **Start**. The app-wide limit still applies. Reordering does not interrupt files already downloading.
+**Working with the download list:** Use the Pause or Resume icon on a file without selecting it first. To act on several files, tick their boxes, Ctrl-click individual rows, or Shift-click a range. Right-click a file (or choose its **More actions** button) for **Open folder**, **Remove**, or **Add to queue**. In **Queues → Files in the queue → Add downloads**, search by file name and use **Select visible** or choose files individually. Your selections stay checked while you search; use **Clear selection** to reset. Import pauses running files and keeps their partial data. Reorder what starts next, set 1–8 simultaneous downloads and choose **Start**. The app-wide limit still applies. Reordering does not interrupt files already downloading.
 
 **Add URL** shows your saved download folder and connections. **Choose another folder** overrides only that operation; it does not change Settings. Without an override, separate installer-folder routing still applies if enabled.
 
@@ -121,7 +121,7 @@ Maintainers: see the [release guide](docs/RELEASING.md) for version and tag step
 
 ## What this version does not claim
 
-Differential patch updates, BitTorrent/magnets, browser-wide interception, adaptive video capture, SOCKS credentials, Windows startup integration, and full IDM/FDM feature parity are not available. Please [open an issue](https://github.com/kavianpcx/You-Want-Download/issues) for requests or bugs. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Differential patch updates, BitTorrent/magnets, browser-wide interception, adaptive video capture, SOCKS credentials and full IDM/FDM feature parity are not available. Please [open an issue](https://github.com/kavianpcx/You-Want-Download/issues) for requests or bugs. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

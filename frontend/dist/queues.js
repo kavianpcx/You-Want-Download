@@ -381,21 +381,64 @@
  <div class="dialog-content">
    <div class="dialog-head"><div><h2 id="queue-import-heading">Import downloads</h2><p id="queue-import-target"></p></div><button type="button" class="icon-btn" id="queue-import-close" aria-label="Close import"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
    <p class="queue-note" id="queue-import-note">Moving a running download pauses it and keeps its partial data. It can resume when the queue starts, manually or on its schedule, if the file server supports resuming.</p>
+   <div class="queue-import-toolbar">
+     <label class="queue-import-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="queue-import-search" type="search" aria-label="Find downloads" placeholder="Find downloads by name" autocomplete="off"></label>
+     <label class="queue-import-select"><input type="checkbox" id="queue-import-select-all"> Select visible</label>
+   </div>
    <ul id="queue-existing-list" aria-label="Downloads in the app"></ul>
+   <p class="queue-note" id="queue-import-empty" hidden>No matching downloads.</p>
+   <div class="queue-import-selection"><p class="queue-note" id="queue-import-count" aria-live="polite"></p><button id="queue-import-clear" type="button" class="secondary-btn">Clear selection</button></div>
    <p id="queue-import-feedback" class="queue-feedback" role="status"></p>
    <div class="dialog-buttons"><button type="button" class="secondary-btn" id="queue-import-cancel">Cancel</button><button type="button" id="queue-import-save" class="primary-btn"><svg aria-hidden="true"><use href="#i-download"/></svg> Import selected</button></div>
  </div>`;
  document.body.append(importPanel);
  const importList=byId('queue-existing-list'), importSave=byId('queue-import-save');
  const importClose=byId('queue-import-close'), importCancel=byId('queue-import-cancel'), importFeedback=byId('queue-import-feedback');
- let memberKey='', importKey='', importQueueID='', importSelection=new Set();
+ const importSearch=byId('queue-import-search'), importSelect=byId('queue-import-select-all');
+ const importCount=byId('queue-import-count'), importEmpty=byId('queue-import-empty'), importClear=byId('queue-import-clear');
+ const importLimit=200;
+ let memberKey='', importKey='', importQueueID='', importSelection=new Set(), visibleEligible=[];
  const updateImport=()=>{
+   visibleEligible=[];
+   let visible=0;
+   const query=importSearch.value.trim().toLocaleLowerCase();
    for (const input of importList.querySelectorAll('input')){
+     const row=input.closest('li');
+     row.hidden=!input.dataset.fileName.includes(query);
+     if(!row.hidden){
+       visible++;
+       if(input.dataset.blocked!=='true')visibleEligible.push(input.value);
+     }
      input.checked=importSelection.has(input.value);
      input.disabled=busy||input.dataset.blocked==='true';
    }
-   importSave.disabled=busy||!importSelection.size||importSelection.size>200||!available.some(q=>q.id===importQueueID&&!q.scheduledAt);
+   importEmpty.hidden=!query||visible>0;
+   importList.hidden=!!query&&!visible;
+   const selectedVisible=visibleEligible.filter(id=>importSelection.has(id)).length;
+   importSelect.checked=!!visibleEligible.length&&visibleEligible.length===selectedVisible;
+   importSelect.indeterminate=selectedVisible>0&&!importSelect.checked;
+   importSelect.disabled=busy||!visibleEligible.length;
+   importSearch.disabled=busy;
+   importClear.disabled=busy||!importSelection.size;
+   const count=importSelection.size+' selected';
+   if(importCount.textContent!==count)importCount.textContent=count;
+   importSave.disabled=busy||!importSelection.size||importSelection.size>importLimit||!available.some(q=>q.id===importQueueID&&!q.scheduledAt);
    importClose.disabled=importCancel.disabled=busy;
+ };
+ importSearch.oninput=()=>{importFeedback.textContent='';updateImport()};
+ importClear.onclick=()=>{importSelection.clear();importFeedback.textContent='';updateImport();importSearch.focus()};
+ importSelect.onchange=()=>{
+   importFeedback.textContent='';
+   for(const id of visibleEligible){
+     if(!importSelect.checked){importSelection.delete(id);continue}
+     if(importSelection.has(id))continue;
+     if(importSelection.size>=importLimit){
+       importFeedback.textContent='Select up to '+importLimit+' downloads at a time.';
+       break;
+     }
+     importSelection.add(id);
+   }
+   updateImport();
  };
  function closeImports(){
    if(importPanel.open)importPanel.close();
@@ -424,7 +467,7 @@
      const focused=document.activeElement?.closest('#queue-existing-list input')?.value;
      importList.replaceChildren(...candidates.map(([j,reason])=>{
        const item=el('li'), label=el('label','queue-import-row');
-       const check=el('input');check.type='checkbox';check.value=j.id;check.dataset.blocked=String(!!reason);
+       const check=el('input');check.type='checkbox';check.value=j.id;check.dataset.blocked=String(!!reason);check.dataset.fileName=j.fileName.toLocaleLowerCase();
        check.setAttribute('aria-label',j.fileName);
        const type=fileType(j.fileName), fileIcon=icon(type==='other'?'file':'file-'+type);
        const name=el('span','queue-import-name',j.fileName), status=el('small','queue-import-status',displayStatus(j));
@@ -435,8 +478,8 @@
        check.setAttribute('aria-describedby',status.id+' '+description.id);
        label.append(check,fileIcon,name,status,description);item.append(label);
        check.onchange=()=>{
-         if(check.checked&&importSelection.size>=200){
-           importFeedback.textContent='Select up to 200 downloads at a time.';
+         if(check.checked&&importSelection.size>=importLimit){
+           importFeedback.textContent='Select up to '+importLimit+' downloads at a time.';
          }else{
            check.checked?importSelection.add(j.id):importSelection.delete(j.id);
            importFeedback.textContent='';
@@ -523,10 +566,10 @@
  importButton.onclick=()=>{
    const q=currentQueue();
    if(!q||q.scheduledAt||busy||importPanel.open)return;
-   importQueueID=q.id;importKey='';importSelection.clear();importFeedback.textContent='';
+   importQueueID=q.id;importKey='';importSelection.clear();importFeedback.textContent='';importSearch.value='';
    importPanel.showModal();
    renderImport(q);
-   (importList.querySelector('input:not(:disabled)')||importCancel).focus();
+   importSearch.focus();
  };
  importClose.onclick=importCancel.onclick=()=>{if(!busy)closeImports()};
  importPanel.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
