@@ -36,6 +36,11 @@ def run(page, base):
         colors[theme] = page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()')
         icons[theme] = page.locator('.nav-btn[data-view=all]').evaluate("el=>getComputedStyle(el,'::before').maskImage")
         assert page.evaluate('document.documentElement.dataset.theme') == (None if theme == 'classic' else theme)
+    panel.locator('input[value=cinema]').check()
+    for target in ['.brand-icon','.window-app-icon','.nav-btn[data-view=settings]', '.nav-btn[data-view=updates]', '#queue-start', '.app-menu .menu:nth-child(5)>summary']:
+        art = page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage")
+        assert "stroke-width" in art and "1.55" in art, target
+    panel.locator('input[value=cute]').check()
     pink = page.evaluate("""() => {
       const css=getComputedStyle(document.documentElement);
       return ['--panel','--text','--muted','--theme-action','--theme-on-action','--theme-track','--theme-thumb']
