@@ -235,7 +235,7 @@ html[data-theme="cute"] :is(.app-menu .menu:nth-child(5)>summary,.app-menu butto
 }
 @media (pointer:fine) and (forced-colors:none){
  html[data-theme="cute"] :is(button:not(:disabled),a[href],.menu>summary,label:has(>input:is([type=checkbox],[type=radio]):not(:disabled)),input:is([type=checkbox],[type=radio]):not(:disabled)){
-  cursor:url("pink-pointer.svg") 5 4,pointer;
+  cursor:url("pink-pointer.svg") 12 20,pointer;
  }
 }
 

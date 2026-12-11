@@ -32,7 +32,7 @@ type reviewAssetFS struct{ fs.FS }
 
 func (r reviewAssetFS) Open(name string) (fs.File, error) {
 	switch name {
-	case "theme-tokens.css", "pink-brand.svg":
+	case "theme-tokens.css", "pink-brand.svg", "pink-pointer.svg":
 		return assets.Open("frontend/dist/" + name)
 	default:
 		return r.FS.Open(name)
@@ -268,6 +268,7 @@ func tryNativeReviewMode() bool {
 		// Browser-initiated reviews must surface even when the main window is in the tray.
 		// Temporarily raise only this window; don't permanently pin it above other apps.
 		AlwaysOnTop:      true,
+		Frameless:        true,
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 255},
 		LogLevel:         logger.ERROR,
 		AssetServer:      &assetserver.Options{Assets: reviewAssetFS{data}},

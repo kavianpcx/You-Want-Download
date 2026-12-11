@@ -283,6 +283,7 @@ func tryQueueSchedulerMode() bool {
 	child := &QueueSchedulerWindow{boot: boot.normalized(), replies: replies, gone: gone}
 	_ = wails.Run(&options.App{
 		Title: schedulerTitle, Width: 900, Height: 650, MinWidth: 780, MinHeight: 540,
+		Frameless:        true,
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 255},
 		LogLevel:         logger.ERROR,
 		AssetServer:      &assetserver.Options{Assets: schedulerAssets{assets}},

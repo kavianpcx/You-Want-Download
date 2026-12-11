@@ -8,3 +8,6 @@
 .queue-companion-window #queues-dialog:not(.empty-queues) .scheduler-grid{flex:1}
 .queue-companion-window #queues-dialog:not(.empty-queues) .scheduler-panel{max-height:none}
 .queue-companion-window #queues-dialog::backdrop{background:transparent}
+
+.queue-companion-window .scheduler-header{--wails-draggable:drag;user-select:none}
+.queue-companion-window .scheduler-header button{--wails-draggable:no-drag}

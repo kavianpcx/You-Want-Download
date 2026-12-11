@@ -9,7 +9,7 @@ from playwright.sync_api import expect, sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 class ReviewHandler(SimpleHTTPRequestHandler):
     def translate_path(self,path):
-        if path in ('/theme-tokens.css','/pink-brand.svg'):
+        if path in ('/theme-tokens.css','/pink-brand.svg','/pink-pointer.svg'):
             return str(ROOT/'frontend'/'dist'/path.lstrip('/'))
         return super().translate_path(path)
 
@@ -54,6 +54,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.get_by_role('button',name='Add selected to queue').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested
+        assert page.locator('header').evaluate("e=>getComputedStyle(e).getPropertyValue('--wails-draggable').trim()")=='drag'
+        assert 'pink-pointer.svg' in page.locator('#cancel').evaluate('e=>getComputedStyle(e).cursor')
         palettes={}
         for theme in ['classic','cinema','light','cute','matrix','black']:
             page.goto(f'http://127.0.0.1:{server.server_port}/?theme={theme}')

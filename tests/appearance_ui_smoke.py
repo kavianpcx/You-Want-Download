@@ -51,7 +51,10 @@ def run(page, base):
     assert colors['black'] == colors['cinema'] == '#000'
     expect(page.locator('.nav-btn[data-view=settings] svg use')).to_have_attribute('href','#i-settings')
     assert page.locator('.nav-btn[data-view=settings] svg').evaluate("el=>getComputedStyle(el).display") != 'none'
-    assert 'pink-pointer.svg' in page.locator('.save-settings').evaluate("el=>getComputedStyle(el).cursor")
+    cursor = page.locator('.save-settings').evaluate("el=>getComputedStyle(el).cursor")
+    assert 'pink-pointer.svg' in cursor and '12 20' in cursor
+    asset = page.request.get(base.rstrip('/') + '/pink-pointer.svg')
+    assert asset.ok and asset.text().count('<path') == 1, 'Pink pointer must be a single heart shape'
     assert 'pink-pointer.svg' not in page.locator('body').evaluate("el=>getComputedStyle(el).cursor")
     on_action = '#ffffff' if on_action == '#fff' else on_action
     assert contrast(text,surface) >= 7 and contrast(muted,surface) >= 4.5, pink

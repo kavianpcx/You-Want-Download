@@ -141,6 +141,22 @@ def set_clipboard(window, value):
         win32clipboard.CloseClipboard()
 
 
+def verify_no_caption(hwnd):
+    # Wails keeps standard style flags for resize/snap, but its frameless mode
+    # maps the client area to the entire window. Measure that actual inset.
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.RECT)]
+    user32.ClientToScreen.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.POINT)]
+    user32.GetDpiForWindow.argtypes = [ctypes.c_void_p]
+    user32.GetDpiForWindow.restype = ctypes.c_uint
+    rect, point = wintypes.RECT(), wintypes.POINT(0, 0)
+    assert user32.GetWindowRect(hwnd, ctypes.byref(rect))
+    assert user32.ClientToScreen(hwnd, ctypes.byref(point))
+    dpi = user32.GetDpiForWindow(hwnd) or 96
+    assert (point.y - rect.top) * 96 / dpi < 16, "Unexpected native window caption"
+
+
 def screenshot(window, name):
     try:
         image = window.capture_as_image()
@@ -371,6 +387,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
 
             review = send_browser_links()
             assert review.handle != window.handle, "Review must be a new top-level HWND"
+            verify_no_caption(review.handle)
             assert review.element_info.process_id != app.pid, "Review must be owned by the independent companion process"
             user32 = ctypes.windll.user32
             user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
