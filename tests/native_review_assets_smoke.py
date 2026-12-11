@@ -17,7 +17,7 @@ BRIDGE = """
 
 window.calls=[];
 window.go={main:{NativeReviewWindow:{
-Review: async()=>({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'}]}),
+Review: async()=>({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png','https://origin.test/installer.exe'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png','installer.exe'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'}]}),
 ChooseFolder: async()=> 'C:/Videos',
 FileTypeIcon: async()=> '',
 Confirm: async x=>{calls.push(x);if(calls.length===1)throw Error('Folder is not writable')},
@@ -38,6 +38,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert 'pink-pointer.svg' in page.locator('#cancel').evaluate('e=>getComputedStyle(e).cursor')
         assert not page.get_by_role('checkbox', name='files.rar', exact=False).is_checked()
         expect(page.locator("tbody tr").filter(has_text="files.rar").locator('.type[data-kind="archive"] svg')).to_be_visible()
+        expect(page.locator("tbody tr").filter(has_text="installer.exe").locator('.type[data-kind="program"] svg')).to_be_visible()
         page.get_by_role('checkbox',name='Hide HTML and web pages').uncheck()
         assert not page.get_by_role('checkbox',name='index.html',exact=False).is_checked()
         page.get_by_role('checkbox',name='index.html',exact=False).check()
@@ -63,7 +64,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert not page.locator('#queue-picker').is_disabled()
         page.get_by_role('button',name='Add selected to queue').click()
         expect(page.locator('#feedback')).to_have_text('Folder is not writable')
-        assert page.evaluate('calls[0]')==dict(action='queue',picked=[3,4],directory='C:/Videos',queueId='work')
+        assert page.evaluate('calls[0]')==dict(action='queue',picked=[3,4,6],directory='C:/Videos',queueId='work')
         page.get_by_role('button',name='Add selected to queue').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested
