@@ -78,12 +78,17 @@ def main():
             checkbox = control(window,"Start with Windows","CheckBox")
             assert checkbox.get_toggle_state() == 0 and value() is None
             checkbox.toggle()
-            wait(lambda: value() == desired, "checkbox did not set the exact current-user startup command")
+            assert value() is None, "draft startup option wrote before Save"
+            control(window,"Save settings","Button").click_input()
+            wait(lambda: value() == desired, "Save did not set the exact current-user startup command")
             checkbox = control(window,"Start with Windows","CheckBox")
             assert checkbox.get_toggle_state() == 1
             checkbox.toggle()
+            assert value() == desired, "draft opt-out wrote before Save"
+            control(window,"Save settings","Button").click_input()
             wait(lambda: value() is None, "opting out did not remove the app's entry")
             control(window,"Start with Windows","CheckBox").toggle()
+            control(window,"Save settings","Button").click_input()
             wait(lambda: value() == desired, "second opt-in failed")
             stop(process)
             process = subprocess.Popen([str(exe), FLAG], env=env)
@@ -115,21 +120,25 @@ def main():
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, check=True, timeout=15).stdout
             assert len(reply) >= 4 and len(reply) == 4 + struct.unpack("<I", reply[:4])[0], "invalid native host reply"
             assert json.loads(reply[4:]) == {"ok":True}, "native host rejected the fixture"
-            wait(lambda: ctypes.windll.user32.IsWindowVisible(handle), "browser handoff did not reveal the tray window")
+            review = Desktop(backend="uia").window(title="You Want Download - Review browser downloads")
+            review.wait("visible", timeout=40)
+            assert review.handle != handle, "browser handoff reused the main window"
+            assert not ctypes.windll.user32.IsWindowVisible(handle), "browser review brought the main window out of the tray"
             assert process.poll() is None and int(app_window(process).handle) == handle
-            edit = control(window,"Paste links","Edit")
-            assert edit.get_value() == url, "review did not retain the exact browser URL"
-            control(window,"Start download","Button")
+            wait(lambda: any(element.window_text() == url for element in review.descendants()),
+                 "review did not retain the exact browser URL")
+            control(review,"Start download","Button")
             state_file = appdata / "YouWantDownload" / "downloads.json"
             assert not state_file.exists() or url not in state_file.read_text(encoding="utf-8"), "link was downloaded before approval"
-            control(window,"Close Add URLs","Button").click_input()
-            control(window,"Close app window","Button").click_input()
-            wait(lambda: not ctypes.windll.user32.IsWindowVisible(handle), "after closing review X did not return to tray")
+            control(review,"Cancel","Button").click_input()
+            review.wait_not("visible", timeout=15)
+            assert not ctypes.windll.user32.IsWindowVisible(handle), "closing review changed the tray state"
             duplicate = subprocess.Popen([str(exe)], env=env)
             assert duplicate.wait(timeout=15) == 0
             wait(lambda: ctypes.windll.user32.IsWindowVisible(handle), "normal shortcut did not reopen the hidden window")
             checkbox = control(window,"Start with Windows","CheckBox")
             checkbox.toggle()
+            control(window,"Save settings","Button").click_input()
             wait(lambda: value() is None, "last opt-out did not remove the app's entry")
             control(window,"Close app window","Button").click_input()
             assert process.wait(timeout=15) == 0, "X did not quit after opting out"

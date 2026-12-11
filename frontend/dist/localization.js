@@ -197,6 +197,8 @@
   'Pause this queue and cancel its scheduled start':'توقف این صف و لغو شروع زمان‌بندی‌شدهٔ آن',
   'Pause to edit':'توقف برای ویرایش',
   'Paused':'متوقف‌شده',
+  'Pure Black':'سیاه خالص',
+  'Black surfaces, neutral controls':'زمینهٔ سیاه و دکمه‌های خنثی',
   'Use next occurrence':'استفاده از نزدیک‌ترین نوبت',
   'No date selected. Uses the next occurrence on your system clock.':'تاریخی انتخاب نشده. نزدیک‌ترین نوبت بر اساس ساعت سیستم اجرا می‌شود.',
   'Runs once using your system time.':'یک‌بار بر اساس ساعت سیستم اجرا می‌شود.',

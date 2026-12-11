@@ -92,10 +92,10 @@
 </aside>
   <section id="downloads-screen" class="screen active-screen">
    <div class="action-strip" aria-label="Download toolbar">
-    <button id="new-download" type="button" class="primary-btn"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button>
+    <button id="new-download" type="button" class="primary-btn" title="Add URL" aria-label="Add URL"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button>
     <div class="transfer-actions" role="group" aria-label="Selected download">
-     <button id="action-resume" class="tool-btn" title="Resume selected" disabled><svg><use href="#i-play"/></svg>Resume</button>
-     <button id="action-pause" class="tool-btn" title="Pause selected" disabled><svg><use href="#i-pause"/></svg>Pause</button>
+     <button id="action-resume" class="tool-btn" title="Resume selected" disabled><svg><use href="#i-play"/></svg><span>Resume</span></button>
+     <button id="action-pause" class="tool-btn" title="Pause selected" disabled><svg><use href="#i-pause"/></svg><span>Pause</span></button>
     </div>
     <span id="selection-count" class="selection-count" aria-live="polite"></span>
     <span class="strip-spacer"></span><span class="speed-readout" id="global-speed">↓ 0 B/s</span>
@@ -141,6 +141,7 @@
        <label class="appearance-choice"><input type="radio" name="app-theme" value="cinema"><span class="appearance-swatch swatch-cinema" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Cinema</strong><small>Black and red</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="light"><span class="appearance-swatch swatch-light" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Light</strong><small>Same icons, lighter colors</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="cute"><span class="appearance-swatch swatch-cute" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pink</strong><small>Pink with playful icons</small></span></label>
+       <label class="appearance-choice"><input type="radio" name="app-theme" value="black"><span class="appearance-swatch swatch-black" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pure Black</strong><small>Black surfaces, neutral controls</small></span></label>
       </div>
      </fieldset>
      <fieldset id="appearance-language" class="appearance-field">
@@ -175,7 +176,7 @@
     <p class="setting-foot">Proxy settings apply to future or resumed downloads, not transfers already in progress.</p>
    </div>
    </div>
-   <div class="setting-savebar"><span id="settings-saved-hint" role="status">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save settings</span></button></div>
+   <div class="setting-savebar"><span id="settings-saved-hint" role="status">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings" title="Save settings"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save settings</span></button></div>
   </form>
  </section>
    <section id="updates-screen" class="screen updates-screen" hidden>
@@ -184,7 +185,7 @@
     <div class="update-copy"><h2>You're using <span id="update-current">the installed version</span></h2>
     <p id="update-status" role="status" aria-live="polite">Check for an update. Nothing is downloaded or installed without your approval.</p>
     <div id="update-progress" class="update-progress" hidden><label id="update-progress-label" for="update-progress-bar"></label><progress id="update-progress-bar" max="100"></progress></div>
-    <div class="update-buttons"><button id="check-update" class="primary-btn"><svg aria-hidden="true"><use href="#i-update-check"/></svg><span>Check for updates</span></button>
+    <div class="update-buttons"><button id="check-update" class="primary-btn" title="Check for updates"><svg aria-hidden="true"><use href="#i-update-check"/></svg><span>Check for updates</span></button>
     <button id="install-update" class="primary-btn" hidden><svg aria-hidden="true"><use href="#i-download"/></svg><span>Download and install</span></button>
     <button id="visit-release" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Open releases</span></button></div></div></div>
     <div class="update-hint"><strong>Before installing</strong><p>The app will close to apply the update. Finish or pause your downloads first. Open releases if you prefer to update manually.</p></div>
@@ -245,7 +246,7 @@
   <div class="paste-destination">
    <div class="paste-folder-icon" aria-hidden="true"><svg><use href="#i-folder"/></svg></div>
    <label for="add-directory">Save to<input id="add-directory" readonly type="text" aria-describedby="paste-defaults" placeholder="Use saved download folders"></label>
-   <button class="secondary-btn" id="browse-directory" type="button">Choose another folder</button>
+   <button class="secondary-btn" id="browse-directory" type="button" title="Choose another folder"><span>Choose another folder</span></button>
    <button class="icon-btn" id="paste-reset-folder" type="button" hidden aria-label="Use saved download folders" title="Use saved download folders"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <p id="paste-defaults" class="paste-defaults"></p>

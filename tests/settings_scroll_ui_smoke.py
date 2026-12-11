@@ -25,7 +25,7 @@ def run(page, base):
     language = page.locator('input[name=app-language][value=fa]')
     scrollbar_colors = set()
 
-    for theme in ['classic', 'cinema', 'light', 'cute']:
+    for theme in ['classic', 'cinema', 'light', 'cute', 'black']:
         page.locator(f'input[name=app-theme][value={theme}]').check()
         assert scroll.evaluate('el => el.scrollHeight > el.clientHeight')
         assert scroll.evaluate("el => getComputedStyle(el).scrollbarWidth") == 'thin'
@@ -71,7 +71,7 @@ def run(page, base):
         assert footer.bounding_box() == prior
         general.click()
 
-    assert len(scrollbar_colors) == 4, scrollbar_colors
+    assert len(scrollbar_colors) == 5, scrollbar_colors
     assert not errors, errors
 
 
@@ -87,4 +87,4 @@ if __name__ == '__main__':
             run(browser.new_page(viewport={'width': 790, 'height': 500}), f'http://127.0.0.1:{server.server_port}')
             browser.close()
         server.shutdown()
-    print('PASS: compact Settings footer, scrolling, keyboard and dropdown across all four themes')
+    print('PASS: compact Settings footer, scrolling, keyboard and dropdown across all five themes')

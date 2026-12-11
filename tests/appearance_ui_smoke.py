@@ -31,7 +31,7 @@ def run(page, base):
     expect(panel).to_be_visible()
     expect(panel.locator('input[value=classic]')).to_be_checked()
     colors, icons = {}, {}
-    for theme in ['classic', 'cinema', 'light', 'cute']:
+    for theme in ['classic', 'cinema', 'light', 'cute', 'black']:
         panel.locator(f'input[value={theme}]').check()
         colors[theme] = page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()')
         icons[theme] = page.locator('.nav-btn[data-view=all]').evaluate("el=>getComputedStyle(el,'::before').maskImage")
@@ -47,7 +47,8 @@ def run(page, base):
         .map(name=>css.getPropertyValue(name).trim());
     }""")
     surface, text, muted, action, on_action, track, thumb = pink
-    assert surface == '#fbe7f1' and colors['cute'] == '#f6dce9'
+    assert surface == '#351b2b' and colors['cute'] == '#24121e'
+    assert colors['black'] == '#000'
     on_action = '#ffffff' if on_action == '#fff' else on_action
     assert contrast(text,surface) >= 7 and contrast(muted,surface) >= 4.5, pink
     assert contrast(action,on_action) >= 4.5 and contrast(track,thumb) >= 3, pink
@@ -57,7 +58,11 @@ def run(page, base):
         assert 'pink-brand.svg' in page.locator(target).evaluate('el=>getComputedStyle(el).backgroundImage')
     for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
-    assert len(set(colors.values())) == 4, colors
+    assert len(set(colors.values())) == 5, colors
+    save = page.get_by_role('button', name='Save settings')
+    expect(save).to_have_attribute('title','Save settings')
+    assert save.evaluate("el=>getComputedStyle(el.querySelector('span')).clipPath") == 'inset(50%)'
+    assert page.locator('#new-download').evaluate("el=>getComputedStyle(el.querySelector('span')).clipPath") == 'inset(50%)'
     assert icons['classic'] == icons['light'] == 'none', icons
     assert icons['cinema'] != 'none' and icons['cute'] not in ['none', icons['cinema']], icons
     assert page.evaluate("CSS.supports('scrollbar-width: thin') && [...document.querySelectorAll('.settings-screen, .main, #settings-form')].some(el=>getComputedStyle(el).scrollbarWidth==='thin')")
