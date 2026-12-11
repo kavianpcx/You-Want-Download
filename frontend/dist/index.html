@@ -81,6 +81,15 @@
    <details class="menu"><summary><svg aria-hidden="true"><use href="#i-help-circle"/></svg><span>Help</span></summary><div class="menu-pop"><button data-command="repository"><svg aria-hidden="true"><use href="#i-code"/></svg><span>Source code</span></button><button data-command="releases"><svg aria-hidden="true"><use href="#i-link"/></svg><span>GitHub releases</span></button></div></details>
   </div>
   <header class="toolbar"><div class="page-name" id="page-title">All downloads</div><div class="toolbar-actions"><label id="file-type-control" class="file-type-control"><span>File type</span><select id="file-type-filter" aria-label="File type"><option value="all">All types</option><option value="archives">Archives</option><option value="documents">Documents</option><option value="images">Images</option><option value="music">Music</option><option value="programs">Programs</option><option value="video">Video</option><option value="other">Other</option></select></label><label class="searchbox"><svg><use href="#i-search"/></svg><input id="search" aria-label="Search downloads" placeholder="Search files…" autocomplete="off"></label></div></header>
+<aside id="startup-offer" class="startup-offer" aria-label="Windows startup preference" hidden>
+ <div class="startup-offer-copy"><div class="startup-offer-heading"><svg aria-hidden="true"><use href="#i-download"/></svg><strong>Start with Windows?</strong></div>
+ <p>The app opens minimized at sign-in. Closing the window keeps it running in the notification area. Right-click its tray icon and choose Exit to quit.</p></div>
+ <div class="startup-offer-actions">
+  <button type="button" class="secondary-btn" id="startup-offer-no">No thanks</button>
+  <button type="button" class="primary-btn" id="startup-offer-yes">Start with Windows</button>
+ </div>
+ <p id="startup-offer-feedback" role="status"></p>
+</aside>
   <section id="downloads-screen" class="screen active-screen">
    <div class="action-strip" aria-label="Download toolbar">
     <button id="new-download" type="button" class="primary-btn"><svg><use href="#i-plus"/></svg><span>Add URL</span><kbd>Ctrl N</kbd></button>
@@ -315,13 +324,5 @@
 <div id="update-notice-live" class="update-notice-live" role="status" aria-atomic="true"></div>
 <div id="download-context" class="download-context" role="menu" aria-label="Download actions" hidden></div>
 <div id="toast" class="toast" role="alert" hidden></div>
-<aside id="startup-offer" class="startup-offer" aria-label="Windows startup preference" hidden>
- <div class="startup-offer-heading"><svg aria-hidden="true"><use href="#i-download"/></svg><strong>Start with Windows?</strong></div>
- <p>The app opens minimized at sign-in. Closing the window keeps it running in the notification area. Right-click its tray icon and choose Exit to quit.</p>
- <div class="startup-offer-actions">
-  <button type="button" class="secondary-btn" id="startup-offer-no">No thanks</button>
-  <button type="button" class="primary-btn" id="startup-offer-yes">Start with Windows</button>
- </div>
- <p id="startup-offer-feedback" role="status"></p>
-</aside>
+
 </body></html>

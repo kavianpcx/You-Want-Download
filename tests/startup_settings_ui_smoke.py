@@ -61,6 +61,8 @@ def run(url):
         offer=page.get_by_role("complementary",name="Windows startup preference")
         page.goto(url+"?offer")
         expect(offer).to_be_visible()
+        toolbar = page.locator('.action-strip')
+        assert offer.bounding_box()['y'] + offer.bounding_box()['height'] <= toolbar.bounding_box()['y']
         assert page.evaluate("startupFixture.writes") == []
         offer.get_by_role("button",name="No thanks").click()
         expect(offer).to_be_hidden()
