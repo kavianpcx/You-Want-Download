@@ -126,8 +126,11 @@ def run(port):
         # Keep the control inside a narrow viewport and above a bottom-edge selection.
         page.evaluate("getSelection().removeAllRanges()")
         page.set_viewport_size({"width":270,"height":330})
-        page.locator("#direct").evaluate("""a=>Object.assign(a.style,{
-          position:'fixed',bottom:'8px',right:'4px',whiteSpace:'nowrap'
+        # Move the whole line, including the text before the link. Moving
+        # only the anchor can turn the drag into a cross-line selection.
+        page.locator("#direct").evaluate("""a=>Object.assign(a.parentElement.style,{
+          position:'fixed',bottom:'8px',right:'4px',whiteSpace:'nowrap',
+          padding:'0',fontSize:'14px'
         })""")
         drag(page, "#direct")
         expect(bubble).to_be_visible()
@@ -139,7 +142,7 @@ def run(port):
         page.keyboard.press("Enter")
         expect(bubble).to_be_hidden()
         assert len(page.evaluate("sentMessages")) == 2
-        page.locator("#direct").evaluate("a=>a.removeAttribute('style')")
+        page.locator("#direct").evaluate("a=>a.parentElement.removeAttribute('style')")
         page.set_viewport_size({"width":790,"height":500})
         # Browser-native navigation is observed without leaving the local test fixture.
         page.evaluate("""() => {
