@@ -75,7 +75,7 @@ See [named queues and selected-link review](docs/named-download-queues.md), [opt
 ## Use multiple Internet connections
 
 1. Connect independent Internet links in your operating system before opening the app. A simple setup is modem A over Ethernet and modem B over Wi-Fi. For multiple Wi-Fi networks, use one adapter per network (for example a USB Wi-Fi dongle). The app cannot connect a Wi-Fi adapter to another network.
-2. Open **Settings → Connection → Combine adapters**. Select the adapters you want. Leaving the list unchecked considers up to 32 active IPv4 adapters, including VPNs and virtual adapters.
+2. Open **Settings → Connection → Combine adapters**. Keep automatic selection to consider up to 32 current IPv4 adapters, including VPNs and virtual adapters. No address is stored. To clear an existing manual filter, click **Use automatic selection**, then **Save settings**. If a route breaks during a download, the app briefly checks for a changed interface or address and retries once using the new routes if available. Resuming saved bytes still requires verified range support.
 3. Start large direct HTTP(S) downloads. For one file, set **Connections per file** to the number of links you want to use, up to 16. If you have more than 16 reachable compatible adapters, start multiple files; the app rotates each download’s initial requests across the eligible links.
 4. Select the download and open its details to see how many bytes each route has contributed in the current run.
 

@@ -47,6 +47,11 @@ def run(base):
         expect(extra).not_to_be_checked()
         page.get_by_role("button", name="Save settings", exact=True).click()
         assert page.evaluate("fixture.interfaces") == [f"adapter-{i}" for i in range(1, 33)]
+        page.locator("#auto-adapters").click()
+        expect(summary).to_have_text("Auto · up to 32 active adapters")
+        expect(page.get_by_role("checkbox", name="Adapter 1", exact=True)).not_to_be_checked()
+        page.get_by_role("button", name="Save settings", exact=True).click()
+        assert page.evaluate("fixture.interfaces") == []
         browser.close()
 
 

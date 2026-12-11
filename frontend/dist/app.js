@@ -431,21 +431,31 @@ function showDownloadMenu(i,x,y){
  contextRow=i.id;
  contextScrollTop=$('download-list').scrollTop;
  menu.replaceChildren();
- const add=(name,glyph,action,enabled=true,hint='')=>{
+ const add=(name,glyph,action,enabled=true,hint='',submenu=false)=>{
   const b=el('button');
   b.append(icon(glyph),el('span','',name));
   b.type='button';b.setAttribute('role','menuitem');b.disabled=!enabled;
   if(hint)b.title=hint;
-  b.addEventListener('click',()=>{const jobs=selectedNow(),anchor=b.getBoundingClientRect();closeDownloadMenu(true);if(jobs.length)action(jobs,anchor)});
+  if(submenu){b.setAttribute('aria-haspopup','dialog');b.append(icon('chevron'))}
+  b.addEventListener('click',()=>{
+   const jobs=selectedNow();
+   if(submenu){
+    if(jobs.length)action(jobs,menu.getBoundingClientRect(),b);
+   }else{
+    closeDownloadMenu(true);
+    if(jobs.length)action(jobs);
+   }
+  });
   menu.append(b);
  };
  const suffix=group.length>1?' selected':'';
  add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
  add('Resume'+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
  add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
- add('Add to queue…','queue',(jobs,anchor)=>window.openYwdQueueAssignment?.(jobs.map(j=>j.id),document.activeElement,anchor),
-   group.every(j=>!busyRows.has(j.id)&&!['downloading','completed'].includes(j.status)),
-   'Pause active downloads before moving them to a named queue');
+ add('Add to queue…','queue',(jobs,anchor,button)=>window.openYwdQueueAssignment?.(
+    jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
+   group.every(j=>!busyRows.has(j.id)&&j.status!=='completed'),
+   'Choose a destination. Running files pause without losing progress.',true);
  add('Properties…','info',()=>openDownloadProperties(i.id),true);
  if(group.some(j=>j.queueId))add('Remove from queue','close',async jobs=>{
   const result=await task('RemoveFromQueue',jobs.map(j=>j.id));
@@ -603,6 +613,7 @@ const maxNetworkAdapters=32;
 function updateAdapterSummary(){
  const count=selectedAdapters.size;
  $('network-adapter-summary').textContent=count?count+' of '+maxNetworkAdapters+' selected':'Auto · up to '+maxNetworkAdapters+' active adapters';
+ $('auto-adapters').disabled=!count;
 }
 function renderAdapters(){
  updateAdapterSummary();
@@ -650,6 +661,7 @@ function bindClicks(){
  });
  $('settings-network-mode').addEventListener('change',e=>{$('network-controls').hidden=e.target.value!=='combine'});
  $('refresh-adapters').addEventListener('click',loadAdapters);
+ $('auto-adapters').addEventListener('click',()=>{selectedAdapters.clear();renderAdapters();$('refresh-adapters').focus();});
  $('choose-download-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder)$('settings-download-dir').value=folder});
  $('choose-programs-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder)$('settings-programs-dir').value=folder});
  const commands={add:()=>openAdd(),clipboard:()=>openAdd(true),folder:()=>task('OpenDownloadDirectory'),
@@ -667,13 +679,14 @@ function bindClicks(){
  $('download-context').addEventListener('keydown',e=>{
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDownloadMenu(true);return}
    if(e.key==='Tab'){closeDownloadMenu(true);return}
+   if(e.key==='ArrowRight'&&document.activeElement?.matches('button[aria-haspopup]')){e.preventDefault();document.activeElement.click();return}
    const buttons=[...$('download-context').querySelectorAll('button:not(:disabled)')];
    if(!buttons.length)return;
    const index=buttons.indexOf(document.activeElement);
    const target=e.key==='ArrowDown'?(index+1)%buttons.length:e.key==='ArrowUp'?(index+buttons.length-1)%buttons.length:e.key==='Home'?0:e.key==='End'?buttons.length-1:null;
    if(target!==null){e.preventDefault();buttons[target].focus()}
  });
- document.addEventListener('pointerdown',e=>{if(!$('download-context').contains(e.target))closeDownloadMenu()});
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('.queue-context-assignment')&&!$('download-context').contains(e.target))closeDownloadMenu()});
  $('download-list').addEventListener('scroll',e=>{if(e.currentTarget.scrollTop!==contextScrollTop)closeDownloadMenu()});
  window.addEventListener('resize',()=>closeDownloadMenu());
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openDownloadProperties(items[0].id)});

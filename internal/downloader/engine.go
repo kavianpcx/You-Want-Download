@@ -773,12 +773,18 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	settings := e.settings
 	settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
 	e.mu.Unlock()
-	routes, clean, err := e.clientsFor(settings)
-	if err != nil {
-		return err
+	run := func(links []NetworkLink) error {
+		routes, clean, err := e.clientsForLinks(settings, links)
+		if err != nil {
+			return err
+		}
+		defer clean()
+		return e.downloadWithRoutes(ctx, j, settings, routes)
 	}
-	defer clean()
-	return e.downloadWithRoutes(ctx, j, settings, routes)
+	if settings.NetworkMode != "combine" {
+		return run(nil)
+	}
+	return retryChangedLinks(ctx, settings, AvailableLinks, run)
 }
 
 func strongValidator(h http.Header) string {

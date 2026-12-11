@@ -254,3 +254,21 @@
 .queue-import-select input:indeterminate::before{content:"";width:8px;height:2px;background:currentColor}
 #queue-existing-list li[hidden]{display:none}
 .queue-import-selection{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+
+/* Branded queue inputs across the scheduler, queue chooser, and import dialog. */
+.queue-dialog :is(#queue-create-name,#assignment-name,#queue-limit,#queue-retry-count,#queue-import-search){
+ appearance:none;box-sizing:border-box;min-height:36px;border:1px solid #526882;border-radius:8px;
+ background:#172235;color:#ecf4ff;padding:7px 10px;font:inherit;box-shadow:inset 0 1px 3px #080f1c70;color-scheme:dark;
+}
+.queue-dialog :is(#queue-create-name,#assignment-name){display:block;width:100%;margin-top:5px}
+.queue-dialog :is(#queue-limit,#queue-retry-count){appearance:textfield;text-align:center;padding:5px 3px;min-width:52px;font-variant-numeric:tabular-nums}
+.queue-dialog :is(#queue-limit,#queue-retry-count)::-webkit-inner-spin-button,
+.queue-dialog :is(#queue-limit,#queue-retry-count)::-webkit-outer-spin-button{appearance:none;margin:0}
+.queue-dialog :is(#queue-create-name,#assignment-name,#queue-limit,#queue-retry-count,#queue-import-search):hover:not(:disabled){border-color:#7799c3}
+.queue-dialog :is(#queue-create-name,#assignment-name,#queue-limit,#queue-retry-count,#queue-import-search):focus{
+ outline:0;border-color:#94c2ff;box-shadow:0 0 0 2px #70adff55,inset 0 1px 3px #080f1c70;
+}
+.queue-dialog :is(#queue-create-name,#assignment-name,#queue-import-search)::placeholder{color:#a7b6ce;opacity:1}
+.queue-context-assignment.is-anchored{margin:0;inset:auto;position:fixed;max-height:calc(100vh - 12px)}
+.queue-context-assignment.is-anchored::backdrop{background:transparent;backdrop-filter:none}
+#assignment-note{margin:2px 0 8px}

@@ -35,7 +35,7 @@ def run(port):
         page.add_init_script(r"""
           window.test = {calls:[], queues:[], items:[
             {id:'one',fileName:'One.zip',url:'https://example.net/one.zip',status:'paused'},
-            {id:'two',fileName:'Two.zip',url:'https://example.net/two.zip',status:'paused'},
+            {id:'two',fileName:'Two.zip',url:'https://example.net/two.zip',status:'downloading',downloaded:2048},
             {id:'active',fileName:'Active.zip',url:'https://example.net/active.zip',status:'downloading'},
             {id:'complete',fileName:'Complete.zip',url:'https://example.net/complete.zip',status:'completed'}
           ], inbox:[]};
@@ -52,6 +52,7 @@ def run(port):
             },
             AssignQueue:async data=>{
               test.calls.push(['assign',data]);
+              if(!data.pauseActive && test.items.some(j=>data.ids.includes(j.id)&&j.status==='downloading'))throw new Error('Pause consent required');
               const id=data.queueId||'q2';
               if(!data.queueId)test.queues.push({id,name:data.queueName,concurrency:data.concurrency});
               test.items.filter(j=>data.ids.includes(j.id)).forEach(j=>{
@@ -128,22 +129,34 @@ def run(port):
         grid.get_by_role("row", name="One.zip", exact=False).click(button="right")
         page.get_by_role("menuitem", name="Add to queue…").click()
         assignment = page.get_by_role("dialog", name="Add to queue")
+        parent_menu=page.locator('#download-context')
+        expect(parent_menu).to_be_visible()
+        parent_box, child_box=parent_menu.bounding_box(), assignment.bounding_box()
+        assert child_box["x"]>=parent_box["x"]+parent_box["width"] or child_box["x"]+child_box["width"]<=parent_box["x"]
         assignment.get_by_role("button", name="Create queue").click()
-        assignment.get_by_role("textbox", name="Queue name").fill("Work files")
-        assignment.get_by_role("button", name="Create and add").click()
+        name=assignment.get_by_role("textbox", name="Queue name")
+        expect(name).to_be_focused()
+        assert name.evaluate("(el)=>getComputedStyle(el).appearance")=="none"
+        name.fill("Work files")
+        name.press("Enter")
         expect(assignment).not_to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == [
-            "assign",{"ids":["one"],"queueId":"","queueName":"Work files","concurrency":1}
+            "assign",{"ids":["one"],"queueId":"","queueName":"Work files","concurrency":1,"pauseActive":True}
         ]
         grid.get_by_role("row", name="Two.zip", exact=False).click(button="right")
-        page.get_by_role("menuitem", name="Add to queue…").click()
+        running_add=page.get_by_role("menuitem",name="Add to queue…")
+        expect(running_add).to_be_enabled()
+        running_add.press("ArrowRight")
+        expect(assignment.get_by_text("Running downloads pause and keep their progress.")).to_be_visible()
         expect(assignment.get_by_role("button", name="Create queue")).not_to_be_visible()
         assignment.get_by_role("button", name="Work files").click()
         expect(assignment).not_to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == [
-            "assign",{"ids":["two"],"queueId":"q2","queueName":"","concurrency":1}
+            "assign",{"ids":["two"],"queueId":"q2","queueName":"","concurrency":1,"pauseActive":True}
         ]
 
+        assert page.evaluate("test.items.find(j=>j.id==='two').downloaded")==2048
+        expect(parent_menu).not_to_be_visible()
         open_queues.click()
         expect(manager.get_by_text("2 held · 2 total")).to_be_visible()
         edit = manager.get_by_role("button", name="Rename queue: Work files")

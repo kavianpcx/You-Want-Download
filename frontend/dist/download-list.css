@@ -69,3 +69,5 @@
 .download-context button>svg{width:15px;height:15px;flex:none;color:var(--accent);pointer-events:none}
 .download-context button:disabled>svg{color:inherit}
 .download-context button>svg:has(use[href="#i-trash"]){color:#f3a5a9}
+.download-context button[aria-expanded="true"]{background:var(--accent-bg)}
+.download-context button[aria-haspopup] svg:last-child{margin-inline-start:auto;width:12px}

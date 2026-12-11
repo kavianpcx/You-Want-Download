@@ -184,8 +184,8 @@ def command_bar_and_categories(page, base):
     for action, glyph in [('Pause','pause'),('Resume','play'),('Open folder','folder'),
                           ('Add to queue…','queue'),('Properties…','info'),('Remove…','trash')]:
         option = context.get_by_role('menuitem',name=action,exact=True)
-        expect(option.locator('svg use')).to_have_attribute('href','#i-'+glyph)
-        expect(option.locator('svg')).to_have_attribute('aria-hidden','true')
+        expect(option.locator('svg use').first).to_have_attribute('href','#i-'+glyph)
+        expect(option.locator('svg').first).to_have_attribute('aria-hidden','true')
 
     page.keyboard.press('Escape')
     typ=page.get_by_role('combobox',name='File type')

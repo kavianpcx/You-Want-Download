@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -54,7 +55,92 @@ func AvailableLinks() []NetworkLink {
 	return result
 }
 
+// Route identities include the currently assigned address and interface index.
+type routeIdentity struct {
+	id, address string
+	index       int
+}
+
+func linkIdentities(links []NetworkLink) []routeIdentity {
+	result := make([]routeIdentity, len(links))
+	for i, link := range links {
+		result[i] = routeIdentity{strings.ToLower(link.ID), link.Address, link.Index}
+	}
+	return result
+}
+
+func selectedLinks(settings Settings, all []NetworkLink) []NetworkLink {
+	if settings.NetworkMode != "combine" {
+		return nil
+	}
+	links := all
+	if len(settings.Interfaces) > 0 {
+		links = make([]NetworkLink, 0, len(settings.Interfaces))
+		for _, name := range settings.Interfaces {
+			for _, candidate := range all {
+				if strings.EqualFold(candidate.ID, name) {
+					links = append(links, candidate)
+					break
+				}
+			}
+		}
+	}
+	return links[:min(len(links), MaxAdapters)]
+}
+
+// A brief, bounded refresh covers handoffs without repeatedly retrying server
+// responses or forcing unrestricted routes when a manual adapter filter is set.
+func retryChangedLinks(ctx context.Context, settings Settings, discover func() []NetworkLink, run func([]NetworkLink) error) error {
+	before := selectedLinks(settings, discover())
+	err := run(before)
+	if err == nil || ctx.Err() != nil || settings.ProxyURL != "" || !routeMayHaveChanged(err) {
+		return err
+	}
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	wait := time.NewTimer(3 * time.Second)
+	defer wait.Stop()
+	beforeIDs := linkIdentities(before)
+	for {
+		current := selectedLinks(settings, discover())
+		if len(current) > 0 && !slices.Equal(beforeIDs, linkIdentities(current)) {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			// The engine re-probes the server and validates existing bytes before resuming.
+			return run(current)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-wait.C:
+			return err
+		case <-tick.C:
+		}
+	}
+}
+
+var errNoActiveAdapters = errors.New("no eligible IPv4 network adapter is active; reconnect or check Settings → Connection")
+
+func routeMayHaveChanged(err error) bool {
+	var network *net.OpError
+	var response transferHTTPError
+	if errors.As(err, &response) {
+		return false
+	}
+	_, temporarilyFailed := queueRetryWait(err, 0, time.Now())
+	return errors.Is(err, errNoActiveAdapters) || errors.As(err, &network) || temporarilyFailed
+}
+
 func (e *Engine) clientsFor(settings Settings) ([]downloadRoute, func(), error) {
+	var links []NetworkLink
+	if settings.NetworkMode == "combine" {
+		links = selectedLinks(settings, AvailableLinks())
+	}
+	return e.clientsForLinks(settings, links)
+}
+
+func (e *Engine) clientsForLinks(settings Settings, links []NetworkLink) ([]downloadRoute, func(), error) {
 	var proxy func(*http.Request) (*url.URL, error)
 	if settings.NetworkMode == "combine" && settings.ProxyURL != "" {
 		return nil, nil, errors.New("combine mode requires a direct connection; remove the proxy or select System default")
@@ -94,27 +180,8 @@ func (e *Engine) clientsFor(settings Settings) ([]downloadRoute, func(), error) 
 		}}
 		return client, transport
 	}
-	links := []NetworkLink{}
-	if settings.NetworkMode == "combine" {
-		all := AvailableLinks()
-		if len(settings.Interfaces) == 0 {
-			links = all
-		} else {
-			for _, name := range settings.Interfaces {
-				for _, candidate := range all {
-					if strings.EqualFold(candidate.ID, name) {
-						links = append(links, candidate)
-						break
-					}
-				}
-			}
-		}
-		if len(links) == 0 {
-			return nil, nil, errors.New("no selected network adapter is active; check Settings → Connection")
-		}
-		if len(links) > MaxAdapters {
-			links = links[:MaxAdapters]
-		}
+	if settings.NetworkMode == "combine" && len(links) == 0 {
+		return nil, nil, errNoActiveAdapters
 	}
 	clients := []downloadRoute{}
 	transports := []*http.Transport{}

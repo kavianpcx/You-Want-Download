@@ -337,16 +337,18 @@
  };
 
  const assignment=document.createElement('dialog');
- assignment.className='queue-dialog queue-assignment';
+ assignment.className='queue-dialog queue-assignment queue-context-assignment';
  assignment.setAttribute('aria-labelledby','assignment-heading');
+ assignment.setAttribute('aria-describedby','assignment-note');
  assignment.innerHTML=`
  <form class="dialog-content" id="queue-assignment-form">
   <div class="dialog-head"><h2 id="assignment-heading">Add to queue</h2><button type="button" class="icon-btn" id="assignment-close" aria-label="Close queue assignment"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+  <p class="queue-note" id="assignment-note">Running downloads pause and keep their progress.</p>
   <div id="assignment-queues" aria-label="Existing queues"></div>
   <div id="assignment-new" hidden>
    <button id="assignment-create" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-plus"/></svg> Create queue</button>
    <div id="assignment-new-fields" hidden>
-    <label>Queue name<input id="assignment-name" maxlength="80" autocomplete="off"></label>
+    <label>Queue name<input id="assignment-name" maxlength="80" placeholder="e.g. Work files" autocomplete="off"></label>
     <button type="submit" class="primary-btn">Create and add</button>
    </div>
   </div>
@@ -600,7 +602,7 @@
  const limitPicker=byId('queue-limit'), limitSave=byId('queue-save-limit');
  const limitDown=byId('queue-limit-down'),limitUp=byId('queue-limit-up');
  const effectiveQueueLimit=q=>q?.concurrency||state.settings.concurrency||3;
- let assignIDs=[], assignTrigger=null, shownLimitKey='', dirtyLimit=false;
+ let assignIDs=[], assignTrigger=null, assignAnchor=null, closeAssignmentParent=null, shownLimitKey='', dirtyLimit=false;
 
  let available = [], jobs = [], selectedQueue = '', busy = false;
  let taking = false, pendingBrowserLinks = [];
@@ -676,42 +678,61 @@
      return destination;
    }));
  }
+ function positionAssignment(){
+   if(!assignment.open||!assignAnchor)return;
+   const anchor=assignTrigger?.isConnected?assignTrigger.closest('#download-context')?.getBoundingClientRect():null;
+   const bounds=anchor?.width?anchor:assignAnchor;
+   const rect=assignment.getBoundingClientRect();
+   const gap=5,margin=6;
+   const right=bounds.right+gap, left=bounds.left-rect.width-gap;
+   const x=right+rect.width+margin<=innerWidth?right:left>=margin?left:
+     Math.max(margin,Math.min(bounds.left,innerWidth-rect.width-margin));
+   const y=right+rect.width+margin<=innerWidth||left>=margin?bounds.top:
+     bounds.bottom+gap+rect.height+margin<=innerHeight?bounds.bottom+gap:bounds.top-rect.height-gap;
+   assignment.style.left=x+'px';
+   assignment.style.top=Math.max(margin,Math.min(y,innerHeight-rect.height-margin))+'px';
+ }
+ if(typeof ResizeObserver==='function')new ResizeObserver(positionAssignment).observe(assignment);
  byId('assignment-create').onclick=()=>{
    byId('assignment-new-fields').hidden=false;byId('assignment-create').hidden=true;
-   assignName.required=true;assignName.focus();
+   assignName.required=true;positionAssignment();assignName.focus();
  };
- window.openYwdQueueAssignment = (ids, invoker, anchor) => {
+ window.openYwdQueueAssignment = (ids, invoker, anchor, closeParent) => {
    if (busy||document.querySelector('dialog[open]')||!Array.isArray(ids)||!ids.length) return;
    if (!api?.AssignQueue) {report('Queue assignment is available in the installed desktop app.');return;}
-   assignIDs=[...new Set(ids)];assignTrigger=invoker;
+   assignIDs=[...new Set(ids)];assignTrigger=invoker;assignAnchor=anchor;closeAssignmentParent=closeParent;
+   assignTrigger?.setAttribute('aria-expanded','true');
+   assignment.classList.toggle('is-anchored',!!anchor);
    byId('assignment-feedback').textContent='';
    renderAssignment(true);
-   assignment.style.margin='';
-   assignment.showModal();
-   if(anchor){
-     const rect=assignment.getBoundingClientRect();
-     const onRight=anchor.right+rect.width+6<innerWidth;
-     assignment.style.margin='0';
-     assignment.style.left=Math.max(6,Math.min(onRight?anchor.right+4:anchor.left-rect.width-4,innerWidth-rect.width-6))+'px';
-     assignment.style.top=Math.max(6,Math.min(anchor.top,innerHeight-rect.height-6))+'px';
-   }
+   assignment.style.left=assignment.style.top='';
+   assignment.showModal();positionAssignment();
    (assignChoices.querySelector('button:not(:disabled)')||(!available.length?byId('assignment-create'):byId('assignment-close')))?.focus();
    void refreshFromBackend().catch(error=>{if(assignment.open)byId('assignment-feedback').textContent=error?.message||String(error)});
  };
  byId('assignment-close').onclick=()=>{if(!busy)assignment.close()};
  assignment.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  assignment.addEventListener('click',e=>{if(e.target===assignment&&!busy)assignment.close()});
- assignment.addEventListener('close',()=>{if(assignTrigger?.isConnected)assignTrigger.focus();assignTrigger=null});
+ assignment.addEventListener('keydown',e=>{
+   if(e.key==='ArrowLeft'&&!e.target.matches('input')&&!busy){e.preventDefault();assignment.close()}
+ });
+ assignment.addEventListener('close',()=>{
+   const invoker=assignTrigger, closeParent=closeAssignmentParent;
+   invoker?.removeAttribute('aria-expanded');
+   assignTrigger=assignAnchor=closeAssignmentParent=null;
+   if(closeParent)closeParent();
+   else if(invoker?.isConnected)invoker.focus();
+ });
  async function assign(id){
    if(busy||!assignIDs.length||(!id&&available.length))return;
    busy=true;
    const controls=[...assignment.querySelectorAll('button,input')];
    const flags=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
    try {
-     selectedQueue=await call('AssignQueue',{ids:assignIDs,queueId:id,queueName:id?'':assignName.value.trim(),concurrency:1});
+     selectedQueue=await call('AssignQueue',{ids:assignIDs,queueId:id,queueName:id?'':assignName.value.trim(),concurrency:1,pauseActive:true});
      assignment.close();
      report('Downloads added to the queue. Open Queues to start them.');
-     await refreshFromBackend();
+     try{await refreshFromBackend()}catch{report('Downloads added. Reopen Queues to refresh the list.')}
    } catch(error) {
      byId('assignment-feedback').textContent=error?.message||String(error);
    } finally {controls.forEach((c,i)=>c.disabled=flags[i]);busy=false}
