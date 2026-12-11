@@ -83,6 +83,14 @@ def run(port):
         assert page.evaluate("sentMessages") == []
         assert bubble.bounding_box()["height"] <= 28
         assert bubble.bounding_box()["width"] <= 100
+        # Oversized system glyphs must not enlarge the on-page control.
+        page.evaluate("""() => {
+          const shadow=testShadows[0], oversized=new CSSStyleSheet();
+          oversized.replaceSync('button:first-child span { font-size: 30px; }');
+          shadow.adoptedStyleSheets=[...shadow.adoptedStyleSheets, oversized];
+        }""")
+        assert bubble.bounding_box()["width"] <= 100, bubble.bounding_box()
+        page.evaluate("testShadows[0].adoptedStyleSheets=testShadows[0].adoptedStyleSheets.slice(0,1)")
         assert page.evaluate("""() => {
           const [action, close]=testShadows[0].querySelectorAll('button');
           return action.getAttribute('aria-label')==='Review link in You Want Download' &&

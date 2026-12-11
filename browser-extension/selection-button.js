@@ -128,7 +128,7 @@
     }
     if (!rect.height || rect.bottom < top-edge || rect.top > bottom+edge || rect.right < left-edge || rect.left > right+edge) { hide(); return; }
     if (right-left<54 || bottom-top<28) { hide(); return; }
-    bar.style.maxWidth=(right-left)+'px';
+    bar.style.maxWidth=Math.min(100,right-left)+'px';
     host.style.setProperty('display','block','important');
     const width=bar.offsetWidth,height=bar.offsetHeight;
     const desiredTop=rect.bottom+5+height <= bottom ? rect.bottom+5 : rect.top-height-5;
