@@ -17,6 +17,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ exe, evidence = map(Path, sys.argv[1:3])
 first_name, second_name = "batch-keep.bin", "batch-skip.bin"
 slow_name = "row-pause-resume.bin"
 review_name, review_html = "browser-review-fixture.rar", "browser-review-index.html"
+review_queued = "browser-review-queued.zip"
 resume_fixture = threading.Event()
 payloads = {
     "/" + first_name: bytes(range(256)) * 1024,
@@ -39,6 +41,7 @@ payloads = {
     "/" + slow_name: bytes(range(256)) * 2048,
     "/" + review_name: b"exact browser-review fixture bytes",
     "/" + review_html: b"must remain hidden and must not be fetched",
+    "/" + review_queued: b"queued browser bytes",
 }
 requests = []
 lock = threading.Lock()
@@ -334,16 +337,26 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             queue_window.wait_not("visible", timeout=15)
             assert window.exists() and app.poll() is None, "Closing Queues closed the main application"
             before_review = snapshot_requests()
-            inbox = roaming / "YouWantDownload" / "browser-inbox"
-            inbox.mkdir(exist_ok=True)
-            def send_browser_links():
-                pending = inbox / ".windows-smoke"
-                pending.write_text(json.dumps({
-                    "links": [uri + "/" + review_name, uri + "/" + review_html],
-                    "created": datetime.now(timezone.utc).isoformat(),
-                }), encoding="utf-8")
-                pending.replace(inbox / "review.json")
-                companion = Desktop(backend="uia").window(title="You Want Download - Review browser downloads")
+            native_host = Path("browser-setup-payload/ywd-browser-host.exe").resolve()
+            origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
+            review_title = "You Want Download - Review browser downloads"
+            user32 = ctypes.windll.user32
+            user32.FindWindowW.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p]
+            user32.FindWindowW.restype = ctypes.c_void_p
+            user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            user32.GetWindowLongW.restype = ctypes.c_long
+
+            def send_browser_links(names=(review_name, review_html)):
+                # Match the extension's native messaging request and the bundled helper.
+                payload = json.dumps({"links":[uri + "/" + name for name in names]}).encode()
+                reply = subprocess.run([str(native_host), origin], capture_output=True,
+                                       input=struct.pack("<I", len(payload)) + payload,
+                                       env=env, check=True, timeout=15).stdout
+                assert len(reply) >= 4 and len(reply)==4+struct.unpack("<I",reply[:4])[0]
+                assert json.loads(reply[4:]) == {"ok": True}
+                hwnd = wait_for(lambda: user32.FindWindowW(None, review_title), "Review window did not appear", 40)
+                assert user32.GetWindowLongW(hwnd, -20) & 0x8, "Review must initially rise above ordinary windows"
+                companion = Desktop(backend="uia").window(handle=hwnd)
                 companion.wait("visible", timeout=40)
                 return companion
 
@@ -361,6 +374,8 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(review, "Cancel", {"Button"}, timeout=30)
             assert snapshot_requests() == before_review, "Opening browser review made a request before approval"
             screenshot(review, "windows-browser-review-companion.png")
+            wait_for(lambda: not (user32.GetWindowLongW(review.handle, -20) & 0x8),
+                     "Review stayed always-on-top after opening", 12)
             pick(review, "Cancel", {"Button"}, timeout=30).click_input()
             review.wait_not("visible", timeout=15)
             assert window.exists() and app.poll() is None, "Closing review closed the main application"
@@ -378,7 +393,19 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                     return False
             wait_for(review_bytes_match, "The selected file was not downloaded intact by the main app", 30)
             assert all(path != "/" + review_html for _, path in snapshot_requests()), "Hidden HTML was requested"
-            print("PASS Windows native browser review has its own taskbar-eligible window; Cancel stays passive", flush=True)
+            pick(window, review_name, {"Text"}, timeout=30)
+            before_held = snapshot_requests()
+            review = send_browser_links((review_queued, review_html))
+            pick(review, "Select all visible", {"CheckBox"}, timeout=30).click_input()
+            pick(review, "Add to queue", {"CheckBox"}, timeout=30).click_input()
+            queue_picker = pick(review, "Queue", {"ComboBox"}, timeout=30)
+            queue_picker.select("Later")
+            pick(review, "Add selected to queue", {"Button"}, timeout=30).click_input()
+            review.wait_not("visible", timeout=15)
+            pick(window, review_queued, {"Text"}, timeout=30)
+            assert snapshot_requests() == before_held, "Queued link was downloaded before a start command"
+            assert not (downloads / review_queued).exists()
+            print("PASS Windows native handoff: foreground, cancel, download, and add-to-queue", flush=True)
         except Exception:
             if window is not None:
                 screenshot(window, "windows-batch-failure.png")

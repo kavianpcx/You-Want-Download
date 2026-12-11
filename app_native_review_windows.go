@@ -265,6 +265,9 @@ func tryNativeReviewMode() bool {
 	child := &NativeReviewWindow{input: model, reply: reply, disconnected: gone}
 	_ = wails.Run(&options.App{
 		Title: "You Want Download - Review browser downloads", Width: 650, Height: 510, MinWidth: 500, MinHeight: 400,
+		// Browser-initiated reviews must surface even when the main window is in the tray.
+		// Temporarily raise only this window; don't permanently pin it above other apps.
+		AlwaysOnTop:      true,
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 255},
 		LogLevel:         logger.ERROR,
 		AssetServer:      &assetserver.Options{Assets: reviewAssetFS{data}},
@@ -275,6 +278,20 @@ func tryNativeReviewMode() bool {
 				select {
 				case <-gone:
 					wailsruntime.Quit(ctx)
+				case <-ctx.Done():
+				}
+			}()
+		},
+		OnDomReady: func(ctx context.Context) {
+			wailsruntime.WindowShow(ctx)
+			go func() {
+				timer := time.NewTimer(3 * time.Second)
+				defer timer.Stop()
+				select {
+				case <-timer.C:
+					if ctx.Err() == nil {
+						wailsruntime.WindowSetAlwaysOnTop(ctx, false)
+					}
 				case <-ctx.Done():
 				}
 			}()
