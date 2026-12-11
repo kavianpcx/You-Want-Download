@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -19,7 +20,11 @@ import (
 )
 
 const releaseURL = "https://github.com/kavianpcx/You-Want-Download/releases"
-const apiURL = "https://api.github.com/repos/kavianpcx/You-Want-Download/releases/latest"
+const manifestName = "update-manifest.json"
+const latestManifestURL = releaseURL + "/latest/download/" + manifestName
+
+var errNoManifest = errors.New("the published release has no update manifest")
+
 const maxPackage = 128 << 20
 
 type Mode string
@@ -132,34 +137,71 @@ func allowedURL(u *url.URL, hosts ...string) bool {
 	return false
 }
 
-func apiClient() *http.Client {
-	return &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("GitHub API redirected unexpectedly") }}
+func manifestClient() *http.Client {
+	return &http.Client{Timeout: 15 * time.Second, CheckRedirect: func(req *http.Request, prior []*http.Request) error {
+		if len(prior) <= 4 && allowedAssetHost(req.URL) {
+			return nil
+		}
+		// GitHub first resolves /latest/download/ to the same repository's tagged asset.
+		if len(prior) == 1 && prior[0].URL.String() == latestManifestURL && allowedURL(req.URL, "github.com") {
+			tag, ok := strings.CutPrefix(req.URL.String(), releaseURL+"/download/")
+			if ok {
+				tag, ok = strings.CutSuffix(tag, "/"+manifestName)
+				if _, valid := version(tag); ok && valid && strings.HasPrefix(tag, "v") {
+					return nil
+				}
+			}
+		}
+		return errors.New("unexpected update manifest redirect")
+	}}
 }
+
+func allowedAssetHost(u *url.URL) bool {
+	return allowedURL(u, "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com")
+}
+
 func downloadClient() *http.Client {
 	return &http.Client{Timeout: 3 * time.Minute, CheckRedirect: func(r *http.Request, prior []*http.Request) error {
-		if len(prior) > 4 || !allowedURL(r.URL, "release-assets.githubusercontent.com", "objects.githubusercontent.com", "github-releases.githubusercontent.com") {
+		if len(prior) > 4 || !allowedAssetHost(r.URL) {
 			return errors.New("unexpected release asset redirect")
 		}
 		return nil
 	}}
 }
 func latest(ctx context.Context, client *http.Client) (release, error) {
+	return readManifest(ctx, client, "")
+}
+
+// The Windows helper independently rereads the offered tag, not the mutable latest
+// pointer, and still verifies the locked installer before touching installed files.
+func readManifest(ctx context.Context, client *http.Client, tag string) (release, error) {
 	var r release
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, apiURL, nil)
+	endpoint := latestManifestURL
+	if tag != "" {
+		if _, ok := version(tag); !ok || !strings.HasPrefix(tag, "v") {
+			return r, errors.New("invalid update version")
+		}
+		endpoint = releaseURL + "/download/" + tag + "/" + manifestName
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return r, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "You-Want-Download updater")
+	req.Header.Set("Cache-Control", "no-cache")
 	res, err := client.Do(req)
 	if err != nil {
 		return r, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return r, fmt.Errorf("GitHub returned HTTP %d", res.StatusCode)
+	if res.StatusCode == http.StatusNotFound {
+		return r, errNoManifest
 	}
-	const maxMetadata = 1 << 20
+	if res.StatusCode != http.StatusOK {
+		return r, fmt.Errorf("update manifest returned HTTP %d", res.StatusCode)
+	}
+	const maxMetadata = 64 << 10
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxMetadata+1))
 	if err != nil {
 		return r, err
@@ -170,10 +212,22 @@ func latest(ctx context.Context, client *http.Client) (release, error) {
 	if err = json.Unmarshal(body, &r); err != nil {
 		return r, err
 	}
-	if _, ok := version(r.Tag); !ok || !strings.HasPrefix(r.Tag, "v") || r.Prerelease || r.Draft {
-		return r, errors.New("GitHub did not return a valid stable version")
+	if _, ok := version(r.Tag); !ok || !strings.HasPrefix(r.Tag, "v") || r.Prerelease || r.Draft || (tag != "" && r.Tag != tag) {
+		return r, errors.New("update manifest did not contain the expected stable version")
 	}
 	return r, nil
+}
+
+type temporaryDownload struct{ error }
+
+func downloadWithRetry(ctx context.Context, client *http.Client, dir string, a asset, notify func(Progress)) (string, error) {
+	for attempt := 0; ; attempt++ {
+		path, err := download(ctx, client, dir, a, notify)
+		var transient temporaryDownload
+		if attempt > 0 || !errors.As(err, &transient) || ctx.Err() != nil {
+			return path, err
+		}
+	}
 }
 
 func download(ctx context.Context, client *http.Client, dir string, a asset, notify func(Progress)) (string, error) {
@@ -186,13 +240,27 @@ func download(ctx context.Context, client *http.Client, dir string, a asset, not
 	if err != nil {
 		return "", err
 	}
+	req.Header.Set("User-Agent", "You-Want-Download updater")
+	req.Header.Set("Cache-Control", "no-cache")
 	res, err := client.Do(req)
 	if err != nil {
-		return "", err
+		if updateTransferInterrupted(err) {
+			return "", temporaryDownload{errors.New("The update download timed out. Try again or use Open releases.")}
+		}
+		return "", errors.New("Couldn't connect to the update download server. Try again or use Open releases.")
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK || (res.ContentLength >= 0 && res.ContentLength != a.Size) {
-		return "", errors.New("unexpected release download response")
+	if res.StatusCode != http.StatusOK {
+		failure := fmt.Errorf("Couldn't download the update (HTTP %d). Try again or use Open releases.", res.StatusCode)
+		switch res.StatusCode {
+		case 502, 503, 504:
+			return "", temporaryDownload{failure}
+		default:
+			return "", failure
+		}
+	}
+	if res.ContentLength >= 0 && res.ContentLength != a.Size {
+		return "", errors.New("The update download size didn't match. No update was installed.")
 	}
 	path := filepath.Join(dir, a.Name)
 	out, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
@@ -207,6 +275,9 @@ func download(ctx context.Context, client *http.Client, dir string, a asset, not
 		}
 	}()
 	if err = checkBytesWithProgress(res.Body, out, a, notify); err != nil {
+		if updateTransferInterrupted(err) {
+			return "", temporaryDownload{errors.New("The update download was interrupted. Try again or use Open releases.")}
+		}
 		return "", err
 	}
 	if err = out.Sync(); err != nil {
@@ -217,6 +288,11 @@ func download(ctx context.Context, client *http.Client, dir string, a asset, not
 	}
 	complete = true
 	return path, nil
+}
+
+func updateTransferInterrupted(err error) bool {
+	var network net.Error
+	return errors.Is(err, io.ErrUnexpectedEOF) || (errors.As(err, &network) && network.Timeout())
 }
 
 func checkBytes(in io.Reader, out io.Writer, a asset) error {
@@ -270,10 +346,13 @@ func Check(ctx context.Context, current string) Info {
 	var i Info
 	i.URL = releaseURL
 	i.Mode = installMode()
-	r, err := latest(ctx, apiClient())
+	r, err := latest(ctx, manifestClient())
 	if err != nil {
 		i.Status = "error"
-		i.Message = "Couldn't check GitHub for updates."
+		i.Message = "Couldn't read the update list. Try again or use Open releases."
+		if errors.Is(err, errNoManifest) {
+			i.Message = "No in-app update list is published yet. Use Open releases to check manually."
+		}
 		return i
 	}
 	i.Version = current

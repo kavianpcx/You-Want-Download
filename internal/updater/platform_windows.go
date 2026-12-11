@@ -137,9 +137,9 @@ func Prepare(ctx context.Context, current, expected string, beforeArm func() err
 	if mode == Manual {
 		return "", errors.New("use the release page for this installation")
 	}
-	r, err := latest(ctx, apiClient())
+	r, err := latest(ctx, manifestClient())
 	if err != nil {
-		return "", err
+		return "", errors.New("Couldn't refresh the update list. Try again or use Open releases.")
 	}
 	if !newer(r.Tag, current) || r.Tag != expected {
 		return "", errors.New("the offered version changed; check for updates again")
@@ -163,7 +163,7 @@ func Prepare(ctx context.Context, current, expected string, beforeArm func() err
 			_ = os.RemoveAll(dir)
 		}
 	}()
-	if _, err = download(ctx, downloadClient(), dir, a, notify); err != nil {
+	if _, err = downloadWithRetry(ctx, downloadClient(), dir, a, notify); err != nil {
 		return "", err
 	}
 	exe, err := os.Executable()
@@ -322,9 +322,9 @@ func runHelper(current string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	r, err := latest(ctx, apiClient())
+	r, err := readManifest(ctx, manifestClient(), x.Tag)
 	if err != nil || r.Tag != x.Tag {
-		return errors.New("GitHub no longer reports the selected stable release")
+		return errors.New("Could not verify the selected update list. The installed app was not changed.")
 	}
 	a, err := r.packageFor(mode)
 	if err != nil {

@@ -319,7 +319,8 @@ jobs:
           set -euo pipefail
           mkdir -p release
           cp artifacts/windows/*.exe artifacts/windows/*.zip artifacts/linux/*.deb release/
-          (cd release && sha256sum *.exe *.deb *.zip > SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
+          python3 scripts/write-update-manifest.py '${{ needs.engine.outputs.version }}' release
+          (cd release && sha256sum *.exe *.deb *.zip update-manifest.json > SHA256SUMS.txt && sha256sum --check SHA256SUMS.txt)
       - name: Publish release if missing
         shell: bash
         env:
@@ -339,5 +340,5 @@ jobs:
             echo "$tag already published"
             exit 0
           fi
-          gh release create "$tag" release/*.exe release/*.deb release/*.zip release/SHA256SUMS.txt "${tag_args[@]}" \
+          gh release create "$tag" release/*.exe release/*.deb release/*.zip release/update-manifest.json release/SHA256SUMS.txt "${tag_args[@]}" \
             --title "You Want Download $tag" --notes-file "docs/release-$VERSION.md"

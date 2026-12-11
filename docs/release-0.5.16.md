@@ -10,3 +10,5 @@
 - On Windows, browser-link review opens an independent desktop window while the main download manager stays open. It preserves explicit selection and download/queue confirmation, with optional HTML, navigation, and image filters.
 - A one-time queue schedule can use only a start or stop time. With no date selected, it uses the next occurrence on the system clock; choosing a date overrides that behavior.
 - On Windows, Queues opens the full Scheduler in its own desktop window without hiding the main download list. Add to queue still opens only the selection menu.
+
+- Update checks read a small release file, not the GitHub API. The app compares versions locally, checks the package size and SHA-256, retries a transient download failure once, and explains when to use the official manual installer.

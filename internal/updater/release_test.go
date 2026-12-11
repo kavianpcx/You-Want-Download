@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -87,12 +88,12 @@ func TestDownloadTamperingNeverReachesInstalledFile(t *testing.T) {
 	}
 }
 
-func TestAPIAndAssetRedirectPolicy(t *testing.T) {
+func TestStaticManifestAndAssetRedirectPolicy(t *testing.T) {
 	const good = "known official bytes"
 	r, a := fixture(good)
-	api := apiClient()
+	api := manifestClient()
 	api.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
-		if req.URL.String() != apiURL || req.Method != http.MethodGet {
+		if req.URL.String() != latestManifestURL || req.Method != http.MethodGet {
 			t.Fatal(req)
 		}
 		data, _ := json.Marshal(r)
@@ -161,3 +162,98 @@ func TestUpdateProgressTracksStagedBytesWithoutContentLength(t *testing.T) {
 		}
 	}
 }
+
+func TestStaticManifestLatestAndTagged(t *testing.T) {
+	r, _ := fixture("fixture")
+	data, _ := json.Marshal(r)
+	tagged := releaseURL + "/download/" + r.Tag + "/" + manifestName
+	cdn := "https://release-assets.githubusercontent.com/immutable-fixture"
+	for _, tc := range []struct {
+		tag, target string
+		status      int
+		accept      bool
+	}{
+		{"", tagged, 200, true},
+		{r.Tag, cdn, 200, true},
+		{"v0.4.5", cdn, 200, false},
+		{"", releaseURL + "/download/v0.4.4-beta/" + manifestName, 200, false},
+		{"", "https://github.com/other/repo/releases/download/v0.4.4/" + manifestName, 200, false},
+		{"", "https://release-assets.githubusercontent.com.evil.example/feed", 200, false},
+		{"", tagged, 404, false},
+	} {
+		client := manifestClient()
+		client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			u := req.URL.String()
+			if u == cdn {
+				return response(req, tc.status, string(data)), nil
+			}
+			location := tc.target
+			if u == tagged {
+				location = cdn
+			}
+			res := response(req, 302, "")
+			res.Header.Set("Location", location)
+			return res, nil
+		})
+		out, err := readManifest(context.Background(), client, tc.tag)
+		if tc.accept != (err == nil) || (err == nil && out.Tag != r.Tag) {
+			t.Fatalf("%+v => %v (%v)", tc, out, err)
+		}
+		if tc.status == 404 && !errors.Is(err, errNoManifest) {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestDownloadRetriesOnlyTemporaryFailures(t *testing.T) {
+	const good = "known official bytes"
+	_, a := fixture(good)
+	for _, kind := range []string{"http-503", "interrupted", "corrupt", "forbidden"} {
+		t.Run(kind, func(t *testing.T) {
+			client := downloadClient()
+			n := 0
+			client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				n++
+				if n == 1 {
+					switch kind {
+					case "http-503":
+						return response(req, 503, ""), nil
+					case "forbidden":
+						return response(req, 403, ""), nil
+					case "corrupt":
+						return response(req, 200, "Known official bytes"), nil
+					case "interrupted":
+						resp := response(req, 200, "")
+						resp.ContentLength = a.Size
+						resp.Body = io.NopCloser(io.MultiReader(strings.NewReader("known"), interruptedReader{}))
+						return resp, nil
+					}
+				}
+				return response(req, 200, good), nil
+			})
+			dir := t.TempDir()
+			path, err := downloadWithRetry(context.Background(), client, dir, a, nil)
+			if kind == "forbidden" || kind == "corrupt" {
+				if n != 1 || err == nil {
+					t.Fatalf("expected hard failure: %d %v", n, err)
+				}
+				files, _ := os.ReadDir(dir)
+				if len(files) != 0 {
+					t.Fatal("failed download left partial data")
+				}
+				return
+			}
+			if n != 2 || err != nil {
+				t.Fatalf("expected successful retry: %d %v", n, err)
+			}
+			got, _ := os.ReadFile(path)
+			if string(got) != good {
+				t.Fatal("retry staged unexpected bytes")
+			}
+		})
+	}
+}
+
+type interruptedReader struct{}
+
+func (interruptedReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
