@@ -200,7 +200,7 @@
   'Pure Black':'سیاه خالص',
   'Matrix':'ماتریکس',
   'Black and terminal green':'مشکی و سبزِ ترمینال',
-  'Black and pink, playful icons':'مشکی و صورتی، با آیکون‌های بامزه',
+  'Dark rose with playful icons':'صورتی تیره با آیکون‌های بامزه',
   'Black surfaces, neutral controls':'زمینهٔ سیاه و دکمه‌های خنثی',
   'Use next occurrence':'استفاده از نزدیک‌ترین نوبت',
   'No date selected. Uses the next occurrence on your system clock.':'تاریخی انتخاب نشده. نزدیک‌ترین نوبت بر اساس ساعت سیستم اجرا می‌شود.',

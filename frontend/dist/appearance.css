@@ -19,11 +19,11 @@ html[data-theme="light"] {
 }
 html[data-theme="cute"] {
   color-scheme: dark;
-  --bg:#000; --rail:#000; --panel:#090909; --panel2:#141014; --line:#594152;
-  --text:#ffe5f2; --muted:#efb6d2; --dim:#d38cac;
+  --bg:#2b1425; --rail:#34182e; --panel:#381b31; --panel2:#49213d; --line:#774464;
+  --text:#ffe5f2; --muted:#efb6d2; --dim:#dc9bbd;
   --accent:#ff92c5; --accent-bg:#592741; --theme-action:#a92766; --theme-action-hover:#bb3073;
-  --theme-on-action:#ffe8f4; --theme-input:#0c090b; --theme-header:#000; --theme-hover:#21141d;
-  --theme-track:#110c10; --theme-thumb:#b85b8a; --theme-thumb-hover:#df7dab;
+  --theme-on-action:#ffe8f4; --theme-input:#301429; --theme-header:#36192e; --theme-hover:#502740;
+  --theme-track:#31162a; --theme-thumb:#c26596; --theme-thumb-hover:#df7dab;
   --cute-control-border:#bb729d;
   --good:#8ee8c8; --bad:#ff9fbb; --theme-warn:#ffd0a4;
 }
@@ -236,13 +236,13 @@ html[data-theme="cute"] :is(.settings-tab[data-settings-tab="save"],#queue-creat
 html[data-theme="cute"] :is(.settings-tab[data-settings-tab="downloads"],#queue-tab-files){--pink-detail-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M5%2010c-4-5%201-7%202-2%200%202%200%203-2%202Zm4-3c-3-5%203-7%203-2%200%203-1%204-3%202Zm5%200c-1-6%205-5%203%200-1%202-2%203-3%200Zm5%203c0-5%206-4%204%200-1%203-4%203-4%200ZM5%2017c0-2%204-5%207-5s7%203%207%205-2%203-4%202c-2-1-4-1-6%200-2%201-4%200-4-2Z%27/%3E%3C/svg%3E");}
 html[data-theme="cute"] :is(.settings-tab[data-settings-tab="proxy"],#queue-tab-schedule){--pink-detail-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M5%2011V5l4%202a8%208%200%200%201%206%200l4-2v6c0%205-3%208-7%208s-7-3-7-8Zm3%200h.01m8%200h.01m-5%203%201%201%201-1m-4%206%202-1m4%200%202%201%27/%3E%3C/svg%3E");}
 @media (forced-colors:none){
-/* Keep the original blue download tile and its SVG; the cat is a separate overlay. */
+/* Keep the original download tile; the cat is a separate line-art overlay. */
 html[data-theme="cute"] :is(.brand-icon,.window-app-icon){position:relative}
 html[data-theme="cute"] :is(.brand-icon,.window-app-icon)::after{
- content:"";position:absolute;inset:auto -12% 66% -12%;height:62%;
+ content:"";position:absolute;inset:-8px -7px auto;height:25px;
  background:url("pink-brand.svg") center bottom/contain no-repeat;pointer-events:none;
 }
-html[data-theme="cute"] .window-app-icon::after{bottom:59%;height:65%}
+html[data-theme="cute"] .window-app-icon::after{inset:-4px -4px auto;height:14px}
 html[data-theme="cute"] .settings-tab{display:inline-flex;align-items:center;gap:5px}
 html[data-theme="cute"] :is(.app-menu .menu:nth-child(5)>summary,.app-menu button[data-command="repository"],.settings-tab[data-settings-tab="general"],.settings-tab[data-settings-tab="connection"],#refresh-adapters,.settings-tab[data-settings-tab="save"],#queue-create-form button[type=submit],.settings-tab[data-settings-tab="downloads"],#queue-tab-files,.settings-tab[data-settings-tab="proxy"],#queue-tab-schedule)>svg{display:none}
 html[data-theme="cute"] :is(.app-menu .menu:nth-child(5)>summary,.app-menu button[data-command="repository"],.settings-tab[data-settings-tab="general"],.settings-tab[data-settings-tab="connection"],#refresh-adapters,.settings-tab[data-settings-tab="save"],#queue-create-form button[type=submit],.settings-tab[data-settings-tab="downloads"],#queue-tab-files,.settings-tab[data-settings-tab="proxy"],#queue-tab-schedule)::before{content:"";display:inline-block;width:15px;height:15px;flex:0 0 15px;background:currentColor;mask:var(--pink-detail-icon) center/contain no-repeat;}

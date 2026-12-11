@@ -13,7 +13,7 @@
 .swatch-classic{--swatch-bg:#151b25;--swatch-accent:#78aefa}
 .swatch-cinema{--swatch-bg:#111;--swatch-accent:#e50914}
 .swatch-light{--swatch-bg:#f9fbfe;--swatch-accent:#285aa5}
-.swatch-cute{--swatch-bg:#000;--swatch-accent:#c94c87}
+.swatch-cute{--swatch-bg:#381b31;--swatch-accent:#c94c87}
 .swatch-black{--swatch-bg:#000;--swatch-accent:#b9b9b9}
 .swatch-matrix{--swatch-bg:#000;--swatch-accent:#65ed91}
 .appearance-choice-caption{grid-area:caption;display:grid;gap:3px;min-width:0}

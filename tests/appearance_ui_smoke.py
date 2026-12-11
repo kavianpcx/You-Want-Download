@@ -47,7 +47,7 @@ def run(page, base):
         .map(name=>css.getPropertyValue(name).trim());
     }""")
     surface, text, muted, action, on_action, track, thumb = pink
-    assert surface == '#090909' and colors['cute'] == '#000'
+    assert surface == '#381b31' and colors['cute'] == '#2b1425'
     assert colors['black'] == colors['cinema'] == '#000'
     expect(page.locator('.nav-btn[data-view=settings] svg use')).to_have_attribute('href','#i-settings')
     assert page.locator('.nav-btn[data-view=settings] svg').evaluate("el=>getComputedStyle(el).display") != 'none'
@@ -60,11 +60,12 @@ def run(page, base):
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     for target in ['.brand-icon','.window-app-icon']:
         assert 'pink-brand.svg' in page.locator(target).evaluate("el=>getComputedStyle(el,'::after').backgroundImage")
+        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::after').pointerEvents") == 'none'
         assert page.locator(target+' > svg').evaluate("el=>getComputedStyle(el).display") != 'none'
         expect(page.locator(target+' use')).to_have_attribute('href','#i-download')
     for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
-    assert colors['matrix'] == '#000' and len(set(colors.values())) == 3, colors
+    assert colors['matrix'] == '#000' and len(set(colors.values())) == 4, colors
     for target in ['#queue-start','#queue-stop','#paste-start','#action-resume']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
         assert page.locator(target+' > span').evaluate("el=>getComputedStyle(el).clipPath") == 'inset(50%)', target
