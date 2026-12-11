@@ -17,7 +17,7 @@ BRIDGE = """
 
 window.calls=[];
 window.go={main:{NativeReviewWindow:{
-Review: async()=>({theme:new URLSearchParams(location.search).get('theme')||'cute',links:['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png'],previewNames:['path','index.html','view','files.rar','fetch','a.png'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'}]}),
+Review: async()=>({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'}]}),
 ChooseFolder: async()=> 'C:/Videos',
 FileTypeIcon: async()=> '',
 Confirm: async x=>{calls.push(x);if(calls.length===1)throw Error('Folder is not writable')},
@@ -79,5 +79,23 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.goto(f'http://127.0.0.1:{server.server_port}/?empty')
         expect(page.locator('#queue-hint')).to_have_text('Create a queue in Queues first.')
         expect(page.get_by_role('checkbox',name='Add to queue')).to_be_disabled()
+        page.goto(f'http://127.0.0.1:{server.server_port}/?many')
+        rows=page.locator('#files tr')
+        expect(rows).to_have_count(20)
+        viewport=page.locator('section[aria-label="Browser links"]')
+        assert viewport.evaluate('e=>e.scrollHeight>e.clientHeight')
+        footer=page.locator('footer')
+        bottom=footer.bounding_box()
+        assert bottom['y']+bottom['height']<=400
+        page.get_by_role('checkbox',name='Add to queue').check()
+        assert footer.bounding_box()==bottom
+        assert page.locator('#queue-picker').evaluate("e=>getComputedStyle(e).textAlignLast")=='center'
+        heading_x=page.locator('#queue-options > span').first.bounding_box()
+        control_x=page.locator('#queue-picker').bounding_box()
+        assert abs((heading_x['x']+heading_x['width']/2)-(control_x['x']+control_x['width']/2))<=1
+        viewport.evaluate('e=>e.scrollTop=e.scrollHeight')
+        assert viewport.evaluate('e=>e.scrollTop>0')
+        assert footer.bounding_box()==bottom
+
     server.shutdown()
 print('PASS: native review assets filter, no fetch, explicit selection, folder and named queue, correction and close')
