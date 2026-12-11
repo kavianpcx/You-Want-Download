@@ -48,6 +48,10 @@ def run(page, base):
     assert contrast(action,on_action) >= 4.5 and contrast(track,thumb) >= 3, pink
     for target in ['.nav-btn[data-view=settings]', '.nav-btn[data-view=updates]', '#new-download', '#browser-ext-setup', '.save-settings']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
+    for target in ['.brand-icon','.window-app-icon']:
+        assert 'pink-brand.svg' in page.locator(target).evaluate('el=>getComputedStyle(el).backgroundImage')
+    for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
+        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     assert len(set(colors.values())) == 4, colors
     assert icons['classic'] == icons['light'] == 'none', icons
     assert icons['cinema'] != 'none' and icons['cute'] not in ['none', icons['cinema']], icons
