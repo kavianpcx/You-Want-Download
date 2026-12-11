@@ -2,15 +2,15 @@
 
 After setup, right-click a direct HTTP(S) download link and choose **Download with You Want Download…**. The desktop app opens its Add dialog with that exact link and your saved settings. Choose another folder if you want, then select **Start download** or cancel. With direct handoff configured, a single link does not open a browser review tab or touch the clipboard. If the desktop app is closed, the latest request waits locally for up to 15 minutes; open the app to review it.
 
-For several links, highlight them or select plain HTTP(S) URLs and choose **Review selected links in You Want Download**. After you pick the links in the browser's review tab, send them to desktop review. If the native helper is unavailable, the browser review tab offers **Copy link for desktop**. This changes the clipboard only when you click it.
+For several files, highlight the links and choose **Review selected links in You Want Download**, or use **Review file links on this page in You Want Download**. With the native helper, the desktop review opens directly. It shows each file’s icon, extension and URL; file types are inferred from the URL, not verified content. Tick the rows you want, then choose **Start now** or **Add to queue**. Downloads saved to a queue stay on hold until you start it. If direct handoff is unavailable, the browser review tab lets you retry the handoff or copy a link for the desktop app.
 
 The extension does not watch or interrupt normal browser downloads. It acts on its context menu commands and, only on an opted-in tab, on the optional selection button or ordinary clicks on clear direct file links. It starts no download on its own. It forwards no cookies, credentials, or request headers, so browser-only authenticated files may not work. Browser-restricted pages may allow right-clicking a direct link but prevent reading a highlighted selection.
 
 ## Set up from the Windows desktop app
 
-1. Open **Options → General → Browser integration**, or use the one-time setup banner.
+1. In the desktop app, open **Settings → General → Browser integration → Set up in browser**.
 2. Select your installed Chromium-family browser and choose **Prepare and open browser**. You Want Download extracts its bundled extension into a stable, user-owned folder. When the build includes the bundled native helper, the app registers direct handoff for that browser only. It does not change browser policy or install the extension itself.
-3. In the browser's Extensions page, enable **Developer mode**, choose **Load unpacked**, and select the folder shown in the app. **Copy folder path** is available if you need it. Follow the browser's own warnings or permissions. A managed browser may not permit unpacked extensions.
+3. In the browser's Extensions page, enable **Developer mode**, choose **Load unpacked**, and select the folder shown in the app. The app shows the bundled extension version after preparing it. **Copy folder path**, **Show folder**, and **Open Extensions page** let you finish or return to setup without downloading a ZIP. If already loaded, click **Reload** in the browser. The app does not know whether you approved installation; to check handoff, keep it open and send a test link from the browser. Follow the browser's own warnings or permissions. A managed browser may not permit unpacked extensions.
 
 No separate archive or command line is needed for Windows builds that include the helper. The browser controls extension installation; there is not currently a store listing. To disable the integration, remove the extension in your browser. You can also remove the selected browser's native messaging registration shown below.
 
@@ -47,13 +47,13 @@ go build -o "$host/ywd-browser-host" ./cmd/ywd-browser-host
 "$host/ywd-browser-host" --manifest > "$manifests/com.you_want_download.browser.json"
 ```
 
-Once registered, use the context menu, uncheck any links you don't want, and choose **Send selected links to desktop review**. Registration is per-user and is never performed silently. To disconnect, remove the browser's registration key on Windows or its manifest on Linux, and remove the extension in the browser. The unpacked extension uses a fixed development ID; an eventual Chrome Web Store/Edge Add-ons package needs submission, review and its verified production origin in the native-host manifest. This prototype does not ship a store listing or silently register the helper.
+Once registered, use the context menu to open desktop review, then tick the files you want there. Registration is per-user and is never performed silently. To disconnect, remove the browser's registration key on Windows or its manifest on Linux, and remove the extension in the browser. The unpacked extension uses a fixed development ID; an eventual Chrome Web Store/Edge Add-ons package needs submission, review and its verified production origin in the native-host manifest. This prototype does not ship a store listing or silently register the helper.
 
 ## Optional button next to a selection
 
 Pin the extension in Chrome or Edge, then click its toolbar icon on an ordinary webpage to turn the selection button and direct-file click review on for that tab. Highlight the text of one or more direct links and click **Download with You Want Download** beside the selection. The button appears only for actual selected links to public-looking HTTP(S) addresses, not plain text, browser-internal pages, local addresses, or more than 20 links. For plain HTTP(S) URLs, use the existing selection context menu.
 
-One link is sent to the desktop confirmation; several go to the existing review list first. Nothing downloads until you confirm it in the desktop app. Press Escape or × to dismiss the button. Clicking the toolbar icon again disables it, and leaving the site or closing the tab resets it; no permanent website access is requested. The optional button does not capture normal downloads or browser authentication.
+One link opens desktop confirmation; several open the desktop review list when the helper is available. The browser review tab is a fallback. Nothing downloads until you confirm it in the desktop app. Press Escape or × to dismiss the button. Clicking the toolbar icon again disables it, and leaving the site or closing the tab resets it; no permanent website access is requested. The optional button does not capture normal downloads or browser authentication.
 
 ## Click a direct file without copying
 

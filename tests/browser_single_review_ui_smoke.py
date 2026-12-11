@@ -18,13 +18,14 @@ URL = "https://example.test/download.zip?signature=keep-exactly!"
 BRIDGE = """
 window.calls = [];
 window.go = {main:{App:{
-  State:async()=>({version:'0.5.3', items:[], queues:[], settings:{
+  State:async()=>({version:'0.5.3', items:[], queues:[{id:'named',name:'Work'},{id:'scheduled',name:'Weekly',weeklySchedule:{weekdays:[1]}}], settings:{
     segments:8, concurrency:3, retries:2, autoPaste:true, downloadDirectory:'/saved downloads'
   }}),
   WindowIsMaximised:async()=>false,
   Clipboard:async()=>{calls.push(['clipboard']);return 'https://example.test/unrelated.zip'},
   ChooseDirectory:async()=>{calls.push(['choose']);return '/one-off folder'},
   ReviewBatch:async urls=>urls.map((url,i)=>({url,error:urls.indexOf(url)<i?'Duplicate link':''})),
+  SaveBatch:async req=>{calls.push(['queue',req]);return req.queueId||'new-queue'},
   AddReviewedDownloads:async req=>{calls.push(['start',req]);return ['fixture-new-id']},
 }}};
 """
@@ -68,7 +69,13 @@ def run(base):
         page.evaluate("window.calls=[]")
         other = "https://example.test/other.odd?signature=plus+%2B!"
         assert page.evaluate("urls=>window.reviewDownloadLinks(urls)", [URL,other,URL])
-        expect(dialog.locator("#paste-rows bdi")).to_have_text([URL,other,URL])
+        dialog = page.get_by_role("dialog", name="Review browser downloads")
+        expect(dialog.get_by_role("textbox", name="Paste links")).not_to_be_visible()
+        expect(dialog.locator("#paste-rows .paste-filename + bdi")).to_have_text([URL,other,URL])
+        expect(dialog.get_by_text("ZIP · Archive", exact=True)).to_have_count(2)
+        expect(dialog.locator(".paste-file-icon[data-file-type=archives] use").first).to_have_attribute("href","#i-file-archives")
+        expect(dialog.get_by_text("ODD · Other file", exact=True)).to_be_visible()
+        assert dialog.locator("#paste-rows").evaluate("el=>getComputedStyle(el).scrollbarWidth") == "thin"
         expect(dialog.get_by_text("1 duplicate", exact=False)).to_be_visible()
         expect(dialog.get_by_role("button", name="Start selected now")).to_be_disabled()
         expect(dialog.get_by_role("checkbox", name="Select link 3")).to_be_disabled()
@@ -76,6 +83,33 @@ def run(base):
         dialog.get_by_role("button", name="Start selected now").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("calls") == [["start", {"urls":[other],"directory":""}]]
+        page.evaluate("window.calls=[]")
+        html = "https://example.test/notes.html"
+        rar = "https://example.test/part01.rar?token=exact%2B!"
+        assert page.evaluate("urls=>window.reviewDownloadLinks(urls)", [html,rar,other])
+        expect(dialog.get_by_text("RAR · Archive", exact=True)).to_be_visible()
+        expect(dialog.get_by_text("HTML · Web page", exact=True)).to_be_visible()
+        dialog.get_by_role("checkbox", name="Select all addable").check()
+        dialog.get_by_role("checkbox", name="Select link 1").uncheck()
+        dialog.get_by_role("radio", name="Add to queue").check()
+        dialog.get_by_role("combobox", name="Queue",exact=True).click()
+        expect(dialog.get_by_role("option", name="Weekly (scheduled)")).to_have_attribute("aria-disabled", "true")
+        dialog.get_by_role("option", name="Work").click()
+        assert page.evaluate("calls") == []
+        dialog.get_by_role("button", name="Add selected to queue").click()
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("calls") == [["queue", {"urls":[rar,other],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
+        page.evaluate("window.calls=[]")
+        assert page.evaluate("urls=>window.reviewDownloadLinks(urls)", [rar,other])
+        dialog.get_by_role("checkbox", name="Select link 1").check()
+        dialog.get_by_role("radio", name="Add to queue").check()
+        dialog.get_by_role("combobox", name="Queue",exact=True).click()
+        dialog.get_by_role("option", name="New queue…").click()
+        expect(dialog.get_by_role("button", name="Add selected to queue")).to_be_disabled()
+        dialog.get_by_role("textbox", name="Queue name").fill("Weekend")
+        dialog.get_by_role("button", name="Add selected to queue").click()
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("calls") == [["queue", {"urls":[rar],"directory":"","queueId":"","queueName":"Weekend","manualOnly":True}]]
         assert page.locator("#batch-dialog").count() == 0
         assert not errors, errors
         assert not remote, remote
@@ -100,7 +134,7 @@ window.go.main.App.TakeBrowserLinks = async () => {
         expect(cold_dialog.get_by_role("textbox", name="Save to")).to_have_value("/saved downloads")
         expect(cold_dialog.locator("#paste-defaults")).to_contain_text("8 saved connections")
         assert cold.evaluate("calls") == []
-        print("Browser confirmation: exact signed URLs, batch review without queues, selected starts, cold defaults and folder override")
+        print("Browser confirmation: exact signed URLs, file-type labels/icons, selected starts and queue-only submission, cold defaults and folder override")
         browser.close()
 
 

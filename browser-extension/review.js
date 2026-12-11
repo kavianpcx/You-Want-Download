@@ -13,12 +13,12 @@ async function show() {
     return;
   }
 
-  const { links } = collectLinks(ywdReview.links.join('\n'));
+  const { links } = collectLinks(ywdReview.links);
   const limited = ywdReview.limited;
   status.textContent = !links.length
     ? 'No supported links found. Select plain HTTP(S) links or right-click a link.'
-    : ywdReview.directFallback ? 'Could not reach desktop review. Try sending again or copy the link for desktop.'
-    : limited ? 'Only the first 20 supported links are shown.' : 'Ready to send for review or copy.';
+    : 'Could not reach desktop review. Try sending again or copy the links for desktop.' +
+      (limited ? ' Only the first 20 supported links are shown.' : '');
   send.disabled = !links.length;
   for (const link of links) {
     const entry = document.createElement('li');

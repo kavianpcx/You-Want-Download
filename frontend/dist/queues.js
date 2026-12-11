@@ -141,9 +141,9 @@
    const settingTime=startEnabled.checked||endEnabled.checked;
    const date=byId('queue-once-fields'), days=byId('queue-repeat-fields');
    const detail=!startEnabled.checked&&endEnabled.checked?endDetail:startDetail;
-   if(date.parentElement!==detail)detail.append(date,days);
+   if(date.parentElement!==detail)detail.append(date);
    date.hidden=repeat||!settingTime;
-   days.hidden=!repeat||!settingTime;
+   days.hidden=!repeat;
    byId('queue-date-caption').textContent=startEnabled.checked?'Start date':'Stop date';
    byId('queue-clock-note').hidden=!settingTime;
    startControls.disable(!startEnabled.checked);
@@ -666,6 +666,7 @@
      if(manager.open){selectedQueue=available.some(q=>q.id===selectedQueue)?selectedQueue:available[0]?.id||'';managerPicker.value=selectedQueue}
      if (assignment.open) renderAssignment();
    }
+   state.queues=nextQueues;
    jobs=nextJobs;
    if (manager.open) renderManager();
  }

@@ -54,11 +54,22 @@ def check(page, base):
     expect(repeat).to_be_checked()
     expect(start).not_to_be_checked()
     expect(stop).not_to_be_checked()
-    expect(dialog.get_by_role("checkbox", name="Monday")).to_be_hidden()
+    monday = dialog.get_by_role("checkbox", name="Monday")
+    expect(monday).to_be_visible()
+    assert dialog.locator("#queue-repeat-fields").bounding_box()["y"] < start.bounding_box()["y"]
+    assert dialog.locator("#queue-repeat-fields input").count() == 7
+    monday.check()
+    expect(dialog.get_by_role("button", name="Save schedule")).to_be_disabled()
+    assert page.evaluate("fixture.calls.length") == 0
     stop.check()
     expect(dialog.get_by_role("combobox", name="End hour")).to_be_enabled()
     expect(dialog.get_by_role("combobox", name="Start hour")).to_be_disabled()
     expect(dialog.get_by_role("checkbox", name="Monday")).to_be_visible()
+    expect(monday).to_be_checked()
+    once.check()
+    expect(monday).to_be_hidden()
+    repeat.check()
+    expect(monday).to_be_checked()
     once.check()
     expect(dialog.locator("#queue-end-detail").get_by_text("Stop date")).to_be_visible()
     start.check()

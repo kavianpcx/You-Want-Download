@@ -31,10 +31,11 @@ type BatchReviewRow struct {
 }
 
 type BatchRequest struct {
-	URLs      []string `json:"urls"`
-	Directory string   `json:"directory"`
-	QueueID   string   `json:"queueId"`
-	QueueName string   `json:"queueName"`
+	URLs       []string `json:"urls"`
+	Directory  string   `json:"directory"`
+	QueueID    string   `json:"queueId"`
+	QueueName  string   `json:"queueName"`
+	ManualOnly bool     `json:"manualOnly,omitempty"`
 }
 
 func ReviewBatch(links []string) ([]BatchReviewRow, error) {
@@ -137,7 +138,7 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 			if i < 0 {
 				return errors.New("queue not found")
 			}
-			if e.queues[i].ScheduledAt != "" {
+			if q := e.queues[i]; q.ScheduledAt != "" || (arg.ManualOnly && (q.WeeklySchedule != nil || q.StopAt != "")) {
 				return errors.New("clear the queue schedule before adding more links")
 			}
 		}
@@ -159,12 +160,24 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 				rollback()
 				return errors.New("a selected link is already in this queue")
 			}
-			target, err := e.uniqueTargetLocked(dir, nameFromURL(row.URL))
+			destination := dir
+			if arg.ManualOnly && arg.Directory == "" && e.settings.SeparatePrograms && e.settings.ProgramsDirectory != "" && isInstaller("", row.URL) {
+				destination = filepath.Clean(e.settings.ProgramsDirectory)
+				if !filepath.IsAbs(destination) {
+					rollback()
+					return errors.New("choose an absolute installer folder")
+				}
+				if err := os.MkdirAll(destination, 0755); err != nil {
+					rollback()
+					return err
+				}
+			}
+			target, err := e.uniqueTargetLocked(destination, nameFromURL(row.URL))
 			if err != nil {
 				rollback()
 				return err
 			}
-			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "held", CreatedAt: now, QueueID: queueID, QueuePosition: position, QueueHeld: true, Connections: e.settings.Segments}
+			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: destination, Target: target, Status: "held", CreatedAt: now, QueueID: queueID, QueuePosition: position, QueueHeld: true, Connections: e.settings.Segments}
 			e.jobs = append([]*Job{j}, e.jobs...)
 		}
 		if err := e.saveLocked(); err != nil {

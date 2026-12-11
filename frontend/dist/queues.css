@@ -167,12 +167,12 @@
 .scheduler-event-group:last-of-type{border-bottom:1px solid var(--line,#43546b)}
 .scheduler-event-detail{padding-inline-start:24px}
 .scheduler-event-detail:empty{display:none}
-.scheduler-event-detail .scheduler-date,.scheduler-event-detail #queue-repeat-fields{margin-top:7px}
+.scheduler-event-detail .scheduler-date{margin-top:7px}
 .scheduler-event-detail .scheduler-window-row{grid-template-columns:minmax(98px,126px) minmax(0,1fr)}
 .scheduler-event-group .queue-toggle{font-weight:650}
 .scheduler-window-row{display:grid;grid-template-columns:minmax(122px,150px) minmax(0,1fr);align-items:center;gap:5px 10px;min-height:35px}
 .scheduler-window-row+.scheduler-window-row{margin-top:3px}
-#queue-repeat-fields{margin:0 0 7px}
+#queue-repeat-fields{margin:7px 0 0}
 #queue-clock-note{margin-top:4px}
 .queue-clock{min-width:0}
 .clock-selectors{display:flex;align-items:center;gap:5px}

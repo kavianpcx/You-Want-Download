@@ -1,44 +1,58 @@
 (() => {
  'use strict';
- const api=window.go?.main?.App;
- const d=document.createElement('dialog');
+ const api=window.go?.main?.App, d=document.createElement('dialog');
  d.className='queue-dialog';
  d.setAttribute('aria-labelledby','browser-setup-heading');
  d.innerHTML=`
-   <div class="dialog-content">
-    <div class="dialog-head"><div><h2 id="browser-setup-heading">Browser integration</h2><p>Send links you choose in your browser to desktop review. Nothing starts downloading automatically.</p></div><button type="button" class="icon-btn" data-browser-close aria-label="Close browser setup"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <label id="browser-setup-choice">Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
-    <p id="browser-setup-note">The app prepares its bundled extension and connects the selected browser to this app. Your browser still asks you to enable the extension. No separate ZIP is needed.</p>
-    <div id="browser-setup-instructions" hidden>
-      <ol><li>On the browser's Extensions page, enable <strong>Developer mode</strong>.</li><li>Choose <strong>Load unpacked</strong> and select this folder. If it is already installed, choose <strong>Reload</strong> on its extension card:</li></ol>
-      <label>Extension folder<input id="browser-setup-directory" readonly></label>
-      <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
-      <p>Right-click a file link and choose <strong>Download with You Want Download…</strong>. For several links, highlight them and choose <strong>Review selected links in You Want Download</strong>.</p>
-      <p>For one-click file review and the small button next to a selection, pin the extension, then click its icon on the page you want to use. The badge shows <strong>ON</strong> for that tab, including reloads and other pages on the same site. Leaving the site or clicking the icon again turns it off.</p>
+  <div class="dialog-content">
+   <div class="dialog-head"><div><h2 id="browser-setup-heading">Browser integration</h2><p>Review browser links in the app before downloading.</p></div><button type="button" class="icon-btn" data-browser-close aria-label="Close browser setup"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+   <label>Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
+   <p class="queue-note">The extension comes with the app. No separate ZIP or store download. You approve the extension in your browser.</p>
+   <section id="browser-setup-instructions" hidden aria-labelledby="browser-setup-ready">
+    <strong id="browser-setup-ready"></strong>
+    <p id="browser-setup-next"></p>
+    <ol><li>On your browser's <strong>Extensions</strong> page, turn on <strong>Developer mode</strong>.</li><li>Choose <strong>Load unpacked</strong> and select the folder below. If the extension is already on the page, choose <strong>Reload</strong> instead.</li><li>Keep the app open. Right-click a link and choose <strong>Download with You Want Download…</strong> to check that the desktop review opens.</li></ol>
+    <label>Extension folder<input id="browser-setup-directory" readonly></label>
+    <div class="queue-actions" style="display:flex;gap:7px;flex-wrap:wrap">
+     <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
+     <button type="button" class="secondary-btn" id="browser-setup-reveal">Show folder</button>
+     <button type="button" class="secondary-btn" id="browser-setup-reopen">Open Extensions page</button>
     </div>
-    <p id="browser-setup-status" class="queue-feedback" role="status" aria-live="polite"></p>
-    <div class="dialog-buttons"><button type="button" class="secondary-btn" id="browser-setup-guide">Manual setup help</button><button type="button" class="primary-btn" id="browser-setup-open">Prepare and open browser</button></div>
-   </div>`;
+    <p class="queue-note">For one-click file review, pin the extension, then click its icon on that page until the badge says <strong>ON</strong>. It turns off when you leave the site or click the icon again.</p>
+   </section>
+   <p id="browser-setup-status" class="queue-feedback" role="status" aria-live="polite"></p>
+   <div class="dialog-buttons"><button type="button" class="secondary-btn" id="browser-setup-guide">Manual setup help</button><button type="button" class="primary-btn" id="browser-setup-open">Prepare and open browser</button></div>
+  </div>`;
  document.body.append(d);
- const find=(s)=>d.querySelector(s);
- const browser=find('#browser-setup-browser'), button=find('#browser-setup-open');
+ const find=s=>d.querySelector(s), browser=find('#browser-setup-browser'), button=find('#browser-setup-open');
  const status=find('#browser-setup-status'), instructions=find('#browser-setup-instructions');
- const directory=find('#browser-setup-directory');
- const copy=find('#browser-setup-copy');
- let busy=false;
- let choices=[];
+ const directory=find('#browser-setup-directory'), ready=find('#browser-setup-ready'), next=find('#browser-setup-next');
+ const copy=find('#browser-setup-copy'), reveal=find('#browser-setup-reveal'), reopen=find('#browser-setup-reopen');
+ const prepared=new Map();
+ let busy=false, choices=[], selection='';
  const errorText=e=>e?.message||String(e);
  function toggleControls(){
-  button.disabled=busy||!choices.length;
-  button.textContent=browser.value==='manual'?'Prepare extension folder':'Prepare and open browser';
+  const item=prepared.get(browser.value);
+  const manual=browser.value==='manual';
+  button.disabled=busy||!choices.length||!api?.PrepareBrowserExtension;
+  button.textContent=item?'Prepare again':manual?'Prepare extension folder':'Prepare and open browser';
   browser.disabled=busy||!choices.length;
   browser.dispatchEvent(new Event('ywd:select-refresh'));
-  copy.disabled=busy;
+  copy.disabled=busy||!item||!api?.CopyBrowserSetupPath;
+  reveal.disabled=busy||!item||!api?.RevealBrowserExtensionFolder;
+  reopen.hidden=manual||!api?.OpenBrowserExtensionsPage;
+  reopen.style.display=reopen.hidden?'none':'';
+  reopen.disabled=busy||!item;
+  instructions.hidden=!item;
+  if(!item)return;
+  directory.value=item.directory;
+  ready.textContent=item.version?'Extension package v'+item.version+' is ready':'Extension package is ready';
+  next.textContent=(item.opened?'Complete installation in your browser.':item.page?'Open '+item.page+' in your browser to continue.':'Open the Extensions page from your browser menu to continue.')
+   +(item.nativeHandoff?' The desktop bridge is registered. Browser installation still needs your approval.':' Direct handoff is not configured. You can still copy links from the extension.');
  }
  async function refresh(){
   busy=true;
   choices=[];
-  instructions.hidden=true;
   browser.replaceChildren();
   status.textContent='Checking for browsers…';
   toggleControls();
@@ -50,7 +64,8 @@
     option.value=choice.id;
     browser.append(option);
    }
-   status.textContent=choices.length?'':'No supported browser was found. Use manual setup help for other systems or portable browsers.';
+   if(choices.some(c=>c.id===selection))browser.value=selection;
+   status.textContent=choices.length?'':'No supported browser was found. See manual setup help.';
   }catch(e){status.textContent='Could not check installed browsers: '+errorText(e)}
   finally{busy=false;toggleControls()}
  }
@@ -59,28 +74,36 @@
   d.showModal();
   void refresh();
  };
- browser.addEventListener('change',toggleControls);
- button.addEventListener('click',async()=>{
-  if(busy||!choices.some(c=>c.id===browser.value)||!api?.PrepareBrowserExtension)return;
-  busy=true;
-  toggleControls();
-  status.textContent='Preparing the bundled extension…';
-  instructions.hidden=true;
-  try{
-   const result=await api.PrepareBrowserExtension(browser.value);
-   directory.value=result.directory;
-   instructions.hidden=false;
-   status.textContent=(result.opened?'Complete the steps in your browser.':result.page?'Open '+result.page+' in your browser, then complete the steps.':'Open Extensions from your browser menu, then complete the steps.')
-    +(result.nativeHandoff?' Direct handoff is ready after installation.':' Direct handoff could not be configured. You can still copy links from the extension.');
-  }catch(e){status.textContent='Could not prepare browser integration: '+errorText(e)}
+ browser.addEventListener('change',()=>{selection=browser.value;status.textContent='';toggleControls()});
+ async function act(working, fn, fallback){
+  if(busy)return;
+  busy=true;status.textContent=working;toggleControls();
+  try{await fn()}catch(e){status.textContent=fallback(e)}
   finally{busy=false;toggleControls()}
+ }
+ button.addEventListener('click',()=>{
+  const id=browser.value;
+  if(!choices.some(c=>c.id===id)||!api?.PrepareBrowserExtension)return;
+  void act('Preparing the bundled extension…',async()=>{
+   const result=await api.PrepareBrowserExtension(id);
+   if(!result?.directory)throw new Error('the prepared folder was not returned');
+   prepared.clear(); // All browsers share the same bundled directory.
+   prepared.set(id,result);
+   selection=id;
+   status.textContent=result.opened?'Complete the steps in your browser.':'Extension folder prepared.';
+  },e=>'Could not prepare browser integration: '+errorText(e));
  });
- copy.addEventListener('click',async()=>{
-  try{
-   await api.CopyBrowserSetupPath(directory.value);
-   status.textContent='Folder path copied.';
-  }catch(e){directory.select();status.textContent='Select and copy the folder path manually.'}
- });
+ copy.addEventListener('click',()=>act('Copying folder path…',async()=>{
+  await api.CopyBrowserSetupPath(directory.value);
+  status.textContent='Folder path copied.';
+ },()=>{directory.focus();directory.select();return 'Select and copy the folder path manually.'}));
+ reveal.addEventListener('click',()=>act('Opening folder…',async()=>{
+  await api.RevealBrowserExtensionFolder();status.textContent='Extension folder opened.';
+ },e=>errorText(e)+'. Try copying the folder path.'));
+ reopen.addEventListener('click',()=>act('Opening browser extensions…',async()=>{
+  await api.OpenBrowserExtensionsPage(browser.value);
+  status.textContent='Complete the steps in your browser.';
+ },e=>errorText(e)+'. Open Extensions from your browser menu.'));
  find('[data-browser-close]').onclick=()=>{if(!busy)d.close()};
  find('#browser-setup-guide').onclick=()=>api?.OpenBrowserExtensionGuide?.();
  d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});

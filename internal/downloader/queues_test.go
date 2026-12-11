@@ -520,3 +520,51 @@ func TestRemoveFromQueueKeepsJobAndPartialBytes(t *testing.T) {
 		t.Fatalf("unexpected detached job: %+v / %v / %v / %q", got, err, readErr, data)
 	}
 }
+
+func TestManualBrowserBatchStaysHeldAndRejectsTimedQueue(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Length", "4")
+		if r.Method != "HEAD" {
+			_, _ = fmt.Fprint(w, "file")
+		}
+	}))
+	defer server.Close()
+	root := t.TempDir()
+	e := New(filepath.Join(root, "state.json"), root)
+	if err := e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	file := server.URL + "/archive.rar?signature=exact%2B!"
+	id, err := e.SaveBatch(BatchRequest{URLs: []string{file}, QueueName: "Browser", ManualOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := e.Snapshot().Items
+	if len(jobs) != 1 || jobs[0].URL != file || !jobs[0].QueueHeld || jobs[0].Status != "held" {
+		t.Fatalf("unexpected held jobs: %+v", jobs)
+	}
+	timed, err := e.SaveBatch(BatchRequest{URLs: []string{server.URL + "/week.zip"}, QueueName: "Timed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.ScheduleQueueWeekly(timed, WeeklyQueueRequest{LocalTime: "10:17", Weekdays: []int{1}, TimeZone: "UTC"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.SaveBatch(BatchRequest{URLs: []string{server.URL + "/extra.zip"}, QueueID: timed, ManualOnly: true}); err == nil {
+		t.Fatal("manually held download appended to an automatic schedule")
+	}
+	if got := len(e.Snapshot().Items); got != 2 {
+		t.Fatalf("unexpected queue mutation: %d items", got)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if requests.Load() != 0 {
+		t.Fatal("queue assignment made network requests before explicit start")
+	}
+	if n, err := e.StartQueue(id); err != nil || n != 1 {
+		t.Fatalf("explicit start: %d %v", n, err)
+	}
+	waitQueueFile(t, filepath.Join(root, "archive.rar"))
+}

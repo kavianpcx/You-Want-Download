@@ -2,16 +2,21 @@ import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS } from './lin
 
 const directMenu = 'download-direct-ywd';
 const selectionMenu = 'send-to-you-want-download';
+const pageMenu = 'review-ywd-page-files';
+const webPages = ['http://*/*', 'https://*/*'];
 const nativeHost = 'com.you_want_download.browser';
 chrome.runtime.onInstalled.addListener(() => {
   // Replace the previous menu definitions when an unpacked install is reloaded.
   chrome.contextMenus.removeAll(() => {
     chrome.contextMenus.create({
       id: directMenu, title: 'Download with You Want Download…', contexts: ['link'],
-      targetUrlPatterns: ['http://*/*', 'https://*/*']
+      targetUrlPatterns: webPages
     });
     chrome.contextMenus.create({
       id: selectionMenu, title: 'Review selected links in You Want Download', contexts: ['selection']
+    });
+    chrome.contextMenus.create({
+      id: pageMenu, title: 'Review file links on this page', contexts: ['page'], documentUrlPatterns: webPages
     });
   });
 });
@@ -27,22 +32,28 @@ function isDirectLink(url) {
   } catch { return false; }
 }
 
-export async function forwardDirectLink(url) {
-  if (!isDirectLink(url)) return false;
-  try {
-    const reply = await chrome.runtime.sendNativeMessage(nativeHost, { links: [url] });
-    if (reply?.ok === true) return true;
-  } catch { /* Missing helper: keep the person's chosen URL available for review. */ }
-  await stageLinks(url, true);
+async function forwardLinks(review, directFallback = false) {
+  if (review.links.length) {
+    try {
+      const reply = await chrome.runtime.sendNativeMessage(nativeHost, { links: review.links });
+      if (reply?.ok === true) return true;
+    } catch { /* Missing helper: keep the person's chosen links available for review. */ }
+  }
+  await stageLinks(review, directFallback);
   return false;
 }
 
+export async function forwardDirectLink(url) {
+  if (!isDirectLink(url)) return false;
+  return forwardLinks({ links: [url], limited: false }, true);
+}
+
 let pending = Promise.resolve();
-export function stageLinks(source, directFallback = false) {
+function stageLinks(review, directFallback) {
   // Only the most recent request is staged; tokens prevent an older tab showing it.
   pending = pending.catch(() => {}).then(async () => {
     const id = crypto.randomUUID();
-    await chrome.storage.session.set({ ywdReview: { id, directFallback, ...collectLinks(source) } });
+    await chrome.storage.session.set({ ywdReview: { id, directFallback, ...review } });
     return chrome.tabs.create({ url: chrome.runtime.getURL('review.html#' + id) });
   });
   return pending;
@@ -70,6 +81,25 @@ function selectedAnchorURLs() {
   }
   return [...found];
 }
+// A single user-invoked scan of the current frame. No requests, subframe scans,
+// background listener, or automatic download. Filtering runs in the worker.
+function pageAnchors() {
+  const anchors = document.links;
+  const found = [];
+  for (let i = 0; i < Math.min(anchors.length, 4000); i++) {
+    const anchor = anchors[i];
+    if (typeof anchor.href === 'string' && anchor.href.length <= 2048 &&
+        /^https?:\/\//i.test(anchor.href)) {
+      found.push([anchor.href, anchor.hasAttribute('download')]);
+    }
+  }
+  return found;
+}
+
+function frameTarget(info, tab) {
+  return { tabId:tab.id, frameIds:[Number.isInteger(info.frameId) ? info.frameId : 0] };
+}
+
 chrome.contextMenus.onClicked.addListener(async (info,tab) => {
   if (info.menuItemId === directMenu) {
     // This is a separate, explicit browser command; ordinary browser downloads
@@ -78,17 +108,30 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
     catch (error) { console.error('Could not forward the link for desktop review', error); }
     return;
   }
-  if (info.menuItemId !== selectionMenu) return;
-  const source=[info.linkUrl||''];
-  if(info.selectionText && Number.isInteger(tab?.id)){
-    try{
-      const opt={target:{tabId:tab.id,frameIds:[Number.isInteger(info.frameId)?info.frameId:0]},func:selectedAnchorURLs};
-      const results=await chrome.scripting.executeScript(opt);
-      if(Array.isArray(results[0]?.result))source.push(...results[0].result.slice(0,21));
-    }catch{ /* Restricted pages/frames: review only the explicit link or text. */ }
+  if (info.menuItemId !== selectionMenu && info.menuItemId !== pageMenu) return;
+  const page = info.menuItemId === pageMenu;
+  const source = page ? [] : [info.linkUrl || ''];
+  if ((page || info.selectionText) && Number.isInteger(tab?.id)) {
+    try {
+      const results = await chrome.scripting.executeScript({
+        target: frameTarget(info, tab), func: page ? pageAnchors : selectedAnchorURLs
+      });
+      const candidates = results[0]?.result;
+      if (Array.isArray(candidates)) {
+        if (page) {
+          for (const candidate of candidates.slice(0,4000)) {
+            if (Array.isArray(candidate) && isInlineDirectFile(candidate[0], candidate[1]))
+              source.push(candidate[0]);
+          }
+        } else {
+          source.push(...candidates.slice(0, MAX_LINKS + 1));
+        }
+      }
+    } catch { /* Restricted pages/frames: review only the explicit link or text, if any. */ }
   }
-  if(typeof info.selectionText==='string' && info.selectionText.length<=16384)source.push(info.selectionText);
-  try { await stageLinks(source.join('\n')); }
+  if (!page && typeof info.selectionText === 'string' && info.selectionText.length <= 16384)
+    source.push(...info.selectionText.trim().split(/\s+/u));
+  try { await forwardLinks(collectLinks(source)); }
   catch (error) { console.error('Could not open You Want Download review', error); }
 });
 
@@ -175,7 +218,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message.type === 'ywd-inline-click' && (message.links.length !== 1 ||
       !isInlineDirectFile(message.links[0], message.download))) return false;
   const links = [...new Set(message.links)];
-  (links.length === 1 ? forwardDirectLink(links[0]) : stageLinks(links.join('\n')))
+  (links.length === 1 ? forwardDirectLink(links[0]) : forwardLinks(collectLinks(links)))
     .then(() => reply({ok:true}), () => reply({ok:false}));
   return true;
 });

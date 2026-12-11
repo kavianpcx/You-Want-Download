@@ -184,7 +184,7 @@
  <form id="add-form" class="dialog-content paste-dialog">
   <div class="dialog-head paste-heading">
    <div class="paste-heading-icon" aria-hidden="true"><svg><use href="#i-link"/></svg></div>
-   <div><h2 id="dialog-heading">Add URLs</h2><p>Paste links to review them and start the ones you choose.</p></div>
+   <div><h2 id="dialog-heading">Add URLs</h2><p id="paste-heading-description">Paste links to review them and start the ones you choose.</p></div>
    <button type="button" class="icon-btn" data-paste-dismiss aria-label="Close Add URLs"><svg><use href="#i-close"/></svg></button>
   </div>
   <div class="paste-stage">
@@ -207,6 +207,18 @@
    <button class="icon-btn" id="paste-reset-folder" type="button" hidden aria-label="Use saved download folders" title="Use saved download folders"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
   <p id="paste-defaults" class="paste-defaults"></p>
+  <fieldset id="paste-batch-mode" hidden>
+   <legend>When to start</legend>
+   <div class="scheduler-choice">
+    <label><input id="paste-now" name="paste-action" type="radio" checked> Start now</label>
+    <label><input id="paste-queue" name="paste-action" type="radio"> Add to queue</label>
+   </div>
+   <div id="paste-queue-fields" hidden>
+    <label>Queue<select id="paste-queue-picker"></select></label>
+    <label id="paste-queue-name-label" hidden>Queue name<input id="paste-queue-name" type="text" maxlength="80" placeholder="Name your queue"></label>
+    <p>Downloads wait until you start the queue. Scheduled queues aren’t available here.</p>
+   </div>
+  </fieldset>
   <details id="add-advanced" class="advanced-options" hidden>
    <summary>Single-link options <span>File name, connections, SHA-256, schedule</span></summary>
    <label>File name <span>(optional)</span><input id="add-filename" type="text" placeholder="Use the filename from the link"></label>
@@ -247,6 +259,10 @@
        <label><input id="queue-mode-once" type="radio" name="queue-mode" value="once" checked> Once</label>
        <label><input id="queue-mode-repeat" type="radio" name="queue-mode" value="repeat"> Repeat on selected days</label>
       </div>
+         <fieldset id="queue-repeat-fields" hidden>
+          <legend>Days of the week</legend>
+          <div class="scheduler-weekdays"></div>
+         </fieldset>
       <div class="scheduler-window">
        <div id="queue-start-fields" class="scheduler-event-group">
         <div class="scheduler-window-row">
@@ -259,10 +275,6 @@
           <input id="queue-date" type="hidden">
           <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-controls="queue-calendar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>Choose date</span></button>
          </div>
-         <fieldset id="queue-repeat-fields" hidden>
-          <legend>Days of the week</legend>
-          <div class="scheduler-weekdays"></div>
-         </fieldset>
         </div>
        </div>
        <div id="queue-end-fields" class="scheduler-event-group">

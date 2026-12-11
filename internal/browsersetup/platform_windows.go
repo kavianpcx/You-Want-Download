@@ -70,3 +70,11 @@ func Open(path, page string) bool {
 	_ = cmd.Process.Release()
 	return true
 }
+
+func Reveal(directory string) bool {
+	root := os.Getenv("SystemRoot")
+	if !filepath.IsAbs(root) {
+		return false
+	}
+	return Open(filepath.Join(root, "explorer.exe"), directory)
+}

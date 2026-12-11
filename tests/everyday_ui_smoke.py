@@ -38,9 +38,11 @@ window.go={main:{App:{
     BrowserSetupChoices:async()=>[{id:'chrome',name:'Google Chrome'},{id:'edge',name:'Microsoft Edge'},{id:'manual',name:'Manual setup'}],
     PrepareBrowserExtension:async id=>{
         fixture.calls.push(['prepare-browser',id]);
-        return {directory:'/fixture/browser-extension',page:id==='manual'?'':'edge://extensions/',opened:id!=='manual',nativeHandoff:id!=='manual'};
+        return {directory:'/fixture/browser-extension',version:'0.4.3',page:id==='manual'?'':'edge://extensions/',opened:id!=='manual',nativeHandoff:id!=='manual'};
     },
     CopyBrowserSetupPath:async path=>fixture.calls.push(['copy-browser-path',path]),
+    RevealBrowserExtensionFolder:async()=>fixture.calls.push(['reveal-browser-folder']),
+    OpenBrowserExtensionsPage:async id=>fixture.calls.push(['reopen-extensions',id]),
 
     ReviewPastedLinks:async input=>[...input.matchAll(/https?:\/\/[^\s,()]+/g)].map(([url])=>({url,status:'valid'})),
     AddReviewedDownloads:async req=>{
@@ -385,7 +387,13 @@ def inline_extension_setup(page, base):
     expect(dialog.get_by_role('textbox',name='Extension folder')).to_have_value('/fixture/browser-extension')
     dialog.get_by_role('button',name='Copy folder path').click()
     expect(dialog.get_by_text('Folder path copied.')).to_be_visible()
-    assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension']]
+    expect(dialog.get_by_text('Extension package v0.4.3 is ready')).to_be_visible()
+    expect(dialog.get_by_text('Browser installation still needs your approval.',exact=False)).to_be_visible()
+    dialog.get_by_role('button',name='Show folder').click()
+    expect(dialog.get_by_text('Extension folder opened.')).to_be_visible()
+    dialog.get_by_role('button',name='Open Extensions page').click()
+    expect(dialog.get_by_text('Complete the steps in your browser.')).to_be_visible()
+    assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension'],['reveal-browser-folder'],['reopen-extensions','edge']]
     page.keyboard.press('Escape')
     expect(dialog).not_to_be_visible()
 
@@ -404,7 +412,8 @@ def manual_extension_preparation(page, base):
     assert page.evaluate('fixture.calls') == []
     dialog.get_by_role('button',name='Prepare extension folder').click()
     expect(dialog.get_by_text('Reload',exact=True)).to_be_visible()
-    expect(dialog.get_by_role('status')).to_contain_text('Open Extensions from your browser menu')
+    expect(dialog.get_by_text('Open the Extensions page from your browser menu',exact=False)).to_be_visible()
+    expect(dialog.get_by_role('button',name='Open Extensions page')).to_be_hidden()
     assert page.evaluate('fixture.calls') == [['prepare-browser','manual']]
 
 

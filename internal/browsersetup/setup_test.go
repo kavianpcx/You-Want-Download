@@ -110,3 +110,29 @@ func TestPrepareInvalidBundleDoesNotOverwriteExistingExtension(t *testing.T) {
 		}
 	}
 }
+
+func TestPreparedDirectoryAndPackageVersion(t *testing.T) {
+	root := t.TempDir()
+	if _, err := VerifyDirectory(root); err == nil {
+		t.Fatal("folder reported prepared before package extraction")
+	}
+	source := fstest.MapFS{}
+	for _, name := range files {
+		source[name] = &fstest.MapFile{Data: []byte(name)}
+	}
+	source["manifest.json"] = &fstest.MapFile{Data: []byte(`{"version":"0.4.3"}`)}
+	if got, err := PackageVersion(source); err != nil || got != "0.4.3" {
+		t.Fatalf("unexpected package version %q, %v", got, err)
+	}
+	directory, _, err := Prepare(root, source, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := VerifyDirectory(root); err != nil || got != directory {
+		t.Fatalf("unexpected package folder %q, %v", got, err)
+	}
+	source["manifest.json"].Data = []byte(`{"version":"0.4.3 beta"}`)
+	if _, err := PackageVersion(source); err == nil {
+		t.Fatal("invalid extension version accepted")
+	}
+}

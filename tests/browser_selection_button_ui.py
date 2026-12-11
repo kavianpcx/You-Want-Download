@@ -55,6 +55,13 @@ def run(port):
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.goto(f"http://127.0.0.1:{port}/")
         page.evaluate("""() => {
+          const realAttach=Element.prototype.attachShadow;
+          window.testShadows=[];
+          Element.prototype.attachShadow=function (opts) {
+            const shadow=realAttach.call(this, opts);
+            testShadows.push(shadow);
+            return shadow;
+          };
           window.sentMessages=[]; window.bridgeOK=true;
           window.chrome ||= {};
           window.chrome.runtime={sendMessage:async msg=>{sentMessages.push(msg);return {ok:window.bridgeOK};}};
@@ -74,8 +81,23 @@ def run(port):
         drag(page, "#direct")
         expect(bubble).to_be_visible()
         assert page.evaluate("sentMessages") == []
-        assert bubble.bounding_box()["height"] <= 30
+        assert bubble.bounding_box()["height"] <= 28
+        assert bubble.bounding_box()["width"] <= 100
+        assert page.evaluate("""() => {
+          const [action, close]=testShadows[0].querySelectorAll('button');
+          return action.getAttribute('aria-label')==='Review link in You Want Download' &&
+            close.getAttribute('aria-label')==='Dismiss download review' &&
+            action.querySelector('svg') && [action,close].every(by=>
+              by.offsetWidth>=24 && by.offsetHeight>=24);
+        }""")
         rect = bubble.bounding_box()
+        endpoint = page.evaluate("""() => {
+          const focus=getSelection(), caret=document.createRange();
+          caret.setStart(focus.focusNode,focus.focusOffset);caret.collapse(true);
+          return caret.getBoundingClientRect().toJSON();
+        }""")
+        assert abs(endpoint["x"] - rect["x"]) <= 2
+        assert 4 <= rect["y"] - endpoint["bottom"] <= 6
         page.mouse.click(rect["x"]+22, rect["y"]+rect["height"]/2)
         assert page.evaluate("sentMessages[0]") == {
             "type":"ywd-inline-review","links":["https://files.example.org/book.zip?sig=a+b%2B!"]}
@@ -93,6 +115,24 @@ def run(port):
         page.keyboard.press("Escape")
         expect(bubble).to_be_hidden()
         assert len(page.evaluate("sentMessages")) == 2
+        # Keep the control inside a narrow viewport and above a bottom-edge selection.
+        page.evaluate("getSelection().removeAllRanges()")
+        page.set_viewport_size({"width":270,"height":330})
+        page.locator("#direct").evaluate("""a=>Object.assign(a.style,{
+          position:'fixed',bottom:'8px',right:'4px',whiteSpace:'nowrap'
+        })""")
+        drag(page, "#direct")
+        expect(bubble).to_be_visible()
+        rect = bubble.bounding_box()
+        line = page.locator("#direct").bounding_box()
+        assert 0 <= rect["x"] and rect["x"] + rect["width"] <= 270
+        assert 0 <= rect["y"] and rect["y"] + rect["height"] <= line["y"]
+        page.evaluate("testShadows[0].querySelector('button:last-child').focus()")
+        page.keyboard.press("Enter")
+        expect(bubble).to_be_hidden()
+        assert len(page.evaluate("sentMessages")) == 2
+        page.locator("#direct").evaluate("a=>a.removeAttribute('style')")
+        page.set_viewport_size({"width":790,"height":500})
         # Browser-native navigation is observed without leaving the local test fixture.
         page.evaluate("""() => {
           window.normalClicks=[];

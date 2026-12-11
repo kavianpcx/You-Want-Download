@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"path/filepath"
 
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 	"github.com/kavianpcx/You-Want-Download/internal/browsersetup"
@@ -58,6 +57,10 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	if err != nil {
 		return result, err
 	}
+	version, err := browsersetup.PackageVersion(source)
+	if err != nil {
+		return result, err
+	}
 	var helper []byte
 	if exe != "" {
 		helper, _ = browserSetupAssets.ReadFile("browser-setup-payload/ywd-browser-host.exe")
@@ -66,7 +69,7 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	if err != nil {
 		return result, err
 	}
-	result.Directory, result.Page = directory, page
+	result.Directory, result.Page, result.Version = directory, page, version
 	if manifest != "" {
 		result.NativeHandoff = browsersetup.Register(browser, manifest) == nil
 	}
@@ -80,9 +83,40 @@ func (a *App) CopyBrowserSetupPath(value string) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(root, "YouWantDownload", "browser-setup", "browser-extension")
+	path, err := browsersetup.VerifyDirectory(root)
+	if err != nil {
+		return err
+	}
 	if value != path {
 		return errors.New("invalid browser setup path")
 	}
 	return wailsruntime.ClipboardSetText(a.ctx, path)
+}
+
+// OpenBrowserExtensionsPage reopens the browser's own install/settings page.
+// It neither prepares a package nor modifies the browser profile.
+func (a *App) OpenBrowserExtensionsPage(browser string) error {
+	exe, page, err := browsersetup.Locate(browser)
+	if err != nil {
+		return err
+	}
+	if !browsersetup.Open(exe, page) {
+		return errors.New("could not open the browser extensions page")
+	}
+	return nil
+}
+
+func (a *App) RevealBrowserExtensionFolder() error {
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	directory, err := browsersetup.VerifyDirectory(root)
+	if err != nil {
+		return err
+	}
+	if !browsersetup.Reveal(directory) {
+		return errors.New("could not open the extension folder")
+	}
+	return nil
 }

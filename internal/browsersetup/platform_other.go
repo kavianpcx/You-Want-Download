@@ -2,7 +2,11 @@
 
 package browsersetup
 
-import "errors"
+import (
+	"errors"
+	"os/exec"
+	"runtime"
+)
 
 func Browsers() []Browser { return []Browser{} }
 func Locate(string) (string, string, error) {
@@ -12,3 +16,16 @@ func Register(string, string) error {
 	return errors.New("in-app native messaging registration is available on Windows")
 }
 func Open(string, string) bool { return false }
+
+func Reveal(directory string) bool {
+	program := "xdg-open"
+	if runtime.GOOS == "darwin" {
+		program = "open"
+	}
+	cmd := exec.Command(program, directory)
+	if cmd.Start() != nil {
+		return false
+	}
+	go cmd.Wait()
+	return true
+}

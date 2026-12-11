@@ -55,3 +55,24 @@
  #paste-rows{max-height:150px}
  .paste-footer{position:sticky;bottom:0;z-index:1;margin:8px -2px -1px;padding:5px 2px;background:#1a222d}
 }
+#add-dialog.browser-batch{width:min(810px,calc(100vw - 28px))}
+.browser-batch,.browser-batch #paste-rows{scrollbar-color:#556b88 #18222f;scrollbar-width:thin}
+.browser-batch::-webkit-scrollbar,.browser-batch #paste-rows::-webkit-scrollbar{width:8px;height:8px}
+.browser-batch::-webkit-scrollbar-track,.browser-batch #paste-rows::-webkit-scrollbar-track{background:#18222f}
+.browser-batch::-webkit-scrollbar-thumb,.browser-batch #paste-rows::-webkit-scrollbar-thumb{background:#556b88;border:2px solid #18222f;border-radius:8px}
+.browser-batch .paste-row{grid-template-columns:16px 27px minmax(0,1fr) minmax(75px,130px) max-content max-content}
+.browser-batch .paste-file-icon{width:26px;height:26px;border-radius:6px;display:grid;place-items:center}
+.browser-batch .paste-file-icon svg{width:15px;height:15px}
+.browser-batch .paste-file-icon[data-file-type=pages]{background:#244153;color:#a8ddfa}
+.browser-batch .paste-filename{font-size:12px!important;font-weight:650;margin-bottom:2px}
+.browser-batch .paste-filename+bdi{color:#aebdd0}
+.paste-file-kind{font-size:10px;color:#c6d6ea;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#paste-batch-mode{margin-top:8px;border-color:#3a485e}
+#paste-queue-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;margin-top:8px}
+#paste-queue-fields label{min-width:0;margin:0}
+#paste-queue-fields p{grid-column:1/-1;color:#aebdd0;font-size:10px;margin:2px 0}
+@media(max-width:540px){
+ .browser-batch .paste-row{grid-template-columns:15px 26px minmax(0,1fr) max-content}
+ .browser-batch .paste-file-kind{grid-column:3;grid-row:2}
+ .browser-batch .paste-check-row{grid-column:4;grid-row:2;justify-self:end}
+}

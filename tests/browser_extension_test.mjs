@@ -10,6 +10,9 @@ deepEqual(collectLinks('https://example.test/a\n http://127.0.0.1:8765/item http
   links: ['https://example.test/a', 'http://127.0.0.1:8765/item'], limited: false
 });
 equal(collectLinks('file:///tmp/a chrome://flags data:text/plain,a javascript:1 https://bad:pass@example.test/ http:// https://example.test/\\x').links.length, 0);
+const exactSerialized = 'https://EXAMPLE.test:443/signed.zip?q=a+b%2b!';
+deepEqual(collectLinks([exactSerialized, 'https://example.test/signed.zip?q=a+b%2b!', 'https://example.test/two.zip https://example.test/three.zip']),
+  {links:[exactSerialized], limited:false});
 const many = collectLinks(Array.from({ length: MAX_LINKS + 2 }, (_, i) => `http://example.test/${i}`).join(' '));
 equal(many.links.length, MAX_LINKS);
 equal(many.limited, true);
@@ -37,7 +40,22 @@ console.log('Browser extension validation passed');
 
 // Exercise the registered handler with a disposable browser API fixture.
 let install, click, toolbarClick, message, updated, removed, mode = 'ready';
-let inlineActive=false;
+let inlineActive=false, blocked=false;
+const pageAnchors = [
+  ['https://files.example.org/list', false],
+  ['https://files.example.org/signed.RAR?sig=a+b%2b!', false],
+  ['https://files.example.org/opaque?id=123', true],
+  ['https://files.example.org/opaque?id=123', true],
+  ['http://127.0.0.1/private.zip', true],
+  ['https://someone:password@files.example.org/secret.zip', true],
+  ['javascript:void(0)', true],
+];
+let pageLinks = pageAnchors;
+let scannedLinks;
+globalThis.document = {get links() {
+  scannedLinks = (scannedLinks || 0) + 1;
+  return pageLinks.map(([href,download])=>({href,hasAttribute:name=>name==='download' && download}));
+}};
 const session={};
 const badges = [];
 const menus = [], payloads = [], opened = [], stages = [], injected = [];
@@ -67,6 +85,8 @@ globalThis.chrome = {
   action: { onClicked:{addListener(fn){toolbarClick=fn;}}, async setBadgeText(x){badges.push(x);}, async setTitle(){} },
   scripting: { async executeScript(x) {
     injected.push(x);
+    if(blocked) throw new Error('Current frame not granted');
+    if(x.func?.name==='pageAnchors') return [{result:x.func()}];
     if(x.files){inlineActive=true;return [{result:true}];}
     if(x.func?.name==='stopInline'){const was=inlineActive;inlineActive=false;return [{result:was}];}
     return [{ result: ['https://example.test/anchor.zip'] }];
@@ -74,7 +94,10 @@ globalThis.chrome = {
 };
 await import('../browser-extension/worker.js');
 install(); install();
-equal(menus.length, 2);
+equal(menus.length, 3);
+const page = menus.find(m => m.id === 'review-ywd-page-files');
+equal(page.title, 'Review file links on this page');
+deepEqual(page.documentUrlPatterns, ['http://*/*', 'https://*/*']);
 const direct = menus.find(m => m.contexts.includes('link'));
 const multi = menus.find(m => m.contexts.includes('selection'));
 deepEqual(direct.targetUrlPatterns, ['http://*/*', 'https://*/*']);
@@ -98,10 +121,37 @@ await click({ menuItemId: direct.id, linkUrl: exact }, { id: 8 });
 equal(stages[1].directFallback, true);
 await click({ menuItemId: multi.id, selectionText: 'https://example.test/picked.zip' }, { id: 8 });
 equal(injected.length, 1);
-equal(payloads.length, 3);
+equal(payloads.length, 4);
 equal(stages[2].directFallback, false);
-deepEqual(stages[2].links, ['https://example.test/anchor.zip', 'https://example.test/picked.zip']);
-console.log('Direct handoff, invalid/unrelated actions, fallback and multi-link selection passed');
+const selection = ['https://example.test/anchor.zip', 'https://example.test/picked.zip'];
+deepEqual(stages[2].links, selection);
+deepEqual(payloads.at(-1), ['com.you_want_download.browser',{links:selection}]);
+
+mode='ready';
+const stagedCount = stages.length;
+const openCount = opened.length;
+await click({menuItemId:multi.id,selectionText:exactSerialized},{id:8});
+deepEqual(payloads.at(-1)[1].links,['https://example.test/anchor.zip',exactSerialized]);
+await click({menuItemId:page.id,frameId:6},{id:8});
+deepEqual(injected.at(-1).target,{tabId:8,frameIds:[6]});
+deepEqual(payloads.at(-1)[1].links,[pageAnchors[1][0],pageAnchors[2][0]]);
+equal(scannedLinks,1);
+equal(stages.length,stagedCount);
+equal(opened.length,openCount);
+
+mode='throw';
+pageLinks = Array.from({length:MAX_LINKS+2},(_,i)=>[`https://files.example.org/${i}.zip`,false]);
+await click({menuItemId:page.id},{id:8});
+equal(stages.at(-1).limited,true);
+deepEqual(payloads.at(-1)[1].links,pageLinks.slice(0,MAX_LINKS).map(([link])=>link));
+deepEqual(stages.at(-1).links,payloads.at(-1)[1].links);
+blocked=true;
+const blockedCount=payloads.length;
+await click({menuItemId:page.id},{id:8});
+equal(payloads.length,blockedCount);
+deepEqual(stages.at(-1).links,[]);
+blocked=false;
+console.log('Direct, selection and scoped page handoff, exact URLs, cap and fallback passed');
 
 mode='ready';
 await toolbarClick({id:9,url:'chrome://settings'});
@@ -143,9 +193,11 @@ equal(payloads.length,before);
 const reply = await new Promise(resolve=>equal(message(request,sender,resolve),true));
 deepEqual(reply,{ok:true});
 deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[chosen]}]);
-await new Promise(resolve=>equal(message({...request,links:[chosen,'https://files.example.org/b.zip']},sender,resolve),true));
-deepEqual(stages.at(-1).links,[chosen,'https://files.example.org/b.zip']);
-equal(stages.at(-1).directFallback,false);
+const inlineOpened = opened.length;
+const inlineBatch = [chosen,'https://files.example.org/b.zip'];
+await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true));
+deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:inlineBatch}]);
+equal(opened.length,inlineOpened);
 
 equal(isInlineDirectFile('https://files.example.org/retrieve?id=1'),false);
 equal(isInlineDirectFile('https://files.example.org/retrieve?id=1',true),true);
@@ -186,7 +238,10 @@ if (process.env.YWD_NATIVE_HELPER) {
     deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
     const inbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
     deepEqual(inbox.links,[chosen]);
-    equal(calls,1);
-    console.log('Exact direct-link URL reached the review inbox through the real native host executable');
+    await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true));
+    const batchInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
+    deepEqual(batchInbox.links,inlineBatch);
+    equal(calls,2);
+    console.log('Exact direct-link and batch URLs reached the review inbox through the real native host executable');
   } finally { await rm(box,{recursive:true,force:true}); }
 }

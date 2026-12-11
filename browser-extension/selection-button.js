@@ -56,12 +56,12 @@
     host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;display:none!important';
     const shadow=host.attachShadow({mode:'closed'});
     const css=`
-      .ywd{display:flex;align-items:center;gap:2px;padding:2px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;box-shadow:0 3px 12px #0e162a70;font:12px system-ui,sans-serif;white-space:nowrap;max-width:calc(100vw - 20px)}
-      button{color:inherit;background:transparent;border:0;border-radius:4px;font:inherit;cursor:pointer;padding:3px 5px;line-height:16px}
-      button:first-child{display:flex;align-items:center;gap:5px;min-width:0;background:#2e5e9d;font-weight:650}
+      .ywd{box-sizing:border-box;display:flex;align-items:center;gap:2px;padding:1px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;box-shadow:0 3px 12px #0e162a70;font:12px system-ui,sans-serif;white-space:nowrap;overflow:hidden}
+      button{box-sizing:border-box;display:grid;place-items:center;min-height:24px;min-width:24px;color:inherit;background:transparent;border:0;border-radius:4px;font:inherit;cursor:pointer;padding:0 4px;line-height:16px}
+      button:first-child{display:flex;align-items:center;gap:3px;min-width:24px;background:#2e5e9d;font-weight:650}
       button:first-child span{overflow:hidden;text-overflow:ellipsis}
-      button:last-child{font-size:15px}
-      button:hover,button:first-child:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:1px}
+      button:last-child{flex:none;padding:0;font-size:16px}
+      button:hover,button:first-child:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:-2px}
       svg{flex:none}
       @media(prefers-reduced-motion:no-preference){button{transition:background-color 120ms ease-out}}
     `;
@@ -69,7 +69,7 @@
     action=document.createElement('button');action.type='button';
     const svgNS='http://www.w3.org/2000/svg';
     const icon=document.createElementNS(svgNS,'svg');
-    icon.setAttribute('viewBox','0 0 512 512');icon.setAttribute('width','16');icon.setAttribute('height','16');icon.setAttribute('aria-hidden','true');
+    icon.setAttribute('viewBox','0 0 512 512');icon.setAttribute('width','15');icon.setAttribute('height','15');icon.setAttribute('aria-hidden','true');
     // Inline outline of build/appicon.png. No network request or page CSP exception needed.
     for(const [tag,attrs] of [
       ['rect',{x:25,y:25,width:462,height:462,rx:124,fill:'#488cdf'}],
@@ -77,7 +77,7 @@
       ['path',{d:'M235 132h44v146l63-63 28 29-99 98q-15 13-30 0l-98-98 28-29 64 64zM128 362h36v22h185v-22h36v38q0 20-20 20H148q-20 0-20-20z',fill:'#fff'}]
     ]){const node=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));icon.append(node);}
     label=document.createElement('span');action.append(icon,label);
-    const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='×';dismiss.setAttribute('aria-label','Dismiss You Want Download');
+    const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='×';dismiss.setAttribute('aria-label','Dismiss download review');dismiss.title='Dismiss';
     const sheet=new CSSStyleSheet();
     sheet.replaceSync(css);
     shadow.adoptedStyleSheets=[sheet];
@@ -99,11 +99,41 @@
         if(!response?.ok)throw new Error();
       } catch {
         // Keep a visible recoverable failure; only retry on another real click.
+        if (listeners.signal.aborted || JSON.stringify(selectedLinks(getSelection() || {rangeCount:0})) !== JSON.stringify(links)) return;
         chosen=links;
-        label.textContent='Retry or use right-click';
-        host.style.setProperty('display','block','important');
+        label.textContent='Retry';
+        action.setAttribute('aria-label','Retry review in You Want Download');
+        action.title='Retry, or use the browser right-click menu';
+        position(getSelection());
       }
     });
+  }
+  function position(sel) {
+    if (!sel || sel.isCollapsed || !sel.rangeCount) { hide(); return; }
+    const viewport = window.visualViewport;
+    const edge = 4;
+    const left = (viewport?.offsetLeft || 0) + edge, top = (viewport?.offsetTop || 0) + edge;
+    const right = left + Math.min(viewport?.width || innerWidth, document.documentElement.clientWidth || innerWidth) - 2*edge;
+    const bottom = top + Math.min(viewport?.height || innerHeight, document.documentElement.clientHeight || innerHeight) - 2*edge;
+    // Prefer the selection endpoint instead of the bounding rectangle of
+    // multiple lines (which can put the control far from the pointer).
+    const caret = document.createRange();
+    caret.setStart(sel.focusNode, sel.focusOffset);
+    caret.collapse(true);
+    let rect = caret.getBoundingClientRect();
+    if (!rect.height) {
+      const selection = sel.getRangeAt(sel.rangeCount-1);
+      const fragments = selection.getClientRects();
+      rect = fragments[fragments.length-1] || selection.getBoundingClientRect();
+    }
+    if (!rect.height || rect.bottom < top-edge || rect.top > bottom+edge || rect.right < left-edge || rect.left > right+edge) { hide(); return; }
+    if (right-left<54 || bottom-top<28) { hide(); return; }
+    bar.style.maxWidth=(right-left)+'px';
+    host.style.setProperty('display','block','important');
+    const width=bar.offsetWidth,height=bar.offsetHeight;
+    const desiredTop=rect.bottom+5+height <= bottom ? rect.bottom+5 : rect.top-height-5;
+    host.style.setProperty('left',Math.max(left,Math.min(right-width,rect.left))+'px','important');
+    host.style.setProperty('top',Math.max(top,Math.min(bottom-height,desiredTop))+'px','important');
   }
   function sync() {
     if(listeners.signal.aborted)return;
@@ -113,14 +143,15 @@
     if(!links.length){hide();return;}
     displayed=JSON.stringify(links);
     if(dismissed===displayed){hide();return;}
-    const rect=sel.getRangeAt(sel.rangeCount-1).getBoundingClientRect();
-    if(!rect.width || rect.bottom<0 || rect.top>innerHeight){hide();return;}
     if(!host?.isConnected)make();
-    chosen=links;label.textContent='Download with You Want Download'+(links.length>1?' ('+links.length+')':'');
-    host.style.setProperty('display','block','important');
-    const width=bar.offsetWidth,height=bar.offsetHeight;
-    host.style.setProperty('left',Math.max(6,Math.min(innerWidth-width-6,rect.left))+'px','important');
-    host.style.setProperty('top',Math.max(6,rect.bottom+height+8<innerHeight?rect.bottom+6:rect.top-height-6)+'px','important');
+    chosen=links;
+    label.textContent='Review'+(links.length>1?' '+links.length:'');
+    action.setAttribute('aria-label',`Review ${links.length === 1 ? 'link' : links.length+' links'} in You Want Download`);
+    action.title='Review selected links in You Want Download';
+    position(sel);
+  }
+  function reposition() {
+    if(chosen.length)position(getSelection());
   }
   function browserFallback(link, url, download) {
     if(listeners.signal.aborted)return;
@@ -193,8 +224,10 @@
     if(e.isTrusted && e.shiftKey && /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key))sync();
   },options);
   document.addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Escape'){dismissed=displayed;hide();directStatus?.remove();}},options);
-  window.addEventListener('scroll',hide,{...options,capture:true,passive:true});
-  window.addEventListener('resize',hide,options);
+  window.addEventListener('scroll',reposition,{...options,capture:true,passive:true});
+  window.addEventListener('resize',reposition,options);
+  window.visualViewport?.addEventListener('scroll',reposition,{...options,passive:true});
+  window.visualViewport?.addEventListener('resize',reposition,options);
   listeners.signal.addEventListener('abort',()=>{host?.remove();directStatus?.remove();},{once:true});
   sync();
   return true;

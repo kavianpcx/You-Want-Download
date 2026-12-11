@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 )
 
 const HostName = "com.you_want_download.browser"
@@ -43,6 +44,7 @@ var supported = []chromium{
 
 type Prepared struct {
 	Directory     string `json:"directory"`
+	Version       string `json:"version"`
 	Page          string `json:"page"`
 	Opened        bool   `json:"opened"`
 	NativeHandoff bool   `json:"nativeHandoff"`
@@ -55,10 +57,45 @@ type hostManifest struct {
 	Origins     []string `json:"allowed_origins"`
 }
 
+var extensionVersionPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+){0,3}$`)
+
+func PackageVersion(source fs.FS) (string, error) {
+	data, err := fs.ReadFile(source, "manifest.json")
+	if err != nil {
+		return "", err
+	}
+	var manifest struct{ Version string }
+	if json.Unmarshal(data, &manifest) != nil || len(manifest.Version) > 24 ||
+		!extensionVersionPattern.MatchString(manifest.Version) {
+		return "", errors.New("invalid extension package version")
+	}
+	return manifest.Version, nil
+}
+
+func ExtensionDirectory(root string) string {
+	return filepath.Join(root, "YouWantDownload", "browser-setup", "browser-extension")
+}
+
+// VerifyDirectory checks the fixed app-owned location before opening it.
+func VerifyDirectory(root string) (string, error) {
+	directory := ExtensionDirectory(root)
+	for _, dir := range []string{filepath.Dir(filepath.Dir(directory)), filepath.Dir(directory), directory} {
+		st, err := os.Lstat(dir)
+		if err != nil || !st.IsDir() || st.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
+			return "", errors.New("prepare the extension folder first")
+		}
+	}
+	st, err := os.Lstat(filepath.Join(directory, "manifest.json"))
+	if err != nil || !st.Mode().IsRegular() {
+		return "", errors.New("prepare the extension folder first")
+	}
+	return directory, nil
+}
+
 // Prepare writes only embedded resources into a stable, app-owned folder.
 func Prepare(root string, source fs.FS, helper []byte) (directory, manifest string, err error) {
-	base := filepath.Join(root, "YouWantDownload", "browser-setup")
-	directory = filepath.Join(base, "browser-extension")
+	directory = ExtensionDirectory(root)
+	base := filepath.Dir(directory)
 	if err = os.MkdirAll(root, 0700); err != nil {
 		return "", "", err
 	}
