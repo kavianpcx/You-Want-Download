@@ -114,3 +114,7 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
  #queue-picker{padding-inline:16px;font-size:12px}
  .queue-select::after{right:6px;width:5px;height:5px}
 }
+/* Prevent a wide platform select or a long label from growing either track. */
+.queue-field,.review-options .queue-field{grid-template-columns:repeat(2,minmax(0,1fr))}
+.queue-field>.inline{min-width:0;white-space:normal}
+#queue-picker{min-inline-size:0;inline-size:100%}
