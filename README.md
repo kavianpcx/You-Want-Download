@@ -46,6 +46,12 @@ The Linux build supports regular downloads. Selecting multiple adapters does not
 
 There is no continuous background clipboard watcher. The clipboard is read only when Add URL opens (or when you explicitly use **Tasks → Add from clipboard**, `Ctrl+Shift+V`). The app rejects clipboard content that is not a valid HTTP(S) URL. Only HTTP and HTTPS downloads are supported.
 
+### Schedule a named queue
+
+Open **Queues → Schedule**, then choose **Once** or **Repeat on selected days**.
+The **Start download** and **Stop download** clocks are visible by default. To set only one time,
+choose **Manual start** or **No stop time** on the right. Nothing is scheduled until you select **Save schedule**.
+
 ## Download settings
 
 The custom title bar has styled minimize, maximize/restore and close controls. Drag the title bar to move the window, double-click it to maximize or restore, and resize it from the window edges. Dropdown menus use a custom dark palette and support keyboard navigation. The compact in-app menu bar has working **Tasks / Downloads / View / Tools / Help** menus.

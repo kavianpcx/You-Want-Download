@@ -6,7 +6,8 @@
  const queueList=byId('queue-list'), queueTabs=[byId('queue-tab-schedule'),byId('queue-tab-files')];
  const scheduleMode=byId('queue-mode-repeat'), calendar=byId('queue-calendar'), calendarToggle=byId('queue-calendar-toggle');
  const scheduleZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
- const startEnabled=byId('queue-start-enabled'),endEnabled=byId('queue-end-enabled'),endTime=byId('queue-end-time');
+ const startOption=byId('queue-start-option'),endOption=byId('queue-end-option'),endTime=byId('queue-end-time');
+ const startsAt=()=>startOption.value==='on', stopsAt=()=>endOption.value==='on';
  const work=byId('queue-work'), sidebar=byId('queue-sidebar');
  const endClock=byId('queue-end-clock');
  // Keep the fixed-position fallback outside the scheduler grid's scroll clip.
@@ -134,24 +135,24 @@
  function updateScheduleMode(){
    const repeat=scheduleMode.checked;
    byId('queue-timezone').textContent=scheduleTimeZone();
-   const settingTime=startEnabled.checked||endEnabled.checked;
+   const settingTime=startsAt()||stopsAt();
    byId('queue-once-fields').hidden=repeat||!settingTime;
    byId('queue-repeat-fields').hidden=!repeat||!settingTime;
-   byId('queue-date-caption').textContent=startEnabled.checked?'Start date':'Stop date';
+   byId('queue-date-caption').textContent=startsAt()?'Start date':'Stop date';
    byId('queue-clock-note').hidden=!settingTime;
-   byId('queue-start-clock').hidden=!startEnabled.checked;
-   endClock.hidden=!endEnabled.checked;
+   byId('queue-start-clock').hidden=!startsAt();
+   endClock.hidden=!stopsAt();
    if(repeat||!settingTime)toggleCalendar(false);
    byId('queue-schedule-note').textContent = !settingTime
-     ? 'Enable a start, a stop, or both. The app must be open and awake to run the queue.'
+     ? 'Choose a start or stop time to save a schedule. The app must be open and awake.'
      : repeat
-       ? (startEnabled.checked ? 'Repeats on selected days. Missed weekly starts are skipped.' :
+       ? (startsAt() ? 'Repeats on selected days. Missed weekly starts are skipped.' :
          'Stops on selected days. A missed stop is applied when the app next opens.')
-       : (startEnabled.checked && !endEnabled.checked ?
+       : (startsAt() && !stopsAt() ?
          'Runs once. A start without a cutoff can run when the app next opens.' : 'Runs once on the selected date.');
-   if(startEnabled.checked&&endEnabled.checked){
+   if(startsAt()&&stopsAt()){
      byId('queue-schedule-note').textContent += ' A stop time earlier than the start falls on the next day.';
-   }else if(!startEnabled.checked&&endEnabled.checked){
+   }else if(!startsAt()&&stopsAt()){
      byId('queue-schedule-note').textContent += ' A stop holds the queue without starting it or deleting partial downloads.';
    }
  }
@@ -180,17 +181,21 @@
    if(nextKey===scheduleKey)return;
    scheduleKey=nextKey;
    const start=q?.scheduledAt?new Date(q.scheduledAt):null, end=q?.stopAt&&!weekly?new Date(q.stopAt):null;
-   const date=start||end||new Date();
+   const defaultDate=new Date();
+   if(defaultDate.getHours()>=9) defaultDate.setDate(defaultDate.getDate()+1);
+   const date=start||end||defaultDate;
    scheduleMode.checked=!!weekly;byId('queue-mode-once').checked=!weekly;
-   startEnabled.checked=!!(weekly?.localTime||start);
-   endEnabled.checked=!!(weekly?.endLocalTime||end);
+   const saved=!!(weekly||start||end);
+   startOption.value=(!saved||weekly?.localTime||start)?'on':'off';
+   endOption.value=(!saved||weekly?.endLocalTime||end)&&api?.ScheduleQueueWindow?'on':'off';
+   syncCustomSelect(startOption);syncCustomSelect(endOption);
    scheduleDate.value=dateText(date);updateDateLabel();
    setStartClock(weekly?.localTime||(start?timeText(start):'09:00'));
    setEndClock(weekly?.endLocalTime||(end?timeText(end):'18:00'));
    for(const input of dayInputs)input.checked=weekly?.weekdays?.includes(Number(input.value))||false;
    updateScheduleMode();
  }
- byId('queue-mode-once').onchange=scheduleMode.onchange=startEnabled.onchange=endEnabled.onchange=()=>renderManager();
+ byId('queue-mode-once').onchange=scheduleMode.onchange=startOption.onchange=endOption.onchange=()=>renderManager();
  function positionCalendar(){
    if(calendar.hidden)return;
    const anchor=calendarToggle.getBoundingClientRect();
@@ -645,8 +650,9 @@
    byId('queue-start-label').textContent=paused?'Start / resume selected queue':'Start selected queue';
    byId('queue-schedule-settings').disabled=busy||!q;
    scheduleMode.disabled=!api?.ScheduleQueueWeekly;
-   byId('queue-set').disabled=busy||!q||(!startEnabled.checked&&!endEnabled.checked)||(!scheduleMode.checked&&startEnabled.checked&&!waiting)||(scheduleMode.checked&&!api?.ScheduleQueueWeekly);
-   endEnabled.disabled=busy||!api?.ScheduleQueueWindow;
+   byId('queue-set').disabled=busy||!q||(!startsAt()&&!stopsAt())||(!scheduleMode.checked&&startsAt()&&!waiting)||(scheduleMode.checked&&!api?.ScheduleQueueWeekly);
+   endOption.disabled=busy||!api?.ScheduleQueueWindow;
+   syncCustomSelect(startOption);syncCustomSelect(endOption);
 
    newQueue.disabled=busy||!api?.CreateQueue;
  }
@@ -858,8 +864,8 @@
    setFeedback(manager,`${started} download${started===1?'':'s'} released.`+(weekly?' The weekly schedule is still enabled.':''));
  });
  byId('queue-set').onclick=()=>run(manager,async()=>{
-   const clock=startEnabled.checked?scheduleTime.value:'';
-   const stop=endEnabled.checked?endTime.value:'';
+   const clock=startsAt()?scheduleTime.value:'';
+   const stop=stopsAt()?endTime.value:'';
    if(clock&&stop&&clock===stop)throw new Error('Choose a different stop time.');
    if(scheduleMode.checked){
      const weekdays=dayInputs.filter(x=>x.checked).map(x=>Number(x.value));

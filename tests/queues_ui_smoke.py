@@ -175,10 +175,11 @@ def run(port):
         create.get_by_role("button", name="Rename", exact=True).click()
         expect(manager.get_by_role("heading", name="Work renamed")).to_be_visible()
         expect(manager.get_by_text("2 held · 2 total")).to_be_visible()
-        start = manager.get_by_role("checkbox", name="Start downloads at")
-        end = manager.get_by_role("checkbox", name="Stop downloads at")
-        start.check()
-        end.check()
+        expect(manager.get_by_role("checkbox", name="Start downloads at")).to_have_count(0)
+        expect(manager.get_by_role("checkbox", name="Stop downloads at")).to_have_count(0)
+        expect(manager.get_by_role("combobox", name="Start hour")).to_be_visible()
+        expect(manager.get_by_role("combobox", name="End hour")).to_be_visible()
+        expect(manager.get_by_text("No schedule set.")).to_be_visible()
         assert manager.locator("#queue-date").get_attribute("type") == "hidden"
         assert manager.locator("#queue-time").get_attribute("type") == "hidden"
         manager.locator("#queue-calendar-toggle").click()
@@ -205,7 +206,8 @@ def run(port):
         ]
         manager.get_by_role("button", name="Clear schedule").click()
         expect(manager.get_by_text("No schedule set.")).to_be_visible()
-        end.check()
+        manager.get_by_role("combobox", name="Start option").click()
+        manager.get_by_role("option", name="Manual start").click()
         manager.get_by_role("radio", name="Repeat on selected days").check()
         for day in ("Monday","Friday"):
             manager.get_by_role("checkbox", name=day).check()

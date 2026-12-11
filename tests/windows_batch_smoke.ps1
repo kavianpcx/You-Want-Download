@@ -309,8 +309,8 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             assert snapshot_requests() == before_queue, "Creating a queue initiated a transfer"
             screenshot(window, "windows-new-empty-queue.png")
             pick(window, "Schedule", {"TabItem", "Button"}, timeout=30).click_input()
-            pick(window, "Start downloads at", {"CheckBox"}, timeout=30).click_input()
-            pick(window, "Stop downloads at", {"CheckBox"}, timeout=30).click_input()
+            pick(window, "Start option", {"ComboBox", "Button"}, timeout=30)
+            pick(window, "Stop option", {"ComboBox", "Button"}, timeout=30)
             pick(window, "Start hour", {"ComboBox", "Button"}, timeout=30)
             pick(window, "End hour", {"ComboBox", "Button"}, timeout=30)
             assert snapshot_requests() == before_queue, "Viewing schedule initiated a transfer"
