@@ -23,6 +23,7 @@ const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 type App struct {
 	ctx              context.Context
 	engine           *downloader.Engine
+	updateCheck      updater.CheckGate
 	updateMu         sync.Mutex
 	updateReady      bool
 	updateInProgress bool
@@ -227,14 +228,16 @@ func (a *App) OpenRepository() {
 	wailsruntime.BrowserOpenURL(a.ctx, "https://github.com/kavianpcx/You-Want-Download")
 }
 func (a *App) CheckUpdate() UpdateInfo {
-	result := updater.Check(context.Background(), Version)
-	a.updateMu.Lock()
-	defer a.updateMu.Unlock()
-	a.updateOffered = ""
-	if result.CanInstall {
-		a.updateOffered = result.Version
-	}
-	return result
+	return a.updateCheck.Do(func() UpdateInfo {
+		result := updater.Check(context.Background(), Version)
+		a.updateMu.Lock()
+		defer a.updateMu.Unlock()
+		a.updateOffered = ""
+		if result.CanInstall {
+			a.updateOffered = result.Version
+		}
+		return result
+	})
 }
 
 // NotifyBackgroundUpdate mirrors the already prepared in-app prompt while the

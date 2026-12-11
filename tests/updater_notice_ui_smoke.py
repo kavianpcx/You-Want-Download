@@ -34,6 +34,7 @@ window.go={main:{App:{
     CheckUpdate:async()=>{
         fixture.checks++;
         fixture.focusedChecks.push(document.activeElement.id);
+        if(flag==='burst')await new Promise(resolve=>{fixture.finishCheck=resolve});
         if(flag==='offline')throw new Error('test network is offline');
         return { status:'available',message:'An update is available.',canInstall:flag!=='manual',version:fixture.version };
     },
@@ -127,6 +128,24 @@ def blocked_shell(page, base):
     expect(card).not_to_be_visible()
 
 
+def fast_clicks(page, base):
+    page.goto(base+'?mode=burst')
+    page.locator('[data-view="updates"]').click()
+    check = page.get_by_role('button', name='Check for updates')
+    check.click()
+    expect(check).to_be_disabled()
+    page.evaluate("""() => {
+      const check=document.getElementById('check-update');
+      for(let i=0;i<60;i++) check.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      fixture.poll();
+    }""")
+    assert page.evaluate('[fixture.checks,fixture.installs]') == [1,0]
+    page.evaluate('fixture.finishCheck()')
+    expect(check).to_be_enabled()
+    expect(page.locator('#install-update')).to_be_visible()
+    assert page.evaluate('[fixture.checks,fixture.installs]') == [1,0]
+
+
 def offline(page, base):
     page.goto(base+'?mode=offline')
     page.wait_for_function('() => fixture.checks===1')
@@ -141,7 +160,7 @@ def run(port):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
         base = f'http://127.0.0.1:{port}/'
-        for case in (installed, portable_and_manual_check, release_page_only, blocked_shell, offline):
+        for case in (installed, portable_and_manual_check, release_page_only, blocked_shell, fast_clicks, offline):
             page = browser.new_page(viewport={'width':790,'height':500})
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
