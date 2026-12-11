@@ -221,12 +221,14 @@ jobs:
           $bundle = Join-Path $env:RUNNER_TEMP 'ywd-chrome-win64.zip'
           $browserDir = Join-Path $env:RUNNER_TEMP 'ywd-isolated-chrome'
           Invoke-WebRequest "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip" -OutFile $bundle
+          # Chrome for Testing does not carry an Authenticode signature on chrome.exe.
+          # Pin the complete official archive, including the browser's companion DLLs.
+          $expectedSHA256 = '111c3b64dde36b711af2b676d7a36ed224f7de9cce7f59690b272e5809b7716d'
+          if ((Get-FileHash -Algorithm SHA256 $bundle).Hash.ToLowerInvariant() -ne $expectedSHA256) {
+            throw 'Chrome for Testing archive SHA-256 mismatch'
+          }
           Expand-Archive -Path $bundle -DestinationPath $browserDir
           $chrome = Join-Path $browserDir 'chrome-win64/chrome.exe'
-          $signature = Get-AuthenticodeSignature -FilePath $chrome
-          if (($signature.Status -ne 'Valid') -or ($signature.SignerCertificate.Subject -notmatch '(^|,)\s*CN=Google LLC(,|$)')) {
-            throw 'Chrome for Testing failed Google publisher verification'
-          }
           "YWD_CHROME_FOR_TESTING=$chrome" >> $env:GITHUB_ENV
       - name: Test Add URL with the installed Windows app and local downloads
         shell: pwsh
