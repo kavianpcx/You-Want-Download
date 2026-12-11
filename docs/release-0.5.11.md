@@ -15,3 +15,7 @@
 - On first launch, choose whether to **Start with Windows**, or change it in **Settings → General**. Nothing runs at sign-in without consent.
 - With the option enabled, closing the window keeps the app in the Windows notification area. Right-click its icon and select **Exit You Want Download** to quit fully.
 - A valid browser handoff wakes the running Windows app and opens download review, including when its window is hidden.
+
+## Downloads layout
+- Download sizes, speeds, connection counts and progress use aligned numeric columns and more space between values at smaller window widths.
+- The **Add to queue** chooser stays compact, and the Updates entry has a new package icon.

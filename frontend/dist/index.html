@@ -15,7 +15,7 @@
  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></symbol>
  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l-1.8 1.8a1.7 1.7 0 0 0-1.9-.3l-1 .4a1.7 1.7 0 0 0-1 1.6H10a1.7 1.7 0 0 0-1-1.6l-1-.4a1.7 1.7 0 0 0-1.9.3l-1.8-1.8A1.7 1.7 0 0 0 4.6 15l-.4-1A1.7 1.7 0 0 0 2.6 13v-2a1.7 1.7 0 0 0 1.6-1l.4-1a1.7 1.7 0 0 0-.3-1.9l1.8-1.8a1.7 1.7 0 0 0 1.9.3l1-.4A1.7 1.7 0 0 0 10 3.6h4a1.7 1.7 0 0 0 1 1.6l1 .4a1.7 1.7 0 0 0 1.9-.3l1.8 1.8a1.7 1.7 0 0 0-.3 1.9l.4 1a1.7 1.7 0 0 0 1.6 1v2a1.7 1.7 0 0 0-1.6 1z"/></symbol>
- <symbol id="i-update" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.5 9A8 8 0 0 1 19 7l1 5M4 12l1 5a8 8 0 0 0 14-2"/></symbol>
+ <symbol id="i-update" viewBox="0 0 24 24"><path d="m3.75 7 8.25-4.25L20.25 7v10L12 21.25 3.75 17V7Z"/><path d="M12 16V9m-3 3 3-3 3 3"/></symbol>
  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6m4-6v6"/></symbol>
@@ -51,7 +51,7 @@
  <div class="window-controls">
   <button type="button" data-window="minimize" aria-label="Minimize" title="Minimize"><svg><use href="#i-window-minimize"/></svg></button>
   <button type="button" data-window="maximize" aria-label="Maximize" title="Maximize"><svg><use href="#i-window-maximize"/></svg></button>
-  <button type="button" class="window-close" data-window="close" aria-label="Close" title="Close"><svg><use href="#i-close"/></svg></button>
+  <button type="button" class="window-close" data-window="close" aria-label="Close app window" title="Close app window"><svg><use href="#i-close"/></svg></button>
  </div>
 </header>
 <div class="shell">
@@ -117,7 +117,7 @@
   </div>
   <form id="settings-form">
    <div class="setting-group" data-setting-group="general">
-    <div class="setting-card" id="start-on-sign-in-card" hidden><div class="setting-info"><h2>Start with Windows</h2><p>Open minimized at sign-in. Closing the window keeps the app in the notification area; use Exit from its tray menu to quit. Windows can override this in Startup apps.</p><p id="start-on-sign-in-feedback" role="status"></p></div><label class="switch-label"><input type="checkbox" id="start-on-sign-in" aria-label="Start with Windows" aria-describedby="start-on-sign-in-feedback" disabled> Enabled</label></div>
+    <div class="setting-card" id="start-on-sign-in-card" hidden><div class="setting-info"><h2>Start with Windows</h2><p id="start-on-sign-in-description">Open minimized at sign-in. Closing the window keeps the app in the notification area; use Exit from its tray menu to quit. Windows can override this in Startup apps.</p><p id="start-on-sign-in-feedback" role="status"></p></div><label class="switch-label"><input type="checkbox" id="start-on-sign-in" aria-label="Start with Windows" aria-describedby="start-on-sign-in-feedback" disabled> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, copied text containing HTTP(S) links fills the input automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Send download links from a supported Chromium browser. The app prepares the extension; you finish enabling it in your browser.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Set up in browser</span></button></div>
     <p class="setting-foot">The clipboard is read only when you open Add URL. No background clipboard monitoring.</p>

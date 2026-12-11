@@ -281,3 +281,12 @@
 .queue-scheduler :is(.queue-create,.queue-limit-control,.queue-member-actions) button svg{width:15px;height:15px;flex:none}
 .queue-member-actions button:last-child svg{color:#f3a5a9}
 .queue-import-selection button svg{flex:none}
+.queue-context-assignment{width:min(214px,calc(100vw - 12px))}
+.queue-context-assignment .dialog-content{padding:8px}
+.queue-context-assignment .dialog-head{margin:0 0 3px}
+.queue-context-assignment .dialog-head h2{font-size:13px}
+.queue-context-assignment .dialog-head .icon-btn{width:24px;height:24px}
+.queue-context-assignment #assignment-note{font-size:10px;line-height:1.28;margin:0 0 5px}
+.queue-context-assignment #assignment-queues{gap:3px;max-height:137px}
+.queue-context-assignment :is(#assignment-queues,#assignment-new) button{font-size:11px;min-height:26px;padding:4px 6px}
+.queue-context-assignment #assignment-name{min-height:29px;font-size:12px;padding:4px 6px}

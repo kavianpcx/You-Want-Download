@@ -487,8 +487,9 @@ function row(i){
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
  fill.style.width=percent(i)+'%';track.append(fill);const detail=el('div','progress-description');
  detail.append(el('span','',percent(i)+'%'),el('span','',formatSize(i.downloaded||0)));progress.append(track,detail);
- const status=el('div','');const pill=el('span','status-chip '+i.status,i.queueHeld?'Held':(statuses[i.status]||i.status));if(i.error)pill.title=i.error;status.append(pill);
+ const status=el('div','status-cell');const pill=el('span','status-chip '+i.status,i.queueHeld?'Held':(statuses[i.status]||i.status));if(i.error)pill.title=i.error;status.append(pill);
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');const connections=el('div','connection-cell',`${i.connections||state.settings.segments} ×`);
+ for(const cell of [size,speed,connections])cell.title=cell.textContent;
  const controls=el('div','row-controls');
  const method=['queued','downloading'].includes(i.status)?'Pause':['paused','error'].includes(i.status)?'Resume':null;
  const toggle=el('button','row-action row-transfer');toggle.type='button';toggle.dataset.part='transfer';
@@ -603,7 +604,15 @@ async function showWindowsStartupSetting(){
  try {
   const info=await api.WindowsStartupState();
   card.hidden=!info?.supported;
-  if(info?.supported){signInEnabled=!!info.enabled;checkbox.checked=signInEnabled;checkbox.disabled=false;}
+  if(info?.supported){
+   signInEnabled=!!info.enabled;checkbox.checked=signInEnabled;checkbox.disabled=false;
+   const description=$('start-on-sign-in-description');
+   if(description){
+    description.textContent=info.tray===false
+     ? 'Open minimized at sign-in. The notification area is unavailable in this session, so closing exits normally.'
+     : 'Open minimized at sign-in. Closing the window keeps the app in the notification area; use Exit from its tray menu to quit. Windows can override this in Startup apps.';
+   }
+  }
   $('start-on-sign-in-feedback').textContent='';
  }catch(e){card.hidden=false;$('start-on-sign-in-feedback').textContent=e?.message||'Could not read Windows Startup apps.';}
  finally{signInBusy=false}

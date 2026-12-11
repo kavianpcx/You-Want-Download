@@ -464,12 +464,28 @@ def sortable_downloads(page, base):
 
 
 
+def numeric_columns_stay_separate(page, base):
+    page.goto(base+'?existing')
+    page.evaluate("""Object.assign(fixture.jobs[0],{total:992345678912345,downloaded:987345678912345,speed:5812345678,connections:16,status:'downloading'});fixture.emit()""")
+    row=page.locator('#download-list .download-row').first
+    expect(row.locator('.connection-cell')).to_have_text('16 ×')
+    for width in [790,900,1010,1350]:
+        page.set_viewport_size({'width':width,'height':530})
+        assert row.evaluate("""row=>{
+          const cells=[...row.children].filter(e=>e.getBoundingClientRect().width);
+          const rects=cells.map(e=>e.getBoundingClientRect());
+          const header=[...document.querySelector('.table-header').children].filter(e=>e.getBoundingClientRect().width);
+          return cells.every((el,i)=>(i===0||rects[i-1].right+3<=rects[i].left) &&
+            Math.abs(header[i].getBoundingClientRect().left-rects[i].left)<=1) &&
+            [...row.querySelectorAll('.size-cell,.speed-cell,.connection-cell')].every(el=>!el.offsetWidth||el.scrollWidth<=el.clientWidth);
+        }"""), f"numeric layout at {width}px"
+
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,sortable_downloads]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,sortable_downloads,numeric_columns_stay_separate]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

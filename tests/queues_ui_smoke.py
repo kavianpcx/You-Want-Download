@@ -133,6 +133,7 @@ def run(port):
         expect(parent_menu).to_be_visible()
         parent_box, child_box=parent_menu.bounding_box(), assignment.bounding_box()
         assert child_box["x"]>=parent_box["x"]+parent_box["width"]
+        assert child_box["width"]<=214
         arrow=parent_menu.locator("button[aria-expanded=true]").bounding_box()
         assert abs(child_box["y"]+24-arrow["y"]-arrow["height"]/2)<3
         assignment.get_by_role("button", name="Create queue").click()
@@ -155,7 +156,7 @@ def run(port):
         assert child_box["x"]>=parent_box["x"]+parent_box["width"]
         assert child_box["x"]+child_box["width"]<=590
         page.set_viewport_size({"width":790,"height":500})
-        expect(assignment.get_by_text("Running downloads pause and keep their progress.")).to_be_visible()
+        expect(assignment.get_by_text("Active downloads pause; progress stays.")).to_be_visible()
         expect(assignment.get_by_role("button", name="Create queue")).not_to_be_visible()
         assignment.get_by_role("button", name="Work files").click()
         expect(assignment).not_to_be_visible()

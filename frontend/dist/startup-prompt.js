@@ -33,8 +33,15 @@
  no.addEventListener('click',()=>void decide(false));
  window.ywdStartupReady?.then(async()=>{
    try{
-     const info=await api.WindowsStartupState();
-     if(!answered&&info?.supported&&info.tray&&info.offer&&!info.enabled)offer.hidden=false;
+     for(let attempt=0;attempt<5&&!answered;attempt++){
+       const info=await api.WindowsStartupState();
+       if(answered||!info?.supported||info.enabled)return;
+       if(info.tray){
+         if(info.offer)offer.hidden=false;
+         return;
+       }
+       if(attempt<4)await new Promise(resolve=>setTimeout(resolve,300));
+     }
    }catch{}
  });
 })();

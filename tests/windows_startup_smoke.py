@@ -99,7 +99,7 @@ def main():
             assert checkbox.get_toggle_state() == 1, "saved opt-in was not restored"
             # Click the custom X, not a process-kill: the app should disappear
             # from the Windows taskbar and keep the same process alive.
-            control(window,"Close","Button").click_input()
+            control(window,"Close app window","Button").click_input()
             wait(lambda: not ctypes.windll.user32.IsWindowVisible(handle), "opted-in X did not hide the main window")
             assert process.poll() is None, "X exited the app instead of sending it to the tray"
             ctrl = ctypes.windll.user32.FindWindowW
@@ -123,7 +123,7 @@ def main():
             state_file = appdata / "YouWantDownload" / "downloads.json"
             assert not state_file.exists() or url not in state_file.read_text(encoding="utf-8"), "link was downloaded before approval"
             control(window,"Close Add URLs","Button").click_input()
-            control(window,"Close","Button").click_input()
+            control(window,"Close app window","Button").click_input()
             wait(lambda: not ctypes.windll.user32.IsWindowVisible(handle), "after closing review X did not return to tray")
             duplicate = subprocess.Popen([str(exe)], env=env)
             assert duplicate.wait(timeout=15) == 0
@@ -131,7 +131,7 @@ def main():
             checkbox = control(window,"Start with Windows","CheckBox")
             checkbox.toggle()
             wait(lambda: value() is None, "last opt-out did not remove the app's entry")
-            control(window,"Close","Button").click_input()
+            control(window,"Close app window","Button").click_input()
             assert process.wait(timeout=15) == 0, "X did not quit after opting out"
             print("PASS Windows prompt, sign-in opt-in/out, minimized launch, X-to-tray, browser review without downloading, old-window restore and clean exit")
         finally:

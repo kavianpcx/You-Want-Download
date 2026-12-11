@@ -343,7 +343,7 @@
  assignment.innerHTML=`
  <form class="dialog-content" id="queue-assignment-form">
   <div class="dialog-head"><h2 id="assignment-heading"><svg aria-hidden="true"><use href="#i-queue"/></svg><span>Add to queue</span></h2><button type="button" class="icon-btn" id="assignment-close" aria-label="Close queue assignment"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-  <p class="queue-note" id="assignment-note">Running downloads pause and keep their progress.</p>
+  <p class="queue-note" id="assignment-note">Active downloads pause; progress stays.</p>
   <div id="assignment-queues" aria-label="Existing queues"></div>
   <div id="assignment-new" hidden>
    <button id="assignment-create" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-plus"/></svg> Create queue</button>
@@ -684,7 +684,7 @@
    const gap=6, margin=6;
    const parentWidth=parent?.getBoundingClientRect().width||assignAnchor.width;
    const space=innerWidth-parentWidth-gap-2*margin;
-   assignment.style.width=space>=146?Math.min(305,space)+'px':'';
+   assignment.style.width=space>=146?Math.min(214,space)+'px':'';
    const rect=assignment.getBoundingClientRect();
    const sideBySide=space>=146;
    let bounds=assignAnchor;

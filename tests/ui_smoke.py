@@ -64,7 +64,7 @@ def main():
         assert page.get_by_role('button', name='Restore').is_visible()
         page.get_by_role('button', name='Restore').click()
         page.get_by_role('button', name='Minimize').click()
-        page.get_by_role('button', name='Close').click()
+        page.get_by_role('button', name='Close app window',exact=True).click()
         # Navigate all library views and ensure true display switching.
         for label,title in [('Downloading','Downloading'),('Completed','Completed'),('Failed','Failed'),('All downloads','All downloads')]:
             page.get_by_role('navigation', name='Main sections').get_by_role('button', name=label).click()
