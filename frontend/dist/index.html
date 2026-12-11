@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 5-5m-5 5-5-5M4 17v4h16v-4"/></symbol>
@@ -130,6 +130,28 @@
     <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, copied text containing HTTP(S) links fills the input automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Optional browser extension</h2><p>Send download links from a supported Chromium browser. The app prepares the extension; you finish enabling it in your browser.</p></div><button type="button" id="browser-ext-setup" class="secondary-btn"><svg aria-hidden="true"><use href="#i-link"/></svg><span>Set up in browser</span></button></div>
     <p class="setting-foot">The clipboard is read only when you open Add URL. No background clipboard monitoring.</p>
+    <section id="appearance-settings" class="appearance-settings" aria-labelledby="appearance-heading">
+     <h2 id="appearance-heading">Appearance</h2>
+     <fieldset class="appearance-field">
+      <legend>Theme</legend>
+      <p>Pick a look. Changes are saved right away.</p>
+      <div class="appearance-choices">
+       <label class="appearance-choice"><input type="radio" name="app-theme" value="classic" checked><span class="appearance-swatch swatch-classic" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Classic</strong><small>Midnight blue</small></span></label>
+       <label class="appearance-choice"><input type="radio" name="app-theme" value="cinema"><span class="appearance-swatch swatch-cinema" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Cinema</strong><small>Black and red</small></span></label>
+       <label class="appearance-choice"><input type="radio" name="app-theme" value="light"><span class="appearance-swatch swatch-light" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Light</strong><small>Same icons, lighter colors</small></span></label>
+       <label class="appearance-choice"><input type="radio" name="app-theme" value="cute"><span class="appearance-swatch swatch-cute" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pink</strong><small>Pink with playful icons</small></span></label>
+      </div>
+     </fieldset>
+     <fieldset id="appearance-language" class="appearance-field">
+      <legend>App language</legend>
+      <p>Only the text changes. The layout stays the same.</p>
+      <div class="appearance-languages">
+       <label><input type="radio" name="app-language" value="en" checked><span lang="en">English</span></label>
+       <label><input type="radio" name="app-language" value="fa"><span lang="fa">فارسی</span></label>
+      </div>
+     </fieldset>
+    </section>
+
    </div>
    <div class="setting-group" data-setting-group="connection" hidden>
     <div class="setting-card"><div class="setting-info"><h2>Connections per file (default)</h2><p>Split a supported file into parallel byte-range requests. All new downloads inherit this setting.</p></div><select id="settings-segments" aria-label="Default connections per file"><option>1</option><option>2</option><option>4</option><option>8</option><option>10</option><option>12</option><option>16</option></select></div>

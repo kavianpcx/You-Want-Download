@@ -17,6 +17,8 @@ const (
 	wmLeftButtonUp  = 0x0202
 	wmRightButtonUp = 0x0205
 	trayMessage     = 0x8001
+	showUpdate      = 0x8002
+	balloonClick    = 0x0405
 )
 
 var (
@@ -107,7 +109,7 @@ func popup(window uintptr) uintptr {
 
 // Start registers the app's notification area icon on a dedicated Win32 message
 // thread. The UI can keep its own normal native webview thread and lifecycle.
-func Start(show, exit func()) (func(), bool) {
+func Start(show, exit func()) (stop func(), updateNotice func(), available bool) {
 	ready := make(chan uintptr, 1)
 	done := make(chan struct{})
 	go func() {
@@ -139,7 +141,7 @@ func Start(show, exit func()) (func(), bool) {
 			switch {
 			case msg == trayMessage:
 				switch l {
-				case wmLeftButtonUp:
+				case wmLeftButtonUp, balloonClick:
 					go show()
 				case wmRightButtonUp:
 					switch popup(window) {
@@ -149,6 +151,14 @@ func Start(show, exit func()) (func(), bool) {
 						go exit()
 					}
 				}
+				return 0
+			case msg == showUpdate:
+				// NIM_MODIFY with NIF_INFO changes only the balloon, keeping the
+				// registered icon/callback untouched. Respect Windows quiet time.
+				balloon := notification{size: data.size, window: window, id: data.id, flags: 0x10, infoFlags: 0x81}
+				copy(balloon.infoTitle[:], windows.StringToUTF16("You Want Download update"))
+				copy(balloon.info[:], windows.StringToUTF16("An update is available. Click to review."))
+				shellIcon.Call(1, uintptr(unsafe.Pointer(&balloon)))
 				return 0
 			case recreated != 0 && uintptr(msg) == recreated:
 				notify(0)
@@ -198,10 +208,10 @@ func Start(show, exit func()) (func(), bool) {
 	}()
 	window := <-ready
 	if window == 0 {
-		return func() {}, false
+		return func() {}, func() {}, false
 	}
 	var once sync.Once
 	return func() {
 		once.Do(func() { postMessage.Call(window, 0x001f, 0, 0); postMessage.Call(window, wmClose, 0, 0); <-done })
-	}, true
+	}, func() { postMessage.Call(window, showUpdate, 0, 0) }, true
 }

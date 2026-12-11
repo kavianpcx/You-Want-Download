@@ -42,6 +42,9 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
   title.textContent = 'Update ' + info.version + ' is available';
   message.textContent = eligible(info) ? 'Install now? The app will restart.' : 'Download it from the official release page.';
   card.hidden = false;
+  // This is a best-effort native mirror for a hidden/minimized window. The
+  // card remains the sole place to give install consent and see progress.
+  Promise.resolve().then(() => api.NotifyBackgroundUpdate?.()).catch(() => {});
   live.textContent = title.textContent + '. Choose ' + (eligible(info) ? 'Update now' : 'Open releases') + ' or Not now.';
  };
  const checkRelease = async manual => {

@@ -47,7 +47,8 @@ func main() {
 			application.Startup(ctx)
 			enabled, _ := startup.Enabled()
 			application.signInEnabled.Store(enabled)
-			stopTray, available := tray.Start(application.ShowBrowserReview, application.quitApp)
+			stopTray, updateNotice, available := tray.Start(application.ShowBrowserReview, application.quitApp)
+			application.trayUpdateNotice = updateNotice
 			application.stopTray = stopTray
 			application.trayAvailable.Store(available)
 			listen(application.ShowBrowserReview)

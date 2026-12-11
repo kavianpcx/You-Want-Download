@@ -17,7 +17,7 @@ localStorage.setItem('browser-offer-seen','1');
 const flag=new URLSearchParams(location.search).get('mode');
 window.fixture={
     checks:0, installs:0, closes:0, version:'v0.5.3', focusedChecks:[],
-    installState:'blocked', releaseOpens:0,
+    installState:'blocked', releaseOpens:0, nativeOffers:0,
 };
 const handlers = {};
 window.runtime={EventsOn:(name, fn)=>{handlers[name]=fn}};
@@ -43,6 +43,7 @@ window.go={main:{App:{
         if(fixture.installState==='blocked')return {status:'blocked',message:'Pause or finish active downloads before installing the update.'};
         return {status:'ready',message:'Verified. Restarting.'};
     },
+    NotifyBackgroundUpdate:async()=>{fixture.nativeOffers++; if(flag==='blocked-shell')throw new Error('test shell unavailable')},
     WindowClose:async()=>{fixture.closes++},
     OpenReleases:async()=>{fixture.releaseOpens++},
 }}};
@@ -55,7 +56,7 @@ def installed(page, base):
     card = page.get_by_role('region', name='Update v0.5.3 is available')
     expect(card).to_be_visible(timeout=5000)
     expect(page.locator('#search')).to_be_focused()
-    assert page.evaluate('fixture.installs') == 0
+    assert page.evaluate('[fixture.nativeOffers,fixture.installs]') == [1,0]
     bounds = card.bounding_box()
     assert bounds and bounds['x'] + bounds['width'] <= 790 and bounds['y'] + bounds['height'] <= 500
     card.get_by_role('button', name='Not now').press('Enter')
@@ -64,7 +65,7 @@ def installed(page, base):
     assert page.evaluate('fixture.installs') == 0
     page.evaluate('fixture.poll()')
     expect(card).not_to_be_visible()
-    assert page.evaluate('fixture.checks') == 2
+    assert page.evaluate('[fixture.checks,fixture.nativeOffers]') == [2,1]
     page.reload()
     page.wait_for_function('() => fixture.checks === 1')
     expect(card).to_be_visible()
@@ -101,7 +102,7 @@ def portable_and_manual_check(page, base):
     page.get_by_role('button', name='Check for updates').click()
     installed_button=page.locator('#install-update')
     expect(installed_button).to_be_visible()
-    assert page.evaluate('[fixture.checks,fixture.installs]') == [2,0]
+    assert page.evaluate('[fixture.checks,fixture.installs,fixture.nativeOffers]') == [2,0,1]
     expect(page.locator('#update-notice')).not_to_be_visible()
     page.evaluate("fixture.installState='ready'")
     installed_button.click()
@@ -114,6 +115,16 @@ def release_page_only(page, base):
     card.get_by_role('button',name='Open releases').click()
     expect(card).not_to_be_visible()
     assert page.evaluate('[fixture.releaseOpens,fixture.installs]') == [1,0]
+
+
+def blocked_shell(page, base):
+    page.goto(base+'?mode=blocked-shell')
+    card=page.get_by_role('region',name='Update v0.5.3 is available')
+    expect(card).to_be_visible(timeout=5000)
+    assert page.evaluate('[fixture.nativeOffers,fixture.installs,fixture.closes]') == [1,0,0]
+    assert page.locator('[data-view="updates"]').get_attribute('aria-current') != 'page'
+    card.get_by_role('button',name='Not now').click()
+    expect(card).not_to_be_visible()
 
 
 def offline(page, base):
@@ -130,7 +141,7 @@ def run(port):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
         base = f'http://127.0.0.1:{port}/'
-        for case in (installed, portable_and_manual_check, release_page_only, offline):
+        for case in (installed, portable_and_manual_check, release_page_only, blocked_shell, offline):
             page = browser.new_page(viewport={'width':790,'height':500})
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))

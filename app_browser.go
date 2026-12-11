@@ -25,6 +25,7 @@ func (a *App) ShowBrowserReview() {
 	if wailsruntime.WindowIsMinimised(a.ctx) {
 		wailsruntime.WindowUnminimise(a.ctx)
 	}
+	a.windowInTray.Store(false)
 	wailsruntime.WindowShow(a.ctx)
 }
 

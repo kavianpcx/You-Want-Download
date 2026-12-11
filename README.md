@@ -69,6 +69,10 @@ Under **Tools → Options / Settings**:
 
 Settings are **persisted** in `downloads.json` and are used by all **new** downloads. Existing files keep the connection count they started with, preventing corrupted partial downloads. Individual tasks can override the default **before** downloading starts.
 
+**Windows startup and updates:** Enable **Start with Windows** in **Settings → General** to launch the app at sign-in. If the app is minimized or in the tray when an update is found, Windows can show a small notification. Clicking it shows the confirmation card without switching to Updates. Nothing installs unless you choose **Update now**.
+
+**Appearance and language:** In **Settings → General → Appearance**, pick Classic, Cinema (black and red), Light, or Pink. Cinema and Pink have their own icons; Light keeps the original set. Choose **فارسی** to translate common labels and help without mirroring the layout. These preferences save immediately on this device. Download names, URLs, and paths are unchanged.
+
 **Working with the download list:** Use the Pause or Resume icon on a file without selecting it first. To act on several files, tick their boxes, Ctrl-click individual rows, or Shift-click a range. Right-click a file (or choose its **More actions** button) for **Open folder**, **Remove**, or **Add to queue**. In **Queues → Files in the queue → Add downloads**, search by file name and use **Select visible** or choose files individually. Your selections stay checked while you search; use **Clear selection** to reset. Import pauses running files and keeps their partial data. Reorder what starts next, set 1–8 simultaneous downloads and choose **Start**. The app-wide limit still applies. Reordering does not interrupt files already downloading.
 
 **Add URL** shows your saved download folder and connections. **Choose another folder** overrides only that operation; it does not change Settings. Without an override, separate installer-folder routing still applies if enabled.

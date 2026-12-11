@@ -31,6 +31,8 @@ type App struct {
 	signInEnabled    atomic.Bool
 	forceQuit        atomic.Bool
 	stopTray         func()
+	trayUpdateNotice func()
+	windowInTray     atomic.Bool
 }
 type AppState struct {
 	downloader.Snapshot
@@ -105,6 +107,7 @@ func (a *App) hideForWindowClose(ctx context.Context) bool {
 	if !shouldHideForWindowClose(a.trayAvailable.Load(), a.signInEnabled.Load(), a.forceQuit.Load(), updateReady) {
 		return false
 	}
+	a.windowInTray.Store(true)
 	wailsruntime.WindowHide(ctx)
 	return true
 }
@@ -233,6 +236,18 @@ func (a *App) CheckUpdate() UpdateInfo {
 	}
 	return result
 }
+
+// NotifyBackgroundUpdate mirrors the already prepared in-app prompt while the
+// window is in the tray or minimized. It never restores focus or installs.
+func (a *App) NotifyBackgroundUpdate() {
+	if !a.trayAvailable.Load() || a.ctx == nil || a.forceQuit.Load() {
+		return
+	}
+	if a.windowInTray.Load() || wailsruntime.WindowIsMinimised(a.ctx) {
+		a.trayUpdateNotice()
+	}
+}
+
 func (a *App) hasActiveDownloads() bool {
 	return a.engine != nil && a.engine.HasRunnableDownloads()
 }
