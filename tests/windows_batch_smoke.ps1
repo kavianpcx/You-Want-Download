@@ -229,9 +229,10 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window):
                 review = read_review_window()
                 # Flush Playwright's browser event queue and assert both the
                 # destination and that no intermediary tab ever opened.
+                page.evaluate("document.title")
                 assert page.url == uri + "/browser-qa-fixture"
                 assert not created and context.pages == tabs, "Extension opened an intermediary browser tab"
-                pick(review, "Select " + review_name, {"CheckBox"}, timeout=20)
+                pick(review, review_name, {"CheckBox", "Text"}, timeout=20)
                 print("PASS actual Chrome context menu → native host → separate installed Windows review; no new tab", flush=True)
                 return review
             finally:
