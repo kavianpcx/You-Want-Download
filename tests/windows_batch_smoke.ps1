@@ -292,36 +292,47 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
 
             before_queue = snapshot_requests()
             pick(window, "Queues", {"Button"}, timeout=30).click_input()
-            pick(window, "New queue", {"Button"}, timeout=30).click_input()
-            queue_name = pick(window, "Queue name", {"Edit"}, timeout=30)
+            queue_window = Desktop(backend="uia").window(title="You Want Download - Queues")
+            queue_window.wait("visible", timeout=40)
+            assert queue_window.handle != window.handle, "Queues must be a separate top-level window"
+            assert queue_window.element_info.process_id != app.pid, "Queues must be owned by the independent companion process"
+            queue_user32 = ctypes.windll.user32
+            queue_user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+            queue_user32.GetAncestor.restype = ctypes.c_void_p
+            assert queue_user32.GetAncestor(queue_window.handle, 3) == queue_window.handle
+            assert window.exists(), "Queues replaced the main downloads list"
+            pick(queue_window, "New queue", {"Button"}, timeout=30).click_input()
+            queue_name = pick(queue_window, "Queue name", {"Edit"}, timeout=30)
             queue_name.click_input()
             send_keys("Later", with_spaces=True)
-            pick(window, "Create", {"Button"}, timeout=30).click_input()
-            pick(window, "Queue created.", {"Text"}, timeout=30, prefix=True)
-            pick(window, "No downloads in this queue yet.", {"DataItem", "Custom", "ListItem", "Text"}, timeout=30)
-            assert pick(window, "Add downloads", {"Button"}).is_enabled()
-            rename_icon = pick(window, "Rename queue: Later", {"Button"})
-            delete_icon = pick(window, "Delete queue: Later", {"Button"})
-            queue_header = pick(window, "Files in the queue", {"TabItem", "Button"}, timeout=30)
+            pick(queue_window, "Create", {"Button"}, timeout=30).click_input()
+            pick(queue_window, "Queue created.", {"Text"}, timeout=30, prefix=True)
+            pick(queue_window, "No downloads in this queue yet.", {"DataItem", "Custom", "ListItem", "Text"}, timeout=30)
+            assert pick(queue_window, "Add downloads", {"Button"}).is_enabled()
+            rename_icon = pick(queue_window, "Rename queue: Later", {"Button"})
+            delete_icon = pick(queue_window, "Delete queue: Later", {"Button"})
+            queue_header = pick(queue_window, "Files in the queue", {"TabItem", "Button"}, timeout=30)
             assert rename_icon.rectangle().right < queue_header.rectangle().left
             assert delete_icon.rectangle().right < queue_header.rectangle().left
-            pick(window, "Add downloads", {"Button"}).click_input()
-            pick(window, "Import downloads", {"Text", "Group", "Pane"}, timeout=30)
-            import_action = pick(window, "Import selected", {"Button"}, timeout=30)
+            pick(queue_window, "Add downloads", {"Button"}).click_input()
+            pick(queue_window, "Import downloads", {"Text", "Group", "Pane"}, timeout=30)
+            import_action = pick(queue_window, "Import selected", {"Button"}, timeout=30)
             assert not import_action.is_enabled()
-            screenshot(window, "windows-queue-import.png")
-            pick(window, "Close import", {"Button"}, timeout=30).click_input()
+            screenshot(queue_window, "windows-queue-import.png")
+            pick(queue_window, "Close import", {"Button"}, timeout=30).click_input()
             assert snapshot_requests() == before_queue, "Creating a queue initiated a transfer"
-            screenshot(window, "windows-new-empty-queue.png")
-            pick(window, "Schedule", {"TabItem", "Button"}, timeout=30).click_input()
-            pick(window, "Start downloads at", {"CheckBox"}, timeout=30).click_input()
-            pick(window, "Stop downloads at", {"CheckBox"}, timeout=30).click_input()
-            pick(window, "Start hour", {"ComboBox", "Button"}, timeout=30)
-            pick(window, "End hour", {"ComboBox", "Button"}, timeout=30)
+            screenshot(queue_window, "windows-new-empty-queue.png")
+            pick(queue_window, "Schedule", {"TabItem", "Button"}, timeout=30).click_input()
+            pick(queue_window, "Start downloads at", {"CheckBox"}, timeout=30).click_input()
+            pick(queue_window, "Stop downloads at", {"CheckBox"}, timeout=30).click_input()
+            pick(queue_window, "Start hour", {"ComboBox", "Button"}, timeout=30)
+            pick(queue_window, "End hour", {"ComboBox", "Button"}, timeout=30)
             assert snapshot_requests() == before_queue, "Viewing schedule initiated a transfer"
-            screenshot(window, "windows-queue-schedule.png")
+            screenshot(queue_window, "windows-queue-schedule.png")
             print("PASS Windows Queues → New queue and Schedule controls without starting transfers", flush=True)
-            pick(window, "Close queues", {"Button"}, timeout=30).click_input()
+            pick(queue_window, "Close queues", {"Button"}, timeout=30).click_input()
+            queue_window.wait_not("visible", timeout=15)
+            assert window.exists() and app.poll() is None, "Closing Queues closed the main application"
             before_review = snapshot_requests()
             inbox = roaming / "YouWantDownload" / "browser-inbox"
             inbox.mkdir(exist_ok=True)

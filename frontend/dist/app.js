@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const preview = params.has('preview');
-const backend = window.go?.main?.App || null;
+const queueCompanion = window.ywdQueueCompanion;
+const backend = queueCompanion?.api || window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
 let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.5.3' };
 let view = 'all', query = '', selected = null;
@@ -1014,4 +1015,4 @@ const propsClose=()=>{if(!propBusy)props.close()};
     plan.restore?'Original link restored.':plan.keepPartial?'Link verified and saved.':'Download properties saved.');
   });
  };
-window.ywdStartupReady=startup();
+window.ywdStartupReady=queueCompanion ? (enhanceSelects(),Promise.resolve()) : startup();

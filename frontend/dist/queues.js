@@ -893,10 +893,38 @@
    window.addEventListener('focus',takeBrowserLinks);
    void takeBrowserLinks();
  }
- window.openYwdQueues=openManager;
- byId('open-named-queues').onclick=()=>openManager();
+ let openingWindow=false;
+ async function openScheduler(id=''){
+   if(!queueCompanion&&api?.OpenQueueScheduler){
+     if(openingWindow)return;
+     openingWindow=true;
+     try {
+       if(await api.OpenQueueScheduler(typeof id==='string'?id:'',document.documentElement.dataset.theme||'classic',document.documentElement.lang||'en'))return;
+     } catch (_) { /* Native window failed to launch; keep the inline scheduler available. */ }
+     finally {openingWindow=false}
+   }
+   await openManager(id);
+ }
+ window.openYwdQueues=openScheduler;
+ byId('open-named-queues').onclick=()=>openScheduler();
  manager.querySelectorAll('[data-queue-dismiss]').forEach(button=>button.onclick=()=>{if(!busy)manager.close()});
  manager.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+ if(queueCompanion){
+   manager.addEventListener('close',()=>void queueCompanion.close());
+   let syncing=false;
+   window.ywdStartupReady.then(()=>queueCompanion.startup()).then(async id=>{
+     await openManager(id);
+     const refresh=async()=>{
+       if(!manager.open||busy||syncing)return;
+       syncing=true;
+       try{await refreshFromBackend()}
+       catch(error){setFeedback(manager,error?.message||String(error));}
+       finally{syncing=false;}
+     };
+     window.addEventListener('focus',refresh);
+     setInterval(refresh,2000);
+   }).catch(error=>{document.body.append(el('p','queue-note',error?.message||'Queue scheduler is unavailable.'));});
+ }
  byId('queue-stop').onclick=()=>run(manager,async()=>{
    const q=currentQueue();
    const count=await call('StopQueue',managerPicker.value);

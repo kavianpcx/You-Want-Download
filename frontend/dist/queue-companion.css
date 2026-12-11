@@ -1,0 +1,10 @@
+.queue-companion-window .shell,.queue-companion-window .window-chrome{display:none!important}
+.queue-companion-window #queues-dialog[open]{
+  box-sizing:border-box;position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;
+  border:0;border-radius:0;transform:none;display:flex;flex-direction:column;
+}
+.queue-companion-window #queues-dialog .scheduler-shell{width:100%;height:100%;max-height:100%}
+.queue-companion-window #queues-dialog.empty-queues .scheduler-shell{height:auto;max-width:390px;margin:auto}
+.queue-companion-window #queues-dialog:not(.empty-queues) .scheduler-grid{flex:1}
+.queue-companion-window #queues-dialog:not(.empty-queues) .scheduler-panel{max-height:none}
+.queue-companion-window #queues-dialog::backdrop{background:transparent}

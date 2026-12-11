@@ -19,7 +19,7 @@ import (
 var assets embed.FS
 
 func main() {
-	if tryNativeReviewMode() {
+	if tryNativeReviewMode() || tryQueueSchedulerMode() {
 		return
 	}
 	if updater.RunHelper(Version) {
@@ -36,6 +36,7 @@ func main() {
 	defer cleanup()
 
 	application := NewApp()
+	defer application.stopQueueScheduler()
 	windowState := options.Normal
 	if quiet {
 		windowState = options.Minimised

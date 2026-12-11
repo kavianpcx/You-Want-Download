@@ -37,7 +37,7 @@ def run(page, base):
         icons[theme] = page.locator('.nav-btn[data-view=all]').evaluate("el=>getComputedStyle(el,'::before').maskImage")
         assert page.evaluate('document.documentElement.dataset.theme') == (None if theme == 'classic' else theme)
     panel.locator('input[value=cinema]').check()
-    for target in ['.brand-icon','.window-app-icon','.nav-btn[data-view=settings]', '.nav-btn[data-view=updates]', '#queue-start', '.app-menu .menu:nth-child(5)>summary']:
+    for target in ['.brand-icon','.window-app-icon','.nav-btn[data-view=updates]', '#queue-start', '.app-menu .menu:nth-child(5)>summary']:
         art = page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage")
         assert "stroke-width" in art and "1.55" in art, target
     panel.locator('input[value=cute]').check()
@@ -48,17 +48,21 @@ def run(page, base):
     }""")
     surface, text, muted, action, on_action, track, thumb = pink
     assert surface == '#351b2b' and colors['cute'] == '#24121e'
-    assert colors['black'] == '#000'
+    assert colors['black'] == colors['cinema'] == '#000'
+    expect(page.locator('.nav-btn[data-view=settings] svg use')).to_have_attribute('href','#i-settings')
+    assert page.locator('.nav-btn[data-view=settings] svg').evaluate("el=>getComputedStyle(el).display") != 'none'
+    assert 'pink-pointer.svg' in page.locator('.save-settings').evaluate("el=>getComputedStyle(el).cursor")
+    assert 'pink-pointer.svg' not in page.locator('body').evaluate("el=>getComputedStyle(el).cursor")
     on_action = '#ffffff' if on_action == '#fff' else on_action
     assert contrast(text,surface) >= 7 and contrast(muted,surface) >= 4.5, pink
     assert contrast(action,on_action) >= 4.5 and contrast(track,thumb) >= 3, pink
-    for target in ['.nav-btn[data-view=settings]', '.nav-btn[data-view=updates]', '#new-download', '#browser-ext-setup', '.save-settings']:
+    for target in ['.nav-btn[data-view=updates]', '#new-download', '#browser-ext-setup', '.save-settings']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     for target in ['.brand-icon','.window-app-icon']:
         assert 'pink-brand.svg' in page.locator(target).evaluate('el=>getComputedStyle(el).backgroundImage')
     for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
-    assert len(set(colors.values())) == 5, colors
+    assert len(set(colors.values())) == 4, colors
     save = page.get_by_role('button', name='Save settings')
     expect(save).to_have_attribute('title','Save settings')
     assert save.evaluate("el=>getComputedStyle(el.querySelector('span')).clipPath") == 'inset(50%)'
