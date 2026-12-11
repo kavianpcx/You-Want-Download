@@ -57,7 +57,8 @@
    const locked=lockAll();
    input.readOnly=locked;
    review.hidden=rows.length===0;
-   advanced.hidden=!advancedEligible();
+   const savingQueue=browserReview&&queueChoice.checked;
+   advanced.hidden=!advancedEligible()||savingQueue;
    if(advanced.hidden)advanced.open=false;
    for(const field of advanced.querySelectorAll('input,select'))field.disabled=locked||advanced.hidden;
    syncCustomSelect($('add-connections'));
@@ -65,7 +66,6 @@
    selectAll.disabled=locked||parsing||defaultRows.length===0;
    selectAll.checked=marked>0&&marked===defaultRows.length;
    selectAll.indeterminate=marked>0&&marked<defaultRows.length;
-   const savingQueue=browserBatch&&queueChoice.checked;
    const namingQueue=savingQueue&&!queuePicker.value;
    $('paste-queue-fields').hidden=!savingQueue;
    $('paste-queue-name-label').hidden=!namingQueue;
@@ -209,9 +209,9 @@
    $('dialog-heading').textContent=browserBatch?'Review browser downloads':'Add URLs';
    $('paste-heading-description').textContent=browserBatch?'Choose the files you want to download or save to a queue.':'Paste links to review them and start the ones you choose.';
    dialog.querySelector('.paste-heading [data-paste-dismiss]').setAttribute('aria-label',browserBatch?'Close browser download review':'Close Add URLs');
-   batchMode.hidden=!browserBatch;
+   batchMode.hidden=!browserReview;
    form.reset();folderOverride='';rows=[];rowsUI.replaceChildren();
-   if(browserBatch){
+   if(browserReview){
      queuePicker.replaceChildren();
      for(const q of state.queues||[]){
        const timed=Boolean(q.scheduledAt||q.weeklySchedule||q.stopAt);
@@ -331,7 +331,7 @@
    const picked=rows.filter(r=>r.selected&&addable(r));
    if(lockAll()||parsing||!picked.length)return;
    if(!form.reportValidity())return;
-   const single=advancedEligible();
+   const single=advancedEligible()&&!(browserReview&&queueChoice.checked);
    const schedule=$('add-schedule'), startAt=single?schedule.value:'';
    let scheduledAt='';
    if(startAt){
@@ -353,7 +353,7 @@
    const customized=single&&(data.fileName||data.scheduledAt||data.sha256||data.connections);
    submitting=true;feedback('');sync();
    try{
-     if(browserBatch&&queueChoice.checked){
+     if(browserReview&&queueChoice.checked){
        const name=queueName.value.trim(),queueId=queuePicker.value;
        if(!queueId&&!name)throw new Error('Enter a name for the new queue.');
        const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:folderOverride,queueId,queueName:queueId?'':name,manualOnly:true});

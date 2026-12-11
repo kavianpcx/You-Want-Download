@@ -67,6 +67,12 @@ def run(base):
             ["start", {"urls": [URL], "directory": "/one-off folder"}],
         ]
         page.evaluate("window.calls=[]")
+        assert page.evaluate("url=>window.openYwdSingleLink(url)", URL)
+        dialog.get_by_role("radio", name="Add to queue").check()
+        dialog.get_by_role("button", name="Add selected to queue").click()
+        expect(dialog).not_to_be_visible()
+        assert page.evaluate("calls") == [["queue", {"urls":[URL],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
+        page.evaluate("window.calls=[]")
         other = "https://example.test/other.odd?signature=plus+%2B!"
         assert page.evaluate("urls=>window.reviewDownloadLinks(urls)", [URL,other,URL])
         dialog = page.get_by_role("dialog", name="Review browser downloads")
