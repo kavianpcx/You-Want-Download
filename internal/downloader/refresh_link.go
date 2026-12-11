@@ -181,6 +181,7 @@ func (e *Engine) verifyRefreshedURL(id, link, dir, name string) (*refreshProof, 
 	if !mirror {
 		headers.Set("If-Range", old.Validator)
 	}
+	failure := "the replacement server could not be reached"
 	for _, route := range routes {
 		reqCtx, stop := context.WithTimeout(ctx, 3*time.Second)
 		response, err := e.clientRequest(reqCtx, withoutRedirects(route.client), http.MethodGet, link, headers)
@@ -190,8 +191,8 @@ func (e *Engine) verifyRefreshedURL(id, link, dir, name string) (*refreshProof, 
 				// The alternate origin has its own validator; never compare it with the original's.
 				tag = response.Header.Get("ETag")
 			}
-			confirmed := verifiedRefreshResponse(response, tag, size, start, end, sample)
-			if confirmed && validRefreshETag(tag) {
+			reason := checkRefreshResponse(response, tag, size, start, end, sample)
+			if reason == "" {
 				stop()
 				proof := &refreshProof{old: old, downloaded: downloaded}
 				if mirror {
@@ -199,25 +200,49 @@ func (e *Engine) verifyRefreshedURL(id, link, dir, name string) (*refreshProof, 
 				}
 				return proof, nil
 			}
+			failure = reason
 		}
 		stop()
 		if ctx.Err() != nil {
 			break
 		}
 	}
-	return nil, errors.New("the new link could not be verified as the same resumable file; existing progress was kept")
+	return nil, errors.New(failure + "; saved progress was kept")
 }
 
-func verifiedRefreshResponse(response *http.Response, tag string, size, start, end int64, sample []byte) bool {
+// Return a short, safe reason without including the replacement URL or signed token.
+func checkRefreshResponse(response *http.Response, tag string, size, start, end int64, sample []byte) string {
 	defer response.Body.Close()
+	switch {
+	case response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden:
+		return fmt.Sprintf("the replacement server refused access (HTTP %d); check whether the new link has expired", response.StatusCode)
+	case response.StatusCode == http.StatusNotFound:
+		return "the replacement link was not found (HTTP 404)"
+	case response.StatusCode >= 300 && response.StatusCode < 400:
+		return "the replacement link redirects; use a direct link to the file"
+	case response.StatusCode >= 400 && response.StatusCode != http.StatusRequestedRangeNotSatisfiable:
+		return fmt.Sprintf("the replacement server returned HTTP %d", response.StatusCode)
+	case response.StatusCode != http.StatusPartialContent:
+		return "the replacement server did not accept the requested byte range"
+	case !validRefreshETag(tag) || response.Header.Get("ETag") != tag:
+		return "the replacement server did not confirm the same file version"
+	}
 	gotStart, gotEnd, total, rangeOK := parseContentRange(response.Header.Get("Content-Range"))
 	encoding := response.Header.Get("Content-Encoding")
-	if response.StatusCode != http.StatusPartialContent || response.Header.Get("ETag") != tag ||
-		(encoding != "" && !strings.EqualFold(encoding, "identity")) ||
-		!rangeOK || gotStart != start || gotEnd != end || total != size ||
+	if rangeOK && total != size {
+		return "the replacement file has a different size"
+	}
+	if (encoding != "" && !strings.EqualFold(encoding, "identity")) ||
+		!rangeOK || gotStart != start || gotEnd != end ||
 		(response.ContentLength != -1 && response.ContentLength != int64(len(sample))) {
-		return false
+		return "the replacement server returned an unexpected byte range"
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, int64(len(sample))+1))
-	return err == nil && bytes.Equal(body, sample)
+	if err != nil {
+		return "the connection ended before the replacement bytes could be checked"
+	}
+	if !bytes.Equal(body, sample) {
+		return "the replacement file bytes do not match the saved download"
+	}
+	return ""
 }

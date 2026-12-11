@@ -116,3 +116,6 @@
 
 .toolbar[hidden]{display:none!important}
 @media(max-width:850px){.file-cell .file-icon{display:none}}
+
+#download-properties [aria-invalid=true]{border-color:#e78d87}
+#properties-feedback:not(:empty){border-inline-start:2px solid #e78d87;padding-inline-start:8px;margin:3px 0 8px}

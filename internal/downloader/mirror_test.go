@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -74,6 +75,10 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 	original := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { rangeData(w, r, originalTag, true) }))
 	defer original.Close()
 	mirror := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/expired" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
 		if r.URL.Path == "/redirect" {
 			http.Redirect(w, r, "/other", http.StatusFound)
 			return
@@ -140,6 +145,11 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 		}
 		preserved(e)
 	}
+	arg.URL = mirror.URL + "/expired?token=redacted-secret-fixture"
+	if _, err = e.EditDownload(id, arg); err == nil || !strings.Contains(err.Error(), "HTTP 403") || strings.Contains(err.Error(), "redacted-secret-fixture") {
+		t.Fatalf("expected a safe, specific refusal, got %v", err)
+	}
+	preserved(e)
 	if redirected.Load() {
 		t.Fatal("followed mirror redirect")
 	}

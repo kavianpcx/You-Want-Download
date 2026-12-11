@@ -470,20 +470,25 @@ def refreshed_url_preserves_progress(page,base):
     new_url='https://files.example/existing.zip?token=fresh'
     url.fill(new_url)
     expect(dialog.get_by_role('checkbox',name='Discard partial data',exact=False)).not_to_be_visible()
-    save=dialog.get_by_role('button',name='Verify and save link')
+    save=dialog.get_by_role('button',name='Verify and resume')
     save.click()
     expect(dialog.get_by_role('status')).to_have_text('Cannot verify the same file. Saved progress was not changed.')
     assert page.evaluate('fixture.jobs[0].downloaded')==2048
     assert page.evaluate('fixture.jobs[0].url')=='https://files.example/existing.zip'
+    assert not page.evaluate("fixture.calls.some(c=>c[0]==='resume')")
+    expect(url).to_have_attribute('aria-invalid','true')
     page.evaluate('fixture.rejectResumeLink=false')
     save.click()
     expect(dialog).not_to_be_visible()
-    expect(row.get_by_role('button',name='Resume Existing.zip')).to_be_visible()
-    assert page.evaluate('fixture.calls.at(-1)[2].keepPartial') is True
-    assert page.evaluate('fixture.calls.at(-1)[2].restart') is False
+    expect(row.get_by_role('button',name='Pause Existing.zip')).to_be_visible()
+    assert page.evaluate('fixture.calls.at(-2)[2].keepPartial') is True
+    assert page.evaluate('fixture.calls.at(-2)[2].restart') is False
     assert page.evaluate('fixture.jobs[0].downloaded')==2048
-    row.get_by_role('button',name='Resume Existing.zip').click()
     assert page.evaluate("fixture.calls.at(-1)") == ['resume','older']
+    page.evaluate("Object.assign(fixture.jobs[0],{status:'error',error:'The alternate file failed its integrity check.'});fixture.emit()")
+    expect(page.locator('#toast')).to_have_text('Resume failed. Select the file to see the error.')
+    row.get_by_text('Existing.zip',exact=True).click()
+    expect(page.locator('#detail-error')).to_have_text('The alternate file failed its integrity check.')
 
 
 def cross_server_requires_trusted_hash(page,base):
@@ -496,7 +501,7 @@ def cross_server_requires_trusted_hash(page,base):
     url=dialog.get_by_role('textbox',name='Download URL')
     mirror='https://alternate.example/files/existing.zip'
     url.fill(mirror)
-    save=dialog.get_by_role('button',name='Verify and save link')
+    save=dialog.get_by_role('button',name='Verify and resume')
     expect(save).to_be_disabled()
     expect(dialog.get_by_text('A link from another server needs',exact=False)).to_be_visible()
     assert not page.evaluate("fixture.calls.some(c=>c[0]==='edit')")
@@ -507,6 +512,7 @@ def cross_server_requires_trusted_hash(page,base):
     expect(dialog).not_to_be_visible()
     assert page.evaluate('fixture.jobs[0].url') == 'https://files.example/existing.zip'
     assert page.evaluate('fixture.jobs[0].mirrorUrl') == mirror
+    row.get_by_role('button',name='Pause Existing.zip').click()
     open_props()
     expect(url).to_have_value(mirror)
     expect(dialog.get_by_role('textbox',name='Save to folder')).to_have_js_property('readOnly',True)

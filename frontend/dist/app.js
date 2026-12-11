@@ -754,7 +754,19 @@ function bindClicks(){
  $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'&&!document.querySelector('dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
 }
-async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;window.syncNamedQueueState?.(live);updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
+const resumedLinks=new Map();
+function watchResumedLinks(items){
+ for(const [id,watch] of resumedLinks){
+  const job=items.find(item=>item.id===id);
+  if(!job||job.status==='completed'||(watch.started&&job.status==='paused')){resumedLinks.delete(id);continue}
+  if(job.status==='queued'||job.status==='downloading')watch.started=true;
+  if(job.status==='error'&&(watch.started||job.error!==watch.previousError)){
+   resumedLinks.delete(id);
+   report('Resume failed. Select the file to see the error.');
+  }
+ }
+}
+async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;window.syncNamedQueueState?.(live);updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];watchResumedLinks(state.items);state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
  refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'))}
 const props=$('download-properties');
 const propFields=[$('properties-url'),$('properties-folder'),$('properties-name')];
@@ -762,15 +774,18 @@ const propRestart=$('properties-restart'), propSave=$('properties-save'), propPa
 let propID='', propInitial=[], propBusy=false, propNeedsRestart=false;
 const propJob=()=>state.items.find(i=>i.id===propID);
 function propertyEditPlan(item){
- const [url,folder]=propFields.map(f=>f.value.trim());
+ const [url,folder,fileName]=propFields.map(f=>f.value.trim());
  const urlChanged=url!==propInitial[0],folderChanged=folder!==propInitial[1];
+ const fileChanged=fileName!==propInitial[2];
  const hasPartial=!!(item?.downloaded>0||propNeedsRestart||item?.mirrorUrl);
  let otherServer=false;
  try{otherServer=new URL(url).origin!==new URL(item.url).origin}catch{}
  const keepPartial=hasPartial&&urlChanged&&!folderChanged;
- return {keepPartial,otherServer,blocked:keepPartial&&otherServer&&!item?.sha256,
-         restore:keepPartial&&!!item?.mirrorUrl&&url===item.url,restart:hasPartial&&folderChanged};
-
+ const restore=keepPartial&&!!item?.mirrorUrl&&url===item.url;
+ const resume=!!api?.Resume&&!!item&&['paused','error'].includes(item.status)&&!item.queueHeld&&
+   urlChanged&&!folderChanged&&!fileChanged&&!restore;
+ return {keepPartial,resume,otherServer,blocked:keepPartial&&otherServer&&!item?.sha256,
+         restore,restart:hasPartial&&folderChanged};
 }
 function propertiesUpdate(){
  if(!props.open)return;
@@ -780,16 +795,21 @@ function propertiesUpdate(){
  const restart=editable&&plan.restart;
  const keep=editable&&plan.keepPartial;
  $('properties-status').textContent=item?(item.queueHeld?'Held':(statuses[item.status]||item.status)):'Download no longer exists';
- let help=editable?'Saving does not start the download. Changing only the file name keeps any partial data.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
+ const lastError=$('properties-last-error');
+ lastError.hidden=!item?.error;
+ lastError.textContent=item?.error?'Last download error: '+item.error:'';
+ let help=editable?'Changing only the name keeps saved data. Paused downloads resume only when you choose to.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
  if(editable&&item?.mirrorUrl)help='A replacement server is selected. Resume checks the finished file against the original SHA-256. Paste the original URL again to switch back.';
  if(keep){
+  const next=plan.resume?' If the check passes, downloading resumes right away.':item?.queueHeld?' The file stays in its queue until the queue runs.':' The file stays paused.';
   if(plan.blocked)help='A link from another server needs the trusted SHA-256 saved with the original download. Your partial file is unchanged.';
   else if(plan.restore)help='This removes the replacement link without changing the saved bytes.';
-  else if(plan.otherServer)help='The app checks the new server first and verifies the whole file against the original SHA-256 before saving it. After saving this link, choose Resume.';
-  else help='Use a refreshed link for the same file. If it can’t be verified, your saved progress stays unchanged. After saving, choose Resume.';
+  else if(plan.otherServer)help='The app checks the new server first and verifies the whole file against the original SHA-256 before saving it.'+next;
+  else help='Use a refreshed link for the same file. If it can’t be verified, your saved progress stays unchanged.'+next;
  }
  $('properties-help').textContent=help;
- propSave.querySelector('span').textContent=plan.restore?'Use original link':keep?(propBusy?'Verifying link…':'Verify and save link'):'Save changes';
+ propSave.querySelector('span').textContent=propBusy?(keep?'Verifying link…':'Saving…'):
+  plan.restore?'Use original link':keep?(plan.resume?'Verify and resume':'Verify and save link'):plan.resume?'Save link and download':'Save changes';
  for(const [index,field] of propFields.entries())field.readOnly=!editable||propBusy||(index>0&&!!item?.mirrorUrl);
  $('properties-browse').disabled=!editable||propBusy||!!item?.mirrorUrl||!api?.ChooseDirectory;
  propPause.hidden=!item||!['queued','downloading'].includes(item.status)||item.queueHeld||!api?.Pause;
@@ -807,6 +827,7 @@ function openDownloadProperties(id){
  propInitial=[item.mirrorUrl||item.url||'',item.directory||'',item.fileName||''];
  propFields.forEach((f,i)=>{f.value=propInitial[i]});
  propRestart.checked=false;
+ propFields[0].removeAttribute('aria-invalid');
  $('properties-feedback').textContent='';
  props.showModal();propertiesUpdate();propFields[0].focus();
 }
@@ -815,7 +836,11 @@ const propsClose=()=>{if(!propBusy)props.close()};
  $('properties-cancel').onclick=propsClose;
  props.addEventListener('cancel',e=>{if(propBusy)e.preventDefault()});
  props.addEventListener('close',()=>document.querySelector('#download-list .download-row[aria-selected="true"]')?.focus({preventScroll:true}));
- $('properties-form').addEventListener('input',propertiesUpdate);
+ $('properties-form').addEventListener('input',()=>{
+  propFields[0].removeAttribute('aria-invalid');
+  $('properties-feedback').textContent='';
+  propertiesUpdate();
+ });
  async function propsRun(fn){
   if(propBusy)return;
   propBusy=true;$('properties-feedback').textContent='';propertiesUpdate();
@@ -839,14 +864,28 @@ const propsClose=()=>{if(!propBusy)props.close()};
    const plan=propertyEditPlan(propJob());
    const edit={url,directory,fileName,restart:propRestart.checked};
    if(plan.keepPartial)edit.keepPartial=true;
-   const id=await api.EditDownload(propID,edit);
+   let id;
+   try{id=await api.EditDownload(propID,edit)}
+   catch(error){if(plan.keepPartial)propFields[0].setAttribute('aria-invalid','true');throw error}
    const wasSelected=selectedIds.delete(propID);
    if(wasSelected)selectedIds.add(id);
    if(selected===propID)selected=id;
    if(selectionAnchor===propID)selectionAnchor=id;
+   if(plan.resume){
+    propID=id;
+    propInitial=[url,directory,fileName];
+    resumedLinks.set(id,{started:false,previousError:propJob()?.error||''});
+    try{await api.Resume(id)}
+    catch(error){
+     resumedLinks.delete(id);
+     try{await propsRefresh()}catch(_){}
+     throw new Error('Link saved, but the download did not start: '+(error?.message||String(error)));
+    }
+   }
    props.close();
    try{await propsRefresh()}catch(_){}
-   report(plan.restore?'Original link restored.':plan.keepPartial?'Link saved. Choose Resume.':'Download properties saved.');
+   report(plan.resume?(plan.keepPartial?'Resume requested. Saved data kept.':'Download requested.'):
+    plan.restore?'Original link restored.':plan.keepPartial?'Link verified and saved.':'Download properties saved.');
   });
  };
 window.ywdStartupReady=startup();

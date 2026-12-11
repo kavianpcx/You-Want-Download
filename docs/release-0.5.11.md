@@ -22,8 +22,8 @@
 - The library sidebar puts its counts in separate badges with room around the labels.
 
 ## Replace an expired download link
-- For a stopped download with saved bytes, open **Properties**, replace the expired download URL and choose **Verify and save link**. Keep the same destination folder and then click **Resume** after verification. This supports refreshed signed query links for the same file.
-- The app verifies the file before keeping the old bytes. A different or unverifiable source is rejected without discarding the partial download.
+- For a stopped download with saved bytes, open **Properties**, replace the expired download URL and choose **Verify and resume**. Keep the same destination folder and file name. If the check passes, the app continues the download automatically. A file held in a queue instead offers **Verify and save link**, so its schedule is respected. This supports refreshed signed query links for the same file.
+- The app verifies the file before keeping the old bytes. An unverifiable source is rejected without discarding the partial download. A verification error stays in Properties; a transfer error stays in the file details.
 
 ## Interface review and notifications
 - Short confirmation toasts clear after about three seconds. Settings errors stay next to Save; update offers are not automatically dismissed.
