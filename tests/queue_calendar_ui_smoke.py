@@ -1,5 +1,6 @@
 """Scheduler mode and anchored date picker behavior at the smallest app size."""
 import os
+from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -122,6 +123,44 @@ def check(page, base):
     assert call[:3] == ["once","test",""] and call[3].endswith("Z"), call
     styles = dialog.locator(".scheduler-grid").evaluate("el=>[getComputedStyle(el).scrollbarColor,getComputedStyle(el).scrollbarWidth]")
     assert styles[0] != "auto" and styles[1] == "thin", styles
+    # Clear the chosen date without changing persisted state until Save.
+    page.clock.set_fixed_time(datetime.fromisoformat('2031-02-05T05:30:00+00:00'))
+    date_input = dialog.locator("#queue-date")
+    auto = dialog.get_by_role("button", name="Use next occurrence")
+    assert date_input.input_value()
+    count = page.evaluate('fixture.calls.length')
+    auto.click()
+    assert date_input.input_value() == ''
+    assert page.evaluate('fixture.calls.length') == count
+    expect(choose).to_be_focused()
+
+    def set_clock(kind, hours, minutes):
+        for unit, val in [('hour', hours), ('minute', minutes)]:
+            control = dialog.get_by_role("combobox", name=f"{kind} {unit}")
+            control.press("Space")
+            dialog.locator('#' + control.get_attribute('aria-controls')).get_by_role('option', name=f'{val:02}', exact=True).click()
+
+    def save_call():
+        dialog.get_by_role("button", name="Save schedule").click()
+        return page.evaluate("fixture.calls.at(-1)")
+
+    # Asia/Tehran: 05:30 UTC is 09:00 system time.
+    set_clock("End", 8, 0)
+    assert save_call() == ["once","test","","2031-02-06T04:30:00.000Z"]
+    auto.click()
+    start.check()
+    set_clock("Start", 23, 30)
+    set_clock("End", 1, 0)
+    assert save_call() == ["once","test","2031-02-05T20:00:00.000Z","2031-02-05T21:30:00.000Z"]
+    auto.click()
+    stop.uncheck()
+    set_clock("Start", 9, 0)
+    assert save_call() == ["once","test","2031-02-06T05:30:00.000Z",""]
+    repeat.check()
+    expect(choose).to_be_hidden()
+    if not monday.is_checked():
+        monday.check()
+    assert save_call() == ["weekly", "test", {"localTime":"09:00","endLocalTime":"","weekdays":[1],"timeZone":"Asia/Tehran"}]
     assert not errors, errors
 
 

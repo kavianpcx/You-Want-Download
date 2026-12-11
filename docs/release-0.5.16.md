@@ -7,3 +7,4 @@
 - Browser handoff no longer opens a fallback tab. On failure it gives retry/setup help in the current page or extension badge. Hide HTML, folder links, and images from desktop review without downloading them.
 - Chrome setup first prepares the bundled extension locally, then offers the browser approval page and prepared folder. No separate archive download or link copying is required.
 - On Windows, browser-link review opens an independent desktop window while the main download manager stays open. It preserves explicit selection and download/queue confirmation, with optional HTML, navigation, and image filters.
+- A one-time queue schedule can use only a start or stop time. With no date selected, it uses the next occurrence on the system clock; choosing a date overrides that behavior.

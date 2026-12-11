@@ -6,6 +6,20 @@
  const queueList=byId('queue-list'), queueTabs=[byId('queue-tab-schedule'),byId('queue-tab-files')];
  const scheduleMode=byId('queue-mode-repeat'), calendar=byId('queue-calendar'), calendarToggle=byId('queue-calendar-toggle');
  const scheduleZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
+ const autoDate=el('button','secondary-btn','Use next occurrence');
+ autoDate.type='button';
+ autoDate.id='queue-date-auto';
+ autoDate.hidden=true;
+ autoDate.style.display='none';
+ const autoDateNote=el('span','time-caption');
+ autoDateNote.id='queue-once-default-note';
+ calendarToggle.after(autoDate,autoDateNote);
+ autoDate.onclick=()=>{
+   scheduleDate.value='';
+   updateDateLabel();
+   toggleCalendar(false);
+   calendarToggle.focus();
+ };
  const startEnabled=byId('queue-start-enabled'),endEnabled=byId('queue-end-enabled'),endTime=byId('queue-end-time');
  const work=byId('queue-work'), sidebar=byId('queue-sidebar');
  const startClock=byId('queue-start-clock'),endClock=byId('queue-end-clock');
@@ -125,6 +139,13 @@
  function updateDateLabel(){
    const date=scheduleDate.value?new Date(scheduleDate.value+'T12:00'):null;
    calendarToggle.querySelector('span').textContent=date?dateLong.format(date):'Choose date';
+   autoDate.hidden=!date;
+   autoDate.style.display=date?'':'none';
+   updateOnceNote();
+ }
+ function updateOnceNote(){
+   const note=byId('queue-once-default-note');
+   if(note)note.textContent=scheduleDate.value?'':'No date selected. Uses the next occurrence on your system clock.';
  }
  function scheduleDisplay(q){
    const weekly=q?.weeklySchedule;
@@ -155,7 +176,7 @@
        ? (startEnabled.checked ? 'Repeats on selected days. Missed weekly starts are skipped.' :
          'Stops on selected days. A missed stop is applied when the app next opens.')
        : (startEnabled.checked && !endEnabled.checked ?
-         'Runs once. A start without a cutoff can run when the app next opens.' : 'Runs once on the selected date.');
+         'Runs once. A start without a cutoff can run when the app next opens.' : 'Runs once using your system time.');
    if(startEnabled.checked&&endEnabled.checked){
      byId('queue-schedule-note').textContent += ' A stop time earlier than the start falls on the next day.';
    }else if(!startEnabled.checked&&endEnabled.checked){
@@ -187,13 +208,11 @@
    if(nextKey===scheduleKey)return;
    scheduleKey=nextKey;
    const start=q?.scheduledAt?new Date(q.scheduledAt):null, end=q?.stopAt&&!weekly?new Date(q.stopAt):null;
-   const defaultDate=new Date();
-   if(defaultDate.getHours()>=9) defaultDate.setDate(defaultDate.getDate()+1);
-   const date=start||end||defaultDate;
+   const date=start||end;
    scheduleMode.checked=!!weekly;byId('queue-mode-once').checked=!weekly;
    startEnabled.checked=!!(weekly?.localTime||start);
    endEnabled.checked=!!(weekly?.endLocalTime||end);
-   scheduleDate.value=dateText(date);updateDateLabel();
+   scheduleDate.value=date?dateText(date):'';updateDateLabel();
    startControls.set(weekly?.localTime||(start?timeText(start):'09:00'));
    endControls.set(weekly?.endLocalTime||(end?timeText(end):'18:00'));
    for(const input of dayInputs)input.checked=weekly?.weekdays?.includes(Number(input.value))||false;
@@ -818,6 +837,29 @@
    }
    return date;
  }
+ function nextLocalDay(day) {
+   const next=new Date(day+'T12:00');
+   next.setDate(next.getDate()+1);
+   return dateText(next);
+ }
+ function onceWindow(day,clock,stop) {
+   // Explicit dates are policy, not suggestions: reject DST gaps instead of
+   // silently advancing a user-selected date. Overnight windows share a start day.
+   const windowFor=day=>[
+     clock?localInstant(day,clock):null,
+     stop?localInstant(clock&&stop<clock?nextLocalDay(day):day,stop):null
+   ];
+   if(day)return windowFor(day);
+   const now=new Date();
+   let candidate=dateText(now);
+   // The unambiguous next valid window may be a day later at a DST gap.
+   for(let i=0;i<4;i++,candidate=nextLocalDay(candidate)){
+     let window;
+     try {window=windowFor(candidate)}catch(_){continue}
+     if((window[0]||window[1])>now)return window;
+   }
+   throw new Error('No upcoming local time was found. Check the calendar and clock.');
+ }
  // Native inbox integrations may only open review, never select or submit rows.
  window.reviewDownloadLinks = async urls => {
    if(!Array.isArray(urls)||!urls.length||urls.length>200||!urls.every(u=>typeof u==='string'&&u.length<=8192&&!/[\r\n]/.test(u))) return false;
@@ -877,13 +919,7 @@
      await call('ScheduleQueueWeekly',managerPicker.value,{localTime:clock,endLocalTime:stop,weekdays,timeZone:scheduleTimeZone()});
      await refreshFromBackend();setFeedback(manager,'Weekly schedule saved.');
    }else{
-     let start=clock?localInstant(scheduleDate.value,clock):null;
-     let end=null;
-     if(stop){
-       let day=scheduleDate.value;
-       if(start&&stop<clock){const next=new Date(day+'T12:00');next.setDate(next.getDate()+1);day=dateText(next)}
-       end=localInstant(day,stop);
-     }
+     const [start,end]=onceWindow(scheduleDate.value,clock,stop);
      if(api?.ScheduleQueueWindow)await call('ScheduleQueueWindow',managerPicker.value,start?.toISOString()||'',end?.toISOString()||'');
      else if(start&&!end)await call('ScheduleQueue',managerPicker.value,start.toISOString());
      else throw new Error('Stop scheduling requires the latest desktop app.');
