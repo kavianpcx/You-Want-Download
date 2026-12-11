@@ -42,11 +42,12 @@ def run(page, base):
         .map(name=>css.getPropertyValue(name).trim());
     }""")
     surface, text, muted, action, on_action, track, thumb = pink
-    assert surface == '#ffffff' or surface == '#fff'
-    surface = '#ffffff'
+    assert surface == '#fbe7f1' and colors['cute'] == '#f6dce9'
     on_action = '#ffffff' if on_action == '#fff' else on_action
     assert contrast(text,surface) >= 7 and contrast(muted,surface) >= 4.5, pink
     assert contrast(action,on_action) >= 4.5 and contrast(track,thumb) >= 3, pink
+    for target in ['.nav-btn[data-view=settings]', '.nav-btn[data-view=updates]', '#new-download', '#browser-ext-setup', '.save-settings']:
+        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     assert len(set(colors.values())) == 4, colors
     assert icons['classic'] == icons['light'] == 'none', icons
     assert icons['cinema'] != 'none' and icons['cute'] not in ['none', icons['cinema']], icons

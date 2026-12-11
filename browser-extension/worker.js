@@ -32,32 +32,60 @@ function isDirectLink(url) {
   } catch { return false; }
 }
 
-async function forwardLinks(review, directFallback = false) {
-  if (review.links.length) {
-    try {
-      const reply = await chrome.runtime.sendNativeMessage(nativeHost, { links: review.links });
-      if (reply?.ok === true) return true;
-    } catch { /* Missing helper: keep the person's chosen links available for review. */ }
+async function forwardLinks(review) {
+  if (!review.links.length) return { ok:false, reason:'no-links' };
+  try {
+    const reply = await chrome.runtime.sendNativeMessage(nativeHost, { links: review.links });
+    return reply?.ok === true ? { ok:true } : { ok:false, reason:'rejected' };
+  } catch {
+    return { ok:false, reason:'unavailable' };
   }
-  await stageLinks(review, directFallback);
-  return false;
 }
 
-export async function forwardDirectLink(url) {
-  if (!isDirectLink(url)) return false;
-  return forwardLinks({ links: [url], limited: false }, true);
+function showContextNotice(text) {
+  // Runs only in the user-invoked tab/frame. No injected network resources,
+  // URLs, persistent state, or additional host access.
+  if (!document.documentElement || !/^https?:$/.test(location.protocol)) return false;
+  globalThis.__ywdContextNotice?.remove();
+  const host=document.createElement('span');
+  host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;right:8px!important;bottom:8px!important';
+  const shadow=host.attachShadow({mode:'closed'});
+  const sheet=new CSSStyleSheet();
+  sheet.replaceSync('div{display:flex;align-items:start;gap:8px;box-sizing:border-box;max-width:min(300px,calc(100vw - 16px));background:#182337;color:white;padding:8px 8px 8px 10px;border:1px solid #536e9a;border-radius:8px;font:12px/1.5 system-ui,sans-serif;box-shadow:0 3px 12px #0e162a70}span{flex:1;overflow-wrap:anywhere}button{color:white;background:#2e4666;border:0;border-radius:4px;min-width:24px;min-height:24px;cursor:pointer;font:16px system-ui}button:focus-visible{outline:2px solid #a6d9ff}');
+  shadow.adoptedStyleSheets=[sheet];
+  const panel=document.createElement('div'), label=document.createElement('span'), close=document.createElement('button');
+  label.setAttribute('role','status');
+  close.type='button';close.textContent='×';close.setAttribute('aria-label','Dismiss You Want Download message');
+  function dismiss(event){if(event.isTrusted){host.remove();document.removeEventListener('keydown',escape);}}
+  function escape(event){if(event.key==='Escape')dismiss(event);}
+  close.addEventListener('click',dismiss);
+  panel.append(label,close);shadow.append(panel);document.documentElement.append(host);
+  label.textContent=text;
+  document.addEventListener('keydown',escape);
+  setTimeout(()=>{host.remove();document.removeEventListener('keydown',escape);},15000);
+  globalThis.__ywdContextNotice=host;
+  return true;
 }
 
-let pending = Promise.resolve();
-function stageLinks(review, directFallback) {
-  // Only the most recent request is staged; tokens prevent an older tab showing it.
-  pending = pending.catch(() => {}).then(async () => {
-    const id = crypto.randomUUID();
-    await chrome.storage.session.set({ ywdReview: { id, directFallback, ...review } });
-    return chrome.tabs.create({ url: chrome.runtime.getURL('review.html#' + id) });
-  });
-  return pending;
+const setupHint='Open You Want Download → Settings → General → Set up in browser. Then reload the extension.';
+const outcomeHint={
+  'no-links':'No supported download links found. Select HTTP(S) links or right-click a direct file link.',
+  'frame-restricted':'The browser blocked access to links in this frame. Right-click a direct link to send it, or copy its URL into the desktop app.',
+  'rejected':'The desktop helper could not accept these links. Try one direct link or paste the links into the desktop app.',
+  'unavailable':'Desktop review unavailable. '+setupHint,
+};
+
+async function notifyContext(info,tab,outcome) {
+  if (outcome.ok || !Number.isInteger(tab?.id)) return;
+  const text=outcomeHint[outcome.reason]||outcomeHint.unavailable;
+  try {
+    const [result]=await chrome.scripting.executeScript({target:frameTarget(info,tab),func:showContextNotice,args:[text]});
+    if (result?.result===true) return;
+  } catch { /* Browser-internal pages or frames can disallow inline notices. */ }
+  await chrome.action.setBadgeText({tabId:tab.id,text:'!'}).catch(()=>{});
+  await chrome.action.setTitle({tabId:tab.id,title:'You Want Download: '+text}).catch(()=>{});
 }
+
 // Runs only on the current tab after the person explicitly chooses our menu.
 function selectedAnchorURLs() {
   const selection=globalThis.getSelection();
@@ -102,15 +130,16 @@ function frameTarget(info, tab) {
 
 chrome.contextMenus.onClicked.addListener(async (info,tab) => {
   if (info.menuItemId === directMenu) {
-    // This is a separate, explicit browser command; ordinary browser downloads
-    // and left-clicks are not observed or intercepted.
-    try { await forwardDirectLink(info.linkUrl); }
-    catch (error) { console.error('Could not forward the link for desktop review', error); }
+    // Explicit command only. Do not start a transfer or open a browser tab.
+    if (isDirectLink(info.linkUrl)) {
+      await notifyContext(info,tab,await forwardLinks({links:[info.linkUrl]}));
+    }
     return;
   }
   if (info.menuItemId !== selectionMenu && info.menuItemId !== pageMenu) return;
   const page = info.menuItemId === pageMenu;
   const source = page ? [] : [info.linkUrl || ''];
+  let frameRestricted=false;
   if ((page || info.selectionText) && Number.isInteger(tab?.id)) {
     try {
       const results = await chrome.scripting.executeScript({
@@ -127,12 +156,13 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
           source.push(...candidates.slice(0, MAX_LINKS + 1));
         }
       }
-    } catch { /* Restricted pages/frames: review only the explicit link or text, if any. */ }
+    } catch { frameRestricted=true; /* Review only the explicit link or text, if any. */ }
   }
   if (!page && typeof info.selectionText === 'string' && info.selectionText.length <= 16384)
     source.push(...info.selectionText.trim().split(/\s+/u));
-  try { await forwardLinks(collectLinks(source)); }
-  catch (error) { console.error('Could not open You Want Download review', error); }
+  const review=collectLinks(source);
+  const outcome=frameRestricted&&!review.links.length ? {ok:false,reason:'frame-restricted'} : await forwardLinks(review);
+  await notifyContext(info,tab,outcome);
 });
 
 // The opt-in is scoped to one tab and origin, and never outlives the browser session.
@@ -218,7 +248,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message.type === 'ywd-inline-click' && (message.links.length !== 1 ||
       !isInlineDirectFile(message.links[0], message.download))) return false;
   const links = [...new Set(message.links)];
-  (links.length === 1 ? forwardDirectLink(links[0]) : forwardLinks(collectLinks(links)))
-    .then(() => reply({ok:true}), () => reply({ok:false}));
+  forwardLinks(collectLinks(links))
+    .then(reply, () => reply({ok:false,reason:'unavailable'}));
   return true;
 });

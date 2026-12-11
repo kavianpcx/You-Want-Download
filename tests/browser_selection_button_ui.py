@@ -138,7 +138,7 @@ def run(port):
         line = page.locator("#direct").bounding_box()
         assert 0 <= rect["x"] and rect["x"] + rect["width"] <= 270
         assert 0 <= rect["y"] and rect["y"] + rect["height"] <= line["y"]
-        page.evaluate("testShadows[0].querySelector('button:last-child').focus()")
+        page.evaluate("testShadows[0].querySelector('button.dismiss').focus()")
         page.keyboard.press("Enter")
         expect(bubble).to_be_hidden()
         assert len(page.evaluate("sentMessages")) == 2
@@ -184,8 +184,28 @@ def run(port):
         expect(bubble).to_have_count(0)
         page.locator("#direct").click()
         assert page.evaluate("normalClicks.at(-1)") == ["direct", False]
+        # A failed batch gets explicit same-page instructions and Retry, with
+        # no new browser tab, navigation, or automatic re-send.
+        page.evaluate("window.bridgeOK=false; getSelection().removeAllRanges()")
+        assert page.evaluate(SCRIPT) is True
+        drag(page, "#direct", "#other")
+        expect(bubble).to_be_visible()
+        rect=bubble.bounding_box()
+        count=page.evaluate("sentMessages.length")
+        page.mouse.click(rect["x"]+22,rect["y"]+rect["height"]/2)
+        expect(bubble).to_be_visible()
+        page.wait_for_function("""testShadows.at(-1).querySelector('p[role=status]')
+            ?.textContent.includes('reload the extension')""")
+        assert page.evaluate("testShadows.at(-1).querySelector('button').textContent")=="Retry"
+        assert page.evaluate("sentMessages.length")==count+1
+        assert len(page.context.pages)==1
+        page.evaluate("window.bridgeOK=true")
+        rect=bubble.bounding_box()
+        page.mouse.click(rect["x"]+22,rect["y"]+15)
+        expect(bubble).to_be_hidden()
+        assert page.evaluate("sentMessages.length")==count+2
         assert not errors, errors
-        print("PASS: opt-in, real drag, public/private link separation, explicit click, multiple links, dismissal, eligible native clicks, ordinary navigation, browser fallback")
+        print("PASS: opt-in, real drag, public/private link separation, explicit click, multiple links, dismissal, eligible native clicks, ordinary navigation, no-tab failure and successful retry")
 
 
 with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:

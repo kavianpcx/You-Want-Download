@@ -19,11 +19,11 @@ html[data-theme="light"] {
 }
 html[data-theme="cute"] {
   color-scheme: light;
-  --bg:#fff; --rail:#fff4f8; --panel:#fff; --panel2:#fff6fa; --line:#be899f;
+  --bg:#f6dce9; --rail:#f2d3e2; --panel:#fbe7f1; --panel2:#f6dce9; --line:#ab6e8d;
   --text:#30212d; --muted:#54404d; --dim:#64505d;
   --accent:#8d164e; --accent-bg:#f9e3ed; --theme-action:#a02059; --theme-action-hover:#7d1745;
-  --theme-on-action:#fff; --theme-input:#fff; --theme-header:#fbeaf2; --theme-hover:#fae3ee;
-  --theme-track:#f8e6ef; --theme-thumb:#926279; --theme-thumb-hover:#75445c;
+  --theme-on-action:#fff; --theme-input:#fcebf4; --theme-header:#f2d3e2; --theme-hover:#edc8da;
+  --theme-track:#f7dce9; --theme-thumb:#85516b; --theme-thumb-hover:#75445c;
   --cute-control-border:#94627b;
   --good:#176847; --bad:#a72848; --theme-warn:#814727;
 }
@@ -186,7 +186,7 @@ html[data-theme="cinema"] :is(.brand-icon,.window-app-icon,.nav-btn[data-view="a
 }
 
 /* Pink surfaces stay quiet; distinguish interactive edges from ornamental dividers. */
-.swatch-cute{--swatch-bg:#fff;--swatch-accent:#a02059}
+.swatch-cute{--swatch-bg:#f6dce9;--swatch-accent:#a02059}
 html[data-theme="cute"] :is(
   .select-trigger,.select-options,.secondary-btn,.small-btn,.appearance-choice,.appearance-languages>label,
   input[type=text],input[type=url],input[type=time],input[type=date],input[type=datetime-local],input[type=number],
@@ -207,4 +207,18 @@ html[data-theme="cute"] :is(.secondary-btn,.small-btn,.tool-btn,.appearance-choi
 }
 html[data-theme="cute"] :is(.appearance-choice,.appearance-languages>label):is(:hover,:has(input:checked)){
   border-color:var(--accent)
+}
+
+/* Pink-only illustrations retain the original action labels and the file type icons. */
+html[data-theme="cute"] :is(.nav-btn[data-view="settings"],.app-menu button[data-command="settings"],.app-menu button[data-command="connection"],.app-menu .menu:nth-child(4)>summary){--pink-action-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%209c-2-4-7-3-7%200%200%202%202%203%204%203-4%202-3%207%200%207%202%200%203-2%203-4%202%204%207%203%207%200%200-2-2-3-4-3%204-2%203-7%200-7-2%200-3%202-3%204Z%20M12%2011v2m-1-1h2%27/%3E%3C/svg%3E");}
+html[data-theme="cute"] :is(.nav-btn[data-view="updates"],#check-update,.app-menu button[data-command="updates"]){--pink-action-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%203l2.4%206.6L21%2012l-6.6%202.4L12%2021l-2.4-6.6L3%2012l6.6-2.4L12%203Z%20M20%203v4m-2-2h4%27/%3E%3C/svg%3E");}
+html[data-theme="cute"] :is(#new-download,.app-menu button[data-command="add"]){--pink-action-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M8%2011c-2-4-2-8%200-8s3%203%203%206m5%202c2-4%202-8%200-8s-3%203-3%206M5%2015a7%205%200%201%201%2014%200%207%205%200%200%201-14%200zm5%200h.01m4%200h.01m-3%202h2%27/%3E%3C/svg%3E");}
+html[data-theme="cute"] :is(.settings-screen .save-settings,#settings-leave-save,#paste-start){--pink-action-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%2020s-8-4.9-8-9.9C4%206%209%205%2012%209c3-4%208-3%208%201.1%200%205-8%209.9-8%209.9Z%20M12%2011v4m-2-2h4%27/%3E%3C/svg%3E");}
+html[data-theme="cute"] :is(#browser-ext-setup,.app-menu .menu:nth-child(1)>summary){--pink-action-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%207h18v12H3z%20M3%208l9%206%209-6%20M10%204h4%27/%3E%3C/svg%3E");}
+html[data-theme="cute"] :is(.nav-btn[data-view="error"],.app-menu .menu:nth-child(3)>summary){--pink-action-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M12%207c-5-4-9%200-8%204%201%204%204%207%208%2010%204-3%207-6%208-10%201-4-3-8-8-4Zm0%200V3m-3%208h.01m6%200h.01m-3%204h.01%27/%3E%3C/svg%3E");}
+html[data-theme="cute"] :is(.nav-btn[data-view="downloading"],.app-menu .menu:nth-child(2)>summary){--pink-action-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M7%2018H5a3%203%200%201%201%20.8-5.8%206.2%206.2%200%200%201%2011.6-2.4A4.2%204.2%200%200%201%2019%2018h-2m-5-5v7m-2-2%202%202%202-2%27/%3E%3C/svg%3E");}
+html[data-theme="cute"] :is(#choose-download-dir,#choose-programs-dir,#browse-directory){--pink-action-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2024%2024%27%20fill%3D%27none%27%20stroke%3D%27black%27%20stroke-width%3D%271.8%27%20stroke-linecap%3D%27round%27%20stroke-linejoin%3D%27round%27%3E%3Cpath%20d%3D%27M3%207h7l2%202h9v10H3z%20M12%2016l-2-2c-1-1%200-3%202-2%202-1%203%201%202%202z%27/%3E%3C/svg%3E");}
+@media (forced-colors:none){
+html[data-theme="cute"] :is(.nav-btn[data-view="settings"],.app-menu button[data-command="settings"],.app-menu button[data-command="connection"],.app-menu .menu:nth-child(4)>summary,.nav-btn[data-view="updates"],#check-update,.app-menu button[data-command="updates"],#new-download,.app-menu button[data-command="add"],.settings-screen .save-settings,#settings-leave-save,#paste-start,#browser-ext-setup,.app-menu .menu:nth-child(1)>summary,.nav-btn[data-view="error"],.app-menu .menu:nth-child(3)>summary,.nav-btn[data-view="downloading"],.app-menu .menu:nth-child(2)>summary,#choose-download-dir,#choose-programs-dir,#browse-directory)>svg{display:none}
+html[data-theme="cute"] :is(.nav-btn[data-view="settings"],.app-menu button[data-command="settings"],.app-menu button[data-command="connection"],.app-menu .menu:nth-child(4)>summary,.nav-btn[data-view="updates"],#check-update,.app-menu button[data-command="updates"],#new-download,.app-menu button[data-command="add"],.settings-screen .save-settings,#settings-leave-save,#paste-start,#browser-ext-setup,.app-menu .menu:nth-child(1)>summary,.nav-btn[data-view="error"],.app-menu .menu:nth-child(3)>summary,.nav-btn[data-view="downloading"],.app-menu .menu:nth-child(2)>summary,#choose-download-dir,#choose-programs-dir,#browse-directory)::before{content:"";display:inline-block;width:17px;height:17px;flex:0 0 17px;background:currentColor;mask:var(--pink-action-icon) center/contain no-repeat;}
 }

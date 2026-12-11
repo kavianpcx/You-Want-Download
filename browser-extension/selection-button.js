@@ -6,8 +6,9 @@
   const listeners = new AbortController();
   const options = {signal:listeners.signal};
   globalThis[key] = listeners;
-  let host, bar, action, label, chosen = [], dismissed = '', displayed = '', pointerStart;
+  let host, bar, action, label, status, chosen = [], dismissed = '', displayed = '', pointerStart;
   let directStatus, inFlight = false;
+  const setupHint='Open You Want Download → Settings → General → Set up in browser, then reload the extension.';
   const filePath = /\.(?:7z|apk|avi|avif|bin|bmp|bz2|deb|dmg|doc|docx|epub|exe|flac|gif|gz|heic|ico|iso|jpe?g|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|odp|ods|odt|ogg|pdf|png|ppt|pptx|rar|rpm|srt|tar|tgz|tiff?|vtt|wav|webm|webp|xls|xlsx|xz|zip|zst)$/i;
   // Validate in the worker as well, at the trust boundary before native messaging.
   function candidate(url) {
@@ -60,7 +61,9 @@
       button{box-sizing:border-box;display:grid;place-items:center;min-height:24px;min-width:24px;color:inherit;background:transparent;border:0;border-radius:4px;font:inherit;cursor:pointer;padding:0 4px;line-height:16px}
       button:first-child{display:flex;align-items:center;gap:3px;min-width:24px;flex:0 1 auto;background:#2e5e9d;font-weight:650}
       button:first-child span{min-inline-size:0;overflow:hidden;text-overflow:ellipsis}
-      button:last-child{flex:none;padding:0;font-size:16px}
+      .dismiss{flex:none;padding:0;font-size:16px}
+      .ywd.has-error{max-inline-size:280px;padding:4px;flex-wrap:wrap}
+      .status{width:100%;margin:1px 3px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
       button:hover,button:first-child:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:-2px}
       svg{flex:none}
       @media(prefers-reduced-motion:no-preference){button{transition:background-color 120ms ease-out}}
@@ -77,11 +80,12 @@
       ['path',{d:'M235 132h44v146l63-63 28 29-99 98q-15 13-30 0l-98-98 28-29 64 64zM128 362h36v22h185v-22h36v38q0 20-20 20H148q-20 0-20-20z',fill:'#fff'}]
     ]){const node=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));icon.append(node);}
     label=document.createElement('span');action.append(icon,label);
-    const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='×';dismiss.setAttribute('aria-label','Dismiss download review');dismiss.title='Dismiss';
+    const dismiss=document.createElement('button');dismiss.className='dismiss';dismiss.type='button';dismiss.textContent='×';dismiss.setAttribute('aria-label','Dismiss download review');dismiss.title='Dismiss';
     const sheet=new CSSStyleSheet();
     sheet.replaceSync(css);
     shadow.adoptedStyleSheets=[sheet];
-    bar.append(action,dismiss);shadow.append(bar);document.documentElement.append(host);
+    status=document.createElement('p');status.className='status';status.setAttribute('role','status');status.hidden=true;
+    bar.append(action,dismiss,status);shadow.append(bar);document.documentElement.append(host);
     bar.addEventListener('pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); });
     dismiss.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted){dismissed=displayed;hide();}});
     action.addEventListener('click',async e=>{
@@ -94,18 +98,21 @@
       }
       const links=chosen.slice();
       dismissed=displayed;hide();
-      try {
-        const response=await chrome.runtime.sendMessage({type:'ywd-inline-review',links});
-        if(!response?.ok)throw new Error();
-      } catch {
-        // Keep a visible recoverable failure; only retry on another real click.
-        if (listeners.signal.aborted || JSON.stringify(selectedLinks(getSelection() || {rangeCount:0})) !== JSON.stringify(links)) return;
-        chosen=links;
-        label.textContent='Retry';
-        action.setAttribute('aria-label','Retry review in You Want Download');
-        action.title='Retry, or use the browser right-click menu';
-        position(getSelection());
-      }
+      let response;
+      try { response=await chrome.runtime.sendMessage({type:'ywd-inline-review',links}); } catch {}
+      if (response?.ok) return;
+      // Keep a visible recoverable failure; only retry on another real click.
+      if (listeners.signal.aborted || JSON.stringify(selectedLinks(getSelection() || {rangeCount:0})) !== JSON.stringify(links)) return;
+      chosen=links;
+      label.textContent='Retry';
+      action.setAttribute('aria-label','Retry review in You Want Download');
+      action.title='Retry desktop handoff';
+      bar.classList.add('has-error');
+      status.hidden=false;
+      status.textContent=response?.reason==='rejected'
+        ? 'The desktop helper could not accept these links. Try a smaller selection or paste the links into the app.'
+        : 'Desktop review unavailable. '+setupHint;
+      position(getSelection());
     });
   }
   function position(sel) {
@@ -145,6 +152,7 @@
     if(dismissed===displayed){hide();return;}
     if(!host?.isConnected)make();
     chosen=links;
+    status.hidden=true;status.textContent='';bar.classList.remove('has-error');
     label.textContent='Review'+(links.length>1?' '+links.length:'');
     action.setAttribute('aria-label',`Review ${links.length === 1 ? 'link' : links.length+' links'} in You Want Download`);
     action.title='Review selected links in You Want Download';

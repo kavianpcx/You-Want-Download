@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Send to You Want Download",
   "description": "Review selected links and optionally send direct file clicks from the current tab to You Want Download.",
-  "version": "0.4.4",
+  "version": "0.4.5",
   "icons": { "512": "appicon.png" },
   "permissions": [
     "contextMenus",

@@ -508,11 +508,11 @@ function showDownloadMenu(i,x,y){
 }
 const associatedIcons=new Map();
 let associatedIconQueue=Promise.resolve();
-function downloadRowIcon(node,name,type){
+function renderFileTypeIcon(node,name,type){
  node.dataset.fileType=type;
  node.setAttribute('aria-hidden','true');
  const ext=String(name||'').trim().match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase();
- const generic=()=>node.replaceChildren(icon(type==='other'?'file':'file-'+type));
+ const generic=()=>node.replaceChildren(icon(type==='other'?'file':type==='pages'?'file-documents':'file-'+type));
  const real=data=>{
    if(!data)return;
    const picture=el('img','windows-file-icon');picture.alt='';picture.src=data;
@@ -543,7 +543,7 @@ function row(i){
  const file=el('div','file-cell'),fileIcon=el('div','file-icon'),fileText=el('div','file-text');
  const mark=el('input','row-select');mark.type='checkbox';mark.checked=checked;mark.dataset.part='select';mark.setAttribute('aria-label','Select '+i.fileName);
  mark.addEventListener('click',e=>{e.stopPropagation();selectRow(i.id,{toggle:true,range:e.shiftKey})});
- const type=fileType(i.fileName);downloadRowIcon(fileIcon,i.fileName,type);const name=el('strong','',i.fileName);const host=el('small','');
+ const type=fileType(i.fileName);renderFileTypeIcon(fileIcon,i.fileName,type);const name=el('strong','',i.fileName);const host=el('small','');
  try{host.textContent=new URL(activeURL).hostname}catch{host.textContent=activeURL}
  fileText.append(name,host);file.append(mark,fileIcon,fileText);
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');

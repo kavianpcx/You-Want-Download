@@ -106,9 +106,7 @@
      const ext=name.match(/\.([a-z0-9]{1,12})$/i)?.[1]?.toUpperCase();
      const type=/^(?:HTML?|XHTML)$/.test(ext||'')?'pages':fileType(name);
      const labels={archives:'Archive',documents:'Document',images:'Image',music:'Audio',programs:'Program',video:'Video',pages:'Web page',other:ext?'Other file':'Unknown type'};
-     glyph=el('span','file-icon paste-file-icon');glyph.dataset.fileType=type;
-     glyph.setAttribute('aria-hidden','true');
-     glyph.append(icon(type==='other'?'file':type==='pages'?'file-documents':'file-'+type));
+     glyph=el('span','file-icon paste-file-icon');renderFileTypeIcon(glyph,name,type);
      const filename=el('bdi','paste-filename',name||'Download link');filename.title=name;
      info.append(filename);
      badge=el('span','paste-file-kind',ext?`${ext} · ${labels[type]}`:labels[type]);badge.title=badge.textContent;

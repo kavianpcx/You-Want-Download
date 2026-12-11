@@ -48,7 +48,7 @@
   directory.value=item.directory;
   ready.textContent=item.version?'Extension package v'+item.version+' is ready':'Extension package is ready';
   next.textContent=(item.opened?'Complete installation in your browser.':item.page?'Open '+item.page+' in your browser to continue.':'Open the Extensions page from your browser menu to continue.')
-   +(item.nativeHandoff?' The desktop bridge is registered. Browser installation still needs your approval.':' Direct handoff is not configured. You can still copy links from the extension.');
+   +(item.nativeHandoff?' The desktop bridge is registered. Browser installation still needs your approval.':' Direct handoff is not configured. See manual setup help, or paste links into Add URLs.');
  }
  async function refresh(){
   busy=true;

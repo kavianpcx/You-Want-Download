@@ -57,8 +57,8 @@ globalThis.document = {get links() {
   return pageLinks.map(([href,download])=>({href,hasAttribute:name=>name==='download' && download}));
 }};
 const session={};
-const badges = [];
-const menus = [], payloads = [], opened = [], stages = [], injected = [];
+const badges = [], titles = [], notices = [];
+const menus = [], payloads = [], opened = [], injected = [];
 globalThis.chrome = {
   runtime: {
     id: 'extension-test',
@@ -77,15 +77,16 @@ globalThis.chrome = {
     onClicked: { addListener(fn) { click = fn; } }
   },
   storage: { session: {
-    async set(x) { Object.assign(session,x); if(x.ywdReview)stages.push(x.ywdReview); },
+    async set(x) { Object.assign(session,x); },
     async get(key) { return {[key]:session[key]}; },
     async remove(key) { delete session[key]; }
   } },
   tabs: { onUpdated: {addListener(fn){updated=fn;}}, onRemoved: {addListener(fn){removed=fn;}}, async create(x) { opened.push(x.url); } },
-  action: { onClicked:{addListener(fn){toolbarClick=fn;}}, async setBadgeText(x){badges.push(x);}, async setTitle(){} },
+  action: { onClicked:{addListener(fn){toolbarClick=fn;}}, async setBadgeText(x){badges.push(x);}, async setTitle(x){titles.push(x);} },
   scripting: { async executeScript(x) {
     injected.push(x);
     if(blocked) throw new Error('Current frame not granted');
+    if(x.func?.name==='showContextNotice'){notices.push(x);return [{result:true}];}
     if(x.func?.name==='pageAnchors') return [{result:x.func()}];
     if(x.files){inlineActive=true;return [{result:true}];}
     if(x.func?.name==='stopInline'){const was=inlineActive;inlineActive=false;return [{result:was}];}
@@ -113,49 +114,53 @@ equal(payloads.length, 1);
 equal(opened.length, 0);
 mode = 'throw';
 await click({ menuItemId: direct.id, linkUrl: exact }, { id: 8 });
-equal(opened.length, 1);
-equal(stages[0].directFallback, true);
-deepEqual(stages[0].links, [exact]);
+match(notices.at(-1).args[0],/Settings.*reload the extension/);
+deepEqual(payloads.at(-1)[1].links,[exact]);
 mode = 'rejected';
 await click({ menuItemId: direct.id, linkUrl: exact }, { id: 8 });
-equal(stages[1].directFallback, true);
+match(notices.at(-1).args[0],/could not accept these links/);
 await click({ menuItemId: multi.id, selectionText: 'https://example.test/picked.zip' }, { id: 8 });
-equal(injected.length, 1);
-equal(payloads.length, 4);
-equal(stages[2].directFallback, false);
+equal(payloads.length,4);
 const selection = ['https://example.test/anchor.zip', 'https://example.test/picked.zip'];
-deepEqual(stages[2].links, selection);
 deepEqual(payloads.at(-1), ['com.you_want_download.browser',{links:selection}]);
+match(notices.at(-1).args[0],/paste the links/);
 
 mode='ready';
-const stagedCount = stages.length;
-const openCount = opened.length;
+const noticeCount = notices.length;
 await click({menuItemId:multi.id,selectionText:exactSerialized},{id:8});
 deepEqual(payloads.at(-1)[1].links,['https://example.test/anchor.zip',exactSerialized]);
 await click({menuItemId:page.id,frameId:6},{id:8});
 deepEqual(injected.at(-1).target,{tabId:8,frameIds:[6]});
 deepEqual(payloads.at(-1)[1].links,[pageAnchors[1][0],pageAnchors[2][0]]);
 equal(scannedLinks,1);
-equal(stages.length,stagedCount);
-equal(opened.length,openCount);
+equal(notices.length,noticeCount);
+pageLinks=[];
+await click({menuItemId:page.id},{id:8});
+match(notices.at(-1).args[0],/No supported download links/);
 
 mode='throw';
 pageLinks = Array.from({length:MAX_LINKS+2},(_,i)=>[`https://files.example.org/${i}.zip`,false]);
 await click({menuItemId:page.id},{id:8});
-equal(stages.at(-1).limited,true);
 deepEqual(payloads.at(-1)[1].links,pageLinks.slice(0,MAX_LINKS).map(([link])=>link));
-deepEqual(stages.at(-1).links,payloads.at(-1)[1].links);
+match(notices.at(-1).args[0],/reload the extension/);
 blocked=true;
 const blockedCount=payloads.length;
-await click({menuItemId:page.id},{id:8});
+await click({menuItemId:page.id,frameId:6},{id:8});
 equal(payloads.length,blockedCount);
-deepEqual(stages.at(-1).links,[]);
+deepEqual(badges.at(-1),{tabId:8,text:'!'});
+match(titles.at(-1).title,/browser blocked access/);
+await click({menuItemId:multi.id,selectionText:exactSerialized},{id:8});
+deepEqual(payloads.at(-1)[1].links,[exactSerialized]);
+match(titles.at(-1).title,/reload the extension/);
 blocked=false;
-console.log('Direct, selection and scoped page handoff, exact URLs, cap and fallback passed');
+equal(opened.length,0);
+deepEqual(session,{});
+console.log('Direct, selection and scoped page handoff, exact URLs, cap and actionable errors without opening tabs passed');
 
 mode='ready';
+const badgeCount=badges.length;
 await toolbarClick({id:9,url:'chrome://settings'});
-equal(badges.length,0);
+equal(badges.length,badgeCount);
 await toolbarClick({id:9,url:'https://public.example.org/list'});
 deepEqual(injected.at(-1),{target:{tabId:9},files:['selection-button.js']});
 deepEqual(badges.at(-1),{tabId:9,text:'ON'});
@@ -212,9 +217,12 @@ equal(message({...inlineClick,links:[chosen,'https://files.example.org/other.zip
 await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true));
 deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[chosen]}]);
 mode = 'throw';
-await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true));
-equal(stages.at(-1).directFallback,true);
-deepEqual(stages.at(-1).links,[chosen]);
+deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'unavailable'});
+deepEqual(await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true)),{ok:false,reason:'unavailable'});
+mode = 'rejected';
+deepEqual(await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true)),{ok:false,reason:'rejected'});
+equal(opened.length,0);
+equal(Object.hasOwn(session,'ywdReview'),false);
 
 // Optional integration test invokes the actual Go executable with a browser
 // packet after the service worker accepts a mock content-script sender.

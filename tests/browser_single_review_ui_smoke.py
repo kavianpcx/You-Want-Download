@@ -24,6 +24,7 @@ window.go = {main:{App:{
   WindowIsMaximised:async()=>false,
   Clipboard:async()=>{calls.push(['clipboard']);return 'https://example.test/unrelated.zip'},
   ChooseDirectory:async()=>{calls.push(['choose']);return '/one-off folder'},
+  DownloadTypeIcon:async ext=>ext==='rar'?'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPQyfv/HwAE/AKZA3hCDgAAAABJRU5ErkJggg==':'',
   ReviewBatch:async urls=>urls.map((url,i)=>({url,error:urls.indexOf(url)<i?'Duplicate link':''})),
   SaveBatch:async req=>{calls.push(['queue',req]);return req.queueId||'new-queue'},
   AddReviewedDownloads:async req=>{calls.push(['start',req]);return ['fixture-new-id']},
@@ -97,6 +98,10 @@ def run(base):
         expect(dialog.get_by_text("HTML · Web page", exact=True)).to_be_visible()
         dialog.get_by_role("checkbox", name="Select all addable").check()
         dialog.get_by_role("checkbox", name="Select link 1").uncheck()
+        expect(dialog.locator(".paste-file-icon[data-file-type=archives] img")).to_be_visible()
+        expect(dialog.locator(".paste-file-icon[data-file-type=pages] use")).to_have_attribute("href","#i-file-documents")
+        assert dialog.get_by_role("checkbox", name="Select link 2").evaluate("el=>getComputedStyle(el).appearance")=="none"
+        expect(dialog.get_by_role("checkbox", name="Select all addable")).to_have_js_property("indeterminate",True)
         dialog.get_by_role("radio", name="Add to queue").check()
         dialog.get_by_role("combobox", name="Queue",exact=True).click()
         expect(dialog.get_by_role("option", name="Weekly (scheduled)")).to_have_attribute("aria-disabled", "true")
