@@ -34,6 +34,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.on('request',lambda r: requested.append(r.url))
         page.goto(f'http://127.0.0.1:{server.server_port}')
         expect(page.locator('#hidden-count')).to_have_text('3 links hidden')
+        assert page.locator('header').evaluate("e=>getComputedStyle(e).getPropertyValue('--wails-draggable').trim()")=='drag'
+        assert 'pink-pointer.svg' in page.locator('#cancel').evaluate('e=>getComputedStyle(e).cursor')
         assert not page.get_by_role('checkbox', name='files.zip', exact=False).is_checked()
         page.get_by_role('checkbox',name='Hide HTML and web pages').uncheck()
         assert not page.get_by_role('checkbox',name='index.html',exact=False).is_checked()
@@ -54,8 +56,6 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.get_by_role('button',name='Add selected to queue').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested
-        assert page.locator('header').evaluate("e=>getComputedStyle(e).getPropertyValue('--wails-draggable').trim()")=='drag'
-        assert 'pink-pointer.svg' in page.locator('#cancel').evaluate('e=>getComputedStyle(e).cursor')
         palettes={}
         for theme in ['classic','cinema','light','cute','matrix','black']:
             page.goto(f'http://127.0.0.1:{server.server_port}/?theme={theme}')
