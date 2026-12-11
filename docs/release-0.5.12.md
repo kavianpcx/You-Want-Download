@@ -1,5 +1,5 @@
-## Simpler queue scheduling
+## Clearer queue scheduling
 
-- **Once** and **Repeat on selected days** stay at the top. Start and stop are separate rows with visible clock controls by default.
-- In the row on the right, choose **Manual start** or **No stop time** if you only want one scheduled action.
-- Editing the controls does not run or schedule downloads. Use **Save schedule** to apply them; saved schedules and partial downloads are preserved.
+- **Once** and **Repeat on selected days** have a separate mode control. Switching modes does not turn scheduling on by itself.
+- Enable the start date and time with **Start downloads at** or set an independent cutoff with **Stop downloads at**. Unchecked controls don’t create a schedule.
+- Save explicitly to apply the schedule. Manual start/stop, existing schedules, and saved partial downloads keep working.

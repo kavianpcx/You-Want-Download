@@ -48,9 +48,10 @@ There is no continuous background clipboard watcher. The clipboard is read only 
 
 ### Schedule a named queue
 
-Open **Queues → Schedule**, then choose **Once** or **Repeat on selected days**.
-The **Start download** and **Stop download** clocks are visible by default. To set only one time,
-choose **Manual start** or **No stop time** on the right. Nothing is scheduled until you select **Save schedule**.
+Under **Queues → Schedule**, choose **Once** or **Repeat on selected days**.
+Then check **Start downloads at** and set the date or weekdays and time, and/or check
+**Stop downloads at** and set a stop time. Mode selection alone does not schedule downloads.
+Click **Save schedule** to apply the change.
 
 ## Download settings
 

@@ -17,7 +17,6 @@
  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l-1.8 1.8a1.7 1.7 0 0 0-1.9-.3l-1 .4a1.7 1.7 0 0 0-1 1.6H10a1.7 1.7 0 0 0-1-1.6l-1-.4a1.7 1.7 0 0 0-1.9.3l-1.8-1.8A1.7 1.7 0 0 0 4.6 15l-.4-1A1.7 1.7 0 0 0 2.6 13v-2a1.7 1.7 0 0 0 1.6-1l.4-1a1.7 1.7 0 0 0-.3-1.9l1.8-1.8a1.7 1.7 0 0 0 1.9.3l1-.4A1.7 1.7 0 0 0 10 3.6h4a1.7 1.7 0 0 0 1 1.6l1 .4a1.7 1.7 0 0 0 1.9-.3l1.8 1.8a1.7 1.7 0 0 0-.3 1.9l.4 1a1.7 1.7 0 0 0 1.6 1v2a1.7 1.7 0 0 0-1.6 1z"/></symbol>
  <symbol id="i-update" viewBox="0 0 24 24"><path d="m3.75 7 8.25-4.25L20.25 7v10L12 21.25 3.75 17V7Z"/><path d="M12 16V9m-3 3 3-3 3 3"/></symbol>
  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
- <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></symbol>
  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6m4-6v6"/></symbol>
  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h7l2 3h9v11H3z"/></symbol>
@@ -248,29 +247,30 @@
        <label><input id="queue-mode-once" type="radio" name="queue-mode" value="once" checked> Once</label>
        <label><input id="queue-mode-repeat" type="radio" name="queue-mode" value="repeat"> Repeat on selected days</label>
       </div>
-      <div id="queue-start-fields" class="scheduler-window">
-       <div id="queue-once-fields" class="scheduler-date scheduler-window-row" hidden>
-        <span class="time-caption" id="queue-date-caption">Date</span>
-        <input id="queue-date" type="hidden">
-        <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-controls="queue-calendar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>Choose date</span></button>
+      <div class="scheduler-window">
+       <div id="queue-start-fields" class="scheduler-event-group">
+        <div class="scheduler-window-row">
+         <label class="queue-toggle"><input type="checkbox" id="queue-start-enabled" aria-controls="queue-start-clock queue-start-detail"> Start downloads at</label>
+         <div id="queue-start-clock" class="queue-clock"><input id="queue-time" type="hidden"></div>
+        </div>
+        <div id="queue-start-detail" class="scheduler-event-detail">
+         <div id="queue-once-fields" class="scheduler-date scheduler-window-row" hidden>
+          <span class="time-caption" id="queue-date-caption">Start date</span>
+          <input id="queue-date" type="hidden">
+          <button id="queue-calendar-toggle" type="button" class="secondary-btn" aria-controls="queue-calendar" aria-expanded="false"><svg aria-hidden="true"><use href="#i-calendar"/></svg><span>Choose date</span></button>
+         </div>
+         <fieldset id="queue-repeat-fields" hidden>
+          <legend>Days of the week</legend>
+          <div class="scheduler-weekdays"></div>
+         </fieldset>
+        </div>
        </div>
-       <fieldset id="queue-repeat-fields" hidden>
-        <legend>Days of the week</legend>
-        <div class="scheduler-weekdays"></div>
-       </fieldset>
-       <div class="scheduler-window-row queue-schedule-event">
-        <span class="time-caption"><svg aria-hidden="true"><use href="#i-play"/></svg> Start download</span>
-        <div id="queue-start-clock" class="queue-clock"><input id="queue-time" type="hidden"></div>
-        <select id="queue-start-option" aria-label="Start option">
-         <option value="on">At a time</option><option value="off">Manual start</option>
-        </select>
-       </div>
-       <div class="scheduler-window-row queue-schedule-event">
-        <span class="time-caption"><svg aria-hidden="true"><use href="#i-stop"/></svg> Stop download</span>
-        <div id="queue-end-clock" class="queue-clock"><input id="queue-end-time" type="hidden"></div>
-        <select id="queue-end-option" aria-label="Stop option">
-         <option value="on">At a time</option><option value="off">No stop time</option>
-        </select>
+       <div id="queue-end-fields" class="scheduler-event-group">
+        <div class="scheduler-window-row">
+         <label class="queue-toggle"><input type="checkbox" id="queue-end-enabled" aria-controls="queue-end-clock queue-end-detail"> Stop downloads at</label>
+         <div id="queue-end-clock" class="queue-clock"><input id="queue-end-time" type="hidden"></div>
+        </div>
+        <div id="queue-end-detail" class="scheduler-event-detail"></div>
        </div>
        <p id="queue-clock-note" class="queue-note" hidden>Times use a 24-hour clock.</p>
        <div id="queue-calendar" popover="manual" role="group" aria-label="Calendar" hidden>
