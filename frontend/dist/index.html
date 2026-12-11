@@ -124,7 +124,8 @@
    <button type="button" class="settings-tab" data-settings-tab="downloads" role="tab">Downloads</button>
    <button type="button" class="settings-tab" data-settings-tab="proxy" role="tab">Proxy / SOCKS</button>
   </div>
-  <form id="settings-form">
+  <form id="settings-form" novalidate>
+   <div id="settings-scroll" class="settings-scroll">
    <div class="setting-group" data-setting-group="general">
     <div class="setting-card" id="start-on-sign-in-card" hidden><div class="setting-info"><h2>Start with Windows</h2><p id="start-on-sign-in-description">Open minimized at sign-in. Closing the window keeps the app in the notification area; use Exit from its tray menu to quit. Windows can override this in Startup apps.</p><p id="start-on-sign-in-feedback" role="status"></p></div><label class="switch-label"><input type="checkbox" id="start-on-sign-in" aria-label="Start with Windows" aria-describedby="start-on-sign-in-feedback" disabled> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Read URL from clipboard when adding</h2><p>When you click Add URL, copied text containing HTTP(S) links fills the input automatically.</p></div><label class="switch-label"><input type="checkbox" id="settings-autopaste" checked> Enabled</label></div>
@@ -134,7 +135,7 @@
      <h2 id="appearance-heading">Appearance</h2>
      <fieldset class="appearance-field">
       <legend>Theme</legend>
-      <p>Pick a look. Changes are saved right away.</p>
+      <p>Preview a look, then save to keep it.</p>
       <div class="appearance-choices">
        <label class="appearance-choice"><input type="radio" name="app-theme" value="classic" checked><span class="appearance-swatch swatch-classic" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Classic</strong><small>Midnight blue</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="cinema"><span class="appearance-swatch swatch-cinema" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Cinema</strong><small>Black and red</small></span></label>
@@ -173,6 +174,7 @@
     <div class="setting-card path-card"><div class="setting-info"><h2>HTTP / HTTPS / SOCKS5 proxy</h2><p>Optional proxy URL for new transfers. Leave empty to use system environment proxy settings. Credentials are not stored.</p></div><div class="setting-path"><input id="settings-proxy" aria-label="Proxy URL" type="text" placeholder="socks5://127.0.0.1:1080"></div></div>
     <p class="setting-foot">Proxy settings apply to future or resumed downloads, not transfers already in progress.</p>
    </div>
+   </div>
    <div class="setting-savebar"><span id="settings-saved-hint" role="status">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save settings</span></button></div>
   </form>
  </section>
@@ -189,6 +191,18 @@
    </section>
  </main>
 </div>
+<dialog id="settings-leave-dialog" aria-labelledby="settings-leave-title" aria-describedby="settings-leave-description">
+ <div class="dialog-content">
+  <h2 id="settings-leave-title">Unsaved settings</h2>
+  <p id="settings-leave-description">Save your changes before leaving Settings?</p>
+  <p id="settings-leave-error" class="queue-feedback error" role="status" hidden></p>
+  <div class="dialog-buttons">
+   <button id="settings-stay" class="secondary-btn" type="button" autofocus>Keep editing</button>
+   <button id="settings-discard" class="secondary-btn" type="button">Leave without saving</button>
+   <button id="settings-leave-save" class="primary-btn" type="button">Save and leave</button>
+  </div>
+ </div>
+</dialog>
 <dialog id="download-properties" aria-labelledby="properties-title">
  <form id="properties-form" class="dialog-content">
   <div class="dialog-head"><div><h2 id="properties-title">Download properties</h2><p id="properties-status"></p></div><button id="properties-close" type="button" class="icon-btn" aria-label="Close download properties"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>

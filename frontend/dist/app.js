@@ -311,7 +311,12 @@ function matches(i){
  return byView&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query));
 }
 function count(s){return state.items.filter(i=>s==='all'||(s==='queued'?isQueued(i):i.status===s)).length}
-function switchView(next){
+function switchView(next, onEntered){
+ const navigate=()=>{renderView(next);onEntered?.();};
+ if(view==='settings'&&next!=='settings')return leaveSettings(navigate);
+ navigate();
+}
+function renderView(next){
  closeDownloadMenu();
  const previous=view;
  view=next;
@@ -331,7 +336,7 @@ function switchView(next){
   pane.hidden=!active;pane.classList.toggle('active-screen',active);
  }
  if(view==='settings'&&previous!=='settings'){
-  hydrateSettings();loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting();
+  hydrateSettings();$('settings-scroll').scrollTop=0;loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting();
  }
  renderList();
 }
@@ -652,17 +657,115 @@ function hydrateSettings(){
  for(const select of customSelects.keys())syncCustomSelect(select);
  $('network-controls').hidden=$('settings-network-mode').value!=='combine';
  renderAdapters();
+ settingsBaseline=JSON.stringify(settingsValues());
+ showSettingsDraft();
 }
-let signInBusy=false, signInEnabled=false;
+let signInBusy=false, signInEnabled=false, signInKnown=false;
+let settingsBaseline='', settingsSaving=false, settingsDestination=null, settingsLeaveFocus=null;
+const settingsLeave=$('settings-leave-dialog');
+const settingsForm=$('settings-form');
+const settingsHint=$('settings-saved-hint');
+const settingsScroll=$('settings-scroll');
+function settingsValues(){
+ return {
+  concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),retries:Number($('settings-retries').value),speedLimitKiB:Number($('settings-speed-limit').value),
+  downloadDirectory:$('settings-download-dir').value.trim(),programsDirectory:$('settings-programs-dir').value.trim(),separatePrograms:$('settings-separate-programs').checked,
+  autoPaste:$('settings-autopaste').checked,networkMode:$('settings-network-mode').value,
+  interfaces:[...selectedAdapters],proxyUrl:$('settings-proxy').value.trim()
+ };
+}
+const startupDraft=()=>signInKnown&&!$('start-on-sign-in-card').hidden&&$('start-on-sign-in').checked!==signInEnabled;
+function hasSettingsDraft(){
+ return settingsForm.matches(':invalid')||JSON.stringify(settingsValues())!==settingsBaseline||startupDraft()||Boolean(window.ywdAppearance?.dirty());
+}
+function showSettingsDraft(){
+ if(view!=='settings'||settingsSaving)return;
+ settingsHint.classList.remove('has-error');
+ settingsHint.textContent=hasSettingsDraft()?'Unsaved changes.':'Settings apply to new downloads.';
+}
+function leaveSettings(continueTo){
+ if(settingsSaving)return;
+ if(view!=='settings'||!hasSettingsDraft()){continueTo();return}
+ if(settingsLeave.open||document.querySelector('dialog[open]'))return;
+ settingsDestination=continueTo;
+ settingsLeaveFocus=document.activeElement;
+ $('settings-leave-error').hidden=true;
+ settingsLeave.showModal();
+}
+function dismissSettingsLeave(){
+ settingsDestination=null;
+ settingsLeave.close();
+ if(settingsLeaveFocus?.isConnected)settingsLeaveFocus.focus();
+}
+function finishSettingsLeave(){
+ const next=settingsDestination;
+ settingsDestination=null;
+ settingsLeave.close();
+ next?.();
+}
+function discardSettings(){
+ window.ywdAppearance?.discard();
+ $('start-on-sign-in').checked=signInEnabled;
+ $('start-on-sign-in-feedback').textContent='';
+ hydrateSettings();
+}
+async function saveSettings(){
+ if(settingsSaving)return false;
+ const save=$('settings-form').querySelector('button[type=submit]');
+ const buttons=[save,$('settings-stay'),$('settings-discard'),$('settings-leave-save')];
+ const modalError=$('settings-leave-error');
+ modalError.hidden=true;
+ settingsHint.classList.remove('has-error');
+ settingsSaving=true;
+ settingsScroll.inert=true;
+ buttons.forEach(b=>b.disabled=true);
+ settingsHint.textContent='Saving settings…';
+ let savedPart=false;
+ try{
+  const invalid=settingsForm.querySelector('input:invalid, select:invalid, textarea:invalid');
+  if(invalid)throw new Error(invalid.validationMessage||'Review the highlighted setting.');
+  const s=settingsValues(),fingerprint=JSON.stringify(s);
+  if(fingerprint!==settingsBaseline){
+   if(!api?.UpdateSettings)throw new Error('Open the desktop app to save settings.');
+   await api.UpdateSettings(s);
+   state.settings=s;
+   settingsBaseline=fingerprint;
+   savedPart=true;
+  }
+  if(startupDraft()){
+   const enabled=$('start-on-sign-in').checked;
+   signInEnabled=!!(await api.SetWindowsStartup(enabled));
+   if(signInEnabled!==enabled)throw new Error('Windows did not apply the startup preference.');
+   $('start-on-sign-in-feedback').textContent=enabled?'Enabled for your Windows account.':'Removed from Windows Startup apps.';
+   window.dispatchEvent(new Event('ywd-startup-choice'));
+   savedPart=true;
+  }
+  window.ywdAppearance?.commit();
+  settingsHint.textContent='Saved. Settings apply to new downloads.';
+  report('Settings saved.');
+  return true;
+ }catch(error){
+  const message=(savedPart?'Some changes were saved. Remaining changes not saved: ':'Settings not saved: ')+(error?.message||String(error));
+  settingsHint.classList.add('has-error');
+  settingsHint.textContent=message;
+  if(settingsLeave.open){modalError.textContent=message;modalError.hidden=false;}
+  return false;
+ }finally{
+  settingsScroll.inert=false;
+  settingsSaving=false;
+  buttons.forEach(b=>b.disabled=false);
+ }
+}
+
 async function showWindowsStartupSetting(){
- if(signInBusy||preview||!api?.WindowsStartupState||!api?.SetWindowsStartup)return;
+ if(signInBusy||settingsSaving||startupDraft()||preview||!api?.WindowsStartupState||!api?.SetWindowsStartup)return;
  const card=$('start-on-sign-in-card'), checkbox=$('start-on-sign-in');
  signInBusy=true;checkbox.disabled=true;
  try {
   const info=await api.WindowsStartupState();
   card.hidden=!info?.supported;
   if(info?.supported){
-   signInEnabled=!!info.enabled;checkbox.checked=signInEnabled;checkbox.disabled=false;
+   signInKnown=true;signInEnabled=!!info.enabled;checkbox.checked=signInEnabled;checkbox.disabled=false;
    const description=$('start-on-sign-in-description');
    if(description){
     description.textContent=info.tray===false
@@ -674,7 +777,7 @@ async function showWindowsStartupSetting(){
  }catch(e){card.hidden=false;$('start-on-sign-in-feedback').textContent=e?.message||'Could not read Windows Startup apps.';}
  finally{signInBusy=false}
 }
-function showSettingsTab(tab){settingsTab=tab;if(tab==='general'&&view==='settings')void showWindowsStartupSetting();document.querySelectorAll('[data-settings-tab]').forEach(b=>{b.classList.toggle('selected',b.dataset.settingsTab===tab);b.setAttribute('aria-selected',String(b.dataset.settingsTab===tab))});document.querySelectorAll('[data-setting-group]').forEach(g=>g.hidden=g.dataset.settingGroup!==tab)}
+function showSettingsTab(tab){if(settingsTab!==tab)settingsScroll.scrollTop=0;settingsTab=tab;if(tab==='general'&&view==='settings')void showWindowsStartupSetting();document.querySelectorAll('[data-settings-tab]').forEach(b=>{b.classList.toggle('selected',b.dataset.settingsTab===tab);b.setAttribute('aria-selected',String(b.dataset.settingsTab===tab))});document.querySelectorAll('[data-setting-group]').forEach(g=>g.hidden=g.dataset.settingGroup!==tab)}
 const maxNetworkAdapters=32;
 function updateAdapterSummary(){
  const count=selectedAdapters.size;
@@ -706,6 +809,7 @@ function bindClicks(){
  initDownloadSorting();
  document.querySelectorAll('[data-window]').forEach(button=>button.addEventListener('click',async()=>{
    const action=button.dataset.window;
+   if(action==='close'){leaveSettings(()=>void task('WindowClose'));return}
    await task(action==='minimize'?'WindowMinimise':action==='maximize'?'WindowToggleMaximise':'WindowClose');
    if(action==='maximize')updateWindowControls(await task('WindowIsMaximised'));
  }));
@@ -715,22 +819,12 @@ function bindClicks(){
  });
  document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>switchView(b.dataset.view)));$('new-download').addEventListener('click',()=>openAdd());
  document.querySelectorAll('[data-settings-tab]').forEach(b=>b.addEventListener('click',()=>showSettingsTab(b.dataset.settingsTab)));
- $('start-on-sign-in').addEventListener('change',async e=>{
-  if(signInBusy||!api?.SetWindowsStartup)return;
-  const checkbox=e.currentTarget, message=$('start-on-sign-in-feedback');
-  signInBusy=true;checkbox.disabled=true;
-  try {
-   signInEnabled=!!(await api.SetWindowsStartup(checkbox.checked));
-   message.textContent=signInEnabled?'Enabled for your Windows account.':'Removed from Windows Startup apps.';
-   window.dispatchEvent(new Event('ywd-startup-choice'));
-  }catch(error){message.textContent=error?.message||'Could not change the Windows sign-in setting.'}
-  finally{checkbox.checked=signInEnabled;checkbox.disabled=false;signInBusy=false;}
- });
+ $('start-on-sign-in').addEventListener('change',()=>$('start-on-sign-in-feedback').textContent='');
  $('settings-network-mode').addEventListener('change',e=>{$('network-controls').hidden=e.target.value!=='combine'});
  $('refresh-adapters').addEventListener('click',loadAdapters);
- $('auto-adapters').addEventListener('click',()=>{selectedAdapters.clear();renderAdapters();$('refresh-adapters').focus();});
- $('choose-download-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder)$('settings-download-dir').value=folder});
- $('choose-programs-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder)$('settings-programs-dir').value=folder});
+ $('auto-adapters').addEventListener('click',()=>{selectedAdapters.clear();renderAdapters();showSettingsDraft();$('refresh-adapters').focus();});
+ $('choose-download-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder&&view==='settings'){$('settings-download-dir').value=folder;showSettingsDraft()}});
+ $('choose-programs-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder&&view==='settings'){$('settings-programs-dir').value=folder;showSettingsDraft()}});
  const commands={add:()=>openAdd(),clipboard:()=>openAdd(true),folder:()=>task('OpenDownloadDirectory'),
  'pause-all':()=>task('PauseAll'),'resume-all':()=>task('ResumeAll'),'clear-completed':async()=>{if(confirm('Clear completed downloads from the list? Downloaded files will be kept.'))await task('ClearCompleted')},
  all:()=>switchView('all'),queued:()=>switchView('queued'),completed:()=>switchView('completed'),search:()=>{$('search').focus();$('search').select()},
@@ -758,29 +852,17 @@ function bindClicks(){
  window.addEventListener('resize',()=>{if(!$('download-context').querySelector('[aria-expanded=true]'))closeDownloadMenu()});
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openDownloadProperties(items[0].id)});
  $('close-details').addEventListener('click',()=>{closeDetails();renderSelected()});$('save-connections').addEventListener('click',async()=>{const jobs=selectedItems();if(jobs.length!==1)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',jobs[0].id,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
- $('settings-form').addEventListener('submit',async e=>{
- e.preventDefault();
- const button=e.currentTarget.querySelector('button[type=submit]'),hint=$('settings-saved-hint');
- if(button.disabled)return;
- const s={
- concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),retries:Number($('settings-retries').value),speedLimitKiB:Number($('settings-speed-limit').value),
- downloadDirectory:$('settings-download-dir').value.trim(),programsDirectory:$('settings-programs-dir').value.trim(),separatePrograms:$('settings-separate-programs').checked,
- autoPaste:$('settings-autopaste').checked,networkMode:$('settings-network-mode').value,
- interfaces:[...selectedAdapters],proxyUrl:$('settings-proxy').value.trim()
- };
- button.disabled=true;hint.classList.remove('has-error');hint.textContent='Saving settings…';
- try{
-  if(!api?.UpdateSettings)throw new Error('Open the desktop app to save settings.');
-  await api.UpdateSettings(s);state.settings=s;
-  hint.textContent='Saved. Settings apply to new downloads.';
-  report('Settings saved.');
- }catch(error){
-  hint.classList.add('has-error');hint.textContent='Settings not saved: '+(error?.message||String(error));
- }finally{button.disabled=false}
- });
+ settingsForm.addEventListener('input',showSettingsDraft);
+ settingsForm.addEventListener('change',showSettingsDraft);
+ window.addEventListener('ywd-settings-draft',showSettingsDraft);
+ settingsForm.addEventListener('submit',e=>{e.preventDefault();void saveSettings();});
+ $('settings-stay').addEventListener('click',dismissSettingsLeave);
+ $('settings-discard').addEventListener('click',()=>{discardSettings();finishSettingsLeave();});
+ $('settings-leave-save').addEventListener('click',async()=>{if(await saveSettings())finishSettingsLeave();});
+ settingsLeave.addEventListener('cancel',e=>{e.preventDefault();if(!settingsSaving)dismissSettingsLeave();});
  updateController=window.createUpdateControls({api,preview,task,getVersion:()=>state.version});
  $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
- document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'&&!document.querySelector('dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all',()=>$('search').focus())};if(e.key==='Escape'&&!document.querySelector('dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
 }
 const resumedLinks=new Map();
 function watchResumedLinks(items){

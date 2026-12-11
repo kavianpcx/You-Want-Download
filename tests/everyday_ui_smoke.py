@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from threading import Thread
 from appearance_ui_smoke import run as appearance_preferences
+from settings_scroll_ui_smoke import run as settings_scroll_layout
 from playwright.sync_api import expect, sync_playwright
 
 
@@ -401,6 +402,7 @@ def app_menu_and_settings_chrome(page, base):
     mode.press('Enter')
     expect(mode).to_have_text('Combine adapters')
     page.get_by_role('navigation',name='Preferences').get_by_role('button',name='Updates',exact=True).click()
+    page.get_by_role('dialog',name='Unsaved settings').get_by_role('button',name='Leave without saving').click()
     expect(page.get_by_role('button',name='Check for updates').locator('use')).to_have_attribute('href','#i-update-check')
 
 
@@ -500,6 +502,7 @@ def settings_save_error_stays_inline(page,base):
     page.goto(base+'?existing')
     page.get_by_role('button',name='Settings',exact=True).click()
     save=page.get_by_role('button',name='Save settings',exact=True)
+    page.locator('#settings-autopaste').check()
     page.evaluate('fixture.settingReject=true')
     save.click()
     expect(page.locator('#settings-saved-hint')).to_have_text('Settings not saved: Folder is not writable.')
@@ -508,6 +511,45 @@ def settings_save_error_stays_inline(page,base):
     page.evaluate('fixture.settingReject=false')
     save.click()
     expect(page.locator('#settings-saved-hint')).to_have_text('Saved. Settings apply to new downloads.')
+
+
+def settings_guard_keeps_or_discards_drafts(page,base):
+    page.goto(base+'?existing')
+    setup=page.locator('.nav-btn[data-view=settings]')
+    downloads=page.locator('.nav-btn[data-view=all]')
+    setup.click()
+    appearance=page.locator('#appearance-settings')
+    appearance.locator('input[value=cute]').check()
+    page.locator('#settings-autopaste').check()
+    expect(page.locator('#settings-saved-hint')).to_have_text('Unsaved changes.')
+    assert page.evaluate("localStorage.getItem('ywd.appearance.v1')") is None
+    assert page.evaluate('fixture.calls') == []
+    downloads.click()
+    dialog=page.get_by_role('dialog',name='Unsaved settings')
+    expect(dialog).to_be_visible()
+    dialog.get_by_role('button',name='Keep editing').click()
+    expect(dialog).not_to_be_visible()
+    expect(page.locator('#settings-autopaste')).to_be_checked()
+    downloads.click()
+    dialog.get_by_role('button',name='Leave without saving').click()
+    expect(downloads).to_have_attribute('aria-current','page')
+    assert page.evaluate('document.documentElement.dataset.theme') is None
+    assert page.evaluate('fixture.calls') == []
+    setup.click()
+    expect(page.locator('#settings-autopaste')).not_to_be_checked()
+    appearance.locator('input[value=cinema]').check()
+    page.locator('#settings-autopaste').check()
+    page.evaluate('fixture.settingReject=true')
+    downloads.click()
+    dialog.get_by_role('button',name='Save and leave').click()
+    expect(dialog.get_by_text('Settings not saved: Folder is not writable.')).to_be_visible()
+    assert page.evaluate("localStorage.getItem('ywd.appearance.v1')") is None
+    page.evaluate('fixture.settingReject=false')
+    dialog.get_by_role('button',name='Save and leave').click()
+    expect(dialog).not_to_be_visible()
+    expect(downloads).to_have_attribute('aria-current','page')
+    assert page.evaluate("JSON.parse(localStorage.getItem('ywd.appearance.v1')).theme") == 'cinema'
+    assert page.evaluate('fixture.calls.filter(c=>c[0]==="save-settings").length') == 1
 
 
 def refreshed_url_preserves_progress(page,base):
@@ -625,7 +667,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

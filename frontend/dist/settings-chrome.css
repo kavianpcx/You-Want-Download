@@ -37,3 +37,28 @@
 .startup-offer #startup-offer-feedback:empty{display:none}
 
 #settings-saved-hint.has-error{color:#ffb6ad;overflow-wrap:anywhere}
+
+/* Keep the settings header and actions outside the scrolling content. */
+.settings-screen.active-screen{overflow:hidden}
+.settings-screen>.screen-heading,.settings-screen>.setting-tabs{flex:none}
+.settings-screen>#settings-form{
+ display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;
+}
+.settings-screen .settings-scroll{
+ flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;
+ scrollbar-gutter:stable;scrollbar-width:thin;
+ scrollbar-color:var(--theme-thumb,#586f8d) var(--theme-track,#192332);
+ padding:4px 8px 8px 4px;scroll-padding-block:6px;box-sizing:border-box;
+}
+.settings-screen .setting-savebar{position:static;flex:none}
+.settings-screen .save-settings{flex:none}
+.settings-screen .setting-path{min-width:0}
+@media (max-height:520px){
+ .settings-screen{padding-block:12px 6px}
+ .settings-screen>.screen-heading{margin-bottom:10px}
+ .settings-screen>.setting-tabs{margin-bottom:6px;padding-bottom:6px}
+ .settings-screen .setting-savebar{padding-block:7px}
+}
+@media (forced-colors:active){
+ .settings-screen .settings-scroll{scrollbar-color:auto}
+}

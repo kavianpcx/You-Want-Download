@@ -12,6 +12,8 @@
     language: languages.has(stored?.language) ? stored.language : 'en'
   };
 
+  let saved = {...prefs};
+
   function showTheme() {
     if (prefs.theme === 'classic') delete root.dataset.theme;
     else root.dataset.theme = prefs.theme;
@@ -23,19 +25,35 @@
     window.ywdSetLanguage?.(prefs.language);
   }
 
-  function save() {
-    try { localStorage.setItem(prefKey, JSON.stringify(prefs)); } catch {}
+  function setFields(panel) {
+    for (const [name, value] of [['app-theme', prefs.theme], ['app-language', prefs.language]]) {
+      const field = panel?.querySelector(`input[name="${name}"][value="${value}"]`);
+      if (field) field.checked = true;
+    }
   }
+
+  window.ywdAppearance = {
+    dirty: () => prefs.theme !== saved.theme || prefs.language !== saved.language,
+    commit: () => {
+      if (!window.ywdAppearance.dirty()) return;
+      localStorage.setItem(prefKey, JSON.stringify(prefs));
+      saved = {...prefs};
+    },
+    discard: () => {
+      if (!window.ywdAppearance.dirty()) return;
+      Object.assign(prefs, saved);
+      setFields(document.getElementById('appearance-settings'));
+      showTheme();
+      showLanguage();
+    }
+  };
 
   // Set the theme before paint to avoid a flash of the default desktop colors.
   showTheme();
   document.addEventListener('DOMContentLoaded', () => {
     const panel = document.getElementById('appearance-settings');
     if (!panel) return;
-    for (const [name, value] of [['app-theme', prefs.theme], ['app-language', prefs.language]]) {
-      const field = panel.querySelector(`input[name="${name}"][value="${value}"]`);
-      if (field) field.checked = true;
-    }
+    setFields(panel);
     showLanguage();
     panel.addEventListener('change', event => {
       const field = event.target;
@@ -47,7 +65,7 @@
         prefs.language = field.value;
         showLanguage();
       } else return;
-      save();
+      window.dispatchEvent(new Event('ywd-settings-draft'));
     });
   }, { once: true });
 })();

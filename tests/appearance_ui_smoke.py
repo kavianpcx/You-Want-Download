@@ -13,6 +13,15 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
+def contrast(hex_a, hex_b):
+    def luminance(value):
+        channels = [int(value[i:i+2],16)/255 for i in [1,3,5]]
+        return sum(weight*(c/12.92 if c <= .04045 else ((c+.055)/1.055)**2.4)
+                   for weight,c in zip([.2126,.7152,.0722], channels))
+    dark, light = sorted([luminance(hex_a),luminance(hex_b)])
+    return (light+.05)/(dark+.05)
+
+
 def run(page, base):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -27,6 +36,17 @@ def run(page, base):
         colors[theme] = page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()')
         icons[theme] = page.locator('.nav-btn[data-view=all]').evaluate("el=>getComputedStyle(el,'::before').maskImage")
         assert page.evaluate('document.documentElement.dataset.theme') == (None if theme == 'classic' else theme)
+    pink = page.evaluate("""() => {
+      const css=getComputedStyle(document.documentElement);
+      return ['--panel','--text','--muted','--theme-action','--theme-on-action','--theme-track','--theme-thumb']
+        .map(name=>css.getPropertyValue(name).trim());
+    }""")
+    surface, text, muted, action, on_action, track, thumb = pink
+    assert surface == '#ffffff' or surface == '#fff'
+    surface = '#ffffff'
+    on_action = '#ffffff' if on_action == '#fff' else on_action
+    assert contrast(text,surface) >= 7 and contrast(muted,surface) >= 4.5, pink
+    assert contrast(action,on_action) >= 4.5 and contrast(track,thumb) >= 3, pink
     assert len(set(colors.values())) == 4, colors
     assert icons['classic'] == icons['light'] == 'none', icons
     assert icons['cinema'] != 'none' and icons['cute'] not in ['none', icons['cinema']], icons
@@ -44,6 +64,8 @@ def run(page, base):
     assert (sidebar.bounding_box()['x'], main.bounding_box()['x']) == x_before
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
+    assert page.evaluate("localStorage.getItem('ywd.appearance.v1')") is None
+    page.locator('#settings-form button[type=submit]').click()
     page.reload()
     expect(page.locator('html')).to_have_attribute('data-theme', 'cute')
     expect(page.locator('html')).to_have_attribute('lang', 'fa')
@@ -53,6 +75,7 @@ def run(page, base):
     panel.locator('input[value=en]').check()
     expect(heading).to_have_text('Appearance')
     expect(page.locator('html')).to_have_attribute('lang', 'en')
+    page.locator('#settings-form button[type=submit]').click()
     page.locator('.nav-btn[data-view=all]').click()
     expect(page.get_by_text('Design-assets.zip', exact=True)).to_be_visible()
     assert not errors, errors

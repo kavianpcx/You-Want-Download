@@ -43,14 +43,19 @@ def run(url):
         page.get_by_role("button", name="Save settings").click()
         assert page.evaluate("startupFixture.writes.length") == 0
         toggle.check()
+        assert page.evaluate("startupFixture.writes") == []
+        save=page.get_by_role("button", name="Save settings")
+        save.click()
         expect(page.get_by_text("Enabled for your Windows account.")).to_be_visible()
         expect(toggle).to_be_checked()
         page.evaluate("startupFixture.fail=true")
-        toggle.click()
-        expect(page.get_by_text("Current account cannot change startup settings.")).to_be_visible()
-        expect(toggle).to_be_checked()
-        page.evaluate("startupFixture.fail=false")
         toggle.uncheck()
+        save.click()
+        expect(page.get_by_text("Current account cannot change startup settings.",exact=False)).to_be_visible()
+        expect(toggle).not_to_be_checked()
+        assert page.evaluate("startupFixture.enabled") is True
+        page.evaluate("startupFixture.fail=false")
+        save.click()
         expect(page.get_by_text("Removed from Windows Startup apps.")).to_be_visible()
         assert page.evaluate("startupFixture.writes") == [True,False,False]
         page.goto(url+"?unsupported")

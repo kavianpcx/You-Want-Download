@@ -19,11 +19,12 @@ html[data-theme="light"] {
 }
 html[data-theme="cute"] {
   color-scheme: light;
-  --bg:#fff3f8; --rail:#ffe8f2; --panel:#fffafd; --panel2:#ffedf5; --line:#ddb2c4;
-  --text:#43223a; --muted:#70415b; --dim:#82526e;
-  --accent:#a31e61; --accent-bg:#fbe0ef; --theme-action:#ac2569; --theme-action-hover:#881952;
-  --theme-on-action:#fff; --theme-input:#fffafe; --theme-header:#fce5f0; --theme-hover:#fdeaf4;
-  --theme-track:#f8e1eb; --theme-thumb:#b97b9e; --theme-thumb-hover:#a35b85;
+  --bg:#fff; --rail:#fff4f8; --panel:#fff; --panel2:#fff6fa; --line:#be899f;
+  --text:#30212d; --muted:#54404d; --dim:#64505d;
+  --accent:#8d164e; --accent-bg:#f9e3ed; --theme-action:#a02059; --theme-action-hover:#7d1745;
+  --theme-on-action:#fff; --theme-input:#fff; --theme-header:#fbeaf2; --theme-hover:#fae3ee;
+  --theme-track:#f8e6ef; --theme-thumb:#926279; --theme-thumb-hover:#75445c;
+  --cute-control-border:#94627b;
   --good:#176847; --bad:#a72848; --theme-warn:#814727;
 }
 html:is([data-theme="cinema"],[data-theme="light"],[data-theme="cute"]) {
@@ -182,4 +183,28 @@ html[data-theme="cinema"] :is(.brand-icon,.window-app-icon,.nav-btn[data-view="a
   html:not([data-theme]) :is(.main,.screen,dialog,.menu-pop,.select-options){scrollbar-color:auto}
   html[data-theme="cinema"] :is(.brand-icon,.window-app-icon,.nav-btn[data-view="all"],.app-menu button[data-command="all"],.nav-btn[data-view="downloading"],.app-menu button[data-command="resume-all"],#open-named-queues,.app-menu button[data-command="queued"])>svg{display:inline}
   html[data-theme="cinema"] :is(.brand-icon,.window-app-icon,.nav-btn[data-view="all"],.app-menu button[data-command="all"],.nav-btn[data-view="downloading"],.app-menu button[data-command="resume-all"],#open-named-queues,.app-menu button[data-command="queued"])::before{display:none}
+}
+
+/* Pink surfaces stay quiet; distinguish interactive edges from ornamental dividers. */
+.swatch-cute{--swatch-bg:#fff;--swatch-accent:#a02059}
+html[data-theme="cute"] :is(
+  .select-trigger,.select-options,.secondary-btn,.small-btn,.appearance-choice,.appearance-languages>label,
+  input[type=text],input[type=url],input[type=time],input[type=date],input[type=datetime-local],input[type=number],
+  textarea
+){border-color:var(--cute-control-border)}
+html[data-theme="cute"] :is(.settings-screen input[type=checkbox],.settings-screen input[type=radio]):not(:checked){
+  background:var(--theme-input);border-color:var(--cute-control-border)
+}
+html[data-theme="cute"] :is(.settings-screen input[type=checkbox],.settings-screen input[type=radio]):checked{
+  color:var(--theme-on-action)
+}
+html[data-theme="cute"] :is(.settings-tab:hover,.select-option.is-active,.select-trigger:hover){
+  background:var(--theme-hover);color:var(--text)
+}
+html[data-theme="cute"] .select-arrow{border-color:var(--muted)}
+html[data-theme="cute"] :is(.secondary-btn,.small-btn,.tool-btn,.appearance-choice,.appearance-languages>label):focus-visible{
+  outline:2px solid var(--accent);outline-offset:2px
+}
+html[data-theme="cute"] :is(.appearance-choice,.appearance-languages>label):is(:hover,:has(input:checked)){
+  border-color:var(--accent)
 }
