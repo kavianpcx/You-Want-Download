@@ -31,7 +31,7 @@ def run(page, base):
     expect(panel).to_be_visible()
     expect(panel.locator('input[value=classic]')).to_be_checked()
     colors, icons = {}, {}
-    for theme in ['classic', 'cinema', 'light', 'cute', 'black']:
+    for theme in ['classic', 'cinema', 'light', 'cute', 'black', 'matrix']:
         panel.locator(f'input[value={theme}]').check()
         colors[theme] = page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()')
         icons[theme] = page.locator('.nav-btn[data-view=all]').evaluate("el=>getComputedStyle(el,'::before').maskImage")
@@ -47,7 +47,7 @@ def run(page, base):
         .map(name=>css.getPropertyValue(name).trim());
     }""")
     surface, text, muted, action, on_action, track, thumb = pink
-    assert surface == '#351b2b' and colors['cute'] == '#24121e'
+    assert surface == '#090909' and colors['cute'] == '#000'
     assert colors['black'] == colors['cinema'] == '#000'
     expect(page.locator('.nav-btn[data-view=settings] svg use')).to_have_attribute('href','#i-settings')
     assert page.locator('.nav-btn[data-view=settings] svg').evaluate("el=>getComputedStyle(el).display") != 'none'
@@ -59,10 +59,21 @@ def run(page, base):
     for target in ['.nav-btn[data-view=updates]', '#new-download', '#browser-ext-setup', '.save-settings']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     for target in ['.brand-icon','.window-app-icon']:
-        assert 'pink-brand.svg' in page.locator(target).evaluate('el=>getComputedStyle(el).backgroundImage')
+        assert 'pink-brand.svg' in page.locator(target).evaluate("el=>getComputedStyle(el,'::after').backgroundImage")
+        assert page.locator(target+' > svg').evaluate("el=>getComputedStyle(el).display") != 'none'
+        expect(page.locator(target+' use')).to_have_attribute('href','#i-download')
     for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
-    assert len(set(colors.values())) == 4, colors
+    assert colors['matrix'] == '#000' and len(set(colors.values())) == 3, colors
+    for target in ['#queue-start','#queue-stop','#paste-start','#action-resume']:
+        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
+        assert page.locator(target+' > span').evaluate("el=>getComputedStyle(el).clipPath") == 'inset(50%)', target
+    panel.locator('input[value=matrix]').check()
+    assert icons['matrix'] not in ['none', icons['cinema'], icons['cute']]
+    assert page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()') == '#80ffa5'
+    matrix = page.evaluate('["--theme-action","--theme-on-action"].map(v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim())')
+    assert contrast(*matrix) >= 4.5, matrix
+    panel.locator('input[value=cute]').check()
     save = page.get_by_role('button', name='Save settings')
     expect(save).to_have_attribute('title','Save settings')
     assert save.evaluate("el=>getComputedStyle(el.querySelector('span')).clipPath") == 'inset(50%)'
@@ -94,7 +105,10 @@ def run(page, base):
     panel.locator('input[value=en]').check()
     expect(heading).to_have_text('Appearance')
     expect(page.locator('html')).to_have_attribute('lang', 'en')
+    panel.locator('input[value=matrix]').check()
     page.locator('#settings-form button[type=submit]').click()
+    page.reload()
+    expect(page.locator('html')).to_have_attribute('data-theme', 'matrix')
     page.locator('.nav-btn[data-view=all]').click()
     expect(page.get_by_text('Design-assets.zip', exact=True)).to_be_visible()
     assert not errors, errors

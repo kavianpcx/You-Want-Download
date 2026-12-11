@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  const themes = new Set(['classic', 'cinema', 'light', 'cute', 'black']);
+  const themes = new Set(['classic', 'cinema', 'light', 'cute', 'black', 'matrix']);
   const languages = new Set(['en', 'fa']);
   const prefKey = 'ywd.appearance.v1';
   const root = document.documentElement;

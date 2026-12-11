@@ -16,7 +16,7 @@
      const native=bridge();
      if(!native)throw new Error('Queue scheduler is not connected.');
      const {queueId,theme,language}=await native.Init();
-     if(['cinema','light','cute','black'].includes(theme))root.dataset.theme=theme;
+     if(['cinema','light','cute','black','matrix'].includes(theme))root.dataset.theme=theme;
      else delete root.dataset.theme;
      if(['en','fa'].includes(language)){root.lang=language;window.ywdSetLanguage?.(language);}
      await native.Ready();

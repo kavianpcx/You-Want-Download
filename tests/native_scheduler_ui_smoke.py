@@ -25,7 +25,7 @@ window.go={main:{App:{
   State:async()=>({version:'test',items:[],settings:{segments:4,concurrency:3}}),
   WindowIsMaximised:async()=>false
 },QueueSchedulerWindow:{
-  Init:async()=>({queueId:'later',theme:'light',language:'en'}),
+  Init:async()=>({queueId:'later',theme:'matrix',language:'en'}),
   Ready:async()=>{fixture.ready=true},
   Close:async()=>{fixture.closed++;document.documentElement.dataset.closed='yes'},
   Call: async (method,raw)=>{
@@ -57,7 +57,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=DIST)) as ser
         page.goto(base+'/native-fixture')
         manager=page.get_by_role('dialog',name='Queues',exact=True)
         expect(manager).to_be_visible()
-        assert page.evaluate('fixture.ready && document.documentElement.dataset.theme==="light"')
+        assert page.evaluate('fixture.ready && document.documentElement.dataset.theme==="matrix"')
         assert manager.bounding_box()['width']==860
         expect(page.locator('.shell')).to_be_hidden()
         manager.get_by_role('button',name='New queue').click()

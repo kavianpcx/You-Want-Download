@@ -66,7 +66,7 @@ func (s schedulerOpen) normalized() schedulerOpen {
 		s.QueueID = ""
 	}
 	switch s.Theme {
-	case "cinema", "light", "cute", "black":
+	case "cinema", "light", "cute", "black", "matrix":
 	default:
 		s.Theme = "classic"
 	}

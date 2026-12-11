@@ -140,8 +140,9 @@
        <label class="appearance-choice"><input type="radio" name="app-theme" value="classic" checked><span class="appearance-swatch swatch-classic" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Classic</strong><small>Midnight blue</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="cinema"><span class="appearance-swatch swatch-cinema" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Cinema</strong><small>Black and red</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="light"><span class="appearance-swatch swatch-light" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Light</strong><small>Same icons, lighter colors</small></span></label>
-       <label class="appearance-choice"><input type="radio" name="app-theme" value="cute"><span class="appearance-swatch swatch-cute" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pink</strong><small>Pink with playful icons</small></span></label>
+       <label class="appearance-choice"><input type="radio" name="app-theme" value="cute"><span class="appearance-swatch swatch-cute" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pink</strong><small>Black and pink, playful icons</small></span></label>
        <label class="appearance-choice"><input type="radio" name="app-theme" value="black"><span class="appearance-swatch swatch-black" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Pure Black</strong><small>Black surfaces, neutral controls</small></span></label>
+       <label class="appearance-choice"><input type="radio" name="app-theme" value="matrix"><span class="appearance-swatch swatch-matrix" aria-hidden="true"></span><span class="appearance-choice-caption"><strong>Matrix</strong><small>Black and terminal green</small></span></label>
       </div>
      </fieldset>
      <fieldset id="appearance-language" class="appearance-field">
@@ -270,7 +271,7 @@
    <div class="dialog-note"><svg aria-hidden="true"><use href="#i-info"/></svg>Parallel connections need a server that supports HTTP range requests.</div>
   </details>
   <p id="paste-feedback" class="paste-feedback" role="status"></p>
-  <div class="dialog-buttons paste-footer"><button type="button" class="secondary-btn" data-paste-dismiss>Cancel</button><button id="paste-start" type="submit" class="primary-btn" disabled><svg aria-hidden="true"><use href="#i-download"/></svg><span>Start selected now</span></button></div>
+  <div class="dialog-buttons paste-footer"><button type="button" class="secondary-btn" data-paste-dismiss>Cancel</button><button id="paste-start" title="Start selected now" type="submit" class="primary-btn" disabled><svg aria-hidden="true"><use href="#i-download"/></svg><span>Start selected now</span></button></div>
  </form>
 </dialog>
 <dialog id="queues-dialog" class="queue-dialog queue-scheduler" aria-labelledby="queues-heading">
@@ -373,7 +374,7 @@
    </div>
    <div class="scheduler-inline-actions">
     <button type="button" class="secondary-btn" id="queue-stop" title="Pause this queue and cancel its scheduled start"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Stop queue</span></button>
-    <button type="button" class="primary-btn" id="queue-start"><svg aria-hidden="true"><use href="#i-play"/></svg><span id="queue-start-label">Start selected queue</span></button>
+    <button type="button" class="primary-btn" id="queue-start" title="Start selected queue"><svg aria-hidden="true"><use href="#i-play"/></svg><span id="queue-start-label">Start selected queue</span></button>
    </div>
   </div>
  </div>
