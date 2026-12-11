@@ -345,6 +345,15 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             user32.FindWindowW.restype = ctypes.c_void_p
             user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
             user32.GetWindowLongW.restype = ctypes.c_long
+            user32.IsWindow.argtypes = [ctypes.c_void_p]
+            user32.IsWindow.restype = ctypes.c_bool
+
+            def review_closes(action):
+                # WebView2 unregisters UIA providers as it shuts down. Poll the native
+                # handle instead of querying a disappearing COM accessibility object.
+                hwnd = review.handle
+                pick(review, action, {"Button"}, timeout=30).click_input()
+                wait_for(lambda: not user32.IsWindow(hwnd), "Review did not close after " + action, 15)
 
             def send_browser_links(names=(review_name, review_html)):
                 # Match the extension's native messaging request and the bundled helper.
@@ -376,15 +385,13 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             screenshot(review, "windows-browser-review-companion.png")
             wait_for(lambda: not (user32.GetWindowLongW(review.handle, -20) & 0x8),
                      "Review stayed always-on-top after opening", 12)
-            pick(review, "Cancel", {"Button"}, timeout=30).click_input()
-            review.wait_not("visible", timeout=15)
+            review_closes("Cancel")
             assert window.exists() and app.poll() is None, "Closing review closed the main application"
             assert snapshot_requests() == before_review, "Canceling browser review made a network request"
             review = send_browser_links()
             pick(review, "Hide HTML and web pages", {"CheckBox"}, timeout=30)
             pick(review, "Select all visible", {"CheckBox"}, timeout=30).click_input()
-            pick(review, "Start selected now", {"Button"}, timeout=30).click_input()
-            review.wait_not("visible", timeout=15)
+            review_closes("Start selected now")
             def review_bytes_match():
                 path = downloads / review_name
                 try:
@@ -393,16 +400,24 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                     return False
             wait_for(review_bytes_match, "The selected file was not downloaded intact by the main app", 30)
             assert all(path != "/" + review_html for _, path in snapshot_requests()), "Hidden HTML was requested"
-            pick(window, review_name, {"Text"}, timeout=30)
+            pick(window, "Select " + review_name, {"CheckBox"}, timeout=30)
             before_held = snapshot_requests()
             review = send_browser_links((review_queued, review_html))
             pick(review, "Select all visible", {"CheckBox"}, timeout=30).click_input()
             pick(review, "Add to queue", {"CheckBox"}, timeout=30).click_input()
-            queue_picker = pick(review, "Queue", {"ComboBox"}, timeout=30)
-            queue_picker.select("Later")
-            pick(review, "Add selected to queue", {"Button"}, timeout=30).click_input()
-            review.wait_not("visible", timeout=15)
-            pick(window, review_queued, {"Text"}, timeout=30)
+            # Earlier in this same test we created one named queue, "Later".
+            pick(review, "Queue", {"ComboBox"}, timeout=30)
+            review_closes("Add selected to queue")
+            pick(window, "Select " + review_queued, {"CheckBox"}, timeout=30)
+            def selected_queue_was_saved():
+                try:
+                    snapshot = json.loads(state.read_text(encoding="utf-8"))
+                    job = next(item for item in snapshot["items"] if item.get("fileName") == review_queued)
+                    later = next(item for item in snapshot["queues"] if item.get("name") == "Later")
+                    return job.get("queueHeld") and job.get("queueId") == later["id"]
+                except (OSError, ValueError, KeyError, StopIteration):
+                    return False
+            wait_for(selected_queue_was_saved, "Links were not saved in manual-only queue Later", 15)
             assert snapshot_requests() == before_held, "Queued link was downloaded before a start command"
             assert not (downloads / review_queued).exists()
             print("PASS Windows native handoff: foreground, cancel, download, and add-to-queue", flush=True)
