@@ -300,8 +300,17 @@ def checkboxes_never_open_details(page, base):
         fixture.emit();
     }""")
     first=grid.get_by_role('checkbox',name='Select Existing.zip',exact=True)
+    header=page.locator('#select-visible')
+    style="el=>[getComputedStyle(el).appearance,getComputedStyle(el).borderRadius,getComputedStyle(el,'::before').content]"
+    assert first.evaluate(style)[:2] == ['none','4px']
+    assert header.evaluate(style)[:2] == ['none','4px']
     first.press('Space')
     expect(first).to_be_checked()
+    expect(header).to_have_js_property('indeterminate',True)
+    assert first.evaluate(style)[2] == '""'
+    assert header.evaluate(style)[2] == '""'
+    assert first.evaluate("el=>el.matches(':focus-visible')")
+
     expect(details).not_to_be_visible()
     grid.get_by_role('checkbox',name='Select Bulk 17.zip',exact=True).click(modifiers=['Shift'])
     expect(page.locator('#selection-count')).to_have_text('20 selected')

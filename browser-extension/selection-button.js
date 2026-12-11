@@ -56,10 +56,10 @@
     host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;display:none!important';
     const shadow=host.attachShadow({mode:'closed'});
     const css=`
-      .ywd{box-sizing:border-box;display:flex;align-items:center;gap:2px;padding:1px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;box-shadow:0 3px 12px #0e162a70;font:12px system-ui,sans-serif;white-space:nowrap;overflow:hidden}
+      .ywd{box-sizing:border-box;display:flex;max-inline-size:100px;align-items:center;gap:2px;padding:1px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;box-shadow:0 3px 12px #0e162a70;font:12px system-ui,sans-serif;white-space:nowrap;overflow:hidden}
       button{box-sizing:border-box;display:grid;place-items:center;min-height:24px;min-width:24px;color:inherit;background:transparent;border:0;border-radius:4px;font:inherit;cursor:pointer;padding:0 4px;line-height:16px}
-      button:first-child{display:flex;align-items:center;gap:3px;min-width:24px;background:#2e5e9d;font-weight:650}
-      button:first-child span{overflow:hidden;text-overflow:ellipsis}
+      button:first-child{display:flex;align-items:center;gap:3px;min-width:24px;flex:0 1 auto;background:#2e5e9d;font-weight:650}
+      button:first-child span{min-inline-size:0;overflow:hidden;text-overflow:ellipsis}
       button:last-child{flex:none;padding:0;font-size:16px}
       button:hover,button:first-child:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:-2px}
       svg{flex:none}

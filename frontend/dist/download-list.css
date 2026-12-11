@@ -1,7 +1,16 @@
 /* Keep the primary transfer action tied to its file and use one group toolbar. */
 .table-header,.download-row{padding-inline:12px}
 .table-header .col-name,.file-cell{display:flex;align-items:center;gap:8px;min-width:0}
-#select-visible,.row-select{width:15px;height:15px;flex:0 0 15px;margin:0;accent-color:var(--accent)}
+#select-visible,.row-select{appearance:none;display:inline-grid;place-items:center;vertical-align:middle;box-sizing:border-box;width:15px;height:15px;flex:0 0 15px;margin:0;border:1px solid #6d819d;border-radius:4px;background:#15202e;color:#101a2a;cursor:pointer}
+#select-visible:not(:disabled):hover,.row-select:not(:disabled):hover{border-color:#a6c8ff}
+#select-visible:is(:checked,:indeterminate),.row-select:checked{border-color:#8bbaff;background:#8bbaff}
+#select-visible:checked::before,.row-select:checked::before{content:"";width:7px;height:4px;box-sizing:border-box;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:translateY(-1px) rotate(-45deg)}
+#select-visible:indeterminate::before{content:"";width:7px;height:2px;border-radius:1px;background:currentColor}
+#select-visible:disabled,.row-select:disabled{opacity:.52;cursor:default}
+@media (forced-colors:active){
+ #select-visible,.row-select{appearance:auto;accent-color:auto;background:revert;border:revert;color:revert}
+ #select-visible::before,.row-select::before{display:none}
+}
 #select-visible:focus-visible,.row-select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .row-controls{display:flex;gap:3px;justify-content:flex-end;align-items:center}
 .row-action{height:28px;width:29px;display:grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--muted)}
