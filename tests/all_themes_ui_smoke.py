@@ -1,0 +1,102 @@
+"""Audit the main renderer across supported window sizes and all six themes."""
+from functools import partial
+from http.server import ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+from everyday_ui_smoke import BRIDGE, QuietHandler
+
+THEMES = ("classic", "cinema", "light", "cute", "matrix", "black")
+SETTINGS = ("general", "connection", "save", "downloads", "proxy")
+
+
+def fits(page, selector):
+    element = page.locator(selector)
+    expect(element).to_be_visible()
+    assert element.evaluate(
+        """el => {
+            const b = el.getBoundingClientRect();
+            return b.left >= -1 && b.right <= innerWidth + 1 &&
+                   b.top >= -1 && b.bottom <= innerHeight + 1;
+        }"""
+    ), selector
+
+
+def themed(page, selector):
+    control = page.locator(selector)
+    expect(control).to_be_visible()
+    assert control.evaluate("el => getComputedStyle(el).appearance") == "none", selector
+    assert control.evaluate("el => el.getBoundingClientRect().width") >= 14, selector
+
+
+def run(browser, url):
+    for theme in THEMES:
+        for width, height in ((790, 500), (1010, 660), (1440, 900)):
+            page = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
+            failures = []
+            page.on("pageerror", lambda error: failures.append(str(error)))
+            page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(url) else route.abort())
+            page.add_init_script(
+                BRIDGE + f'\nlocalStorage.setItem("ywd.appearance.v1", JSON.stringify({{theme:"{theme}",language:"en"}}));'
+            )
+            page.goto(url + "?existing&system-icons")
+            for view in ("all", "downloading", "completed", "error"):
+                page.locator(f'.nav-btn[data-view="{view}"]').click()
+                fits(page, "#downloads-screen")
+                fits(page, ".table-wrap")
+                fits(page, "#file-type-control .select-trigger")
+                fits(page, ".searchbox")
+                themed(page, "#select-visible")
+            for menu in page.locator(".app-menu details").all():
+                menu.locator("summary").click()
+                expect(menu.locator(".menu-pop")).to_be_visible()
+                assert menu.locator(".menu-pop").evaluate("el=>el.getBoundingClientRect().right<=innerWidth+1")
+                menu.locator("summary").click()
+            page.locator('.nav-btn[data-view="settings"]').click()
+            for tab in SETTINGS:
+                page.locator(f'[data-settings-tab="{tab}"]').click()
+                fits(page, "#settings-scroll")
+                fits(page, ".setting-savebar")
+                assert page.locator("#settings-scroll").evaluate("el => el.scrollWidth <= el.clientWidth + 1"), tab
+                for checkbox in page.locator("#settings-scroll input:is([type=checkbox],[type=radio]):visible").all():
+                    assert checkbox.evaluate("el=>getComputedStyle(el).appearance") == "none", tab
+            page.locator('.nav-btn[data-view="updates"]').click()
+            fits(page, "#updates-screen")
+            fits(page, "#check-update")
+            page.locator('.nav-btn[data-view="all"]').click()
+            archive = page.get_by_role("row", name="Sample.RAR", exact=False)
+            expect(archive.locator(".file-icon img")).to_be_visible()
+            # Browser-import renderer contains both action radios and the themed
+            # select once the user elects to add to an existing queue.
+            assert page.evaluate("openYwdSingleLink('https://files.example/sample.rar')")
+            fits(page, "#add-dialog")
+            themed(page, "#paste-now")
+            themed(page, "#paste-queue")
+            page.keyboard.press("Escape")
+            archive.click(button="right")
+            page.get_by_role("menuitem",name="Properties…").click()
+            fits(page, "#download-properties")
+            # Reveal the same warning/control used when partial data cannot be
+            # resumed; no actual transfer modification is submitted.
+            page.locator("#properties-restart-row").evaluate("el => el.hidden = false")
+            themed(page, "#properties-restart")
+            assert not failures, (theme, width, failures)
+            page.close()
+            print(f"{theme}: {width}×{height} main views, menus, five Settings tabs and dialogs passed", flush=True)
+
+
+if __name__ == "__main__":
+    root = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=root)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(
+                executable_path=os.getenv("CHROMIUM") or os.getenv("CHROMIUM_EXECUTABLE"),
+                args=["--no-sandbox"],
+            )
+            run(browser, f"http://127.0.0.1:{server.server_port}/")
+            browser.close()
+        server.shutdown()

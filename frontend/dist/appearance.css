@@ -317,3 +317,41 @@ html[data-theme] :is(.browser-batch,.browser-batch #paste-rows,#paste-rows){
 html[data-theme] .browser-batch .paste-file-icon[data-file-type=pages]{
  background:var(--accent-bg);color:var(--accent);
 }
+
+/* These main-window forms sit outside the queue and Settings control scopes. */
+:is(#paste-batch-mode .scheduler-choice input[type=radio],#download-properties .properties-restart input[type=checkbox]){
+ appearance:none;-webkit-appearance:none;display:inline-grid;place-items:center;
+ inline-size:16px!important;block-size:16px;flex:0 0 16px;margin:0;
+ border:1px solid var(--dim);border-radius:4px;background:var(--theme-input,var(--bg));
+ color:var(--theme-on-action,#101b2c);cursor:pointer;
+}
+#paste-batch-mode .scheduler-choice input[type=radio]{border-radius:50%}
+:is(#paste-batch-mode .scheduler-choice input[type=radio],#download-properties .properties-restart input[type=checkbox]):hover{
+ border-color:var(--accent);
+}
+:is(#paste-batch-mode .scheduler-choice input[type=radio],#download-properties .properties-restart input[type=checkbox]):checked{
+ background:var(--theme-action,#8bbaff);border-color:var(--theme-action,#8bbaff);
+}
+#paste-batch-mode .scheduler-choice input[type=radio]:checked::after{
+ content:"";inline-size:6px;block-size:6px;border-radius:50%;background:currentColor;
+}
+#download-properties .properties-restart input[type=checkbox]:checked::after{
+ content:"";inline-size:8px;block-size:4px;border:solid currentColor;border-width:0 0 2px 2px;
+ transform:translateY(-1px) rotate(-45deg);
+}
+.advanced-options>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+#add-schedule{min-width:0}
+#add-schedule::-webkit-calendar-picker-indicator{
+ padding:4px;border:1px solid transparent;border-radius:4px;cursor:pointer;
+}
+#add-schedule::-webkit-calendar-picker-indicator:hover{
+ border-color:var(--line);background-color:var(--accent-bg);
+}
+@media(forced-colors:active){
+ :is(#paste-batch-mode .scheduler-choice input[type=radio],#download-properties .properties-restart input[type=checkbox]){
+  appearance:auto;-webkit-appearance:auto;
+ }
+ :is(#paste-batch-mode .scheduler-choice input[type=radio],#download-properties .properties-restart input[type=checkbox]):checked::after{
+  display:none;
+ }
+}
