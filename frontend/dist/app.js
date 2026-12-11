@@ -285,7 +285,12 @@ function formatETA(item) {
  return Math.floor(seconds/3600)+' h '+Math.floor(seconds%3600/60)+' min';
 }
 function percent(i){return i.status==='completed'?100:i.total>0?Math.min(100,Math.round(100*i.downloaded/i.total)):0}
-function report(msg){const div=$('toast');div.textContent=String(msg);div.hidden=false;clearTimeout(report.timer);report.timer=setTimeout(()=>div.hidden=true,4600)}
+function report(msg){
+ const div=$('toast'),live=$('toast-status');
+ div.textContent=String(msg);div.hidden=false;
+ live.textContent=String(msg);
+ clearTimeout(report.timer);report.timer=setTimeout(()=>{div.hidden=true},2800);
+}
 async function task(method,...args){if(!api||!api[method]){report('This action is available in the installed Windows app.');return undefined};try{const result=await api[method](...args);return result===undefined?null:result}catch(e){report(e?.message||e);return undefined}}
 function isQueued(i){return i.queueHeld||i.status==='queued'||i.status==='paused'}
 const fileTypes = {
@@ -306,7 +311,30 @@ function matches(i){
  return byView&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query));
 }
 function count(s){return state.items.filter(i=>s==='all'||(s==='queued'?isQueued(i):i.status===s)).length}
-function switchView(next){closeDownloadMenu();const previous=view;view=next;document.querySelectorAll('.nav-btn[data-view]').forEach(b=>{const current=b.dataset.view===view;b.classList.toggle('selected',current);if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting or paused',completed:'Completed',error:'Failed',settings:'Settings',updates:'Updates'};$('page-title').textContent=labels[view]||'Downloads';for(const sec of ['downloads','settings','updates']){const pane=$(sec+'-screen');const active=sec==='downloads'?!['settings','updates'].includes(view):sec===view;pane.hidden=!active;pane.classList.toggle('active-screen',active)}$('search').closest('label').hidden=['settings','updates'].includes(view);$('file-type-control').hidden=['settings','updates'].includes(view);if(view==='settings'&&previous!=='settings'){hydrateSettings();loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting()}renderList()}
+function switchView(next){
+ closeDownloadMenu();
+ const previous=view;
+ view=next;
+ for(const button of document.querySelectorAll('.nav-btn[data-view]')){
+  const current=button.dataset.view===view;
+  button.classList.toggle('selected',current);
+  if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ }
+ const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting or paused',
+  completed:'Completed',error:'Failed'};
+ const isLibrary=view!=='settings'&&view!=='updates';
+ $('page-title').textContent=labels[view]||'Downloads';
+ $('page-title').closest('.toolbar').hidden=!isLibrary;
+ for(const sec of ['downloads','settings','updates']){
+  const pane=$(sec+'-screen');
+  const active=sec==='downloads'?isLibrary:sec===view;
+  pane.hidden=!active;pane.classList.toggle('active-screen',active);
+ }
+ if(view==='settings'&&previous!=='settings'){
+  hydrateSettings();loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting();
+ }
+ renderList();
+}
 function renderCounts(){for(const s of ['all','downloading','completed','error'])$('cnt-'+s).textContent=count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
 function closeDetails(){
  clearTimeout(detailsTimer);
@@ -476,18 +504,19 @@ function showDownloadMenu(i,x,y){
 function row(i){
  const r=el('div','download-row');
  r.dataset.id=i.id;r.setAttribute('role','row');r.tabIndex=0;
+ const activeURL=i.mirrorUrl||i.url;
  const checked=selectedIds.has(i.id);
- r.setAttribute('aria-selected',String(checked));r.classList.toggle('active',checked);r.title=i.url;
+ r.setAttribute('aria-selected',String(checked));r.classList.toggle('active',checked);r.title=activeURL;
  const file=el('div','file-cell'),fileIcon=el('div','file-icon'),fileText=el('div','file-text');
  const mark=el('input','row-select');mark.type='checkbox';mark.checked=checked;mark.dataset.part='select';mark.setAttribute('aria-label','Select '+i.fileName);
  mark.addEventListener('click',e=>{e.stopPropagation();selectRow(i.id,{toggle:true,range:e.shiftKey})});
  const type=fileType(i.fileName);fileIcon.dataset.fileType=type;fileIcon.append(icon(type==='other'?'file':'file-'+type));const name=el('strong','',i.fileName);const host=el('small','');
- try{host.textContent=new URL(i.url).hostname}catch{host.textContent=i.url}
+ try{host.textContent=new URL(activeURL).hostname}catch{host.textContent=activeURL}
  fileText.append(name,host);file.append(mark,fileIcon,fileText);
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
  fill.style.width=percent(i)+'%';track.append(fill);const detail=el('div','progress-description');
  detail.append(el('span','',percent(i)+'%'),el('span','',formatSize(i.downloaded||0)));progress.append(track,detail);
- const status=el('div','status-cell');const pill=el('span','status-chip '+i.status,i.queueHeld?'Held':(statuses[i.status]||i.status));if(i.error)pill.title=i.error;status.append(pill);
+ const status=el('div','status-cell');const mirrorActive=i.status==='downloading'&&!!i.mirrorUrl;const pill=el('span','status-chip '+i.status,i.queueHeld?'Held':mirrorActive?'Checking file':(statuses[i.status]||i.status));if(i.error||mirrorActive)pill.title=i.error||'Downloading missing bytes from the alternate server and verifying the complete file.';status.append(pill);
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');const connections=el('div','connection-cell',`${i.connections||state.settings.segments} ×`);
  for(const cell of [size,speed,connections])cell.title=cell.textContent;
  const controls=el('div','row-controls');
@@ -569,7 +598,7 @@ function renderSelected(){
  all.disabled=!visible.length;all.checked=!!visible.length&&jobs.length===visible.length;
  all.indeterminate=jobs.length>0&&jobs.length<visible.length;
  if(!showDetails)return;
- $('details-title').textContent=i.fileName;$('detail-name').textContent=i.fileName;$('detail-size').textContent=`${formatSize(i.downloaded)} / ${formatSize(i.total)}`;$('detail-path').textContent=i.directory||'—';$('detail-path').title=i.directory||'';$('detail-url').textContent=i.url;$('detail-url').title=i.url;
+ $('details-title').textContent=i.fileName;$('detail-name').textContent=i.fileName;$('detail-size').textContent=`${formatSize(i.downloaded)} / ${formatSize(i.total)}`;$('detail-path').textContent=i.directory||'—';$('detail-path').title=i.directory||'';$('detail-url').textContent=i.mirrorUrl||i.url;$('detail-url').title=i.mirrorUrl||i.url;
  $('detail-eta').textContent=formatETA(i);
  $('detail-checksum').textContent=i.verified?'SHA-256 verified':i.sha256?'SHA-256 supplied':'—';
  $('detail-error-row').hidden=!i.error;$('detail-error').textContent=i.error||'';
@@ -701,12 +730,26 @@ function bindClicks(){
  window.addEventListener('resize',()=>{if(!$('download-context').querySelector('[aria-expanded=true]'))closeDownloadMenu()});
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openDownloadProperties(items[0].id)});
  $('close-details').addEventListener('click',()=>{closeDetails();renderSelected()});$('save-connections').addEventListener('click',async()=>{const jobs=selectedItems();if(jobs.length!==1)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',jobs[0].id,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
- $('settings-form').addEventListener('submit',async e=>{e.preventDefault();const s={
+ $('settings-form').addEventListener('submit',async e=>{
+ e.preventDefault();
+ const button=e.currentTarget.querySelector('button[type=submit]'),hint=$('settings-saved-hint');
+ if(button.disabled)return;
+ const s={
  concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),retries:Number($('settings-retries').value),speedLimitKiB:Number($('settings-speed-limit').value),
  downloadDirectory:$('settings-download-dir').value.trim(),programsDirectory:$('settings-programs-dir').value.trim(),separatePrograms:$('settings-separate-programs').checked,
  autoPaste:$('settings-autopaste').checked,networkMode:$('settings-network-mode').value,
  interfaces:[...selectedAdapters],proxyUrl:$('settings-proxy').value.trim()
- };const result=await task('UpdateSettings',s);if(result!==undefined){state.settings=s;report('Settings saved and applied to new downloads')}});
+ };
+ button.disabled=true;hint.classList.remove('has-error');hint.textContent='Saving settings…';
+ try{
+  if(!api?.UpdateSettings)throw new Error('Open the desktop app to save settings.');
+  await api.UpdateSettings(s);state.settings=s;
+  hint.textContent='Saved. Settings apply to new downloads.';
+  report('Settings saved.');
+ }catch(error){
+  hint.classList.add('has-error');hint.textContent='Settings not saved: '+(error?.message||String(error));
+ }finally{button.disabled=false}
+ });
  updateController=window.createUpdateControls({api,preview,task,getVersion:()=>state.version});
  $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all');$('search').focus()};if(e.key==='Escape'&&!document.querySelector('dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
@@ -721,8 +764,13 @@ const propJob=()=>state.items.find(i=>i.id===propID);
 function propertyEditPlan(item){
  const [url,folder]=propFields.map(f=>f.value.trim());
  const urlChanged=url!==propInitial[0],folderChanged=folder!==propInitial[1];
- const hasPartial=!!(item?.downloaded>0||propNeedsRestart);
- return {keepPartial:hasPartial&&urlChanged&&!folderChanged,restart:hasPartial&&folderChanged};
+ const hasPartial=!!(item?.downloaded>0||propNeedsRestart||item?.mirrorUrl);
+ let otherServer=false;
+ try{otherServer=new URL(url).origin!==new URL(item.url).origin}catch{}
+ const keepPartial=hasPartial&&urlChanged&&!folderChanged;
+ return {keepPartial,otherServer,blocked:keepPartial&&otherServer&&!item?.sha256,
+         restore:keepPartial&&!!item?.mirrorUrl&&url===item.url,restart:hasPartial&&folderChanged};
+
 }
 function propertiesUpdate(){
  if(!props.open)return;
@@ -732,23 +780,31 @@ function propertiesUpdate(){
  const restart=editable&&plan.restart;
  const keep=editable&&plan.keepPartial;
  $('properties-status').textContent=item?(item.queueHeld?'Held':(statuses[item.status]||item.status)):'Download no longer exists';
- $('properties-help').textContent=keep?'The new link must keep the original server and file path. If it can’t be verified, your saved progress stays unchanged. After saving, choose Resume.':editable?'Saving does not start the download. Changing only the file name keeps any partial data.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
- propSave.querySelector('span').textContent=keep?(propBusy?'Verifying link…':'Verify and save link'):'Save changes';
- for(const field of propFields)field.readOnly=!editable||propBusy;
- $('properties-browse').disabled=!editable||propBusy||!api?.ChooseDirectory;
+ let help=editable?'Saving does not start the download. Changing only the file name keeps any partial data.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
+ if(editable&&item?.mirrorUrl)help='A replacement server is selected. Resume checks the finished file against the original SHA-256. Paste the original URL again to switch back.';
+ if(keep){
+  if(plan.blocked)help='A link from another server needs the trusted SHA-256 saved with the original download. Your partial file is unchanged.';
+  else if(plan.restore)help='This removes the replacement link without changing the saved bytes.';
+  else if(plan.otherServer)help='The app checks the new server first and verifies the whole file against the original SHA-256 before saving it. After saving this link, choose Resume.';
+  else help='Use a refreshed link for the same file. If it can’t be verified, your saved progress stays unchanged. After saving, choose Resume.';
+ }
+ $('properties-help').textContent=help;
+ propSave.querySelector('span').textContent=plan.restore?'Use original link':keep?(propBusy?'Verifying link…':'Verify and save link'):'Save changes';
+ for(const [index,field] of propFields.entries())field.readOnly=!editable||propBusy||(index>0&&!!item?.mirrorUrl);
+ $('properties-browse').disabled=!editable||propBusy||!!item?.mirrorUrl||!api?.ChooseDirectory;
  propPause.hidden=!item||!['queued','downloading'].includes(item.status)||item.queueHeld||!api?.Pause;
  propPause.disabled=propBusy;
  $('properties-restart-row').hidden=!restart;
  if(!restart)propRestart.checked=false;
  propSave.hidden=!editable;
- propSave.disabled=propBusy||(restart&&!propRestart.checked)||!propFields.some((f,i)=>f.value.trim()!==propInitial[i]);
+ propSave.disabled=propBusy||(editable&&plan.blocked)||(restart&&!propRestart.checked)||!propFields.some((f,i)=>f.value.trim()!==propInitial[i]);
 }
 function openDownloadProperties(id){
  if(document.querySelector('dialog[open]'))return;
  const item=state.items.find(i=>i.id===id);
  if(!item)return;
  propID=id;propNeedsRestart=false;
- propInitial=[item.url||'',item.directory||'',item.fileName||''];
+ propInitial=[item.mirrorUrl||item.url||'',item.directory||'',item.fileName||''];
  propFields.forEach((f,i)=>{f.value=propInitial[i]});
  propRestart.checked=false;
  $('properties-feedback').textContent='';
@@ -790,7 +846,7 @@ const propsClose=()=>{if(!propBusy)props.close()};
    if(selectionAnchor===propID)selectionAnchor=id;
    props.close();
    try{await propsRefresh()}catch(_){}
-   report(plan.keepPartial?'Link verified. Saved progress kept. Choose Resume to continue.':'Download properties saved.');
+   report(plan.restore?'Original link restored.':plan.keepPartial?'Link saved. Choose Resume.':'Download properties saved.');
   });
  };
 window.ywdStartupReady=startup();

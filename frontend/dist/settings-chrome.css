@@ -35,3 +35,5 @@
 .startup-offer-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
 .startup-offer-actions button{min-height:28px;padding:4px 8px;font-size:11px}
 .startup-offer #startup-offer-feedback:empty{display:none}
+
+#settings-saved-hint.has-error{color:#ffb6ad;overflow-wrap:anywhere}

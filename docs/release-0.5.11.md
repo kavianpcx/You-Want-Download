@@ -24,3 +24,8 @@
 ## Replace an expired download link
 - For a stopped download with saved bytes, open **Properties**, replace the expired download URL and choose **Verify and save link**. Keep the same destination folder and then click **Resume** after verification. This supports refreshed signed query links for the same file.
 - The app verifies the file before keeping the old bytes. A different or unverifiable source is rejected without discarding the partial download.
+
+## Interface review and notifications
+- Short confirmation toasts clear after about three seconds. Settings errors stay next to Save; update offers are not automatically dismissed.
+- Settings and Updates each use one clear page heading. Narrow download lists prioritize readable file names.
+- With a trusted publisher SHA-256 saved on the original download, you can also verify a link from an alternate server and resume from saved parts. The finished file is only published after a full SHA-256 match. A failed alternate download does not destroy original parts.

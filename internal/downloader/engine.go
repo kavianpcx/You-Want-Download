@@ -57,6 +57,8 @@ type Job struct {
 	QueueHeld       bool         `json:"queueHeld,omitempty"`
 	ID              string       `json:"id"`
 	URL             string       `json:"url"`
+	MirrorURL       string       `json:"mirrorUrl,omitempty"`
+	MirrorValidator string       `json:"mirrorValidator,omitempty"`
 	FileName        string       `json:"fileName"`
 	Directory       string       `json:"directory"`
 	Target          string       `json:"target"`
@@ -186,6 +188,7 @@ func (e *Engine) Init() error {
 			}
 			e.jobs = append(e.jobs, j)
 		}
+		cleanStaleMirrorCandidates(e.jobs)
 		e.mu.Unlock()
 	} else if !os.IsNotExist(err) {
 		return err
@@ -773,7 +776,11 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	e.mu.Lock()
 	settings := e.settings
 	settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
+	mirror := j.MirrorURL != ""
 	e.mu.Unlock()
+	if mirror {
+		return e.downloadFromMirror(ctx, j, settings)
+	}
 	run := func(links []NetworkLink) error {
 		routes, clean, err := e.clientsForLinks(settings, links)
 		if err != nil {

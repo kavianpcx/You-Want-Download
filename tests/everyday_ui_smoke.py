@@ -32,6 +32,7 @@ const transfer=(id,status,action)=>{
 };
 window.go={main:{App:{
     State:async()=>snapshot(), WindowIsMaximised:async()=>false,
+    UpdateSettings:async saved=>{if(fixture.settingReject)throw new Error('Folder is not writable.');fixture.calls.push(['save-settings',saved])},
     Clipboard:async()=>{fixture.calls.push(['clipboard']);return fixture.clipboard},
     ChooseDirectory:async()=>'/selected folder',
     BrowserSetupChoices:async()=>[{id:'chrome',name:'Google Chrome'},{id:'edge',name:'Microsoft Edge'},{id:'manual',name:'Manual setup'}],
@@ -56,7 +57,13 @@ window.go={main:{App:{
         const item=fixture.jobs.find(j=>j.id===id);
         if(edit.keepPartial&&fixture.rejectResumeLink)throw new Error('Cannot verify the same file. Saved progress was not changed.');
         if(edit.keepPartial)item.status='paused';
-        item.url=edit.url;item.fileName=edit.fileName;item.directory=edit.directory;
+        if(edit.keepPartial && new URL(edit.url).origin!==new URL(item.url).origin) {
+            item.mirrorUrl=edit.url;
+        } else {
+            if(edit.keepPartial) delete item.mirrorUrl;
+            item.url=edit.url;
+        }
+        item.fileName=edit.fileName;item.directory=edit.directory;
         fixture.emit();return id;
     },
     RemoveFromQueue:async ids=>{
@@ -438,6 +445,20 @@ def download_properties(page, base):
     ]
 
 
+def settings_save_error_stays_inline(page,base):
+    page.goto(base+'?existing')
+    page.get_by_role('button',name='Settings',exact=True).click()
+    save=page.get_by_role('button',name='Save settings',exact=True)
+    page.evaluate('fixture.settingReject=true')
+    save.click()
+    expect(page.locator('#settings-saved-hint')).to_have_text('Settings not saved: Folder is not writable.')
+    expect(page.locator('#toast')).not_to_be_visible()
+    expect(save).to_be_enabled()
+    page.evaluate('fixture.settingReject=false')
+    save.click()
+    expect(page.locator('#settings-saved-hint')).to_have_text('Saved. Settings apply to new downloads.')
+
+
 def refreshed_url_preserves_progress(page,base):
     page.goto(base+'?existing')
     page.evaluate("Object.assign(fixture.jobs[0],{status:'error',downloaded:2048,total:8192,directory:'/downloads'});fixture.rejectResumeLink=true;fixture.emit()")
@@ -463,6 +484,36 @@ def refreshed_url_preserves_progress(page,base):
     assert page.evaluate('fixture.jobs[0].downloaded')==2048
     row.get_by_role('button',name='Resume Existing.zip').click()
     assert page.evaluate("fixture.calls.at(-1)") == ['resume','older']
+
+
+def cross_server_requires_trusted_hash(page,base):
+    page.goto(base+'?existing')
+    page.evaluate("Object.assign(fixture.jobs[0],{status:'error',downloaded:2048,total:8192,directory:'/downloads'});fixture.emit()")
+    row=page.get_by_role('row',name='Existing.zip',exact=False)
+    open_props=lambda:(row.click(button='right'),page.get_by_role('menuitem',name='Properties…').click())
+    open_props()
+    dialog=page.get_by_role('dialog',name='Download properties')
+    url=dialog.get_by_role('textbox',name='Download URL')
+    mirror='https://alternate.example/files/existing.zip'
+    url.fill(mirror)
+    save=dialog.get_by_role('button',name='Verify and save link')
+    expect(save).to_be_disabled()
+    expect(dialog.get_by_text('A link from another server needs',exact=False)).to_be_visible()
+    assert not page.evaluate("fixture.calls.some(c=>c[0]==='edit')")
+    page.evaluate("fixture.jobs[0].sha256='a'.repeat(64);fixture.emit()")
+    expect(save).to_be_enabled()
+    expect(dialog.get_by_text('verifies the whole file',exact=False)).to_be_visible()
+    save.click()
+    expect(dialog).not_to_be_visible()
+    assert page.evaluate('fixture.jobs[0].url') == 'https://files.example/existing.zip'
+    assert page.evaluate('fixture.jobs[0].mirrorUrl') == mirror
+    open_props()
+    expect(url).to_have_value(mirror)
+    expect(dialog.get_by_role('textbox',name='Save to folder')).to_have_js_property('readOnly',True)
+    url.fill('https://files.example/existing.zip')
+    dialog.get_by_role('button',name='Use original link').click()
+    expect(dialog).not_to_be_visible()
+    assert page.evaluate('fixture.jobs[0].mirrorUrl===undefined && fixture.jobs[0].downloaded===2048')
 
 
 def sortable_downloads(page, base):
@@ -515,7 +566,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,refreshed_url_preserves_progress,sortable_downloads,numeric_columns_stay_separate]:
+        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

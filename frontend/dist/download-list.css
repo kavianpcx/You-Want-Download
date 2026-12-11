@@ -113,3 +113,6 @@
 @media(min-width:756px) and (max-width:1120px){
  .rail{width:192px;flex-basis:192px}
 }
+
+.toolbar[hidden]{display:none!important}
+@media(max-width:850px){.file-cell .file-icon{display:none}}

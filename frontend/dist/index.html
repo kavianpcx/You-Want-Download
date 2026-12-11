@@ -116,7 +116,7 @@
    <section id="details" class="details" hidden><div class="details-head"><strong id="details-title">Download details</strong><div class="detail-action-buttons"><button type="button" class="small-btn" id="detail-properties">Properties</button><button class="icon-btn" id="close-details" aria-label="Close details"><svg><use href="#i-close"/></svg></button></div></div><div class="details-grid"><div><label>File name</label><span id="detail-name"></span></div><div><label>Downloaded</label><span id="detail-size"></span></div><div><label>Save location</label><span id="detail-path"></span></div><div><label>Connections for this file</label><div class="inline-select"><select id="detail-connections" aria-label="Connections for selected download"><option>1</option><option>2</option><option>4</option><option>8</option><option>10</option><option>12</option><option>16</option></select><button class="small-btn" id="save-connections">Apply</button></div></div><div class="fullwidth"><label>Source URL</label><span id="detail-url"></span></div><div><label>Time remaining</label><span id="detail-eta"></span></div><div><label>Integrity check</label><span id="detail-checksum"></span></div><div id="detail-routes-row" class="fullwidth" hidden><label>Data received by route in this run</label><ul id="detail-routes" class="route-usage"></ul></div><div id="detail-error-row" class="fullwidth" hidden><label>Transfer error</label><span id="detail-error"></span></div><div class="fullwidth note" id="detail-info">Configure connections before downloading. Servers must support HTTP range requests.</div></div></section>
   </section>
   <section id="settings-screen" class="screen settings-screen" hidden>
-  <div class="screen-heading"><h1>Options</h1><p>Your defaults are saved and reused for every new download.</p></div>
+  <div class="screen-heading"><h1>Settings</h1><p>Your defaults are saved and reused for every new download.</p></div>
   <div class="setting-tabs" role="tablist" aria-label="Settings sections">
    <button type="button" class="settings-tab selected" data-settings-tab="general" role="tab">General</button>
    <button type="button" class="settings-tab" data-settings-tab="connection" role="tab">Connection</button>
@@ -151,7 +151,7 @@
     <div class="setting-card path-card"><div class="setting-info"><h2>HTTP / HTTPS / SOCKS5 proxy</h2><p>Optional proxy URL for new transfers. Leave empty to use system environment proxy settings. Credentials are not stored.</p></div><div class="setting-path"><input id="settings-proxy" aria-label="Proxy URL" type="text" placeholder="socks5://127.0.0.1:1080"></div></div>
     <p class="setting-foot">Proxy settings apply to future or resumed downloads, not transfers already in progress.</p>
    </div>
-   <div class="setting-savebar"><span id="settings-saved-hint">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save settings</span></button></div>
+   <div class="setting-savebar"><span id="settings-saved-hint" role="status">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save settings</span></button></div>
   </form>
  </section>
    <section id="updates-screen" class="screen updates-screen" hidden>
@@ -323,6 +323,7 @@
 </section>
 <div id="update-notice-live" class="update-notice-live" role="status" aria-atomic="true"></div>
 <div id="download-context" class="download-context" role="menu" aria-label="Download actions" hidden></div>
-<div id="toast" class="toast" role="alert" hidden></div>
+<div id="toast-status" class="toast-sr-only" role="status" aria-atomic="true"></div>
+<div id="toast" class="toast" aria-hidden="true" hidden></div>
 
 </body></html>

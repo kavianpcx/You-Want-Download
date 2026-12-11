@@ -83,11 +83,19 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 				return err
 			}
 		}
-		j.URL, j.Directory, j.Target, j.FileName = link, dir, target, filepath.Base(target)
+		j.Directory, j.Target, j.FileName = dir, target, filepath.Base(target)
+		if proof != nil && proof.mirrorTag != "" {
+			j.MirrorURL, j.MirrorValidator = link, proof.mirrorTag
+		} else if proof != nil || link != j.URL || dir != old.Directory {
+			j.URL = link
+			j.MirrorURL, j.MirrorValidator = "", ""
+		}
 		j.Error = ""
 		if proof != nil {
 			j.Downloaded = proof.downloaded
-			j.DirectRefresh = true
+			if proof.mirrorTag == "" && !proof.clearMirror {
+				j.DirectRefresh = true
+			}
 			j.QueueRetryAt, j.QueueRetryCount = "", 0
 			j.Routes, j.Speed = nil, 0
 		}

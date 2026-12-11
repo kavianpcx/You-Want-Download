@@ -54,6 +54,12 @@ func refreshResourceQuery(raw string) ([]string, bool) {
 	return result, true
 }
 
+func differentRefreshOrigin(old, fresh string) bool {
+	a, err := url.Parse(old)
+	b, err2 := url.Parse(fresh)
+	return err == nil && err2 == nil && !strings.EqualFold(a.Host, b.Host)
+}
+
 func validRefreshETag(tag string) bool {
 	if len(tag) < 2 || tag[0] != '"' || tag[len(tag)-1] != '"' {
 		return false
@@ -73,12 +79,14 @@ func withoutRedirects(client *http.Client) *http.Client {
 }
 
 type refreshProof struct {
-	old        Job
-	downloaded int64
+	old         Job
+	downloaded  int64
+	mirrorTag   string
+	clearMirror bool
 }
 
 func (p *refreshProof) matches(j *Job) bool {
-	return j.URL == p.old.URL && j.Target == p.old.Target && j.Directory == p.old.Directory &&
+	return j.URL == p.old.URL && j.MirrorURL == p.old.MirrorURL && j.MirrorValidator == p.old.MirrorValidator && j.SHA256 == p.old.SHA256 && j.Target == p.old.Target && j.Directory == p.old.Directory &&
 		j.Status == p.old.Status && j.Validator == p.old.Validator && j.Downloaded == p.old.Downloaded &&
 		j.Total != nil && *j.Total == *p.old.Total && slices.Equal(j.Parts, p.old.Parts)
 }
@@ -94,11 +102,28 @@ func (e *Engine) verifyRefreshedURL(id, link, dir, name string) (*refreshProof, 
 		e.mu.Unlock()
 		return nil, errors.New("pause the download and wait for it to stop before checking the new link")
 	}
-	if j.Directory != dir || j.FileName != name || !sameRefreshResource(j.URL, link) {
+	if j.MirrorURL != "" && j.URL == link && j.FileName == name && j.Directory == dir {
+		if j.Total == nil || *j.Total < 1 {
+			e.mu.Unlock()
+			return nil, errors.New("original file size is unavailable")
+		}
+		old := *j
+		size := *j.Total
+		old.Total = &size
+		old.Parts = slices.Clone(j.Parts)
+		e.mu.Unlock()
+		return &refreshProof{old: old, downloaded: old.Downloaded, clearMirror: true}, nil
+	}
+	mirror := differentRefreshOrigin(j.URL, link)
+	if j.Directory != dir || j.FileName != name || (!mirror && !sameRefreshResource(j.URL, link)) {
 		e.mu.Unlock()
 		return nil, errors.New("to keep progress, only change the signing or expiry fields of the original link; keep its server, file path, save folder, and file name")
 	}
-	if j.Total == nil || *j.Total < 1 || !validRefreshETag(j.Validator) {
+	if mirror && !trustedMirrorDigest(j.SHA256) {
+		e.mu.Unlock()
+		return nil, errors.New("changing download servers requires the trusted SHA-256 supplied when the download was added; saved progress was kept")
+	}
+	if j.Total == nil || *j.Total < 1 || (!mirror && !validRefreshETag(j.Validator)) {
 		e.mu.Unlock()
 		return nil, errors.New("the original download has no strong file validator; progress was kept but this link cannot be used to resume")
 	}
@@ -153,15 +178,29 @@ func (e *Engine) verifyRefreshedURL(id, link, dir, name string) (*refreshProof, 
 	defer cancel()
 	headers := http.Header{}
 	headers.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
-	headers.Set("If-Range", old.Validator)
+	if !mirror {
+		headers.Set("If-Range", old.Validator)
+	}
 	for _, route := range routes {
 		reqCtx, stop := context.WithTimeout(ctx, 3*time.Second)
 		response, err := e.clientRequest(reqCtx, withoutRedirects(route.client), http.MethodGet, link, headers)
-		confirmed := err == nil && verifiedRefreshResponse(response, old.Validator, size, start, end, sample)
-		stop()
-		if confirmed {
-			return &refreshProof{old, downloaded}, nil
+		if err == nil {
+			tag := old.Validator
+			if mirror {
+				// The alternate origin has its own validator; never compare it with the original's.
+				tag = response.Header.Get("ETag")
+			}
+			confirmed := verifiedRefreshResponse(response, tag, size, start, end, sample)
+			if confirmed && validRefreshETag(tag) {
+				stop()
+				proof := &refreshProof{old: old, downloaded: downloaded}
+				if mirror {
+					proof.mirrorTag = tag
+				}
+				return proof, nil
+			}
 		}
+		stop()
 		if ctx.Err() != nil {
 			break
 		}
