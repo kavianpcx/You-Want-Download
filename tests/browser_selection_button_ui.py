@@ -113,6 +113,9 @@ def run(port):
         assert page.evaluate("normalClicks.at(-1)") == ["direct", True]
         assert page.evaluate("sentMessages.at(-1)") == {"type":"ywd-inline-click",
             "links":["https://files.example.org/book.zip?sig=a+b%2B!"],"download":False}
+        page.locator("#other").click()
+        assert page.evaluate("sentMessages.at(-1)") == {"type":"ywd-inline-click",
+            "links":["https://cdn.example.org/picture.png"],"download":False}
         page.locator("#explicit").click()
         assert page.evaluate("sentMessages.at(-1)") == {"type":"ywd-inline-click",
             "links":["https://files.example.org/fetch?item=1"],"download":True}

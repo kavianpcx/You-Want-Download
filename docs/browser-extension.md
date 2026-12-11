@@ -57,7 +57,7 @@ One link is sent to the desktop confirmation; several go to the existing review 
 
 ## Click a direct file without copying
 
-The same toolbar switch also handles ordinary left-clicks on unambiguous file links in the current tab: an explicit download link or a URL ending in a supported file extension. This opens a prefilled desktop confirmation, not a transfer. Browser actions that open a new tab (including Ctrl/Cmd-click), ordinary pages, active text selections, editable content, custom buttons, and the browser's own downloads aren't intercepted. Click the extension icon again to turn this off. The switch is off in other tabs and resets on navigation or reload.
+The same toolbar switch also handles ordinary left-clicks on unambiguous file links in the current tab: an explicit download link or a URL ending in a recognized file extension (including common image, video, archive, document and subtitle formats). This opens a prefilled desktop confirmation, not a transfer. Browser actions that open a new tab (including Ctrl/Cmd-click), ordinary pages, active text selections, editable content, custom buttons, and the browser's own downloads aren't intercepted. Click the extension icon again to turn this off. The switch is off in other tabs and resets on navigation or reload.
 
 If the desktop helper is missing or can't accept the link, the extension opens its review tab with **Open in browser** and copy options. If the extension itself can't be reached, an **Open in browser** prompt appears next to the file link. Both require a separate click; the extension never starts the transfer for you.
 

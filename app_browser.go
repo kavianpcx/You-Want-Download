@@ -33,7 +33,7 @@ func (a *App) OpenBrowserExtensionGuide() {
 	wailsruntime.BrowserOpenURL(a.ctx, "https://github.com/kavianpcx/You-Want-Download/blob/main/docs/browser-extension.md")
 }
 
-//go:embed browser-extension/*.js browser-extension/*.css browser-extension/*.html browser-extension/manifest.json browser-setup-payload/*
+//go:embed browser-extension/*.js browser-extension/*.css browser-extension/*.html browser-extension/*.png browser-extension/manifest.json browser-setup-payload/*
 var browserSetupAssets embed.FS
 
 func (a *App) BrowserSetupChoices() []browsersetup.Browser {

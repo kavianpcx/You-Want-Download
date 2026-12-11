@@ -13,7 +13,8 @@
       <ol><li>On the browser's Extensions page, enable <strong>Developer mode</strong>.</li><li>Choose <strong>Load unpacked</strong> and select this folder. If it is already installed, choose <strong>Reload</strong> on its extension card:</li></ol>
       <label>Extension folder<input id="browser-setup-directory" readonly></label>
       <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
-      <p>Right-click a link or selected links and choose <strong>Send link(s) to You Want Download</strong>.</p>
+      <p>Right-click a file link and choose <strong>Download with You Want Download…</strong>. For several links, highlight them and choose <strong>Review selected links in You Want Download</strong>.</p>
+      <p>For one-click file review and the small button next to a selection, pin the extension, then click its icon on the page you want to use. The badge shows <strong>ON</strong> for that tab until you navigate or reload.</p>
     </div>
     <p id="browser-setup-status" class="queue-feedback" role="status" aria-live="polite"></p>
     <div class="dialog-buttons"><button type="button" class="secondary-btn" id="browser-setup-guide">Manual setup help</button><button type="button" class="primary-btn" id="browser-setup-open">Prepare and open browser</button></div>

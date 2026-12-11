@@ -34,7 +34,7 @@ export function isInlineLink(value) {
 }
 
 // No response inspection or interception of already-created downloads.
-const FILE_PATH = /\.(?:7z|apk|avi|bin|bz2|deb|dmg|doc|docx|epub|exe|flac|gz|iso|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|odp|ods|odt|ogg|pdf|ppt|pptx|rar|rpm|tar|tgz|wav|webm|xls|xlsx|xz|zip|zst)$/i;
+const FILE_PATH = /\.(?:7z|apk|avi|avif|bin|bmp|bz2|deb|dmg|doc|docx|epub|exe|flac|gif|gz|heic|ico|iso|jpe?g|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|odp|ods|odt|ogg|pdf|png|ppt|pptx|rar|rpm|srt|tar|tgz|tiff?|vtt|wav|webm|webp|xls|xlsx|xz|zip|zst)$/i;
 
 export function isInlineDirectFile(url, hasDownloadAttribute = false) {
   return isInlineLink(url) && (hasDownloadAttribute === true || FILE_PATH.test(new URL(url).pathname));

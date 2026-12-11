@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "Send to You Want Download",
   "description": "Review selected links and optionally send direct file clicks from the current tab to You Want Download.",
-  "version": "0.4.1",
+  "version": "0.4.2",
+  "icons": { "512": "appicon.png" },
   "permissions": [
     "contextMenus",
     "storage",
@@ -16,6 +17,7 @@
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAp337d0FdVVhnUFrgrN2+BfXBDlNc1hId+LHzPaxV9rFfMjSdR8IrGePopj9ne5Ya+ybazOLJvFPpJxecmSkhlcHEb9kuqATptymD9WDgEAc41ILQtqMUGeITJ96uSzY+mL8uOh2ANS1NvvTB0t8pkT5sD2EAhM6mO5doLBGRCMEZM8ODaYR6+/RVp7adg7uWMP1sPS/e+ZDXcUVdU6K6g/S5/oqxRtx+d+C2XOhWiVxf5sDXOrWV0eYk6U8JKSPW23sBgSjDEwRX+xcCCXWncXNpeGs/QZcO6Of/ibGNMxan7O6mbpGrR7i4ajZzOpUJDO6yLX4BMOkf6l01c0q9fQIDAQAB",
   "action": {
+    "default_icon": "appicon.png",
     "default_title": "You Want Download: click to enable direct-file review on this tab"
   }
 }

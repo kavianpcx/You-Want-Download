@@ -22,6 +22,13 @@ equal(manifest.externally_connectable, undefined);
 equal(isInlineLink('https://files.example.org/archive.zip?token=abc'), true);
 for (const unsafe of ['http://127.1/a','http://[::1]/a','http://printer.local/a','http://printer/a','https://user@files.example.org/a','https://files.example.org/','https://foo.home.arpa/x','file:///x','data:text/plain,x','javascript:1']) equal(isInlineLink(unsafe), false, unsafe);
 equal(manifest.content_scripts, undefined);
+equal(manifest.action.default_icon, manifest.icons['512']);
+const icon = await readFile(new URL('../browser-extension/' + manifest.action.default_icon, import.meta.url));
+equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+deepEqual(icon, await readFile(new URL('../build/appicon.png', import.meta.url)));
+const selectionSource = await readFile(new URL('../browser-extension/selection-button.js', import.meta.url), 'utf8');
+const linksSource = await readFile(new URL('../browser-extension/links.js', import.meta.url), 'utf8');
+equal(selectionSource.match(/const filePath = (.*);/)[1], linksSource.match(/const FILE_PATH = (.*);/)[1]);
 const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)
   .replace(/[0-9a-f]/g, hex => String.fromCharCode(97 + parseInt(hex, 16)));
 const host = await readFile(new URL('../cmd/ywd-browser-host/main.go', import.meta.url), 'utf8');
@@ -116,6 +123,9 @@ equal(stages.at(-1).directFallback,false);
 equal(isInlineDirectFile('https://files.example.org/retrieve?id=1'),false);
 equal(isInlineDirectFile('https://files.example.org/retrieve?id=1',true),true);
 equal(isInlineDirectFile('https://files.example.org/item.ZIP?sig=exact'),true);
+for (const path of ['photo.webp', 'photo.JPG', 'picture.png', 'movie.vtt']) {
+  equal(isInlineDirectFile('https://files.example.org/' + path), true, path);
+}
 equal(isInlineDirectFile('http://127.0.0.1/item.zip',true),false);
 const inlineClick = {...request,type:'ywd-inline-click',download:false};
 equal(message({...inlineClick,links:['https://files.example.org/html']},sender,()=>{}),false);
