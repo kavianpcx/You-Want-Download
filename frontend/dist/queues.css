@@ -300,6 +300,11 @@
 #queue-import-clear:not(:disabled):hover{text-decoration:underline}
 #queue-import-clear:disabled{color:var(--dim);cursor:default}
 .queue-import-dialog #queue-import-note{font-size:11px;line-height:1.35}
+@media(max-height:420px){
+ .queue-import-dialog .dialog-content{padding:9px;gap:6px}
+ .queue-import-dialog .queue-import-footer{gap:4px 8px}
+ .queue-import-dialog .dialog-buttons button{min-height:32px;padding-block:4px}
+}
 @media(max-height:345px){
  .queue-import-dialog .dialog-content{padding:8px;gap:5px}
  .queue-import-dialog #queue-import-note{display:none}
