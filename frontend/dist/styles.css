@@ -21,6 +21,8 @@ body{user-select:none}
 .window-title{height:100%;display:flex;align-items:center;gap:9px;padding:0 13px;color:#aebdd1;font-size:11px;font-weight:570;letter-spacing:.05px}
 .window-app-icon{display:grid;place-items:center;width:19px;height:19px;border-radius:5px;color:#dceaff;background:linear-gradient(145deg,#367bce,#648fe2)}
 .window-app-icon svg{width:13px;height:13px;stroke-width:2}
+.brand-icon{width:32px;height:32px;flex:0 0 32px;border-radius:9px}
+.window-app-icon{flex:0 0 19px}
 .window-controls{height:100%;display:flex;align-items:stretch;--wails-draggable:no-drag;-webkit-app-region:no-drag}
 .window-controls button{width:44px;display:grid;place-items:center;border:0;border-radius:0;background:transparent;color:#aab7c8;padding:0;--wails-draggable:no-drag;-webkit-app-region:no-drag;transition:background .12s ease,color .12s ease}
 .window-controls button svg{width:14px;height:14px;stroke-width:1.7}

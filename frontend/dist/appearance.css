@@ -201,16 +201,12 @@ html[data-theme="cute"] :is(.settings-tab[data-settings-tab="proxy"],#queue-tab-
 @media (forced-colors:none){
 /* Clear space above the tile, so the cat sits outside it except at the paws. */
 html[data-theme="cute"] :is(.brand-icon,.window-app-icon){position:relative}
-html[data-theme="cute"] .brand-icon{
- width:39px;height:39px;flex:0 0 39px;margin-top:8px;border-radius:10px;
-}
-html[data-theme="cute"] .brand-icon>svg{width:24px;height:24px}
+html[data-theme="cute"] .brand-icon>svg{width:21px;height:21px}
 html[data-theme="cute"] :is(.brand-icon,.window-app-icon)::after{
- content:"";position:absolute;inset:-20px -8px auto;height:29px;
+ content:"";position:absolute;inset:-16px -6px auto;height:23px;
  background:url("pink-brand.svg") center bottom/contain no-repeat;pointer-events:none;
 }
-html[data-theme="cute"] .window-title{padding-top:5px}
-html[data-theme="cute"] .window-app-icon::after{inset:-7px -4px auto;height:12px}
+html[data-theme="cute"] .window-app-icon::after{inset:-5px -4px auto;height:12px}
 html[data-theme="cute"] .settings-tab{display:inline-flex;align-items:center;gap:5px}
 html[data-theme="cute"] :is(.app-menu .menu:nth-child(5)>summary,.app-menu button[data-command="repository"],.settings-tab[data-settings-tab="general"],.settings-tab[data-settings-tab="connection"],#refresh-adapters,.settings-tab[data-settings-tab="save"],#queue-create-form button[type=submit],.settings-tab[data-settings-tab="downloads"],#queue-tab-files,.settings-tab[data-settings-tab="proxy"],#queue-tab-schedule)>svg{display:none}
 html[data-theme="cute"] :is(.app-menu .menu:nth-child(5)>summary,.app-menu button[data-command="repository"],.settings-tab[data-settings-tab="general"],.settings-tab[data-settings-tab="connection"],#refresh-adapters,.settings-tab[data-settings-tab="save"],#queue-create-form button[type=submit],.settings-tab[data-settings-tab="downloads"],#queue-tab-files,.settings-tab[data-settings-tab="proxy"],#queue-tab-schedule)::before{content:"";display:inline-block;width:15px;height:15px;flex:0 0 15px;background:currentColor;mask:var(--pink-detail-icon) center/contain no-repeat;}

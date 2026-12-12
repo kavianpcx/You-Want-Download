@@ -16,7 +16,9 @@ import (
 )
 
 const nativeReviewArgument = "--ywd-private-browser-review"
-const reviewFrameMax = 1 << 19
+
+// The private pipe also carries decoded preview names, not only raw URLs.
+const reviewFrameMax = 2 << 20
 
 type reviewQueue struct {
 	ID   string `json:"id"`
@@ -76,15 +78,16 @@ func readReview(s *bufio.Scanner, value any) error {
 	return nil
 }
 func writeReview(w io.Writer, value any) error {
-	b, err := json.Marshal(value)
-	if err != nil {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false) // This is private JSON over a pipe, never HTML.
+	if err := encoder.Encode(value); err != nil {
 		return err
 	}
-	if len(b) >= reviewFrameMax-1 {
+	if b.Len() >= reviewFrameMax {
 		return errors.New("review packet too large")
 	}
-	b = append(b, '\n')
-	_, err = w.Write(b)
+	_, err := w.Write(b.Bytes())
 	return err
 }
 func prepareNativeReview(links []string, state downloader.Snapshot) (reviewInput, error) {

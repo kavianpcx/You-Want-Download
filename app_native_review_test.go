@@ -2,9 +2,12 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
 )
 
@@ -48,5 +51,29 @@ func TestNativeReviewPipeFrames(t *testing.T) {
 		if err := readReview(reviewScanner(strings.NewReader(in)), &got); err == nil {
 			t.Errorf("invalid frame accepted (len %d)", len(in))
 		}
+	}
+}
+
+func TestNativeReviewFullBatchPreservesLongSignedURLs(t *testing.T) {
+	links := make([]string, browserinbox.MaxLinks)
+	for i := range links {
+		base := fmt.Sprintf("https://example.test/part-%03d.rar?token=abc", i)
+		tail := strings.Repeat("&x=ab", (2048-len(base))/5)
+		links[i] = base + tail
+	}
+	input, err := prepareNativeReview(links, downloader.Snapshot{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var packet bytes.Buffer
+	if err := writeReview(&packet, input); err != nil {
+		t.Fatal(err)
+	}
+	var received reviewInput
+	if err := readReview(reviewScanner(&packet), &received); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(received.Links, links) || len(received.PreviewNames) != len(links) {
+		t.Fatal("native review did not receive the full selection unchanged")
 	}
 }

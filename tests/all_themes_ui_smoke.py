@@ -43,6 +43,10 @@ def run(browser, url):
                 BRIDGE + f'\nlocalStorage.setItem("ywd.appearance.v1", JSON.stringify({{theme:"{theme}",language:"en"}}));'
             )
             page.goto(url + "?existing&system-icons")
+            for selector, size in ((".brand-icon", 32), (".window-app-icon", 19)):
+                fits(page, selector)
+                box = page.locator(selector).bounding_box()
+                assert box["width"] == box["height"] == size, (theme, width, selector, box)
             for view in ("all", "downloading", "completed", "error"):
                 page.locator(f'.nav-btn[data-view="{view}"]').click()
                 fits(page, "#downloads-screen")
