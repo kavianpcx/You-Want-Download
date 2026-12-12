@@ -10,8 +10,8 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
-<p align="center"><img src="assets/app-preview-v0.5.18.webp" alt="You Want Download v0.5.18: download table, search, progress, and transfer controls"></p>
-<p align="center"><em>Download list in v0.5.18, captured in Chromium with sample transfers.</em></p>
+<p align="center"><img src="assets/app-preview-v0.5.19.webp" alt="You Want Download v0.5.18: download table, search, progress, and transfer controls"></p>
+<p align="center"><em>Download list in v0.5.19, captured in Chromium with sample transfers.</em></p>
 
 ## Download / install
 
@@ -72,8 +72,8 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 
 **Appearance and language:** In **Settings → General → Appearance**, pick Classic, Cinema (black and red), Light, Pink, Matrix, or Pure Black. Cinema and Pink have their own icons; Light keeps the original set. Choose **فارسی** to translate common labels and help without mirroring the layout. Use **Save settings** to keep changes on this device. If you leave Settings with unsaved edits, the app asks whether to save, discard, or keep editing. Download names, URLs, and paths are unchanged.
 
-<p align="center"><img src="assets/settings-appearance-preview-v0.5.18.webp" alt="Appearance settings showing six theme cards, English and Persian options, and the Save settings button"></p>
-<p align="center"><em>Appearance settings in v0.5.18, captured in Chromium.</em></p>
+<p align="center"><img src="assets/settings-appearance-preview-v0.5.19.webp" alt="Appearance settings showing six theme cards, English and Persian options, and the Save settings button"></p>
+<p align="center"><em>Appearance settings in v0.5.19, captured in Chromium.</em></p>
 
 **Windows file icons:** The download list uses the icons registered in Windows for extensions like RAR, ZIP, HTML, and EXE. The exact icon depends on your installed file associations. The app does not open downloads or fetch logos from websites. If the system icon is unavailable, the built-in type icon stays visible.
 
@@ -87,8 +87,8 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 
 See [named queues and selected-link review](docs/named-download-queues.md), [optional browser setup](docs/browser-extension.md) and [the IDM feature comparison](docs/feature-comparison.md). Start the optional browser setup from app Settings. The app supplies the extension; the browser still requires you to approve loading it. Browser integration does not intercept unrelated downloads. This is independent MIT-licensed software.
 
-<p align="center"><img src="assets/browser-review-preview-v0.5.18.webp" alt="Browser review showing five sample files, file-type icons, the centered queue picker, and icon-only action buttons"></p>
-<p align="center"><em>Browser review in v0.5.18 with sample links. In the installed app, it opens in a separate desktop window, not a browser tab.</em></p>
+<p align="center"><img src="assets/browser-review-preview-v0.5.19.webp" alt="Browser review showing five sample files, file-type icons, the centered queue picker, and icon-only action buttons"></p>
+<p align="center"><em>Browser review in v0.5.19 with sample links. In the installed app, it opens in a separate desktop window, not a browser tab.</em></p>
 
 ## Use multiple Internet connections
 
