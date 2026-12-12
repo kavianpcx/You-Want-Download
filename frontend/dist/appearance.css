@@ -278,7 +278,7 @@ html[data-theme="cute"] :is(input,select,textarea,button){font-family:inherit}
 html[data-theme="cute"] .brand{gap:9px}
 html[data-theme="cute"] .brand strong{font-size:12px;font-weight:700}
 html[data-theme="cute"] .brand small{font-size:10.5px;color:var(--muted)}
-html[data-theme="cute"] .nav-btn{min-height:36px;font-size:12px}
+html[data-theme="cute"] .nav-btn{min-height:36px;font-size:12.5px}
 html[data-theme="cute"] #navigation .nav-number{color:var(--accent)}
 html[data-theme="cute"] .app-menu .menu>summary{
  min-height:30px;font-size:12px;line-height:1.35;

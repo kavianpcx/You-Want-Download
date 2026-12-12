@@ -17,9 +17,9 @@
 </div>
 <div class="review-options">
  <div class="review-destination">
-  <div class="field destination"><div><strong>Save to</strong><output id="directory"></output></div><button id="folder" type="button" disabled>Choose folder</button></div>
+  <div class="field destination"><div><strong>Save to</strong><output id="directory"></output></div><button id="folder" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 3h9v10H3z"/></svg><span>Choose folder</span></button></div>
   <div class="field queue-field"><label class="inline"><input id="queue" type="checkbox" disabled> Add to queue</label>
-   <label id="queue-options"><span>Queue</span><span class="queue-select"><select id="queue-picker" aria-label="Queue" disabled></select></span></label>
+   <label id="queue-options"><span>Queue</span><span class="queue-select"><select id="queue-picker" aria-label="Queue" disabled><button type="button"><selectedcontent></selectedcontent></button></select></span></label>
    <small id="queue-hint">Queued files wait until you start the queue.</small>
   </div>
  </div>
@@ -33,6 +33,12 @@
  </fieldset>
 </div>
 <p id="feedback" aria-live="polite"></p>
-<footer><button id="cancel" type="button">Cancel</button><button id="primary" type="button" disabled>Start download</button></footer>
+<footer>
+ <button id="cancel" type="button" aria-label="Cancel" title="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+ <button id="primary" type="button" aria-label="Start download" title="Start download" disabled>
+  <svg id="start-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+  <svg id="queue-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M3 6h18M3 11h13M3 16h8m7-3v8m-4-4h8"/></svg>
+ </button>
+</footer>
 </main>
 </body></html>

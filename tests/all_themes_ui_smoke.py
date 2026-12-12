@@ -49,7 +49,11 @@ def run(browser, url):
                 fits(page, ".table-wrap")
                 fits(page, "#file-type-control .select-trigger")
                 fits(page, ".searchbox")
+                assert page.locator("#file-type-control > span").first.is_visible()
+                assert page.locator("#file-type-control .select-trigger").evaluate(
+                    "el => getComputedStyle(el).fontSize") == "12px"
                 themed(page, "#select-visible")
+            page.locator('.nav-btn[data-view="all"]').click()
             # Force four different digit lengths without inserting thousands of
             # rows, then measure all actual labels and aligned count columns.
             assert page.locator("#navigation").evaluate("""nav => {

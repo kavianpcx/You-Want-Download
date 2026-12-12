@@ -107,8 +107,8 @@
 
 /* Plain tabular counts in a shared column, independent of label length. */
 #navigation .nav-btn:has(.nav-number){
- display:grid;grid-template-columns:17px minmax(0,1fr) max(25px,4ch);column-gap:8px;
- align-items:center;padding-inline:9px;
+ display:grid;grid-template-columns:17px minmax(0,1fr) max(25px,4ch);column-gap:6px;
+ align-items:center;padding-inline:8px;
 }
 #navigation .nav-btn:has(.nav-number)>span:nth-child(2){
  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
@@ -137,4 +137,17 @@
 @media(max-width:850px){
  .download-row .file-cell .file-icon{display:inline-grid;width:18px;height:18px;flex:0 0 18px;place-items:center}
  .download-row .file-cell .file-icon :is(svg,img){width:16px;height:16px}
+}
+
+/* A readable type hierarchy without changing the table, menu or rail layout. */
+@media(min-width:756px){
+ .nav-btn,.file-text strong,.menu-pop button,.tool-btn{font-size:12.5px}
+ .menu>summary,.bottom-row,.progress-description,.status-chip{font-size:11.5px}
+ .file-text small{font-size:11px}
+}
+
+@media(min-width:756px){
+ #file-type-control>span:first-child{display:block;font-size:12px;font-weight:600;white-space:nowrap}
+ #file-type-control .select-trigger,.toolbar .searchbox{height:36px;font-size:12px}
+ #file-type-control .select-option{font-size:12px}
 }
