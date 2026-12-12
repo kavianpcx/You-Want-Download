@@ -5,6 +5,7 @@ package fileicons
 import (
 	"image"
 	"runtime"
+	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -12,10 +13,12 @@ import (
 
 var (
 	shell       = windows.NewLazySystemDLL("shell32.dll")
+	shlwapi     = windows.NewLazySystemDLL("shlwapi.dll")
 	gdi         = windows.NewLazySystemDLL("gdi32.dll")
 	user        = windows.NewLazySystemDLL("user32.dll")
 	ole32       = windows.NewLazySystemDLL("ole32.dll")
 	shellIcon   = shell.NewProc("SHGetFileInfoW")
+	assocString = shlwapi.NewProc("AssocQueryStringW")
 	compatDC    = gdi.NewProc("CreateCompatibleDC")
 	dibSection  = gdi.NewProc("CreateDIBSection")
 	selectObj   = gdi.NewProc("SelectObject")
@@ -45,7 +48,31 @@ type dibInfo struct {
 	used, important    uint32
 }
 
+// SHGetFileInfoW alone can succeed with the generic system icon for an
+// unregistered type. Keep the product's type-specific fallback in that case.
+func hasRegisteredIcon(ext string) bool {
+	extension, err := windows.UTF16PtrFromString("." + ext)
+	if err != nil {
+		return false
+	}
+	var location [1024]uint16
+	size := uint32(len(location))
+	const ignoreUnknown = 0x400 // ASSOCF_INIT_IGNOREUNKNOWN
+	const defaultIcon = 15      // ASSOCSTR_DEFAULTICON
+	status, _, _ := assocString.Call(ignoreUnknown, defaultIcon, uintptr(unsafe.Pointer(extension)), 0,
+		uintptr(unsafe.Pointer(&location[0])), uintptr(unsafe.Pointer(&size)))
+	if int32(status) != 0 || size == 0 || location[0] == 0 {
+		return false
+	}
+	// A %1 icon has to be read from the specific file, which we intentionally
+	// never download, open, or execute merely to populate the review.
+	return !strings.Contains(windows.UTF16ToString(location[:]), "%1")
+}
+
 func associatedIcon(ext string) image.Image {
+	if !hasRegisteredIcon(ext) {
+		return nil
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	hresult, _, _ := initCOM.Call(0, 2) // COINIT_APARTMENTTHREADED

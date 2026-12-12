@@ -32,7 +32,11 @@
    selectVisible.checked=shown.length>0&&picked===shown.length;
    selectVisible.disabled=busy||!shown.length;
    primary.disabled=busy||!picked||(toQueue&&!picker.value);
-   primary.textContent=toQueue?'Add selected to queue':checks.length===1?'Start download':'Start selected now';
+   const actionName=toQueue?'Add selected to queue':checks.length===1?'Start download':'Start selected now';
+   primary.setAttribute('aria-label',actionName);
+   primary.title=actionName;
+   byId('start-icon').toggleAttribute('hidden',toQueue);
+   byId('queue-icon').toggleAttribute('hidden',!toQueue);
    for(const c of [folder,hiding,navigation,images,...checks])c.disabled=busy;
    picker.disabled=busy||!toQueue||!picker.value;
    withQueue.disabled=busy||!picker.value;

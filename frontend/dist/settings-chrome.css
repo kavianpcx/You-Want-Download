@@ -62,3 +62,8 @@
 @media (forced-colors:active){
  .settings-screen .settings-scroll{scrollbar-color:auto}
 }
+
+
+/* Settings descriptions stay readable at the supported minimum window size. */
+.settings-screen .setting-info h2{font-size:14px}
+.settings-screen .setting-info p,.settings-screen .settings-tab{font-size:12px}

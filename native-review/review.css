@@ -11,14 +11,14 @@
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0}main{height:100dvh;min-height:0;display:grid;grid-template-rows:auto minmax(78px,1fr) auto auto auto;gap:10px;padding:16px 18px}
 header{display:flex;gap:13px;align-items:center;--wails-draggable:drag;user-select:none}.review-mark{position:relative;display:grid;place-items:center;flex:none;width:40px;height:40px;color:var(--accent);border:1px solid var(--line);border-radius:10px;background:var(--accent-bg)}
-.review-mark svg{width:25px;height:25px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.review-mark svg{width:29px;height:29px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .review-mark .terminal-mark{display:none}
 html[data-theme=matrix] .review-mark>svg:first-child{display:none}
 html[data-theme=matrix] .review-mark .terminal-mark{display:block}
 html[data-theme=matrix] :is(h1,footer button){font-family:ui-monospace,Consolas,monospace}
 html[data-theme=cute] .review-mark::after{content:"";position:absolute;inset:-15px -4px auto;height:22px;background:url("pink-brand.svg") center/contain no-repeat;pointer-events:none}
 html[data-theme=cute] header{padding-top:4px}
-h1{font-size:20px;margin:0}p{margin:4px 0 0;color:var(--muted)}
+h1{font-size:22px;line-height:1.2;margin:0}p{margin:4px 0 0;color:var(--muted)}
 section{min-height:0;overflow:auto;scrollbar-color:var(--theme-thumb) var(--theme-track)}
 ul{list-style:none;padding:0;margin:0}li:not(:last-child){border-bottom:1px solid var(--line)}
 li label{display:grid;grid-template-columns:16px 27px minmax(0,1fr) 42px;align-items:center;gap:10px;padding:10px 12px;cursor:pointer}
@@ -68,9 +68,9 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 .review-list>section::-webkit-scrollbar{width:9px;height:9px}
 .review-list>section::-webkit-scrollbar-track,.review-list>section::-webkit-scrollbar-corner{background:var(--theme-track)}
 .review-list>section::-webkit-scrollbar-thumb{background:var(--theme-thumb);border:2px solid var(--theme-track);border-radius:9px}
-.files-table{width:100%;min-width:540px;table-layout:fixed;border-spacing:0;font-size:12px}
+.files-table{width:100%;min-width:540px;table-layout:fixed;border-spacing:0;font-size:13px}
 .files-table th,.files-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left}
-.files-table th{position:sticky;top:0;z-index:1;background:var(--theme-header,var(--panel2));color:var(--muted);font-size:11px;font-weight:650}
+.files-table th{position:sticky;top:0;z-index:1;background:var(--theme-header,var(--panel2));color:var(--muted);font-size:12px;font-weight:650}
 .files-table :is(th,td):not(:last-child){border-inline-end:1px solid var(--line)}
 .files-table .check-col{width:32px;text-align:center}
 .files-table :is(th:nth-child(3),th:nth-child(4)){width:62px}
@@ -78,21 +78,30 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 .files-table tr:nth-child(even){background:var(--panel2)}
 .files-table tr:has(input:checked){background:var(--accent-bg)}
 .filename-label{display:flex;align-items:center;gap:7px;min-width:0;cursor:pointer}
-.files-table .type{width:23px;height:23px;flex:0 0 23px}
-.files-table .type img{width:20px;height:20px}
+.files-table .type{width:28px;height:28px;flex:0 0 28px}
+.files-table .type svg{width:22px;height:22px}
+.files-table .type img{width:25px;height:25px}
 .type[data-kind=program]{color:var(--accent)}.type[data-kind=image]{color:var(--good,#79d3b1)}
 .files-table .file-format,.files-table .file-size{color:var(--muted)}
-.files-table .link{font-size:11px}
+.files-table .link{font-size:12px}
 .review-options{display:grid;grid-template-columns:minmax(0,1.14fr) minmax(0,.86fr);align-items:stretch;gap:9px}
 .review-destination{display:grid;gap:6px;min-width:0}
 .review-filters{margin:0;min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--panel);display:grid;align-content:center;gap:3px;padding:5px 9px}
 .review-filters legend{color:var(--muted);padding:0 4px;font-size:11px}
-.review-filters label{line-height:1.35}
+.review-filters label{font-size:13px;line-height:1.3}
 #hidden-count{min-height:16px}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (max-width:570px){.review-options{gap:6px}.queue-field{column-gap:4px}#queue-options{font-size:0}.destination button{font-size:11px;padding-inline:5px}}
 @supports (appearance:base-select){
  #queue-picker,#queue-picker::picker(select){appearance:base-select}
+ #queue-picker{justify-content:center}
+ #queue-picker>button{
+  display:block;width:100%;min-width:0;padding:0;border:0;border-radius:0;
+  background:transparent;font:inherit;color:inherit;text-align:center;
+ }
+ #queue-picker selectedcontent{
+  display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ }
  #queue-picker::picker-icon{display:none}
  #queue-picker::picker(select){
   border:1px solid var(--line);border-radius:8px;
@@ -118,3 +127,22 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 .queue-field,.review-options .queue-field{grid-template-columns:repeat(2,minmax(0,1fr))}
 .queue-field>.inline{min-width:0;white-space:normal}
 #queue-picker{min-inline-size:0;inline-size:100%}
+
+
+/* SVG-only footer actions retain their semantic names and labeled focus cues. */
+footer button{
+ position:relative;display:grid;place-items:center;inline-size:42px;block-size:38px;padding:0;
+}
+:is(footer button,#folder) svg{
+ inline-size:22px;block-size:22px;fill:none;stroke:currentColor;stroke-width:1.75;
+ stroke-linecap:round;stroke-linejoin:round;flex:none;
+}
+footer button:focus-visible::after{
+ content:attr(aria-label);position:absolute;inset:auto 0 calc(100% + 6px) auto;
+ padding:4px 8px;border:1px solid var(--line);border-radius:5px;
+ background:var(--panel);color:var(--text);font:500 12px/1.35 "Segoe UI",Inter,Arial,sans-serif;
+ z-index:2;pointer-events:none;
+}
+#folder{display:inline-flex;align-items:center;gap:6px}
+#folder svg{inline-size:17px;block-size:17px}
+@media(max-width:570px){#folder svg{inline-size:15px;block-size:15px}}

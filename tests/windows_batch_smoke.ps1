@@ -13,6 +13,7 @@ from _ctypes import COMError
 import ctypes
 from datetime import datetime, timezone
 import hashlib
+import html
 import http.server
 import json
 import os
@@ -23,6 +24,7 @@ import sys
 import tempfile
 import threading
 import time
+import winreg
 
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
@@ -49,6 +51,23 @@ lock = threading.Lock()
 
 class Fixture(http.server.BaseHTTPRequestHandler):
     def respond(self, write):
+        if self.path == "/browser-qa-fixture":
+            base = f"http://127.0.0.1:{self.server.server_port}/"
+            urls = "\n".join(base + name for name in (review_name, review_html))
+            body = ('<!doctype html><meta charset="utf-8"><title>YWD Chrome QA fixture</title>'
+                    '<link rel="icon" href="data:,">'
+                    '<pre id="selection" style="font:20px Consolas;padding:32px">'
+                    + html.escape(urls) + "</pre>").encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            if write:
+                self.wfile.write(body)
+            return
+        if self.path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
         with lock:
             requests.append((self.command, self.path))
         body = payloads.get(self.path)
@@ -155,6 +174,75 @@ def verify_no_caption(hwnd):
     assert user32.ClientToScreen(hwnd, ctypes.byref(point))
     dpi = user32.GetDpiForWindow(hwnd) or 96
     assert (point.y - rect.top) * 96 / dpi < 16, "Unexpected native window caption"
+
+
+def chrome_handoff(chrome, native_host, uri, env, root, read_review_window):
+    """Use a real browser context-menu command and real native host without opening any real site."""
+    from playwright.sync_api import sync_playwright
+    root = Path(root)
+    manifest = root / "com.you_want_download.browser.json"
+    subprocess.run([str(native_host), "--manifest", str(manifest)], env=env, check=True, timeout=15)
+    registry = r"Software\Google\Chrome\NativeMessagingHosts\com.you_want_download.browser"
+    # This fixture is only for the disposable GitHub runner. Do not disturb
+    # a real install: refuse to run if a registration is already present.
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, registry):
+            raise AssertionError("Chrome QA requires an empty native-host registration")
+    except FileNotFoundError:
+        pass
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, registry) as key:
+        winreg.SetValueEx(key, "", 0, winreg.REG_SZ, str(manifest))
+    try:
+        bundle = str(Path("browser-extension").resolve())
+        with sync_playwright() as pw:
+            context = pw.chromium.launch_persistent_context(
+                str(root / "chrome-profile"), executable_path=chrome, env=env, headless=False,
+                no_viewport=True, ignore_default_args=["--disable-extensions"],
+                args=["--load-extension=" + bundle, "--disable-extensions-except=" + bundle,
+                      "--window-position=0,0", "--window-size=980,720",
+                      "--no-proxy-server", "--no-first-run",
+                      "--host-resolver-rules=EXCLUDE localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND"],
+            )
+            try:
+                # The exact extension worker must have started; no patched Chrome
+                # APIs or fabricated service-worker events are used in this test.
+                worker = next(iter(context.service_workers), None) or context.wait_for_event("serviceworker", timeout=25000)
+                assert worker.url == "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/worker.js"
+                page = context.pages[0]
+                page.goto(uri + "/browser-qa-fixture", wait_until="load")
+                tabs = list(context.pages)
+                created = []
+                context.on("page", lambda new_page: created.append(new_page))
+                assert len(tabs) == 1, "The Chrome test must start with exactly one tab"
+                page.bring_to_front()
+                # Select on screen like the browser user. The fixture's only
+                # text is two local URLs; no browser link navigation occurs.
+                selection = page.locator("#selection")
+                selection.click(position={"x": 44, "y": 45})
+                page.keyboard.press("Control+a")
+                assert get_browser_selection(page) == [uri + "/" + review_name, uri + "/" + review_html]
+                selection.click(button="right", position={"x": 44, "y": 45})
+                menu_name = "Review selected links in You Want Download"
+                chrome_window = Desktop(backend="uia").window(title_re=r"YWD Chrome QA fixture.*")
+                chrome_window.wait("visible", timeout=10)
+                pick(chrome_window, menu_name, {"MenuItem"}, timeout=10).click_input()
+                review = read_review_window()
+                # Flush Playwright's browser event queue and assert both the
+                # destination and that no intermediary tab ever opened.
+                page.evaluate("document.title")
+                assert page.url == uri + "/browser-qa-fixture"
+                assert not created and context.pages == tabs, "Extension opened an intermediary browser tab"
+                pick(review, review_name, {"CheckBox", "Text"}, timeout=20)
+                print("PASS actual Chrome context menu → native host → separate installed Windows review; no new tab", flush=True)
+                return review
+            finally:
+                context.close()
+    finally:
+        winreg.DeleteKey(winreg.HKEY_CURRENT_USER, registry)
+
+
+def get_browser_selection(page):
+    return page.evaluate("window.getSelection().toString().trim().split(/\\s+/u)")
 
 
 def screenshot(window, name):
@@ -371,6 +459,13 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                 pick(review, action, {"Button"}, timeout=30).click_input()
                 wait_for(lambda: not user32.IsWindow(hwnd), "Review did not close after " + action, 15)
 
+            def wait_review():
+                hwnd = wait_for(lambda: user32.FindWindowW(None, review_title), "Review window did not appear", 40)
+                assert user32.GetWindowLongW(hwnd, -20) & 0x8, "Review must initially rise above ordinary windows"
+                companion = Desktop(backend="uia").window(handle=hwnd)
+                companion.wait("visible", timeout=40)
+                return companion
+
             def send_browser_links(names=(review_name, review_html)):
                 # Match the extension's native messaging request and the bundled helper.
                 payload = json.dumps({"links":[uri + "/" + name for name in names]}).encode()
@@ -379,13 +474,10 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                                        env=env, check=True, timeout=15).stdout
                 assert len(reply) >= 4 and len(reply)==4+struct.unpack("<I",reply[:4])[0]
                 assert json.loads(reply[4:]) == {"ok": True}
-                hwnd = wait_for(lambda: user32.FindWindowW(None, review_title), "Review window did not appear", 40)
-                assert user32.GetWindowLongW(hwnd, -20) & 0x8, "Review must initially rise above ordinary windows"
-                companion = Desktop(backend="uia").window(handle=hwnd)
-                companion.wait("visible", timeout=40)
-                return companion
+                return wait_review()
 
-            review = send_browser_links()
+            chrome = os.environ.get("YWD_CHROME_FOR_TESTING")
+            review = chrome_handoff(chrome, native_host, uri, env, root, wait_review) if chrome else send_browser_links()
             assert review.handle != window.handle, "Review must be a new top-level HWND"
             verify_no_caption(review.handle)
             assert review.element_info.process_id != app.pid, "Review must be owned by the independent companion process"

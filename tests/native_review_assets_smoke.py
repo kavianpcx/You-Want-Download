@@ -17,9 +17,9 @@ BRIDGE = """
 
 window.calls=[];
 window.go={main:{NativeReviewWindow:{
-Review: async()=>({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'}]}),
+Review: async()=>({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png','https://origin.test/installer.exe'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png','installer.exe'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'},...(location.search.includes('choices')?[{id:'later',name:'Later files'}]:[])]}),
 ChooseFolder: async()=> 'C:/Videos',
-FileTypeIcon: async()=> '',
+FileTypeIcon: async ext=> ext==='exe'&&location.search.includes('choices')?'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPQyfv/HwAE/AKZA3hCDgAAAABJRU5ErkJggg==':'',
 Confirm: async x=>{calls.push(x);if(calls.length===1)throw Error('Folder is not writable')},
 Close:async()=>calls.push('closed')
 }}};
@@ -38,12 +38,18 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert 'pink-pointer.svg' in page.locator('#cancel').evaluate('e=>getComputedStyle(e).cursor')
         assert not page.get_by_role('checkbox', name='files.rar', exact=False).is_checked()
         expect(page.locator("tbody tr").filter(has_text="files.rar").locator('.type[data-kind="archive"] svg')).to_be_visible()
+        expect(page.locator("tbody tr").filter(has_text="installer.exe").locator('.type[data-kind="program"] svg')).to_be_visible()
         page.get_by_role('checkbox',name='Hide HTML and web pages').uncheck()
         assert not page.get_by_role('checkbox',name='index.html',exact=False).is_checked()
         page.get_by_role('checkbox',name='index.html',exact=False).check()
         page.get_by_role('checkbox',name='Hide HTML and web pages').check()
         assert not page.locator('#files input').nth(1).is_checked()
         expect(page.get_by_role('button',name='Start selected now')).to_be_visible()
+        for name in ('Cancel', 'Start selected now'):
+            button = page.get_by_role('button', name=name)
+            expect(button).to_have_attribute('title', name)
+            expect(button).to_have_text('')
+            expect(button.locator('svg:visible')).to_be_visible()
         page.get_by_role('checkbox',name='Hide images').check()
         page.get_by_role('checkbox',name='Select all visible').check()
         assert not page.locator('#files input').nth(5).is_checked()
@@ -61,15 +67,45 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert page.locator('#queue-picker').evaluate("e=>getComputedStyle(e).appearance") in ('none','base-select')
         assert page.locator('#hide-nav').is_checked()
         assert not page.locator('#queue-picker').is_disabled()
+        queued_action = page.get_by_role('button', name='Add selected to queue')
+        expect(queued_action).to_have_attribute('title', 'Add selected to queue')
+        expect(queued_action.locator('#queue-icon')).to_be_visible()
+        expect(queued_action.locator('#start-icon')).to_be_hidden()
+        page.get_by_role('button', name='Cancel').focus()
+        page.keyboard.press('Tab')
+        expect(queued_action).to_be_focused()
+        assert queued_action.evaluate("el => getComputedStyle(el, '::after').content") == '"Add selected to queue"'
         page.get_by_role('button',name='Add selected to queue').click()
         expect(page.locator('#feedback')).to_have_text('Folder is not writable')
-        assert page.evaluate('calls[0]')==dict(action='queue',picked=[3,4],directory='C:/Videos',queueId='work')
+        assert page.evaluate('calls[0]')==dict(action='queue',picked=[3,4,6],directory='C:/Videos',queueId='work')
         page.get_by_role('button',name='Add selected to queue').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested
         palettes={}
         for theme in ['classic','cinema','light','cute','matrix','black']:
-            page.goto(f'http://127.0.0.1:{server.server_port}/?theme={theme}')
+            page.goto(f'http://127.0.0.1:{server.server_port}/?theme={theme}&choices')
+            page.get_by_role('checkbox', name='Add to queue').check()
+            queue = page.get_by_role('combobox', name='Queue')
+            queue.select_option('later')
+            assert queue.input_value() == 'later'
+            if queue.evaluate("el => getComputedStyle(el).appearance") == 'base-select':
+                expect(queue.locator('selectedcontent')).to_have_text('Later files')
+                for width, height in ((500, 400), (860, 535)):
+                    page.set_viewport_size({"width": width, "height": height})
+                    assert queue.evaluate("""el => {
+                        const content = el.querySelector('selectedcontent');
+                        const range = document.createRange();
+                        range.selectNodeContents(content);
+                        const text = range.getBoundingClientRect(), field = el.getBoundingClientRect();
+                        return text.width > 0 && Math.abs(
+                            (text.left + text.width / 2) - (field.left + field.width / 2)) <= 1;
+                    }"""), (theme, width, 'selected queue text is not centered')
+                page.set_viewport_size({"width": 500, "height": 400})
+            for selector, size in (('header .review-mark svg:visible', 29),
+                                   ('#files .type[data-kind="archive"] svg', 22),
+                                   ('#files .type[data-kind="program"] img', 25)):
+                art = page.locator(selector).first.bounding_box()
+                assert art and art['width'] == art['height'] == size, (theme, selector, art)
             expect(page.locator('#hidden-count')).to_have_text('3 links hidden')
             bg=page.locator('html').evaluate('el=>getComputedStyle(el).backgroundColor')
             action=page.locator('#primary').evaluate('el=>getComputedStyle(el).backgroundColor')
@@ -84,6 +120,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         expect(rows).to_have_count(20)
         viewport=page.locator('section[aria-label="Browser links"]')
         assert viewport.evaluate('e=>e.scrollHeight>e.clientHeight')
+        assert viewport.evaluate("""el => {
+            const css = getComputedStyle(el);
+            return css.scrollbarWidth === 'thin' && css.scrollbarColor !== 'auto';
+        }""")
         footer=page.locator('footer')
         bottom=footer.bounding_box()
         assert bottom['y']+bottom['height']<=400
