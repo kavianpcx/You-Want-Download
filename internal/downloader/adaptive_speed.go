@@ -7,6 +7,26 @@ import (
 
 const adaptiveMinPartSize int64 = 4 * 1024 * 1024
 
+// MaxRangeParts bounds newly planned filesystem parts independently of socket
+// concurrency. Previously saved layouts still resume without being repartitioned.
+const MaxRangeParts = 64
+
+func plannedRangeParts(size *int64, ranges bool, workers int, adaptive bool, routes int) int {
+	if !ranges || size == nil {
+		return 1
+	}
+	count := max(1, min(workers, int(min(*size/MinPartSize, MaxConnections))))
+	if adaptive {
+		count = max(count, int(min(*size/adaptiveMinPartSize, MaxRangeParts)))
+	}
+	if routes > 1 && count > 1 {
+		// Compatible routes draw from one work queue, so faster adapters can
+		// do more work. Cap the extra parts to bound requests and disk files.
+		count = max(count, int(min(*size/(2*MinPartSize), int64(min(workers*8, MaxRangeParts)))))
+	}
+	return count
+}
+
 // adaptivePacer meters attempts, not workers. Retries don't occupy a slot
 // during backoff, and lowering the limit never discards in-flight bytes.
 type adaptivePacer struct {

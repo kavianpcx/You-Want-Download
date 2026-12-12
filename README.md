@@ -61,7 +61,7 @@ Under **Tools → Options / Settings**:
 | Tab | Options and behavior |
 | --- | --- |
 | **General** | Auto-fill the Add URL box from clipboard on opening. |
-| **Connection** | Save **1, 2, 4, 8, 10, 12, 16, 24 or 32 default connections per file**, choose **System default** or **Combine adapters**, and select available IPv4 network adapters. Fresh installs default to 8. Above 16, the app ramps up only for large files with verified byte ranges and no speed limit. |
+| **Connection** | Save **1, 2, 4, 8, 10, 12, 16, 24 or 32 default connections per file**, choose **System default** or **Combine adapters**, and select available IPv4 network adapters. Fresh installs default to 8. Above 16, the app ramps up only for large files with verified byte ranges and no speed limit. Eligible files can be split into up to 64 parts without opening more than 32 connections. |
 | **Save To** | Default download folder; optionally store downloaded software installers (`.exe`, `.msi`, `.msix`, `.appx`) in their own directory. Does **not** silently install software or change Windows' installed-program paths. |
 | **Downloads** | FIFO queue, 1–8 concurrent downloads, a minimum retry budget, and a bandwidth limit per file shared across its connections. |
 | **Proxy / SOCKS** | Optional `http://`, `https://`, or `socks5://` proxy URL without credentials. Empty means use proxy environment settings. |
@@ -81,6 +81,8 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 
 **Add URL** shows your saved download folder and connections. **Choose another folder** overrides only that operation; it does not change Settings. Without an override, separate installer-folder routing still applies if enabled.
 
+**Disk usage:** Links held in a queue create only history records, not download files or reserved file space. On Windows the app keeps this compact index in your profile, usually on C:. The payload, temporary parts, and any assembly file stay in the selected destination folder. Choose a folder on another drive under **Settings → Save To** to keep download data off C:; change the separate installer folder too if enabled. A completed entry remembers the final file’s path, not another copy. During multipart assembly the destination drive can temporarily need additional space.
+
 **Resume after closing the app:** Unfinished downloads resume from saved parts when the server supports byte ranges and the file has not changed. Downloads you explicitly paused stay paused. If the origin no longer supports resuming that exact file, the app leaves the partial bytes and explains why it cannot continue safely.
 
 **From the browser:** Right-click a single link and pick **Download with You Want Download…**. The app receives the URL without copying from the clipboard and shows its Add URL confirmation. Nothing is downloaded before you choose **Start download**. The separate selected-links browser review remains available for multiple links.
@@ -94,7 +96,7 @@ See [named queues and selected-link review](docs/named-download-queues.md), [opt
 
 1. Connect independent Internet links in your operating system before opening the app. A simple setup is modem A over Ethernet and modem B over Wi-Fi. For multiple Wi-Fi networks, use one adapter per network (for example a USB Wi-Fi dongle). The app cannot connect a Wi-Fi adapter to another network.
 2. Open **Settings → Connection → Combine adapters**. Keep automatic selection to consider up to 32 current IPv4 adapters, including VPNs and virtual adapters. No address is stored. To clear an existing manual filter, click **Use automatic selection**, then **Save settings**. If a route breaks during a download, the app briefly checks for a changed interface or address and retries once using the new routes if available. Resuming saved bytes still requires verified range support.
-3. Start large direct HTTP(S) downloads. For one file, set **Connections per file** to the number of links you want to use, up to 16. If you have more than 16 reachable compatible adapters, start multiple files; the app rotates each download’s initial requests across the eligible links.
+3. Start large direct HTTP(S) downloads. For one file, set **Connections per file** to the number of links you want to use, up to 32. The app can use fewer per file, and rotates each download’s initial requests across eligible links.
 4. Select the download and open its details to see how many bytes each route has contributed in the current run.
 
 Each Windows socket uses the IPv4 address and outgoing interface of its assigned adapter. Compatible routes pick up work from a shared queue, so a faster route can download more chunks. A failed chunk can resume on another compatible adapter. The app uses one route when the server only offers a full response or its file version cannot be verified across byte-range responses.
@@ -105,7 +107,7 @@ The routing approach was independently implemented. Related open-source projects
 
 ## Download safety and reliability
 
-- Up to 16 simultaneous HTTP requests per file, with fewer connections for small files and a single stream for non-range servers.
+- Up to 32 simultaneous HTTP requests per file and up to 64 parts for eligible large files. Small files can use fewer connections; non-range servers use a single stream. More parts help balance work, but do not guarantee higher speeds.
 - Pause/resume, restart recovery, scheduled start (per download), download queue and search/filters.
 - Partial `.part` files are never exposed as finished downloads. Assembly uses a temporary destination, syncs, and then renames without overwriting an existing target.
 - Validates HTTP status, `Content-Range`, body length and a strong ETag or qualifying Last-Modified date before combining byte ranges.

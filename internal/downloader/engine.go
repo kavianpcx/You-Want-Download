@@ -253,7 +253,8 @@ func (e *Engine) save() error {
 }
 
 func (e *Engine) saveLocked() error {
-	raw, err := json.MarshalIndent(e.snapshotLocked(), "", "  ")
+	// Keep history compact: this index stores records, never download payloads.
+	raw, err := json.Marshal(e.snapshotLocked())
 	if err != nil {
 		return err
 	}
@@ -1003,17 +1004,7 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	}
 	adaptive = adaptive && workers > 16
 	if len(j.Parts) == 0 {
-		count := 1
-		if ranges && size != nil {
-			count = max(1, min(workers, int(min(*size/MinPartSize, MaxConnections))))
-			if adaptive {
-				count = max(count, int(min(*size/adaptiveMinPartSize, MaxConnections*2)))
-			}
-			if len(routes) > 1 && count > 1 {
-				// More chunks than workers let fast routes claim additional chunks.
-				count = max(count, int(min(*size/(2*MinPartSize), int64(workers*8))))
-			}
-		}
+		count := plannedRangeParts(size, ranges, workers, adaptive, len(routes))
 		for i := 0; i < count; i++ {
 			part := Part{Start: 0, End: -1}
 			if size != nil && *size > 0 {
