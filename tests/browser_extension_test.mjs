@@ -57,7 +57,7 @@ globalThis.document = {get links() {
   scannedLinks = (scannedLinks || 0) + 1;
   return pageLinks.map(([href,download])=>({href,hasAttribute:name=>name==='download' && download}));
 }};
-const session={};
+const session={}, local={};
 const badges = [], titles = [], notices = [];
 const menus = [], payloads = [], opened = [], injected = [];
 globalThis.chrome = {
@@ -77,7 +77,10 @@ globalThis.chrome = {
     create(definition) { menus.push(definition); },
     onClicked: { addListener(fn) { click = fn; } }
   },
-  storage: { session: {
+  storage: { local: {
+    async get(key) { return {[key]:local[key]}; },
+    async set(x) { Object.assign(local,x); }
+  }, session: {
     async set(x) { Object.assign(session,x); },
     async get(key) { return {[key]:session[key]}; },
     async remove(key) { delete session[key]; }
@@ -96,8 +99,15 @@ globalThis.chrome = {
   } }
 };
 await import('../browser-extension/worker.js');
-install(); install();
-equal(menus.length, 3);
+await install(); await install();
+equal(menus.length, 4);
+const toggle=menus.find(m => m.id === "toggle-ywd-selection-popup");
+equal(toggle.checked, true);
+await click({menuItemId:toggle.id,checked:false});
+await install();
+equal(menus.find(m => m.id === toggle.id).checked,false);
+await click({menuItemId:toggle.id,checked:true});
+equal(local["ywd-selection-popup"],true);
 const page = menus.find(m => m.id === 'review-ywd-page-files');
 equal(page.title, 'Review file links on this page');
 deepEqual(page.documentUrlPatterns, ['http://*/*', 'https://*/*']);
@@ -198,6 +208,11 @@ for(const invalid of [{...sender,id:'other'}, {...sender,frameId:1}, {...sender,
 for(const links of [['http://127.1/a'],['file:///zip'],[chosen,'http://foo.local/a'],[]])
   equal(message({...request,links},sender,()=>{}),false);
 equal(payloads.length,before);
+const sentBeforeToggle = payloads.length;
+await click({menuItemId:toggle.id,checked:false});
+deepEqual(await new Promise(resolve=>equal(message(request,sender,resolve),true)),{ok:false,reason:'disabled'});
+equal(payloads.length,sentBeforeToggle);
+await click({menuItemId:toggle.id,checked:true});
 const reply = await new Promise(resolve=>equal(message(request,sender,resolve),true));
 deepEqual(reply,{ok:true});
 deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[chosen]}]);

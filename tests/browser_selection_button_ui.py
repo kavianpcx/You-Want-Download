@@ -82,20 +82,20 @@ def run(port):
         expect(bubble).to_be_visible()
         assert page.evaluate("sentMessages") == []
         assert bubble.bounding_box()["height"] <= 28
-        assert bubble.bounding_box()["width"] <= 100
+        assert bubble.bounding_box()["width"] <= 52
         # Oversized system glyphs must not enlarge the on-page control.
         page.evaluate("""() => {
           const shadow=testShadows[0], oversized=new CSSStyleSheet();
           oversized.replaceSync('button:first-child span { font-size: 30px; }');
           shadow.adoptedStyleSheets=[...shadow.adoptedStyleSheets, oversized];
         }""")
-        assert bubble.bounding_box()["width"] <= 100, bubble.bounding_box()
+        assert bubble.bounding_box()["width"] <= 52, bubble.bounding_box()
         page.evaluate("testShadows[0].adoptedStyleSheets=testShadows[0].adoptedStyleSheets.slice(0,1)")
         assert page.evaluate("""() => {
           const [action, close]=testShadows[0].querySelectorAll('button');
           return action.getAttribute('aria-label')==='Review link in You Want Download' &&
             close.getAttribute('aria-label')==='Dismiss download review' &&
-            action.querySelector('svg') && [action,close].every(by=>
+            action.querySelector('svg') && action.textContent==='' && close.textContent==='×' && [action,close].every(by=>
               by.offsetWidth>=24 && by.offsetHeight>=24);
         }""")
         rect = bubble.bounding_box()
@@ -106,7 +106,7 @@ def run(port):
         }""")
         assert abs(endpoint["x"] - rect["x"]) <= 2
         assert 4 <= rect["y"] - endpoint["bottom"] <= 6
-        page.mouse.click(rect["x"]+22, rect["y"]+rect["height"]/2)
+        page.mouse.click(rect["x"]+13, rect["y"]+rect["height"]/2)
         assert page.evaluate("sentMessages[0]") == {
             "type":"ywd-inline-review","links":["https://files.example.org/book.zip?sig=a+b%2B!"]}
         expect(bubble).to_be_hidden()
@@ -114,7 +114,7 @@ def run(port):
         drag(page, "#direct", "#other")
         expect(bubble).to_be_visible()
         rect = bubble.bounding_box()
-        page.mouse.click(rect["x"]+22, rect["y"]+rect["height"]/2)
+        page.mouse.click(rect["x"]+13, rect["y"]+rect["height"]/2)
         assert page.evaluate("sentMessages[1].links") == [
             "https://files.example.org/book.zip?sig=a+b%2B!", "https://cdn.example.org/picture.png"]
         page.evaluate("getSelection().removeAllRanges()")
@@ -193,16 +193,42 @@ def run(port):
         expect(bubble).to_be_visible()
         rect=bubble.bounding_box()
         count=page.evaluate("sentMessages.length")
-        page.mouse.click(rect["x"]+22,rect["y"]+rect["height"]/2)
+        page.mouse.click(rect["x"]+13,rect["y"]+rect["height"]/2)
         expect(bubble).to_be_visible()
         page.wait_for_function("""testShadows.at(-1).querySelector('p[role=status]')
             ?.textContent.includes('reload the extension')""")
-        assert page.evaluate("testShadows.at(-1).querySelector('button').textContent")=="Retry"
+        assert page.evaluate("testShadows.at(-1).querySelector('button').textContent")==""
+        assert page.evaluate("testShadows.at(-1).querySelector('button').getAttribute('aria-label')")=="Retry review in You Want Download"
         assert page.evaluate("sentMessages.length")==count+1
         assert len(page.context.pages)==1
         page.evaluate("window.bridgeOK=true")
         rect=bubble.bounding_box()
-        page.mouse.click(rect["x"]+22,rect["y"]+15)
+        page.mouse.click(rect["x"]+13,rect["y"]+15)
+        expect(bubble).to_be_hidden()
+        assert page.evaluate("sentMessages.length")==count+2
+        # Simulate the extension's persistent toolbar checkbox state in the
+        # fixture, not a page message. A disabled popup must not submit links.
+        page.evaluate("""() => {
+          getSelection().removeAllRanges();
+          globalThis.__ywdSelectionBubble.abort();
+          delete globalThis.__ywdSelectionBubble;
+          window.popupSetting=false;
+          window.chrome.storage={
+            local:{get:async()=>({'ywd-selection-popup':popupSetting})},
+            onChanged:{addListener:fn=>{window.popupChanged=fn;},removeListener:()=>{}}
+          };
+        }""")
+        assert page.evaluate(SCRIPT) is True
+        drag(page, "#direct")
+        expect(bubble).to_have_count(0)
+        page.evaluate("""() => {
+          popupSetting=true;
+          popupChanged({'ywd-selection-popup':{newValue:true}},'local');
+          getSelection().removeAllRanges();
+        }""")
+        drag(page, "#direct")
+        expect(bubble).to_be_visible()
+        page.evaluate("popupChanged({'ywd-selection-popup':{newValue:false}},'local')")
         expect(bubble).to_be_hidden()
         assert page.evaluate("sentMessages.length")==count+2
         assert not errors, errors

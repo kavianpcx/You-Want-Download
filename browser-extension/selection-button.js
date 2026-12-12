@@ -7,8 +7,28 @@
   const listeners = new AbortController();
   const options = {signal:listeners.signal};
   globalThis[key] = listeners;
-  let host, bar, action, label, status, chosen = [], dismissed = '', displayed = '', pointerStart;
+  const bubbleKey = 'ywd-selection-popup';
+  let popupEnabled = !chrome.storage?.local;
+  let host, bar, action, status, chosen = [], dismissed = '', displayed = '', pointerStart;
   let directStatus, inFlight = false;
+  const applyPopup = value => {
+    popupEnabled = value !== false;
+    if (!popupEnabled) { pointerStart = null; hide(); }
+  };
+  if (chrome.storage?.local && chrome.storage?.onChanged) {
+    let changed = false;
+    const onChanged = (changes, area) => {
+      if (area === 'local' && changes[bubbleKey]) {
+        changed = true;
+        applyPopup(changes[bubbleKey].newValue);
+      }
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    chrome.storage.local.get(bubbleKey).then(values => {
+      if (!changed && !listeners.signal.aborted) applyPopup(values[bubbleKey]);
+    }).catch(() => {});
+    listeners.signal.addEventListener('abort', () => chrome.storage.onChanged.removeListener(onChanged), {once:true});
+  }
   const setupHint='Open You Want Download → Settings → General → Set up in browser, then reload the extension.';
   const filePath = /\.(?:7z|apk|avi|avif|bin|bmp|bz2|deb|dmg|doc|docx|epub|exe|flac|gif|gz|heic|ico|iso|jpe?g|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|odp|ods|odt|ogg|pdf|png|ppt|pptx|rar|rpm|srt|tar|tgz|tiff?|vtt|wav|webm|webp|xls|xlsx|xz|zip|zst)$/i;
   // Validate in the worker as well, at the trust boundary before native messaging.
@@ -58,29 +78,28 @@
     host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;display:none!important';
     const shadow=host.attachShadow({mode:'closed'});
     const css=`
-      .ywd{box-sizing:border-box;display:flex;max-inline-size:100px;align-items:center;gap:2px;padding:1px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;box-shadow:0 3px 12px #0e162a70;font:12px system-ui,sans-serif;white-space:nowrap;overflow:hidden}
-      button{box-sizing:border-box;display:grid;place-items:center;min-height:24px;min-width:24px;color:inherit;background:transparent;border:0;border-radius:4px;font:inherit;cursor:pointer;padding:0 4px;line-height:16px}
-      button:first-child{display:flex;align-items:center;gap:3px;min-width:24px;flex:0 1 auto;background:#2e5e9d;font-weight:650}
-      button:first-child span{min-inline-size:0;overflow:hidden;text-overflow:ellipsis}
-      .dismiss{flex:none;padding:0;font-size:16px}
-      .ywd.has-error{max-inline-size:280px;padding:4px;flex-wrap:wrap}
+      .ywd{box-sizing:border-box;display:flex;align-items:center;gap:1px;color:#fff;white-space:nowrap;font:12px system-ui,sans-serif}
+      button{box-sizing:border-box;display:grid;place-items:center;width:26px;height:26px;color:inherit;background:transparent;border:0;border-radius:6px;cursor:pointer;padding:0}
+      button:first-child{flex:none}
+      .dismiss{flex:none;width:24px;height:24px;border-radius:50%;background:#21334c;font:16px/1 system-ui,sans-serif}
+      .ywd.has-error{padding:4px;flex-wrap:wrap;background:#1a2537;border-radius:6px;box-shadow:0 3px 12px #0e162a70}
       .status{width:100%;margin:1px 3px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
-      button:hover,button:first-child:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:-2px}
-      svg{flex:none}
+      button:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:-2px}
+      svg{flex:none;filter:drop-shadow(0 1px 2px #12244290)}
       @media(prefers-reduced-motion:no-preference){button{transition:background-color 120ms ease-out}}
     `;
     bar=document.createElement('div');bar.className='ywd';bar.setAttribute('role','group');bar.setAttribute('aria-label','You Want Download');
     action=document.createElement('button');action.type='button';
     const svgNS='http://www.w3.org/2000/svg';
     const icon=document.createElementNS(svgNS,'svg');
-    icon.setAttribute('viewBox','0 0 512 512');icon.setAttribute('width','15');icon.setAttribute('height','15');icon.setAttribute('aria-hidden','true');
+    icon.setAttribute('viewBox','0 0 512 512');icon.setAttribute('width','24');icon.setAttribute('height','24');icon.setAttribute('aria-hidden','true');
     // Inline outline of build/appicon.png. No network request or page CSP exception needed.
     for(const [tag,attrs] of [
       ['rect',{x:25,y:25,width:462,height:462,rx:124,fill:'#488cdf'}],
       ['rect',{x:52,y:51,width:408,height:409,rx:100,fill:'none',stroke:'#76acec','stroke-width':5}],
       ['path',{d:'M235 132h44v146l63-63 28 29-99 98q-15 13-30 0l-98-98 28-29 64 64zM128 362h36v22h185v-22h36v38q0 20-20 20H148q-20 0-20-20z',fill:'#fff'}]
     ]){const node=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));icon.append(node);}
-    label=document.createElement('span');action.append(icon,label);
+    action.append(icon);
     const dismiss=document.createElement('button');dismiss.className='dismiss';dismiss.type='button';dismiss.textContent='×';dismiss.setAttribute('aria-label','Dismiss download review');dismiss.title='Dismiss';
     const sheet=new CSSStyleSheet();
     sheet.replaceSync(css);
@@ -91,7 +110,7 @@
     dismiss.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted){dismissed=displayed;hide();}});
     action.addEventListener('click',async e=>{
       e.stopPropagation();
-      if(!e.isTrusted || !chosen.length || chosen.length>maxLinks)return;
+      if(!e.isTrusted || !popupEnabled || !chosen.length || chosen.length>maxLinks)return;
       const selection=getSelection();
       if(!selection || selection.isCollapsed || JSON.stringify(selectedLinks(selection))!==JSON.stringify(chosen)){
         hide();
@@ -103,9 +122,8 @@
       try { response=await chrome.runtime.sendMessage({type:'ywd-inline-review',links}); } catch {}
       if (response?.ok) return;
       // Keep a visible recoverable failure; only retry on another real click.
-      if (listeners.signal.aborted || JSON.stringify(selectedLinks(getSelection() || {rangeCount:0})) !== JSON.stringify(links)) return;
+      if (listeners.signal.aborted || !popupEnabled || JSON.stringify(selectedLinks(getSelection() || {rangeCount:0})) !== JSON.stringify(links)) return;
       chosen=links;
-      label.textContent='Retry';
       action.setAttribute('aria-label','Retry review in You Want Download');
       action.title='Retry desktop handoff';
       bar.classList.add('has-error');
@@ -135,7 +153,7 @@
       rect = fragments[fragments.length-1] || selection.getBoundingClientRect();
     }
     if (!rect.height || rect.bottom < top-edge || rect.top > bottom+edge || rect.right < left-edge || rect.left > right+edge) { hide(); return; }
-    if (right-left<54 || bottom-top<28) { hide(); return; }
+    if (right-left<51 || bottom-top<28) { hide(); return; }
     bar.style.maxWidth=Math.min(bar.classList.contains('has-error')?280:100,right-left)+'px';
     host.style.setProperty('display','block','important');
     const width=bar.offsetWidth,height=bar.offsetHeight;
@@ -144,7 +162,7 @@
     host.style.setProperty('top',Math.max(top,Math.min(bottom-height,desiredTop))+'px','important');
   }
   function sync() {
-    if(listeners.signal.aborted)return;
+    if(listeners.signal.aborted || !popupEnabled)return;
     const sel=getSelection();
     if(!sel || sel.isCollapsed || !sel.rangeCount){dismissed='';hide();return;}
     const links=selectedLinks(sel);
@@ -156,7 +174,6 @@
     const tooMany=links.length>maxLinks;
     status.hidden=!tooMany;status.textContent=tooMany?'Select at most 200 links. Nothing was sent.':'';bar.classList.toggle('has-error',tooMany);
     action.disabled=tooMany;
-    label.textContent='Review'+(links.length>1?' '+links.length:'');
     action.setAttribute('aria-label',`Review ${links.length === 1 ? 'link' : links.length+' links'} in You Want Download`);
     action.title='Review selected links in You Want Download';
     position(sel);

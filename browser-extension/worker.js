@@ -1,13 +1,20 @@
 import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS, MAX_SELECTION } from './links.js';
 
+const popupMenu = 'toggle-ywd-selection-popup';
+const bubbleKey = 'ywd-selection-popup';
 const directMenu = 'download-direct-ywd';
 const selectionMenu = 'send-to-you-want-download';
 const pageMenu = 'review-ywd-page-files';
 const webPages = ['http://*/*', 'https://*/*'];
 const nativeHost = 'com.you_want_download.browser';
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(async () => {
+  const settings = await chrome.storage.local.get(bubbleKey).catch(() => ({}));
   // Replace the previous menu definitions when an unpacked install is reloaded.
   chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: popupMenu, title: 'Show logo when selecting links', contexts: ['action'],
+      type: 'checkbox', checked: settings[bubbleKey] !== false
+    });
     chrome.contextMenus.create({
       id: directMenu, title: 'Download with You Want Download…', contexts: ['link'],
       targetUrlPatterns: webPages
@@ -131,6 +138,10 @@ function frameTarget(info, tab) {
 }
 
 chrome.contextMenus.onClicked.addListener(async (info,tab) => {
+  if (info.menuItemId === popupMenu) {
+    await chrome.storage.local.set({[bubbleKey]: info.checked === true});
+    return;
+  }
   if (info.menuItemId === directMenu) {
     // Explicit command only. Do not start a transfer or open a browser tab.
     if (isDirectLink(info.linkUrl)) {
@@ -262,7 +273,13 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (message.type === 'ywd-inline-click' && (message.links.length !== 1 ||
       !isInlineDirectFile(message.links[0], message.download))) return false;
   const links = [...new Set(message.links)];
-  forwardLinks(collectLinks(links))
-    .then(reply, () => reply({ok:false,reason:'unavailable'}));
+  const send = async () => {
+    if (message.type === 'ywd-inline-review' &&
+        (await chrome.storage.local.get(bubbleKey))[bubbleKey] === false) {
+      return {ok:false, reason:'disabled'};
+    }
+    return forwardLinks(collectLinks(links));
+  };
+  send().then(reply, () => reply({ok:false,reason:'unavailable'}));
   return true;
 });

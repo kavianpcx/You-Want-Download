@@ -233,7 +233,7 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, rout
                         bubble.wait_for(state="visible", timeout=10000)
                         box = bubble.bounding_box()
                         assert box is not None
-                        page.mouse.click(box["x"]+24, box["y"]+box["height"]/2)
+                        page.mouse.click(box["x"]+13, box["y"]+box["height"]/2)
                     else:
                         page.locator("#selected-heading").click(button="right")
                         chrome_window = Desktop(backend="uia").window(title_re=r"YWD Chrome QA selection.*")

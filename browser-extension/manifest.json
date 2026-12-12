@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Send to You Want Download",
   "description": "Review selected download links in You Want Download. Downloads start only after desktop confirmation.",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "icons": {
     "512": "appicon.png"
   },
