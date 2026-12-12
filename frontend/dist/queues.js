@@ -410,19 +410,22 @@
  importPanel.innerHTML=`
  <div class="dialog-content">
    <div class="dialog-head"><div><h2 id="queue-import-heading">Import downloads</h2><p id="queue-import-target"></p></div><button type="button" class="icon-btn" id="queue-import-close" aria-label="Close import"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-   <p class="queue-note" id="queue-import-note">Moving a running download pauses it and keeps its partial data. It can resume when the queue starts, manually or on its schedule, if the file server supports resuming.</p>
+   <p class="queue-note" id="queue-import-note">Moving a running download pauses it and keeps its partial data. It can resume when the queue starts, if supported.</p>
    <div class="queue-import-toolbar">
      <label class="queue-import-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="queue-import-search" type="search" aria-label="Find downloads" placeholder="Find downloads by name" autocomplete="off"></label>
      <label class="queue-import-select"><input type="checkbox" id="queue-import-select-all"> Select visible</label>
    </div>
-   <ul id="queue-existing-list" aria-label="Downloads in the app"></ul>
+   <div class="queue-import-files" id="queue-import-files">
+     <div class="queue-import-columns" aria-hidden="true"><span>File name</span><span>Status</span></div>
+     <ul id="queue-existing-list" aria-label="Downloads in the app" tabindex="0"></ul>
+   </div>
    <p class="queue-note" id="queue-import-empty" hidden>No matching downloads.</p>
    <div class="queue-import-selection"><p class="queue-note" id="queue-import-count" aria-live="polite"></p><button id="queue-import-clear" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-close"/></svg><span>Clear selection</span></button></div>
    <p id="queue-import-feedback" class="queue-feedback" role="status"></p>
    <div class="dialog-buttons"><button type="button" class="secondary-btn" id="queue-import-cancel">Cancel</button><button type="button" id="queue-import-save" class="primary-btn"><svg aria-hidden="true"><use href="#i-download"/></svg> Import selected</button></div>
  </div>`;
  document.body.append(importPanel);
- const importList=byId('queue-existing-list'), importSave=byId('queue-import-save');
+ const importFiles=byId('queue-import-files'), importList=byId('queue-existing-list'), importSave=byId('queue-import-save');
  const importClose=byId('queue-import-close'), importCancel=byId('queue-import-cancel'), importFeedback=byId('queue-import-feedback');
  const importSearch=byId('queue-import-search'), importSelect=byId('queue-import-select-all');
  const importCount=byId('queue-import-count'), importEmpty=byId('queue-import-empty'), importClear=byId('queue-import-clear');
@@ -443,7 +446,7 @@
      input.disabled=busy||input.dataset.blocked==='true';
    }
    importEmpty.hidden=!query||visible>0;
-   importList.hidden=!!query&&!visible;
+   importFiles.hidden=!!query&&!visible;
    const selectedVisible=visibleEligible.filter(id=>importSelection.has(id)).length;
    importSelect.checked=!!visibleEligible.length&&visibleEligible.length===selectedVisible;
    importSelect.indeterminate=selectedVisible>0&&!importSelect.checked;
@@ -455,7 +458,7 @@
    importSave.disabled=busy||!importSelection.size||importSelection.size>importLimit||!available.some(q=>q.id===importQueueID&&!q.scheduledAt);
    importClose.disabled=importCancel.disabled=busy;
  };
- importSearch.oninput=()=>{importFeedback.textContent='';updateImport()};
+ importSearch.oninput=()=>{importFeedback.textContent='';updateImport();importList.scrollTop=0};
  importClear.onclick=()=>{importSelection.clear();importFeedback.textContent='';updateImport();importSearch.focus()};
  importSelect.onchange=()=>{
    importFeedback.textContent='';
@@ -495,7 +498,8 @@
    if(nextKey!==importKey){
      importKey=nextKey;
      const focused=document.activeElement?.closest('#queue-existing-list input')?.value;
-     importList.replaceChildren(...candidates.map(([j,reason])=>{
+     const scrollTop=importList.scrollTop, rows=document.createDocumentFragment();
+     for(const [j,reason] of candidates){
        const item=el('li'), label=el('label','queue-import-row');
        const check=el('input');check.type='checkbox';check.value=j.id;check.dataset.blocked=String(!!reason);check.dataset.fileName=j.fileName.toLocaleLowerCase();
        check.setAttribute('aria-label',j.fileName);
@@ -516,11 +520,13 @@
          }
          updateImport();
        };
-       return item;
-     }));
-     if(!candidates.length)importList.append(el('li','queue-note','No downloads yet. Add one from the Downloads screen first.'));
+       rows.append(item);
+     }
+     if(!candidates.length)rows.append(el('li','queue-note','No downloads yet. Add one from the Downloads screen first.'));
+     importList.replaceChildren(rows);
      updateImport();
-     if(focused) ([...importList.querySelectorAll('input:not(:disabled)')].find(x=>x.value===focused)||importCancel).focus();
+     importList.scrollTop=scrollTop;
+     if(focused) ([...importList.querySelectorAll('input:not(:disabled)')].find(x=>x.value===focused)||importCancel).focus({preventScroll:true});
    }
    updateImport();
  }
@@ -599,6 +605,7 @@
    importQueueID=q.id;importKey='';importSelection.clear();importFeedback.textContent='';importSearch.value='';
    importPanel.showModal();
    renderImport(q);
+   importList.scrollTop=0;
    importSearch.focus();
  };
  importClose.onclick=importCancel.onclick=()=>{if(!busy)closeImports()};

@@ -4,6 +4,7 @@ from http.server import ThreadingHTTPServer
 import os
 from pathlib import Path
 import re
+import time
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
@@ -124,11 +125,41 @@ def exercise(port):
         }
         assert page.evaluate("fixture.items[0].downloaded")==55
         page.evaluate("""() => {
-            fixture.items.push(...Array.from({length:201},(_,i)=>({
+            fixture.items.push(...Array.from({length:501},(_,i)=>({
                 id:'extra-'+i, fileName:'Extra-'+i+'.zip',status:'paused'
             })));
             fixture.emit();
         }""")
+        launch.click()
+        find.fill("extra-")
+        listing=popup.get_by_role("list",name="Downloads in the app")
+        for width, height in ((790,500),(480,390)):
+            page.set_viewport_size({"width":width,"height":height})
+            assert listing.evaluate("e=>e.scrollHeight>e.clientHeight && e.clientHeight>=55"), (width, height, listing.evaluate("e=>[e.clientHeight,e.scrollHeight,...[...e.closest('.dialog-content').children].map(a=>[a.className,a.getBoundingClientRect().height])]"))
+            footer=confirm.bounding_box()
+            assert 0<=(footer["y"]+footer["height"])<=height, footer
+            listing.hover()
+            page.mouse.wheel(0,2000)
+            for _ in range(40):
+                if listing.evaluate("e=>e.scrollTop")>0:
+                    break
+                time.sleep(.025)
+            assert listing.evaluate("e=>e.scrollTop")>0
+            assert confirm.bounding_box()==footer
+            assert popup.evaluate("e=>e.scrollTop") == 0
+            listing.evaluate("e=>e.scrollTop=0")
+        last=popup.get_by_role("checkbox",name="Extra-500.zip",exact=True)
+        last.scroll_into_view_if_needed()
+        last.check()
+        expect(popup.get_by_text("1 selected",exact=True)).to_be_visible()
+        before=listing.evaluate("e=>e.scrollTop")
+        page.evaluate("fixture.items.find(j=>j.id==='extra-499').status='error'; fixture.emit()")
+        assert abs(listing.evaluate("e=>e.scrollTop")-before)<2
+        expect(last).to_be_checked()
+        confirm.click()
+        expect(popup).not_to_be_visible()
+        assert page.evaluate("fixture.calls.at(-1)[1].ids")==["extra-500"]
+
         launch.click()
         find.fill("extra-")
         select_visible.click()
@@ -141,7 +172,7 @@ def exercise(port):
         expect(find).to_be_focused()
         page.keyboard.press("Escape")
         assert not errors,errors
-        print("PASS queue import popup: search and capped bulk selection; active and disabled history; atomic failure/retry; no start")
+        print("PASS queue import popup: 501 scrollable entries, pinned import, stable status updates, exact last row import, search, cap, no start")
         browser.close()
 
 
