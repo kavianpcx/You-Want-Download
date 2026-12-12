@@ -37,6 +37,8 @@ slow_name = "row-pause-resume.bin"
 review_name, review_html = "browser-review-fixture.rar", "browser-review-index.html"
 review_queued = "browser-review-queued.zip"
 selected_names = [f"bundle-part-{i:03}.rar" for i in range(200)]
+selected_urls = [f"https://files.example.org/{name}?sig=a+b%2B!&part={i:03}"
+                 for i, name in enumerate(selected_names)]
 resume_fixture = threading.Event()
 payloads = {
     "/" + first_name: bytes(range(256)) * 1024,
@@ -60,7 +62,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                     '<pre id="selection" style="font:20px Consolas;padding:32px">'
                     + html.escape(urls) + "</pre>").encode()
             if self.path.endswith("-selection"):
-                anchors = ' '.join(f'<a href="https://files.example.org/{name}?sig=a+b%2B!">{name[-7:-4]}</a>' for name in selected_names)
+                anchors = ' '.join(f'<a href="{html.escape(url, quote=True)}">{i:03}</a>'
+                                   for i, url in enumerate(selected_urls))
                 body = ('<!doctype html><meta charset="utf-8"><title>YWD Chrome QA selection</title>'
                         '<link rel="icon" href="data:,"><main style="padding:16px;font:12px/1.5 system-ui"><span id="selected-heading">Selected file links</span><br>' + anchors + '</main>').encode()
             self.send_response(200)
@@ -241,7 +244,17 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, rout
                     assert not created and context.pages == tabs and page.url == source_url
                     pick(review, selected_names[0], {"CheckBox", "Text"}, timeout=20)
                     pick(review, "200 links visible", {"Text"}, timeout=20)
-                    print(f"PASS Chrome {route} → native host → Windows review with 200 links; no new tab", flush=True)
+                    # Traverse the accessibility tree without a viewport filter: most
+                    # review rows are below the scroll fold but must still be present.
+                    observed = [
+                        node.window_text() for node in review.descendants(control_type="Text")
+                        if node.window_text().startswith("https://files.example.org/")
+                    ]
+                    assert observed == selected_urls, (
+                        f"{route}: exact ordered review URLs differ: {len(observed)} of {len(selected_urls)}; "
+                        f"first={observed[:1]}, last={observed[-1:]}"
+                    )
+                    print(f"PASS Chrome {route} → native host → Windows review with all 200 exact URLs; no new tab", flush=True)
                     return review
                 # Select on screen like the browser user. The fixture's only
                 # text is two local URLs; no browser link navigation occurs.
