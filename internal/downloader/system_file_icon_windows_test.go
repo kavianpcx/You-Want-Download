@@ -15,7 +15,7 @@ func TestWindowsFileTypeIconIsShellPNG(t *testing.T) {
 	// These hosted Windows types use static Shell resources. Executables may
 	// be registered as "%1": their individual file contents are intentionally
 	// not examined just to show a browser review.
-	for _, ext := range []string{"zip", "rar", "html"} {
+	for _, ext := range []string{"zip", "rar", "html", "txt"} {
 		t.Run(ext, func(t *testing.T) {
 			data := fileicons.DataURL(ext)
 			const prefix = "data:image/png;base64,"

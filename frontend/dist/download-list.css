@@ -151,3 +151,8 @@
  #file-type-control .select-trigger,.toolbar .searchbox{height:36px;font-size:12px}
  #file-type-control .select-option{font-size:12px}
 }
+
+/* Keep the virtual window's geometry independent of the app width and theme. */
+#download-list.is-windowed{overflow-anchor:none}
+#download-list.is-windowed > .download-row{height:48px;box-sizing:border-box}
+.download-list-spacer{display:block;pointer-events:none}

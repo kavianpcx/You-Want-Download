@@ -51,37 +51,17 @@ async function forwardLinks(review) {
 }
 
 function showContextNotice(text) {
-  // Runs only in the user-invoked tab/frame. No injected network resources,
-  // URLs, persistent state, or additional host access.
-  if (!document.documentElement || !/^https?:$/.test(location.protocol)) return false;
-  globalThis.__ywdContextNotice?.remove();
-  const host=document.createElement('span');
-  host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;right:8px!important;bottom:8px!important';
-  const shadow=host.attachShadow({mode:'closed'});
-  const sheet=new CSSStyleSheet();
-  sheet.replaceSync('div{display:flex;align-items:start;gap:8px;box-sizing:border-box;max-width:min(300px,calc(100vw - 16px));background:#182337;color:white;padding:8px 8px 8px 10px;border:1px solid #536e9a;border-radius:8px;font:12px/1.5 system-ui,sans-serif;box-shadow:0 3px 12px #0e162a70}span{flex:1;overflow-wrap:anywhere}button{color:white;background:#2e4666;border:0;border-radius:4px;min-width:24px;min-height:24px;cursor:pointer;font:16px system-ui}button:focus-visible{outline:2px solid #a6d9ff}');
-  shadow.adoptedStyleSheets=[sheet];
-  const panel=document.createElement('div'), label=document.createElement('span'), close=document.createElement('button');
-  label.setAttribute('role','status');
-  close.type='button';close.textContent='×';close.setAttribute('aria-label','Dismiss You Want Download message');
-  function dismiss(event){if(event.isTrusted){host.remove();document.removeEventListener('keydown',escape);}}
-  function escape(event){if(event.key==='Escape')dismiss(event);}
-  close.addEventListener('click',dismiss);
-  panel.append(label,close);shadow.append(panel);document.documentElement.append(host);
-  label.textContent=text;
-  document.addEventListener('keydown',escape);
-  setTimeout(()=>{host.remove();document.removeEventListener('keydown',escape);},15000);
-  globalThis.__ywdContextNotice=host;
-  return true;
+  // Update the single selection panel if the current content script has it
+  // open. Never inject an independent error box into this frame.
+  return globalThis.__ywdReviewNotice?.(text) === true;
 }
 
-const setupHint='Open You Want Download → Settings → General → Set up in browser. Then reload the extension.';
 const outcomeHint={
   'too-many':'Select at most 200 unique links at a time. Nothing was sent.',
   'no-links':'No supported download links found. Select HTTP(S) links or right-click a direct file link.',
   'frame-restricted':'The browser blocked access to links in this frame. Right-click a direct link to send it, or copy its URL into the desktop app.',
   'rejected':'The desktop helper could not accept these links. Try one direct link or paste the links into the desktop app.',
-  'unavailable':'Desktop review unavailable. '+setupHint,
+  'unavailable':'Desktop review unavailable. Open You Want Download and try again. If needed, check Browser integration in Settings.',
 };
 
 async function notifyContext(info,tab,outcome) {
@@ -274,8 +254,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       !isInlineDirectFile(message.links[0], message.download))) return false;
   const links = [...new Set(message.links)];
   const send = async () => {
-    if (message.type === 'ywd-inline-review' &&
-        (await chrome.storage.local.get(bubbleKey))[bubbleKey] === false) {
+    if ((await chrome.storage.local.get(bubbleKey))[bubbleKey] === false) {
       return {ok:false, reason:'disabled'};
     }
     return forwardLinks(collectLinks(links));

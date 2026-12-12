@@ -151,3 +151,15 @@ footer button:focus-visible::after{
 #folder{display:inline-flex;align-items:center;gap:6px}
 #folder svg{inline-size:17px;block-size:17px}
 @media(max-width:570px){#folder svg{inline-size:15px;block-size:15px}}
+
+/* Keep the review visible and cancellable while links are prepared. */
+#review-loading span,.type[data-icon-state=pending]::before{
+ display:block;border-radius:4px;background:var(--line);opacity:.65
+}
+#review-loading span{height:13px;width:75%;margin:12px 9px}
+#review-loading tr:nth-child(even) span{width:63%}
+.type[data-icon-state=pending]::before{content:'';width:16px;height:16px}
+@media (prefers-reduced-motion:no-preference){
+ #review-loading span,.type[data-icon-state=pending]::before{animation:review-loading-pulse 1.15s ease-in-out infinite alternate}
+ @keyframes review-loading-pulse{to{opacity:.32}}
+}

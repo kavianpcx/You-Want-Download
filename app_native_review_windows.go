@@ -55,7 +55,7 @@ func takeBrowserReviewLinks() ([]string, error) {
 }
 func (a *App) startNativeReviewInbox(ctx context.Context) {
 	go func() {
-		ticker := time.NewTicker(time.Second)
+		ticker := time.NewTicker(250 * time.Millisecond)
 		defer ticker.Stop()
 		for {
 			select {

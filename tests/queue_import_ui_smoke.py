@@ -176,11 +176,67 @@ def exercise(port):
         browser.close()
 
 
+def test_history(port):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"), args=["--no-sandbox"])
+        page = browser.new_page(viewport={"width": 790, "height": 500})
+        page.set_default_timeout(12000)
+        issues = []
+        page.on("pageerror", lambda exc: issues.append(str(exc)))
+        page.add_init_script(BRIDGE + """
+        fixture.items = Array.from({length:20000},(_,i)=>({
+          id:'large-'+i, fileName:'Clip-'+String(i).padStart(5,'0')+'.zip',
+          url:'https://files.example/'+i+'.zip',status:'paused',total:100,downloaded:0
+        }));
+        """)
+        page.goto(f"http://127.0.0.1:{port}/")
+        grid = page.get_by_role("grid", name="Downloads")
+        expect(grid).to_have_attribute("aria-rowcount", "20001")
+        listing = page.locator("#download-list")
+        rows = listing.locator(".download-row")
+        assert 1 < rows.count() < 45, rows.count()
+        expect(rows.first).to_have_attribute("aria-rowindex", "2")
+        rows.first.focus()
+        rows.first.press("Space")
+        rows.first.press("Shift+End")
+        last = listing.locator(".download-row").filter(has_text="Clip-19999.zip")
+        expect(last).to_have_attribute("aria-rowindex", "20001")
+        expect(last).to_be_focused()
+        expect(last).to_have_attribute("aria-selected", "true")
+        expect(page.locator("#selection-count")).to_have_text("20000 selected")
+        assert rows.count() < 45
+        assert listing.evaluate("e=>Math.abs(e.scrollHeight-e.scrollTop-e.clientHeight)<3")
+        last.press("ArrowUp")
+        expect(listing.locator("[data-list-index='19998']")).to_be_focused()
+
+        # A progress update for an unmounted row does not recreate visible elements.
+        listing.locator("[data-list-index='19998']").evaluate("e=>{window.endRow=e}")
+        page.evaluate("fixture.items[0].downloaded=53;fixture.emit()")
+        assert page.evaluate("window.endRow.isConnected")
+        expect(listing.locator("[data-list-index='19998']")).to_be_focused()
+
+        listing.evaluate("e=>e.scrollTop=500000")
+        expect(rows.first).not_to_have_attribute("aria-rowindex", "2")
+        expect(last).to_have_count(0)
+        assert rows.count() < 45
+        page.locator("#search").fill("clip-19999")
+        expect(rows).to_have_count(1)
+        expect(rows.first).to_contain_text("Clip-19999.zip")
+        expect(rows.first).to_have_attribute("aria-selected", "true")
+        page.locator("#search").clear()
+        expect(grid).to_have_attribute("aria-rowcount", "20001")
+        expect(rows.first).to_have_attribute("aria-rowindex", "2")
+        assert not issues, issues
+        browser.close()
+        print("PASS 20,000 downloads: bounded rows, scroll, keyboard range, end rows, progress and search")
+
+
 if __name__=="__main__":
     directory=Path(__file__).resolve().parents[1]/"frontend"/"dist"
     with ThreadingHTTPServer(("127.0.0.1",0),partial(QuietHandler,directory=directory)) as server:
         Thread(target=server.serve_forever,daemon=True).start()
         try:
             exercise(server.server_port)
+            test_history(server.server_port)
         finally:
             server.shutdown()

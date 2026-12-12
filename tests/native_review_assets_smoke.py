@@ -16,10 +16,21 @@ class ReviewHandler(SimpleHTTPRequestHandler):
 BRIDGE = """
 
 window.calls=[];
+window.iconCalls=[];
+const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPQyfv/HwAE/AKZA3hCDgAAAABJRU5ErkJggg==';
+const mixed=new URLSearchParams(location.search).has('mixed'), mixedNames=[
+ ...Array.from({length:45},(_,i)=>'part-'+i+'.RAR'),'archive.zip','notes.txt','index.html','other.ywdunknown'
+];
+const releaseIcons={};
+window.resolvers=releaseIcons;
 window.go={main:{NativeReviewWindow:{
-Review: async()=>({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png','https://origin.test/installer.exe'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png','installer.exe'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'},...(location.search.includes('choices')?[{id:'later',name:'Later files'}]:[])]}),
+Review: async()=> mixed ? await new Promise(resolve=>window.releaseReview=()=>resolve({links:mixedNames.map(n=>'https://origin.test/'+n),previewNames:mixedNames,theme:'light',queues:[]})) : ({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png','https://origin.test/installer.exe'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png','installer.exe'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'},...(location.search.includes('choices')?[{id:'later',name:'Later files'}]:[])]}),
 ChooseFolder: async()=> 'C:/Videos',
-FileTypeIcon: async ext=> ext==='exe'&&location.search.includes('choices')?'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGPQyfv/HwAE/AKZA3hCDgAAAABJRU5ErkJggg==':'',
+FileTypeIcon: async ext=>{
+ iconCalls.push(ext);
+ if(mixed)return await new Promise(resolve=>releaseIcons[ext]=()=>resolve(ext==='ywdunknown'?'':png));
+ return ext==='exe'&&location.search.includes('choices')?png:'';
+},
 Confirm: async x=>{calls.push(x);if(calls.length===1)throw Error('Folder is not writable')},
 Close:async()=>calls.push('closed')
 }}};
@@ -148,6 +159,32 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         viewport.evaluate('e=>e.scrollTop=e.scrollHeight')
         assert viewport.evaluate('e=>e.scrollTop>0')
         assert footer.bounding_box()==bottom
+
+        page.goto(f'http://127.0.0.1:{server.server_port}/?mixed')
+        expect(page.get_by_role('heading',name='Review browser downloads')).to_be_visible()
+        expect(page.get_by_role('button',name='Cancel')).to_be_enabled()
+        expect(page.locator('#review-loading')).to_be_visible()
+        expect(viewport).to_have_attribute('aria-busy','true')
+        expect(page.get_by_role('button',name='Start download')).to_be_disabled()
+        assert page.evaluate('iconCalls.length')==0
+        page.evaluate('releaseReview()')
+        expect(page.locator('#review-loading')).to_have_count(0)
+        expect(viewport).to_have_attribute('aria-busy','false')
+        expect(page.locator('#files tr')).to_have_count(49)
+        page.get_by_role('checkbox',name='Hide HTML and web pages').uncheck()
+        page.get_by_role('checkbox',name='Select all visible').check()
+        expect(page.get_by_role('button',name='Start selected now')).to_be_enabled()
+        assert page.evaluate('iconCalls')==['rar','zip','txt'], 'Only three concurrent icon requests'
+        assert page.locator('#files .type[data-icon-state=pending]').count()==49
+        page.evaluate("['rar','zip','txt'].forEach(ext=>resolvers[ext]())")
+        page.wait_for_function("() => !!resolvers.html && !!resolvers.ywdunknown")
+        page.evaluate("['html','ywdunknown'].forEach(ext=>resolvers[ext]())")
+        expect(page.locator('#files .type img')).to_have_count(48)
+        expect(page.locator('#files .type svg')).to_have_count(1)
+        expect(page.get_by_role('checkbox',name='index.html')).to_be_visible()
+        expect(page.locator('#files tr').filter(has_text='index.html').locator('img')).to_be_visible()
+        assert page.evaluate('iconCalls')==['rar','zip','txt','html','ywdunknown']
+        assert all('127.0.0.1' in x for x in requested), requested
 
     server.shutdown()
 print('PASS: native review assets filter, no fetch, explicit selection, folder and named queue, correction and close')

@@ -14,6 +14,11 @@ import (
 var extensions = strings.Fields("zip rar 7z tar gz bz2 xz zst tgz tbz2 txz pdf txt doc docx xls xlsx ppt pptx csv rtf epub odt ods md jpg jpeg png gif webp svg avif bmp tif tiff ico heic mp3 wav flac m4a aac ogg opus wma exe msi msix appx mp4 m4v mkv avi mov webm wmv mpg mpeg ts html htm iso cab")
 var cache sync.Map
 
+type iconResult struct {
+	once sync.Once
+	data string
+}
+
 func extension(raw string) string {
 	name := strings.ToLower(raw)
 	for _, ext := range extensions {
@@ -30,18 +35,17 @@ func DataURL(raw string) string {
 	if ext == "" {
 		return ""
 	}
-	if data, ok := cache.Load(ext); ok {
-		return data.(string)
-	}
-	result := ""
-	if icon := associatedIcon(ext); icon != nil {
-		var buffer bytes.Buffer
-		if png.Encode(&buffer, icon) == nil {
-			result = "data:image/png;base64," + base64.StdEncoding.EncodeToString(buffer.Bytes())
+	entry, _ := cache.LoadOrStore(ext, &iconResult{})
+	result := entry.(*iconResult)
+	result.once.Do(func() {
+		if icon := associatedIcon(ext); icon != nil {
+			var buffer bytes.Buffer
+			if png.Encode(&buffer, icon) == nil {
+				result.data = "data:image/png;base64," + base64.StdEncoding.EncodeToString(buffer.Bytes())
+			}
 		}
-	}
-	actual, _ := cache.LoadOrStore(ext, result)
-	return actual.(string)
+	})
+	return result.data
 }
 
 // The two images contain the same icon painted over black and white. The

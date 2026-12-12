@@ -92,6 +92,61 @@ def exercise_plain_links(page, port):
     print("PASS: seven exact plain URLs via real Ctrl+A and logo, offscreen endpoint, duplicate and private filtering, no extra tab")
 
 
+def exercise_one_popup(page, port):
+    page.goto(f"http://127.0.0.1:{port}/")
+    page.evaluate("""() => {
+      const attach=Element.prototype.attachShadow;
+      window.popupShadows=[];
+      Element.prototype.attachShadow=function(o){
+        const s=attach.call(this,o); popupShadows.push(s); return s;
+      };
+      window.sentLinks=[];
+      window.chrome ||= {};
+      window.chrome.runtime={sendMessage:async msg=>{sentLinks.push(msg);return {ok:true};}};
+    }""")
+    marker='[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm]'
+    popup=page.locator(marker)
+    assert page.evaluate(SCRIPT) is True
+    drag(page,"#direct","#other")
+    expect(popup).to_be_visible()
+    assert page.evaluate(SCRIPT) is True
+    expect(popup).to_have_count(1)
+    original=popup.bounding_box()
+    text=page.evaluate("getSelection().toString()")
+    grip=page.evaluate("popupShadows.at(-1).querySelector('.grip').getBoundingClientRect().toJSON()")
+    page.mouse.move(grip["x"]+grip["width"]/2,grip["y"]+grip["height"]/2)
+    page.mouse.down()
+    page.mouse.move(grip["x"]+140,grip["y"]+50,steps=8)
+    page.mouse.up()
+    moved=popup.bounding_box()
+    assert moved["x"] > original["x"]+100 and moved["y"] > original["y"]+30, (original,moved)
+    assert page.evaluate("getSelection().toString()")==text
+    assert page.evaluate("sentLinks")==[], "Dragging the corner must not send links"
+    assert page.evaluate("__ywdReviewNotice('Desktop review unavailable')") is True
+    expect(popup).to_have_count(1)
+    dismiss=page.evaluate("popupShadows.at(-1).querySelector('.dismiss').getBoundingClientRect().toJSON()")
+    page.mouse.click(dismiss["x"]+dismiss["width"]/2,dismiss["y"]+dismiss["height"]/2)
+    expect(popup).to_be_hidden()
+    assert page.evaluate("__ywdReviewNotice('late status')") is False
+    assert page.evaluate("sentLinks")==[]
+
+    # Recreate an isolated-world Reload: the former controller and overlay
+    # DOM were not taken down, and even its registered listeners are still live.
+    page.evaluate("getSelection().removeAllRanges()")
+    drag(page,"#direct","#other")
+    expect(popup).to_be_visible()
+    page.evaluate("window.oldPopup=__ywdSelectionBubble; delete window.__ywdSelectionBubble")
+    assert page.evaluate(SCRIPT) is True
+    expect(popup).to_have_count(0)
+    page.evaluate("getSelection().removeAllRanges()")
+    drag(page,"#direct","#other")
+    expect(popup).to_be_visible()
+    expect(popup).to_have_count(1)
+    assert page.evaluate("oldPopup.signal.aborted")
+    assert page.evaluate("sentLinks")==[]
+    print("PASS: one popup across duplicate injection and Reload, shared status, close, and drag without changing selection or sending")
+
+
 def run(port):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"),
@@ -127,15 +182,15 @@ def run(port):
         drag(page, "#direct")
         expect(bubble).to_be_visible()
         assert page.evaluate("sentMessages") == []
-        assert bubble.bounding_box()["height"] <= 28
-        assert bubble.bounding_box()["width"] <= 52
+        assert bubble.bounding_box()["height"] <= 30
+        assert bubble.bounding_box()["width"] <= 66
         # Oversized system glyphs must not enlarge the on-page control.
         page.evaluate("""() => {
           const shadow=testShadows[0], oversized=new CSSStyleSheet();
           oversized.replaceSync('button:first-child span { font-size: 30px; }');
           shadow.adoptedStyleSheets=[...shadow.adoptedStyleSheets, oversized];
         }""")
-        assert bubble.bounding_box()["width"] <= 52, bubble.bounding_box()
+        assert bubble.bounding_box()["width"] <= 66, bubble.bounding_box()
         page.evaluate("testShadows[0].adoptedStyleSheets=testShadows[0].adoptedStyleSheets.slice(0,1)")
         assert page.evaluate("""() => {
           const [action, close]=testShadows[0].querySelectorAll('button');
@@ -242,7 +297,7 @@ def run(port):
         page.mouse.click(rect["x"]+13,rect["y"]+rect["height"]/2)
         expect(bubble).to_be_visible()
         page.wait_for_function("""testShadows.at(-1).querySelector('p[role=status]')
-            ?.textContent.includes('reload the extension')""")
+            ?.textContent.includes('Open You Want Download')""")
         assert page.evaluate("testShadows.at(-1).querySelector('button').textContent")==""
         assert page.evaluate("testShadows.at(-1).querySelector('button').getAttribute('aria-label')")=="Retry review in You Want Download"
         assert page.evaluate("sentMessages.length")==count+1
@@ -278,6 +333,7 @@ def run(port):
         expect(bubble).to_be_hidden()
         assert page.evaluate("sentMessages.length")==count+2
         exercise_plain_links(page, port)
+        exercise_one_popup(page, port)
         assert not errors, errors
         print("PASS: opt-in, real drag, public/private link separation, explicit click, multiple links, dismissal, eligible native clicks, ordinary navigation, no-tab failure and successful retry")
 

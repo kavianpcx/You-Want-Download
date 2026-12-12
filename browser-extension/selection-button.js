@@ -9,12 +9,32 @@
   const options = {signal:listeners.signal};
   globalThis[key] = listeners;
   const bubbleKey = 'ywd-selection-popup';
+  // The DOM outlives an extension Reload. A narrowly named marker lets the
+  // new script remove old copies without touching unrelated page controls.
+  const surfaceAttr='data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm';
+  const resetSurfaces=(except=null)=>{
+    for(const node of document.querySelectorAll('span['+surfaceAttr+']')){
+      if(node!==except)node.remove();
+    }
+  };
+  resetSurfaces();
+  const controllerAttr=surfaceAttr+'-controller';
+  for(const node of document.querySelectorAll('span['+controllerAttr+']'))node.remove();
+  const controller=document.createElement('span');
+  controller.hidden=true;
+  controller.setAttribute(controllerAttr,'');
+  document.documentElement.append(controller);
+  const isCurrent=()=>{
+    if(!controller.isConnected && !listeners.signal.aborted)listeners.abort();
+    return !listeners.signal.aborted;
+  };
   let popupEnabled = !chrome.storage?.local;
   let host, bar, action, status, chosen = [], dismissed = '', displayed = '', pointerStart;
-  let directStatus, inFlight = false, selectChord = false;
+  let directStatus, inFlight = false, selectChord = false, pinned, drag;
   const applyPopup = value => {
+    if(!isCurrent())return;
     popupEnabled = value !== false;
-    if (!popupEnabled) { pointerStart = null; hide(); }
+    if (!popupEnabled) { pointerStart = pinned = drag = null; hide(); resetSurfaces(); }
   };
   if (chrome.storage?.local && chrome.storage?.onChanged) {
     let changed = false;
@@ -28,9 +48,11 @@
     chrome.storage.local.get(bubbleKey).then(values => {
       if (!changed && !listeners.signal.aborted) applyPopup(values[bubbleKey]);
     }).catch(() => {});
-    listeners.signal.addEventListener('abort', () => chrome.storage.onChanged.removeListener(onChanged), {once:true});
+    listeners.signal.addEventListener('abort', () => {
+      try { chrome.storage.onChanged.removeListener(onChanged); } catch { /* Reload may invalidate the old context. */ }
+    }, {once:true});
   }
-  const setupHint='Open You Want Download → Settings → General → Set up in browser, then reload the extension.';
+  const retryHint='Open You Want Download and try again. If needed, check Browser integration in Settings.';
   const filePath = /\.(?:7z|apk|avi|avif|bin|bmp|bz2|deb|dmg|doc|docx|epub|exe|flac|gif|gz|heic|ico|iso|jpe?g|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|odp|ods|odt|ogg|pdf|png|ppt|pptx|rar|rpm|srt|tar|tgz|tiff?|vtt|wav|webm|webp|xls|xlsx|xz|zip|zst)$/i;
   // Validate in the worker as well, at the trust boundary before native messaging.
   function candidate(url) {
@@ -98,15 +120,29 @@
     if(host)host.style.setProperty('display','none','important');
     chosen=[];
   }
+  function updateNotice(text) {
+    if(!isCurrent() || !popupEnabled || !chosen.length || !host?.isConnected || host.style.display==='none')return false;
+    resetSurfaces(host);
+    status.textContent=text;
+    status.hidden=false;
+    bar.classList.add('has-error');
+    position(getSelection());
+    return true;
+  }
+  globalThis.__ywdReviewNotice=updateNotice;
   function make() {
+    resetSurfaces();
     host=document.createElement('span');
+    host.setAttribute(surfaceAttr,'selection');
     host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;display:none!important';
     const shadow=host.attachShadow({mode:'closed'});
     const css=`
-      .ywd{box-sizing:border-box;display:flex;align-items:center;gap:1px;color:#fff;white-space:nowrap;font:12px system-ui,sans-serif}
+      .ywd{box-sizing:border-box;display:flex;align-items:center;gap:1px;padding:2px;box-shadow:0 2px 6px #0e162a70;border-radius:7px;background:#1a2537;color:#fff;white-space:nowrap;font:12px system-ui,sans-serif}
       button{box-sizing:border-box;display:grid;place-items:center;width:26px;height:26px;color:inherit;background:transparent;border:0;border-radius:6px;cursor:pointer;padding:0}
       button:first-child{flex:none}
-      .dismiss{flex:none;width:24px;height:24px;border-radius:50%;background:#21334c;font:16px/1 system-ui,sans-serif}
+      .dismiss{flex:none;width:24px;height:24px;background:transparent;font:18px/1 system-ui,sans-serif}
+      .grip{flex:none;width:10px;height:24px;cursor:grab;touch-action:none;border-radius:3px;background:radial-gradient(circle,#9eb3ce 1px,transparent 1.4px) center/4px 4px;box-shadow:inset 0 0 0 1px #526783}
+      .grip:active{cursor:grabbing}
       .ywd.has-error{padding:4px;flex-wrap:wrap;background:#1a2537;border-radius:6px;box-shadow:0 3px 12px #0e162a70}
       .status{width:100%;margin:1px 3px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
       button:hover{background:#467cc9}button:focus-visible{outline:2px solid #a6d9ff;outline-offset:-2px}
@@ -130,12 +166,30 @@
     sheet.replaceSync(css);
     shadow.adoptedStyleSheets=[sheet];
     status=document.createElement('p');status.className='status';status.setAttribute('role','status');status.hidden=true;
-    bar.append(action,dismiss,status);shadow.append(bar);document.documentElement.append(host);
+    const grip=document.createElement('span');grip.className='grip';grip.title='Drag popup';grip.setAttribute('aria-hidden','true');
+    bar.append(action,dismiss,grip,status);shadow.append(bar);document.documentElement.append(host);
     bar.addEventListener('pointerdown',e=>{ e.stopPropagation(); e.preventDefault(); });
+    grip.addEventListener('pointerdown',e=>{
+      if(!e.isTrusted || e.button!==0 || !e.isPrimary || !chosen.length)return;
+      const box=host.getBoundingClientRect();
+      drag={id:e.pointerId,x:e.clientX-box.x,y:e.clientY-box.y};
+      grip.setPointerCapture(e.pointerId);
+    });
+    grip.addEventListener('pointermove',e=>{
+      if(!e.isTrusted || drag?.id!==e.pointerId)return;
+      e.stopPropagation();
+      pinned={x:e.clientX-drag.x,y:e.clientY-drag.y};
+      position(getSelection());
+    });
+    const stopDrag=e=>{if(drag?.id===e.pointerId){e.stopPropagation();drag=null;}};
+    grip.addEventListener('pointerup',stopDrag);
+    grip.addEventListener('pointercancel',stopDrag);
+    grip.addEventListener('lostpointercapture',stopDrag);
+    grip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});
     dismiss.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted){dismissed=displayed;hide();}});
     action.addEventListener('click',async e=>{
       e.stopPropagation();
-      if(!e.isTrusted || !popupEnabled || !chosen.length || chosen.length>maxLinks)return;
+      if(!e.isTrusted || !isCurrent() || !popupEnabled || !chosen.length || chosen.length>maxLinks)return;
       const selection=getSelection();
       if(!selection || selection.isCollapsed || JSON.stringify(selectedLinks(selection))!==JSON.stringify(chosen)){
         hide();
@@ -144,19 +198,22 @@
       const links=chosen.slice();
       dismissed=displayed;hide();
       let response;
-      try { response=await chrome.runtime.sendMessage({type:'ywd-inline-review',links}); } catch {}
-      if (response?.ok) return;
+      try {
+        response=await chrome.runtime.sendMessage({type:'ywd-inline-review',links});
+      } catch(err) {
+        if(/extension context invalidated/i.test(err?.message||'')){listeners.abort();return;}
+      }
+      if (response?.ok || response?.reason==='disabled') return;
       // Keep a visible recoverable failure; only retry on another real click.
-      if (listeners.signal.aborted || !popupEnabled || JSON.stringify(selectedLinks(getSelection() || {rangeCount:0})) !== JSON.stringify(links)) return;
+      if (!isCurrent() || !popupEnabled || JSON.stringify(selectedLinks(getSelection() || {rangeCount:0})) !== JSON.stringify(links)) return;
       chosen=links;
       action.setAttribute('aria-label','Retry review in You Want Download');
       action.title='Retry desktop handoff';
-      bar.classList.add('has-error');
-      status.hidden=false;
-      status.textContent=response?.reason==='rejected'
+      // Reuse the same box for failure, never a second setup overlay.
+      host.style.setProperty('display','block','important');
+      updateNotice(response?.reason==='rejected'
         ? 'The desktop helper could not accept these links. Try a smaller selection or paste the links into the app.'
-        : 'Desktop review unavailable. '+setupHint;
-      position(getSelection());
+        : 'Desktop review unavailable. '+retryHint);
     });
   }
   function position(sel) {
@@ -179,7 +236,7 @@
     }
     const inView=box=>box.height && box.bottom>=top-edge && box.top<=bottom+edge &&
       box.right>=left-edge && box.left<=right+edge;
-    if (!inView(rect)) {
+    if (!pinned && !inView(rect)) {
       // Select-all or a scrolled selection can end beyond the viewport.
       // Anchor to the last visible fragment in that case, not an offscreen point.
       const fragments=sel.getRangeAt(sel.rangeCount-1).getClientRects();
@@ -189,23 +246,26 @@
       }
       if(!rect){hide();return;}
     }
-    if (right-left<51 || bottom-top<28) { hide(); return; }
+    if (right-left<66 || bottom-top<30) { hide(); return; }
     bar.style.maxWidth=Math.min(bar.classList.contains('has-error')?280:100,right-left)+'px';
     host.style.setProperty('display','block','important');
     const width=bar.offsetWidth,height=bar.offsetHeight;
     const desiredTop=rect.bottom+5+height <= bottom ? rect.bottom+5 : rect.top-height-5;
-    host.style.setProperty('left',Math.max(left,Math.min(right-width,rect.left))+'px','important');
-    host.style.setProperty('top',Math.max(top,Math.min(bottom-height,desiredTop))+'px','important');
+    host.style.setProperty('left',Math.max(left,Math.min(right-width,pinned?.x??rect.left))+'px','important');
+    host.style.setProperty('top',Math.max(top,Math.min(bottom-height,pinned?.y??desiredTop))+'px','important');
   }
   function sync() {
-    if(listeners.signal.aborted || !popupEnabled)return;
+    if(!isCurrent() || !popupEnabled)return;
     const sel=getSelection();
     if(!sel || sel.isCollapsed || !sel.rangeCount){dismissed='';hide();return;}
     const links=selectedLinks(sel);
     if(!links.length){hide();return;}
-    displayed=JSON.stringify(links);
+    const signature=JSON.stringify(links);
+    if(signature!==displayed)pinned=null;
+    displayed=signature;
     if(dismissed===displayed){hide();return;}
     if(!host?.isConnected)make();
+    resetSurfaces(host);
     chosen=links;
     const tooMany=links.length>maxLinks;
     status.hidden=!tooMany;status.textContent=tooMany?'Select at most 200 links. Nothing was sent.':'';bar.classList.toggle('has-error',tooMany);
@@ -215,13 +275,14 @@
     position(sel);
   }
   function reposition() {
-    if(chosen.length)position(getSelection());
+    if(isCurrent() && chosen.length)position(getSelection());
   }
   function browserFallback(link, url, download) {
-    if(listeners.signal.aborted)return;
+    if(!isCurrent() || !popupEnabled || chosen.length)return;
     const rect=link.getBoundingClientRect();
-    directStatus?.remove();
+    resetSurfaces(host);
     const box=document.createElement('span');
+    box.setAttribute(surfaceAttr,'direct');
     box.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important';
     const shadow=box.attachShadow({mode:'closed'});
     const sheet=new CSSStyleSheet();
@@ -240,7 +301,7 @@
     open.addEventListener('click',e=>{if(!e.isTrusted)e.preventDefault();});
   }
   window.addEventListener('click',async e=>{
-    if(globalThis.__ywdDirectClicks!==true || !e.isTrusted || e.defaultPrevented || !e.cancelable || e.button!==0 ||
+    if(!isCurrent() || !popupEnabled || globalThis.__ywdDirectClicks!==true || !e.isTrusted || e.defaultPrevented || !e.cancelable || e.button!==0 ||
         e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const anchor=e.composedPath().find(node=>node instanceof HTMLAnchorElement);
     if(!anchor || anchor.getRootNode()!==document || !anchor.hasAttribute('href') ||
@@ -265,7 +326,10 @@
     try{
       const response=await chrome.runtime.sendMessage({type:'ywd-inline-click',links:[url],download:download!==null});
       if(!response?.ok)browserFallback(anchor,url,download);
-    }catch{browserFallback(anchor,url,download);}
+    }catch(err){
+      if(/extension context invalidated/i.test(err?.message||''))listeners.abort();
+      else browserFallback(anchor,url,download);
+    }
     finally{inFlight=false;}
   },options);
   function points() {
@@ -281,7 +345,7 @@
   document.addEventListener('pointercancel',()=>{pointerStart=null;},options);
   document.addEventListener('selectionchange',()=>{
     const sel=getSelection();
-    if(sel?.isCollapsed){dismissed='';hide();}
+    if(sel?.isCollapsed){dismissed='';pinned=null;hide();}
     else if(chosen.length && JSON.stringify(selectedLinks(sel))!==JSON.stringify(chosen))hide();
   },options);
   document.addEventListener('keyup',e=>{
@@ -300,6 +364,10 @@
   window.addEventListener('resize',reposition,options);
   window.visualViewport?.addEventListener('scroll',reposition,{...options,passive:true});
   window.visualViewport?.addEventListener('resize',reposition,options);
-  listeners.signal.addEventListener('abort',()=>{host?.remove();directStatus?.remove();},{once:true});
+  listeners.signal.addEventListener('abort',()=>{
+    host?.remove();directStatus?.remove();controller.remove();
+    if(globalThis.__ywdReviewNotice===updateNotice)delete globalThis.__ywdReviewNotice;
+    if(globalThis[key]===listeners)delete globalThis[key];
+  },{once:true});
   return true;
 })();

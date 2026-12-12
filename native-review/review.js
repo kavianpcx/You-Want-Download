@@ -5,7 +5,34 @@
  const files=byId('files'), primary=byId('primary'), folder=byId('folder'), withQueue=byId('queue');
  const picker=byId('queue-picker'), queueHint=byId('queue-hint'), cancel=byId('cancel'), feedback=byId('feedback');
  let directory='', busy=false;
- const checks=[], entries=[];
+ const checks=[], entries=[], iconGroups=new Map();
+ const list=files.closest('section'), loading=byId('review-loading');
+ const finishLoading=()=>{loading.remove();list.setAttribute('aria-busy','false');};
+ const yieldForPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+ const showType=(type,glyph,data)=>{
+   delete type.dataset.iconState;
+   if(!data){type.replaceChildren(glyph);return;}
+   const img=document.createElement('img');img.alt='';
+   img.addEventListener('error',()=>type.replaceChildren(glyph),{once:true});
+   img.src=data;type.replaceChildren(img);
+ };
+ async function resolveIcons(){
+   // One lookup per suffix, with at most three native calls outstanding.
+   const todo=[...iconGroups];
+   let next=0;
+   async function worker(){
+     for(let group;(group=todo[next++]);){
+       const [ext,rows]=group;
+       let data='';
+       try {
+         const value=await api.FileTypeIcon(ext);
+         if(typeof value==='string'&&value.length<=30000&&/^data:image\/png;base64,[a-z0-9+/]+=*$/i.test(value))data=value;
+       } catch {}
+       for(const [type,glyph] of rows)showType(type,glyph,data);
+     }
+   }
+   await Promise.all(Array.from({length:Math.min(3,todo.length)},worker));
+ }
  const hiding=byId('hide-pages'),navigation=byId('hide-nav'),images=byId('hide-images'),selectVisible=byId('select-visible');
  const visible=()=>entries.filter(e=>!e.row.hidden);
  const linkKind=raw=>{
@@ -48,7 +75,9 @@
    if(!api)throw Error('Open this review from the desktop app.');
    const model=await api.Review();
    if (['cinema','light','cute','black','matrix'].includes(model.theme)) document.documentElement.dataset.theme=model.theme;
-   model.links.forEach((url,i)=>{
+   if(model.links.length>32)await yieldForPaint();
+   const fragment=document.createDocumentFragment();
+   for(const [i,url] of model.links.entries()){
      const row=document.createElement('tr'), label=document.createElement('label'), box=document.createElement('input');
      const cell=(cls='')=>{const td=document.createElement('td');td.className=cls;row.append(td);return td;};
      box.type='checkbox';box.id='review-item-'+i;box.checked=model.links.length===1;box.onchange=sync;checks.push(box);
@@ -64,12 +93,12 @@
      type.dataset.kind=archive?'archive':executable?'program':picture?'image':'file';
      const path=document.createElementNS(glyph.namespaceURI,'path');
      path.setAttribute('d',archive?'M4 5h16v5H4zm1 5h14v10H5zm5 3h4m-2-8v5':executable?'M3 5h18v13H3zm0 4h18m-14-2h.01m9 6 2 2-2 2m-5-4-2 2 2 2':picture?'M4 4h16v16H4zm2 13 4-5 3 3 2-2 3 4m-5-8h.01':'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6');
-     glyph.append(path);type.append(glyph);
-     Promise.resolve(api.FileTypeIcon(suffix.slice(1))).then(src=>{
-       if(/^data:image\/png;base64,[a-z0-9+/=]+$/i.test(src||'')){
-         const img=document.createElement('img');img.src=src;img.alt='';type.replaceChildren(img);
-       }
-     }).catch(()=>{});
+     glyph.append(path);
+     if(ext&&typeof api.FileTypeIcon==='function'){
+       type.dataset.iconState='pending';
+       if(!iconGroups.has(ext))iconGroups.set(ext,[]);
+       iconGroups.get(ext).push([type,glyph]);
+     }else showType(type,glyph,'');
      const file=document.createElement('strong');
      file.className='file-name';file.textContent=filename;file.title=filename;
      label.className='filename-label';label.append(type,file);
@@ -78,8 +107,12 @@
      const size=cell('file-size');size.textContent='—';size.title='Size is not requested before you confirm the download.';
      const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
      cell('source-cell').append(link);
-     files.append(row);entries.push({row,box,kind:linkKind(url),image:picture});
-   });
+     fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture});
+     if(i%32===31&&i+1<model.links.length)await yieldForPaint();
+   }
+   files.append(fragment);
+   finishLoading();
+   feedback.textContent='';
    for(const q of model.queues)picker.add(new Option(q.name,q.id));
    if(!model.queues.length){picker.add(new Option('No queues', ''));queueHint.textContent='Create a queue in Queues first.';}
    byId('directory').textContent=model.directory||'Default download folder';
@@ -102,5 +135,6 @@
    hiding.onchange=navigation.onchange=images.onchange=filter;
    selectVisible.onchange=()=>{for(const e of visible())e.box.checked=selectVisible.checked;sync();};
    filter();
- } catch(e) {feedback.textContent=String(e?.message||e);}
+   void resolveIcons();
+ } catch(e) {finishLoading();feedback.textContent=String(e?.message||e);}
 })();
