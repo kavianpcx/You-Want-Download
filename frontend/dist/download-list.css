@@ -122,8 +122,9 @@
  #navigation .nav-btn:has(.nav-number){display:flex;justify-content:center;padding-inline:4px}
  #navigation .nav-btn:has(.nav-number)>span{display:none}
 }
-@media(min-width:756px) and (max-width:1120px){
- .rail{width:192px;flex-basis:192px}
+/* Keep the label and four-digit count readable at all desktop widths. */
+@media(min-width:756px){
+ .rail{width:204px;flex-basis:204px}
 }
 
 .toolbar[hidden]{display:none!important}

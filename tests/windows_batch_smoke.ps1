@@ -201,7 +201,7 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window):
                 args=["--load-extension=" + bundle, "--disable-extensions-except=" + bundle,
                       "--window-position=0,0", "--window-size=980,720",
                       "--no-proxy-server", "--no-first-run",
-                      "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost"],
+                      "--host-resolver-rules=EXCLUDE localhost, EXCLUDE 127.0.0.1, MAP * ~NOTFOUND"],
             )
             try:
                 # The exact extension worker must have started; no patched Chrome

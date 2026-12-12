@@ -34,7 +34,7 @@ def themed(page, selector):
 
 def run(browser, url):
     for theme in THEMES:
-        for width, height in ((790, 500), (1010, 660), (1440, 900)):
+        for width, height in ((790, 500), (1010, 660), (1180, 650), (1440, 900)):
             page = browser.new_page(viewport={"width": width, "height": height}, reduced_motion="reduce")
             failures = []
             page.on("pageerror", lambda error: failures.append(str(error)))
@@ -50,6 +50,24 @@ def run(browser, url):
                 fits(page, "#file-type-control .select-trigger")
                 fits(page, ".searchbox")
                 themed(page, "#select-visible")
+            # Force four different digit lengths without inserting thousands of
+            # rows, then measure all actual labels and aligned count columns.
+            assert page.locator("#navigation").evaluate("""nav => {
+                const buttons = [...nav.querySelectorAll(".nav-btn")];
+                const values = ["9847", "912", "87", "9"];
+                const counters = buttons.map(button => button.querySelector(".nav-number"));
+                const originals = counters.map(counter => counter.textContent);
+                counters.forEach((counter, i) => { counter.textContent = values[i]; });
+                const edges = counters.map(counter => counter.getBoundingClientRect().right);
+                const fits = buttons.every((button, i) => {
+                    const label = button.querySelector("span");
+                    return label.scrollWidth <= label.clientWidth + 1 &&
+                           counters[i].scrollWidth <= counters[i].clientWidth + 1 &&
+                           label.getBoundingClientRect().right < counters[i].getBoundingClientRect().left;
+                }) && Math.max(...edges) - Math.min(...edges) <= 1;
+                counters.forEach((counter, i) => { counter.textContent = originals[i]; });
+                return fits;
+            }"""), (theme, width, "navigation overflow")
             for menu in page.locator(".app-menu details").all():
                 menu.locator("summary").click()
                 expect(menu.locator(".menu-pop")).to_be_visible()
