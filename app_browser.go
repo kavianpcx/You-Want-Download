@@ -46,7 +46,8 @@ func refreshPreparedBrowserExtension() {
 	if err != nil {
 		return
 	}
-	_, _ = browsersetup.RefreshPrepared(root, source)
+	helper, _ := browserSetupAssets.ReadFile("browser-setup-payload/ywd-browser-host.exe")
+	_, _ = browsersetup.RefreshPrepared(root, source, helper)
 }
 
 func (a *App) BrowserSetupChoices() []browsersetup.Browser {

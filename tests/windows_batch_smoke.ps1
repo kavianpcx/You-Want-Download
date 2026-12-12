@@ -36,6 +36,7 @@ first_name, second_name = "batch-keep.bin", "batch-skip.bin"
 slow_name = "row-pause-resume.bin"
 review_name, review_html = "browser-review-fixture.rar", "browser-review-index.html"
 review_queued = "browser-review-queued.zip"
+selected_names = [f"bundle-part-{i:02}.rar" for i in range(32)]
 resume_fixture = threading.Event()
 payloads = {
     "/" + first_name: bytes(range(256)) * 1024,
@@ -51,13 +52,17 @@ lock = threading.Lock()
 
 class Fixture(http.server.BaseHTTPRequestHandler):
     def respond(self, write):
-        if self.path == "/browser-qa-fixture":
+        if self.path in ("/browser-qa-fixture", "/browser-qa-selection"):
             base = f"http://127.0.0.1:{self.server.server_port}/"
             urls = "\n".join(base + name for name in (review_name, review_html))
             body = ('<!doctype html><meta charset="utf-8"><title>YWD Chrome QA fixture</title>'
                     '<link rel="icon" href="data:,">'
                     '<pre id="selection" style="font:20px Consolas;padding:32px">'
                     + html.escape(urls) + "</pre>").encode()
+            if self.path.endswith("-selection"):
+                anchors = ' '.join(f'<a href="https://files.example.org/{name}?sig=a+b%2B!">{name}</a>' for name in selected_names)
+                body = ('<!doctype html><meta charset="utf-8"><title>YWD Chrome QA selection</title>'
+                        '<link rel="icon" href="data:,"><main style="padding:24px;line-height:2">' + anchors + '</main>').encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
@@ -176,7 +181,7 @@ def verify_no_caption(hwnd):
     assert (point.y - rect.top) * 96 / dpi < 16, "Unexpected native window caption"
 
 
-def chrome_handoff(chrome, native_host, uri, env, root, read_review_window):
+def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, use_bubble=False):
     """Use a real browser context-menu command and real native host without opening any real site."""
     from playwright.sync_api import sync_playwright
     root = Path(root)
@@ -196,7 +201,7 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window):
         bundle = str(Path("browser-extension").resolve())
         with sync_playwright() as pw:
             context = pw.chromium.launch_persistent_context(
-                str(root / "chrome-profile"), executable_path=chrome, env=env, headless=False,
+                str(root / ("chrome-selection-profile" if use_bubble else "chrome-profile")), executable_path=chrome, env=env, headless=False,
                 no_viewport=True, ignore_default_args=["--disable-extensions"],
                 args=["--load-extension=" + bundle, "--disable-extensions-except=" + bundle,
                       "--window-position=0,0", "--window-size=980,720",
@@ -209,12 +214,28 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window):
                 worker = next(iter(context.service_workers), None) or context.wait_for_event("serviceworker", timeout=25000)
                 assert worker.url == "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/worker.js"
                 page = context.pages[0]
-                page.goto(uri + "/browser-qa-fixture", wait_until="load")
+                source_url = uri + ("/browser-qa-selection" if use_bubble else "/browser-qa-fixture")
+                page.goto(source_url, wait_until="load")
                 tabs = list(context.pages)
                 created = []
                 context.on("page", lambda new_page: created.append(new_page))
                 assert len(tabs) == 1, "The Chrome test must start with exactly one tab"
                 page.bring_to_front()
+                if use_bubble:
+                    page.locator("main").click(position={"x": 4, "y": 4})
+                    page.keyboard.press("Control+a")
+                    bubble = page.locator("span[style*='2147483647']").first
+                    bubble.wait_for(state="visible", timeout=10000)
+                    box = bubble.bounding_box()
+                    assert box is not None
+                    page.mouse.click(box["x"]+24, box["y"]+box["height"]/2)
+                    review = read_review_window()
+                    page.evaluate("document.title")
+                    assert not created and context.pages == tabs and page.url == source_url
+                    pick(review, selected_names[0], {"CheckBox", "Text"}, timeout=20)
+                    pick(review, selected_names[-1], {"CheckBox", "Text"}, timeout=20)
+                    print("PASS Chrome default selection button → native host → Windows review with 32 links; no new tab", flush=True)
+                    return review
                 # Select on screen like the browser user. The fixture's only
                 # text is two local URLs; no browser link navigation occurs.
                 selection = page.locator("#selection")
@@ -495,6 +516,9 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             wait_for(lambda: not (user32.GetWindowLongW(review.handle, -20) & 0x8),
                      "Review stayed always-on-top after opening", 12)
             review_closes("Cancel")
+            if chrome:
+                chrome_handoff(chrome, native_host, uri, env, root, wait_review, use_bubble=True)
+                review_closes("Cancel")
             assert window.exists() and app.poll() is None, "Closing review closed the main application"
             assert snapshot_requests() == before_review, "Canceling browser review made a network request"
             review = send_browser_links()

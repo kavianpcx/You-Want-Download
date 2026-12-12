@@ -76,7 +76,7 @@ func PackageVersion(source fs.FS) (string, error) {
 
 // Refresh only a previously prepared app-owned copy. Never register the
 // host, open a browser, alter profiles, or overwrite a newer unpacked build.
-func RefreshPrepared(root string, source fs.FS) (bool, error) {
+func RefreshPrepared(root string, source fs.FS, bundledHelper ...[]byte) (bool, error) {
 	directory, err := VerifyDirectory(root)
 	if err != nil {
 		return false, nil
@@ -97,7 +97,17 @@ func RefreshPrepared(root string, source fs.FS) (bool, error) {
 	if !isLaterExtensionVersion(next.Version, old.Version) {
 		return false, nil
 	}
-	_, _, err = Prepare(root, source, nil)
+	// Update the helper only when the user has already prepared the native
+	// messaging manifest here. Existing browser registrations point to this
+	// stable manifest. Do not write a new Chrome registry entry.
+	var helper []byte
+	if len(bundledHelper) > 0 {
+		manifest := filepath.Join(filepath.Dir(directory), HostName+".json")
+		if info, e := os.Lstat(manifest); e == nil && info.Mode().IsRegular() {
+			helper = bundledHelper[0]
+		}
+	}
+	_, _, err = Prepare(root, source, helper)
 	return err == nil, err
 }
 
@@ -177,29 +187,37 @@ func Prepare(root string, source fs.FS, helper []byte) (directory, manifest stri
 		}
 		bundled[name] = data
 	}
+
+	if len(helper) != 0 {
+		if len(helper) < 2 || string(helper[:2]) != "MZ" {
+			return "", "", errors.New("invalid bundled native helper")
+		}
+		// Use a content-addressed helper so a running previous helper need not be overwritten.
+		digest := sha256.Sum256(helper)
+		host := filepath.Join(base, fmt.Sprintf("ywd-browser-host-%x.exe", digest[:12]))
+		if err = replace(host, helper, 0700); err != nil {
+			return "", "", err
+		}
+		manifest = filepath.Join(base, HostName+".json")
+		data, err := json.Marshal(hostManifest{HostName, "You Want Download browser handoff", host, "stdio", []string{Origin}})
+		if err != nil {
+			return "", "", err
+		}
+		if err = replace(manifest, append(data, '\n'), 0600); err != nil {
+			return "", "", err
+		}
+	}
+	// The manifest version is the upgrade marker, written only after both the
+	// helper and all other extension files are in place.
 	for _, name := range files {
+		if name == "manifest.json" {
+			continue
+		}
 		if e := replace(filepath.Join(directory, name), bundled[name], 0600); e != nil {
 			return "", "", fmt.Errorf("write extension file %s: %w", name, e)
 		}
 	}
-	if len(helper) == 0 {
-		return directory, "", nil
-	}
-	if len(helper) < 2 || string(helper[:2]) != "MZ" {
-		return "", "", errors.New("invalid bundled native helper")
-	}
-	// Use a content-addressed helper so a running previous helper need not be overwritten.
-	digest := sha256.Sum256(helper)
-	host := filepath.Join(base, fmt.Sprintf("ywd-browser-host-%x.exe", digest[:12]))
-	if err = replace(host, helper, 0700); err != nil {
-		return "", "", err
-	}
-	manifest = filepath.Join(base, HostName+".json")
-	data, err := json.Marshal(hostManifest{HostName, "You Want Download browser handoff", host, "stdio", []string{Origin}})
-	if err != nil {
-		return "", "", err
-	}
-	if err = replace(manifest, append(data, '\n'), 0600); err != nil {
+	if err = replace(filepath.Join(directory, "manifest.json"), bundled["manifest.json"], 0600); err != nil {
 		return "", "", err
 	}
 	return directory, manifest, nil

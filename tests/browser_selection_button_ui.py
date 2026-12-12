@@ -145,6 +145,7 @@ def run(port):
         page.locator("#direct").evaluate("a=>a.parentElement.removeAttribute('style')")
         page.set_viewport_size({"width":790,"height":500})
         # Browser-native navigation is observed without leaving the local test fixture.
+        page.evaluate("window.__ywdDirectClicks=true")
         page.evaluate("""() => {
           window.normalClicks=[];
           window.addEventListener('click', event => {

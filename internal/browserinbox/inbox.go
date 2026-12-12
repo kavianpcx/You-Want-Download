@@ -11,8 +11,8 @@ import (
 	"time"
 )
 
-const MaxBytes = 65536
-const MaxLinks = 20
+const MaxBytes = 524288
+const MaxLinks = 100
 
 var errPacket = errors.New("invalid or oversized browser links")
 

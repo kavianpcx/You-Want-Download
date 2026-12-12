@@ -24,7 +24,7 @@ equal(manifest.optional_host_permissions, undefined);
 equal(manifest.externally_connectable, undefined);
 equal(isInlineLink('https://files.example.org/archive.zip?token=abc'), true);
 for (const unsafe of ['http://127.1/a','http://[::1]/a','http://printer.local/a','http://printer/a','https://user@files.example.org/a','https://files.example.org/','https://foo.home.arpa/x','file:///x','data:text/plain,x','javascript:1']) equal(isInlineLink(unsafe), false, unsafe);
-equal(manifest.content_scripts, undefined);
+deepEqual(manifest.content_scripts,[{matches:['http://*/*','https://*/*'],js:['selection-button.js'],run_at:'document_idle'}]);
 equal(manifest.action.default_icon, manifest.icons['512']);
 const icon = await readFile(new URL('../browser-extension/' + manifest.action.default_icon, import.meta.url));
 equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
@@ -88,7 +88,8 @@ globalThis.chrome = {
     if(blocked) throw new Error('Current frame not granted');
     if(x.func?.name==='showContextNotice'){notices.push(x);return [{result:true}];}
     if(x.func?.name==='pageAnchors') return [{result:x.func()}];
-    if(x.files){inlineActive=true;return [{result:true}];}
+    if(x.files){return [{result:true}];}
+    if(x.func?.name==='startDirect'){inlineActive=true;return [{result:true}];}
     if(x.func?.name==='stopInline'){const was=inlineActive;inlineActive=false;return [{result:was}];}
     return [{ result: ['https://example.test/anchor.zip'] }];
   } }
@@ -140,9 +141,10 @@ match(notices.at(-1).args[0],/No supported download links/);
 
 mode='throw';
 pageLinks = Array.from({length:MAX_LINKS+2},(_,i)=>[`https://files.example.org/${i}.zip`,false]);
+const beforeOversize=payloads.length;
 await click({menuItemId:page.id},{id:8});
-deepEqual(payloads.at(-1)[1].links,pageLinks.slice(0,MAX_LINKS).map(([link])=>link));
-match(notices.at(-1).args[0],/reload the extension/);
+equal(payloads.length,beforeOversize);
+match(notices.at(-1).args[0],/100 unique links.*Nothing was sent/);
 blocked=true;
 const blockedCount=payloads.length;
 await click({menuItemId:page.id,frameId:6},{id:8});
@@ -162,12 +164,12 @@ const badgeCount=badges.length;
 await toolbarClick({id:9,url:'chrome://settings'});
 equal(badges.length,badgeCount);
 await toolbarClick({id:9,url:'https://public.example.org/list'});
-deepEqual(injected.at(-1),{target:{tabId:9},files:['selection-button.js']});
+deepEqual(injected.at(-2),{target:{tabId:9},files:['selection-button.js']});
 deepEqual(badges.at(-1),{tabId:9,text:'ON'});
 equal(session['ywd-file-review-tab-9'],'https://public.example.org');
 await updated(9,{status:'loading',url:'https://public.example.org/next'},{url:'https://public.example.org/next'});
 await updated(9,{status:'complete'},{url:'https://public.example.org/next'});
-deepEqual(injected.at(-1),{target:{tabId:9},files:['selection-button.js']});
+deepEqual(injected.at(-2),{target:{tabId:9},files:['selection-button.js']});
 const injectionsAfterReload=injected.length;
 await updated(9,{status:'loading',url:'https://other.example.net/'},{url:'https://other.example.net/'});
 equal(session['ywd-file-review-tab-9'],undefined);
@@ -185,7 +187,7 @@ await removed(9);
 equal(session['ywd-file-review-tab-9'],undefined);
 inlineActive=false;
 await toolbarClick({id:11}); // browser may omit tab.url; the injected script still checks it
-deepEqual(injected.at(-1),{target:{tabId:11},files:['selection-button.js']});
+deepEqual(injected.at(-2),{target:{tabId:11},files:['selection-button.js']});
 const sender = {id:'extension-test',tab:{id:9},frameId:0,url:'https://public.example.org/list'};
 const chosen = 'https://files.example.org/a.zip?sig=a+b%2B!';
 const request = {type:'ywd-inline-review',links:[chosen]};
@@ -199,7 +201,7 @@ const reply = await new Promise(resolve=>equal(message(request,sender,resolve),t
 deepEqual(reply,{ok:true});
 deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[chosen]}]);
 const inlineOpened = opened.length;
-const inlineBatch = [chosen,'https://files.example.org/b.zip'];
+const inlineBatch = [chosen,...Array.from({length:MAX_LINKS-1},(_,i)=>'https://files.example.org/' + i + '.rar')];
 await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true));
 deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:inlineBatch}]);
 equal(opened.length,inlineOpened);

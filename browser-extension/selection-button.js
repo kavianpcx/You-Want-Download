@@ -1,6 +1,7 @@
-/* Injected into the isolated world only after a click on the extension's toolbar icon. */
+/* Selection review is active on Chrome-approved websites. Direct clicks remain opt-in. */
 (() => {
   const key = '__ywdSelectionBubble';
+  const maxLinks=100;
   if (globalThis[key]) return true; // reinjection after same-origin navigation is idempotent
   if (!document.documentElement || !/^https?:$/.test(location.protocol)) return false;
   const listeners = new AbortController();
@@ -42,7 +43,7 @@
       const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
       for(let node=root; node && remaining-->0; node=walker.nextNode()) {
         if(node.matches('a[href]'))accept(node);
-        if(found.size>20)return [];
+        if(found.size>maxLinks)return [...found];
       }
       if(remaining<=0)return [];
     }
@@ -90,7 +91,7 @@
     dismiss.addEventListener('click',e=>{e.stopPropagation();if(e.isTrusted){dismissed=displayed;hide();}});
     action.addEventListener('click',async e=>{
       e.stopPropagation();
-      if(!e.isTrusted || !chosen.length)return;
+      if(!e.isTrusted || !chosen.length || chosen.length>maxLinks)return;
       const selection=getSelection();
       if(!selection || selection.isCollapsed || JSON.stringify(selectedLinks(selection))!==JSON.stringify(chosen)){
         hide();
@@ -135,7 +136,7 @@
     }
     if (!rect.height || rect.bottom < top-edge || rect.top > bottom+edge || rect.right < left-edge || rect.left > right+edge) { hide(); return; }
     if (right-left<54 || bottom-top<28) { hide(); return; }
-    bar.style.maxWidth=Math.min(100,right-left)+'px';
+    bar.style.maxWidth=Math.min(bar.classList.contains('has-error')?280:100,right-left)+'px';
     host.style.setProperty('display','block','important');
     const width=bar.offsetWidth,height=bar.offsetHeight;
     const desiredTop=rect.bottom+5+height <= bottom ? rect.bottom+5 : rect.top-height-5;
@@ -152,7 +153,9 @@
     if(dismissed===displayed){hide();return;}
     if(!host?.isConnected)make();
     chosen=links;
-    status.hidden=true;status.textContent='';bar.classList.remove('has-error');
+    const tooMany=links.length>maxLinks;
+    status.hidden=!tooMany;status.textContent=tooMany?'Select at most 100 links. Nothing was sent.':'';bar.classList.toggle('has-error',tooMany);
+    action.disabled=tooMany;
     label.textContent='Review'+(links.length>1?' '+links.length:'');
     action.setAttribute('aria-label',`Review ${links.length === 1 ? 'link' : links.length+' links'} in You Want Download`);
     action.title='Review selected links in You Want Download';
@@ -184,7 +187,7 @@
     open.addEventListener('click',e=>{if(!e.isTrusted)e.preventDefault();});
   }
   window.addEventListener('click',async e=>{
-    if(!e.isTrusted || e.defaultPrevented || !e.cancelable || e.button!==0 ||
+    if(globalThis.__ywdDirectClicks!==true || !e.isTrusted || e.defaultPrevented || !e.cancelable || e.button!==0 ||
         e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const anchor=e.composedPath().find(node=>node instanceof HTMLAnchorElement);
     if(!anchor || anchor.getRootNode()!==document || !anchor.hasAttribute('href') ||
@@ -229,7 +232,8 @@
     else if(chosen.length && JSON.stringify(selectedLinks(sel))!==JSON.stringify(chosen))hide();
   },options);
   document.addEventListener('keyup',e=>{
-    if(e.isTrusted && e.shiftKey && /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key))sync();
+    if(e.isTrusted && (e.shiftKey && /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key) ||
+       (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='a'))sync();
   },options);
   document.addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Escape'){dismissed=displayed;hide();directStatus?.remove();}},options);
   window.addEventListener('scroll',reposition,{...options,capture:true,passive:true});
@@ -237,6 +241,5 @@
   window.visualViewport?.addEventListener('scroll',reposition,{...options,passive:true});
   window.visualViewport?.addEventListener('resize',reposition,options);
   listeners.signal.addEventListener('abort',()=>{host?.remove();directStatus?.remove();},{once:true});
-  sync();
   return true;
 })();

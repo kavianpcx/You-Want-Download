@@ -167,6 +167,24 @@ func TestRefreshPreparedOnlyUpdatesKnownOlderBundle(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(directory), HostName+".json")); !os.IsNotExist(err) {
 		t.Fatalf("update installed a native host: %v", err)
 	}
+	// Automatic refresh must upgrade an already prepared native helper at
+	// the same manifest path, or Chrome still rejects batches above 20.
+	_, hostManifestPath, err := Prepare(root, newer, []byte("MZ old helper"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldManifest, err := os.ReadFile(hostManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := RefreshPrepared(root, makeSource("0.5.0", "owned-id"), []byte("MZ new helper")); !ok || err != nil {
+		t.Fatalf("refresh existing native helper: %v %v", ok, err)
+	}
+	newManifest, err := os.ReadFile(hostManifestPath)
+	if err != nil || string(oldManifest) == string(newManifest) {
+		t.Fatalf("native host manifest did not move to the new helper: %v", err)
+	}
+
 	if ok, err := RefreshPrepared(root, makeSource("0.4.5", "owned-id")); ok || err != nil {
 		t.Fatalf("downgraded the extension: %v %v", ok, err)
 	}

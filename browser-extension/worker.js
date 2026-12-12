@@ -33,6 +33,7 @@ function isDirectLink(url) {
 }
 
 async function forwardLinks(review) {
+  if (review.limited) return { ok:false, reason:'too-many' };
   if (!review.links.length) return { ok:false, reason:'no-links' };
   try {
     const reply = await chrome.runtime.sendNativeMessage(nativeHost, { links: review.links });
@@ -69,6 +70,7 @@ function showContextNotice(text) {
 
 const setupHint='Open You Want Download → Settings → General → Set up in browser. Then reload the extension.';
 const outcomeHint={
+  'too-many':'Select at most 100 unique links at a time. Nothing was sent.',
   'no-links':'No supported download links found. Select HTTP(S) links or right-click a direct file link.',
   'frame-restricted':'The browser blocked access to links in this frame. Right-click a direct link to send it, or copy its URL into the desktop app.',
   'rejected':'The desktop helper could not accept these links. Try one direct link or paste the links into the desktop app.',
@@ -87,7 +89,7 @@ async function notifyContext(info,tab,outcome) {
 }
 
 // Runs only on the current tab after the person explicitly chooses our menu.
-function selectedAnchorURLs() {
+function selectedAnchorURLs(limit) {
   const selection=globalThis.getSelection();
   if (!selection || selection.isCollapsed) return [];
   const found=new Set();
@@ -101,7 +103,7 @@ function selectedAnchorURLs() {
       if(node.matches?.('a[href]') && range.intersectsNode(node)){
         const url=node.href;
         if(typeof url==='string' && url.length<=2048 && /^https?:\/\//i.test(url))found.add(url);
-        if(found.size>=21)return [...found];
+        if(found.size>=limit)return [...found];
       }
     }
     const ancestor=root.closest?.('a[href]');
@@ -143,7 +145,8 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
   if ((page || info.selectionText) && Number.isInteger(tab?.id)) {
     try {
       const results = await chrome.scripting.executeScript({
-        target: frameTarget(info, tab), func: page ? pageAnchors : selectedAnchorURLs
+        target: frameTarget(info, tab), func: page ? pageAnchors : selectedAnchorURLs,
+        ...(page ? {} : {args:[MAX_LINKS + 1]})
       });
       const candidates = results[0]?.result;
       if (Array.isArray(candidates)) {
@@ -158,7 +161,11 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
       }
     } catch { frameRestricted=true; /* Review only the explicit link or text, if any. */ }
   }
-  if (!page && typeof info.selectionText === 'string' && info.selectionText.length <= 16384)
+  if (!page && typeof info.selectionText === 'string' && info.selectionText.length > 524288) {
+    await notifyContext(info,tab,{ok:false,reason:'too-many'});
+    return;
+  }
+  if (!page && typeof info.selectionText === 'string' && info.selectionText.length <= 524288)
     source.push(...info.selectionText.trim().split(/\s+/u));
   const review=collectLinks(source);
   const outcome=frameRestricted&&!review.links.length ? {ok:false,reason:'frame-restricted'} : await forwardLinks(review);
@@ -179,15 +186,19 @@ async function setInlineBadge(tabId, enabled, title = enableTitle) {
   await chrome.action.setTitle({ tabId, title:enabled ? 'You Want Download: reviewing direct file clicks on this tab (click to turn off)' : title }).catch(() => {});
 }
 async function enableInline(tabId) {
-  const [result] = await chrome.scripting.executeScript({ target:{tabId}, files:['selection-button.js'] });
+  await chrome.scripting.executeScript({ target:{tabId}, files:['selection-button.js'] });
+  const [result] = await chrome.scripting.executeScript({target:{tabId},func:startDirect});
   return result?.result === true;
 }
-function stopInline() {
-  const listener = globalThis.__ywdSelectionBubble;
-  if (!listener) return false;
-  listener.abort();
-  delete globalThis.__ywdSelectionBubble;
+function startDirect() {
+  if (!globalThis.__ywdSelectionBubble) return false;
+  globalThis.__ywdDirectClicks=true;
   return true;
+}
+function stopInline() {
+  const was=globalThis.__ywdDirectClicks===true;
+  globalThis.__ywdDirectClicks=false;
+  return was;
 }
 chrome.action.onClicked.addListener(async tab => {
   const tabId=tab?.id, origin=tabOrigin(tab?.url);
