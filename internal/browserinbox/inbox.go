@@ -12,7 +12,7 @@ import (
 )
 
 const MaxBytes = 524288
-const MaxLinks = 100
+const MaxLinks = 200
 
 var errPacket = errors.New("invalid or oversized browser links")
 

@@ -45,7 +45,7 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 .review-list{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel);min-height:0}
 .review-filters{padding:9px 10px;border-bottom:1px solid var(--line);font-size:12px}
 .review-filters label{font-weight:550}
-#hidden-count{color:var(--muted);font-size:11px}
+#visible-count,#hidden-count{color:var(--muted);font-size:11px}
 .list-head{display:flex;align-items:center;justify-content:space-between;padding:5px 12px 5px 67px;background:var(--theme-header,var(--panel2));border-bottom:1px solid var(--line);font-size:11px;font-weight:650;color:var(--muted)}
 .file-format{font-size:10px;font-weight:700;text-align:right;color:var(--muted)}
 .type svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}

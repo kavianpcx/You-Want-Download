@@ -52,7 +52,7 @@ Once registered, use the context menu to open desktop review, then tick the file
 
 ## Button next to a selection
 
-Once Chrome grants the extension access to a site, no toolbar toggle is required for selection. Highlight the text of one or more direct links and click **Review** beside the selection. The button appears only for actual selected links to public-looking HTTP(S) addresses, not plain text, browser-internal pages, or local addresses. Review accepts up to 100 links at once. For plain HTTP(S) URLs, use the existing selection context menu.
+Once Chrome grants the extension access to a site, no toolbar toggle is required for selection. Highlight the text of one or more direct links and click **Review** beside the selection. The button appears only for actual selected links to public-looking HTTP(S) addresses, not plain text, browser-internal pages, or local addresses. Review accepts up to 200 links at once. For plain HTTP(S) URLs, use the existing selection context menu.
 
 One link opens desktop confirmation; several open the desktop review list when the helper is available. If handoff fails, the same control shows instructions and **Retry**, without opening a new tab. Nothing downloads until you confirm it in the desktop app. Press Escape or × to dismiss the button. Manage selection access from the extension’s Chrome site-access settings. The toolbar switch controls direct-file clicks only. The optional button does not capture normal downloads or browser authentication.
 

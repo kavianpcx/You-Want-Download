@@ -1,7 +1,7 @@
 /* Selection review is active on Chrome-approved websites. Direct clicks remain opt-in. */
 (() => {
   const key = '__ywdSelectionBubble';
-  const maxLinks=100;
+  const maxLinks=200;
   if (globalThis[key]) return true; // reinjection after same-origin navigation is idempotent
   if (!document.documentElement || !/^https?:$/.test(location.protocol)) return false;
   const listeners = new AbortController();
@@ -154,7 +154,7 @@
     if(!host?.isConnected)make();
     chosen=links;
     const tooMany=links.length>maxLinks;
-    status.hidden=!tooMany;status.textContent=tooMany?'Select at most 100 links. Nothing was sent.':'';bar.classList.toggle('has-error',tooMany);
+    status.hidden=!tooMany;status.textContent=tooMany?'Select at most 200 links. Nothing was sent.':'';bar.classList.toggle('has-error',tooMany);
     action.disabled=tooMany;
     label.textContent='Review'+(links.length>1?' '+links.length:'');
     action.setAttribute('aria-label',`Review ${links.length === 1 ? 'link' : links.length+' links'} in You Want Download`);

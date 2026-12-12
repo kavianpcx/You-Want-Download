@@ -1,4 +1,4 @@
-export const MAX_LINKS = 100;
+export const MAX_LINKS = 200;
 export const MAX_SELECTION = 524288;
 const MAX_URL = 2048;
 

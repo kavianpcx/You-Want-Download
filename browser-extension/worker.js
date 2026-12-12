@@ -1,4 +1,4 @@
-import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS } from './links.js';
+import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS, MAX_SELECTION } from './links.js';
 
 const directMenu = 'download-direct-ywd';
 const selectionMenu = 'send-to-you-want-download';
@@ -70,7 +70,7 @@ function showContextNotice(text) {
 
 const setupHint='Open You Want Download → Settings → General → Set up in browser. Then reload the extension.';
 const outcomeHint={
-  'too-many':'Select at most 100 unique links at a time. Nothing was sent.',
+  'too-many':'Select at most 200 unique links at a time. Nothing was sent.',
   'no-links':'No supported download links found. Select HTTP(S) links or right-click a direct file link.',
   'frame-restricted':'The browser blocked access to links in this frame. Right-click a direct link to send it, or copy its URL into the desktop app.',
   'rejected':'The desktop helper could not accept these links. Try one direct link or paste the links into the desktop app.',
@@ -161,12 +161,15 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
       }
     } catch { frameRestricted=true; /* Review only the explicit link or text, if any. */ }
   }
-  if (!page && typeof info.selectionText === 'string' && info.selectionText.length > 524288) {
+  if (!page && typeof info.selectionText === 'string' && info.selectionText.length > MAX_SELECTION) {
     await notifyContext(info,tab,{ok:false,reason:'too-many'});
     return;
   }
-  if (!page && typeof info.selectionText === 'string' && info.selectionText.length <= 524288)
-    source.push(...info.selectionText.trim().split(/\s+/u));
+  if (!page && typeof info.selectionText === 'string') {
+    for (const token of info.selectionText.trim().split(/\s+/u)) {
+      if (/^https?:\/\//i.test(token)) source.push(token);
+    }
+  }
   const review=collectLinks(source);
   const outcome=frameRestricted&&!review.links.length ? {ok:false,reason:'frame-restricted'} : await forwardLinks(review);
   await notifyContext(info,tab,outcome);

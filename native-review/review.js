@@ -28,6 +28,7 @@
  const sync=()=>{
    const toQueue=withQueue.checked;
    const shown=visible(), picked=shown.filter(e=>e.box.checked).length;
+   byId('visible-count').textContent=shown.length+' links visible';
    selectVisible.indeterminate=picked>0&&picked<shown.length;
    selectVisible.checked=shown.length>0&&picked===shown.length;
    selectVisible.disabled=busy||!shown.length;

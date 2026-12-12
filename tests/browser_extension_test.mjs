@@ -52,6 +52,7 @@ const pageAnchors = [
 ];
 let pageLinks = pageAnchors;
 let scannedLinks;
+let selectedResult = ['https://example.test/anchor.zip'];
 globalThis.document = {get links() {
   scannedLinks = (scannedLinks || 0) + 1;
   return pageLinks.map(([href,download])=>({href,hasAttribute:name=>name==='download' && download}));
@@ -91,7 +92,7 @@ globalThis.chrome = {
     if(x.files){return [{result:true}];}
     if(x.func?.name==='startDirect'){inlineActive=true;return [{result:true}];}
     if(x.func?.name==='stopInline'){const was=inlineActive;inlineActive=false;return [{result:was}];}
-    return [{ result: ['https://example.test/anchor.zip'] }];
+    return [{ result: selectedResult }];
   } }
 };
 await import('../browser-extension/worker.js');
@@ -144,7 +145,7 @@ pageLinks = Array.from({length:MAX_LINKS+2},(_,i)=>[`https://files.example.org/$
 const beforeOversize=payloads.length;
 await click({menuItemId:page.id},{id:8});
 equal(payloads.length,beforeOversize);
-match(notices.at(-1).args[0],/100 unique links.*Nothing was sent/);
+match(notices.at(-1).args[0],/200 unique links.*Nothing was sent/);
 blocked=true;
 const blockedCount=payloads.length;
 await click({menuItemId:page.id,frameId:6},{id:8});
@@ -251,7 +252,12 @@ if (process.env.YWD_NATIVE_HELPER) {
     await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true));
     const batchInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
     deepEqual(batchInbox.links,inlineBatch);
-    equal(calls,2);
+    selectedResult=inlineBatch;
+    await click({menuItemId:multi.id,selectionText:'Selected names'}, {id:8});
+    const menuInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
+    deepEqual(menuInbox.links,inlineBatch);
+    equal(opened.length,0);
+    equal(calls,3);
     console.log('Exact direct-link and batch URLs reached the review inbox through the real native host executable');
   } finally { await rm(box,{recursive:true,force:true}); }
 }
