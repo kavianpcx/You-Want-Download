@@ -10,16 +10,16 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
-![You Want Download v0.3.0 compact desktop interface: download table, real menus, progress bars, and connections](assets/app-preview-v0.3.webp)
+![You Want Download v0.5.18: download table, search, progress, and transfer controls](assets/app-preview-v0.5.18.webp)
 
-*Screenshot of the actual shipped HTML/CSS interface exercised in Chromium with **sample transfers**, not an image of a live download or a screenshot of the desktop window. The app uses a frameless window with custom title-bar controls.*
+*Preview of the v0.5.18 interface, captured in Chromium with sample transfers. See GitHub Releases above for the currently published version.*
 
 ## Download / install
 
 | Windows 10 / 11 x64 | File |
 | --- | --- |
-| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-0.5.11-x64-Setup.exe` |
-| Standalone portable program, no installation | `You-Want-Download-0.5.11-Portable.exe` |
+| Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-X.Y.Z-x64-Setup.exe` |
+| Standalone portable program, no installation | `You-Want-Download-X.Y.Z-Portable.exe` |
 
 Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
@@ -84,6 +84,10 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 **From the browser:** Right-click a single link and pick **Download with You Want Download…**. The app receives the URL without copying from the clipboard and shows its Add URL confirmation. Nothing is downloaded before you choose **Start download**. The separate selected-links browser review remains available for multiple links.
 
 See [named queues and selected-link review](docs/named-download-queues.md), [optional browser setup](docs/browser-extension.md) and [the IDM feature comparison](docs/feature-comparison.md). Start the optional browser setup from app Settings. The app supplies the extension; the browser still requires you to approve loading it. Browser integration does not intercept unrelated downloads. This is independent MIT-licensed software.
+
+![Browser downloads review: file-type icons, selected downloads, destination and queue](assets/browser-review-preview-v0.5.18.webp)
+
+*The companion interface in Chromium with sample links. In the installed app it opens in a separate desktop window, not a browser tab.*
 
 ## Use multiple Internet connections
 
