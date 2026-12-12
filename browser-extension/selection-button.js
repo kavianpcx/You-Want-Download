@@ -47,11 +47,12 @@
     const found = new Set();
     let remaining = 4000;
     const ranges=[];
+    const editable='input,textarea,[contenteditable]:not([contenteditable=false])';
     for (let i=0; i<Math.min(selection.rangeCount,8); i++) {
       const r=selection.getRangeAt(i), common=r.commonAncestorContainer;
       const root=common.nodeType===Node.ELEMENT_NODE?common:common.parentElement;
-      if (!root || root.closest('input,textarea,[contenteditable]:not([contenteditable=false])')) continue;
-      ranges.push(r);
+      if (!root || root.closest(editable)) continue;
+      let includesEditable=false;
       function accept(anchor) {
         if (!anchor || anchor.closest('[contenteditable]:not([contenteditable=false])') ||
             !r.intersectsNode(anchor) || !candidate(anchor.href)) return;
@@ -66,9 +67,11 @@
       const walker=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT);
       for(let node=root; node && remaining-->0; node=walker.nextNode()) {
         if(node.matches('a[href]'))accept(node);
+        if(!includesEditable && node.matches(editable) && r.intersectsNode(node))includesEditable=true;
         if(found.size>maxLinks)return [...found];
       }
       if(remaining<=0)return [];
+      if(!includesEditable)ranges.push(r);
     }
     // If there are real links, their destinations are authoritative. Do not
     // also forward misleading URL-shaped labels displayed by a webpage.
