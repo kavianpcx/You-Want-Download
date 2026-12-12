@@ -51,7 +51,7 @@ func TestSchedulerNarrowRPC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	snap := value.(schedulerState)
+	snap := value.(downloader.QueueListState)
 	if len(snap.Items) != 1 || !snap.Items[0].QueueHeld || snap.Items[0].FileName != "file.zip" || snap.Queues[0].Name != "Night" || snap.Queues[0].ScheduledAt != "" || snap.Queues[0].RetryLimit != 4 {
 		t.Fatalf("wrong state: %#v", snap)
 	}

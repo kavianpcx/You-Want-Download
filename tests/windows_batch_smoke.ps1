@@ -490,12 +490,19 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             queue_user32.GetAncestor.restype = ctypes.c_void_p
             assert queue_user32.GetAncestor(queue_window.handle, 3) == queue_window.handle
             assert window.exists(), "Queues replaced the main downloads list"
+            pick(queue_window, "No queues yet", {"Text", "Group", "Pane"}, timeout=30)
+            compact_queue_width = queue_window.rectangle().width()
+            compact_queue_height = queue_window.rectangle().height()
+            screenshot(queue_window, "windows-queues-compact.png")
             pick(queue_window, "New queue", {"Button"}, timeout=30).click_input()
             queue_name = pick(queue_window, "Queue name", {"Edit"}, timeout=30)
             queue_name.click_input()
             send_keys("Later", with_spaces=True)
             pick(queue_window, "Create", {"Button"}, timeout=30).click_input()
             pick(queue_window, "Queue created.", {"Text"}, timeout=30, prefix=True)
+            wait_for(lambda: queue_window.rectangle().width() > compact_queue_width * 1.65
+                     and queue_window.rectangle().height() > compact_queue_height * 1.55,
+                     "Native Queues did not expand from the compact first-queue window")
             pick(queue_window, "No downloads in this queue yet.", {"DataItem", "Custom", "ListItem", "Text"}, timeout=30)
             assert pick(queue_window, "Add downloads", {"Button"}).is_enabled()
             rename_icon = pick(queue_window, "Rename queue: Later", {"Button"})
@@ -508,6 +515,11 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             import_action = pick(queue_window, "Import selected", {"Button"}, timeout=30)
             assert not import_action.is_enabled()
             screenshot(queue_window, "windows-queue-import.png")
+            import_search = pick(queue_window, "Find downloads", {"Edit"}, timeout=30)
+            import_search.click_input()
+            send_keys(slow_name, with_spaces=True)
+            pick(queue_window, "No matching downloads.", {"Text"}, timeout=30)
+            assert not import_action.is_enabled(), "Completed download is not eligible for import"
             pick(queue_window, "Close import", {"Button"}, timeout=30).click_input()
             assert snapshot_requests() == before_queue, "Creating a queue initiated a transfer"
             screenshot(queue_window, "windows-new-empty-queue.png")

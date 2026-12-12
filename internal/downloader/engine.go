@@ -23,7 +23,8 @@ import (
 )
 
 const MinPartSize int64 = 512 * 1024
-const MaxConnections = 16
+const MaxConnections = 32
+const DefaultConnections = 8
 
 var rangePattern = regexp.MustCompile(`^bytes\s+(\d+)-(\d+)/(\d+|\*)$`)
 var invalidName = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]`)
@@ -113,7 +114,7 @@ type Engine struct {
 
 func New(stateFile, downloadDir string) *Engine {
 	return &Engine{stateFile: stateFile, downloadDir: downloadDir,
-		settings: Settings{Concurrency: 3, Segments: 4, DownloadDirectory: downloadDir, NetworkMode: "system", Retries: 2, AutoPaste: true},
+		settings: Settings{Concurrency: 3, Segments: DefaultConnections, DownloadDirectory: downloadDir, NetworkMode: "system", Retries: 2, AutoPaste: true},
 		active:   map[string]context.CancelFunc{}, signal: make(chan struct{}, 1), done: make(chan struct{}),
 	}
 }
@@ -236,6 +237,13 @@ func (e *Engine) snapshotLocked() Snapshot {
 	return s
 }
 func (e *Engine) Snapshot() Snapshot { e.mu.Lock(); defer e.mu.Unlock(); return e.snapshotLocked() }
+
+// HasQueues reports whether the scheduler has queues without copying download history.
+func (e *Engine) HasQueues() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return len(e.queues) != 0
+}
 func (e *Engine) save() error {
 	e.saveMu.Lock()
 	defer e.saveMu.Unlock()
@@ -395,7 +403,7 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 	}
 	if count < 1 || count > MaxConnections {
 		e.mu.Unlock()
-		return "", errors.New("connections must be 1–16")
+		return "", errors.New("connections must be 1–32")
 	}
 	j := &Job{ID: newID(), URL: link, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, Connections: count, SHA256: digest}
 	e.jobs = append([]*Job{j}, e.jobs...)
@@ -508,7 +516,7 @@ func (e *Engine) UpdateSettings(s Settings) error {
 		s = old
 	}
 	if s.Concurrency < 1 || s.Concurrency > 8 || s.Segments < 1 || s.Segments > MaxConnections || s.Retries < 0 || s.Retries > 5 {
-		return errors.New("simultaneous downloads 1–8, connections per file 1–16, retries 0–5")
+		return errors.New("simultaneous downloads 1–8, connections per file 1–32, retries 0–5")
 	}
 	if s.SpeedLimitKiB != 0 && (s.SpeedLimitKiB < 64 || s.SpeedLimitKiB > 1048576) {
 		return errors.New("per-file speed limit must be 0 (unlimited) or 64–1048576 KiB/s")
@@ -562,7 +570,7 @@ func (e *Engine) UpdateSettings(s Settings) error {
 }
 func (e *Engine) SetConnections(id string, count int) error {
 	if count < 1 || count > MaxConnections {
-		return errors.New("connections must be 1–16")
+		return errors.New("connections must be 1–32")
 	}
 	e.mu.Lock()
 	j, err := e.findLocked(id)
@@ -982,13 +990,28 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 		workers = settings.Segments
 	}
 	workers = max(1, min(workers, MaxConnections))
+	// The larger ceiling is useful only on sizable files with a proven
+	// byte-range response and stable identity. Keep rate-limited transfers
+	// and smaller files from opening additional connections.
+	adaptive := workers > 16 && ranges && size != nil && settings.SpeedLimitKiB == 0
+	if workers > 16 {
+		if adaptive {
+			workers = min(workers, max(16, int(min(*size/adaptiveMinPartSize, MaxConnections))))
+		} else {
+			workers = 16
+		}
+	}
+	adaptive = adaptive && workers > 16
 	if len(j.Parts) == 0 {
 		count := 1
 		if ranges && size != nil {
 			count = max(1, min(workers, int(min(*size/MinPartSize, MaxConnections))))
+			if adaptive {
+				count = max(count, int(min(*size/adaptiveMinPartSize, MaxConnections*2)))
+			}
 			if len(routes) > 1 && count > 1 {
 				// More chunks than workers let fast routes claim additional chunks.
-				count = max(count, int(min(*size/(2*MinPartSize), int64(count*8))))
+				count = max(count, int(min(*size/(2*MinPartSize), int64(workers*8))))
 			}
 		}
 		for i := 0; i < count; i++ {
@@ -1043,6 +1066,10 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	if settings.SpeedLimitKiB >= 64 {
 		limiter = &transferLimiter{bytesPerSecond: int64(settings.SpeedLimitKiB) * 1024}
 	}
+	var pacing *adaptivePacer
+	if adaptive && workers > 16 {
+		pacing = newAdaptivePacer(workers)
+	}
 	var transferErr error
 	var fail sync.Once
 	var wg sync.WaitGroup
@@ -1055,7 +1082,7 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 				if ctx.Err() != nil {
 					return false
 				}
-				route, err := e.fetchPart(ctx, j, i, parts[i], sizes[i], ranges, routes, preferred, settings.Retries, limiter)
+				route, err := e.fetchPart(ctx, j, i, parts[i], sizes[i], ranges, routes, preferred, settings.Retries, limiter, pacing)
 				if err != nil {
 					fail.Do(func() {
 						transferErr = err
@@ -1117,7 +1144,7 @@ func (e *Engine) partialSizes(j *Job, parts []Part) ([]int64, int64, error) {
 func (e *Engine) partPath(j *Job, i int) string {
 	return filepath.Join(j.Directory, fmt.Sprintf(".ywd-%s-%d.part", j.ID, i))
 }
-func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing int64, ranges bool, routes []downloadRoute, preferred, retries int, limiter *transferLimiter) (int, error) {
+func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing int64, ranges bool, routes []downloadRoute, preferred, retries int, limiter *transferLimiter, pacing *adaptivePacer) (int, error) {
 	dest := e.partPath(j, i)
 	attempts := max(retries+1, len(routes))
 	for attempt := 0; attempt < attempts; attempt++ {
@@ -1135,7 +1162,11 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 			existing = 0
 		}
 		route := (preferred + attempt) % len(routes)
+		if err := pacing.acquire(ctx); err != nil {
+			return preferred, err
+		}
 		err := e.fetchOnce(ctx, routes[route], j, dest, p, existing, ranges, limiter)
+		pacing.release(err == nil, attempt == 0)
 		if err == nil {
 			return route, nil
 		}
@@ -1254,7 +1285,6 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 			e.recordRoute(j, route.label, int64(written))
 			e.mu.Unlock()
 			remaining -= int64(written)
-			e.progressEvent()
 		}
 		if readErr == io.EOF {
 			break

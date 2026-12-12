@@ -93,7 +93,7 @@ func (a *App) OpenQueueScheduler(id, theme, language string) bool {
 		var request schedulerRequest
 		started <- schedulerRead(scanner, &request) == nil && request.Method == "ready" && len(request.Args) == 0
 	}()
-	boot := schedulerOpen{id, theme, language}.normalized()
+	boot := schedulerOpen{QueueID: id, Theme: theme, Language: language, Compact: !a.engine.HasQueues()}.normalized()
 	setupDone := make(chan error, 1)
 	go func() { setupDone <- schedulerWrite(input, boot) }()
 	timer := time.NewTimer(12 * time.Second)
@@ -249,6 +249,18 @@ func (s *QueueSchedulerWindow) Call(method, args string) (string, error) {
 	}
 	return string(reply), nil
 }
+func schedulerWindowSize(compact bool) (width, height, minWidth, minHeight int) {
+	if compact {
+		return 416, 212, 310, 198
+	}
+	return 900, 650, 780, 540
+}
+func (s *QueueSchedulerWindow) SetCompact(compact bool) {
+	width, height, minWidth, minHeight := schedulerWindowSize(compact)
+	wailsruntime.WindowSetMinSize(s.ctx, minWidth, minHeight)
+	wailsruntime.WindowSetSize(s.ctx, width, height)
+	wailsruntime.WindowCenter(s.ctx)
+}
 func (s *QueueSchedulerWindow) Close() { wailsruntime.Quit(s.ctx) }
 func tryQueueSchedulerMode() bool {
 	if len(os.Args) != 2 || os.Args[1] != schedulerArgument {
@@ -281,8 +293,9 @@ func tryQueueSchedulerMode() bool {
 		}
 	}()
 	child := &QueueSchedulerWindow{boot: boot.normalized(), replies: replies, gone: gone}
+	width, height, minWidth, minHeight := schedulerWindowSize(boot.Compact)
 	_ = wails.Run(&options.App{
-		Title: schedulerTitle, Width: 900, Height: 650, MinWidth: 780, MinHeight: 540,
+		Title: schedulerTitle, Width: width, Height: height, MinWidth: minWidth, MinHeight: minHeight,
 		Frameless:        true,
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 255},
 		LogLevel:         logger.ERROR,

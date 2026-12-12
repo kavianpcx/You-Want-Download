@@ -409,60 +409,145 @@
  importPanel.setAttribute('aria-describedby','queue-import-note');
  importPanel.innerHTML=`
  <div class="dialog-content">
-   <div class="dialog-head"><div><h2 id="queue-import-heading">Import downloads</h2><p id="queue-import-target"></p></div><button type="button" class="icon-btn" id="queue-import-close" aria-label="Close import"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-   <p class="queue-note" id="queue-import-note">Moving a running download pauses it and keeps its partial data. It can resume when the queue starts, if supported.</p>
-   <div class="queue-import-toolbar">
-     <label class="queue-import-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="queue-import-search" type="search" aria-label="Find downloads" placeholder="Find downloads by name" autocomplete="off"></label>
-     <label class="queue-import-select"><input type="checkbox" id="queue-import-select-all"> Select visible</label>
+   <div class="dialog-head queue-import-head">
+     <span class="queue-import-mark" aria-hidden="true"><svg><use href="#i-queue"/></svg></span>
+     <div><h2 id="queue-import-heading">Import downloads</h2><p id="queue-import-target"></p></div>
+     <button type="button" class="icon-btn" id="queue-import-close" aria-label="Close import"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
    </div>
+   <label class="queue-import-search"><svg aria-hidden="true"><use href="#i-search"/></svg><input id="queue-import-search" type="search" maxlength="255" aria-label="Find downloads" placeholder="Find downloads by name" autocomplete="off"></label>
    <div class="queue-import-files" id="queue-import-files">
-     <div class="queue-import-columns" aria-hidden="true"><span>File name</span><span>Status</span></div>
+     <div class="queue-import-columns"><label class="queue-import-select"><input type="checkbox" id="queue-import-select-all"> Select this page</label><span aria-hidden="true">Status</span></div>
      <ul id="queue-existing-list" aria-label="Downloads in the app" tabindex="0"></ul>
+     <div class="queue-import-empty" id="queue-import-empty" hidden><svg aria-hidden="true"><use href="#i-file"/></svg><p></p></div>
+     <nav class="queue-import-pages" id="queue-import-pages" aria-label="Download pages" hidden>
+       <button type="button" class="secondary-btn" id="queue-import-prev" aria-label="Previous page">‹</button>
+       <span id="queue-import-page" aria-live="polite"></span>
+       <button type="button" class="secondary-btn" id="queue-import-next" aria-label="Next page">›</button>
+     </nav>
    </div>
-   <p class="queue-note" id="queue-import-empty" hidden>No matching downloads.</p>
-   <div class="queue-import-selection"><p class="queue-note" id="queue-import-count" aria-live="polite"></p><button id="queue-import-clear" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-close"/></svg><span>Clear selection</span></button></div>
    <p id="queue-import-feedback" class="queue-feedback" role="status"></p>
-   <div class="dialog-buttons"><button type="button" class="secondary-btn" id="queue-import-cancel">Cancel</button><button type="button" id="queue-import-save" class="primary-btn"><svg aria-hidden="true"><use href="#i-download"/></svg> Import selected</button></div>
+   <div class="queue-import-footer">
+     <div class="queue-import-selection"><strong id="queue-import-count" aria-live="polite"></strong><button id="queue-import-clear" type="button"><span>Clear selection</span></button></div>
+     <div class="dialog-buttons"><button type="button" class="secondary-btn" id="queue-import-cancel">Cancel</button><button type="button" id="queue-import-save" class="primary-btn"><svg aria-hidden="true"><use href="#i-download"/></svg> Import selected</button></div>
+   </div>
+   <p class="queue-note" id="queue-import-note">Moving a running download pauses it and keeps its partial data. It can resume when the queue starts, if supported.</p>
  </div>`;
  document.body.append(importPanel);
  const importFiles=byId('queue-import-files'), importList=byId('queue-existing-list'), importSave=byId('queue-import-save');
  const importClose=byId('queue-import-close'), importCancel=byId('queue-import-cancel'), importFeedback=byId('queue-import-feedback');
  const importSearch=byId('queue-import-search'), importSelect=byId('queue-import-select-all');
  const importCount=byId('queue-import-count'), importEmpty=byId('queue-import-empty'), importClear=byId('queue-import-clear');
- const importLimit=200;
- let memberKey='', importKey='', importQueueID='', importSelection=new Set(), visibleEligible=[];
- const updateImport=()=>{
-   visibleEligible=[];
-   let visible=0;
-   const query=importSearch.value.trim().toLocaleLowerCase();
-   for (const input of importList.querySelectorAll('input')){
-     const row=input.closest('li');
-     row.hidden=!input.dataset.fileName.includes(query);
-     if(!row.hidden){
-       visible++;
-       if(input.dataset.blocked!=='true')visibleEligible.push(input.value);
-     }
+ const importPages=byId('queue-import-pages'), importPageText=byId('queue-import-page'), importPrev=byId('queue-import-prev'), importNext=byId('queue-import-next');
+ const importLimit=200, pageSize=50, scanChunk=4096, importSelection=new Set();
+ const readyStatuses=new Set(['held','paused','queued','error','downloading']);
+ let memberKey='', importKey='', importQueueID='', importPage=0, pageCount=0, pageEligible=[];
+ let importSnapshot=null, importScan=null, importModel=null, importRendered=null, importQuery='', importMatches=[];
+ let importRemote=null, importRequest=0, importRemoteTimer=0, importRemoteLoading=false;
+ const currentImportQuery=()=>importSearch.value.trim().toLowerCase();
+ const nextImportKey=()=>JSON.stringify([importQueueID,currentImportQuery(),importPage]);
+ function importRow(job,destination,source){
+   const reason=job.queueId===destination.id?'Already in this queue':
+     source?.scheduledAt?'Clear the source queue schedule first':
+     !readyStatuses.has(job.status)?'Unavailable for import':'';
+   return {job,reason,description:reason||source?.name||'',search:job.fileName.toLowerCase()};
+ }
+ function updateImport(){
+   for(const input of importList.querySelectorAll('input')){
      input.checked=importSelection.has(input.value);
      input.disabled=busy||input.dataset.blocked==='true';
    }
-   importEmpty.hidden=!query||visible>0;
-   importFiles.hidden=!!query&&!visible;
-   const selectedVisible=visibleEligible.filter(id=>importSelection.has(id)).length;
-   importSelect.checked=!!visibleEligible.length&&visibleEligible.length===selectedVisible;
-   importSelect.indeterminate=selectedVisible>0&&!importSelect.checked;
-   importSelect.disabled=busy||!visibleEligible.length;
+   const selectedHere=pageEligible.filter(id=>importSelection.has(id)).length;
+   importSelect.checked=!!pageEligible.length&&pageEligible.length===selectedHere;
+   importSelect.indeterminate=selectedHere>0&&!importSelect.checked;
+   importSelect.disabled=busy||!pageEligible.length;
    importSearch.disabled=busy;
+   importPrev.disabled=busy||importPage<=0;
+   importNext.disabled=busy||importPage+1>=pageCount;
    importClear.disabled=busy||!importSelection.size;
    const count=importSelection.size+' selected';
-   if(importCount.textContent!==count)importCount.textContent=count;
-   importSave.disabled=busy||!importSelection.size||importSelection.size>importLimit||!available.some(q=>q.id===importQueueID&&!q.scheduledAt);
+   if(importCount.dataset.count!==count){importCount.dataset.count=count;importCount.textContent=count}
+   importSave.disabled=busy||!importSelection.size||!available.some(q=>q.id===importQueueID&&!q.scheduledAt);
    importClose.disabled=importCancel.disabled=busy;
+ }
+ function drawImport(resetScroll=false){
+   const query=currentImportQuery(), remote=!!api?.QueueImportPage;
+   if(!remote&&(importRendered!==importModel||importQuery!==query)){
+     importRendered=importModel;importQuery=query;
+     const rows=importModel||[];
+     importMatches=query?rows.filter(row=>row.search.includes(query)):rows;
+   }
+   if(remote){
+     if(importRemote)pageCount=Math.ceil(importRemote.total/pageSize);
+   }else{
+     pageCount=Math.ceil(importMatches.length/pageSize);
+     importPage=Math.min(importPage,Math.max(0,pageCount-1));
+   }
+   const loaded=remote?importRemote?.key===nextImportKey():!!importModel;
+   const page=remote?(loaded?importRemote.rows:[]):importMatches.slice(importPage*pageSize,(importPage+1)*pageSize);
+   pageEligible=page.filter(row=>!row.reason).map(({job})=>job.id);
+   importList.hidden=!page.length;
+   importEmpty.hidden=!!page.length;
+   importFiles.setAttribute('aria-busy',String(!loaded&&(!remote||importRemoteLoading)));
+   const emptyMessage=!loaded?(!remote||importRemoteLoading?'Loading downloads…':'Could not load downloads.'):query?'No matching downloads.':'No unfinished downloads to add.';
+   if(importEmpty.dataset.message!==emptyMessage){
+     importEmpty.dataset.message=emptyMessage;importEmpty.querySelector('p').textContent=emptyMessage;
+   }
+   importPages.hidden=pageCount<=1;
+   const label=pageCount>1?`${importPage+1} / ${pageCount}`:'';
+   if(importPageText.textContent!==label)importPageText.textContent=label;
+   const nextKey=JSON.stringify(page.map(({job,reason,description})=>[job.id,job.fileName,displayStatus(job),reason,description]));
+   if(nextKey!==importKey){
+     const focused=document.activeElement?.closest('#queue-existing-list input')?.value;
+     const scrollTop=importList.scrollTop, rows=document.createDocumentFragment();
+     importKey=nextKey;
+     for(const {job,reason,description} of page){
+       const item=el('li'), label=el('label','queue-import-row');
+       const check=el('input');check.type='checkbox';check.value=job.id;check.dataset.blocked=String(!!reason);
+       check.setAttribute('aria-label',job.fileName);
+       const type=fileType(job.fileName), fileIcon=icon(type==='other'?'file':'file-'+type);
+       const name=el('span','queue-import-name',job.fileName), status=el('small','queue-import-status',displayStatus(job));
+       name.title=job.fileName;
+       const detail=el('small','queue-import-reason',description);
+       detail.id='queue-import-reason-'+job.id;status.id='queue-import-status-'+job.id;
+       check.setAttribute('aria-describedby',status.id+' '+detail.id);
+       label.append(check,fileIcon,name,status,detail);item.append(label);rows.append(item);
+       check.onchange=()=>{
+         if(check.checked&&importSelection.size>=importLimit){
+           importFeedback.textContent='Select up to '+importLimit+' downloads at a time.';
+         }else{
+           check.checked?importSelection.add(job.id):importSelection.delete(job.id);
+           importFeedback.textContent='';
+         }
+         updateImport();
+       };
+     }
+     importList.replaceChildren(rows);
+     updateImport();
+     if(!resetScroll)importList.scrollTop=scrollTop;
+     if(focused) ([...importList.querySelectorAll('input:not(:disabled)')].find(x=>x.value===focused)||importSearch).focus({preventScroll:true});
+   }
+   if(resetScroll)importList.scrollTop=0;
+   updateImport();
+ }
+ function moveImportPage(delta){
+   importPage+=delta;if(api?.QueueImportPage)loadRemoteImport();else drawImport(true);
+   // Keep keyboard focus usable after the first or last page disables its arrow.
+   if(document.activeElement===document.body||document.activeElement?.disabled)
+     (delta>0?importPrev:importNext).focus();
+ }
+ importPrev.onclick=()=>moveImportPage(-1);
+ importNext.onclick=()=>moveImportPage(1);
+ importSearch.oninput=()=>{
+   importFeedback.textContent='';importPage=0;
+   if(api?.QueueImportPage){
+     clearTimeout(importRemoteTimer);++importRequest;importRemote=null;pageCount=0;importRemoteLoading=true;
+     drawImport(true);importRemoteTimer=setTimeout(loadRemoteImport,100);
+   }else drawImport(true);
  };
- importSearch.oninput=()=>{importFeedback.textContent='';updateImport();importList.scrollTop=0};
  importClear.onclick=()=>{importSelection.clear();importFeedback.textContent='';updateImport();importSearch.focus()};
  importSelect.onchange=()=>{
    importFeedback.textContent='';
-   for(const id of visibleEligible){
+   for(const id of pageEligible){
      if(!importSelect.checked){importSelection.delete(id);continue}
      if(importSelection.has(id))continue;
      if(importSelection.size>=importLimit){
@@ -473,16 +558,63 @@
    }
    updateImport();
  };
+ function resetImports(){
+   if(importScan!==null)cancelAnimationFrame(importScan);
+   importScan=null;importSnapshot=null;importModel=null;importRendered=null;importMatches=[];importQuery='';
+   ++importRequest;clearTimeout(importRemoteTimer);importRemote=null;importRemoteLoading=false;
+   importSelection.clear();importQueueID='';importPage=0;pageCount=0;
+   // Drop even this bounded page so reopening cannot show stale controls.
+   importKey='';importList.replaceChildren();
+ }
  function closeImports(){
    if(importPanel.open)importPanel.close();
-   importSelection.clear();importKey='';importQueueID='';
+   resetImports();
  }
- function importReason(job,queue){
-   if(job.queueId===queue.id)return 'Already in this queue';
-   if(job.status==='completed')return 'Completed files aren’t moved';
-   if(available.find(x=>x.id===job.queueId)?.scheduledAt)return 'Clear the source queue schedule first';
-   if(!['held','paused','queued','error','downloading'].includes(job.status))return 'Unavailable for import';
-   return '';
+ function scanImports(destination){
+   if(importScan!==null||(importSnapshot?.version===jobsVersion&&importSnapshot?.queues===available))return;
+   const snapshot={jobs,queues:available,version:jobsVersion}, queues=new Map(available.map(q=>[q.id,q]));
+   const selectedRows=new Set(), candidates=[];
+   let index=0;
+   const scan=()=>{
+     const end=Math.min(snapshot.jobs.length,index+scanChunk);
+     for(;index<end;index++){
+       const job=snapshot.jobs[index];
+       if(job.status==='completed')continue;
+       candidates.push(importRow(job,destination,queues.get(job.queueId)));
+     }
+     if(index<snapshot.jobs.length){importScan=requestAnimationFrame(scan);return}
+     importSnapshot=snapshot;importScan=null;importModel=candidates;
+     // Validate against the finished model; selection may have changed mid-scan.
+     if(importSelection.size)for(const row of candidates)if(!row.reason&&importSelection.has(row.job.id))selectedRows.add(row.job.id);
+     for(const id of importSelection)if(!selectedRows.has(id))importSelection.delete(id);
+     drawImport();
+     // A progress update may have arrived while scanning; coalesce to the latest snapshot.
+     const next=available.find(q=>q.id===importQueueID);
+     if(next&&importPanel.open)scanImports(next);
+   };
+   importScan=requestAnimationFrame(scan);
+ }
+ async function loadRemoteImport(){
+   const dest=available.find(q=>q.id===importQueueID);
+   if(!dest||!importPanel.open)return;
+   const id=++importRequest, key=nextImportKey(), oldPage=importRemote;
+   importRemoteLoading=true;drawImport(oldPage?.key!==key);
+   try {
+     const result=await call('QueueImportPage',currentImportQuery(),importPage);
+     if(id!==importRequest||!importPanel.open)return;
+     const last=Math.max(0,Math.ceil(result.total/pageSize)-1);
+     if(importPage>last){importPage=last;void loadRemoteImport();return}
+     const queues=new Map(available.map(q=>[q.id,q]));
+     importRemote={key,total:result.total,rows:result.items.map(job=>importRow(job,dest,queues.get(job.queueId)))};
+     for(const row of importRemote.rows)if(row.reason)importSelection.delete(row.job.id);
+   }catch(error){
+     if(id!==importRequest||!importPanel.open)return;
+     importFeedback.textContent=error?.message||String(error);
+   }finally{
+     if(id===importRequest&&importPanel.open){
+       importRemoteLoading=false;drawImport();
+     }
+   }
  }
  function renderImport(q){
    importButton.disabled=busy||!q||!api?.AssignQueue||!!q.scheduledAt;
@@ -490,45 +622,9 @@
    if(!importPanel.open)return;
    const destination=available.find(x=>x.id===importQueueID);
    if(!destination){if(!busy)closeImports();return;}
-   byId('queue-import-target').textContent='Into “'+destination.name+'”';
-   const candidates=jobs.map(j=>[j,importReason(j,destination)]);
-   const ids=new Set(candidates.filter(([,reason])=>!reason).map(([j])=>j.id));
-   for(const id of importSelection)if(!ids.has(id))importSelection.delete(id);
-   const nextKey=JSON.stringify(candidates.map(([j,reason])=>[j.id,j.fileName,j.queueId,j.status,j.queueHeld,reason,available.find(x=>x.id===j.queueId)?.name]));
-   if(nextKey!==importKey){
-     importKey=nextKey;
-     const focused=document.activeElement?.closest('#queue-existing-list input')?.value;
-     const scrollTop=importList.scrollTop, rows=document.createDocumentFragment();
-     for(const [j,reason] of candidates){
-       const item=el('li'), label=el('label','queue-import-row');
-       const check=el('input');check.type='checkbox';check.value=j.id;check.dataset.blocked=String(!!reason);check.dataset.fileName=j.fileName.toLocaleLowerCase();
-       check.setAttribute('aria-label',j.fileName);
-       const type=fileType(j.fileName), fileIcon=icon(type==='other'?'file':'file-'+type);
-       const name=el('span','queue-import-name',j.fileName), status=el('small','queue-import-status',displayStatus(j));
-       name.title=j.fileName;
-       const description=el('small','queue-import-reason',reason||available.find(x=>x.id===j.queueId)?.name||'');
-       description.id='queue-import-reason-'+importList.id+'-'+j.id;
-       status.id='queue-import-status-'+j.id;
-       check.setAttribute('aria-describedby',status.id+' '+description.id);
-       label.append(check,fileIcon,name,status,description);item.append(label);
-       check.onchange=()=>{
-         if(check.checked&&importSelection.size>=importLimit){
-           importFeedback.textContent='Select up to '+importLimit+' downloads at a time.';
-         }else{
-           check.checked?importSelection.add(j.id):importSelection.delete(j.id);
-           importFeedback.textContent='';
-         }
-         updateImport();
-       };
-       rows.append(item);
-     }
-     if(!candidates.length)rows.append(el('li','queue-note','No downloads yet. Add one from the Downloads screen first.'));
-     importList.replaceChildren(rows);
-     updateImport();
-     importList.scrollTop=scrollTop;
-     if(focused) ([...importList.querySelectorAll('input:not(:disabled)')].find(x=>x.value===focused)||importCancel).focus({preventScroll:true});
-   }
-   updateImport();
+   const name='Into “'+destination.name+'”', target=byId('queue-import-target');
+   if(target.dataset.name!==name){target.dataset.name=name;target.textContent=name}
+   updateImport();if(!api?.QueueImportPage)scanImports(destination);
  }
  function displayStatus(j) {
    if(j.status==='queued'&&j.queueRetryAt&&!j.queueHeld)return `Retry pending (${j.queueRetryCount})`;
@@ -602,22 +698,21 @@
  importButton.onclick=()=>{
    const q=currentQueue();
    if(!q||q.scheduledAt||busy||importPanel.open)return;
-   importQueueID=q.id;importKey='';importSelection.clear();importFeedback.textContent='';importSearch.value='';
+   resetImports();importQueueID=q.id;importFeedback.textContent='';importSearch.value='';
    importPanel.showModal();
-   renderImport(q);
-   importList.scrollTop=0;
+   renderImport(q);if(api?.QueueImportPage)void loadRemoteImport();else drawImport(true);
    importSearch.focus();
  };
  importClose.onclick=importCancel.onclick=()=>{if(!busy)closeImports()};
  importPanel.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  importPanel.addEventListener('close',()=>{
-   importSelection.clear();importKey='';importQueueID='';
+   resetImports();
    if(manager.open)(importButton.disabled?selectedQueueButton():importButton).focus();
  });
  importSave.onclick=async()=>{
    if(busy||importSave.disabled)return;
    const ids=[...importSelection], queueId=importQueueID;
-   const pauseActive=jobs.some(j=>j.status==='downloading'&&importSelection.has(j.id));
+   const pauseActive=!!api?.QueueImportPage||jobs.some(j=>j.status==='downloading'&&importSelection.has(j.id));
    busy=true;importFeedback.textContent='';renderManager();
    try{
      await call('AssignQueue',{ids,queueId,queueName:'',concurrency:1,pauseActive});
@@ -625,7 +720,10 @@
      setFeedback(manager,'Downloads imported. They wait for the queue to start.');
      try{await refreshFromBackend()}
      catch{setFeedback(manager,'Downloads imported. Reopen Queues to refresh the list.')}
-   }catch(error){importFeedback.textContent=error?.message||String(error)}
+   }catch(error){
+     importFeedback.textContent=error?.message||String(error);
+     if(api?.QueueImportPage)void loadRemoteImport();
+   }
    finally{
      busy=false;renderManager();
      if(importPanel.open)(importSave.disabled?importCancel:importSave).focus();
@@ -639,7 +737,7 @@
  const effectiveQueueLimit=q=>q?.concurrency||state.settings.concurrency||3;
  let assignIDs=[], assignTrigger=null, assignAnchor=null, closeAssignmentParent=null, shownLimitKey='', dirtyLimit=false;
 
- let available = [], jobs = [], selectedQueue = '', busy = false;
+ let available = [], jobs = [], jobsVersion = 0, selectedQueue = '', busy = false, companionHasState = false;
  let taking = false, pendingBrowserLinks = [];
  const setFeedback = (dialog, message) => byId('queue-feedback').textContent = message;
  const localFormat = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
@@ -666,7 +764,12 @@
    renderQueueList();
    work.hidden=!q;byId('queue-footer').hidden=!q;
    byId('queue-list-title').hidden=!q;queueList.hidden=!q;
-   manager.classList.toggle('empty-queues',!q);
+   const empty=available.length===0;
+   manager.classList.toggle('empty-queues',empty);
+   byId('queue-empty-intro').hidden=!empty;
+   newQueue.classList.toggle('primary-btn',empty);
+   newQueue.classList.toggle('secondary-btn',!empty);
+   if(companionHasState)queueCompanion?.syncCompact(empty);
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
    byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    renderMembers(q,downloads);
@@ -693,7 +796,7 @@
      if (assignment.open) renderAssignment();
    }
    state.queues=nextQueues;
-   jobs=nextJobs;
+   jobs=nextJobs;jobsVersion++;
    if (manager.open) renderManager();
  }
  window.syncNamedQueueState=sync;
@@ -818,7 +921,11 @@
      renderManager();syncDialogSelects(dialog);
    }
  }
- async function refreshFromBackend() {sync(await call('State'))}
+ async function refreshFromBackend() {
+   const next=await call('State');
+   companionHasState=!!queueCompanion;
+   sync(next);
+ }
  async function openManager(id='') {
    if(manager.open||busy||document.querySelector('dialog[open]'))return;
    selectedQueue=id||selectedQueue;

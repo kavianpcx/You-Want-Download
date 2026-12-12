@@ -115,6 +115,10 @@ def run(port):
         open_queues.click()
         expect(manager.get_by_role("tab", name="Schedule")).not_to_be_visible()
         expect(manager.get_by_role("button", name="Start selected queue")).not_to_be_visible()
+        expect(manager.get_by_role("heading", name="No queues yet")).to_be_visible()
+        expect(manager.get_by_text("Group downloads to start them together or on a schedule.")).to_be_visible()
+        compact_box=manager.bounding_box()
+        assert compact_box["width"]<=416 and compact_box["height"]<200, compact_box
         expect(manager.get_by_role("button", name="New queue")).to_be_focused()
         manager.get_by_role("button", name="New queue").click()
         create = manager.locator("#queue-create-form")
@@ -122,6 +126,7 @@ def run(port):
         expect(create.get_by_role("combobox")).to_have_count(0)
         create.get_by_role("button", name="Cancel").click()
         expect(create).not_to_be_visible()
+        expect(manager.get_by_role("button", name="New queue")).to_be_focused()
         manager.get_by_role("button", name="Close queues").click()
 
         # Real row context menu: when there are zero queues, create and assign in one operation.
@@ -235,7 +240,7 @@ def run(port):
         manager.get_by_role("button", name="Add downloads", exact=True).click()
         import_dialog=page.get_by_role("dialog",name="Import downloads")
         expect(import_dialog.get_by_role("checkbox",name="Active.zip",exact=False)).to_be_enabled()
-        expect(import_dialog.get_by_role("checkbox",name="Complete.zip",exact=False)).to_be_disabled()
+        expect(import_dialog.get_by_role("checkbox",name="Complete.zip",exact=False)).to_have_count(0)
         page.evaluate("test.items.push({id:'extra',fileName:'Available.zip',status:'paused'});window.syncNamedQueueState({queues:test.queues,items:test.items})")
         import_dialog.get_by_role("checkbox", name="Available.zip", exact=False).check()
         import_dialog.get_by_role("button", name="Import selected").click()

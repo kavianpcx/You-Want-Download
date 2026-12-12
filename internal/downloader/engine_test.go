@@ -164,7 +164,7 @@ func TestSingleConnectionOverride(t *testing.T) {
 func TestRangeUnsupportedFallback(t *testing.T) {
 	srv, counter := fixture(t, false)
 	e := newEngine(t, t.TempDir())
-	id, err := e.Add(AddRequest{URL: srv.URL + "/no-range", Connections: 16})
+	id, err := e.Add(AddRequest{URL: srv.URL + "/no-range", Connections: 32})
 	if err != nil {
 		t.Fatal(err)
 	}

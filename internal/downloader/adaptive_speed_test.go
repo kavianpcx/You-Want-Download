@@ -1,0 +1,108 @@
+package downloader
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestAdaptivePacingBacksOffAndCancels(t *testing.T) {
+	pacing := newAdaptivePacer(32)
+	for i := 0; i < 16; i++ {
+		if err := pacing.acquire(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pacing.release(false, true)
+	if pacing.limit != 8 || pacing.active != 15 {
+		t.Fatalf("failure should lower capacity without discarding in-flight transfers: %+v", pacing)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if err := pacing.acquire(ctx); err != context.DeadlineExceeded {
+		t.Fatalf("blocked acquisition should be cancellable: %v", err)
+	}
+	for i := 0; i < 15; i++ {
+		pacing.release(true, false)
+	}
+	if pacing.limit != 8 || pacing.active != 0 {
+		t.Fatal("retried requests should not increase capacity")
+	}
+}
+
+func TestLargeVerifiedDownloadUses32ConnectionBudget(t *testing.T) {
+	const total = adaptiveMinPartSize * 28
+	const validator = `"fixture"`
+	block := bytes.Repeat([]byte{0x41, 0x2a, 0x20, 0x49}, 16*1024)
+	digest := sha256.New()
+	for off := int64(0); off < total; off += int64(len(block)) {
+		digest.Write(block)
+	}
+	var active, peak, seen atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var start, end int64
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || start < 0 || end < start || end >= total {
+			t.Error("expected a bounded byte-range request")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("ETag", validator)
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, total))
+		w.Header().Set("Content-Length", strconv.FormatInt(end-start+1, 10))
+		if start != end {
+			if r.Header.Get("If-Range") != validator {
+				t.Error("expected strong range validator")
+			}
+			current := active.Add(1)
+			defer active.Add(-1)
+			for old := peak.Load(); current > old && !peak.CompareAndSwap(old, current); old = peak.Load() {
+			}
+			// A few connections complete first; the rest emulate slow
+			// independent connections without an artificial elapsed-time assertion.
+			if seen.Add(1) > 4 {
+				time.Sleep(220 * time.Millisecond)
+			}
+		}
+		w.WriteHeader(http.StatusPartialContent)
+		for offset := start; offset <= end; {
+			at := offset % int64(len(block))
+			b := block[at : at+min(int64(len(block))-at, end-offset+1)]
+			if _, err := w.Write(b); err != nil {
+				return
+			}
+			offset += int64(len(b))
+		}
+	}))
+	defer server.Close()
+	e := newEngine(t, t.TempDir())
+	settings := e.Snapshot().Settings
+	if settings.Segments != DefaultConnections {
+		t.Fatalf("fresh default is %d", settings.Segments)
+	}
+	id, err := e.Add(AddRequest{URL: server.URL + "/fixture.bin", Connections: 32, SHA256: fmt.Sprintf("%x", digest.Sum(nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := await(t, e, id)
+	if job.Connections != 32 || !job.Verified || len(job.Parts) != 28 || peak.Load() <= 16 || peak.Load() > 28 {
+		t.Fatalf("expected adaptive connection use above sixteen under the cap, verified output and 28 parts: peak %d, parts %d, verified %v", peak.Load(), len(job.Parts), job.Verified)
+	}
+	f, err := os.Open(job.Target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	got := sha256.New()
+	if n, err := io.Copy(got, f); err != nil || n != total || !bytes.Equal(got.Sum(nil), digest.Sum(nil)) {
+		t.Fatalf("published output mismatch: %d bytes, %v", n, err)
+	}
+}

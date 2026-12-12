@@ -62,8 +62,8 @@ def exercise(port):
         popup=page.get_by_role("dialog",name="Import downloads")
         expect(popup).to_contain_text("Into “Later”")
         expect(popup).to_contain_text("keeps its partial data")
+        expect(popup.get_by_role("checkbox",name="Finished.zip",exact=True)).to_have_count(0)
         for filename, reason in [
-            ("Finished.zip","Completed files aren’t moved"),
             ("Here.mp4","Already in this queue"),
             ("Scheduled.iso","Clear the source queue schedule first"),
         ]:
@@ -73,7 +73,7 @@ def exercise(port):
         active=popup.get_by_role("checkbox",name="Active.zip",exact=True)
         expect(active).to_be_enabled()
         find=popup.get_by_role("searchbox",name="Find downloads")
-        select_visible=popup.get_by_role("checkbox",name="Select visible")
+        select_visible=popup.get_by_role("checkbox",name="Select this page")
         expect(find).to_be_focused()
         active.focus()
         expect(active.locator("..").locator("svg use")).to_have_attribute("href","#i-file-archives")
@@ -97,7 +97,7 @@ def exercise(port):
         expect(popup.get_by_role("checkbox",name="Paused.png",exact=True)).not_to_be_visible()
         select_visible.check()
         expect(active).to_be_checked()
-        expect(popup.get_by_role("checkbox",name="Finished.zip",exact=True)).not_to_be_checked()
+        expect(popup.get_by_role("checkbox",name="Finished.zip",exact=True)).to_have_count(0)
         find.fill("no matches")
         expect(popup.get_by_text("No matching downloads.")).to_be_visible()
         expect(select_visible).to_be_disabled()
@@ -148,8 +148,9 @@ def exercise(port):
             assert confirm.bounding_box()==footer
             assert popup.evaluate("e=>e.scrollTop") == 0
             listing.evaluate("e=>e.scrollTop=0")
+        expect(listing.locator("li")).to_have_count(50)
+        find.fill("extra-500")
         last=popup.get_by_role("checkbox",name="Extra-500.zip",exact=True)
-        last.scroll_into_view_if_needed()
         last.check()
         expect(popup.get_by_text("1 selected",exact=True)).to_be_visible()
         before=listing.evaluate("e=>e.scrollTop")
@@ -162,14 +163,31 @@ def exercise(port):
 
         launch.click()
         find.fill("extra-")
+        prev=popup.get_by_role("button",name="Previous page")
+        next_page=popup.get_by_role("button",name="Next page")
+        expect(prev).to_be_disabled()
+        for i in range(4):
+            select_visible.check()
+            expect(popup.get_by_text(f"{50*(i+1)} selected",exact=True)).to_be_visible()
+            next_page.click()
         select_visible.click()
         expect(popup.get_by_text("200 selected",exact=True)).to_be_visible()
-        expect(select_visible).to_have_js_property("indeterminate",True)
+        expect(select_visible).not_to_be_checked()
+        prev.click()
+        expect(select_visible).to_be_checked()
+        next_page.click()
         expect(popup.get_by_role("status")).to_have_text("Select up to 200 downloads at a time.")
         popup.get_by_role("button",name="Clear selection").click()
         expect(popup.get_by_text("0 selected",exact=True)).to_be_visible()
         expect(confirm).to_be_disabled()
         expect(find).to_be_focused()
+        popup.get_by_role("button",name="Close import").click()
+        expect(popup).not_to_be_visible()
+        page.evaluate("fixture.items = [{id:'only-done',fileName:'Done.zip',status:'completed'}];fixture.emit()")
+        launch.click()
+        expect(popup.get_by_text("No unfinished downloads to add.")).to_be_visible()
+        expect(confirm).to_be_disabled()
+        expect(popup.get_by_role("checkbox",name="Done.zip",exact=True)).to_have_count(0)
         page.keyboard.press("Escape")
         assert not errors,errors
         print("PASS queue import popup: 501 scrollable entries, pinned import, stable status updates, exact last row import, search, cap, no start")

@@ -1,0 +1,67 @@
+package downloader
+
+import (
+	"context"
+	"sync"
+)
+
+const adaptiveMinPartSize int64 = 4 * 1024 * 1024
+
+// adaptivePacer meters attempts, not workers. Retries don't occupy a slot
+// during backoff, and lowering the limit never discards in-flight bytes.
+type adaptivePacer struct {
+	mu                        sync.Mutex
+	changed                   chan struct{}
+	active, limit, max, clean int
+}
+
+func newAdaptivePacer(maximum int) *adaptivePacer {
+	return &adaptivePacer{changed: make(chan struct{}), limit: min(16, maximum), max: maximum}
+}
+
+func (p *adaptivePacer) acquire(ctx context.Context) error {
+	if p == nil {
+		return ctx.Err()
+	}
+	for {
+		p.mu.Lock()
+		if err := ctx.Err(); err != nil {
+			p.mu.Unlock()
+			return err
+		}
+		if p.active < p.limit {
+			p.active++
+			p.mu.Unlock()
+			return nil
+		}
+		changed := p.changed
+		p.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-changed:
+		}
+	}
+}
+
+func (p *adaptivePacer) release(ok, firstAttempt bool) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.active--
+	switch {
+	case !ok:
+		p.limit = max(1, p.limit/2)
+		p.clean = 0
+	case firstAttempt:
+		p.clean++
+		if p.clean >= 4 {
+			p.limit = min(p.max, p.limit+8)
+			p.clean = 0
+		}
+	}
+	close(p.changed)
+	p.changed = make(chan struct{})
+}

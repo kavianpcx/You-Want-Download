@@ -146,13 +146,32 @@
 .queue-retry-row{margin-top:7px}
 .queue-retry-row input{width:53px;height:34px;text-align:center;border:1px solid #43546b;border-radius:6px;background:#151e2a;color:inherit;font:inherit;color-scheme:dark}
 
-/* The first queue is a single action; the editor only appears after creation. */
-.queue-scheduler.empty-queues{width:min(390px,calc(100vw - 28px))}
+/* Keep first-run Queues a small, single-purpose panel. */
+.queue-scheduler.empty-queues{width:min(416px,calc(100vw - 28px))}
+.empty-queues .scheduler-header{margin-bottom:10px;align-items:center}
+.empty-queues .scheduler-header h2{margin:0;font-size:15px}
 .empty-queues .scheduler-header p{display:none}
 .empty-queues .scheduler-grid{display:block;overflow:visible}
-.empty-queues .scheduler-sidebar{border:0;background:transparent;padding:16px 8px;align-items:center}
-.empty-queues .scheduler-sidebar #queue-new{width:auto;color:#e3efff;border-color:#76aefe;background:#263a54}
+.empty-queues .scheduler-sidebar{
+ background:var(--panel2);border:1px solid var(--line);border-radius:11px;
+ padding:13px;gap:12px;align-items:flex-start
+}
+#queue-empty-intro{display:flex;align-items:center;gap:11px;min-width:0}
+.queue-empty-icon{
+ display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;
+ background:var(--accent-bg);color:var(--accent)
+}
+.queue-empty-icon svg{width:20px;height:20px}
+.queue-empty-copy h3{margin:0;font-size:14px;line-height:1.35}
+.queue-empty-copy p{margin:2px 0 0;color:var(--muted);font-size:11.5px;line-height:1.4}
+.empty-queues .scheduler-sidebar #queue-new{
+ width:auto;min-height:32px;height:auto;white-space:normal;
+}
+.empty-queues:has(.queue-create:not([hidden])) .scheduler-grid{display:none}
 .queue-scheduler .queue-create{margin:8px 0 0}
+.empty-queues .queue-create{padding:10px 12px}
+.empty-queues .queue-create label{margin-bottom:0}
+.empty-queues .queue-create .dialog-buttons{margin-top:9px}
 .scheduler-queue-header{align-items:center}
 .queue-assignment svg,.queue-import button svg{width:15px;height:15px}
 .queue-assignment{width:min(305px,calc(100vw - 12px));max-height:calc(100vh - 12px)}
@@ -237,39 +256,54 @@
  #queue-calendar:not([hidden]){animation:queue-calendar-open .12s ease-out both}
  @keyframes queue-calendar-open{from{opacity:0}to{opacity:1}}
 }
-.queue-import-dialog{width:min(580px,calc(100vw - 24px));height:min(520px,calc(100dvh - 24px));overflow:hidden}
-.queue-import-dialog .dialog-content{box-sizing:border-box;display:flex;flex-direction:column;height:100%;min-height:0;gap:7px}
+.queue-import-dialog{width:min(560px,calc(100vw - 24px));height:min(526px,calc(100dvh - 24px));overflow:hidden}
+.queue-import-dialog .dialog-content{box-sizing:border-box;display:flex;flex-direction:column;height:100%;min-height:0;gap:8px;padding:12px}
 .queue-import-dialog .dialog-content > :not(.queue-import-files){flex:none;margin-block:0}
-.queue-import-files{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line,#43546b);border-radius:8px;overflow:hidden}
-.queue-import-files[hidden]{display:none}
-.queue-import-columns{display:flex;flex:none;justify-content:space-between;gap:8px;padding:6px 12px 6px 56px;background:var(--panel2,#202d3f);color:var(--muted,#b4c6de);font-size:12px;border-bottom:1px solid var(--line,#43546b)}
-.queue-import-dialog #queue-existing-list{flex:1 1 0;min-height:0;max-height:none;margin:0;padding:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-color:var(--theme-thumb,#586f8d) var(--theme-track,#191f2a);scrollbar-width:thin}
-.queue-import-dialog #queue-existing-list:focus-visible{outline:2px solid #8ac2ff;outline-offset:-2px}
-.queue-import-dialog .dialog-content > .dialog-buttons{margin-top:auto}
-
-.queue-import-dialog #queue-existing-list li:last-child{border-bottom:0}
-.queue-import-dialog #queue-existing-list li.queue-note{padding:10px}
-.queue-import-dialog #queue-existing-list .queue-import-row{display:grid;grid-template-columns:16px 16px minmax(0,1fr) max-content;gap:3px 8px;padding:8px;align-items:center}
-.queue-import-row svg,.queue-import-dialog button svg{width:15px;height:15px;color:#8fb7eb}
-.queue-import-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.queue-import-dialog #queue-existing-list .queue-import-status{margin:0}
-.queue-import-dialog #queue-existing-list .queue-import-reason{grid-column:3/-1;margin:0;text-align:left}
-.queue-import-dialog #queue-existing-list .queue-import-reason:empty{display:none}
-.queue-import-dialog #queue-existing-list input{width:15px;height:15px;outline-offset:2px}
-.queue-import-dialog #queue-existing-list input:disabled~span{color:#99a9bf}
-.queue-import-dialog .dialog-buttons{justify-content:flex-end}
-
-.queue-import-toolbar{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:center}
-.queue-import-toolbar>label{margin:0}
-@media(max-width:355px){.queue-import-toolbar{grid-template-columns:1fr;gap:4px}}
-.queue-import-search{display:flex;align-items:center;gap:6px;flex:1 1 165px;min-width:0}
-.queue-import-search svg{flex:none;width:15px;height:15px;color:#8fb7eb}
-.queue-import-search input{width:100%;min-width:0}
-.queue-import-select{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
-.queue-import-select input:indeterminate{background:#89baff;border-color:#a8cdff}
+.queue-import-head{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:9px;align-items:center}
+.queue-import-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--accent-bg,var(--panel2));color:var(--accent)}
+.queue-import-mark svg{width:18px;height:18px}
+#queue-import-target{color:var(--muted);font-size:12px;margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.queue-import-search{position:relative;display:block;min-width:0}
+.queue-import-search svg{pointer-events:none;position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--accent)}
+.queue-dialog #queue-import-search{width:100%;min-width:0;padding-inline-start:34px}
+.queue-import-files{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.queue-import-columns,.queue-import-pages{display:flex;flex:none;gap:8px;align-items:center;padding:5px 10px;background:var(--panel2);color:var(--muted);font-size:12px}
+.queue-import-columns{justify-content:space-between;border-bottom:1px solid var(--line)}
+.queue-import-select{display:inline-flex!important;align-items:center;gap:7px;cursor:pointer;margin:0!important;color:var(--text)}
+.queue-import-select input:indeterminate{background:var(--accent);border-color:var(--accent)}
 .queue-import-select input:indeterminate::before{content:"";width:8px;height:2px;background:currentColor}
-#queue-existing-list li[hidden]{display:none}
-.queue-import-selection{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.queue-import-dialog #queue-existing-list{flex:1 1 0;min-height:0;max-height:none;margin:0;padding:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;scrollbar-color:var(--theme-thumb,#586f8d) var(--theme-track,#191f2a);scrollbar-width:thin}
+.queue-import-dialog #queue-existing-list:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.queue-import-dialog #queue-existing-list li{border-color:var(--line)}
+.queue-import-dialog #queue-existing-list li:last-child{border-bottom:0}
+.queue-import-dialog #queue-existing-list .queue-import-row{display:grid;grid-template-columns:16px 16px minmax(0,1fr) max-content;gap:3px 8px;padding:7px 9px;align-items:center;min-height:32px}
+.queue-import-row:has(input:checked){background:var(--accent-bg,var(--panel2))}
+.queue-import-row svg,.queue-import-dialog button svg{width:15px;height:15px;color:var(--accent)}
+.queue-import-dialog .primary-btn svg{color:currentColor}
+.queue-import-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.queue-import-dialog #queue-existing-list :is(.queue-import-status,.queue-import-reason){margin:0;color:var(--muted);font-size:11px}
+.queue-import-reason{grid-column:3/-1;text-align:start}
+.queue-import-reason:empty{display:none}
+.queue-import-dialog #queue-existing-list input{width:15px;height:15px;outline-offset:2px}
+.queue-import-dialog #queue-existing-list input:disabled~span{color:var(--muted)}
+.queue-import-pages{justify-content:center;gap:12px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.queue-import-pages button{padding:0;min-width:27px;min-height:24px;font-size:17px;line-height:1}
+.queue-import-pages[hidden],.queue-import-empty[hidden],.queue-import-dialog #queue-existing-list[hidden]{display:none}
+.queue-import-empty{display:grid;place-content:center;justify-items:center;flex:1;min-height:0;padding:8px;text-align:center;color:var(--muted);font-size:12px}
+.queue-import-empty svg{width:22px;height:22px;color:var(--accent)}
+.queue-import-empty p{margin:5px 0 0}
+.queue-import-footer,.queue-import-selection{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.queue-import-footer{justify-content:space-between}
+.queue-import-dialog .dialog-buttons{justify-content:flex-end;margin:0 0 0 auto}
+.queue-import-selection strong{font-size:12px;color:var(--text);font-variant-numeric:tabular-nums}
+#queue-import-clear{border:0;background:transparent;color:var(--accent);padding:3px;font:inherit;font-size:11px;cursor:pointer}
+#queue-import-clear:not(:disabled):hover{text-decoration:underline}
+#queue-import-clear:disabled{color:var(--dim);cursor:default}
+.queue-import-dialog #queue-import-note{font-size:11px;line-height:1.35}
+@media(max-height:345px){
+ .queue-import-dialog .dialog-content{padding:8px;gap:5px}
+ .queue-import-dialog #queue-import-note{display:none}
+}
 
 /* Branded queue inputs across the scheduler, queue chooser, and import dialog. */
 .queue-dialog :is(#queue-create-name,#assignment-name,#queue-limit,#queue-retry-count,#queue-import-search){
@@ -296,7 +330,6 @@
 .queue-context-assignment #assignment-new-fields button{max-width:100%;white-space:normal}
 .queue-scheduler :is(.queue-create,.queue-limit-control,.queue-member-actions) button svg{width:15px;height:15px;flex:none}
 .queue-member-actions button:last-child svg{color:#f3a5a9}
-.queue-import-selection button svg{flex:none}
 .queue-context-assignment{width:min(214px,calc(100vw - 12px))}
 .queue-context-assignment .dialog-content{padding:8px}
 .queue-context-assignment .dialog-head{margin:0 0 3px}

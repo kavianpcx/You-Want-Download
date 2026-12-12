@@ -67,7 +67,7 @@ func TestSegmentsAcrossTwoIndependentClients(t *testing.T) {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, err := engine.fetchPart(context.Background(), job, i, job.Parts[i], 0, true, routes, i, 2, nil)
+			_, err := engine.fetchPart(context.Background(), job, i, job.Parts[i], 0, true, routes, i, 2, nil, nil)
 			errs <- err
 		}(i)
 	}

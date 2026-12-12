@@ -61,7 +61,7 @@ Under **Tools → Options / Settings**:
 | Tab | Options and behavior |
 | --- | --- |
 | **General** | Auto-fill the Add URL box from clipboard on opening. |
-| **Connection** | Save **1, 2, 4, 8, 10, 12 or 16 default connections per file**, choose **System default** or **Combine adapters**, and select available IPv4 network adapters. |
+| **Connection** | Save **1, 2, 4, 8, 10, 12, 16, 24 or 32 default connections per file**, choose **System default** or **Combine adapters**, and select available IPv4 network adapters. Fresh installs default to 8. Above 16, the app ramps up only for large files with verified byte ranges and no speed limit. |
 | **Save To** | Default download folder; optionally store downloaded software installers (`.exe`, `.msi`, `.msix`, `.appx`) in their own directory. Does **not** silently install software or change Windows' installed-program paths. |
 | **Downloads** | FIFO queue, 1–8 concurrent downloads, a minimum retry budget, and a bandwidth limit per file shared across its connections. |
 | **Proxy / SOCKS** | Optional `http://`, `https://`, or `socks5://` proxy URL without credentials. Empty means use proxy environment settings. |
@@ -77,7 +77,7 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 
 **Windows file icons:** The download list uses the icons registered in Windows for extensions like RAR, ZIP, HTML, and EXE. The exact icon depends on your installed file associations. The app does not open downloads or fetch logos from websites. If the system icon is unavailable, the built-in type icon stays visible.
 
-**Working with the download list:** Use the Pause or Resume icon on a file without selecting it first. To act on several files, tick their boxes, Ctrl-click individual rows, or Shift-click a range. Right-click a file (or choose its **More actions** button) for **Open folder**, **Remove**, or **Add to queue**. In **Queues → Files in the queue → Add downloads**, search by file name and use **Select visible** or choose files individually. Your selections stay checked while you search; use **Clear selection** to reset. Import pauses running files and keeps their partial data. Reorder what starts next, set 1–8 simultaneous downloads and choose **Start**. The app-wide limit still applies. Reordering does not interrupt files already downloading.
+**Working with the download list:** Use the Pause or Resume icon on a file without selecting it first. To act on several files, tick their boxes, Ctrl-click individual rows, or Shift-click a range. Right-click a file (or choose its **More actions** button) for **Open folder**, **Remove**, or **Add to queue**. In **Queues → Files in the queue → Add downloads**, search by file name and use **Select this page** or choose files individually. Completed files are excluded. Your selections stay checked across pages and searches; use **Clear selection** to reset. Import pauses running files and keeps their partial data. Reorder what starts next, set 1–8 simultaneous downloads and choose **Start**. The app-wide limit still applies. Reordering does not interrupt files already downloading.
 
 **Add URL** shows your saved download folder and connections. **Choose another folder** overrides only that operation; it does not change Settings. Without an override, separate installer-folder routing still applies if enabled.
 
