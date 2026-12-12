@@ -24,7 +24,7 @@ equal(manifest.optional_host_permissions, undefined);
 equal(manifest.externally_connectable, undefined);
 equal(isInlineLink('https://files.example.org/archive.zip?token=abc'), true);
 for (const unsafe of ['http://127.1/a','http://[::1]/a','http://printer.local/a','http://printer/a','https://user@files.example.org/a','https://files.example.org/','https://foo.home.arpa/x','file:///x','data:text/plain,x','javascript:1']) equal(isInlineLink(unsafe), false, unsafe);
-deepEqual(manifest.content_scripts,[{matches:['http://*/*','https://*/*'],js:['selection-button.js'],run_at:'document_idle'}]);
+deepEqual(manifest.content_scripts,[{matches:['http://*/*','https://*/*'],js:['selection-button.js'],run_at:'document_end'}]);
 equal(manifest.action.default_icon, manifest.icons['512']);
 const icon = await readFile(new URL('../browser-extension/' + manifest.action.default_icon, import.meta.url));
 equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');

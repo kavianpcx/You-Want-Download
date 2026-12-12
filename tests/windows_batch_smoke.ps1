@@ -229,6 +229,11 @@ def chrome_handoff(chrome, bundle, manifest, uri, env, root, read_review_window,
                 assert len(tabs) == 1, "The Chrome test must start with exactly one tab"
                 page.bring_to_front()
                 if route != "simple-menu":
+                    if route in ("bubble", "plain"):
+                        # Wait for the real content script and its preference to
+                        # initialize. The browser does not guarantee this at load.
+                        controller = 'span[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm-controller="on"]'
+                        page.locator(controller).wait_for(state="attached", timeout=10000)
                     page.locator("main").click(position={"x": 4, "y": 4})
                     page.keyboard.press("Control+a")
                     expected = batch_urls(route)

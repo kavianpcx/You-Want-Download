@@ -28,13 +28,18 @@
     if(!controller.isConnected && !listeners.signal.aborted)listeners.abort();
     return !listeners.signal.aborted;
   };
-  let popupEnabled = !chrome.storage?.local;
+  let popupReady = !chrome.storage?.local, popupEnabled = popupReady, pendingGesture = false;
   let host, bar, action, status, chosen = [], dismissed = '', displayed = '', pointerStart;
-  let directStatus, inFlight = false, selectChord = false, pinned, drag;
+  let directStatus, inFlight = false, selectChord = false, selectDeadline = 0, pinned, drag;
   const applyPopup = value => {
     if(!isCurrent())return;
+    popupReady = true;
     popupEnabled = value !== false;
+    controller.setAttribute(controllerAttr,popupEnabled?'on':'off');
+    const queued=pendingGesture;
+    pendingGesture=false;
     if (!popupEnabled) { pointerStart = pinned = drag = null; hide(); resetSurfaces(); }
+    else if(queued)sync();
   };
   if (chrome.storage?.local && chrome.storage?.onChanged) {
     let changed = false;
@@ -51,7 +56,7 @@
     listeners.signal.addEventListener('abort', () => {
       try { chrome.storage.onChanged.removeListener(onChanged); } catch { /* Reload may invalidate the old context. */ }
     }, {once:true});
-  }
+  } else controller.setAttribute(controllerAttr,popupEnabled?'on':'off');
   const retryHint='Open You Want Download and try again. If needed, check Browser integration in Settings.';
   const filePath = /\.(?:7z|apk|avi|avif|bin|bmp|bz2|deb|dmg|doc|docx|epub|exe|flac|gif|gz|heic|ico|iso|jpe?g|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|odp|ods|odt|ogg|pdf|png|ppt|pptx|rar|rpm|srt|tar|tgz|tiff?|vtt|wav|webm|webp|xls|xlsx|xz|zip|zst)$/i;
   // Validate in the worker as well, at the trust boundary before native messaging.
@@ -255,7 +260,9 @@
     host.style.setProperty('top',Math.max(top,Math.min(bottom-height,pinned?.y??desiredTop))+'px','important');
   }
   function sync() {
-    if(!isCurrent() || !popupEnabled)return;
+    if(!isCurrent())return;
+    if(!popupReady){pendingGesture=true;return;}
+    if(!popupEnabled)return;
     const sel=getSelection();
     if(!sel || sel.isCollapsed || !sel.rangeCount){dismissed='';hide();return;}
     const links=selectedLinks(sel);
@@ -346,18 +353,30 @@
   document.addEventListener('selectionchange',()=>{
     const sel=getSelection();
     if(sel?.isCollapsed){dismissed='';pinned=null;hide();}
-    else if(chosen.length && JSON.stringify(selectedLinks(sel))!==JSON.stringify(chosen))hide();
+    else {
+      if(chosen.length && JSON.stringify(selectedLinks(sel))!==JSON.stringify(chosen))hide();
+      syncKeyboardSelection();
+    }
   },options);
+  function syncKeyboardSelection(){
+    if(!selectDeadline || performance.now()>selectDeadline || getSelection()?.isCollapsed)return;
+    selectDeadline=0;
+    sync();
+  }
   document.addEventListener('keyup',e=>{
     if(!e.isTrusted)return;
-    const selectAll=e.key.toLowerCase()==='a' && selectChord;
+    const selectAll=e.key.toLowerCase()==='a' && (selectChord || e.ctrlKey || e.metaKey);
     if(e.key.toLowerCase()==='a')selectChord=false;
     if(selectAll || e.shiftKey && /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key))sync();
   },options);
   document.addEventListener('keydown',e=>{
     if(!e.isTrusted)return;
-    if((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase()==='a')selectChord=true;
-    if(e.key==='Escape'){selectChord=false;dismissed=displayed;hide();directStatus?.remove();}
+    if((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase()==='a'){
+      selectChord=true;
+      selectDeadline=performance.now()+500;
+      requestAnimationFrame(syncKeyboardSelection);
+    }
+    if(e.key==='Escape'){selectChord=false;selectDeadline=0;pendingGesture=false;dismissed=displayed;hide();directStatus?.remove();}
   },options);
   window.addEventListener('blur',()=>{selectChord=false;},options);
   window.addEventListener('scroll',reposition,{...options,capture:true,passive:true});
