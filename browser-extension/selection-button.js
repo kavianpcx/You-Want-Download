@@ -2,6 +2,7 @@
 (() => {
   const key = '__ywdSelectionBubble';
   const maxLinks=200;
+  const maxSelectedText=524288;
   if (globalThis[key]) return true; // reinjection after same-origin navigation is idempotent
   if (!document.documentElement || !/^https?:$/.test(location.protocol)) return false;
   const listeners = new AbortController();
@@ -10,7 +11,7 @@
   const bubbleKey = 'ywd-selection-popup';
   let popupEnabled = !chrome.storage?.local;
   let host, bar, action, status, chosen = [], dismissed = '', displayed = '', pointerStart;
-  let directStatus, inFlight = false;
+  let directStatus, inFlight = false, selectChord = false;
   const applyPopup = value => {
     popupEnabled = value !== false;
     if (!popupEnabled) { pointerStart = null; hide(); }
@@ -45,10 +46,12 @@
   function selectedLinks(selection) {
     const found = new Set();
     let remaining = 4000;
+    const ranges=[];
     for (let i=0; i<Math.min(selection.rangeCount,8); i++) {
       const r=selection.getRangeAt(i), common=r.commonAncestorContainer;
       const root=common.nodeType===Node.ELEMENT_NODE?common:common.parentElement;
       if (!root || root.closest('input,textarea,[contenteditable]:not([contenteditable=false])')) continue;
+      ranges.push(r);
       function accept(anchor) {
         if (!anchor || anchor.closest('[contenteditable]:not([contenteditable=false])') ||
             !r.intersectsNode(anchor) || !candidate(anchor.href)) return;
@@ -66,6 +69,25 @@
         if(found.size>maxLinks)return [...found];
       }
       if(remaining<=0)return [];
+    }
+    // If there are real links, their destinations are authoritative. Do not
+    // also forward misleading URL-shaped labels displayed by a webpage.
+    if (!found.size) {
+      let remainingText=maxSelectedText;
+      const canonical=new Set();
+      for (const range of ranges) {
+        const text=range.toString();
+        remainingText-=text.length;
+        if (remainingText<0) return [];
+        for (const token of text.trim().split(/\s+/u)) {
+          if (!candidate(token)) continue;
+          const normalized=new URL(token).href;
+          if (normalized.length>2048 || canonical.has(normalized)) continue;
+          canonical.add(normalized);
+          found.add(token);
+          if(found.size>maxLinks)return [...found];
+        }
+      }
     }
     return [...found];
   }
@@ -152,7 +174,18 @@
       const fragments = selection.getClientRects();
       rect = fragments[fragments.length-1] || selection.getBoundingClientRect();
     }
-    if (!rect.height || rect.bottom < top-edge || rect.top > bottom+edge || rect.right < left-edge || rect.left > right+edge) { hide(); return; }
+    const inView=box=>box.height && box.bottom>=top-edge && box.top<=bottom+edge &&
+      box.right>=left-edge && box.left<=right+edge;
+    if (!inView(rect)) {
+      // Select-all or a scrolled selection can end beyond the viewport.
+      // Anchor to the last visible fragment in that case, not an offscreen point.
+      const fragments=sel.getRangeAt(sel.rangeCount-1).getClientRects();
+      rect=null;
+      for(let i=fragments.length-1;i>=0;i--){
+        if(inView(fragments[i])){rect=fragments[i];break;}
+      }
+      if(!rect){hide();return;}
+    }
     if (right-left<51 || bottom-top<28) { hide(); return; }
     bar.style.maxWidth=Math.min(bar.classList.contains('has-error')?280:100,right-left)+'px';
     host.style.setProperty('display','block','important');
@@ -249,10 +282,17 @@
     else if(chosen.length && JSON.stringify(selectedLinks(sel))!==JSON.stringify(chosen))hide();
   },options);
   document.addEventListener('keyup',e=>{
-    if(e.isTrusted && (e.shiftKey && /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key) ||
-       (e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='a'))sync();
+    if(!e.isTrusted)return;
+    const selectAll=e.key.toLowerCase()==='a' && selectChord;
+    if(e.key.toLowerCase()==='a')selectChord=false;
+    if(selectAll || e.shiftKey && /^(?:Arrow(?:Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/.test(e.key))sync();
   },options);
-  document.addEventListener('keydown',e=>{if(e.isTrusted&&e.key==='Escape'){dismissed=displayed;hide();directStatus?.remove();}},options);
+  document.addEventListener('keydown',e=>{
+    if(!e.isTrusted)return;
+    if((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase()==='a')selectChord=true;
+    if(e.key==='Escape'){selectChord=false;dismissed=displayed;hide();directStatus?.remove();}
+  },options);
+  window.addEventListener('blur',()=>{selectChord=false;},options);
   window.addEventListener('scroll',reposition,{...options,capture:true,passive:true});
   window.addEventListener('resize',reposition,options);
   window.visualViewport?.addEventListener('scroll',reposition,{...options,passive:true});

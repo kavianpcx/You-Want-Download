@@ -1,4 +1,5 @@
 """Live Chromium page selection test. Worker/native transport is tested separately in Node."""
+import html
 import os
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -17,6 +18,11 @@ HTML = b'''<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fi
 <div><a id="fallback" href="https://files.example.org/unavailable.zip">Browser fallback test</a></div>'''
 CSS = b'body{margin:60px;font:18px Arial, sans-serif} div{padding:10px 0}'
 
+PLAIN_LINKS = [f"https://files.example.org/part-{i}.zip?sig=a+b%2B!&size={i}" for i in range(7)]
+PLAIN_HTML = ('<!doctype html><meta charset="utf-8"><pre>' + html.escape(
+    "\n".join(PLAIN_LINKS + ["http://127.1/private.zip", PLAIN_LINKS[0]] + ["ordinary words"] * 80)
+    ) + '</pre>').encode()
+
 
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
@@ -24,7 +30,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/css" if self.path == "/fixture.css" else "text/html")
         self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'")
         self.end_headers()
-        self.wfile.write(CSS if self.path == "/fixture.css" else HTML)
+        self.wfile.write(CSS if self.path == "/fixture.css" else PLAIN_HTML if self.path == "/plain-links" else HTML)
 
     def log_message(self, *_):
         pass
@@ -44,6 +50,46 @@ def select(page, selector):
       const r=document.createRange(), s=getSelection();
       r.selectNodeContents(document.querySelector(selector)); s.removeAllRanges(); s.addRange(r);
     }""", selector)
+
+
+def exercise_plain_links(page, port):
+    page.goto(f"http://127.0.0.1:{port}/plain-links")
+    page.evaluate("""() => {
+      window.sentLinks=[];
+      window.chrome ||= {};
+      window.chrome.runtime={sendMessage:async msg=>{sentLinks.push(msg);return {ok:true};}};
+      // Implement select-all inside this fixture so headless Chromium's
+      // platform accelerator binding is not part of this key-order regression.
+      window.addEventListener('keydown', e => {
+        if (e.isTrusted && e.ctrlKey && e.key.toLowerCase()==='a') {
+          const content=document.querySelector('pre').firstChild;
+          getSelection().setBaseAndExtent(content,0,content,content.length);
+        }
+      });
+    }""")
+    assert page.evaluate(SCRIPT) is True
+    page.mouse.click(12, 14)
+    # Hold the A key until after Ctrl is released, as on a physical keyboard.
+    page.keyboard.down("Control")
+    page.keyboard.down("a")
+    page.keyboard.up("Control")
+    page.keyboard.up("a")
+    assert page.evaluate("getSelection().toString().includes('ordinary words')")
+    assert page.evaluate("""() => {
+      const selection=getSelection(), caret=document.createRange();
+      caret.setStart(selection.focusNode,selection.focusOffset);caret.collapse(true);
+      return caret.getBoundingClientRect().bottom > innerHeight;
+    }"""), "fixture must have an offscreen selection endpoint"
+    logo=page.locator("span[style*='2147483647']").first
+    expect(logo).to_be_visible()
+    rect=logo.bounding_box()
+    assert rect["y"]+rect["height"] <= 500
+    assert page.evaluate("sentLinks") == []
+    page.mouse.click(rect["x"]+13,rect["y"]+rect["height"]/2)
+    expect(logo).to_be_hidden()
+    assert page.evaluate("sentLinks") == [{"type":"ywd-inline-review","links":PLAIN_LINKS}]
+    assert len(page.context.pages)==1
+    print("PASS: seven exact plain URLs via real Ctrl+A and logo, offscreen endpoint, duplicate and private filtering, no extra tab")
 
 
 def run(port):
@@ -231,13 +277,15 @@ def run(port):
         page.evaluate("popupChanged({'ywd-selection-popup':{newValue:false}},'local')")
         expect(bubble).to_be_hidden()
         assert page.evaluate("sentMessages.length")==count+2
+        exercise_plain_links(page, port)
         assert not errors, errors
         print("PASS: opt-in, real drag, public/private link separation, explicit click, multiple links, dismissal, eligible native clicks, ordinary navigation, no-tab failure and successful retry")
 
 
-with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
-    Thread(target=server.serve_forever, daemon=True).start()
-    try:
-        run(server.server_port)
-    finally:
-        server.shutdown()
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            run(server.server_port)
+        finally:
+            server.shutdown()

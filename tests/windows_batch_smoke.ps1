@@ -18,6 +18,7 @@ import http.server
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -38,7 +39,7 @@ review_name, review_html = "browser-review-fixture.rar", "browser-review-index.h
 review_queued = "browser-review-queued.zip"
 def batch_urls(route):
     return [f"https://files.example.org/{route}-part-{i:03}.rar?sig=a+b%2B!&part={i:03}"
-            for i in range(200)]
+            for i in range(7 if route == "plain" else 200)]
 resume_fixture = threading.Event()
 payloads = {
     "/" + first_name: bytes(range(256)) * 1024,
@@ -54,7 +55,7 @@ lock = threading.Lock()
 
 class Fixture(http.server.BaseHTTPRequestHandler):
     def respond(self, write):
-        if self.path in ("/browser-qa-fixture", "/browser-qa-selection/bubble", "/browser-qa-selection/selection-menu"):
+        if self.path in ("/browser-qa-fixture", "/browser-qa-selection/bubble", "/browser-qa-selection/selection-menu", "/browser-qa-selection/plain"):
             base = f"http://127.0.0.1:{self.server.server_port}/"
             urls = "\n".join(base + name for name in (review_name, review_html))
             body = ('<!doctype html><meta charset="utf-8"><title>YWD Chrome QA fixture</title>'
@@ -62,8 +63,10 @@ class Fixture(http.server.BaseHTTPRequestHandler):
                     '<pre id="selection" style="font:20px Consolas;padding:32px">'
                     + html.escape(urls) + "</pre>").encode()
             if self.path.startswith("/browser-qa-selection/"):
-                anchors = ' '.join(f'<a href="{html.escape(url, quote=True)}">{i:03}</a>'
-                                   for i, url in enumerate(batch_urls(self.path.rsplit("/", 1)[-1])))
+                route = self.path.rsplit("/", 1)[-1]
+                urls = batch_urls(route)
+                anchors = ('<pre>' + html.escape("\n".join(urls)) + '</pre>') if route == "plain" else ' '.join(
+                    f'<a href="{html.escape(url, quote=True)}">{i:03}</a>' for i, url in enumerate(urls))
                 body = ('<!doctype html><meta charset="utf-8"><title>YWD Chrome QA selection</title>'
                         '<link rel="icon" href="data:,"><main style="padding:16px;font:12px/1.5 system-ui"><span id="selected-heading">Selected file links</span><br>' + anchors + '</main>').encode()
             self.send_response(200)
@@ -184,12 +187,10 @@ def verify_no_caption(hwnd):
     assert (point.y - rect.top) * 96 / dpi < 16, "Unexpected native window caption"
 
 
-def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, route="simple-menu"):
+def chrome_handoff(chrome, bundle, manifest, uri, env, root, read_review_window, route="simple-menu"):
     """Use a real browser context-menu command and real native host without opening any real site."""
     from playwright.sync_api import sync_playwright
     root = Path(root)
-    manifest = root / "com.you_want_download.browser.json"
-    subprocess.run([str(native_host), "--manifest", str(manifest)], env=env, check=True, timeout=15)
     registry = r"Software\Google\Chrome\NativeMessagingHosts\com.you_want_download.browser"
     # This fixture is only for the disposable GitHub runner. Do not disturb
     # a real install: refuse to run if a registration is already present.
@@ -201,7 +202,7 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, rout
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, registry) as key:
         winreg.SetValueEx(key, "", 0, winreg.REG_SZ, str(manifest))
     try:
-        bundle = str(Path("browser-extension").resolve())
+        bundle = str(bundle)
         with sync_playwright() as pw:
             context = pw.chromium.launch_persistent_context(
                 str(root / ("chrome-profile-" + route)), executable_path=chrome, env=env, headless=False,
@@ -216,6 +217,9 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, rout
                 # APIs or fabricated service-worker events are used in this test.
                 worker = next(iter(context.service_workers), None) or context.wait_for_event("serviceworker", timeout=25000)
                 assert worker.url == "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/worker.js"
+                assert worker.evaluate("chrome.runtime.getManifest().version") == json.loads(
+                    (Path(bundle) / "manifest.json").read_text(encoding="utf-8")
+                )["version"]
                 page = context.pages[0]
                 source_url = uri + ("/browser-qa-selection/" + route if route != "simple-menu" else "/browser-qa-fixture")
                 page.goto(source_url, wait_until="load")
@@ -227,8 +231,13 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, rout
                 if route != "simple-menu":
                     page.locator("main").click(position={"x": 4, "y": 4})
                     page.keyboard.press("Control+a")
-                    assert page.evaluate("[...document.links].filter(a => getSelection().containsNode(a, true)).length") == 200
-                    if route == "bubble":
+                    expected = batch_urls(route)
+                    if route == "plain":
+                        selected_text = page.evaluate("getSelection().toString()")
+                        assert all(url in selected_text for url in expected)
+                    else:
+                        assert page.evaluate("[...document.links].filter(a => getSelection().containsNode(a, true)).length") == len(expected)
+                    if route in ("bubble", "plain"):
                         bubble = page.locator("span[style*='2147483647']").first
                         bubble.wait_for(state="visible", timeout=10000)
                         box = bubble.bounding_box()
@@ -243,8 +252,8 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, rout
                     page.evaluate("document.title")
                     assert not created and context.pages == tabs and page.url == source_url
                     pick(review, f"{route}-part-000.rar", {"CheckBox", "Text"}, timeout=20)
-                    pick(review, "200 links visible", {"Text"}, timeout=20)
-                    print(f"PASS Chrome {route} → native host → Windows review with 200 visible links; no new tab", flush=True)
+                    pick(review, f"{len(expected)} links visible", {"Text"}, timeout=20)
+                    print(f"PASS Chrome {route} → native host → Windows review with {len(expected)} visible links; no new tab", flush=True)
                     return review
                 # Select on screen like the browser user. The fixture's only
                 # text is two local URLs; no browser link navigation occurs.
@@ -292,6 +301,41 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
     roaming.mkdir(parents=True)
     downloads.mkdir()
     state = roaming / "YouWantDownload" / "downloads.json"
+    # Seed the stable folder the ordinary app setup owns, including an old
+    # manifest/worker and a previous host. The installer-tested application,
+    # not this script or browser, must refresh both from its own bundled bytes.
+    bundled_extension = Path("browser-extension").resolve()
+    prepared_extension = state.parent / "browser-setup" / "browser-extension"
+    shutil.copytree(bundled_extension, prepared_extension)
+    next_manifest_bytes = (bundled_extension / "manifest.json").read_bytes()
+    next_manifest = json.loads(next_manifest_bytes)
+    (prepared_extension / "manifest.json").write_text(json.dumps({**next_manifest, "version":"0.4.6"}), encoding="utf-8")
+    (prepared_extension / "worker.js").write_text("// Previous worker marker\n", encoding="utf-8")
+    native_host = Path("browser-setup-payload/ywd-browser-host.exe").resolve()
+    old_host = prepared_extension.parent / "ywd-browser-host-previous.exe"
+    old_host.write_bytes(b"MZ old fixture helper")
+    prepared_manifest = prepared_extension.parent / "com.you_want_download.browser.json"
+    prepared_manifest.write_text(json.dumps({
+        "name":"com.you_want_download.browser",
+        "description":"You Want Download browser handoff",
+        "path":str(old_host),
+        "type":"stdio",
+        "allowed_origins":["chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"],
+    }), encoding="utf-8")
+    def prepared_upgrade_complete():
+        try:
+            if (prepared_extension / "manifest.json").read_bytes() != next_manifest_bytes:
+                return False
+            if (prepared_extension / "worker.js").read_bytes() != (bundled_extension / "worker.js").read_bytes():
+                return False
+            upgraded = json.loads(prepared_manifest.read_text(encoding="utf-8"))
+            upgraded_host = Path(upgraded["path"])
+            return (upgraded_host != old_host and upgraded_host.parent == prepared_extension.parent
+                    and upgraded_host.read_bytes() == native_host.read_bytes()
+                    and upgraded["allowed_origins"] == ["chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"])
+        except (OSError, ValueError, KeyError):
+            return False
+
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server:
         server_thread = threading.Thread(target=server.serve_forever, daemon=True)
         server_thread.start()
@@ -302,6 +346,8 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
         try:
             window = Desktop(backend="uia").window(title="You Want Download", process=app.pid)
             window.wait("visible", timeout=40)
+            wait_for(prepared_upgrade_complete, "Installed app did not refresh its existing extension and stable host manifest", 30)
+            print("PASS app startup upgraded synthetic older prepared extension and helper at the same path", flush=True)
             pick(window, "Maximize", {"Button"}, timeout=30).click_input()
             pick(window, "Restore", {"Button"}, timeout=15)
             pick(window, "File type", {"ComboBox"}, timeout=30)
@@ -472,7 +518,6 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             queue_window.wait_not("visible", timeout=15)
             assert window.exists() and app.poll() is None, "Closing Queues closed the main application"
             before_review = snapshot_requests()
-            native_host = Path("browser-setup-payload/ywd-browser-host.exe").resolve()
             origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
             review_title = "You Want Download - Review browser downloads"
             user32 = ctypes.windll.user32
@@ -508,7 +553,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                 return wait_review()
 
             chrome = os.environ.get("YWD_CHROME_FOR_TESTING")
-            review = chrome_handoff(chrome, native_host, uri, env, root, wait_review) if chrome else send_browser_links()
+            review = chrome_handoff(chrome, prepared_extension, prepared_manifest, uri, env, root, wait_review) if chrome else send_browser_links()
             assert review.handle != window.handle, "Review must be a new top-level HWND"
             verify_no_caption(review.handle)
             assert review.element_info.process_id != app.pid, "Review must be owned by the independent companion process"
@@ -527,8 +572,8 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                      "Review stayed always-on-top after opening", 12)
             review_closes("Cancel")
             if chrome:
-                for route in ("bubble", "selection-menu"):
-                    review = chrome_handoff(chrome, native_host, uri, env, root, wait_review, route=route)
+                for route in ("bubble", "selection-menu", "plain"):
+                    review = chrome_handoff(chrome, prepared_extension, prepared_manifest, uri, env, root, wait_review, route=route)
                     pick(review, "Select all visible", {"CheckBox"}, timeout=30).click_input()
                     pick(review, "Add to queue", {"CheckBox"}, timeout=30).click_input()
                     review_closes("Add selected to queue")
@@ -544,9 +589,9 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                                     and all(item.get("queueHeld") and item.get("queueId") == later["id"] for item in received))
                         except (OSError, ValueError, KeyError, StopIteration):
                             return False
-                    wait_for(exact_batch_was_held, f"{route}: all 200 exact URLs were not saved in manual-only queue", 30)
+                    wait_for(exact_batch_was_held, f"{route}: not all {len(expected_urls)} exact URLs were saved in the manual-only queue", 30)
                     assert snapshot_requests() == before_review, "Queueing a browser batch contacted the fixture"
-                    print(f"PASS Chrome {route}: all 200 exact URLs saved without fetching", flush=True)
+                    print(f"PASS Chrome {route}: all {len(expected_urls)} exact URLs saved without fetching", flush=True)
             assert window.exists() and app.poll() is None, "Closing review closed the main application"
             assert snapshot_requests() == before_review, "Canceling browser review made a network request"
             review = send_browser_links()
