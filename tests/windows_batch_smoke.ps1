@@ -36,9 +36,9 @@ first_name, second_name = "batch-keep.bin", "batch-skip.bin"
 slow_name = "row-pause-resume.bin"
 review_name, review_html = "browser-review-fixture.rar", "browser-review-index.html"
 review_queued = "browser-review-queued.zip"
-selected_names = [f"bundle-part-{i:03}.rar" for i in range(200)]
-selected_urls = [f"https://files.example.org/{name}?sig=a+b%2B!&part={i:03}"
-                 for i, name in enumerate(selected_names)]
+def batch_urls(route):
+    return [f"https://files.example.org/{route}-part-{i:03}.rar?sig=a+b%2B!&part={i:03}"
+            for i in range(200)]
 resume_fixture = threading.Event()
 payloads = {
     "/" + first_name: bytes(range(256)) * 1024,
@@ -54,16 +54,16 @@ lock = threading.Lock()
 
 class Fixture(http.server.BaseHTTPRequestHandler):
     def respond(self, write):
-        if self.path in ("/browser-qa-fixture", "/browser-qa-selection"):
+        if self.path in ("/browser-qa-fixture", "/browser-qa-selection/bubble", "/browser-qa-selection/selection-menu"):
             base = f"http://127.0.0.1:{self.server.server_port}/"
             urls = "\n".join(base + name for name in (review_name, review_html))
             body = ('<!doctype html><meta charset="utf-8"><title>YWD Chrome QA fixture</title>'
                     '<link rel="icon" href="data:,">'
                     '<pre id="selection" style="font:20px Consolas;padding:32px">'
                     + html.escape(urls) + "</pre>").encode()
-            if self.path.endswith("-selection"):
+            if self.path.startswith("/browser-qa-selection/"):
                 anchors = ' '.join(f'<a href="{html.escape(url, quote=True)}">{i:03}</a>'
-                                   for i, url in enumerate(selected_urls))
+                                   for i, url in enumerate(batch_urls(self.path.rsplit("/", 1)[-1])))
                 body = ('<!doctype html><meta charset="utf-8"><title>YWD Chrome QA selection</title>'
                         '<link rel="icon" href="data:,"><main style="padding:16px;font:12px/1.5 system-ui"><span id="selected-heading">Selected file links</span><br>' + anchors + '</main>').encode()
             self.send_response(200)
@@ -217,7 +217,7 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, rout
                 worker = next(iter(context.service_workers), None) or context.wait_for_event("serviceworker", timeout=25000)
                 assert worker.url == "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/worker.js"
                 page = context.pages[0]
-                source_url = uri + ("/browser-qa-selection" if route != "simple-menu" else "/browser-qa-fixture")
+                source_url = uri + ("/browser-qa-selection/" + route if route != "simple-menu" else "/browser-qa-fixture")
                 page.goto(source_url, wait_until="load")
                 tabs = list(context.pages)
                 created = []
@@ -242,19 +242,9 @@ def chrome_handoff(chrome, native_host, uri, env, root, read_review_window, rout
                     review = read_review_window()
                     page.evaluate("document.title")
                     assert not created and context.pages == tabs and page.url == source_url
-                    pick(review, selected_names[0], {"CheckBox", "Text"}, timeout=20)
+                    pick(review, f"{route}-part-000.rar", {"CheckBox", "Text"}, timeout=20)
                     pick(review, "200 links visible", {"Text"}, timeout=20)
-                    # Traverse the accessibility tree without a viewport filter: most
-                    # review rows are below the scroll fold but must still be present.
-                    observed = [
-                        node.window_text() for node in review.descendants(control_type="Text")
-                        if node.window_text().startswith("https://files.example.org/")
-                    ]
-                    assert observed == selected_urls, (
-                        f"{route}: exact ordered review URLs differ: {len(observed)} of {len(selected_urls)}; "
-                        f"first={observed[:1]}, last={observed[-1:]}"
-                    )
-                    print(f"PASS Chrome {route} → native host → Windows review with all 200 exact URLs; no new tab", flush=True)
+                    print(f"PASS Chrome {route} → native host → Windows review with 200 visible links; no new tab", flush=True)
                     return review
                 # Select on screen like the browser user. The fixture's only
                 # text is two local URLs; no browser link navigation occurs.
@@ -538,8 +528,25 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             review_closes("Cancel")
             if chrome:
                 for route in ("bubble", "selection-menu"):
-                    chrome_handoff(chrome, native_host, uri, env, root, wait_review, route=route)
-                    review_closes("Cancel")
+                    review = chrome_handoff(chrome, native_host, uri, env, root, wait_review, route=route)
+                    pick(review, "Select all visible", {"CheckBox"}, timeout=30).click_input()
+                    pick(review, "Add to queue", {"CheckBox"}, timeout=30).click_input()
+                    review_closes("Add selected to queue")
+                    expected_urls = batch_urls(route)
+                    def exact_batch_was_held():
+                        try:
+                            snapshot = json.loads(state.read_text(encoding="utf-8"))
+                            later = next(item for item in snapshot["queues"] if item.get("name") == "Later")
+                            received = [item for item in snapshot["items"]
+                                        if item.get("url", "").startswith(f"https://files.example.org/{route}-part-")]
+                            return (len(received) == len(expected_urls)
+                                    and {item["url"] for item in received} == set(expected_urls)
+                                    and all(item.get("queueHeld") and item.get("queueId") == later["id"] for item in received))
+                        except (OSError, ValueError, KeyError, StopIteration):
+                            return False
+                    wait_for(exact_batch_was_held, f"{route}: all 200 exact URLs were not saved in manual-only queue", 30)
+                    assert snapshot_requests() == before_review, "Queueing a browser batch contacted the fixture"
+                    print(f"PASS Chrome {route}: all 200 exact URLs saved without fetching", flush=True)
             assert window.exists() and app.poll() is None, "Closing review closed the main application"
             assert snapshot_requests() == before_review, "Canceling browser review made a network request"
             review = send_browser_links()
