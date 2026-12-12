@@ -265,7 +265,7 @@
 #queue-import-target{color:var(--muted);font-size:12px;margin:2px 0 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .queue-import-search{position:relative;display:block;min-width:0}
 .queue-import-search svg{pointer-events:none;position:absolute;inset-inline-start:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:var(--accent)}
-.queue-dialog #queue-import-search{width:100%;min-width:0;padding-inline-start:34px}
+.queue-dialog .queue-import-search #queue-import-search{width:100%;min-width:0;padding-inline-start:34px}
 .queue-import-files{flex:1 1 0;min-height:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .queue-import-columns,.queue-import-pages{display:flex;flex:none;gap:8px;align-items:center;padding:5px 10px;background:var(--panel2);color:var(--muted);font-size:12px}
 .queue-import-columns{justify-content:space-between;border-bottom:1px solid var(--line)}
@@ -280,7 +280,7 @@
 .queue-import-row:has(input:checked){background:var(--accent-bg,var(--panel2))}
 .queue-import-row svg,.queue-import-dialog button svg{width:15px;height:15px;color:var(--accent)}
 .queue-import-dialog .primary-btn svg{color:currentColor}
-.queue-import-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.queue-import-name{color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .queue-import-dialog #queue-existing-list :is(.queue-import-status,.queue-import-reason){margin:0;color:var(--muted);font-size:11px}
 .queue-import-reason{grid-column:3/-1;text-align:start}
 .queue-import-reason:empty{display:none}

@@ -75,6 +75,10 @@ def exercise(port):
         find=popup.get_by_role("searchbox",name="Find downloads")
         select_visible=popup.get_by_role("checkbox",name="Select this page")
         expect(find).to_be_focused()
+        assert find.evaluate("el=>parseFloat(getComputedStyle(el).paddingInlineStart)")>=32, "Magnifier overlaps the search text"
+        search_field=find.bounding_box()
+        magnifier=popup.locator(".queue-import-search svg").bounding_box()
+        assert search_field["x"] < magnifier["x"] < magnifier["x"]+magnifier["width"] < search_field["x"]+32
         active.focus()
         expect(active.locator("..").locator("svg use")).to_have_attribute("href","#i-file-archives")
         confirm=popup.get_by_role("button",name="Import selected",exact=True)
