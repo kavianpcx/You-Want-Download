@@ -976,7 +976,7 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 		}
 		if !ranges || j.Total == nil || size == nil || j.Validator == "" || j.Validator != validator {
 			e.mu.Unlock()
-			return errors.New("server cannot safely resume the saved bytes; remove and add the download again to start over")
+			return errors.New("server cannot safely resume; downloaded bytes were kept")
 		}
 	} else {
 		// A snapshot can outlive an empty probe, so recompute its layout.
@@ -1152,14 +1152,7 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 			return preferred, err
 		}
 		if !ranges && existing != 0 {
-			if err := os.Truncate(dest, 0); err != nil {
-				return preferred, err
-			}
-			e.mu.Lock()
-			j.Downloaded -= existing
-			j.Routes = nil
-			e.mu.Unlock()
-			existing = 0
+			return preferred, errors.New("server cannot safely resume; downloaded bytes were kept")
 		}
 		route := (preferred + attempt) % len(routes)
 		if err := pacing.acquire(ctx); err != nil {
@@ -1173,12 +1166,17 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 		if ctx.Err() != nil {
 			return preferred, ctx.Err()
 		}
-		if attempt+1 == attempts {
-			return preferred, err
-		}
 		info, statErr := os.Stat(dest)
 		if statErr == nil {
 			existing = info.Size()
+		} else if !os.IsNotExist(statErr) {
+			return preferred, errors.Join(err, statErr)
+		}
+		if !ranges && existing > 0 {
+			return preferred, fmt.Errorf("server cannot safely resume; downloaded bytes were kept: %w", err)
+		}
+		if attempt+1 == attempts {
+			return preferred, err
 		}
 		if attempt+1 >= len(routes) {
 			select {
