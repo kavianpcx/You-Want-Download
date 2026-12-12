@@ -137,7 +137,7 @@ def run(page, base):
               })
             }""",width), (theme,width)
         if theme=='cute':
-            assert page.locator('.brand-icon').bounding_box()['width'] >= 38
+            assert page.locator('.brand-icon').evaluate("el=>getComputedStyle(el).width==='32px' && getComputedStyle(el).height==='32px'"), 'Pink logo must use the same 32px tile as other themes'
             assert page.locator('.brand-icon').evaluate("el=>parseFloat(getComputedStyle(el,'::after').top)<-15")
             assert 'Segoe UI' in page.locator('body').evaluate("el=>getComputedStyle(el).fontFamily")
             assert page.locator('#new-download').bounding_box()['height'] >= 36
