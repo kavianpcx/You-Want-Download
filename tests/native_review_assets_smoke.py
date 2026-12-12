@@ -129,11 +129,22 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert bottom['y']+bottom['height']<=400
         page.get_by_role('checkbox',name='Add to queue').check()
         assert footer.bounding_box()==bottom
+        assert page.locator('.queue-field > .inline').evaluate("e=>getComputedStyle(e).textAlign")=='left'
         assert page.locator('#queue-picker').evaluate("e=>getComputedStyle(e).textAlignLast")=='center'
         assert page.locator('#queue-picker').evaluate("e=>[e,e.querySelector('selectedcontent'),...e.options].filter(Boolean).every(x=>getComputedStyle(x).fontWeight==='400')")
         heading_x=page.locator('#queue-options > span').first.bounding_box()
         control_x=page.locator('#queue-picker').bounding_box()
         assert abs((heading_x['x']+heading_x['width']/2)-(control_x['x']+control_x['width']/2))<=1
+        # Exercise the actual customizable select on a compact review window.
+        picker=page.locator('#queue-picker')
+        if picker.evaluate("e=>getComputedStyle(e).appearance === 'base-select'"):
+            picker.click()
+            assert picker.evaluate("e=>e.matches(':open')")
+            dropdown_top=picker.locator('option').first.bounding_box()['y']
+            button=picker.bounding_box()
+            assert dropdown_top >= button['y']+button['height'], (dropdown_top,button)
+            page.keyboard.press('Escape')
+            assert not picker.evaluate("e=>e.matches(':open')")
         viewport.evaluate('e=>e.scrollTop=e.scrollHeight')
         assert viewport.evaluate('e=>e.scrollTop>0')
         assert footer.bounding_box()==bottom

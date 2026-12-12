@@ -104,8 +104,12 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
  }
  #queue-picker::picker-icon{display:none}
  #queue-picker::picker(select){
+  position-area:block-end span-inline-end;position-try-fallbacks:none;
+  align-self:start;justify-self:start;min-inline-size:anchor-size(width);
+  max-block-size:min(160px,calc(100% - 8px));overflow:auto;
   border:1px solid var(--line);border-radius:8px;
-  background:var(--panel);color:var(--text);margin-top:4px;padding:4px;
+  background:var(--panel);color:var(--text);margin:4px 0 0;padding:4px;
+  font:400 13px/1.35 "Segoe UI",Inter,Arial,sans-serif;
   box-shadow:0 6px 20px #0005;
  }
  #queue-picker option{padding:5px 10px;border-radius:4px}
@@ -116,7 +120,7 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 .queue-field{grid-template-columns:minmax(max-content,.8fr) minmax(0,1.2fr);align-items:center}
 #queue-options{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:3px;width:100%;font-size:11px;color:var(--muted)}
 .queue-select{width:100%}
-#queue-picker{padding-inline:24px;text-align:center;text-align-last:center;min-height:34px;font-weight:400}
+#queue-picker{padding-inline:24px;text-align:center;text-align-last:center;min-height:34px;font:400 13px/1.35 "Segoe UI",Inter,Arial,sans-serif}
 #queue-picker :is(button,selectedcontent,option){font-weight:400}
 #queue-picker:enabled{border-color:var(--accent);background:var(--accent-bg)}
 @media(max-width:570px){
@@ -126,7 +130,7 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 }
 /* Prevent a wide platform select or a long label from growing either track. */
 .queue-field,.review-options .queue-field{grid-template-columns:repeat(2,minmax(0,1fr))}
-.queue-field>.inline{min-width:0;white-space:normal}
+.queue-field>.inline{min-width:0;justify-self:start;justify-content:flex-start;text-align:left;white-space:normal}
 #queue-picker{min-inline-size:0;inline-size:100%}
 
 
