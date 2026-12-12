@@ -292,7 +292,7 @@ html[data-theme="cute"] .row-action:hover:not(:disabled){border-color:var(--acce
 html[data-theme="cute"] .action-strip :is(.tool-btn,.primary-btn){min-height:36px}
 @media(min-width:756px){
  html[data-theme="cute"] .brand{height:76px;min-height:76px;padding:8px 10px 0}
- html[data-theme="cute"] .rail{width:204px;flex-basis:204px}
+ html[data-theme="cute"] .rail{width:210px;flex-basis:210px}
 }
 @media(max-width:755px){
  html[data-theme="cute"] .brand strong{font-size:10px}

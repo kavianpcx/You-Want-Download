@@ -107,7 +107,7 @@
 
 /* Plain tabular counts in a shared column, independent of label length. */
 #navigation .nav-btn:has(.nav-number){
- display:grid;grid-template-columns:17px minmax(0,1fr) max(25px,4ch);column-gap:6px;
+ display:grid;grid-template-columns:17px minmax(0,1fr) max(25px,4ch);column-gap:8px;
  align-items:center;padding-inline:8px;
 }
 #navigation .nav-btn:has(.nav-number)>span:nth-child(2){
@@ -124,7 +124,7 @@
 }
 /* Keep the label and four-digit count readable at all desktop widths. */
 @media(min-width:756px){
- .rail{width:204px;flex-basis:204px}
+ .rail{width:210px;flex-basis:210px}
 }
 
 .toolbar[hidden]{display:none!important}
