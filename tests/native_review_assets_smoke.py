@@ -130,6 +130,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.get_by_role('checkbox',name='Add to queue').check()
         assert footer.bounding_box()==bottom
         assert page.locator('#queue-picker').evaluate("e=>getComputedStyle(e).textAlignLast")=='center'
+        assert page.locator('#queue-picker').evaluate("e=>[e,e.querySelector('selectedcontent'),...e.options].filter(Boolean).every(x=>getComputedStyle(x).fontWeight==='400')")
         heading_x=page.locator('#queue-options > span').first.bounding_box()
         control_x=page.locator('#queue-picker').bounding_box()
         assert abs((heading_x['x']+heading_x['width']/2)-(control_x['x']+control_x['width']/2))<=1

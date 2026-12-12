@@ -116,7 +116,8 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 .queue-field{grid-template-columns:minmax(max-content,.8fr) minmax(0,1.2fr);align-items:center}
 #queue-options{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:3px;width:100%;font-size:11px;color:var(--muted)}
 .queue-select{width:100%}
-#queue-picker{padding-inline:24px;text-align:center;text-align-last:center;min-height:34px}
+#queue-picker{padding-inline:24px;text-align:center;text-align-last:center;min-height:34px;font-weight:400}
+#queue-picker :is(button,selectedcontent,option){font-weight:400}
 #queue-picker:enabled{border-color:var(--accent);background:var(--accent-bg)}
 @media(max-width:570px){
  .queue-field{grid-template-columns:minmax(max-content,1fr) minmax(0,1fr)}

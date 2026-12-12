@@ -48,6 +48,7 @@ def run(browser, url):
                 fits(page, "#downloads-screen")
                 fits(page, ".table-wrap")
                 fits(page, "#file-type-control .select-trigger")
+                assert page.locator("#file-type-control .select-trigger").evaluate("e => getComputedStyle(e).fontWeight === '400' && getComputedStyle(e.querySelector('.select-value')).fontWeight === '400'")
                 fits(page, ".searchbox")
                 assert page.locator("#file-type-control > span").first.is_visible()
                 assert page.locator("#file-type-control .select-trigger").evaluate(
