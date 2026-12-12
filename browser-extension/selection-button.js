@@ -105,8 +105,12 @@
     if (!found.size) {
       let remainingText=maxSelectedText;
       const canonical=new Set();
-      for (const range of ranges) {
-        const text=range.toString();
+      // Selection text preserves rendered separators between blocks. The raw
+      // Range concatenates a heading with the first URL after a line break.
+      // Only use the whole Selection if every range passed the editor checks.
+      const pieces=ranges.length && ranges.length===selection.rangeCount
+        ? [selection.toString()] : ranges.map(range=>range.toString());
+      for (const text of pieces) {
         remainingText-=text.length;
         if (remainingText<0) return [];
         for (const token of text.trim().split(/\s+/u)) {

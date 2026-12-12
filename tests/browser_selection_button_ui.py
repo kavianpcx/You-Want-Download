@@ -19,9 +19,9 @@ HTML = b'''<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fi
 CSS = b'body{margin:60px;font:18px Arial, sans-serif} div{padding:10px 0}'
 
 PLAIN_LINKS = [f"https://files.example.org/part-{i}.zip?sig=a+b%2B!&size={i}" for i in range(7)]
-PLAIN_HTML = ('<!doctype html><meta charset="utf-8"><pre>' + html.escape(
+PLAIN_HTML = ('<!doctype html><meta charset="utf-8"><main><span>Selected file links</span><br><pre>' + html.escape(
     "\n".join(PLAIN_LINKS + ["http://127.1/private.zip", PLAIN_LINKS[0]] + ["ordinary words"] * 80)
-    ) + '</pre>').encode()
+    ) + '</pre></main>').encode()
 
 
 class Fixture(BaseHTTPRequestHandler):
@@ -63,7 +63,7 @@ def exercise_plain_links(page, port):
       window.addEventListener('keydown', e => {
         if (e.isTrusted && e.ctrlKey && e.key.toLowerCase()==='a') {
           const content=document.querySelector('pre').firstChild;
-          getSelection().setBaseAndExtent(content,0,content,content.length);
+          getSelection().setBaseAndExtent(document.querySelector('main'),0,content,content.length);
         }
       });
     }""")
