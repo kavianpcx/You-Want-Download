@@ -239,7 +239,7 @@ func TestRestartRejectsUnsafeServerChangesAndKeepsPartial(t *testing.T) {
 			e = reopenDownloads(t, dir)
 			waitOnRestart(t, "integrity refusal", func() bool { j, _ := e.Get(id); return j.Status == "error" })
 			j, _ := e.Get(id)
-			if j.Downloaded != restartPrefix || !strings.Contains(j.Error, "start over") {
+			if j.Downloaded != restartPrefix || !strings.Contains(j.Error, "downloaded bytes were kept") || !strings.Contains(j.Error, "start over") {
 				t.Fatalf("expected actionable error with original progress: %+v", j)
 			}
 			if _, err := os.Stat(j.Target); !os.IsNotExist(err) {

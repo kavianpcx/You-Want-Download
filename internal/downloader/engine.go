@@ -972,11 +972,11 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 		if j.Total != nil && size != nil && *j.Total != *size ||
 			j.Validator != "" && validator != "" && j.Validator != validator {
 			e.mu.Unlock()
-			return errors.New("remote file changed; remove and add the download again to start over")
+			return errors.New("remote file changed; downloaded bytes were kept; remove and add the download again only if you choose to start over")
 		}
 		if !ranges || j.Total == nil || size == nil || j.Validator == "" || j.Validator != validator {
 			e.mu.Unlock()
-			return errors.New("server cannot safely resume; downloaded bytes were kept")
+			return errors.New("server cannot safely resume; downloaded bytes were kept; remove and add the download again only if you choose to start over")
 		}
 	} else {
 		// A snapshot can outlive an empty probe, so recompute its layout.
