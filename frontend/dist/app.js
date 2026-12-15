@@ -458,6 +458,23 @@ function closeDownloadMenu(restore=false){
  }
  contextRow=null;
 }
+const removeDialog=$('remove-download-dialog');
+let removeAction=null;
+function confirmDownloadRemoval(title,message,button,action){
+ if(document.querySelector('dialog[open]'))return;
+ $('remove-download-title').textContent=title;
+ $('remove-download-message').textContent=message;
+ $('remove-download-label').textContent=button;
+ removeAction=action;
+ removeDialog.showModal();
+ $('remove-download-cancel').focus();
+}
+removeDialog.addEventListener('cancel',e=>{e.preventDefault();removeAction=null;removeDialog.close()});
+$('remove-download-cancel').addEventListener('click',()=>{removeAction=null;removeDialog.close()});
+$('remove-download-accept').addEventListener('click',()=>{
+ const action=removeAction;removeAction=null;removeDialog.close();
+ action?.();
+});
 function showDownloadMenu(i,x,y){
  if(!selectedIds.has(i.id))selectRow(i.id);
  const selectedNow=()=>selectedItems();
@@ -500,7 +517,7 @@ function showDownloadMenu(i,x,y){
 
  const remove=jobs=>{
   const msg=jobs.length===1?`Remove "${jobs[0].fileName}" from the list?`:`Remove ${jobs.length} downloads from the list?`;
-  if(confirm(msg+'\nDownloaded files will not be deleted.'))runRows('Remove',jobs);
+  confirmDownloadRemoval('Remove from list?',msg,'Remove',()=>runRows('Remove',jobs));
  };
  add('Remove'+suffix+'…','trash',remove,group.every(j=>!busyRows.has(j.id)));
  menu.hidden=false;
@@ -882,7 +899,7 @@ function bindClicks(){
  $('choose-download-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder&&view==='settings'){$('settings-download-dir').value=folder;showSettingsDraft()}});
  $('choose-programs-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder&&view==='settings'){$('settings-programs-dir').value=folder;showSettingsDraft()}});
  const commands={add:()=>openAdd(),clipboard:()=>openAdd(true),folder:()=>task('OpenDownloadDirectory'),
- 'pause-all':()=>task('PauseAll'),'resume-all':()=>task('ResumeAll'),'clear-completed':async()=>{if(confirm('Clear completed downloads from the list? Downloaded files will be kept.'))await task('ClearCompleted')},
+ 'pause-all':()=>task('PauseAll'),'resume-all':()=>task('ResumeAll'),'clear-completed':()=>confirmDownloadRemoval('Clear completed downloads?','Completed downloads will be removed from the list.','Clear completed',()=>task('ClearCompleted')),
  all:()=>switchView('all'),queued:()=>switchView('queued'),completed:()=>switchView('completed'),search:()=>{$('search').focus();$('search').select()},
  settings:()=>switchView('settings'),connection:()=>{switchView('settings');showSettingsTab('connection')},updates:()=>switchView('updates'),repository:()=>task('OpenRepository'),releases:()=>task('OpenReleases')};
  document.querySelectorAll('[data-command]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);commands[btn.dataset.command]?.()}));

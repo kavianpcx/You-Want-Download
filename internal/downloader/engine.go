@@ -753,10 +753,27 @@ func (e *Engine) probe(ctx context.Context, client *http.Client, raw string) (si
 	if err != nil {
 		return nil, false, "", err
 	}
-	defer res.Body.Close()
 	if res.StatusCode == http.StatusRequestedRangeNotSatisfiable && res.Header.Get("Content-Range") == "bytes */0" {
+		defer res.Body.Close()
 		empty := int64(0)
 		return &empty, false, strongValidator(res.Header), nil
+	}
+	// Some servers reject a Range probe but accept a normal file GET.
+	// Retry without Range, never with Chrome cookies or authorization.
+	switch res.StatusCode {
+	case http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed,
+		http.StatusRequestedRangeNotSatisfiable, http.StatusNotImplemented:
+		res.Body.Close()
+		res, err = e.clientRequest(ctx, client, http.MethodGet, raw, nil)
+		if err != nil {
+			return nil, false, "", err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
+		}
+	default:
+		defer res.Body.Close()
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
@@ -913,7 +930,18 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 		return err
 	}
 	if fallback.route.client == nil {
-		return fmt.Errorf("download server unreachable through the selected routes: %w", firstProbeErr)
+		var rejected transferHTTPError
+		if errors.As(firstProbeErr, &rejected) {
+			switch rejected.status {
+			case http.StatusUnauthorized, http.StatusForbidden:
+				return fmt.Errorf("download access refused: %w. If the link only works in a signed-in browser or expired, download in the browser or get a fresh direct link", firstProbeErr)
+			case http.StatusGone:
+				return fmt.Errorf("download link is no longer available: %w. Get a fresh direct link", firstProbeErr)
+			default:
+				return fmt.Errorf("download request failed: %w", firstProbeErr)
+			}
+		}
+		return fmt.Errorf("could not connect to the download server through the selected routes: %w", firstProbeErr)
 	}
 	compatible := make([]downloadRoute, 0, len(routes))
 	for i, route := range routes {

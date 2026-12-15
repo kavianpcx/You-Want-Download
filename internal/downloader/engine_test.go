@@ -305,3 +305,64 @@ func TestRemoveNeverDeletesCompletedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPastedURLFallsBackToPlainGetWithoutLosingQuery(t *testing.T) {
+	for _, rejection := range []int{400, 403, 405, 416, 501} {
+		t.Run(strconv.Itoa(rejection), func(t *testing.T) {
+			var ranges, plain atomic.Int32
+			const query = "signature=example%2Fbytes&mode=direct&mode=other"
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet || r.URL.RawQuery != query || r.Header.Get("Cookie") != "" || r.Header.Get("Authorization") != "" {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.RawQuery)
+					w.WriteHeader(400)
+					return
+				}
+				if r.Header.Get("Range") != "" {
+					ranges.Add(1)
+					w.WriteHeader(rejection)
+					return
+				}
+				plain.Add(1)
+				w.Header().Set("Content-Length", strconv.Itoa(len(blob)))
+				w.Header().Set("ETag", "\"same-file\"")
+				_, _ = w.Write(blob)
+			}))
+			defer srv.Close()
+			e := newEngine(t, t.TempDir())
+			id, err := e.Add(AddRequest{URL: srv.URL + "/file.zip?" + query})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkFile(t, await(t, e, id))
+			if ranges.Load() != 1 || plain.Load() != 2 {
+				t.Fatalf("got %d range and %d full requests", ranges.Load(), plain.Load())
+			}
+		})
+	}
+}
+
+func TestBrowserSessionRefusalHasActionableError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+	e := newEngine(t, t.TempDir())
+	id, err := e.Add(AddRequest{URL: srv.URL + "/private.zip?key=do-not-expose"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for until := time.Now().Add(5 * time.Second); time.Now().Before(until); {
+		j, _ := e.Get(id)
+		if j.Status == "error" {
+			if !strings.Contains(j.Error, "HTTP 403") || !strings.Contains(j.Error, "fresh direct link") || strings.Contains(j.Error, "do-not-expose") {
+				t.Fatal(j.Error)
+			}
+			if _, err := os.Stat(j.Target); !os.IsNotExist(err) {
+				t.Fatal("refusal created a final file")
+			}
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatal("missing HTTP refusal")
+}
