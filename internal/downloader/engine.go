@@ -746,17 +746,38 @@ func parseContentRange(s string) (int64, int64, int64, bool) {
 	total, er3 := strconv.ParseInt(m[3], 10, 64)
 	return a, b, total, er1 == nil && er2 == nil && er3 == nil && a <= b && b < total
 }
-func (e *Engine) probe(ctx context.Context, client *http.Client, raw string) (size *int64, ranges bool, validator string, err error) {
+func (e *Engine) probe(ctx context.Context, client *http.Client, raw string, allowPlainGET bool) (size *int64, ranges bool, validator string, err error) {
 	h := http.Header{}
 	h.Set("Range", "bytes=0-0")
 	res, err := e.clientRequest(ctx, client, http.MethodGet, raw, h)
 	if err != nil {
 		return nil, false, "", err
 	}
-	defer res.Body.Close()
 	if res.StatusCode == http.StatusRequestedRangeNotSatisfiable && res.Header.Get("Content-Range") == "bytes */0" {
+		defer res.Body.Close()
 		empty := int64(0)
 		return &empty, false, strongValidator(res.Header), nil
+	}
+	// Some servers reject a Range probe but accept a normal file GET.
+	// Retry without Range, never with Chrome cookies or authorization.
+	switch res.StatusCode {
+	case http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed,
+		http.StatusRequestedRangeNotSatisfiable, http.StatusNotImplemented:
+		if !allowPlainGET {
+			defer res.Body.Close()
+			return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
+		}
+		res.Body.Close()
+		res, err = e.clientRequest(ctx, client, http.MethodGet, raw, nil)
+		if err != nil {
+			return nil, false, "", err
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
+		}
+	default:
+		defer res.Body.Close()
 	}
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
@@ -872,17 +893,18 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	if len(routes) > 1 {
 		timeout = 5 * time.Second
 	}
+	e.mu.Lock()
+	previousSize, previousValidator := j.Total, j.Validator
+	allowPlainGET := len(j.Parts) == 0 && !j.DirectRefresh
+	e.mu.Unlock()
 	for index, route := range routes {
 		go func() {
 			probeCtx, stop := context.WithTimeout(ctx, timeout)
 			defer stop()
-			n, r, v, err := e.probe(probeCtx, route.client, j.URL)
+			n, r, v, err := e.probe(probeCtx, route.client, j.URL, allowPlainGET)
 			probes <- probeResult{index, route, n, r, v, err}
 		}()
 	}
-	e.mu.Lock()
-	previousSize, previousValidator := j.Total, j.Validator
-	e.mu.Unlock()
 	var firstProbeErr error
 	var fallback probeResult
 	var primary probeResult
@@ -913,7 +935,18 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 		return err
 	}
 	if fallback.route.client == nil {
-		return fmt.Errorf("download server unreachable through the selected routes: %w", firstProbeErr)
+		var rejected transferHTTPError
+		if errors.As(firstProbeErr, &rejected) {
+			switch rejected.status {
+			case http.StatusUnauthorized, http.StatusForbidden:
+				return fmt.Errorf("download access refused: %w. If the link only works in a signed-in browser or expired, download in the browser or get a fresh direct link", firstProbeErr)
+			case http.StatusGone:
+				return fmt.Errorf("download link is no longer available: %w. Get a fresh direct link", firstProbeErr)
+			default:
+				return fmt.Errorf("download request failed: %w", firstProbeErr)
+			}
+		}
+		return fmt.Errorf("could not connect to the download server through the selected routes: %w", firstProbeErr)
 	}
 	compatible := make([]downloadRoute, 0, len(routes))
 	for i, route := range routes {

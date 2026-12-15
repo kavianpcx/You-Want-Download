@@ -29,3 +29,7 @@
 #settings-leave-description{color:var(--muted);margin:0}
 #settings-leave-dialog .dialog-buttons{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
 #settings-leave-error:not([hidden]){color:var(--bad);margin:10px 0 0}
+
+#remove-download-dialog{width:min(420px,calc(100vw - 28px))}
+#remove-download-message{overflow-wrap:anywhere}
+#remove-download-note{color:var(--muted)}

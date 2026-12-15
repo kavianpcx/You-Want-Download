@@ -205,6 +205,17 @@
   </div>
  </div>
 </dialog>
+<dialog id="remove-download-dialog" aria-labelledby="remove-download-title" aria-describedby="remove-download-message remove-download-note">
+ <div class="dialog-content">
+  <div class="dialog-head"><h2 id="remove-download-title">Remove from list?</h2></div>
+  <p id="remove-download-message"></p>
+  <p id="remove-download-note">Downloaded files will not be deleted.</p>
+  <div class="dialog-buttons">
+   <button id="remove-download-cancel" class="secondary-btn" type="button" autofocus>Cancel</button>
+   <button id="remove-download-accept" class="primary-btn" type="button"><svg aria-hidden="true"><use href="#i-trash"/></svg><span id="remove-download-label">Remove</span></button>
+  </div>
+ </div>
+</dialog>
 <dialog id="download-properties" aria-labelledby="properties-title">
  <form id="properties-form" class="dialog-content">
   <div class="dialog-head"><div><h2 id="properties-title">Download properties</h2><p id="properties-status"></p></div><button id="properties-close" type="button" class="icon-btn" aria-label="Close download properties"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
