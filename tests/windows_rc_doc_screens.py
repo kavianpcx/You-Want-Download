@@ -94,18 +94,10 @@ def click_button(window, name):
 
 def resize(window, requested_width, requested_height):
     user32 = ctypes.windll.user32
-    # Keep the entire visible window inside the desktop work area. Capturing a
-    # window that runs behind the taskbar includes unrelated desktop pixels.
-    class Rect(ctypes.Structure):
-        _fields_ = [(key, ctypes.c_long) for key in ('left', 'top', 'right', 'bottom')]
-    monitor_work = Rect()
-    if not user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(monitor_work), 0):
-        raise ctypes.WinError()
-    available_width = monitor_work.right - monitor_work.left
-    available_height = monitor_work.bottom - monitor_work.top
-    w, h = min(requested_width, available_width), min(requested_height, available_height)
-    x = monitor_work.left + (available_width - w)//2
-    y = monitor_work.top + (available_height - h)//2
+    # Keep the entire client on the disposable runner's primary screen.
+    available_width, available_height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    w, h = min(requested_width,available_width), min(requested_height,available_height)
+    x, y = (available_width-w)//2, (available_height-h)//2
     if not user32.SetWindowPos(ctypes.c_void_p(window.handle),0,x,y,w,h,0x04):
         raise ctypes.WinError()
     wait(lambda: window.rectangle().width() >= w-2 and window.rectangle().height() >= h-2,
