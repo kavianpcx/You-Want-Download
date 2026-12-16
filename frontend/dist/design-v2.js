@@ -1,0 +1,105 @@
+'use strict';
+
+(() => {
+ const root=document.documentElement;
+ window.ywdDesignV2Shell=true;
+ window.ywdDesignV2Navigate=(next,onEntered)=>switchView(next,onEntered);
+ const directions=new Set(['fa','ar']);
+ const strings=(source)=>window.ywdDesignV2LocaleCopy?.[root.lang]?.get(source)||source;
+ function ui(tag,cls='',copy=''){
+  const node=document.createElement(tag);node.className=cls;
+  if(copy)node.textContent=copy;
+  return node;
+ }
+ function labeled(node,label){node.setAttribute('aria-label',label);node.title=label;return node}
+ function activation(){
+  const controls=document.querySelector('.window-controls');
+  const bar=controls?.parentElement, rail=document.querySelector('.rail'), menu=document.querySelector('.app-menu');
+  if(!bar||!rail||!menu)return;
+  // Retain original command elements and their listeners as the single action source.
+  const legacy=[...menu.querySelectorAll('[data-command]')];
+  const command=(name)=>legacy.find(button=>button.dataset.command===name)?.click();
+  menu.classList.add('v2-legacy-menu');
+  menu.setAttribute('aria-hidden','true');
+  menu.inert=true;
+  const palette=ui('dialog','v2-palette');
+  palette.id='v2-command-palette';
+  palette.setAttribute('aria-labelledby','v2-commands-title');
+  const head=ui('header','v2-command-head');
+  const promptLabel=ui('h2','v2-command-title','Commands');promptLabel.id='v2-commands-title';
+  const close=labeled(ui('button','v2-command-close'),'Close');
+  close.type='button';close.append(icon('close'));
+  const prompt=labeled(ui('input','v2-command-input'),'Search or paste a link');
+  prompt.placeholder='Search or paste a link';prompt.autocomplete='off';prompt.dir='auto';
+  const list=ui('div','v2-command-list');list.id='v2-command-options';
+  list.setAttribute('role','listbox');labeled(list,'Commands');
+  prompt.setAttribute('role','combobox');prompt.setAttribute('aria-autocomplete','list');prompt.setAttribute('aria-controls',list.id);prompt.setAttribute('aria-expanded','true');
+  const description=ui('footer','v2-command-foot','Use ↑ ↓ to move · Enter to open · Esc to close');
+  head.append(promptLabel,close);palette.append(head,prompt,list,description);document.body.append(palette);
+  const title=ui('button','v2-title-search');
+  title.type='button';title.setAttribute('aria-haspopup','dialog');labeled(title,'Search or paste a link (Ctrl+K)');
+  title.append(icon('magnify'),ui('span','','Search or paste a link'),ui('kbd','','Ctrl K'));
+  bar.insertBefore(title,controls);
+  const overflow=labeled(ui('button','v2-overflow'),'App menu');overflow.type='button';overflow.setAttribute('aria-haspopup','dialog');
+  // Three-dot icon uses the existing vector icon set.
+  overflow.append(icon('more'));bar.insertBefore(overflow,controls);
+  const addQueue=labeled(ui('button','v2-queue-plus'),'Create queue');addQueue.type='button';addQueue.append(icon('plus'));
+  const queue=$('open-named-queues'), unit=ui('div','v2-queue-nav');queue.before(unit);unit.append(queue,addQueue);
+  addQueue.addEventListener('click',()=>window.ywdDesignV2Queues?.create());
+  let result=[], at=0, opener=null, initial='';
+  function normalized(s){return String(s??'').normalize('NFKC').toLocaleLowerCase().trim()}
+  function finish(call){palette.close();call?.()}
+  function searchFiles(value){switchView('all',()=>{const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()})}
+  function findURL(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch(_){return ''}}
+  function openLink(value){Promise.resolve(window.openPastedDownloads?.(false)).then(()=>{const field=$('add-url');if(field){field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()}})}
+  function showResults(value){
+   const key=normalized(value), match=(s)=>normalized(s).includes(key);
+   const actions=legacy.map(b=>{const label=b.querySelector('span')?.textContent||b.textContent.trim();return {label,group:b.closest('details')?.querySelector('summary span')?.textContent||'',run:()=>command(b.dataset.command)}});
+   const extra=[['Open queues',()=>switchView('queues')],['Create queue',()=>window.ywdDesignV2Queues?.create()]];
+   for(const [label,run] of extra)actions.push({label,run});
+   result=actions.filter(a=>!key||match(a.label)||match(a.group));
+   if(key){const href=findURL(value.trim());if(href)result.unshift({label:'Open this link',detail:href,run:()=>openLink(href)});else result.push({label:'Match downloads',detail:value.trim(),run:()=>searchFiles(value.trim())});}
+   at=0;list.replaceChildren();
+   if(!result.length){list.append(ui('div','v2-no-commands','No matching commands'));return}
+   result.forEach(({label,detail,group,run},index)=>{
+    const item=ui('div','v2-command-row');item.id='v2-command-'+index;item.setAttribute('role','option');
+    item.append(ui('span','',label));
+    if(detail||group){const label2=ui('small','',detail||group);if(detail)label2.dir='auto';item.append(label2)}
+    item.addEventListener('pointerdown',e=>e.preventDefault());
+    item.addEventListener('click',()=>finish(run));list.append(item);
+   });
+   paint(false);
+  }
+  function paint(scroll=true){[...list.children].forEach((el,i)=>el.setAttribute('aria-selected',String(i===at)));const current=list.children[at];if(current){prompt.setAttribute('aria-activedescendant',current.id);if(scroll)current.scrollIntoView({block:'nearest'})}else prompt.removeAttribute('aria-activedescendant')}
+  function show(source,value=''){
+   if(palette.open)return; opener=source;initial=value;
+   palette.showModal();prompt.value=initial;showResults(initial);prompt.focus();
+  }
+  title.addEventListener('click',()=>show(title));
+  overflow.addEventListener('click',()=>show(overflow));
+  close.addEventListener('click',()=>palette.close());
+  palette.addEventListener('close',()=>opener?.focus({preventScroll:true}));
+  palette.addEventListener('click',e=>{if(e.target===palette){const r=palette.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)palette.close()}});
+  prompt.addEventListener('input',()=>showResults(prompt.value));
+  prompt.addEventListener('keydown',e=>{
+   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();if(!result.length)return;at=(at+(e.key==='ArrowDown'?1:-1)+result.length)%result.length;paint();
+   }else if(e.key==='Enter'&&result[at]){e.preventDefault();finish(result[at].run)}
+  });
+  document.addEventListener('keydown',e=>{
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]:not(.v2-queues-page):not(#v2-command-palette)')){
+    e.preventDefault();if(palette.open)palette.close();else show(title);
+   }
+  });
+  const switchRTL=()=>{root.dir=directions.has(root.lang)?'rtl':'ltr'};
+  new MutationObserver(switchRTL).observe(root,{attributes:true,attributeFilter:['lang']});switchRTL();
+  ['#detail-url','#detail-path','#detail-name','#properties-url','#properties-folder','#properties-name','#settings-download-dir','#settings-programs-dir','#settings-proxy'].forEach(sel=>document.querySelector(sel)?.setAttribute('dir','ltr'));
+  const updateLink=document.querySelector('[data-view="updates"]'), updates=$('update-notice');
+  if(updateLink&&updates){
+   const showDot=()=>{updateLink.classList.toggle('v2-update-available',!updates.hidden)};
+   new MutationObserver(showDot).observe(updates,{attributes:true,attributeFilter:['hidden']});showDot();
+  }
+  root.classList.add('v2-shell-ready');
+ }
+ window.addEventListener('ywd:design-v2',activation,{once:true});
+})();

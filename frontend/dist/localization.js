@@ -478,6 +478,8 @@
   return false;
  }
  function languageCopy(raw,node,attr) {
+  const designCopy=window.ywdDesignV2LocaleCopy?.[language]?.get(raw);
+  if(designCopy&&(document.documentElement.dataset.interfaceDesign==='v2'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker')))return designCopy;
   if(language!=='fa'){
    const catalog=window.ywdLocaleCopy?.[language];
    if(!catalog)return null;
@@ -609,7 +611,7 @@
   }
   language=next;
   document.documentElement.lang=language;
-  document.documentElement.dir='ltr';
+  document.documentElement.dir=document.documentElement.dataset.interfaceDesign==='v2'&&['fa','ar'].includes(language)?'rtl':'ltr';
   visit(document.body);
   if(language!=='en')observer.observe(document.body,{
    subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:uiAttrs

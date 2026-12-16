@@ -648,6 +648,7 @@
        const eta=el('td'), actionCell=el('td'), actions=el('div','queue-member-actions');
        name.scope='row';const type=fileType(job.fileName);name.append(icon(type==='other'?'file':'file-'+type),filenameLabel('span','',job.fileName));
        const controls=[];
+       row.dataset.queueMember=job.id;
        for(const [delta,direction,atEnd] of [[-1,'up',i===0],[1,'down',i===downloads.length-1]]){
          const button=el('button','secondary-btn');button.type='button';button.append(icon(delta<0?'arrow-up':'arrow-down'));
          button.dataset.job=job.id;button.dataset.move=String(delta);button.dataset.end=String(atEnd);
@@ -673,6 +674,7 @@
    }
    for(const [i,job] of downloads.entries()){
      const row=memberRows[i];
+     row.row.draggable=manager.classList.contains('v2-queues-page')&&!busy&&downloads.length>1&&typeof api?.MoveQueueJob==='function';
      const progress=job.status==='downloading'&&job.total>0?` · ${percent(job)}%`:'';
      const eta=job.status==='queued'&&job.queueRetryAt&&!job.queueHeld?'in '+formatDelay(job.queueRetryAt):formatETA(job);
      const text=[formatSize(job.total),displayStatus(job)+progress,eta];
@@ -695,6 +697,21 @@
    });
    focusMember(jobID,delta);
  }
+ manager.addEventListener('ywd:reorder-queue',event=>{
+   if(!manager.classList.contains('v2-queues-page')||busy||!api?.MoveQueueJob)return;
+   const q=currentQueue(), {source,target}=event.detail||{};
+   if(!q||!source||!target||source===target)return;
+   const ordered=[...members.querySelectorAll('[data-queue-member]')].map(row=>row.dataset.queueMember);
+   const from=ordered.indexOf(source),to=ordered.indexOf(target);
+   if(from<0||to<0)return;
+   void run(manager,async()=>{
+     try{
+       const delta=Math.sign(to-from);
+       for(let n=0;n<Math.abs(to-from);n++)await call('MoveQueueJob',q.id,source,delta);
+       setFeedback(manager,'Queue order saved. Active downloads continue.');
+     }finally{await refreshFromBackend()}
+   });
+ });
  importButton.onclick=()=>{
    const q=currentQueue();
    if(!q||q.scheduledAt||busy||importPanel.open)return;
@@ -759,7 +776,11 @@
    limitSave.disabled=busy||!q||!dirtyLimit||!valid;
    limitDown.disabled=busy||!q||(valid&&picked<=1);
    limitUp.disabled=busy||!q||(valid&&picked>=8);
-   byId('queue-global-limit').textContent=`App-wide limit: ${state.settings.concurrency||3} simultaneous downloads.`;
+   const appLimit=state.settings.concurrency||3;
+   const limitHelp=byId('queue-global-limit');
+   const limited=manager.classList.contains('v2-queues-page')&&valid&&picked>appLimit;
+   limitHelp.textContent=`App-wide limit: ${appLimit} simultaneous downloads.`+(limited?' The app-wide limit caps this queue.':'');
+   limitHelp.classList.toggle('v2-limit-warning',limited);
 
    renderQueueList();
    work.hidden=!q;byId('queue-footer').hidden=!q;
@@ -846,7 +867,7 @@
    assignName.required=true;positionAssignment();assignName.focus();
  };
  window.openYwdQueueAssignment = (ids, invoker, anchor, closeParent) => {
-   if (busy||document.querySelector('dialog[open]')||!Array.isArray(ids)||!ids.length) return;
+   if (busy||document.querySelector('dialog[open]:not(.v2-queues-page)')||!Array.isArray(ids)||!ids.length) return;
    if (!api?.AssignQueue) {report('Queue assignment is available in the installed desktop app.');return;}
    assignIDs=[...new Set(ids)];assignTrigger=invoker;assignAnchor=anchor;closeAssignmentParent=closeParent;
    assignTrigger?.setAttribute('aria-expanded','true');
@@ -927,7 +948,7 @@
    sync(next);
  }
  async function openManager(id='') {
-   if(manager.open||busy||document.querySelector('dialog[open]'))return;
+   if(manager.open||busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
    selectedQueue=id||selectedQueue;
    toggleCreate(false);
    closeImports();
@@ -977,20 +998,20 @@
  // Native inbox integrations may only open review, never select or submit rows.
  window.reviewDownloadLinks = async urls => {
    if(!Array.isArray(urls)||!urls.length||urls.length>200||!urls.every(u=>typeof u==='string'&&u.length<=8192&&!/[\r\n]/.test(u))) return false;
-   if(busy||document.querySelector('dialog[open]'))return false;
+   if(busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
    if(urls.length===1&&typeof window.openYwdSingleLink==='function'&&await window.openYwdSingleLink(urls[0])!==false)return true;
-   if(busy||document.querySelector('dialog[open]'))return false;
+   if(busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
    return typeof window.openYwdBrowserBatch==='function'&&await window.openYwdBrowserBatch(urls);
  };
  window.runtime?.EventsOn?.('downloads:review-links',window.reviewDownloadLinks);
  async function takeBrowserLinks() {
-   if(taking||busy||document.querySelector('dialog[open]')||!api?.TakeBrowserLinks)return;
+   if(taking||busy||document.querySelector('dialog[open]:not(.v2-queues-page)')||!api?.TakeBrowserLinks)return;
    taking=true;
    try {
      if (!pendingBrowserLinks.length) pendingBrowserLinks=(await api.TakeBrowserLinks())||[];
      // A regular dialog might have opened while awaiting the native inbox.
      // Keep the dequeued item in memory rather than dropping it in that race.
-     if(pendingBrowserLinks.length&&!busy&&!document.querySelector('dialog[open]')){
+     if(pendingBrowserLinks.length&&!busy&&!document.querySelector('dialog[open]:not(.v2-queues-page)')){
        const incoming=pendingBrowserLinks;
        if(await window.reviewDownloadLinks(incoming)) {
          pendingBrowserLinks=[];
@@ -1009,6 +1030,7 @@
  }
  let openingWindow=false;
  async function openScheduler(id=''){
+   if(!queueCompanion&&window.ywdDesignV2Queues)return window.ywdDesignV2Queues.open(typeof id==='string'?id:'');
    if(!queueCompanion&&api?.OpenQueueScheduler){
      if(openingWindow)return;
      openingWindow=true;
@@ -1020,6 +1042,7 @@
    await openManager(id);
  }
  window.openYwdQueues=openScheduler;
+ window.openYwdQueuesInline=openManager;
  byId('open-named-queues').onclick=()=>openScheduler();
  manager.querySelectorAll('[data-queue-dismiss]').forEach(button=>button.onclick=()=>{if(!busy)manager.close()});
  manager.addEventListener('cancel',e=>{if(busy)e.preventDefault()});

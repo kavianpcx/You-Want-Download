@@ -1,0 +1,112 @@
+"""Browser integration for real frontend assets with a controlled native bridge."""
+from functools import partial
+from pathlib import Path
+from threading import Thread
+from http.server import ThreadingHTTPServer
+import os
+from playwright.sync_api import sync_playwright, expect
+from everyday_ui_smoke import QuietHandler, BRIDGE
+
+
+class Handler(QuietHandler):
+    def do_GET(self):
+        if self.path.split('?')[0] != '/':
+            return super().do_GET()
+        source = (Path(self.directory)/'index.html').read_text()
+        payload = source.encode()
+        self.send_response(200)
+        self.send_header('Content-Type','text/html; charset=utf-8')
+        self.send_header('Content-Length',str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+
+def shell(base, browser, v2):
+    page = browser.new_page(viewport={'width': 1000,'height':650})
+    page.on('pageerror', lambda e: print('UI ERROR:', e))
+    page.add_init_script(BRIDGE+'''
+const selectedDesign = ''' + ('"v2"' if v2 else '"original"') + ''';
+window.go.main.App.InterfaceDesign=async()=>selectedDesign;
+window.go.main.App.NetworkInterfaces=async()=>[];
+const snapshotForSettings=window.go.main.App.State;
+window.go.main.App.State=async()=>({...await snapshotForSettings(),version:'0.5.33'});
+window.go.main.App.ApplyInterfaceDesign=async next=>fixture.calls.push(['switch', next]);
+window.go.main.App.ConfirmInterfaceDesignReady=async()=>{};
+''')
+    page.goto(base)
+    page.evaluate('window.ywdStartupReady')
+    page.locator('[data-view="settings"]').first.click()
+    return page
+
+
+def run(base):
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
+        original=shell(base,browser,False)
+        expect(original.locator('.v2-settings-nav')).to_have_count(0)
+        expect(original.locator('#v2-design-picker')).to_be_visible()
+        original.get_by_role('button',name='Version 2',exact=True).click()
+        original.get_by_role('button',name='Cancel',exact=True).click()
+        expect(original.locator('.v2-switch-dialog')).to_have_count(0)
+        original.close()
+        page=shell(base,browser,True)
+        expect(page.get_by_role('tab',name='Appearance')).to_be_visible()
+        page.locator('#settings-autopaste').uncheck()
+        page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.autoPaste===false)")
+        page.get_by_role('tab',name='Appearance').click()
+        expect(page.get_by_role('button',name='Back to Original design',exact=True).first).to_be_visible()
+        page.locator('input[name="app-theme"][value="matrix"]').check()
+        expect(page.locator('html')).to_have_attribute('data-theme','matrix')
+        page.get_by_role('button',name='Revert',exact=True).click()
+        expect(page.locator('html[data-theme="matrix"]')).to_have_count(0)
+        page.get_by_role('tab',name='Network').click()
+        proxy=page.locator('#v2-proxy-draft')
+        proxy.fill('https://localhost:1151')
+        assert page.locator('#settings-proxy').input_value() == ''
+        page.get_by_role('button',name='Apply',exact=True).click()
+        page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.proxyUrl==='https://localhost:1151')")
+        page.get_by_role('searchbox',name='Search settings').fill('zz genuine no results zz')
+        expect(page.get_by_text('No settings found')).to_be_visible()
+        page.get_by_role('searchbox',name='Search settings').fill('')
+        expect(proxy).to_be_visible()
+        for width in (800,1024,1440):
+            page.set_viewport_size({'width':width,'height':650})
+            for name in ('General','Appearance','Downloads','Files','Network'):
+                page.get_by_role('tab',name=name,exact=True).click()
+                bounds=page.locator('#settings-form').evaluate('(form)=>({width:form.clientWidth, scroll:form.scrollWidth})')
+                assert bounds['scroll'] <= bounds['width']+1,(name,width,bounds)
+        page.locator('[data-settings-tab="general"]').click()
+        language=page.locator('.setting-card select[aria-label]').last
+        for code in ('fa','ar','de','fr','es','tr','ja','ko','zh-Hans','en'):
+            language.select_option(code)
+            expect(page.locator('html')).to_have_attribute('lang',code)
+            expect(page.locator('html')).to_have_attribute('dir','rtl' if code in ('fa','ar') else 'ltr')
+            page.locator('[data-settings-tab="appearance"]').click()
+            expect(page.locator('#v2-design-picker')).to_be_visible()
+            page.locator('[data-settings-tab="general"]').click()
+        page.close()
+        if capture_dir := os.environ.get('YWD_V2_SETTINGS_CAPTURE_DIR'):
+            out=Path(capture_dir)
+            out.mkdir(parents=True,exist_ok=True)
+            shots=shell(base,browser,True)
+            shots.set_viewport_size({'width':1440,'height':900})
+            for name in ('General','Appearance','Downloads','Files','Network'):
+                shots.get_by_role('tab',name=name,exact=True).click()
+                shots.screenshot(path=str(out/f'settings-{name.lower()}.png'),animations='disabled')
+            shots.locator('[data-view="updates"]').first.click()
+            expect(shots.get_by_text('Try Design Version 2')).to_have_count(0)
+            expect(shots.locator('#updates-screen')).to_be_visible()
+            shots.screenshot(path=str(out/'updates.png'),animations='disabled')
+            shots.close()
+        browser.close()
+
+
+if __name__ == '__main__':
+    directory=Path(__file__).resolve().parents[1]/'frontend'/'dist'
+    with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=directory)) as server:
+        Thread(target=server.serve_forever,daemon=True).start()
+        try:
+            run(f'http://127.0.0.1:{server.server_port}/')
+            print('PASS: Original picker, active V2 Settings tabs/search/appearance and autosave/proxy')
+        finally:
+            server.shutdown()

@@ -32,7 +32,7 @@ type reviewAssetFS struct{ fs.FS }
 
 func (r reviewAssetFS) Open(name string) (fs.File, error) {
 	switch name {
-	case "theme-tokens.css", "pink-brand.svg", "pink-pointer.svg":
+	case "theme-tokens.css", "pink-brand.svg", "pink-pointer.svg", "design-v2.css", "locale-copy.js", "design-v2-locales.js", "localization.js":
 		return assets.Open("frontend/dist/" + name)
 	default:
 		return r.FS.Open(name)
@@ -95,6 +95,8 @@ func (a *App) openNativeBrowserReview(links []string) bool {
 	defer nativeReviewRunning.Store(false)
 	input, err := prepareNativeReview(links, a.engine.Snapshot())
 	input.Theme = a.companionTheme()
+	input.Design = a.InterfaceDesign()
+	input.Language = a.companionLanguage()
 	if err != nil {
 		return false
 	}

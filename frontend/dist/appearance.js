@@ -33,7 +33,7 @@
   }
 
   window.ywdAppearance = {
-    syncNative: (api) => Promise.all([api?.SetCompanionTheme?.(saved.theme),api?.SetDownloadNoticeLanguage?.(saved.language)]),
+    syncNative: (api) => Promise.all([api?.SetCompanionTheme?.(saved.theme),api?.SetDownloadNoticeLanguage?.(saved.language),api?.SetCompanionLanguage?.(saved.language)]),
     dirty: () => prefs.theme !== saved.theme || prefs.language !== saved.language,
     commit: () => {
       if (!window.ywdAppearance.dirty()) return;

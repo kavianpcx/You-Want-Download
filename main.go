@@ -5,6 +5,8 @@ import (
 	"embed"
 	"log"
 	"os"
+	"slices"
+	"time"
 
 	"github.com/kavianpcx/You-Want-Download/internal/startup"
 	"github.com/kavianpcx/You-Want-Download/internal/tray"
@@ -36,19 +38,44 @@ func main() {
 	defer cleanup()
 
 	application := NewApp()
+	application.interfaceDesign.path = interfaceDesignPath()
+	application.interfaceDesign.current = readInterfaceDesign(application.interfaceDesign.path)
+	if slices.Contains(os.Args[1:], "--interface-original-once") {
+		application.interfaceDesign.current = originalDesign
+	}
+	application.interfaceDesign.launchedV2 = application.interfaceDesign.current == designV2
+	minWidth, minHeight := 790, 500
+	if application.interfaceDesign.launchedV2 {
+		minWidth, minHeight = 800, 560
+	}
+	defer func() {
+		application.interfaceDesign.mu.Lock()
+		cmd := application.interfaceDesign.restart
+		application.interfaceDesign.mu.Unlock()
+		if cmd != nil {
+			application.stopQueueScheduler()
+			cleanup() // release the primary-instance guard before launching its replacement
+			if err := cmd.Start(); err != nil {
+				log.Printf("Could not restart: %v", err)
+			}
+		}
+	}()
 	defer application.stopQueueScheduler()
 	windowState := options.Normal
 	if quiet {
 		windowState = options.Minimised
 	}
 	err := wails.Run(&options.App{
-		Title: "You Want Download", Width: 1010, Height: 660, MinWidth: 790, MinHeight: 500, Frameless: true, DisableResize: false,
+		Title: "You Want Download", Width: 1010, Height: 660, MinWidth: minWidth, MinHeight: minHeight, Frameless: true, DisableResize: false,
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 1},
 		AssetServer:      &assetserver.Options{Assets: assets},
 		Windows:          &windows.Options{WebviewIsTransparent: false, DisableWindowIcon: false},
 		WindowStartState: windowState,
 		OnStartup: func(ctx context.Context) {
 			application.Startup(ctx)
+			if application.interfaceDesign.launchedV2 {
+				time.AfterFunc(15*time.Second, application.fallbackInterfaceDesign)
+			}
 			go refreshPreparedBrowserExtension()
 			enabled, _ := startup.Enabled()
 			application.signInEnabled.Store(enabled)

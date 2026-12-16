@@ -1,0 +1,38 @@
+html[data-interface-design=v2]{--panel2:var(--v2-surface);--accent-bg:var(--v2-selected);
+ --theme-action:var(--v2-action);--theme-action-hover:var(--v2-accent);--theme-on-action:var(--v2-on-accent);
+ --theme-input:var(--v2-bg);--theme-hover:var(--v2-hover);--theme-header:var(--v2-surface);
+ --theme-track:var(--v2-bg);--theme-thumb:var(--v2-muted);--bad:var(--v2-error)}
+html[data-interface-design=v2] main{gap:12px;padding:20px;grid-template-rows:auto minmax(78px,1fr) auto auto auto auto}
+html[data-interface-design=v2] header{gap:12px}
+html[data-interface-design=v2] h1{font-family:inherit;font-size:24px;letter-spacing:-.02em}
+html[data-interface-design=v2] header p{line-height:1.35}
+html[data-interface-design=v2] .review-mark{width:44px;height:44px;border-radius:12px}
+html[data-interface-design=v2] .review-mark svg{width:24px;height:24px}
+html[data-interface-design=v2] :is(.review-list,.destination,.queue-field,.review-filters){border-radius:12px}
+html[data-interface-design=v2] .review-list>section{overflow-x:hidden}
+html[data-interface-design=v2] .files-table{min-width:0}
+html[data-interface-design=v2] .files-table :is(td,th){border-inline-end:0;text-align:start;padding:8px}
+html[data-interface-design=v2] .files-table td{height:44px}
+html[data-interface-design=v2] .files-table tr:not(:has(input:checked)):nth-child(even){background:transparent}
+html[data-interface-design=v2] .files-table tbody tr:not(:has(input:checked)):hover{background:var(--v2-hover)}
+html[data-interface-design=v2] .files-table .check-col{text-align:center}
+html[data-interface-design=v2] .files-table :is(th:nth-child(3),th:nth-child(4)){width:clamp(48px,12%,72px)}
+html[data-interface-design=v2] .files-table th:nth-child(2){width:43%}
+html[data-interface-design=v2] .files-table .file-size{font-variant-numeric:tabular-nums}
+html[data-interface-design=v2] .files-table :is(.file-size,.file-format){overflow:hidden;text-overflow:ellipsis}
+html[data-interface-design=v2] .type[data-kind=archive]{color:var(--v2-accent);background:var(--v2-selected)}
+html[data-interface-design=v2] .type:has(img){background:transparent}
+html[data-interface-design=v2] footer{margin-block-start:auto;padding-block-start:10px;border-block-start:1px solid var(--v2-border)}
+html[data-interface-design=v2] footer button{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;inline-size:auto;min-block-size:36px;block-size:auto;padding:6px 12px;border-radius:8px;white-space:normal
+}
+html[data-interface-design=v2] footer button::after{display:none}
+html[data-interface-design=v2] footer button svg{inline-size:17px;block-size:17px}
+html[data-interface-design=v2] :is(.queue-field>.inline,.files-table th){text-align:start}
+html[data-interface-design=v2] :is(#directory,.file-name,.link){direction:ltr;unicode-bidi:isolate}
+@media (max-width:540px){
+ html[data-interface-design=v2] main{padding:12px;gap:8px}
+ html[data-interface-design=v2] .files-table :is(td,th){padding:6px 4px;overflow-wrap:anywhere}
+ html[data-interface-design=v2] .files-table th:nth-child(2){width:37%}
+ html[data-interface-design=v2] .review-options{gap:6px}
+}

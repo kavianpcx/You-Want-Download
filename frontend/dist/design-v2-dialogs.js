@@ -1,0 +1,82 @@
+'use strict';
+(()=>{
+ const root=document.documentElement;
+ const by=id=>document.getElementById(id);
+ function activate(){
+   if(root.dataset.interfaceDesign!=='v2'||root.classList.contains('queue-companion-window')||root.classList.contains('properties-companion-window'))return;
+   const manager=by('queues-dialog'),main=document.querySelector('.main');
+   if(!manager||!main||manager.classList.contains('v2-queues-page'))return;
+   manager.classList.add('v2-queues-page');
+   manager.setAttribute('role','region');
+   manager.showModal=()=>manager.show();
+   main.append(manager);
+   const dismiss=manager.querySelector('[data-queue-dismiss]');
+   if(dismiss)dismiss.hidden=true;
+   const queueLink=by('open-named-queues');
+   let wantCreate=false, drag=null;
+   const page={
+     open(id='',options={}){
+       if(!options.routed){
+         window.ywdDesignV2QueueTarget=id;
+         if(window.ywdDesignV2Navigate)return window.ywdDesignV2Navigate('queues');
+       }
+       queueLink?.setAttribute('aria-current','page');
+       queueLink?.classList.add('selected');
+       const queued=window.openYwdQueuesInline?.(id);
+       if(wantCreate){wantCreate=false;Promise.resolve(queued).then(()=>{if(manager.open)by('queue-new')?.click()});}
+       return queued;
+     },
+     close(){
+       if(manager.open)manager.close();
+       queueLink?.classList.remove('selected');queueLink?.removeAttribute('aria-current');
+     },
+     create(){if(manager.open&&!by('queue-new').disabled)by('queue-new').click();else{wantCreate=true;page.open()}}
+   };
+   window.ywdDesignV2Queues=page;
+   const rowAt=e=>e.target.closest?.('[data-queue-member]');
+   const clearDrag=()=>{drag=null;manager.querySelectorAll('.v2-drag-target').forEach(row=>row.classList.remove('v2-drag-target'))};
+   manager.addEventListener('dragstart',e=>{
+     const row=rowAt(e);
+     if(!row?.draggable||e.target.closest('button,input,select')){e.preventDefault();return;}
+     drag=row.dataset.queueMember;e.dataTransfer.setData('text/plain',drag);e.dataTransfer.effectAllowed='move';
+   });
+   manager.addEventListener('dragover',e=>{
+     const row=rowAt(e);
+     if(!drag||!row?.draggable||row.dataset.queueMember===drag)return;
+     e.preventDefault();e.dataTransfer.dropEffect='move';
+     manager.querySelectorAll('.v2-drag-target').forEach(item=>{if(item!==row)item.classList.remove('v2-drag-target')});
+     row.classList.add('v2-drag-target');
+   });
+   manager.addEventListener('drop',e=>{
+     const row=rowAt(e);
+     if(!drag||!row?.draggable)return;
+     e.preventDefault();
+     manager.dispatchEvent(new CustomEvent('ywd:reorder-queue',{detail:{source:drag,target:row.dataset.queueMember}}));
+     clearDrag();
+   });
+   manager.addEventListener('dragend',clearDrag);
+   const timeline=document.createElement('div');timeline.className='v2-queue-timeline';timeline.setAttribute('aria-hidden','true');
+   timeline.innerHTML='<div class="v2-timeline-track"></div><div class="v2-timeline-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>';
+   const schedule=by('queue-schedule-settings');
+   schedule?.querySelector('.scheduler-window')?.after(timeline);
+   const syncTimeline=()=>{
+     const clock=(id)=>[...by(id).querySelectorAll('select')].map(select=>Number(select.value));
+     const from=clock('queue-start-clock'),to=clock('queue-end-clock');
+     const start=(from[0]*60+from[1])/14.4,end=(to[0]*60+to[1])/14.4;
+     const begin=by('queue-start-enabled').checked,finish=by('queue-end-enabled').checked;
+     const spans=begin&&finish?(end<=start?[[start,100],[0,end]]:[[start,end]]):begin?[[start,100]]:finish?[[0,end]]:[];
+     timeline.hidden=!spans.length||spans.some(span=>span.some(v=>!Number.isFinite(v)));
+     const track=timeline.firstElementChild;
+     track.replaceChildren(...spans.map(([a,b])=>{
+       const item=document.createElement('span');item.style.left=a+'%';item.style.width=(b-a)+'%';return item;
+     }));
+   };
+   schedule?.addEventListener('change',syncTimeline);
+   if(schedule) new MutationObserver(syncTimeline).observe(by('queue-summary'),{subtree:true,characterData:true,childList:true});
+   const startClock=by('queue-start-clock'), endClock=by('queue-end-clock');
+   for(const clock of [startClock,endClock])if(clock)new MutationObserver(syncTimeline).observe(clock,{subtree:true,childList:true});
+   syncTimeline();
+ }
+ window.addEventListener('ywd:design-v2',activate,{once:true});
+ if(root.dataset.interfaceDesign==='v2')activate();
+})();

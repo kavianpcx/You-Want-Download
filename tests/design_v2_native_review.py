@@ -1,0 +1,64 @@
+"""V2 native browser review using the exact embedded assets and an isolated Wails model."""
+import os
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import expect, sync_playwright
+
+root = Path(__file__).resolve().parents[1]
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+    def translate_path(self, path):
+        if path in ('/theme-tokens.css','/pink-brand.svg','/pink-pointer.svg','/design-v2.css',
+                    '/locale-copy.js','/design-v2-locales.js','/localization.js'):
+            return str(root/'frontend'/'dist'/path.lstrip('/'))
+        return super().translate_path(path)
+
+fixture = """
+window.calls=[];
+const args=new URLSearchParams(location.search);
+window.go={main:{NativeReviewWindow:{
+Review:async()=>({design:'v2',language:args.get('language')||'en',theme:args.get('theme')||'classic',
+links:['https://origin.test/path/','https://origin.test/a.pdf','https://origin.test/large-file-with-a-very-long-title-and-part10.rar'],
+previewNames:['path','a.pdf','large-file-with-a-very-long-title-and-part10.rar'],directory:'C:/Downloads',queues:[{id:'one',name:'Later'}]}),
+ChooseFolder:async()=> 'C:/Saved',
+Confirm:async value=>calls.push(value),
+Close:async()=>calls.push('closed')
+}}};
+"""
+with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-review')) as server:
+    Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
+            page = browser.new_page(viewport={'width':500,'height':400})
+            page.add_init_script(fixture)
+            url = f'http://127.0.0.1:{server.server_port}'
+            for theme in ['classic','cinema','light','cute','matrix','black']:
+                page.goto(url+'/?theme='+theme)
+                expect(page.locator('#primary')).to_have_text('Start selected now')
+                expect(page.locator('#cancel')).to_have_text('Cancel')
+                expect(page.locator('.file-size').nth(1)).to_have_text('Unknown')
+                expect(page.locator('.source-cell .link').nth(1)).to_have_text('origin.test')
+                assert page.locator('.review-list section').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), theme
+                assert page.locator('footer').evaluate('el=>el.getBoundingClientRect().bottom<=innerHeight+1'), theme
+            page.goto(url)
+            page.get_by_role('checkbox',name='Select all visible').check()
+            page.get_by_role('checkbox',name='Add to queue').check()
+            page.get_by_role('button',name='Choose folder').click()
+            page.get_by_role('button',name='Add selected to queue').click()
+            assert page.evaluate('calls')==[dict(action='queue',picked=[1,2],directory='C:/Saved',queueId='one'),'closed']
+            page.goto(url+'/?language=fa&theme=light')
+            expect(page.locator('html')).to_have_attribute('dir','rtl')
+            expect(page.locator('.source-cell .link').nth(1)).to_have_attribute('dir','ltr')
+            page.set_viewport_size({'width':800,'height':560})
+            if out:=os.environ.get('YWD_V2_CAPTURE_DIR'):
+                path=Path(out);path.mkdir(parents=True,exist_ok=True)
+                page.goto(url)
+                expect(page.locator('#primary')).to_have_text('Start selected now')
+                page.screenshot(path=str(path/'v2-native-browser-review-assets-800.png'))
+            browser.close()
+    finally:
+        server.shutdown()

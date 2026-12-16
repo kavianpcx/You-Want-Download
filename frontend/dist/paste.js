@@ -8,6 +8,8 @@
  // Keep this aligned with maxPastedBytes in the native review parser.
  const pasteBytes=new TextEncoder();
  let savedFolder="", separateInstallerFolder=false, folderOverride="";
+ const designV2=()=>document.documentElement.dataset.interfaceDesign==='v2';
+ const canQueue=()=>browserReview||Boolean(designV2()&&api?.SaveBatch);
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false, browserBatch=false;
  const views={
    valid:['Not checked','link',''],
@@ -68,7 +70,7 @@
    input.readOnly=locked;
    filters.hidden=!browserBatch;filters.disabled=locked;
    review.hidden=rows.length===0;
-   const savingQueue=browserReview&&queueChoice.checked;
+   const savingQueue=canQueue()&&queueChoice.checked;
    advanced.hidden=!advancedEligible()||savingQueue;
    if(advanced.hidden)advanced.open=false;
    for(const field of advanced.querySelectorAll('input,select'))field.disabled=locked||advanced.hidden;
@@ -77,8 +79,8 @@
    selectAll.checked=marked>0&&marked===defaultRows.length;
    selectAll.indeterminate=marked>0&&marked<defaultRows.length;
    const noQueue=!queuePicker.value;
-   $('paste-queue-fields').hidden=!browserReview||noQueue;
-   $('paste-no-queues').hidden=!browserReview||!noQueue;
+   $('paste-queue-fields').hidden=!canQueue()||noQueue;
+   $('paste-no-queues').hidden=!canQueue()||!noQueue;
    queuePicker.disabled=!savingQueue||locked||noQueue;
    $('paste-now').disabled=locked;
    queueChoice.disabled=locked||!api?.SaveBatch||noQueue;
@@ -96,7 +98,7 @@
      const n=currentCheck.checked.size;
      $('paste-summary').textContent=`Checking ${n} of ${currentCheck.rows.length}…`;
    }else{
-     $('paste-summary').textContent=[`${selectedRows.length} selected` ,hiddenCount?hiddenCount+' hidden':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
+     $('paste-summary').textContent=[`${selectedRows.length} selected` ,designV2()&&browserBatch?(rows.length-hiddenCount)+' visible':null,hiddenCount?hiddenCount+' hidden':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
    }
  }
  function rowUI(value,index){
@@ -131,7 +133,16 @@
    row.check=el('button','secondary-btn paste-check-row','Check');row.check.type='button';
    row.check.setAttribute('aria-label',`Check link ${index+1}`);
    row.check.addEventListener('click',()=>void check([row]));
-   item.append(row.mark);if(glyph)item.append(glyph);item.append(info);if(badge)item.append(badge);item.append(row.chip,row.check);
+   item.append(row.mark);if(glyph)item.append(glyph);item.append(info);if(badge)item.append(badge);
+   if(browserBatch&&designV2()){
+     const source=el('span','v2-paste-source');
+     try{source.textContent=new URL(row.url).hostname}catch{source.textContent='—'}
+     source.title=source.textContent;
+     const size=el('span','v2-paste-size','Unknown');
+     size.title='Size';
+     item.append(source,size);
+   }
+   item.append(row.chip,row.check);
    rowsUI.append(item);
    return row;
  }
@@ -212,7 +223,7 @@
  const close=()=>{if(!submitting&&!choosing)dialog.close();};
  async function open(forceClipboard=false,browserUrl='',browserRows=null){
    if(dialog.open){if(!browserUrl&&!lockAll())input.focus();return false;}
-   if(document.querySelector('dialog[open]'))return false;
+   if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
    browserBatch=Array.isArray(browserRows);
    browserReview=Boolean(browserUrl||browserRows);
    dialog.classList.toggle('browser-batch',browserBatch);
@@ -220,9 +231,9 @@
    $('dialog-heading').textContent=browserBatch?'Review browser downloads':'Add URLs';
    $('paste-heading-description').textContent=browserBatch?'Choose the files you want to download or save to a queue.':'Paste links to review them and start the ones you choose.';
    dialog.querySelector('.paste-heading [data-paste-dismiss]').setAttribute('aria-label',browserBatch?'Close browser download review':'Close Add URLs');
-   batchMode.hidden=!browserReview;
+   batchMode.hidden=!canQueue();
    form.reset();folderOverride='';rows=[];rowsUI.replaceChildren();
-   if(browserReview){
+   if(canQueue()){
      queuePicker.replaceChildren();
      for(const q of state.queues||[]){
        const timed=Boolean(q.scheduledAt||q.weeklySchedule||q.stopAt);
@@ -278,7 +289,7 @@
  document.addEventListener('keydown',event=>{
    if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||event.shiftKey||
       !(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='v'||
-      document.querySelector('dialog[open]')||event.composedPath().some(editing)||editing(document.activeElement))return;
+      document.querySelector('dialog[open]:not(.v2-queues-page)')||event.composedPath().some(editing)||editing(document.activeElement))return;
    event.preventDefault();
    void open(true);
  });
@@ -358,7 +369,7 @@
    const picked=rows.filter(r=>r.selected&&addable(r));
    if(lockAll()||parsing||!picked.length)return;
    if(!form.reportValidity())return;
-   const single=advancedEligible()&&!(browserReview&&queueChoice.checked);
+   const single=advancedEligible()&&!(canQueue()&&queueChoice.checked);
    const schedule=$('add-schedule'), startAt=single?schedule.value:'';
    let scheduledAt='';
    if(startAt){
@@ -381,7 +392,7 @@
    const customized=single&&(data.fileName||data.scheduledAt||data.sha256);
    submitting=true;feedback('');sync();
    try{
-     if(browserReview&&queueChoice.checked){
+     if(canQueue()&&queueChoice.checked){
        const queueId=queuePicker.value;
        if(!queueId)throw new Error('Create a queue in Queues first.');
        const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:folderOverride,queueId,queueName:'',manualOnly:true,...choice});

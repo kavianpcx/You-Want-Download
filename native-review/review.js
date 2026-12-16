@@ -63,6 +63,7 @@
    const actionName=toQueue?'Add selected to queue':checks.length===1?'Start download':'Start selected now';
    primary.setAttribute('aria-label',actionName);
    primary.title=actionName;
+   window.ywdNativeReviewV2?.primary(actionName,busy);
    byId('start-icon').toggleAttribute('hidden',toQueue);
    byId('queue-icon').toggleAttribute('hidden',!toQueue);
    for(const c of [folder,hiding,navigation,images,...checks])c.disabled=busy;
@@ -75,6 +76,7 @@
    if(!api)throw Error('Open this review from the desktop app.');
    const model=await api.Review();
    if (['cinema','light','cute','black','matrix'].includes(model.theme)) document.documentElement.dataset.theme=model.theme;
+   const modern=window.ywdNativeReviewV2?.setup(model);
    if(model.links.length>32)await yieldForPaint();
    const fragment=document.createDocumentFragment();
    for(const [i,url] of model.links.entries()){
@@ -107,6 +109,7 @@
      const size=cell('file-size');size.textContent='—';size.title='Size is not requested before you confirm the download.';
      const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
      cell('source-cell').append(link);
+     if(modern){size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';}
      fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture});
      if(i%32===31&&i+1<model.links.length)await yieldForPaint();
    }
@@ -146,6 +149,7 @@
    hiding.onchange=navigation.onchange=images.onchange=filter;
    selectVisible.onchange=()=>{for(const e of visible())e.box.checked=selectVisible.checked;sync();};
    filter();
+   window.ywdNativeReviewV2?.localize(model);
    void resolveIcons();
  } catch(e) {finishLoading();feedback.textContent=String(e?.message||e);}
 })();

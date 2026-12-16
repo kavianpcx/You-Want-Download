@@ -37,8 +37,10 @@ type App struct {
 	trayFailureNotice func(string, string) bool
 	windowInTray      atomic.Bool
 	reviewTheme       atomic.Pointer[string]
+	reviewLanguage    atomic.Pointer[string]
 	failureNotices    downloadFailureNotices
 	noticeLanguage    atomic.Pointer[string]
+	interfaceDesign   interfaceDesignState
 }
 type AppState struct {
 	downloader.Snapshot

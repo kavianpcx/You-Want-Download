@@ -1,0 +1,70 @@
+"""Live webview DOM behavior for optional Design V2, with a local app bridge fixture."""
+from functools import partial
+from http.server import ThreadingHTTPServer
+import os
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import sync_playwright, expect
+from everyday_ui_smoke import BRIDGE, QuietHandler
+
+BASE=Path(__file__).resolve().parents[1]
+with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'frontend'/'dist')) as server:
+    Thread(target=server.serve_forever,daemon=True).start()
+    url=f'http://127.0.0.1:{server.server_port}/?existing'
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
+        page=browser.new_page(viewport={'width':1440,'height':900})
+        page.add_init_script(BRIDGE)
+        page.add_init_script("window.__ywdDesignV2Test=true")
+        # For isolation run the existing controller and load only the optional download module.
+        def route(r):
+            response=r.fetch()
+            if r.request.url.split('?')[0].endswith('/'):
+                body=response.text().replace('</head>','<link rel="stylesheet" href="design-v2-downloads.css"></head>')
+                r.fulfill(response=response,body=body)
+            elif r.request.url.endswith('/app.js'):
+                body=response.text()
+                marker='async function startup(){'
+                body=body.replace(marker,marker+"""
+                   if(!window.ywdV2Downloads) {
+                     document.documentElement.dataset.interfaceDesign='v2';
+                     await new Promise((ok,no)=>{const s=document.createElement('script');
+                       s.src='design-v2-downloads.js';s.onload=ok;s.onerror=no;document.head.append(s)});
+                     window.dispatchEvent(new Event('ywd:design-v2'));
+                   }
+                """,1)
+                r.fulfill(response=response,body=body)
+            else:
+                r.continue_()
+        page.route('**/*',route)
+        page.goto(url)
+        expect(page.locator('.v2-transfer-hero')).to_be_visible()
+        page.evaluate("""() => {
+            for(let i=1;i<=3;i++)fixture.jobs.push({id:'linux-'+i,fileName:'Ubuntu Offline Image.part0'+i+'.rar',
+                url:'https://fixture.example/series/image'+i,directory:'/downloads',status:'downloading',total:200000,downloaded:100000,speed:5000});
+            for(let i=0;i<1000;i++)fixture.jobs.push({id:'more-'+i,fileName:'Basic item '+i+'.zip',url:'https://fixture.example/'+i,status:'queued'});
+            fixture.emit();
+        }""")
+        pack=page.locator('.v2-package-row')
+        expect(pack).to_have_count(1)
+        expect(pack.locator('progress')).to_have_count(3)
+        expect(page.locator('[data-id="linux-1"]')).to_have_count(0)
+        pack.get_by_role('button').click()
+        expect(page.locator('[data-id="linux-1"]')).to_be_visible()
+        assert page.locator('#download-list .download-row').count()<90
+        page.locator('[data-id="linux-1"]').click()
+        expect(page.locator('#details')).to_be_visible()
+        page.locator('.v2-details-tabs').get_by_role('button',name='Parts').click()
+        expect(page.locator('.v2-details-parts button')).to_have_count(3)
+        page.locator('#close-details').click()
+        page.locator('.v2-filter[data-filter="error"]').click()
+        expect(page.locator('[data-id="failed"]')).to_be_visible()
+        page.locator('[data-id="failed"]').click()
+        expect(page.get_by_role('button',name='Copy error details')).to_be_visible()
+        for width in [800, 1024, 1440]:
+            page.set_viewport_size({'width':width,'height':560 if width==800 else 900})
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
+            assert page.locator('#download-list').evaluate('el => el.scrollWidth <= el.clientWidth + 2'), width
+            expect(page.locator('#details')).to_be_visible()
+        print('PASS: V2 grouping, virtual list, error actions and 800/1024/1440 widths.')
+        browser.close()
