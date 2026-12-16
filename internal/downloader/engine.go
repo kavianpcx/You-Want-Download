@@ -53,23 +53,24 @@ type RouteUsage struct {
 }
 
 type Job struct {
-	QueueID          string       `json:"queueId,omitempty"`
-	QueuePosition    int          `json:"queuePosition,omitempty"`
-	QueueHeld        bool         `json:"queueHeld,omitempty"`
-	ID               string       `json:"id"`
-	URL              string       `json:"url"`
-	MirrorURL        string       `json:"mirrorUrl,omitempty"`
-	MirrorValidator  string       `json:"mirrorValidator,omitempty"`
-	FileName         string       `json:"fileName"`
-	Directory        string       `json:"directory"`
-	Target           string       `json:"target"`
-	Status           string       `json:"status"`
-	CreatedAt        string       `json:"createdAt"`
-	ScheduledAt      string       `json:"scheduledAt,omitempty"`
-	Total            *int64       `json:"total"`
-	Downloaded       int64        `json:"downloaded"`
-	Speed            int64        `json:"speed"`
-	Error            string       `json:"error,omitempty"`
+	QueueID          string `json:"queueId,omitempty"`
+	QueuePosition    int    `json:"queuePosition,omitempty"`
+	QueueHeld        bool   `json:"queueHeld,omitempty"`
+	ID               string `json:"id"`
+	URL              string `json:"url"`
+	MirrorURL        string `json:"mirrorUrl,omitempty"`
+	MirrorValidator  string `json:"mirrorValidator,omitempty"`
+	FileName         string `json:"fileName"`
+	Directory        string `json:"directory"`
+	Target           string `json:"target"`
+	Status           string `json:"status"`
+	CreatedAt        string `json:"createdAt"`
+	ScheduledAt      string `json:"scheduledAt,omitempty"`
+	Total            *int64 `json:"total"`
+	Downloaded       int64  `json:"downloaded"`
+	Speed            int64  `json:"speed"`
+	Error            string `json:"error,omitempty"`
+	manualRetry      bool
 	SingleConnection bool         `json:"singleConnection,omitempty"`
 	PreviousParts    int          `json:"previousParts,omitempty"`
 	DirectRefresh    bool         `json:"directRefresh,omitempty"`
@@ -447,7 +448,8 @@ func (e *Engine) Resume(id string) error {
 	if err == nil && j.QueueHeld {
 		err = errors.New("start this download from Named queues")
 	}
-	if err == nil && j.Status != "completed" {
+	if err == nil && (j.Status == "error" || j.Status == "paused" || j.Status == "queued") {
+		j.manualRetry = j.Status == "error" || j.Status == "paused" || j.manualRetry
 		j.Status = "queued"
 		j.Error = ""
 		j.ScheduledAt = ""
@@ -653,6 +655,7 @@ func (e *Engine) execute(ctx context.Context, j *Job) {
 	e.mu.Lock()
 	retrying := false
 	delete(e.active, j.ID)
+	j.manualRetry = false
 	attached := false
 	for _, x := range e.jobs {
 		if x == j {
@@ -754,7 +757,7 @@ func (e *Engine) probe(ctx context.Context, client *http.Client, raw string, all
 	if res.StatusCode == 206 {
 		start, end, total, valid := parseContentRange(res.Header.Get("Content-Range"))
 		if !valid || start != 0 || end != 0 {
-			return nil, false, "", errors.New("server returned invalid byte range")
+			return nil, false, "", errInvalidRange
 		}
 		return &total, true, validator, nil
 	}
@@ -845,6 +848,8 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	if !errors.As(err, &fallback) {
 		return err
 	}
+	defer fallback.response.Body.Close()
+	defer fallback.cancel()
 	if err := e.preparePlainRetry(ctx, j); err != nil {
 		return err
 	}
@@ -875,7 +880,8 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	allowPlainGET := len(j.Parts) == 0 && !j.DirectRefresh
 	one := plain != nil
 	canSwitch := !one && !j.DirectRefresh && j.MirrorURL == ""
-	initialCanSwitch := canSwitch && (len(j.Parts) != 1 || j.Downloaded == 0)
+	explicitRetry := j.manualRetry && (settings.Segments > 1 || j.SingleConnection)
+	initialCanSwitch := canSwitch && (len(j.Parts) != 1 || j.Downloaded == 0 || explicitRetry)
 	e.mu.Unlock()
 	for index, route := range routes {
 		go func() {
@@ -1013,7 +1019,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 		if !ranges || j.Total == nil || size == nil || j.Validator == "" || j.Validator != validator {
 			// A plain response to a range probe can mean this server changed its
 			// policy. Keep the saved multipart layout until a full retry succeeds.
-			canRestart := canSwitch && !j.SingleConnection && len(j.Parts) > 1 && !ranges
+			canRestart := canSwitch && !ranges && (len(j.Parts) > 1 || explicitRetry)
 			e.mu.Unlock()
 			if canRestart {
 				if retry := e.checkPlainRetry(ctx, primary.route, j.URL, previousSize, previousValidator); retry != nil {
@@ -1117,7 +1123,13 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 				if ctx.Err() != nil {
 					return false
 				}
-				route, err := e.fetchPart(ctx, j, i, parts[i], sizes[i], ranges, routes, preferred, settings.Retries, limiter, pacing)
+				var route int
+				var err error
+				if plain != nil {
+					err = e.fetchOnce(ctx, routes[0], j, e.partPath(j, i), parts[i], 0, false, limiter, func() {}, plain)
+				} else {
+					route, err = e.fetchPart(ctx, j, i, parts[i], sizes[i], ranges, routes, preferred, settings.Retries, limiter, pacing)
+				}
 				if err != nil {
 					fail.Do(func() {
 						transferErr = err
@@ -1140,7 +1152,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	}
 	wg.Wait()
 	if transferErr != nil {
-		if canSwitch && ranges && len(parts) > 1 && batchRejected(transferErr) {
+		if canSwitch && ranges && ((len(parts) > 1 && parallelTransportFailed(transferErr)) || (explicitRetry && batchRejected(transferErr))) {
 			if retry := e.checkPlainRetry(parentCtx, primary.route, j.URL, size, validator); retry != nil {
 				return retry
 			}
@@ -1205,7 +1217,7 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 			if attempt == 0 {
 				pacing.accepted()
 			}
-		})
+		}, nil)
 		pacing.release(err == nil, attempt == 0)
 		if err == nil {
 			return route, nil
@@ -1235,7 +1247,7 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 	}
 	return preferred, errors.New("exhausted retries")
 }
-func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, dest string, p Part, existing int64, ranges bool, limiter *transferLimiter, accepted func()) (result error) {
+func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, dest string, p Part, existing int64, ranges bool, limiter *transferLimiter, accepted func(), plain *plainRetry) (result error) {
 	h := http.Header{}
 	start := p.Start + existing
 	useRange := ranges && p.End >= 0
@@ -1250,11 +1262,23 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 	}
 	requestCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	stall := time.AfterFunc(30*time.Second, cancel)
+	stopBody := func() {
+		cancel()
+		if plain != nil {
+			plain.cancel()
+		}
+	}
+	stall := time.AfterFunc(30*time.Second, stopBody)
 	defer stall.Stop()
-	res, err := e.clientRequest(requestCtx, route.client, http.MethodGet, j.URL, h)
-	if err != nil {
-		return err
+	var res *http.Response
+	if plain != nil {
+		res = plain.response
+	} else {
+		var err error
+		res, err = e.clientRequest(requestCtx, route.client, http.MethodGet, j.URL, h)
+		if err != nil {
+			return err
+		}
 	}
 	defer res.Body.Close()
 	expectedStatus := 200
@@ -1272,12 +1296,15 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 	}
 	if j.Total != nil && res.ContentLength >= 0 && ((!useRange && res.ContentLength != *j.Total) ||
 		(useRange && res.ContentLength != p.End-start+1)) {
+		if useRange {
+			return fmt.Errorf("%w: unexpected HTTP body length", errInvalidRange)
+		}
 		return errors.New("unexpected HTTP body length")
 	}
 	if useRange {
 		a, b, total, ok := parseContentRange(res.Header.Get("Content-Range"))
 		if !ok || a != start || b != p.End || (j.Total != nil && total != *j.Total) {
-			return errors.New("mismatched Content-Range; refusing corrupt file")
+			return fmt.Errorf("%w: mismatched Content-Range; refusing corrupt file", errInvalidRange)
 		}
 	}
 	if !useRange && j.SingleConnection && looksLikeWebPage(res.Header) {
@@ -1456,6 +1483,9 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 	}
 	for i := 0; i < j.PreviousParts; i++ {
 		_ = os.Remove(originalPartPath(j, i))
+	}
+	if j.SingleConnection {
+		_ = os.Remove(backupPlainPath(j))
 	}
 	return nil
 }

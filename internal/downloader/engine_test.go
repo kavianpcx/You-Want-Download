@@ -31,6 +31,11 @@ func fixture(t *testing.T, slow bool) (*httptest.Server, *atomic.Int32) {
 			w.WriteHeader(404)
 			return
 		}
+		if strings.HasPrefix(r.URL.Path, "/bad-range") && r.Header.Get("Range") == "" {
+			w.Header().Set("Content-Type", "text/html")
+			_, _ = w.Write([]byte("<html>sign in</html>"))
+			return
+		}
 		useRange := !strings.HasPrefix(r.URL.Path, "/no-range")
 		w.Header().Set("ETag", "\"v1\"")
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -326,7 +331,10 @@ func TestPastedURLFallsBackToPlainGetWithoutLosingQuery(t *testing.T) {
 					w.WriteHeader(rejection)
 					return
 				}
-				plain.Add(1)
+				if plain.Add(1) > 1 {
+					w.WriteHeader(http.StatusGone)
+					return
+				}
 				w.Header().Set("Content-Length", strconv.Itoa(len(blob)))
 				w.Header().Set("ETag", "\"same-file\"")
 				_, _ = w.Write(blob)
@@ -339,7 +347,7 @@ func TestPastedURLFallsBackToPlainGetWithoutLosingQuery(t *testing.T) {
 			}
 
 			checkFile(t, await(t, e, id))
-			if ranges.Load() != 1 || plain.Load() != 2 {
+			if ranges.Load() != 1 || plain.Load() != 1 {
 				t.Fatalf("got %d range and %d full requests", ranges.Load(), plain.Load())
 			}
 		})
@@ -377,22 +385,17 @@ func TestMultipartRejectionRetriesOnceWithoutOverwritingParts(t *testing.T) {
 	var plain atomic.Int32
 	reject := make(chan struct{})
 	finish := make(chan struct{})
-	defer func() { close(finish) }()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := r.Header.Get("Range")
 		if raw == "" {
-			attempt := plain.Add(1)
+			plain.Add(1)
 			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 			w.Header().Set("ETag", `"same"`)
 			w.WriteHeader(200)
 			w.(http.Flusher).Flush()
-			if attempt > 1 {
-				select {
-				case <-finish:
-				case <-r.Context().Done():
-					return
-				}
-			} else {
+			select {
+			case <-finish:
+			case <-r.Context().Done():
 				return
 			}
 			_, _ = w.Write(data)
@@ -419,6 +422,7 @@ func TestMultipartRejectionRetriesOnceWithoutOverwritingParts(t *testing.T) {
 		_, _ = w.Write(data[first : last+1])
 	}))
 	defer server.Close()
+	defer close(finish)
 	e := newEngine(t, t.TempDir())
 	testConnections(t, e, 32)
 	id, err := e.Add(AddRequest{URL: server.URL + "/fixture.bin"})
@@ -427,7 +431,7 @@ func TestMultipartRejectionRetriesOnceWithoutOverwritingParts(t *testing.T) {
 	}
 	waitOnRestart(t, "saved first segment", func() bool { j, _ := e.Get(id); return j.Downloaded >= int64(len(data)/2) })
 	close(reject)
-	waitOnRestart(t, "plain retry started", func() bool { return plain.Load() == 2 })
+	waitOnRestart(t, "plain retry started", func() bool { return plain.Load() == 1 })
 	j, _ := e.Get(id)
 	firstPart := originalPartPath(j, 0)
 	original, err := os.ReadFile(firstPart)
@@ -440,7 +444,7 @@ func TestMultipartRejectionRetriesOnceWithoutOverwritingParts(t *testing.T) {
 	finish <- struct{}{}
 	j = await(t, e, id)
 	got, err := os.ReadFile(j.Target)
-	if err != nil || !bytes.Equal(data, got) || e.Snapshot().Settings.Segments != 32 || plain.Load() != 2 {
+	if err != nil || !bytes.Equal(data, got) || e.Snapshot().Settings.Segments != 32 || plain.Load() != 1 {
 		t.Fatalf("bad automatic single-connection result: %v, %d, %d", err, len(got), plain.Load())
 	}
 	waitOnRestart(t, "old part cleanup", func() bool { _, err := os.Stat(firstPart); return os.IsNotExist(err) })
