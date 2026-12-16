@@ -434,3 +434,57 @@ html[data-interface-design="v2"] #downloads-screen .download-row{
 }
 html[data-interface-design="v2"] #details .v2-property-label svg{color:var(--v2-secondary)}
 html[data-interface-design="v2"] #details .v2-details-tabs{border-block-end:1px solid var(--v2-border)}
+
+/* Type polish: use the same text roles as the shell without changing the
+   64px/40px card geometry that the virtual list depends on. */
+html[data-interface-design="v2"] #downloads-screen :is(.v2-progress-heading span,.v2-filter,.v2-download-action,.v2-details-tabs button){
+ font-weight:500;line-height:1.35;
+}
+html[data-interface-design="v2"] #downloads-screen .v2-transfer-speed{
+ font-size:var(--v2-live);line-height:1.16;letter-spacing:-.02em;
+}
+@media(max-height:650px){
+ html[data-interface-design="v2"] #downloads-screen .v2-transfer-speed{font-size:var(--v2-title)}
+}
+html[data-interface-design="v2"] #downloads-screen :is(.v2-transfer-label,.v2-filter-count,.v2-list-selection,.v2-package-meta,.v2-package-eta){
+ color:var(--v2-secondary);font-size:var(--v2-fine);font-weight:400;
+}
+html[data-interface-design="v2"] #downloads-screen .v2-filter[aria-pressed=true] .v2-filter-count{color:inherit}
+html[data-interface-design="v2"] #downloads-screen .download-row .file-cell{gap:8px}
+html[data-interface-design="v2"] #downloads-screen .download-row .file-text strong,
+html[data-interface-design="v2"] #downloads-screen .v2-package-title button{
+ color:var(--v2-text);font-size:var(--v2-body);font-weight:500;line-height:1.35;
+}
+html[data-interface-design="v2"] #downloads-screen .download-row .file-text small,
+html[data-interface-design="v2"] #downloads-screen .v2-package-meta small{
+ color:var(--v2-secondary);font-size:var(--v2-fine);font-weight:400;line-height:1.35;
+}
+html[data-interface-design="v2"] #downloads-screen .download-row .file-text small{margin-block-start:1px}
+html[data-interface-design="v2"] #downloads-screen .v2-package-child .file-text strong{font-size:var(--v2-caption)}
+html[data-interface-design="v2"] #downloads-screen :is(.v2-card-progress-text,.v2-card-transfer .progress-description,.v2-row-stats strong,.v2-row-stats small){
+ font-size:var(--v2-fine);line-height:1.3;font-variant-numeric:tabular-nums;
+}
+html[data-interface-design="v2"] #downloads-screen .v2-card-transfer .progress-description{margin-block-start:0}
+html[data-interface-design="v2"] #downloads-screen .v2-row-stats strong{color:var(--v2-text)}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill{font-size:var(--v2-fine);line-height:1.3;padding:2px 6px}
+html[data-interface-design="v2"] #downloads-screen .v2-row-error{
+ font-size:var(--v2-fine);font-weight:400;line-height:1.3;
+}
+html[data-interface-design="v2"] #downloads-screen .download-row:has(.v2-row-error) .status-cell{gap:3px;min-inline-size:0}
+/* The problem and status occupy one track; reserve extra width on larger lists,
+   then give it back to the file name on compact lists. Full errors remain in Details. */
+html[data-interface-design="v2"] #downloads-screen .download-row{
+ grid-template-columns:minmax(168px,2.1fr) minmax(100px,.95fr) minmax(132px,.94fr) minmax(68px,.53fr) 64px;
+ column-gap:10px;
+}
+@container(max-width:680px){
+ html[data-interface-design="v2"] #downloads-screen .download-row{
+  grid-template-columns:minmax(126px,1.74fr) minmax(84px,.86fr) minmax(105px,.84fr) 60px;column-gap:8px;
+ }
+}
+html[data-interface-design="v2"] #downloads-screen .empty strong{
+ color:var(--v2-text);font:600 var(--v2-section)/1.35 var(--v2-font);
+}
+html[data-interface-design="v2"] #downloads-screen .empty span{color:var(--v2-secondary);font:400 var(--v2-caption)/1.45 var(--v2-font)}
+html[data-interface-design="v2"] #details .details-grid label{color:var(--v2-secondary);line-height:1.4}
+html[data-interface-design="v2"] #details .details-grid span{font-size:var(--v2-fine);line-height:1.4}
