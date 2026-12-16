@@ -48,11 +48,12 @@ class Fixture(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        if self.path not in ('/archive', '/batch'):
+        if self.path not in ('/archive', '/batch', '/batch-edge'):
             self.send_error(404)
             return
-        large = self.path == '/batch'
-        links = [f'rc-browser-batch-{i:03}.zip' for i in range(1,181)] if large else [
+        large = self.path in ('/batch','/batch-edge')
+        limit=200 if self.path=='/batch-edge' else 180
+        links = [f'rc-browser-batch-{i:03}.zip' for i in range(1,limit+1)] if large else [
             f'rc-browser-archive.part{i:02}.rar' for i in range(1,14)]
         rows = ''.join(f'<a href="https://downloads.example.com/{name}">{name}</a>' for name in links)
         rows += f'<a href="https://downloads.example.com/{links[0]}#same-file">Same file again</a>'
@@ -342,12 +343,41 @@ def main():
                     page.mouse.click(box['x']-16,box['y']+box['height']/2)
             if not button.is_visible():
                 progress(browser,'enable the actual developer-mode switch')
-                dev=wait(dev_control,'Browser developer-mode switch not visible',10)
-                assert dev.is_enabled(),'The browser disabled developer mode; leave its policies untouched'
-                if dev.get_attribute('aria-checked')!='true':
-                    dev.click(timeout=8000)
-                wait(lambda:button.is_visible() or dev.get_attribute('aria-checked')=='true',
-                     'Developer mode switch did not enter enabled state',8)
+                dev=dev_control()
+                if not dev and browser=='edge':
+                    # Recent Edge exposes the Developer mode label but not its
+                    # visible switch in the accessibility tree. Click the real
+                    # toggle in the open native browser's sidebar, not a pref
+                    # or policy. Verify that Load unpacked becomes available.
+                    label=page.get_by_text('Developer mode',exact=True).filter(visible=True).first
+                    box=label.bounding_box(timeout=5000)
+                    assert box and 12<=box['x']<=54 and box['y']>=120, 'Edge developer mode is not visibly present in its sidebar'
+                    sidebar=None
+                    dialogs=page.get_by_role('dialog').filter(visible=True)
+                    for i in range(min(dialogs.count(),12)):
+                        frame=dialogs.nth(i).bounding_box(timeout=1500)
+                        if (frame and 0<=frame['x']<=22 and 260<=frame['width']<=400
+                              and frame['y']<=box['y']<frame['y']+frame['height']):
+                            sidebar=frame
+                            break
+                    if sidebar:
+                        right=sidebar['x']+sidebar['width']
+                    else:
+                        # The observed compact Edge drawer is 320 CSS pixels
+                        # and labels start in the first 54 pixels.
+                        viewport=page.evaluate('({width:innerWidth,height:innerHeight})')
+                        assert 850<=viewport['width']<=1140 and box['y']>=viewport['height']-145, (
+                            'Edge drawer geometry differs; leave browser settings untouched')
+                        right=320
+                    page.mouse.click(right-43,box['y']+box['height']/2)
+                    wait(button.is_visible,'Edge did not expose Load unpacked after the visible developer switch was clicked',8)
+                else:
+                    if not dev:dev=wait(dev_control,'Browser developer-mode switch not visible',10)
+                    assert dev.is_enabled(),'The browser disabled developer mode; leave its policies untouched'
+                    if dev.get_attribute('aria-checked')!='true':
+                        dev.click(timeout=8000)
+                    wait(lambda:button.is_visible() or dev.get_attribute('aria-checked')=='true',
+                         'Developer mode switch did not enter enabled state',8)
             progress(browser,'find native Load unpacked picker control')
             button.wait_for(state='visible',timeout=8000)
             native=Desktop(backend='win32')
@@ -471,7 +501,8 @@ def main():
                     with browser_context(pw,path,browser_profile,env,defaults[browser]) as context:
                         context.set_default_timeout(12000)
                         page=context.pages[0];page.goto(extensions_url,timeout=15000);assert_extension_card(page)
-                        entry['after_browser_restart']=handoff(context,page,host+'/batch',180,browser,'browser-restart')
+                        batch_path,batch_count=('/batch-edge',200) if browser=='edge' else ('/batch',180)
+                        entry['after_browser_restart']=handoff(context,page,host+batch_path,batch_count,browser,'browser-restart')
                         stop()
                         entry['after_app_restart']=handoff(context,page,host+'/archive',13,browser,'with-app-closed')
                     w=wait(lambda:visible(APP_TITLE,app.pid),'Packaged app did not reopen')
