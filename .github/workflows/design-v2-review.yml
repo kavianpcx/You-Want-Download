@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   visual-windows:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[toolbar-only]')
     name: Native Windows design review (no release)
     runs-on: windows-latest
     timeout-minutes: 26
@@ -58,7 +59,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   performance-windows:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[visual-only]')
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[visual-only]') && !contains(github.event.head_commit.message, '[toolbar-only]'))
     name: Comparative Windows startup and resource QA (${{ matrix.design }} / ${{ matrix.group }}, no release)
     runs-on: windows-latest
     timeout-minutes: 23
@@ -120,7 +121,7 @@ jobs:
           retention-days: 7
   installed-toolbar:
     name: Installed browser toolbar review (no release)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
