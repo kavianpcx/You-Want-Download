@@ -17,6 +17,7 @@
   'All downloads':'همهٔ دانلودها',
   'All types':'همهٔ نوع‌ها',
   'App language':'زبان برنامه',
+  'Change the interface language.':'زبان رابط برنامه را تغییر دهید.',
   'APPLICATION':'برنامه',
   'Application menu':'منوی برنامه',
   'Apply':'اعمال',
@@ -457,6 +458,23 @@
   return false;
  }
  function languageCopy(raw,node,attr) {
+  if(language!=='fa'){
+   const catalog=window.ywdLocaleCopy?.[language];
+   if(!catalog)return null;
+   const exact=catalog.get(raw);
+   if(exact)return exact;
+   const localNumber=digits=>new Intl.NumberFormat(language).format(Number(digits));
+   if(node.matches('#selection-count,#paste-summary,#queue-import-count')){
+    const selected=raw.match(/^(\d+) selected$/);
+    if(selected)return catalog.get('{n} selected')?.replace('{n}',localNumber(selected[1]));
+   }
+   if(node.id==='summary'){
+    const counts=raw.match(/^(\d+) downloads? · (\d+) active · (\d+) queued$/);
+    if(counts)return catalog.get('Download totals')?.replace('{total}',localNumber(counts[1]))
+     .replace('{active}',localNumber(counts[2])).replace('{queued}',localNumber(counts[3]));
+   }
+   return null;
+  }
   const exact=fa.get(raw);
   if(exact)return exact;
   if(node.matches('#queue-schedule-note,#properties-help')) {
@@ -561,11 +579,19 @@
   }
  });
  window.ywdSetLanguage = preference => {
-  language=preference==='fa'?'fa':'en';
-  document.documentElement.lang=language;
   observer.disconnect();
+  const next=preference==='fa'||window.ywdLocaleCopy?.[preference] instanceof Map?preference:'en';
+  if(language!==next){
+   language='en';
+   visit(document.body);
+   for(const select of document.querySelectorAll(knownSelects))
+    select.dispatchEvent(new Event('ywd:select-refresh'));
+  }
+  language=next;
+  document.documentElement.lang=language;
+  document.documentElement.dir='ltr';
   visit(document.body);
-  if(language==='fa')observer.observe(document.body,{
+  if(language!=='en')observer.observe(document.body,{
    subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:uiAttrs
   });
   // Rebuild custom selector labels from their original (untranslated) options.

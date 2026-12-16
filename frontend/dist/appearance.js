@@ -2,7 +2,7 @@
 
 (() => {
   const themes = new Set(['classic', 'cinema', 'light', 'cute', 'black', 'matrix']);
-  const languages = new Set(['en', 'fa']);
+  const languages = new Set(['en', 'fa', 'es', 'tr', 'ar', 'fr', 'de', 'ja', 'ko', 'zh-Hans']);
   const prefKey = 'ywd.appearance.v1';
   const root = document.documentElement;
   let stored;
