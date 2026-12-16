@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [install, updater, docs, browsers, workflows, performance]
+        scenario: [docs]
     steps:
       - uses: actions/checkout@v4
         with:

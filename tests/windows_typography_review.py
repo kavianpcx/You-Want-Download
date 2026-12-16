@@ -194,6 +194,15 @@ def run(exe, out, summary):
             click_button(window,'Appearance')
             pick(window,'Back to Original design',('Button',),True,15)
             capture(window,out,'05-v2-appearance',summary,'Appearance with Back to Original design',fitted)
+            for slug, label, expected in (
+                ('general','General','Start with Windows'),
+                ('downloads','Downloads','Simultaneous downloads'),
+                ('files','Files','Default download folder'),
+                ('network','Network','HTTP / HTTPS / SOCKS5 proxy'),
+            ):
+                click_button(window,label)
+                pick(window,expected,('Text','Group','CheckBox','Button'),False,15)
+                capture(window,out,'settings-'+slug,summary,'Native V2 Settings: '+label,fitted)
             click_button(window,'Queues')
             pick(window,'New queue',('Button',),True,15)
             pick(window,QUEUE,('Text','Group','Button','TabItem'),True,15)
