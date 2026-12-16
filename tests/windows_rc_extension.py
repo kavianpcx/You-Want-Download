@@ -1,0 +1,350 @@
+"""Packaged Windows/browser compatibility. Execute only on a disposable GitHub runner.
+
+Usage: python tests/windows_rc_extension.py INSTALLED_EXE [--portable-exe PORTABLE_EXE]
+        [--baseline-manifest MANIFEST_PATH] [--out qa-rc-browser]
+
+The exact installed application prepares its bundled extension and registers
+its embedded helper. No runner-generated helper, registry substitution, altered
+browser policies, command-line extension installation, or review submission.
+"""
+from argparse import ArgumentParser
+from contextlib import contextmanager
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from threading import Thread
+import time
+import traceback
+
+
+BASE = Path(__file__).resolve().parents[1]
+APP_TITLE = 'You Want Download'
+REVIEW_TITLE = 'You Want Download - Review browser downloads'
+HOST_NAME = 'com.you_want_download.browser'
+EXT_ID = 'bbgoclldighafaailfbnaobahnoagabm'
+ORIGIN = f'chrome-extension://{EXT_ID}/'
+BROWSERS = {
+    'chrome': ('Google Chrome', r'Google\Chrome', 'chrome.exe', 'chrome://extensions/'),
+    'edge': ('Microsoft Edge', r'Microsoft\Edge', 'msedge.exe', 'edge://extensions/'),
+}
+INSTALL_KEY = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload'
+ACTUAL_PERMISSIONS = ['contextMenus', 'storage', 'nativeMessaging', 'activeTab', 'scripting']
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def json_in(path):
+    return json.loads(path.read_text(encoding='utf-8-sig'))
+
+
+class Fixture(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        if self.path not in ('/archive', '/batch'):
+            self.send_error(404)
+            return
+        large = self.path == '/batch'
+        links = [f'rc-browser-batch-{i:03}.zip' for i in range(1,181)] if large else [
+            f'rc-browser-archive.part{i:02}.rar' for i in range(1,14)]
+        rows = ''.join(f'<a href="https://downloads.example.com/{name}">{name}</a>' for name in links)
+        rows += f'<a href="https://downloads.example.com/{links[0]}#same-file">Same file again</a>'
+        rows += '<a href="https://downloads.example.com/article">Ordinary page link</a>'
+        body = f"""<!doctype html><meta charset="utf-8"><title>Release candidate browser QA</title>
+          <style>body{{margin:40px;font:18px/1.5 Segoe UI,sans-serif;background:#f1f3f6;color:#17233a}}
+          main{{max-width:800px;padding:24px;background:white;border-radius:12px}} a{{display:block;padding:4px}}</style>
+          <main><h1>Review-only browser fixture</h1>{rows}</main>""".encode()
+        self.send_response(200)
+        self.send_header('Content-Type','text/html; charset=utf-8')
+        self.send_header('Content-Length',str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def locate_browser(browser):
+    _, family, name, _ = BROWSERS[browser]
+    for base in ('ProgramW6432','ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA'):
+        root = Path(os.environ.get(base,''))
+        if root.is_absolute():
+            exe = root/family/'Application'/name
+            if exe.is_file():
+                return exe
+    raise AssertionError(f"{BROWSERS[browser][0]} not present in the application's supported standard Windows location")
+
+
+def check_manifest(prepared, baseline):
+    actual = json_in(prepared/'manifest.json')
+    reference = json_in(BASE/'browser-extension'/'manifest.json')
+    assert actual == reference, 'Packaged app prepared a different extension manifest than the checkout'
+    assert actual['permissions'] == ACTUAL_PERMISSIONS, 'Extension permissions changed'
+    for key in ('optional_permissions','host_permissions','optional_host_permissions','externally_connectable'):
+        assert key not in actual, f'Extension unexpectedly declares {key}'
+    if baseline:
+        old = json_in(baseline)
+        for key in ('name','key','version','permissions','host_permissions','optional_host_permissions','optional_permissions','externally_connectable'):
+            assert actual.get(key)==old.get(key), f'Frozen RC manifest field changed: {key}'
+    calculated = digest_manifest_key(actual['key'])
+    assert calculated==EXT_ID, 'Extension origin changed'
+    for name in ('manifest.json','appicon.png','links.js','review.css','review.html','review.js','selection-button.js','worker.js'):
+        assert digest(prepared/name)==digest(BASE/'browser-extension'/name), f'Wrong bundled bytes: {name}'
+    return {'extension_id': calculated, 'extension_version': actual['version'], 'permissions': actual['permissions']}
+
+
+def digest_manifest_key(key):
+    import base64
+    return ''.join(chr(ord('a')+int(c,16)) for c in sha256(base64.b64decode(key)).hexdigest()[:32])
+
+
+def current_install_path():
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,INSTALL_KEY) as state:
+        return Path(winreg.QueryValueEx(state,'InstallLocation')[0]).resolve()
+
+
+def key_for(browser):
+    return 'Software\\'+BROWSERS[browser][1]+'\\NativeMessagingHosts\\'+HOST_NAME
+
+
+@contextmanager
+def restore_native_registry():
+    import winreg
+    previous={}
+    for browser in BROWSERS:
+        k=key_for(browser)
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,k) as state:
+                try:value=winreg.QueryValueEx(state,'')
+                except FileNotFoundError:value=None
+            previous[k]=(True,value)
+        except FileNotFoundError:
+            previous[k]=(False,None)
+    try:
+        yield
+    finally:
+        for key,(existed,value) in previous.items():
+            if not existed:
+                try:winreg.DeleteKey(winreg.HKEY_CURRENT_USER,key)
+                except FileNotFoundError:pass
+                continue
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,key,0,winreg.KEY_SET_VALUE) as state:
+                if value:
+                    winreg.SetValueEx(state,'',0,value[1],value[0])
+                else:
+                    try:winreg.DeleteValue(state,'')
+                    except FileNotFoundError:pass
+
+
+def native_helper_for(browser, prepared):
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,key_for(browser)) as state:
+        manifest = Path(winreg.QueryValueEx(state,'')[0]).resolve()
+    assert manifest==prepared.parent/(HOST_NAME+'.json'), 'Native registration did not point to this isolated packaged-app profile'
+    details=json_in(manifest)
+    assert details['name']==HOST_NAME and details['type']=='stdio' and details['allowed_origins']==[ORIGIN]
+    helper=Path(details['path']).resolve(strict=True)
+    checksum=digest(helper)
+    assert helper.parent==manifest.parent and helper.name==f'ywd-browser-host-{checksum[:24]}.exe'
+    assert helper.read_bytes()[:2]==b'MZ', 'Extracted helper is not a Windows executable'
+    return checksum
+
+
+def main():
+    if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':
+        raise RuntimeError('This test requires a disposable Windows GitHub runner with a GUI session.')
+    from pywinauto import Desktop
+    from pywinauto.keyboard import send_keys
+    from playwright.sync_api import sync_playwright
+    from windows_design_v2_qa import wait, pick, click, clipboard
+    from browser_toolbar_installed_qa import HOST, diagnostics, hit
+    import sys
+    sys.stdout.reconfigure(encoding='utf-8',errors='backslashreplace')
+
+    cli=ArgumentParser(description=__doc__)
+    cli.add_argument('installed_exe',type=Path)
+    cli.add_argument('--portable-exe',type=Path)
+    cli.add_argument('--baseline-manifest',type=Path)
+    cli.add_argument('--out',type=Path,default=Path('qa-rc-browser'))
+    args=cli.parse_args()
+    exe=args.installed_exe.resolve(strict=True)
+    assert exe.parent==current_install_path() and (exe.parent/'Uninstall.exe').is_file(), 'Use the actual NSIS-installed app before uninstalling it'
+    out=args.out.resolve();out.mkdir(parents=True,exist_ok=True)
+    report={'installed_sha256': digest(exe),'portable_byte_parity':None,'browsers':{},
+            'limitations':['Browser unpacked installation via browser UI; app does not silently install it.',
+              'Runner browsers and validated RC only. No Web Store/Edge Add-ons distribution or managed browser policy testing.',
+              'Review captures synthetic file URLs; no remote file downloads are requested or approved.',
+              'Desktop restart stops only the test process tree and reopens the same isolated profile.']}
+    if args.portable_exe:
+        report['portable_byte_parity']=digest(args.portable_exe.resolve(strict=True))==report['installed_sha256']
+        assert report['portable_byte_parity'],'Portable and NSIS-installed core binaries differ'
+
+    desktop=Desktop(backend='uia')
+    app=None
+
+    def save():
+        (out/'windows-rc-extension.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+
+    def visible(title, pid=None):
+        return next((w for w in desktop.windows(title=title) if w.is_visible()
+                     and (pid is None or w.element_info.process_id==pid)),None)
+
+    def launch(env):
+        nonlocal app
+        app=subprocess.Popen([str(exe)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+        return wait(lambda:visible(APP_TITLE,app.pid),'Packaged app did not open',35)
+
+    def stop():
+        nonlocal app
+        if app and app.poll() is None:
+            subprocess.run(['taskkill','/PID',str(app.pid),'/T','/F'], capture_output=True,timeout=15,check=False)
+            app.wait(timeout=10)
+        app=None
+
+    def setup(main_window,browser,prepared):
+        selected,_,_,_=BROWSERS[browser]
+        main_window.set_focus()
+        w=main_window
+        def enabled(name,kinds=('Button',)):
+            item=pick(w,name,kinds,False,4)
+            return item if item.is_enabled() else None
+        wait(lambda: enabled('Settings'),'The shipped application does not expose Settings',20).click_input()
+        click(w,'Set up in browser')
+        wait(lambda: enabled('Browser',('ComboBox','Button')),'Browser chooser was not enabled',15).click_input()
+        click(w,selected,('ListItem','Text','Button'),False,10)
+        click(w,'Prepare extension folder')
+        pick(w,'Extension package',('Text','Group'),True,15)
+        assert prepared.is_dir()
+        click(w,'Close browser setup')
+        return native_helper_for(browser,prepared)
+
+    def browser_context(pw,exe_path,profile,env):
+        return pw.chromium.launch_persistent_context(str(profile),executable_path=str(exe_path),headless=False,
+           no_viewport=True,env=env,ignore_default_args=['--disable-extensions'],
+           args=['--no-first-run','--no-default-browser-check','--start-maximized'])
+
+    def install_extension(context,page,extensions_url,prepared,browser):
+        page.goto(extensions_url)
+        page.bring_to_front()
+        toolbar=page.locator('extensions-toolbar').first
+        toolbar.wait_for(state='attached',timeout=15000)
+        dev=toolbar.locator('#devMode')
+        dev.wait_for(state='visible',timeout=12000)
+        button=toolbar.locator('#loadUnpacked')
+        if not button.is_visible():
+            dev.click(timeout=5000)
+        existing={w.handle for w in desktop.windows(class_name='#32770') if w.is_visible()}
+        button.click(timeout=10000)
+        picker=wait(lambda:next((child for child in desktop.windows(class_name='#32770')
+                                if child.is_visible() and child.handle not in existing),None),
+                    'Browser did not open a native Load unpacked picker',15)
+        picker.set_focus()
+        clipboard(picker,str(prepared))
+        send_keys('%d^v{ENTER}',pause=.08)
+        confirm=pick(picker,'Select Folder',('Button',),False,12)
+        confirm.click_input()
+        wait(lambda:not picker.is_visible(),'Folder picker did not finish')
+        assert_extension_card(page)
+        page.screenshot(path=str(out/f'{browser}-extension-installed.png'))
+
+    def assert_extension_card(page):
+        card=page.locator(f'extensions-item[id="{EXT_ID}"]')
+        card.wait_for(state='visible',timeout=20000)
+        assert card.count()==1,'Browser did not retain the app-owned extension ID'
+
+    def handoff(context,page,url,count,browser,signal):
+        before=len(context.pages)
+        page.goto(url);page.bring_to_front()
+        page.locator('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm-controller="on"]').wait_for(state='attached',timeout=10000)
+        page.keyboard.press('Control+a')
+        page.locator(HOST).wait_for(state='visible',timeout=10000)
+        session=context.new_cdp_session(page)
+        state=diagnostics(session)
+        assert state['state']=='ready' and state['count']==str(count),f'Browser selected the wrong files: {state}'
+        assert not visible(REVIEW_TITLE),'Native review appeared before user action'
+        page.screenshot(path=str(out/f'{browser}-{signal}-toolbar.png'))
+        started=time.monotonic()
+        hit(page,session,'.brand')
+        if signal=='with-app-closed':
+            packet=wait(lambda:json_in(inbox) if inbox.exists() else None,'Embedded helper did not write the offline request',12)
+            assert len(packet['links'])==count,'Offline packet count mismatch'
+            assert packet['links'][0].endswith('rc-browser-archive.part01.rar')
+            assert not visible(REVIEW_TITLE),'Unexpected application window before restart'
+            launch(env)
+        imported=wait(lambda:visible(REVIEW_TITLE),'Packaged app did not open independent native Import from browser',25)
+        pick(imported,f'{count} links visible',('Text','DataItem','Group'),True,15)
+        if count==13:
+            pick(imported,'rc-browser-archive.part01.rar',('CheckBox','Text','DataItem'),True,12)
+        else:
+            pick(imported,'rc-browser-batch-001.zip',('CheckBox','Text','DataItem'),True,12)
+        assert len(context.pages)==before,'Handoff opened an intermediate browser tab'
+        imported.capture_as_image().save(out/f'{browser}-{signal}-native-import.png')
+        imported.close()
+        wait(lambda:not visible(REVIEW_TITLE),'Native window did not close')
+        return {'links':count,'click_to_verified_import_ms':round((time.monotonic()-started)*1000),
+                'recording':None,'after_test_process_restart':signal=='with-app-closed'}
+
+    save()
+    with tempfile.TemporaryDirectory(prefix='ywd-rc-browser-',ignore_cleanup_errors=True) as temp,         ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server, restore_native_registry(), sync_playwright() as pw:
+        Thread(target=server.serve_forever,daemon=True).start()
+        host=f'http://127.0.0.1:{server.server_port}'
+        profile=Path(temp)
+        roaming=profile/'Roaming'
+        local=profile/'Local'
+        local.mkdir()
+        (profile/'Downloads').mkdir()
+        settings=roaming/'YouWantDownload'
+        settings.mkdir(parents=True)
+        (settings/'startup-choice-v1').write_text('dismissed\n')
+        prepared=settings/'browser-setup'/'browser-extension'
+        inbox=settings/'browser-inbox'/'review.json'
+        env=dict(os.environ,APPDATA=str(roaming),LOCALAPPDATA=str(local),USERPROFILE=str(profile))
+        # A browser installed per user is still a standard discovery path;
+        # preserve LOCALAPPDATA when the app needs to find that browser.
+        for _,family,name,_ in BROWSERS.values():
+            if (Path(os.environ['LOCALAPPDATA'])/family/'Application'/name).is_file():
+                env['LOCALAPPDATA']=os.environ['LOCALAPPDATA']
+        try:
+            w=launch(env)
+            for browser,(_,_,_,extensions_url) in BROWSERS.items():
+                entry=report['browsers'][browser]={}
+                try:
+                    path=locate_browser(browser)
+                    entry['embedded_helper_sha256']=setup(w,browser,prepared)
+                    entry.update(check_manifest(prepared,args.baseline_manifest))
+                    browser_profile=profile/('profile-'+browser)
+                    with browser_context(pw,path,browser_profile,env) as context:
+                        page=context.pages[0]
+                        install_extension(context,page,extensions_url,prepared,browser)
+                        entry['browser_build']=context.new_cdp_session(page).send('Browser.getVersion')
+                        entry['initial']=handoff(context,page,host+'/archive',13,browser,'running-app')
+                    with browser_context(pw,path,browser_profile,env) as context:
+                        page=context.pages[0];page.goto(extensions_url);assert_extension_card(page)
+                        entry['after_browser_restart']=handoff(context,page,host+'/batch',180,browser,'browser-restart')
+                        stop()
+                        entry['after_app_restart']=handoff(context,page,host+'/archive',13,browser,'with-app-closed')
+                    w=wait(lambda:visible(APP_TITLE,app.pid),'Packaged app did not reopen')
+                    if (settings/'downloads.json').exists():
+                        assert not json_in(settings/'downloads.json').get('items',[]),'Review-only test unexpectedly started a download'
+                    entry['result']='pass'
+                except Exception as error:
+                    entry['result']='fail';entry['error']=str(error)
+                    traceback.print_exc()
+                    if app is None or app.poll() is not None:
+                        w=launch(env)
+                finally:
+                    save()
+        finally:
+            stop()
+            server.shutdown()
+    assert all(report['browsers'][b]['result']=='pass' for b in BROWSERS), 'One or more actual browser checks failed; see report'
+    print('PASS: Chrome and Edge from the NSIS-installed application, exact bundled bytes, native review, browser/app restart')
+
+
+if __name__=='__main__':
+    main()
