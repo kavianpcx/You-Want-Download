@@ -65,6 +65,10 @@ window.go={main:{App:{
     Add:async req=>{fixture.calls.push(['single',req]);return 'new'},
     Pause:async id=>transfer(id,'paused','pause'),
     Resume:async id=>transfer(id,'downloading','resume'),
+    RetrySingleConnection:async id=>{
+        delete fixture.jobs.find(j=>j.id===id).singleConnectionOffer;
+        transfer(id,'queued','retry-single');
+    },
     ResumeOriginalLink:async(id,original,mirror)=>{
         const job=fixture.jobs.find(j=>j.id===id);
         if(job.url!==original || (job.mirrorUrl||'')!==mirror || job.queueHeld)throw new Error('Download changed');
@@ -670,12 +674,33 @@ def numeric_columns_stay_separate(page, base):
         }"""), f"numeric layout at {width}px"
         assert page.locator('#navigation').evaluate("nav=>[...nav.querySelectorAll('.nav-number')].every(badge=>badge.getBoundingClientRect().left-badge.previousElementSibling.getBoundingClientRect().right>=6&&badge.parentElement.getBoundingClientRect().right-badge.getBoundingClientRect().right>=7)"), f"sidebar badge at {width}px"
 
+def single_connection_confirmation(page, base):
+    page.goto(base+'?existing')
+    page.evaluate("window.ywdStartupReady")
+    for selector in ('#add-connections', '#settings-segments', '#detail-connections'):
+        assert page.locator(selector).evaluate("select=>Array.from(select.options).some(option=>option.value==='64')")
+    dialog=page.get_by_role('dialog', name='Try one connection?')
+    page.evaluate("fixture.jobs.find(j=>j.id==='failed').singleConnectionOffer=true;fixture.emit()")
+    expect(dialog).to_be_visible()
+    expect(dialog.get_by_role('button',name='Cancel')).to_be_focused()
+    page.keyboard.press('Escape')
+    page.evaluate("fixture.emit()")
+    expect(dialog).to_be_hidden()
+    assert page.evaluate("fixture.calls.filter(x=>x[0]==='retry-single')")==[]
+    page.locator('[data-id="failed"]').click(button='right')
+    page.get_by_role('menuitem',name='Download with one connection').click()
+    expect(dialog).to_be_visible()
+    dialog.get_by_role('button',name='Download with one connection').click()
+    expect(dialog).not_to_be_visible()
+    assert page.evaluate("fixture.calls.filter(x=>x[0]==='retry-single')")==[['retry-single','failed']]
+
+
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
+        for case in [single_connection_confirmation,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

@@ -460,11 +460,13 @@ function closeDownloadMenu(restore=false){
 }
 const removeDialog=$('remove-download-dialog');
 let removeAction=null;
-function confirmDownloadRemoval(title,message,button,action){
+function confirmDownloadRemoval(title,message,button,action,retry=false){
  if(document.querySelector('dialog[open]'))return;
  $('remove-download-title').textContent=title;
  $('remove-download-message').textContent=message;
  $('remove-download-label').textContent=button;
+ $('remove-download-note').hidden=retry;
+ $('remove-download-accept').querySelector('use').setAttribute('href',retry?'#i-play':'#i-trash');
  removeAction=action;
  removeDialog.showModal();
  $('remove-download-cancel').focus();
@@ -475,6 +477,26 @@ $('remove-download-accept').addEventListener('click',()=>{
  const action=removeAction;removeAction=null;removeDialog.close();
  action?.();
 });
+const seenSingleConnectionOffers=new Set();
+function canRetrySingle(i){
+ return typeof api?.RetrySingleConnection==='function' && i?.status==='error' && !i.queueHeld && !i.mirrorUrl && i.singleConnectionOffer;
+}
+function confirmSingleConnection(i){
+ if(!canRetrySingle(i)||document.querySelector('dialog[open]'))return false;
+ seenSingleConnectionOffers.add(i.id);
+ confirmDownloadRemoval('Try one connection?', 'The server rejected multiple connections. Download this file from the beginning with one connection? Saved parts are kept until the new download finishes.', 'Download with one connection',()=>task('RetrySingleConnection',i.id),true);
+ return true;
+}
+function watchSingleConnectionOffers(){
+ let job;
+ const active=new Set();
+ for(const i of state.items){
+  if(canRetrySingle(i)){active.add(i.id);if(!job&&!seenSingleConnectionOffers.has(i.id))job=i;}
+ }
+ for(const id of seenSingleConnectionOffers)if(!active.has(id))seenSingleConnectionOffers.delete(id);
+ if(job)confirmSingleConnection(job);
+}
+document.addEventListener('close',()=>setTimeout(watchSingleConnectionOffers,0),true);
 function showDownloadMenu(i,x,y){
  if(!selectedIds.has(i.id))selectRow(i.id);
  const selectedNow=()=>selectedItems();
@@ -504,6 +526,7 @@ function showDownloadMenu(i,x,y){
  const suffix=group.length>1?' selected':'';
  add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
  add('Resume'+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
+ if(group.length===1&&canRetrySingle(group[0]))add('Download with one connection','play',jobs=>confirmSingleConnection(jobs[0]),true);
  add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
  add('Add to queue…','queue',(jobs,anchor,button)=>window.openYwdQueueAssignment?.(
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
@@ -710,9 +733,9 @@ function renderSelected(){
  const routes=(i.routes||[]).filter(route=>route.bytes>0);
  $('detail-routes-row').hidden=!routes.length;
  $('detail-routes').replaceChildren(...routes.map(route=>el('li','',route.label+' · '+formatSize(route.bytes))));
- const select=$('detail-connections');select.value=String(i.connections||state.settings.segments);const canEdit=!['downloading','completed'].includes(i.status)&&!(i.parts?.length>0)&&!(i.downloaded>0);select.disabled=!canEdit;syncCustomSelect(select);$('save-connections').disabled=!canEdit;$('detail-info').textContent=canEdit?'Choose 1–32 connections. The server must support byte ranges to use more than one.':'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.';
+ const select=$('detail-connections');select.value=String(i.connections||state.settings.segments);const canEdit=!['downloading','completed'].includes(i.status)&&!(i.parts?.length>0)&&!(i.downloaded>0);select.disabled=!canEdit;syncCustomSelect(select);$('save-connections').disabled=!canEdit;$('detail-info').textContent=canEdit?'Choose 1–64 connections. The server must support byte ranges to use more than one.':'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.';
 }
-function refresh(){renderList();propertiesUpdate()}
+function refresh(){renderList();propertiesUpdate();watchSingleConnectionOffers()}
 function hydrateSettings(){
  const s=state.settings;
  $('settings-concurrency').value=String(s.concurrency||3);

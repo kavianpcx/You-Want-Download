@@ -333,8 +333,18 @@ func TestPastedURLFallsBackToPlainGetWithoutLosingQuery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			waitOnRestart(t, "single connection offer", func() bool {
+				j, _ := e.Get(id)
+				return j.SingleConnectionOffer
+			})
+			if plain.Load() != 1 {
+				t.Fatalf("started downloading before consent: %d", plain.Load())
+			}
+			if err := e.RetrySingleConnection(id); err != nil {
+				t.Fatal(err)
+			}
 			checkFile(t, await(t, e, id))
-			if ranges.Load() != 1 || plain.Load() != 2 {
+			if ranges.Load() != 1 || plain.Load() != 3 {
 				t.Fatalf("got %d range and %d full requests", ranges.Load(), plain.Load())
 			}
 		})
@@ -365,4 +375,66 @@ func TestBrowserSessionRefusalHasActionableError(t *testing.T) {
 		time.Sleep(15 * time.Millisecond)
 	}
 	t.Fatal("missing HTTP refusal")
+}
+
+func TestMultipartRejectionOffersSingleConnectionWithoutOverwritingParts(t *testing.T) {
+	data := bytes.Repeat([]byte{1, 2, 3, 4, 0xFF}, 300000)
+	var plain atomic.Int32
+	reject := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw := r.Header.Get("Range")
+		if raw == "" {
+			plain.Add(1)
+			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+			w.Header().Set("ETag", `"same"`)
+			_, _ = w.Write(data)
+			return
+		}
+		var first, last int
+		if _, err := fmt.Sscanf(raw, "bytes=%d-%d", &first, &last); err != nil || first < 0 || last >= len(data) {
+			w.WriteHeader(400)
+			return
+		}
+		if first > 0 {
+			select {
+			case <-reject:
+			case <-r.Context().Done():
+				return
+			}
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(last-first+1))
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", first, last, len(data)))
+		w.Header().Set("ETag", `"same"`)
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write(data[first : last+1])
+	}))
+	defer server.Close()
+	e := newEngine(t, t.TempDir())
+	id, err := e.Add(AddRequest{URL: server.URL + "/fixture.bin", Connections: 32})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitOnRestart(t, "saved first segment", func() bool { j, _ := e.Get(id); return j.Downloaded >= int64(len(data)/2) })
+	close(reject)
+	waitOnRestart(t, "single connection offer", func() bool { j, _ := e.Get(id); return j.SingleConnectionOffer })
+	j, _ := e.Get(id)
+	firstPart := e.partPath(j, 0)
+	original, err := os.ReadFile(firstPart)
+	if err != nil || !bytes.Equal(original, data[:len(data)/2]) || plain.Load() != 1 {
+		t.Fatalf("expected preserved partial and one availability check: %v, %d, %d", err, len(original), plain.Load())
+	}
+	if _, err := os.Stat(j.Target); !os.IsNotExist(err) {
+		t.Fatal("published file before consent")
+	}
+	if err := e.RetrySingleConnection(id); err != nil {
+		t.Fatal(err)
+	}
+	j = await(t, e, id)
+	got, err := os.ReadFile(j.Target)
+	if err != nil || !bytes.Equal(data, got) || j.Connections != 1 || plain.Load() != 3 {
+		t.Fatalf("bad confirmed single-connection result: %v, %d, %d", err, len(got), plain.Load())
+	}
+	waitOnRestart(t, "old part cleanup", func() bool { _, err := os.Stat(firstPart); return os.IsNotExist(err) })
 }

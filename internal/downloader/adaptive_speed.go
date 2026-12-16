@@ -64,23 +64,33 @@ func (p *adaptivePacer) acquire(ctx context.Context) error {
 	}
 }
 
-func (p *adaptivePacer) release(ok, firstAttempt bool) {
+// Increase capacity after successfully validated response headers, not only
+// after complete parts. Otherwise a 64-part transfer cannot reach 64 streams.
+func (p *adaptivePacer) accepted() {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.clean++
+	if p.clean >= 4 && p.limit < p.max {
+		p.limit = min(p.max, p.limit+8)
+		p.clean = 0
+		close(p.changed)
+		p.changed = make(chan struct{})
+	}
+}
+
+func (p *adaptivePacer) release(ok, _ bool) {
 	if p == nil {
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.active--
-	switch {
-	case !ok:
+	if !ok {
 		p.limit = max(1, p.limit/2)
 		p.clean = 0
-	case firstAttempt:
-		p.clean++
-		if p.clean >= 4 {
-			p.limit = min(p.max, p.limit+8)
-			p.clean = 0
-		}
 	}
 	close(p.changed)
 	p.changed = make(chan struct{})
