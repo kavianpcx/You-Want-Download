@@ -35,6 +35,8 @@ import win32con
 exe, evidence = map(Path, sys.argv[1:3])
 first_name, second_name = "batch-keep.bin", "batch-skip.bin"
 slow_name = "row-pause-resume.bin"
+limited_name = "range-refusal-retry.bin"
+limited_requests = []
 review_name, review_html = "browser-review-fixture.rar", "browser-review-index.html"
 review_queued = "browser-review-queued.zip"
 def batch_urls(route):
@@ -45,6 +47,7 @@ payloads = {
     "/" + first_name: bytes(range(256)) * 1024,
     "/" + second_name: b"must not be downloaded",
     "/" + slow_name: bytes(range(256)) * 2048,
+    "/" + limited_name: bytes(range(256)) * 4096,
     "/" + review_name: b"exact browser-review fixture bytes",
     "/" + review_html: b"must remain hidden and must not be fetched",
     "/" + review_queued: b"queued browser bytes",
@@ -85,6 +88,18 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         if body is None:
             self.send_error(404)
             return
+        limited_attempt = 0
+        if self.path == "/" + limited_name:
+            range_header = self.headers.get("Range", "")
+            with lock:
+                limited_requests.append(range_header)
+                limited_attempt = limited_requests.count("")
+            if range_header:
+                self.send_error(416)
+                return
+            if limited_attempt > 2:
+                self.send_error(410)
+                return
         self.send_response(200)
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(len(body)))
@@ -94,7 +109,11 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             try:
                 if self.path == "/" + slow_name:
                     resume_fixture.wait(timeout=45)
-                self.wfile.write(body)
+                if self.path == "/" + limited_name and limited_attempt == 1:
+                    self.wfile.write(body[:44000])
+                    self.close_connection = True
+                else:
+                    self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):
                 # The engine may close its initial range probe after seeing no range support.
                 pass
@@ -398,6 +417,25 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                 "fixtureRequests": seen,
             }, indent=2), encoding="utf-8")
             screenshot(window, "windows-batch-after-download.png")
+
+            # Real Play entry: the first full stream is cut short, and the
+            # second can succeed only on the same saved link without Range.
+            set_clipboard(window, "No URL in the smoke fixture clipboard yet")
+            pick(window, "Add URL", {"Button"}, timeout=30, prefix=True).click_input()
+            limited_edit = pick(window, "Paste links", {"Edit"})
+            set_clipboard(window, uri + "/" + limited_name)
+            limited_edit.click_input()
+            send_keys("^v")
+            assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
+            pick(window, "Start selected now", {"Button"}, timeout=25).click_input()
+            pick(window, "Resume " + limited_name, {"Button"}, timeout=40).click_input()
+            limited_file = downloads / limited_name
+            limited_expected = payloads["/" + limited_name]
+            wait_for(lambda: limited_file.is_file() and limited_file.read_bytes() == limited_expected,
+                     "Play did not complete the same file with one full stream", 45)
+            with lock:
+                assert limited_requests == ["bytes=0-0", "", "bytes=0-0", ""], limited_requests
+            print("PASS Windows Play resumes failed single-stream download with the same link, no extra full GET, exact bytes", flush=True)
 
             set_clipboard(window, "No URL in the smoke fixture clipboard yet")
             pick(window, "Add URL", {"Button"}, timeout=30, prefix=True).click_input()
