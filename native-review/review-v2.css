@@ -128,3 +128,7 @@ html[data-interface-design=v2] input[type=checkbox]:is(:checked,:indeterminate){
 html[data-interface-design=v2] .v2-review-live #visible-count{color:var(--v2-text);font-weight:600}
 html[data-interface-design=v2] .v2-review-dock :is(select,#folder){min-block-size:32px}
 html[data-interface-design=v2] #directory:focus{overflow-wrap:anywhere;white-space:normal}
+/* V2 uses the shared SVG mark, not Original's rotated hand-drawn borders. */
+html[data-interface-design=v2] input[type=checkbox]:not([role=switch])::after{
+ border:0;transform:none;
+}

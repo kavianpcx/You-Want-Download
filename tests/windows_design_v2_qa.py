@@ -707,6 +707,7 @@ def main():
                 ffmpeg=shutil.which('ffmpeg')
                 movie=None
                 recording=out/'instant-native-startup-navigation.mp4'
+                if not ffmpeg: print('FFmpeg not on PATH; native startup will use timestamped GIF fallback',flush=True)
                 if ffmpeg:
                     # Same rectangle resize() places the native window in.
                     # Begin on the disposable desktop, before launching the process.
@@ -716,7 +717,7 @@ def main():
                        '-draw_mouse','1','-offset_x',str(left),'-offset_y',str(top),'-video_size',
                        f'{width}x{height}','-i','desktop','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
                        '-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p',str(recording)],
-                       stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                       stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=(out/'ffmpeg-native-startup.log').open('wb'))
                 begin=time.monotonic()
                 try:
                     launch(dict(env,APPDATA=str(stage_appdata),USERPROFILE=str(stage),YWD_QA_SCENARIO='slow-history',YWD_QA_RESULT_DIR=str(probe)))
@@ -810,7 +811,7 @@ def main():
                     if movie and movie.poll() is None:
                         try:movie.communicate(input=b'q\n',timeout=6)
                         except subprocess.TimeoutExpired:movie.kill();movie.wait(3)
-                    if movie and movie.returncode!=0 or not recording.exists() or recording.stat().st_size<20000:
+                    if (movie and movie.returncode!=0) or not recording.exists() or recording.stat().st_size<20000:
                         recording.unlink(missing_ok=True)
                         if len(frames)>4:
                             durations=[round(1000*(b[0]-a[0])) for a,b in zip(frames,frames[1:])]+[100]
@@ -864,7 +865,7 @@ def main():
                                 recorder=subprocess.Popen([ffmpeg,'-y','-loglevel','error','-f','gdigrab','-framerate','30',
                                     '-draw_mouse','1','-i','desktop','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
                                     '-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p',str(recording)],
-                                    stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                                    stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=(out/'ffmpeg-browser-handoff.log').open('wb'))
                             page.keyboard.press('Control+a')
                             bar=page.locator(marker)
                             bar.wait_for(state='visible',timeout=8000)
