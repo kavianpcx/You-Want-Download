@@ -377,3 +377,27 @@ html[data-interface-design="v2"] #downloads-screen .v2-package-child [data-v2-fi
 html[data-interface-design="v2"] #details .v2-property-label{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:6px;min-width:0}
 html[data-interface-design="v2"] #details .v2-property-label svg{width:14px;height:14px;stroke-width:1.65;color:var(--v2-muted)}
 html[data-interface-design="v2"] #details .v2-property-label span{font-size:12px}
+/* Give semantic states and their measured metadata a readable text color
+   without brightening decorative glyphs or separator surfaces. */
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill{
+ font-size:12px;font-weight:500;max-inline-size:100%;
+}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill>span{min-inline-size:0;white-space:normal;overflow-wrap:anywhere}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill svg{width:14px;height:14px;stroke-width:1.7}
+html[data-interface-design="v2"] #downloads-screen :is(.v2-transfer-label,.v2-transfer-size,.v2-transfer-eta,.v2-card-eta,.v2-row-stats small,.v2-details-note,.v2-chart-state){color:var(--v2-secondary)}
+html[data-interface-design="v2"] #downloads-screen :is(.v2-card-transfer .progress-description,.v2-card-progress-text){color:var(--v2-secondary);font-size:12px}
+html[data-interface-design="v2"] #downloads-screen .v2-row-error{color:var(--v2-error)}
+html[data-interface-design="v2"] #downloads-screen .download-row{
+ grid-template-columns:minmax(160px,1.8fr) minmax(100px,1fr) minmax(106px,.66fr) minmax(67px,.52fr) 64px;
+}
+@container(max-width:680px){
+ html[data-interface-design="v2"] #downloads-screen .download-row{
+  grid-template-columns:minmax(130px,1.55fr) minmax(92px,.9fr) minmax(98px,.66fr) 60px;
+ }
+}
+/* Recovery and copy actions come immediately after the inspector chart.
+   Extraordinary paths and server diagnostics can scroll without hiding recovery. */
+html[data-interface-design="v2"] #details .v2-details-actions{
+ padding-block-end:10px;border-block-end:1px solid var(--v2-border);
+}
+html[data-interface-design="v2"] #details .v2-details-actions:empty{display:none}

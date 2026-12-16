@@ -305,7 +305,7 @@ def main():
                 path=downloads/'switch-proof.bin'
                 wait(lambda:path.exists() and path.stat().st_size==len(FIXTURE),'test transfer did not finish',25)
                 assert sha256(path.read_bytes()).digest()==sha256(FIXTURE).digest()
-                assert next(x for x in json.loads((config/'downloads.json').read_text())['items'] if x['id']=='file-2')['status']=='paused'
+                assert next(x for x in json.loads((config/'downloads.json').read_text(encoding='utf-8-sig'))['items'] if x['id']=='file-2')['status']=='paused'
                 print('PASS: Original -> V2 -> Original with real active transfer; exact bytes verified.',flush=True)
             attempt('active-download-switch',restart_check)
             fast.set()
@@ -423,7 +423,7 @@ def main():
                 pic(w,'05-queue-active');sample_layout(w,'05-queue-active')
                 click(w,'Stop queue: Shared downloads')
                 def held():
-                    entries=json.loads((config/'downloads.json').read_text())['items']
+                    entries=json.loads((config/'downloads.json').read_text(encoding='utf-8-sig'))['items']
                     active=[e for e in entries if e.get('queueId')=='shared']
                     return active and all(x['status'] in ['held','completed'] for x in active) and any(x['status']=='held' for x in active)
                 wait(held,'stopping queue did not return unfinished files to hold',12)
@@ -479,7 +479,7 @@ def main():
             def proxy_states():
                 action(w,'Settings');select(w,'Network')
                 def value():
-                    return json.loads((config/'downloads.json').read_text())['settings'].get('proxyUrl','')
+                    return json.loads((config/'downloads.json').read_text(encoding='utf-8-sig'))['settings'].get('proxyUrl','')
                 initial=value()
                 assert not initial,'proxy fixture did not start in its unconfigured state'
                 def set_proxy(text):
@@ -563,7 +563,7 @@ def main():
                 search.click_input();send_keys('^a')
                 clipboard(w,'qa no result unique 4729');send_keys('^v')
                 try:
-                    pick(w,'No matching downloads',('Text',),True,8)
+                    pick(w,'No matching downloads',('Text','DataItem'),True,8)
                     pic(w,'premium-no-results');sample_layout(w,'premium-no-results')
                 finally:
                     search.click_input();send_keys('^a{BACKSPACE}')
@@ -631,10 +631,10 @@ def main():
                 (cfg/'startup-choice-v1').write_text('dismissed\n')
                 launch(dict(env,APPDATA=str(empty_appdata),USERPROFILE=str(empty)))
                 clean=window()
-                pick(clean,'No downloads yet',('Text',),True,20)
+                pick(clean,'No downloads yet',('Text','DataItem'),True,20)
                 pic(clean,'premium-empty-library');sample_layout(clean,'premium-empty-library')
                 click(clean,'Queues',('Button',),False)
-                pick(clean,'No queues yet',('Text',),True,8)
+                pick(clean,'No queues yet',('Text','DataItem','Heading'),True,8)
                 pic(clean,'premium-empty-queue');sample_layout(clean,'premium-empty-queue')
             attempt('premium-empty-library',empty_profile)
             limitations.update({

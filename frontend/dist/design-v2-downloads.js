@@ -308,7 +308,7 @@
  const liveState=el('span','v2-chart-state');
  liveSvg.setAttribute('viewBox','0 0 280 60');liveSvg.setAttribute('preserveAspectRatio','none');liveSvg.setAttribute('aria-hidden','true');
  const liveLine=document.createElementNS(chart.namespaceURI,'polyline'),liveDot=document.createElementNS(chart.namespaceURI,'circle');
- liveDot.setAttribute('r','3');liveSvg.append(liveLine,liveDot);live.append(liveSvg,liveState);nav.after(live);
+ liveDot.setAttribute('r','3');liveSvg.append(liveLine,liveDot);live.append(liveSvg,liveState);nav.after(live);live.after(controls);
  let liveKey='',liveSamples=[],liveSince=0;
  function plotDetail(item,g){
   const key=g?.key||item.id;
