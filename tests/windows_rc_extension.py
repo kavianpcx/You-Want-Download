@@ -108,6 +108,40 @@ def current_install_path():
         return Path(winreg.QueryValueEx(state,'InstallLocation')[0]).resolve()
 
 
+@contextmanager
+def default_profile_sentinels():
+    """Let stable DevTools verify the custom profile is not the default.
+
+    Chromium/Windows compares physical directory identity and refuses
+    debugging if either directory cannot be opened, which includes a fresh
+    hosted account without a default browser profile directory. Do not start
+    the browser in that directory, read/write a default profile, or change
+    browser security policy. Remove only empty directories we create.
+    """
+    import ctypes
+    buffer=ctypes.create_unicode_buffer(32768)
+    assert ctypes.windll.shell32.SHGetFolderPathW(None,0x1c,None,0,buffer)==0
+    known_local=Path(buffer.value).resolve(strict=True)
+    created=[]
+    try:
+        defaults={}
+        for browser,(_,family,_,_) in BROWSERS.items():
+            current=known_local
+            for part in Path(family).parts+('User Data',):
+                current=current/part
+                try:
+                    current.mkdir()
+                    created.append(current)
+                except FileExistsError:
+                    assert current.is_dir(),f'{browser} path is not a directory'
+            defaults[browser]=current.resolve(strict=True)
+        yield defaults
+    finally:
+        for folder in reversed(created):
+            try:folder.rmdir()
+            except OSError:pass # Never remove any files or a nonempty directory.
+
+
 def key_for(browser):
     return 'Software\\'+BROWSERS[browser][1]+'\\NativeMessagingHosts\\'+HOST_NAME
 
@@ -243,9 +277,15 @@ def main():
         click(w,'Close browser setup')
         return native_helper_for(browser,prepared)
 
-    def browser_context(pw,exe_path,profile,env):
+    def browser_context(pw,exe_path,profile,env,default):
+        profile.mkdir(exist_ok=True)
+        profile=profile.resolve(strict=True)
+        assert not profile.samefile(default), 'Custom QA profile unexpectedly aliases the default browser profile'
+        # Use the runner's ordinary browser setup environment; the only
+        # override is APPDATA, inherited by the shipped native inbox helper.
+        browser_env=dict(os.environ,APPDATA=env['APPDATA'])
         return pw.chromium.launch_persistent_context(str(profile),executable_path=str(exe_path),headless=False,
-           no_viewport=True,env=env,ignore_default_args=['--disable-extensions'],
+           no_viewport=True,env=browser_env,ignore_default_args=['--disable-extensions'],timeout=25000,
            args=['--no-first-run','--no-default-browser-check','--start-maximized'])
 
     def progress(browser, stage):
@@ -335,7 +375,7 @@ def main():
                 'after_test_process_restart':signal=='with-app-closed'}
 
     save()
-    with tempfile.TemporaryDirectory(prefix='ywd-rc-browser-',ignore_cleanup_errors=True) as temp,         ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server, restore_native_registry(), sync_playwright() as pw:
+    with tempfile.TemporaryDirectory(prefix='ywd-rc-browser-',ignore_cleanup_errors=True) as temp,         ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server, restore_native_registry(), default_profile_sentinels() as defaults, sync_playwright() as pw:
         Thread(target=server.serve_forever,daemon=True).start()
         host=f'http://127.0.0.1:{server.server_port}'
         profile=Path(temp)
@@ -366,14 +406,14 @@ def main():
                     entry.update(check_manifest(prepared,args.baseline_manifest))
                     browser_profile=profile/('profile-'+browser)
                     progress(browser,'launch actual browser with disposable profile')
-                    with browser_context(pw,path,browser_profile,env) as context:
+                    with browser_context(pw,path,browser_profile,env,defaults[browser]) as context:
                         context.set_default_timeout(12000)
                         page=context.pages[0]
                         install_extension(context,page,extensions_url,prepared,browser)
                         entry['browser_build']=context.new_cdp_session(page).send('Browser.getVersion')
                         entry['initial']=handoff(context,page,host+'/archive',13,browser,'running-app')
                     progress(browser,'restart browser with the same profile')
-                    with browser_context(pw,path,browser_profile,env) as context:
+                    with browser_context(pw,path,browser_profile,env,defaults[browser]) as context:
                         context.set_default_timeout(12000)
                         page=context.pages[0];page.goto(extensions_url,timeout=15000);assert_extension_card(page)
                         entry['after_browser_restart']=handoff(context,page,host+'/batch',180,browser,'browser-restart')
