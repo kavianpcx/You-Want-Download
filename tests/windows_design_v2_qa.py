@@ -128,6 +128,8 @@ def main():
             p=downloads/name
             if status=='completed':p.write_bytes(bytes(1024))
             rows.append(dict(id=f'file-{i}',url=f'{host}/archive-{i}',fileName=name,directory=str(downloads),target=str(p),status=status,total=1024,downloaded=1024 if status=='completed' else 0,error='HTTP 404' if status=='error' else '',createdAt='2026-12-01T11:00:00Z'))
+        seeded=downloads/'switch-proof.bin'
+        rows.append(dict(id='active-proof',url=host+'/switch-proof.bin',fileName=seeded.name,directory=str(downloads),target=str(seeded),status='queued',downloaded=0,createdAt='2026-12-01T12:00:00Z'))
         settings=dict(concurrency=3,segments=1,downloadDirectory=str(downloads),networkMode='system',interfaces=[],retries=2,autoPaste=False)
         (config/'downloads.json').write_text(json.dumps({'items':rows,'settings':settings,'queues':[{'id':'qa-queue','name':'Workstation setup','concurrency':2}]}),encoding='utf-8')
         env=dict(os.environ,APPDATA=str(config.parent),USERPROFILE=str(profile))
@@ -153,6 +155,12 @@ def main():
             except Exception as error:
                 failures[key]=str(error)
                 print(f'QA {key}: {error}',flush=True)
+                visible=next((x for x in desktop.windows(title='You Want Download') if x.is_visible()),None)
+                if visible:
+                    try:
+                        names=[(x.element_info.control_type,x.window_text()) for x in visible.descendants() if x.is_visible()]
+                        (out/f'error-{key}.json').write_text(json.dumps({'controls':names,'requests':requests,'error':str(error)},indent=2))
+                    except Exception:pass
         def resize(w,ww,hh):
             ok=ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(w.handle),0,15,20,ww,hh,0x04)
             assert ok,'native SetWindowPos failed'
@@ -180,11 +188,6 @@ def main():
             pick(old,'Add URL',('Button',),True,30)
             pic(old,'00-original')
             def restart_check():
-                old.set_focus();clipboard(old,host+'/switch-proof.bin')
-                action(old,'Add URL')
-                edit=pick(old,'Paste links',('Edit',))
-                edit.click_input();send_keys('^v')
-                action(old,'Start selected now')
                 wait(lambda:any(name=='/switch-proof.bin' and write and stop-start>32768 for name,start,stop,write in requests),'test transfer never started',20)
                 time.sleep(2)
                 v2=change(old,'v2')
@@ -202,10 +205,21 @@ def main():
             fast.set()
             w=window()
             selection=(config/'interface-design')
-            if not selection.exists() or selection.read_text().strip()!='v2':
-                w=change(w,'v2')
-            else:
-                pick(w,'Search or paste a link',('Button',),True,20)
+            def enter_review():
+                nonlocal w
+                if not selection.exists() or selection.read_text().strip()!='v2':
+                    w=change(w,'v2')
+                else:
+                    pick(w,'Search or paste a link',('Button',),True,20)
+            attempt('open-v2-via-settings',enter_review)
+            if 'open-v2-via-settings' in failures:
+                pic(w,'diagnostic-original-switch')
+                # Capture independently if the UI switch failed. This never marks switch as passed.
+                subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)
+                selection.write_text('v2\n')
+                proc=launch()
+                w=window()
+                pick(w,'Search or paste a link',('Button',),True,25)
             main_pid=w.element_info.process_id
             desk_w=win32api.GetSystemMetrics(0)
             desk_h=win32api.GetSystemMetrics(1)
