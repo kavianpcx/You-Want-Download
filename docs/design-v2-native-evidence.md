@@ -7,3 +7,7 @@ This is a disposable QA executable from the normal Wails/WebView2 assets, not an
 - **Limits:** only the measured hosted DPI was exercised; not 125/150/200% Windows scaling, multi-monitor movement, restore geometry across monitors, or the Snap Layout flyout. UI Automation and computed contrast are samples, not a full screen-reader or accessibility certification. Any absent or failed requested capture is not verified.
 
 - **Additional fixture limits:** updater cases do not fetch or launch an installer. Invalid URLs are rejected before native browser review and are shown in Add URL instead. Downloads package parents expand, but are not independent selected transfers; evidence covers a member and native group checkbox. Proxy captures verify real settings persistence and reset with a loopback-only value, not connectivity.
+
+## Premium visual follow-up
+
+Native QA records hover, context actions, a long multilingual filename and error details, disabled Quick Add actions, empty library and unmatched search, plus actual primary-screen frames and layout JSON at available runner sizes. GIFs sample the native Wails/WebView window; they are silent, roughly seven frames per second, and cannot establish animation cadence. If the hosted account permits changing Windows client-area animations, QA reads WebView's live media query, then restores the previous OS preference. A platform or media-query refusal is reported as an unverified limit, not a pass. No general accessibility, multi-monitor, or DPI claims are made.

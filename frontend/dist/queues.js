@@ -706,7 +706,7 @@
        const modern=manager.classList.contains('v2-queues-page');
        const glyph=icon(type==='other'?'file':'file-'+type),title=filenameLabel('span','',job.fileName);
        if(modern){
-         const grip=el('span','v2-queue-grip','⠿');grip.setAttribute('aria-hidden','true');
+         const grip=el('span','v2-queue-grip');grip.append(icon('grip'));grip.setAttribute('aria-hidden','true');
          const info=el('span','v2-queue-member-label');info.append(title);
          const source=el('small','v2-queue-member-domain');
          try{source.textContent=new URL(job.url).hostname}catch{}
@@ -766,11 +766,13 @@
  }
  manager.addEventListener('ywd:reorder-queue',event=>{
    if(!manager.classList.contains('v2-queues-page')||busy||!api?.MoveQueueJob)return;
-   const q=currentQueue(), {source,target}=event.detail||{};
+   const q=currentQueue(), {source,target,side}=event.detail||{};
    if(!q||!source||!target||source===target)return;
    const ordered=[...members.querySelectorAll('[data-queue-member]')].map(row=>row.dataset.queueMember);
-   const from=ordered.indexOf(source),to=ordered.indexOf(target);
-   if(from<0||to<0)return;
+   const from=ordered.indexOf(source),anchor=ordered.indexOf(target);
+   if(from<0||anchor<0||!['before','after'].includes(side))return;
+   const to=anchor-(from<anchor?1:0)+(side==='after'?1:0);
+   if(to===from)return;
    void run(manager,async()=>{
      try{
        const delta=Math.sign(to-from);
@@ -860,6 +862,23 @@
    if(companionHasState)queueCompanion?.syncCompact(empty);
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
    byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
+   if(manager.classList.contains('v2-queues-page')){
+     let indicator=byId('v2-queue-operating-state');
+     if(!indicator){
+       indicator=el('span','v2-queue-operating-state');
+       indicator.id='v2-queue-operating-state';
+       byId('queue-summary').after(indicator);
+     }
+     const active=downloads.some(job=>job.status==='downloading');
+     const scheduled=!!(q?.scheduledAt||q?.weeklySchedule||q?.stopAt);
+     indicator.hidden=!q||!(active||scheduled);
+     indicator.dataset.status=active?'active':'scheduled';
+     const label=active?'Downloading':'Scheduled';
+     if(indicator.dataset.label!==label){
+       indicator.dataset.label=label;
+       indicator.replaceChildren(icon(active?'active':'calendar-clock'),el('span','',label));
+     }
+   }
    renderMembers(q,downloads);
    renderImport(q);
    hydrateSchedule(q);renderRetry(q);

@@ -2,6 +2,8 @@
 (() => {
  const root=document.documentElement;
  const by=id=>document.getElementById(id);
+ const sharedIcon=(name,fallback='settings')=>icon(by('i-'+name)?name:fallback);
+
  const node=(tag,text,classes)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(classes)e.className=classes;return e};
  const button=(copy,fn,classes='secondary-btn')=>{const b=node('button',copy,classes);b.type='button';b.addEventListener('click',fn);return b};
  const languageOrder=['fa','es','tr','ar','fr','de','ja','ko','zh-Hans'];
@@ -112,7 +114,7 @@
   if(preference)rail.append(preference);
   const installedTitle=updateCopy.querySelector('h2'), message=by('update-status');
   const installed=node('section',null,'v2-update-installed');
-  const appMark=node('span','↓','v2-update-app-mark');appMark.setAttribute('aria-hidden','true');
+  const appMark=node('span',null,'v2-update-app-mark');appMark.setAttribute('aria-hidden','true');appMark.append(sharedIcon('download'));
   const project=node('div',null,'v2-update-project');project.append(node('strong','You Want Download'));
   if(installedTitle){const installedText=node('p','Current version: ');const version=by('update-current');if(version)installedText.append(version);project.append(installedText);installedTitle.remove();}
   installed.append(appMark,project);layout.prepend(installed);
@@ -124,7 +126,7 @@
   if(progress)updateCopy.append(progress);
   if(actions)updateCopy.append(actions);
   const captions={idle:'Check for updates',checking:'Checking for updates',current:'Up to date',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};
-  const glyphs={current:'check',available:'arrow-up',unsupported:'info',failure:'alert',ready:'check',verifying:'clock',downloading:'download',checking:'update',idle:'update'};
+  const glyphs={current:['v2-done','check'],available:['download','arrow-up'],unsupported:['info','alert'],failure:['alert','info'],ready:['v2-done','check'],verifying:['shield','clock'],downloading:['download','download'],checking:['refresh','update'],idle:['refresh','update']};
   const paint=()=>{
    const state=screen.dataset.updateState||'idle';
    // Keep the controller's actual buttons and steady announcement in place.
@@ -133,7 +135,7 @@
    const busy=['checking','downloading','verifying','ready'].includes(state);
    check.setAttribute('aria-busy',String(state==='checking'));
    install.setAttribute('aria-busy',String(busy&&state!=='checking'));
-   if(glyph)glyph.setAttribute('href','#i-'+glyphs[state]);
+   if(glyph){const [name,fallback]=glyphs[state]||glyphs.idle;glyph.setAttribute('href','#i-'+(by('i-'+name)?name:fallback));}
    visit.classList.toggle('v2-update-primary',state==='unsupported');
    check.classList.toggle('v2-update-secondary',state==='unsupported'||(state==='available'&&!install.hidden));
    status.classList.toggle('v2-update-status-pip',state!=='idle');
@@ -169,11 +171,10 @@
   }
   tab('appearance').after(tab('downloads'),tab('save'),tab('proxy'));
   own(tab('save'),'Files');own(tab('proxy'),'Network');
-  for(const [key,name] of [['general','settings'],['appearance','eye'],['downloads','download'],['save','folder'],['proxy','link']]){
-   const item=tab(key), label=node('span',item.textContent), svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  for(const [key,name,fallback] of [['general','settings'],['appearance','palette','eye'],['downloads','download'],['save','folder'],['proxy','globe','link']]){
+   const item=tab(key), label=node('span',item.textContent);
    if(item.dataset.v2Copy){own(label,item.dataset.v2Copy);delete item.dataset.v2Copy;}
-   svg.setAttribute('aria-hidden','true');
-   const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#i-'+name);svg.append(use);item.replaceChildren(svg,label);
+   item.replaceChildren(sharedIcon(name,fallback),label);
   }
   tab('connection').hidden=true;
   const visibleTabs=()=>Array.from(tabs.querySelectorAll('[data-settings-tab]:not([hidden])'));
@@ -234,6 +235,16 @@
   function syncInstaller(){installerBrowse.disabled=installerPath.disabled=!installerSplit.checked;}
   installerSplit.addEventListener('change',syncInstaller);
   let saveTimer=0, automaticSave=Promise.resolve();
+  const savedIndicator=by('settings-saved-hint'), persistSettings=saveSettings;
+  saveSettings=async function(){
+   if(settingsSaving)return false;
+   savedIndicator.dataset.saveResult='saving';
+   const ok=await persistSettings();
+   savedIndicator.dataset.saveResult=ok?'saved':'error';
+   return ok;
+  };
+  form.addEventListener('change',()=>{if(!settingsSaving)delete savedIndicator.dataset.saveResult;},true);
+
   const proxy=by('settings-proxy'), proxyDraft=proxy.cloneNode();proxyDraft.id='v2-proxy-draft';proxyDraft.dir='ltr';
   proxy.hidden=true;proxy.after(proxyDraft);proxyDraft.value=proxy.value;
   const mode=by('settings-network-mode');
@@ -331,22 +342,22 @@
   form.addEventListener('change',e=>{if(e.target!==proxyDraft&&!e.target.matches('[name=app-theme], [name=app-language]'))deferSave()});
   for(const id of ['choose-download-dir','choose-programs-dir','auto-adapters'])by(id)?.addEventListener('click',()=>{const watchId=id==='choose-download-dir'?'settings-download-dir':'settings-programs-dir';if(id==='auto-adapters'){deferSave();return;}const before=by(watchId).value;const since=Date.now();const task=setInterval(()=>{if(by(watchId).value!==before){clearInterval(task);deferSave()}else if(Date.now()-since>60000)clearInterval(task)},200)});
   const screen=by('settings-screen');new MutationObserver(()=>{if(!screen.hidden){speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());}}).observe(screen,{attributes:true,attributeFilter:['hidden']});
-  for(const [id,glyph] of [
-   ['start-on-sign-in','power'],['settings-autopaste','clipboard'],['browser-ext-setup','link'],
-   ['v2-settings-language','globe'],['settings-segments','sliders'],['settings-concurrency','queue'],
-   ['settings-retries','update'],['settings-speed-limit','active'],['settings-download-dir','folder'],
-   ['settings-separate-programs','file-programs'],['settings-programs-dir','folder'],
-   ['v2-proxy-draft','link'],['settings-network-mode','sliders']
+  for(const [id,glyph,fallback] of [
+   ['start-on-sign-in','windows','window-maximize'],['settings-autopaste','clipboard'],['browser-ext-setup','puzzle','link'],
+   ['v2-settings-language','languages','globe'],['settings-segments','network','sliders'],['settings-concurrency','queue'],
+   ['settings-retries','refresh','update'],['settings-speed-limit','gauge','active'],['settings-download-dir','folder'],
+   ['settings-separate-programs','file-programs','file'],['settings-programs-dir','folder'],
+   ['v2-proxy-draft','shield','link'],['settings-network-mode','wifi','sliders']
   ]){
    const control=by(id), row=control?.closest('.setting-card');
    if(!row)continue;
-   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
-   icon.setAttribute('class','v2-setting-row-icon');icon.setAttribute('aria-hidden','true');
-   const use=document.createElementNS('http://www.w3.org/2000/svg','use');
-   const available=by('i-'+glyph)?glyph:glyph==='power'?'play':'link';
-   use.setAttribute('href','#i-'+available);icon.append(use);row.prepend(icon);
+   const graphic=sharedIcon(glyph,fallback);graphic.classList.add('v2-setting-row-icon');row.prepend(graphic);
    const toggled=row.querySelector('input[type="checkbox"]');
-   if(toggled){row.classList.add('v2-setting-toggle-row');toggled.setAttribute('role','switch');}
+   if(toggled){
+    row.classList.add('v2-setting-toggle-row');toggled.setAttribute('role','switch');
+    const heading=row.querySelector('h2');
+    if(heading){if(!heading.id)heading.id='v2-setting-label-'+id;toggled.setAttribute('aria-labelledby',heading.id);}
+   }
   }
   speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());labels();paintSection();
  }

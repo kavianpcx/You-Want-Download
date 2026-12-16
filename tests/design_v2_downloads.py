@@ -49,6 +49,17 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(pack).to_have_count(1)
         expect(pack.locator('progress')).to_have_count(3)
         expect(page.locator('.v2-filter[data-filter="downloading"] .v2-filter-count')).to_have_text('4')
+        # A speed update with the same four active transfers does not replace visible cards.
+        page.evaluate('''()=>{
+            window.qaMountedCard=document.querySelector('[data-id="group:linux-1"]');
+            if(!window.qaMountedCard)throw Error('archive is not mounted');
+            for(const item of fixture.jobs.filter(x=>x.id.startsWith('linux-'))){
+                item.downloaded+=5000;item.speed+=1000;
+            }
+            fixture.emit();
+        }''')
+        page.wait_for_function("() => document.querySelector('[data-id=\"group:linux-1\"]').querySelector('progress').value===53")
+        assert page.evaluate("window.qaMountedCard===document.querySelector('[data-id=\"group:linux-1\"]')")
         expect(page.locator('.v2-transfer-actions #new-download')).to_be_visible()
         assert page.locator('.v2-transfer-hero #new-download').count()==0
         assert page.locator('.v2-transfer-speed').inner_text() not in ('—', '0 B/s')
@@ -98,6 +109,43 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
                 assert abs(geo['pane']-geo['table'])<30, geo
             if width>=1440:
                 assert page.locator('.v2-transfer-actions').evaluate("el => new Set([...el.children].map(c=>c.offsetTop)).size === 1"),width
+        page.locator('.v2-filter[data-filter="all"]').click()
+        files={
+            'zip':'Capitalize.zip','rar':'Bundle.rar','7z':'Media.7z','part':'کتاب فارسی and English extra-long نام فایل .part۰۲.rar',
+            'exe':'Setup.exe','iso':'Disk.iso','pdf':'Report.pdf','text':'Read Me.txt','image':'Photo.png',
+            'video':'Preview.mkv','audio':'Chapter.flac','unknown':'Binary.xyz'
+        }
+        page.evaluate("""files=>{
+            for(const [kind,fileName] of Object.entries(files)) fixture.jobs.unshift({
+                id:'glyph-'+kind,fileName,url:'https://fixture.example/standalone/'+kind,status:'paused',total:1000,downloaded:147
+            });
+            fixture.emit();
+        }""",files)
+        for width in (800,1440):
+            page.set_viewport_size({'width':width,'height':650 if width==800 else 900})
+            for kind,name in files.items():
+                card=page.locator(f'[data-id="glyph-{kind}"]')
+                expect(card.locator('.file-icon')).to_have_attribute('data-v2-file-glyph',kind)
+                expect(card.locator('.file-icon use')).to_have_attribute('href',f'#i-v2-file-{kind}')
+                expect(card.locator('.file-text strong')).to_have_text(name)
+            card=page.locator('[data-id="glyph-part"]')
+            expect(card.locator('.multipart-suffix')).to_contain_text('۰۲.rar')
+            assert card.locator('.file-text').evaluate("""node=>{
+                const name=node.querySelector('strong').getBoundingClientRect();
+                const track=node.closest('.download-row').querySelector('.progress-wrapper').getBoundingClientRect();
+                return name.right<=track.left;
+            }""")
+            expect(card.locator('.status-chip')).to_have_text('Paused')
+            expect(card.locator('.progress-description')).to_contain_text('15%')
+            assert page.locator('#download-list').evaluate('el => el.scrollWidth <= el.clientWidth + 2')
+        reduced=browser.new_page(viewport={'width':1024,'height':800},reduced_motion='reduce')
+        reduced.add_init_script(BRIDGE)
+        reduced.route('**/*',route)
+        reduced.goto(url)
+        assert reduced.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
+        expect(reduced.locator('.v2-transfer-hero')).to_be_visible()
+        assert reduced.locator('#download-list .download-row').count()>0
+        reduced.close()
         screenshot=os.environ.get('YWD_DOWNLOADS_LAYOUT_CAPTURE')
         if screenshot:
             page.set_viewport_size({'width':1440,'height':900})

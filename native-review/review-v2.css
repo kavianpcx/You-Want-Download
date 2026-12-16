@@ -95,3 +95,7 @@ html[data-interface-design=v2] .v2-review-expand{
 html[data-interface-design=v2] .v2-review-expand svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 html[data-interface-design=v2] .v2-review-expand[aria-expanded=false] svg{rotate:-90deg}
 html[data-interface-design=v2] .files-table tbody tr:not(.v2-review-group):has(input:checked){background:color-mix(in srgb,var(--v2-selected) 42%,var(--v2-surface))}
+html[data-interface-design=v2] .files-table .v2-review-group{background:var(--v2-surface)}
+html[data-interface-design=v2] .files-table .v2-review-group:hover{background:var(--v2-hover)}
+html[data-interface-design=v2] .files-table .v2-review-group:has(input:indeterminate)>td{box-shadow:inset 2px 0 var(--v2-accent)}
+html[data-interface-design=v2][dir=rtl] .files-table .v2-review-group:has(input:indeterminate)>td{box-shadow:inset -2px 0 var(--v2-accent)}

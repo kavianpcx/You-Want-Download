@@ -354,3 +354,26 @@ html[data-interface-design="v2"] .v2-transfer-speed{white-space:nowrap;unicode-b
   grid-template-areas:"top top" "filters filters" "downloads detail";
  }
 }
+
+/* V2 uses a single outline family, including when Windows has an installed
+   application association. Tile roles remain readable without relying on color. */
+html[data-interface-design="v2"] #downloads-screen :is(.file-icon,.v2-package-icon,.v2-details-glyph){
+ color:var(--v2-icon-ink,var(--v2-muted));background:var(--v2-icon-tile,var(--v2-hover));
+}
+html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph]:is([data-v2-file-glyph="zip"],[data-v2-file-glyph="rar"],[data-v2-file-glyph="7z"],[data-v2-file-glyph="package"],[data-v2-file-glyph="part"]){
+ --v2-icon-ink:var(--v2-warning);--v2-icon-tile:color-mix(in srgb,var(--v2-warning) 12%,var(--v2-surface));
+}
+html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph]:is([data-v2-file-glyph="exe"],[data-v2-file-glyph="iso"],[data-v2-file-glyph="image"]){
+ --v2-icon-ink:var(--v2-accent);--v2-icon-tile:color-mix(in srgb,var(--v2-accent) 12%,var(--v2-surface));
+}
+html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph="pdf"]{
+ --v2-icon-ink:var(--v2-error);--v2-icon-tile:color-mix(in srgb,var(--v2-error) 12%,var(--v2-surface));
+}
+html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph]:is([data-v2-file-glyph="video"],[data-v2-file-glyph="audio"]){
+ --v2-icon-ink:var(--v2-graph);--v2-icon-tile:color-mix(in srgb,var(--v2-graph) 12%,var(--v2-surface));
+}
+html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph] svg{width:18px;height:18px;stroke-width:1.55}
+html[data-interface-design="v2"] #downloads-screen .v2-package-child [data-v2-file-glyph] svg{width:15px;height:15px}
+html[data-interface-design="v2"] #details .v2-property-label{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:6px;min-width:0}
+html[data-interface-design="v2"] #details .v2-property-label svg{width:14px;height:14px;stroke-width:1.65;color:var(--v2-muted)}
+html[data-interface-design="v2"] #details .v2-property-label span{font-size:12px}

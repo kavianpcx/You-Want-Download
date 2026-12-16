@@ -704,16 +704,29 @@ function paintDownloadWindow(){
  if(length===0){
    const emptyRow=el('div');emptyRow.setAttribute('role','row');
    const empty=el('div','empty');empty.setAttribute('role','gridcell');empty.setAttribute('aria-colspan','7');emptyRow.append(empty);
-   empty.append(icon('download'),el('strong','',state.items.length?'No matching downloads':'No downloads yet'),el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
    const filtersOn=query||$('file-type-filter').value!=='all';
-   const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':'Add download');
-   btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:openAdd);
+   const v2Empty=window.ywdV2Downloads&&state.items.length&&!filtersOn&&{
+    downloading:['download','No active downloads'],completed:['v2-done','No completed downloads'],
+    error:['alert','No failed downloads'],queued:['clock','No waiting downloads']
+   }[view];
+   empty.append(icon(v2Empty?.[0]||'download'),
+    el('strong','',v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet')));
+   if(!v2Empty)empty.append(el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
+   const btn=el('button','secondary-btn',v2Empty?'All downloads':filtersOn?'Clear search and file type':'Add download');
+   btn.addEventListener('click',v2Empty?()=>switchView('all'):filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:openAdd);
    empty.append(btn);list.replaceChildren(emptyRow);
  }else{
+   // V2 keeps mounted cards stable while only transfer numbers are changing.
+   // Original continues through its existing rendering path without a patch hook.
+   if(window.ywdV2Downloads?.patchWindow?.(list,show,first,stop,length,windowed)){
+     syncRowSelection(false);
+     return;
+   }
    const cells=document.createDocumentFragment(), offset=list.scrollTop;
    if(first)cells.append(spacer(offsetForRow(first)));
    for(const [j,item] of show.entries()){
     const entry=item.v2Group?window.ywdV2Downloads.groupRow(item):row(item);
+    if(window.ywdV2Downloads?.rowShape)entry.dataset.v2RowShape=window.ywdV2Downloads.rowShape(item);
     if(windowed){
      entry.dataset.listIndex=String(first+j);
      entry.setAttribute('aria-rowindex',String(first+j+2));

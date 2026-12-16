@@ -255,3 +255,29 @@ html[data-interface-design=v2] #updates-screen[data-update-state=available] .v2-
  background:color-mix(in srgb,var(--v2-selected) 55%,var(--v2-surface));border-color:var(--v2-accent)
 }
 @media(max-width:880px){html[data-interface-design=v2] #updates-screen .v2-updates-aside{grid-template-columns:1fr}}
+/* Shared sprite, physically consistent 20px icons. */
+html[data-interface-design=v2] #settings-screen .v2-settings-nav .settings-tab>svg,
+html[data-interface-design=v2] #settings-screen .setting-card .v2-setting-row-icon,
+html[data-interface-design=v2] #updates-screen .v2-update-app-mark>svg{
+ inline-size:20px;block-size:20px;min-inline-size:20px;flex:none;
+}
+html[data-interface-design=v2] #settings-screen .setting-card.path-card{grid-template-columns:20px minmax(0,1fr)}
+html[data-interface-design=v2] #settings-screen .setting-card h2{font-weight:500}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{
+ transition:border-color var(--v2-motion) ease,background-color var(--v2-motion) ease;
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{
+ transition:inset-inline-start var(--v2-motion) ease,background-color var(--v2-motion) ease;
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:disabled{opacity:.55}
+@media(prefers-reduced-motion:reduce){
+ html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch],
+ html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{transition:none!important}
+}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result]{display:inline-flex;align-items:center;gap:6px}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result]::before{
+ content:"";inline-size:6px;block-size:6px;border-radius:50%;background:currentColor;flex:none;
+}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=saved]{color:var(--v2-success)}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=saving]{color:var(--v2-accent)}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=error]{color:var(--v2-error)}

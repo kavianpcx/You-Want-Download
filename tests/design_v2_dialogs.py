@@ -48,8 +48,19 @@ def main():
                 page.locator("#queue-start-clock select").first.select_option("23", force=True)
                 page.locator("#queue-end-clock select").first.select_option("05", force=True)
                 expect(page.locator(".v2-timeline-track > span")).to_have_count(2)
+                expect(page.locator(".v2-timeline-marker")).to_have_count(2)
                 page.locator("#queue-tab-files").click()
-                page.locator("[data-queue-member=one]").drag_to(page.locator("[data-queue-member=active]"),timeout=4000)
+                assert page.evaluate("""() => {
+                    const source=document.querySelector('[data-queue-member=one]');
+                    const target=document.querySelector('[data-queue-member=active]');
+                    const dataTransfer=new DataTransfer();
+                    source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer}));
+                    const opts={bubbles:true,cancelable:true,dataTransfer,clientY:Math.round(target.getBoundingClientRect().bottom-2)};
+                    target.dispatchEvent(new DragEvent('dragover',opts));
+                    const after=target.dataset.v2Drop==='after';
+                    target.dispatchEvent(new DragEvent('drop',opts));
+                    return after&&!target.dataset.v2Drop;
+                }""")
                 page.wait_for_function("() => test.calls.filter(x=>x[0]==='move').length===2", timeout=2500)
                 page.locator("#queue-tab-schedule").click()
                 page.set_viewport_size({"width":1440,"height":920})

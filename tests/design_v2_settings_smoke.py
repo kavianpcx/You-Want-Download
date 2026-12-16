@@ -65,6 +65,23 @@ def run(base):
         expect(page.get_by_role('tab',name='Appearance')).to_be_visible()
         page.locator('#settings-autopaste').uncheck()
         page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.autoPaste===false)")
+        receipt=page.locator('#settings-saved-hint')
+        expect(receipt).to_have_attribute('data-save-result','saved')
+        toggle=page.get_by_role('switch',name='Read URL from clipboard when adding')
+        size=toggle.bounding_box()
+        assert size and size['width']==40 and size['height']==22,size
+        page.emulate_media(reduced_motion='reduce')
+        assert toggle.evaluate("el=>getComputedStyle(el,'::after').transitionProperty")=='none'
+        page.evaluate("fixture.settingReject=true")
+        toggle.check()
+        expect(receipt).to_have_attribute('data-save-result','error')
+        assert not page.evaluate("fixture.calls.some(([op,s])=>op==='save-settings'&&s.autoPaste===true)")
+        page.evaluate("fixture.settingReject=false")
+        toggle.uncheck()
+        toggle.check()
+        expect(receipt).to_have_attribute('data-save-result','saved')
+        assert page.evaluate("fixture.calls.some(([op,s])=>op==='save-settings'&&s.autoPaste===true)")
+
         page.get_by_role('tab',name='Appearance').click()
         expect(page.get_by_role('button',name='Back to Original design',exact=True).first).to_be_visible()
         page.locator('input[name="app-theme"][value="matrix"]').check()

@@ -18,6 +18,7 @@ import win32clipboard
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
 from pywinauto import mouse
+from PIL import ImageGrab
 
 ARCHIVE = 'Debian workstation recovery'
 FIXTURE = bytes(range(256)) * 65536
@@ -153,6 +154,13 @@ def main():
             for offset in range(1,index%3+4):
                 name=f'Queue resource {index+1}-{offset}.zip'
                 rows.append(dict(id=f'q-{qid}-{offset}',url=f'{host}/resource-{index+1}-{offset}.zip',fileName=name,directory=str(downloads),target=str(downloads/name),status='held',queueId=qid,queuePosition=offset+(qid=='qa-queue'),queueHeld=True,total=2**20*(18+index),createdAt='2026-12-01T10:00:00Z'))
+        long_name='Long archive - گزارش بازبینی پروژه - 確認資料 and many extended words describing the release assembly version for multiple destinations - snapshot-2026.tar.gz'
+        long_folder=downloads/'Bilingual delivery files - نسخه آزمایشی'/'Extremely long distribution workspace - archive and translation comparison'
+        long_folder.mkdir(parents=True)
+        long_url=host+'/download-reports?workspace=archive&token=fixture-only-'+('a'*85)
+        rows.append(dict(id='qa-long',url=long_url,fileName=long_name,directory=str(long_folder),target=str(long_folder/long_name),status='error',total=2**20,error='QA fixture: connection closed while reading '+long_url,createdAt='2026-12-01T13:00:00Z'))
+        review_long_queue='Nightly archive — بسته پژوهشی فارسی — 週次バックアップ distribution queue'
+        queue_specs.append(('qa-long-queue',review_long_queue))
         settings=dict(concurrency=3,segments=1,downloadDirectory=str(downloads),networkMode='system',interfaces=[],retries=2,autoPaste=False)
         review_queues=[dict(id=qid,name=name,concurrency=2) for qid,name in queue_specs]
         future=datetime.now(timezone.utc)+timedelta(days=5)
@@ -162,8 +170,8 @@ def main():
         (config/'downloads.json').write_text(json.dumps({'items':rows,'settings':settings,'queues':review_queues}),encoding='utf-8')
         env=dict(os.environ,APPDATA=str(config.parent),USERPROFILE=str(profile))
         desktop=Desktop(backend='uia')
-        def launch():
-            proc=subprocess.Popen([str(exe)],env=env,stdout=(out/'app.log').open('ab'),stderr=subprocess.STDOUT)
+        def launch(process_env=None):
+            proc=subprocess.Popen([str(exe)],env=process_env or env,stdout=(out/'app.log').open('ab'),stderr=subprocess.STDOUT)
             return proc
         proc=launch()
         def window(old_pid=None,title='You Want Download'):
@@ -193,6 +201,31 @@ def main():
             if not img or not img.getbbox():raise AssertionError('window screenshot is blank')
             img.save(out/(name+'.png'))
             print(f'CAPTURE {name} {img.width}x{img.height}',flush=True)
+        def did_record(w,name,action):
+            # Capture only the active application bounds, not unrelated desktop content.
+            r=w.rectangle()
+            box=(r.left,r.top,r.right,r.bottom)
+            buffer=[];errors=[];stop=Event()
+            def frames():
+                start=time.monotonic()
+                while not stop.is_set() and time.monotonic()-start<5:
+                    try: buffer.append(ImageGrab.grab(bbox=box).convert('RGB'))
+                    except Exception as error: errors.append(str(error));return
+                    stop.wait(.14)
+            w.set_focus()
+            thread=Thread(target=frames,daemon=True);thread.start()
+            try:
+                time.sleep(.28)
+                action()
+                time.sleep(.65)
+            finally:
+                stop.set();thread.join(2)
+                if len(buffer)>=4:
+                    for f in buffer:
+                        f.thumbnail((900,620))
+                    buffer[0].save(out/(name+'.gif'),save_all=True,append_images=buffer[1:],duration=150,loop=0,disposal=2)
+                else:
+                    limitations[name]='Native frame sampling unavailable: '+(errors[0] if errors else 'too few frames')
         def attempt(key,fn):
             try:
                 fn()
@@ -312,7 +345,7 @@ def main():
                 pic(w,'02-expanded-package-and-details')
                 sample_layout(w,'expanded-package-and-details')
                 action(w,'Close details')
-            attempt('expanded-archive',group)
+            attempt('expanded-archive',lambda:did_record(w,'motion-expand-and-details',group))
             def close_add():
                 # Explicit dismiss prevents failed assertions from leaving the shell inert.
                 click(w,'Close Add URLs',('Button',),True,5)
@@ -328,7 +361,7 @@ def main():
                     pic(w,'03-add-url-populated')
                 finally:
                     close_add()
-            attempt('add-url',add)
+            attempt('add-url',lambda:did_record(w,'motion-add-url',add))
             def invalid_link():
                 all_page();action(w,'Add URL')
                 try:
@@ -475,6 +508,92 @@ def main():
                     all_page();pic(w,f'viewport-{width}x{height}')
                     sample_layout(w,f'viewport-{width}x{height}')
                 attempt('viewport-'+str(width),responsive)
+            def responsive_surfaces():
+                for width,height in [(800,560),(1024,690),(1440,900)]:
+                    if width>desk_w or height>desk_h:
+                        limitations['responsive-surfaces-'+str(width)]='Hosted desktop too small'
+                        continue
+                    resize(w,width,height)
+                    for key,label in [('settings','Settings'),('queues','Queues'),('updates','Updates')]:
+                        action(w,label)
+                        trace=sample_layout(w,f'responsive-{key}-{width}')
+                        assert trace['records']['html']['scrollWidth']<=trace['viewport']['width']+2, (key,width,'viewport scrolls horizontally')
+                        if width==800:pic(w,f'responsive-{key}-{width}')
+                    all_page();action(w,'Add URL')
+                    try:
+                        trace=sample_layout(w,f'responsive-add-{width}')
+                        rect=trace['records']['#add-dialog']['rect']
+                        assert rect['right']<=trace['viewport']['width']+2 and rect['bottom']<=trace['viewport']['height']+2, ('Add URL exceeds viewport',width,rect)
+                        if width==800:pic(w,'responsive-add-800')
+                    finally:close_add()
+            attempt('responsive-primary-surfaces',responsive_surfaces)
+            def hover_context_no_match():
+                resize(w,min(1440,desk_w),min(900,desk_h));action(w,'Failed')
+                row=pick(w,'Select '+long_name,('DataItem',),True,12)
+                r=row.rectangle()
+                trace=sample_layout(w,'premium-long-filename')
+                target=trace['records']['[data-id="qa-long"] .file-text strong']['rect']
+                dpr=trace['viewport']['dpr'];win=w.rectangle()
+                mouse.move(coords=(win.left+round(dpr*(target['x']+min(35,target['width']/2))),
+                                   win.top+round(dpr*(target['y']+target['height']/2))))
+                time.sleep(.65)
+                # Capture hover before the standard screenshot helper parks the cursor.
+                w.capture_as_image().save(out/'premium-hover-long-name.png')
+                hover=sample_layout(w,'premium-hover-long-name')
+                if not hover['records'].get('.v2-name-tip:not([hidden])'):
+                    limitations['hover-tooltip']='Pointer was moved onto the filename but the native probe did not see its tooltip.'
+                part=trace['records']['[data-id="qa-long"] .multipart-suffix']
+                assert part and part['displayed'] and not part['clipped'],'Long filename extension disappeared'
+                row.click_input(button='right',coords=(min(120,r.width()//3),r.height()//2))
+                try:
+                    pick(w,'Properties',('MenuItem','Button'),True,8)
+                    pic(w,'premium-context-menu')
+                    sample_layout(w,'premium-context-menu')
+                finally:send_keys('{ESC}')
+                row=pick(w,'Select '+long_name,('DataItem',),True,12)
+                row.click_input(coords=(min(120,r.width()//3),r.height()//2))
+                pick(w,'Copy error details',('Button',),True,8)
+                pic(w,'premium-long-error-details');sample_layout(w,'premium-long-error-details')
+                click(w,'Close details')
+                search=pick(w,'Search downloads',('Edit',),True,8)
+                search.click_input();send_keys('^a')
+                clipboard(w,'qa no result unique 4729');send_keys('^v')
+                try:
+                    pick(w,'No matching downloads',('Text',),True,8)
+                    pic(w,'premium-no-results');sample_layout(w,'premium-no-results')
+                finally:
+                    search.click_input();send_keys('^a{BACKSPACE}')
+            attempt('premium-hover-context-and-no-results',hover_context_no_match)
+            def disabled_add():
+                all_page();action(w,'Add URL')
+                try:
+                    trace=sample_layout(w,'premium-disabled-add')
+                    controls=trace['records']['#add-dialog button:disabled']
+                    assert controls and controls['displayed'], 'No visible disabled control in blank Add URL'
+                    pic(w,'premium-disabled-add')
+                finally:close_add()
+            attempt('premium-disabled-add',disabled_add)
+            def reduced_motion():
+                user32=ctypes.windll.user32;previous=ctypes.c_int()
+                if not user32.SystemParametersInfoW(0x1042,0,ctypes.byref(previous),0):
+                    limitations['reduced-motion']='Host did not expose Windows client-area animation state.'
+                    return
+                def set_motion(enabled):
+                    return user32.SystemParametersInfoW(0x1043,0,ctypes.c_void_p(int(bool(enabled))),0x02)
+                if not set_motion(False):
+                    limitations['reduced-motion']='Hosted account could not change Windows animation preference.'
+                    return
+                try:
+                    time.sleep(.6)
+                    sample=sample_layout(w,'reduced-motion-windows-setting')
+                    if not sample['reducedMotion']:
+                        limitations['reduced-motion']='WebView did not report the live Windows animation setting; no native reduced-motion animation claim.'
+                    else:
+                        did_record(w,'motion-reduced-add',lambda:(all_page(),action(w,'Add URL'),time.sleep(.4),close_add()))
+                finally:
+                    if not set_motion(previous.value):
+                        limitations['reduced-motion-restoration']='Host rejected resetting its previous animation preference.'
+            attempt('native-reduced-motion-measurement',reduced_motion)
             def rtl():
                 resize(w,min(1440,desk_w),min(900,desk_h))
                 action(w,'Settings');select(w,'General')
@@ -499,7 +618,20 @@ def main():
                 assert original.element_info.process_id!=bad.pid
                 print('PASS: failed V2 confirmation restored and relaunched Original.',flush=True)
             attempt('native-interface-fallback',failed_v2_falls_back)
+            def empty_profile():
+                subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)
+                empty=profile/'empty-profile'; empty.mkdir()
+                empty_appdata=empty/'AppData';cfg=empty_appdata/'YouWantDownload';cfg.mkdir(parents=True)
+                (empty/'Downloads').mkdir()
+                (cfg/'interface-design').write_text('v2\n')
+                (cfg/'startup-choice-v1').write_text('dismissed\n')
+                launch(dict(env,APPDATA=str(empty_appdata),USERPROFILE=str(empty)))
+                clean=window()
+                pick(clean,'No downloads yet',('Text',),True,20)
+                pic(clean,'premium-empty-library');sample_layout(clean,'premium-empty-library')
+            attempt('premium-empty-library',empty_profile)
             limitations.update({
+                'native-footage':'Silent GIFs sample the actual hosted Windows window at ~7 fps; they do not measure frame cadence or performance.',
                 'native-scaling':'Only the hosted DPI measured below was exercised; not 125/150/200% Windows scaling.',
                 'native-multi-monitor':'No multi-monitor movement, restore geometry across monitors, or Snap Layout flyout verification.',
                 'accessibility':'UI Automation samples and computed contrast only; not a full screen-reader or accessibility certification.',
@@ -511,7 +643,7 @@ def main():
                 'native-rendering':'The computed-layout file comes from the real Wails WebView. CSS font-family reports its stack, not the glyph fallback font.',
             })
             (out/'computed-layout.json').write_text(json.dumps(layout_samples,indent=2),encoding='utf-8')
-            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'functionalChecks':{k:v for k,v in results.items() if k in ['active-download-switch','failed-and-retry','native-interface-fallback','queues','browser-import-mixed-partial','browser-import-duplicate']},'visualChecks':{k:v for k,v in results.items() if k not in ['active-download-switch','failed-and-retry','native-interface-fallback']},'limitations':limitations,'images':[p.name for p in out.glob('*.png')]},indent=2))
+            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'functionalChecks':{k:v for k,v in results.items() if k in ['active-download-switch','failed-and-retry','native-interface-fallback','queues','browser-import-mixed-partial','browser-import-duplicate']},'visualChecks':{k:v for k,v in results.items() if k not in ['active-download-switch','failed-and-retry','native-interface-fallback']},'limitations':limitations,'images':[p.name for p in out.glob('*.png')],'recordings':[p.name for p in out.glob('*.gif')]},indent=2))
             assert not failures,failures
         finally:
             subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)

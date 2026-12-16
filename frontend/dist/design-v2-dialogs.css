@@ -232,3 +232,41 @@
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{inline-size:min(176px,100%)}
 [data-interface-design=v2] .v2-queues-page .scheduler-queue-name{font-weight:500}
+[data-interface-design=v2] .v2-queues-page .v2-queue-grip svg{inline-size:16px;block-size:16px;vertical-align:middle;stroke-width:1.55}
+[data-interface-design=v2] .v2-queues-page #queue-jobs tr[data-v2-drop=before]>:is(th,td){box-shadow:inset 0 2px var(--v2-accent)}
+[data-interface-design=v2] .v2-queues-page #queue-jobs tr[data-v2-drop=after]>:is(th,td){box-shadow:inset 0 -2px var(--v2-accent)}
+[data-interface-design=v2] .v2-queues-page .v2-timeline-track{
+ height:12px;overflow:visible;margin-inline:4px;
+ background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--v2-border) calc(25% - 1px) 25%),var(--v2-elevated)
+}
+[data-interface-design=v2] .v2-queues-page .v2-timeline-track span{
+ inset-block:3px;height:6px;border-radius:4px;background:var(--v2-accent)
+}
+[data-interface-design=v2] .v2-timeline-marker{
+ position:absolute;z-index:1;inset-block-start:2px;inline-size:8px;block-size:8px;
+ border:1px solid var(--v2-bg);border-radius:50%;background:var(--v2-text);transform:translateX(-50%);
+}
+[data-interface-design=v2] .v2-timeline-marker[data-marker=stop]{background:var(--v2-warning)}
+[data-interface-design=v2] .v2-queues-page .scheduler-weekdays{
+ display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-weekdays label{
+ display:grid;place-items:center;min-block-size:32px;padding:4px 1px;border-radius:6px;background:var(--v2-surface);cursor:pointer
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-weekdays input{
+ position:absolute;opacity:0;inline-size:1px;block-size:1px;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-weekdays label:has(input:focus-visible){outline:2px solid var(--v2-focus);outline-offset:1px}
+[data-interface-design=v2] .v2-queues-page .scheduler-weekdays label:has(input:checked){background:var(--v2-selected);border-color:var(--v2-accent)}
+[data-interface-design=v2] .v2-queues-page .scheduler-weekdays label:has(input:disabled){opacity:.55;cursor:not-allowed}
+[data-interface-design=v2] .v2-paste-group{background:var(--v2-surface);border-block:1px solid var(--v2-border)}
+[data-interface-design=v2] .v2-paste-group:hover{background:var(--v2-hover)}
+[data-interface-design=v2] .v2-paste-group:has(input:indeterminate){border-inline-start:2px solid var(--v2-accent)}
+[data-interface-design=v2] .v2-queue-operating-state{
+ display:inline-flex;align-items:center;gap:4px;margin-inline-start:auto;
+ padding:4px 8px;border:1px solid var(--v2-border);border-radius:8px;
+ font-size:12px;font-weight:600;background:var(--v2-surface);color:var(--v2-secondary)
+}
+[data-interface-design=v2] .v2-queue-operating-state[data-status=active]{color:var(--v2-accent)}
+[data-interface-design=v2] .v2-queue-operating-state[data-status=scheduled]{color:var(--v2-warning)}
+[data-interface-design=v2] .v2-queue-operating-state svg{inline-size:15px;block-size:15px;stroke-width:1.55}

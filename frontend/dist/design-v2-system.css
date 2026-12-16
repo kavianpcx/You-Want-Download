@@ -131,3 +131,92 @@ html[data-interface-design="v2"] .v2-global-counts{display:flex;align-items:cent
 html[data-interface-design="v2"] .v2-rail-shell :is(.v2-rail-workspace,.v2-rail-utilities)>nav:last-of-type{
  margin-block-start:0;
 }
+/* Premium interaction pass. All animations are bounded and enter on state
+   change only. No animation/extra render loop for transfers or for idle chrome. */
+html[data-interface-design="v2"]{
+ --v2-fast:120ms;--v2-motion:150ms;--v2-enter:190ms;--v2-inspector-motion:205ms;
+ --v2-quiet-border:color-mix(in srgb,var(--v2-secondary) 24%,var(--v2-surface));
+ --v2-ease-out:cubic-bezier(.16,.68,.32,1);
+}
+html[data-interface-design="v2"] :is(button,.nav-btn,.select-trigger,.select-option,.scheduler-queue-row,.review-filters label){
+ transition:color var(--v2-fast) ease,background-color var(--v2-fast) ease,border-color var(--v2-fast) ease,opacity var(--v2-fast) ease;
+}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn>svg{inline-size:20px;block-size:20px;stroke-width:1.7}
+html[data-interface-design="v2"] .v2-rail-shell #navigation .nav-btn:has(.nav-number){grid-template-columns:20px minmax(0,1fr) max-content}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn:active:not(:disabled){background:var(--v2-selected)}
+html[data-interface-design="v2"] :is(.v2-window-actions,.v2-rail-shell,.v2-command-head) svg{stroke-linecap:round;stroke-linejoin:round;fill:none}
+html[data-interface-design="v2"] .v2-shell-tooltip{
+ position:fixed;z-index:101;pointer-events:none;max-inline-size:min(320px,calc(100vw - 16px));
+ border:1px solid var(--v2-quiet-border);border-radius:8px;
+ background:var(--v2-elevated);color:var(--v2-text);padding:6px 9px;
+ font:500 12px/1.35 var(--v2-font);overflow-wrap:anywhere;box-shadow:none;
+}
+html[data-interface-design="v2"] .v2-shell-tooltip[hidden]{display:none}
+html[data-interface-design="v2"] :is(.v2-shell-tooltip:not([hidden]),.select-popup:not([hidden]),.download-context:not([hidden])){
+ animation:v2-surface-enter var(--v2-fast) var(--v2-ease-out) both;
+}
+html[data-interface-design="v2"] :is(.v2-palette,#add-dialog,#settings-leave-dialog,.v2-switch-dialog)[open]{
+ animation:v2-dialog-enter var(--v2-enter) var(--v2-ease-out) both;
+}
+html[data-interface-design="v2"] :is(.v2-palette,#add-dialog,#settings-leave-dialog,.v2-switch-dialog)[open]::backdrop{
+ animation:v2-opacity-enter var(--v2-enter) ease-out both;
+}
+html[data-interface-design="v2"] #details:not([hidden]){animation:v2-inspector-enter var(--v2-inspector-motion) var(--v2-ease-out) both}
+html[data-interface-design="v2"] .v2-package-row[data-expanded="true"] .v2-package-title>button svg{
+ transition:rotate var(--v2-motion) var(--v2-ease-out);
+}
+html[data-interface-design="v2"] :is(.window-controls,.v2-window-actions) button:focus-visible{outline-offset:-3px}
+html[data-interface-design="v2"] :is(.download-list,.v2-rail-workspace,.scheduler-grid,.v2-add-scroll,.review-list,.settings-scroll){
+ scrollbar-width:thin;scrollbar-color:var(--v2-quiet-border) transparent;
+}
+html[data-interface-design="v2"] :is(.select-popup,.download-context){
+ border:1px solid var(--v2-quiet-border);background:var(--v2-elevated);
+ padding:4px;box-shadow:none;
+}
+html[data-interface-design="v2"] :is(.download-context button,.select-option){
+ min-block-size:32px;font-size:13px;font-weight:500;
+ border-radius:6px;padding-block:5px;text-align:start;
+}
+html[data-interface-design="v2"] :is(.download-context button,.select-option):is(:hover,:focus-visible){
+ background:var(--v2-hover);color:var(--v2-text);
+}
+html[data-interface-design="v2"] .download-context button>svg{width:16px;height:16px;stroke-width:1.7}
+html[data-interface-design="v2"] .toast:not([hidden]){
+ display:flex;align-items:center;gap:8px;padding:8px 11px;background:var(--v2-elevated);
+ animation:v2-surface-enter var(--v2-fast) var(--v2-ease-out) both;box-shadow:none;
+}
+html[data-interface-design="v2"] .toast .notice-mark{width:26px;height:26px;background:transparent}
+html[data-interface-design="v2"] .toast .notice-mark svg{width:17px;height:17px;stroke-width:1.7}
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]){
+ appearance:none;inline-size:17px;block-size:17px;min-inline-size:17px;min-block-size:17px;
+ display:inline-grid;place-content:center;vertical-align:middle;border:1px solid var(--v2-quiet-border);
+ border-radius:5px;background:var(--v2-bg);color:var(--v2-on-accent);padding:0;
+ transition:background var(--v2-fast) ease,border-color var(--v2-fast) ease;
+}
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):is(:checked,:indeterminate){
+ background:var(--v2-action);border-color:var(--v2-action);
+}
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):hover:not(:disabled){border-color:var(--v2-focus)}
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::after{
+ content:"";inline-size:12px;block-size:12px;background:currentColor;opacity:0;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3 3 7-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+ transition:opacity var(--v2-fast) ease;
+}
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):is(:checked,:indeterminate)::after{opacity:1}
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):indeterminate::after{
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+@keyframes v2-opacity-enter{from{opacity:0}to{opacity:1}}
+@keyframes v2-surface-enter{from{opacity:0;translate:0 3px}to{opacity:1;translate:0}}
+@keyframes v2-dialog-enter{from{opacity:0;translate:0 6px}to{opacity:1;translate:0}}
+@keyframes v2-inspector-enter{from{opacity:0;translate:0 4px}to{opacity:1;translate:0}}
+@media(prefers-reduced-motion:reduce){
+ html[data-interface-design="v2"]{--v2-fast:0ms;--v2-motion:0ms;--v2-enter:0ms;--v2-inspector-motion:0ms}
+}
+@media(forced-colors:active){
+ html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]){appearance:auto}
+ html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::after{display:none}
+}
+html[data-interface-design="v2"] .download-row .bar-fill{
+ transition:width var(--v2-motion) var(--v2-ease-out);
+}

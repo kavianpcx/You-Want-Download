@@ -65,7 +65,9 @@
    };
    window.ywdDesignV2Queues=page;
    const rowAt=e=>e.target.closest?.('[data-queue-member]');
-   const clearDrag=()=>{drag=null;manager.querySelectorAll('.v2-drag-target').forEach(row=>row.classList.remove('v2-drag-target'))};
+   const clearMarker=()=>manager.querySelectorAll('[data-v2-drop]').forEach(row=>delete row.dataset.v2Drop);
+   const clearDrag=()=>{drag=null;clearMarker()};
+   const dropSide=(e,row)=>e.clientY<row.getBoundingClientRect().top+row.getBoundingClientRect().height/2?'before':'after';
    manager.addEventListener('dragstart',e=>{
      const row=rowAt(e);
      if(!row?.draggable||e.target.closest('button,input,select')){e.preventDefault();return;}
@@ -73,16 +75,15 @@
    });
    manager.addEventListener('dragover',e=>{
      const row=rowAt(e);
-     if(!drag||!row?.draggable||row.dataset.queueMember===drag)return;
+     if(!drag||!row?.draggable||row.dataset.queueMember===drag){clearMarker();return;}
      e.preventDefault();e.dataTransfer.dropEffect='move';
-     manager.querySelectorAll('.v2-drag-target').forEach(item=>{if(item!==row)item.classList.remove('v2-drag-target')});
-     row.classList.add('v2-drag-target');
+     if(row.dataset.v2Drop!==dropSide(e,row)){clearMarker();row.dataset.v2Drop=dropSide(e,row);}
    });
    manager.addEventListener('drop',e=>{
      const row=rowAt(e);
      if(!drag||!row?.draggable)return;
      e.preventDefault();
-     manager.dispatchEvent(new CustomEvent('ywd:reorder-queue',{detail:{source:drag,target:row.dataset.queueMember}}));
+     manager.dispatchEvent(new CustomEvent('ywd:reorder-queue',{detail:{source:drag,target:row.dataset.queueMember,side:dropSide(e,row)}}));
      clearDrag();
    });
    manager.addEventListener('dragend',clearDrag);
@@ -101,6 +102,12 @@
      track.replaceChildren(...spans.map(([a,b])=>{
        const item=document.createElement('span');item.style.left=a+'%';item.style.width=(b-a)+'%';return item;
      }));
+     for(const [enabled,value,kind] of [[begin,start,'start'],[finish,end,'stop']]){
+       if(!enabled||!Number.isFinite(value))continue;
+       const marker=document.createElement('i');marker.className='v2-timeline-marker';
+       marker.dataset.marker=kind;marker.style.left=Math.max(0,Math.min(100,value))+'%';
+       track.append(marker);
+     }
    };
    schedule?.addEventListener('change',syncTimeline);
    if(schedule) new MutationObserver(syncTimeline).observe(by('queue-summary'),{subtree:true,characterData:true,childList:true});

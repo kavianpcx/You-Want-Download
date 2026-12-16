@@ -22,6 +22,36 @@
   menu.classList.add('v2-legacy-menu');
   menu.setAttribute('aria-hidden','true');
   menu.inert=true;
+  const tooltip=ui('span','v2-shell-tooltip');tooltip.id='v2-shell-tooltip';
+  tooltip.setAttribute('role','tooltip');tooltip.hidden=true;document.body.append(tooltip);
+  let tooltipControl=null,tooltipTimer=0;
+  function hideTip(){clearTimeout(tooltipTimer);tooltip.hidden=true;if(tooltipControl?.getAttribute('aria-describedby')===tooltip.id)tooltipControl.removeAttribute('aria-describedby');tooltipControl=null;}
+  const tooltipSelector='.v2-rail-shell button,.v2-window-actions button,.v2-command-close,.v2-queue-plus';
+  function showTip(control,keyboard){
+   const label=control.getAttribute('aria-label')||control.title;
+   if(!label||control.disabled)return;hideTip();tooltipControl=control;
+   if(control.title){control.dataset.v2NativeTitle=control.title;control.removeAttribute('title');}
+   tooltipTimer=setTimeout(()=>{
+    if(tooltipControl!==control||!control.isConnected)return;
+    const rect=control.getBoundingClientRect();
+    const modal=control.closest('dialog[open]');
+    // Tooltips within a top-layer dialog must belong to that dialog.
+    (modal||document.body).append(tooltip);
+    tooltip.textContent=label;tooltip.hidden=false;
+    const bounds=tooltip.getBoundingClientRect();
+    const x=Math.max(8,Math.min(innerWidth-bounds.width-8,rect.left+(rect.width-bounds.width)/2));
+    const y=rect.bottom+bounds.height+15>innerHeight?rect.top-bounds.height-7:rect.bottom+7;
+    tooltip.style.left=x+'px';tooltip.style.top=Math.max(8,y)+'px';
+    if(!control.hasAttribute('aria-describedby'))control.setAttribute('aria-describedby',tooltip.id);
+   },keyboard?100:430);
+  }
+  document.addEventListener('pointerover',e=>{const target=e.target.closest?.(tooltipSelector);if(target&&target!==tooltipControl&&(!e.relatedTarget||!target.contains(e.relatedTarget)))showTip(target,false);});
+  document.addEventListener('pointerout',e=>{if(tooltipControl?.contains(e.target)&&!tooltipControl.contains(e.relatedTarget))hideTip();});
+  document.addEventListener('focusin',e=>{if(e.target.matches?.(tooltipSelector)&&e.target.matches(':focus-visible'))showTip(e.target,true);});
+  document.addEventListener('focusout',e=>{if(e.target===tooltipControl)hideTip();});
+  document.addEventListener('pointerdown',hideTip,{capture:true});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip();},true);
+  window.addEventListener('resize',hideTip);
   const palette=ui('dialog','v2-palette');
   palette.id='v2-command-palette';
   palette.setAttribute('aria-labelledby','v2-commands-title');
@@ -58,10 +88,11 @@
   const queueRegion=ui('section','v2-queue-region');queueRegion.append(unit,knownQueues);
   const primaryNav=rail.querySelector('#navigation'), utilities=rail.querySelector('nav[aria-label="Preferences"]')||rail.querySelector('nav:last-of-type');
   const footer=rail.querySelector('.rail-bottom');
+  queue.querySelector('svg use')?.setAttribute('href','#i-layers');
   const workspaceNav=ui('div','v2-rail-workspace');workspaceNav.append(primaryNav,queueRegion);
   const appNav=ui('div','v2-rail-utilities');appNav.append(utilities,footer);
   rail.classList.add('v2-rail-shell');rail.append(workspaceNav,appNav);
-  for(const [key,name] of [['all','v2-grid'],['downloading','download'],['completed','v2-done'],['updates','update-check']]){
+  for(const [key,name] of [['all','v2-grid'],['downloading','download'],['completed','v2-done'],['updates','refresh']]){
    const symbol=rail.querySelector(`button[data-view="${key}"] svg use`);
    if(symbol)symbol.setAttribute('href','#i-'+name);
   }
@@ -91,7 +122,7 @@
     knownQueues.replaceChildren(...queues.map(q=>{
      const item=labeled(ui('button','nav-btn v2-saved-queue'),q.name);item.type='button';item.setAttribute('data-no-translate','');
      const name=ui('span','v2-queue-name',q.name);name.dataset.noTranslate='true';name.dir='auto';
-     item.append(icon('queue'),name,ui('span','nav-number',String(counts.get(q.id)||0)));
+     item.append(icon('layers'),name,ui('span','nav-number',String(counts.get(q.id)||0)));
      item.addEventListener('click',()=>window.ywdDesignV2Queues?.open(q.id));
      return item;
     }));
