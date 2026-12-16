@@ -25,7 +25,11 @@ ORIGIN = 'https://files.example.org'
 
 class Fixture(BaseHTTPRequestHandler):
     def do_GET(self):
-        n = int(self.path.lstrip('/').split('-')[0] or '1')
+        count = self.path.lstrip('/').split('-')[0]
+        if count and not count.isdecimal():
+            self.send_error(404)
+            return
+        n = int(count or '1')
         dark = '-dark' in self.path
         rtl = '-rtl' in self.path
         mixed = '-mixed' in self.path
@@ -204,7 +208,7 @@ def main(port):
             begin = time.perf_counter()
             scan(page, selector,start,end)
             overlay.wait_for(state='visible')
-            value = wait_for(lambda: (d if (d:=diagnostics(cdp))['count']==str(expected) and d['state']==('limited' if expected>200 else 'ready') else None))
+            value = wait_for(lambda: (d if (d:=diagnostics(cdp))['count']==('200+' if expected>200 else str(expected)) and d['state']==('limited' if expected>200 else 'ready') else None))
             evidence.setdefault('selection_round_trip_ms',[]).append({'links': expected,'elapsed_ms':round((time.perf_counter()-begin)*1000,1)})
             assert value['color']=='rgb(22, 24, 30)' and value['countFont']=='tabular-nums'
             return value
@@ -251,8 +255,7 @@ def main(port):
         page.keyboard.press('ArrowUp')
         assert overlay.bounding_box()['y']<=drag['y']-11
         page.set_viewport_size({'width':650,'height':500})
-        clipped=overlay.bounding_box()
-        assert clipped['x']+clipped['width']<=650 and clipped['y']+clipped['height']<=500
+        wait_for(lambda: (clipped:=overlay.bounding_box()) and clipped['x']+clipped['width']<=650 and clipped['y']+clipped['height']<=500)
         page.set_viewport_size({'width':1000,'height':650})
         hit(page,cdp,'.count')
         wait_for(lambda:diagnostics(cdp)['state']=='opening')

@@ -184,7 +184,11 @@ def main():
         settings=dict(concurrency=3,segments=1,downloadDirectory=str(downloads),networkMode='system',interfaces=[],retries=2,autoPaste=False)
         review_queues=[dict(id=qid,name=name,concurrency=2) for qid,name in queue_specs]
         future=datetime.now(timezone.utc)+timedelta(days=5)
-        review_queues[1].update(scheduledAt=future.isoformat(),stopAt=(future+timedelta(hours=2)).isoformat())
+        # Test a single-span once schedule at deterministic local hours.
+        # Taking the current hour could accidentally cover midnight and
+        # correctly produce two spans, duplicating the overnight scenario.
+        daytime=future.astimezone().replace(hour=10,minute=0,second=0,microsecond=0)
+        review_queues[1].update(scheduledAt=daytime.isoformat(),stopAt=(daytime+timedelta(hours=2)).isoformat())
         for index,start,end in [(2,'08:30','14:00'),(3,'22:30','02:00')]:
             review_queues[index]['weeklySchedule']=dict(localTime=start,endLocalTime=end,weekdays=[int(future.strftime('%w'))],timeZone='UTC',nextAt=future.isoformat())
         (config/'downloads.json').write_text(json.dumps({'items':rows,'settings':settings,'queues':review_queues}),encoding='utf-8')
@@ -736,10 +740,20 @@ def main():
                 fallback=Thread(target=fallback_frames,daemon=True);fallback.start()
                 marks=[]
                 def observe(label,**expected):
+                    last=None
                     def read_matching():
-                        state=json.loads((probe/'review.json').read_text(encoding='utf-8'))
-                        return state if all(state.get(key)==value for key,value in expected.items()) else None
-                    state=wait(read_matching,label,7)
+                        nonlocal last
+                        last=json.loads((probe/'review.json').read_text(encoding='utf-8'))
+                        return last if all(last.get(key)==value for key,value in expected.items()) else None
+                    try:state=wait(read_matching,label,7)
+                    except AssertionError:
+                        diagnostic=dict(action=label,expected=expected,observed=last,
+                            elapsed_ms=round((time.monotonic()-begin)*1000))
+                        path=out/'instant-native-startup-diagnostics.json'
+                        history=json.loads(path.read_text()) if path.exists() else []
+                        path.write_text(json.dumps([*history,diagnostic],indent=2))
+                        print('STARTUP STAGE DIAGNOSTIC '+json.dumps(diagnostic),flush=True)
+                        raise
                     marks.append(dict(action=label,elapsed_ms=round((time.monotonic()-begin)*1000),state=state))
                     (out/'instant-native-startup-navigation.json').write_text(json.dumps(marks,indent=2))
                     return state

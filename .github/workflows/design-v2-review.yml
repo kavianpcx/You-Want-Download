@@ -47,6 +47,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Visual test dependencies failed' }
           python -m playwright install chromium
           if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -and (Get-Command choco -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { Write-Warning 'FFmpeg unavailable; native capture will use a sampled fallback where possible.'; $global:LASTEXITCODE = 0 }
+            elseif ($env:ChocolateyInstall) { Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin" }
+          }
       - name: Exercise active-download restart, installed browser handoff and Windows WebView
         env:
           YWD_QA_NATIVE_BROWSER: '1'
