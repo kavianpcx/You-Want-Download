@@ -728,9 +728,10 @@ function paintDownloadWindow(){
    btn.addEventListener('click',v2Empty?()=>switchView('all'):filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:openAdd);
    empty.append(btn);list.replaceChildren(emptyRow);
  }else{
-   // V2 keeps mounted cards stable while only transfer numbers are changing.
-   // Original continues through its existing rendering path without a patch hook.
-   if(!list.querySelector('.v2-history-note,.v2-history-error')&&!historyPending()&&historyBoot.phase!=='error'&&window.ywdV2Downloads?.patchWindow?.(list,show,first,stop,length,windowed)){
+   // Reuse mounted cards for streaming history as well as transfer ticks.
+   // The patch validates item identity and structure, then resizes the spacers.
+   // A skeleton/error or an actually changed viewport still needs replacement.
+   if(!list.querySelector('.v2-history-placeholder,.v2-history-error')&&historyBoot.phase!=='error'&&window.ywdV2Downloads?.patchWindow?.(list,show,first,stop,length,windowed)){
      syncRowSelection(false);
      return;
    }

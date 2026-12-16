@@ -31,3 +31,11 @@ Review base: Premium QA candidate `49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75`. Wo
 - Frontend visual regressions: `tests/design_v2_{shell_smoke,downloads,dialogs,settings_smoke,localization,native_review}.py`.
 - Native Windows candidate: review workflow's functional/visual job, all previous checks plus delayed history/confirmation where supported.
 - Comparative Windows: exact baseline `49dd1b9` plus an instrumented candidate on the same hosted runner. See its raw scenarios, stage definitions and limits. The selected candidate is not considered visually approved merely because tests pass.
+
+### Follow-up: retain the visible window during history paging
+
+The first native measurements (candidate `9c2796c`, run `49904326372`) showed faster first rows with 10,000 records, but higher sampled WebView/app process-tree working set. That comparison includes different startup sampling windows, so it cannot establish a leak or identify the whole cause.
+
+One confirmed frontend bottleneck was rebuilding the mounted download cards after every background history page, even when their identities, order, and contents had not changed. The incremental patch path is now enabled during history hydration too. It verifies the mounted structural signature before reusing the cards, updates spacer sizes, and still replaces the view when a skeleton, error, or true structural change requires it. This change is scoped to V2; it does not change paging, selection, the transfer engine, or the ordinary numeric refresh path.
+
+In a local Chromium A/B probe with the same 10,000 records and three alternated trials, direct child-list mutations fell from a median of 237 to 1; both candidates mounted 18 download cards. Median elapsed time from first batch to the completion mark fell from 5,780 ms to 706 ms in the same fixture. These are isolated browser observations, not native startup or memory results. See the separate native rerun for Windows measurements. A delayed-history assertion verifies that the first card keeps its DOM identity across later pages.

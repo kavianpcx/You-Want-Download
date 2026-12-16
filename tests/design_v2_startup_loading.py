@@ -30,6 +30,7 @@ api.OpenHistory=async()=>{
 api.HistoryPage=async(token,offset,limit)=>{
  initialRequests.push([offset,limit]);
  if(offset===32)await waitFor('tail');
+ if(location.search.includes('identity')&&offset!==32)await waitFor('finish-'+offset);
  return {items:items.slice(offset,offset+limit),total:items.length};
 };
 api.CloseHistory=async token=>{initialRequests.push(['close',token])};
@@ -91,6 +92,21 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator('#cnt-all')).to_have_text('501')
         expect(page.locator('#download-list')).to_have_attribute('aria-busy','false')
         assert page.locator('#download-list .download-row').count()<60
+
+        stable=browser.new_page(viewport={'width':1440,'height':900})
+        stable.add_init_script(MOCK)
+        stable.goto(url+'?identity')
+        poll(stable,"releaseGate('first')")
+        expect(stable.locator('[data-id=history-0]')).to_be_visible()
+        poll(stable,"releaseGate('tail')")
+        poll(stable,"initialRequests.filter(Array.isArray).length>=2")
+        stable.evaluate("window.firstHistoryCard=document.querySelector('[data-id=history-0]')")
+        until=time.monotonic()+9
+        while stable.locator('#download-list').get_attribute('aria-busy')=='true' and time.monotonic()<until:
+            stable.evaluate("initialRequests.filter(Array.isArray).forEach(([offset])=>releaseGate('finish-'+offset))")
+            time.sleep(.035)
+        expect(stable.locator('#cnt-all')).to_have_text('500')
+        assert stable.evaluate("firstHistoryCard === document.querySelector('[data-id=history-0]')")
 
         error=browser.new_page(viewport={'width':800,'height':560})
         error.add_init_script(MOCK)
