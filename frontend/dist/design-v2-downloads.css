@@ -221,3 +221,14 @@ html[data-interface-design="v2"] .v2-chart-state:empty{display:none}
 html[data-interface-design="v2"] .v2-hero-chart:has(>svg:not([hidden])) .v2-chart-state{position:absolute;inset:auto 0 0;text-align:center}
 html[data-interface-design="v2"] .v2-hero-chart svg[hidden],
 html[data-interface-design="v2"] .v2-details-live svg[hidden]{display:none}
+html[data-interface-design="v2"] #details .details-head{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:10px;
+}
+html[data-interface-design="v2"] #details .details-head .detail-action-buttons{grid-row:1;justify-self:end}
+html[data-interface-design="v2"] #details .v2-details-identity{display:grid;grid-template-columns:32px minmax(0,1fr);align-items:start;gap:8px;grid-row:2}
+html[data-interface-design="v2"] #details .v2-details-glyph{display:grid;place-items:center;min-block-size:32px;border-radius:var(--v2-radius);color:var(--v2-accent);background:var(--v2-selected)}
+html[data-interface-design="v2"] #details .v2-details-glyph svg{inline-size:var(--v2-icon);block-size:var(--v2-icon)}
+html[data-interface-design="v2"] #details #details-title{
+ white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate;
+ font:600 16px/1.35 var(--v2-font);align-self:center;text-align:start
+}

@@ -167,7 +167,10 @@
  for(const key of modes)nav.append(command(key,key==='Details'?'info':'queue',()=>{
    mode=key;renderSelected();
  }));
- panel.querySelector('.details-head').after(nav);fields.after(section);
+ const detailsHead=panel.querySelector('.details-head');
+ const detailsIdentity=el('div','v2-details-identity'), detailsGlyph=el('span','v2-details-glyph');
+ detailsIdentity.append(detailsGlyph,$('details-title'));detailsHead.prepend(detailsIdentity);
+ detailsHead.after(nav);fields.after(section);
  const metrics=el('div','v2-details-metrics');fields.prepend(metrics);
  const controls=el('div','v2-details-actions');panel.append(controls);
  const live=el('section','v2-details-live'), liveTop=el('div','v2-details-live-top'), liveValue=el('strong','','—');
@@ -208,6 +211,12 @@
   if(panel.hidden)return;
   const item=selectedItems()[0];if(!item)return;
   const g=membership.get(item.id);
+  const identityKey=item.id+'|'+item.fileName;
+  if(detailsGlyph.dataset.identity!==identityKey){
+   detailsGlyph.dataset.identity=identityKey;
+   detailsGlyph.replaceChildren(icon(g?'queue':fileType(item.fileName)==='archives'?'queue':'file'));
+   $('details-title').title='';
+  }
   plotDetail(item,g);
   for(const [idx,b] of [...nav.children].entries())b.setAttribute('aria-pressed',String(modes[idx]===mode));
   fields.classList.toggle('v2-details-hidden',mode==='Parts');section.hidden=mode!=='Parts';
