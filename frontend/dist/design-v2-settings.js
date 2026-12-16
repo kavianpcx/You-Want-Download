@@ -134,7 +134,9 @@
   }
   choice.append(options);
   if(v2)choice.append(own(button('Back to Original design',()=>showPicker('original',api)),'Back to Original design'));
-  by('appearance-settings').prepend(choice);
+  const appearance=by('appearance-settings');
+  const heading=by('appearance-heading');
+  if(heading?.parentNode===appearance)heading.after(choice);else appearance.prepend(choice);
   const update=node('section',null,'update-card v2-update-design');const copy=node('div',null,'update-copy');
   copy.append(own(node('h2',v2?'Interface design':'Try Design Version 2'),v2?'Interface design':'Try Design Version 2'));
   copy.append(own(button(v2?'Back to Original design':'Try Design Version 2',()=>showPicker(v2?'original':'v2',api)),v2?'Back to Original design':'Try Design Version 2'));

@@ -353,7 +353,23 @@
  font-size:var(--v2-fine);line-height:1.35;font-variant-numeric:tabular-nums;
 }
 [data-interface-design=v2] .v2-queues-page .queue-file-status{font-weight:500}
-[data-interface-design=v2] .v2-queues-page .queue-file-status:not([data-status]):not([data-status=error]){color:var(--v2-secondary)}
+[data-interface-design=v2] .v2-queues-page .queue-file-status:not(:is([data-status=error],[data-status=completed],[data-status=downloading],[data-status=paused])){color:var(--v2-secondary)}
 [data-interface-design=v2] .v2-queues-page #queue-footer .scheduler-inline-actions button{
  min-block-size:var(--v2-control);font:500 var(--v2-caption)/1.35 var(--v2-font);
+}
+
+[data-interface-design=v2] .v2-queues-page .scheduler-current{
+ background:var(--v2-quiet-fill);border:1px solid var(--v2-border);
+ padding:7px 9px;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-panel .queue-note b{font-weight:500;color:var(--v2-text)}
+/* Reserve exactly the leading icon width, including gaps. The inherited SVG
+   margin on the grip used to force the name onto a separate line. */
+[data-interface-design=v2] .v2-queues-page #queue-jobs .v2-queue-grip{
+ inline-size:16px;margin-inline-end:5px;line-height:1;vertical-align:middle;
+}
+[data-interface-design=v2] .v2-queues-page #queue-jobs .v2-queue-grip>svg{margin-inline-end:0}
+[data-interface-design=v2] .v2-queues-page #queue-jobs .queue-file-name>svg{margin-inline-end:5px}
+[data-interface-design=v2] .v2-queues-page #queue-jobs .v2-queue-member-label{
+ inline-size:calc(100% - 46px);gap:1px;
 }
