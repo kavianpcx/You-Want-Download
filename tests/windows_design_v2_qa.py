@@ -17,6 +17,7 @@ import win32con
 import win32clipboard
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
+from pywinauto import mouse
 
 ARCHIVE = 'Debian workstation recovery'
 FIXTURE = bytes(range(256)) * 65536
@@ -145,7 +146,10 @@ def main():
                 return next((w for w in desktop.windows(title=title) if w.is_visible() and w.element_info.process_id!=old_pid),None)
             return wait(match,f'window {title} did not open',40)
         def pic(w,name):
-            w.set_focus();time.sleep(.35)
+            w.set_focus()
+            r=w.rectangle()
+            mouse.move(coords=(max(0,r.left-6),max(0,r.top-6)))
+            time.sleep(.45)
             img=w.capture_as_image()
             if not img or not img.getbbox():raise AssertionError('window screenshot is blank')
             img.save(out/(name+'.png'))
@@ -173,8 +177,16 @@ def main():
         def action(w,name):
             return click(w,name,prefix=True)
         def change(w,design,via_updates=False):
+            w.set_focus()
             if via_updates:
                 action(w,'Updates')
+                try:
+                    pick(w,'Try Design Version 2',timeout=4)
+                except AssertionError:
+                    # After a process restart, the first native mouse click may
+                    # only activate the window. Retrying navigation is reversible.
+                    button=pick(w,'Updates',prefix=True)
+                    button.invoke()
                 action(w,'Try Design Version 2')
             else:
                 action(w,'Settings')

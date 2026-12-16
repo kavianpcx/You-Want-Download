@@ -167,4 +167,4 @@ html[data-interface-design="v2"] .v2-details-live-top{display:flex;justify-conte
 html[data-interface-design="v2"] .v2-details-live svg{inline-size:100%;block-size:60px;overflow:visible;background:linear-gradient(to bottom,var(--v2-border) 1px,transparent 1px);background-size:100% 20px}
 html[data-interface-design="v2"] .v2-details-live polyline{fill:none;stroke:var(--v2-graph);stroke-width:2;vector-effect:non-scaling-stroke;}
 html[data-interface-design="v2"] .v2-details-live circle{fill:var(--v2-graph)}
-html[data-interface-design="v2"] .v2-hero-graph-fill{fill:color-mix(in srgb,var(--v2-graph) 24%,transparent);}
+html[data-interface-design="v2"] .v2-hero-graph-fill{stroke:none;fill:color-mix(in srgb,var(--v2-graph) 24%,transparent);}
