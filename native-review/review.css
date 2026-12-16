@@ -163,3 +163,14 @@ footer button:focus-visible::after{
  #review-loading span,.type[data-icon-state=pending]::before{animation:review-loading-pulse 1.15s ease-in-out infinite alternate}
  @keyframes review-loading-pulse{to{opacity:.32}}
 }
+
+/* Keyboard-active queue choices and review checkboxes use the same palette. */
+html[data-theme] #queue-picker option{background:var(--panel);color:var(--text)}
+html[data-theme] #queue-picker option:checked{background:var(--accent-bg);color:var(--accent)}
+html[data-theme] input[type=checkbox]:hover:not(:disabled){border-color:var(--accent)}
+html[data-theme] input[type=checkbox]:disabled{opacity:.52;cursor:not-allowed}
+@media(forced-colors:active){
+ .queue-select::after{display:none}
+ #queue-picker,#queue-picker::picker(select){appearance:auto}
+ button:focus-visible,input:focus-visible,#queue-picker:focus-visible{outline-color:Highlight}
+}

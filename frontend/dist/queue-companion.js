@@ -25,7 +25,7 @@
      compact=initialCompact===true;
      if(['cinema','light','cute','black','matrix'].includes(theme))root.dataset.theme=theme;
      else delete root.dataset.theme;
-     if(['en','fa'].includes(language)){root.lang=language;window.ywdSetLanguage?.(language);}
+     window.ywdSetLanguage?.(language);
      await native.Ready();
      return queueId||'';
    }

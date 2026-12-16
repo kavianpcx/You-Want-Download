@@ -98,6 +98,21 @@ def run(page, base):
     assert (sidebar.bounding_box()['x'], main.bounding_box()['x']) == x_before
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
+    for locale, translated_heading in {
+        'es':'Apariencia', 'tr':'Görünüm', 'ar':'المظهر', 'fr':'Apparence',
+        'de':'Darstellung', 'ja':'外観', 'ko':'모양', 'zh-Hans':'外观',
+    }.items():
+        panel.locator(f'input[value="{locale}"]').check()
+        expect(page.locator('html')).to_have_attribute('lang',locale)
+        expect(heading).to_have_text(translated_heading)
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), locale
+        assert (sidebar.bounding_box()['x'], main.bounding_box()['x']) == x_before, locale
+        summary=page.locator('#summary')
+        summary.evaluate("el=>el.textContent='5 downloads · 1 active · 2 queued'")
+        expect(summary).not_to_have_text('5 downloads · 1 active · 2 queued',use_inner_text=False)
+        assert page.evaluate("window.ywdLocaleCopy[document.documentElement.lang].size >= 110"), locale
+    panel.locator('input[value=fa]').check()
+
     assert page.evaluate("localStorage.getItem('ywd.appearance.v1')") is None
     page.locator('#settings-form button[type=submit]').click()
     page.reload()
@@ -106,6 +121,13 @@ def run(page, base):
     page.locator('.nav-btn[data-view=settings]').click()
     expect(panel.locator('input[value=cute]')).to_be_checked()
     expect(panel.locator('input[value=fa]')).to_be_checked()
+    panel.locator('input[value=ar]').check()
+    page.locator('#settings-form button[type=submit]').click()
+    page.reload()
+    expect(page.locator('html')).to_have_attribute('lang', 'ar')
+    expect(page.locator('html')).to_have_attribute('data-theme', 'cute')
+    page.locator('.nav-btn[data-view=settings]').click()
+    expect(heading).to_have_text('المظهر')
     panel.locator('input[value=en]').check()
     expect(heading).to_have_text('Appearance')
     expect(page.locator('html')).to_have_attribute('lang', 'en')

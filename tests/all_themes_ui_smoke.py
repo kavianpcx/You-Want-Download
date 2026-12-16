@@ -59,6 +59,21 @@ def run(browser, url):
                     "el => getComputedStyle(el).fontSize") == "12px"
                 themed(page, "#select-visible")
             page.locator('.nav-btn[data-view="all"]').click()
+            picker = page.locator("#file-type-control .select-trigger")
+            page.keyboard.press("Tab")
+            picker.focus()
+            assert picker.evaluate("el => getComputedStyle(el).outlineStyle === 'solid'"), theme
+            checkbox = page.locator("#select-visible")
+            checkbox.check()
+            assert checkbox.evaluate("""el => {
+                const expected = document.createElement('span');
+                expected.style.backgroundColor = 'var(--theme-action,#8bbaff)';
+                document.body.append(expected);
+                const match = getComputedStyle(el).backgroundColor === getComputedStyle(expected).backgroundColor;
+                expected.remove();
+                return match && getComputedStyle(el, '::after').content === 'none';
+            }"""), (theme, "checkbox theme and single checkmark")
+            checkbox.uncheck()
             # Force four different digit lengths without inserting thousands of
             # rows, then measure all actual labels and aligned count columns.
             assert page.locator("#navigation").evaluate("""nav => {

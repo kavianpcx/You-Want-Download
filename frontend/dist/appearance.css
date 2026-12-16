@@ -71,7 +71,7 @@ html:is([data-theme="cinema"],[data-theme="light"],[data-theme="cute"],[data-the
   .paste-status.duplicate,.paste-status.checking
 ) { background:var(--panel2); border-color:var(--line); }
 html:is([data-theme="cinema"],[data-theme="light"],[data-theme="cute"],[data-theme="black"],[data-theme="matrix"]) :is(#select-visible,.row-select,.scheduler-choice input,.scheduler-weekdays input) {
-  accent-color:var(--theme-action); border-color:var(--line); color:var(--text);
+  accent-color:var(--theme-action); border-color:var(--line); color:var(--theme-on-action); background:var(--theme-input);
 }
 html:is([data-theme="cinema"],[data-theme="light"],[data-theme="cute"],[data-theme="black"],[data-theme="matrix"]) :is(
   #select-visible:is(:checked,:indeterminate),.row-select:checked,
@@ -350,4 +350,55 @@ html[data-theme] .browser-batch .paste-file-icon[data-file-type=pages]{
  :is(#paste-batch-mode .scheduler-choice input[type=radio],#download-properties .properties-restart input[type=checkbox]):checked::after{
   display:none;
  }
+}
+
+/* Common controls outside dedicated compact components (queue retries, bulk
+   selection, new forms). Keep native controls in Windows High Contrast. */
+:where(input[type=checkbox],input[type=radio]){
+ appearance:none;display:inline-grid;place-items:center;vertical-align:middle;
+ box-sizing:border-box;inline-size:16px;block-size:16px;flex:0 0 16px;
+ margin:0;border:1px solid var(--dim,#7387a2);border-radius:4px;
+ background:var(--theme-input,var(--panel));color:var(--theme-on-action,#101b2c);
+ cursor:pointer;
+}
+:where(input[type=radio]){border-radius:50%}
+:where(input[type=checkbox],input[type=radio]):hover:not(:disabled){border-color:var(--accent)}
+:where(input[type=checkbox],input[type=radio]):is(:checked,:indeterminate){
+ background:var(--theme-action,var(--accent,#8bbaff));border-color:var(--theme-action,var(--accent,#8bbaff));
+}
+:where(input[type=checkbox]):checked::after{
+ content:"";width:8px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;
+ transform:translateY(-1px) rotate(-45deg);
+}
+:where(input[type=checkbox]):indeterminate::after{
+ content:"";width:8px;height:2px;border:0;background:currentColor;transform:none;
+}
+:where(input[type=radio]):checked::after{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+/* These controls already draw their marks using ::before. */
+:is(.paste-review,.queue-scheduler,.queue-import-dialog) input:is([type=checkbox],[type=radio])::after,
+:is(#select-visible,.row-select)::after{content:none}
+:is(input[type=checkbox],input[type=radio]):disabled{opacity:.52;cursor:not-allowed}
+:is(button,summary,input,select,textarea):focus-visible{outline:2px solid var(--accent,#8bbaff);outline-offset:2px}
+
+html[data-theme] :is(.secondary-btn,.small-btn,.tool-btn,.select-trigger,.select-options){
+ border-color:var(--line);color:var(--text);
+}
+html[data-theme] :is(.secondary-btn,.small-btn,.tool-btn){background:var(--panel2)}
+html[data-theme] :is(.secondary-btn,.small-btn,.tool-btn,.select-trigger):hover:not(:disabled),
+html[data-theme] .select-option:is(:hover,.is-active){
+ border-color:var(--accent);background:var(--theme-hover);color:var(--text);
+}
+html[data-theme] .select-option[aria-selected=true]{background:var(--accent-bg);color:var(--accent)}
+html[data-theme] .select-arrow{border-color:var(--muted)}
+html[data-theme] .queue-dialog :is(.queue-retry-toggle,.queue-toggle) input:is(:checked,:indeterminate){
+ background:var(--theme-action);border-color:var(--theme-action);color:var(--theme-on-action);
+}
+@media (forced-colors:active){
+ input:is([type=checkbox],[type=radio]){
+  appearance:auto!important;accent-color:auto!important;color:revert!important;
+  background:revert!important;border:revert!important;forced-color-adjust:auto!important;
+ }
+ input:is([type=checkbox],[type=radio])::before,
+ input:is([type=checkbox],[type=radio])::after{content:none!important}
+ :is(button,summary,input,select,textarea):focus-visible{outline-color:Highlight}
 }

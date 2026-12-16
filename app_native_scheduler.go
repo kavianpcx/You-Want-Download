@@ -40,7 +40,9 @@ func (s schedulerOpen) normalized() schedulerOpen {
 	default:
 		s.Theme = "classic"
 	}
-	if s.Language != "fa" {
+	switch s.Language {
+	case "en", "fa", "es", "tr", "ar", "fr", "de", "ja", "ko", "zh-Hans":
+	default:
 		s.Language = "en"
 	}
 	return s
