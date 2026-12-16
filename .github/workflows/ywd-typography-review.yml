@@ -1,0 +1,83 @@
+name: YWD targeted typography Windows review only
+on:
+  push:
+    branches: ['qa/ywd-typography-review']
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install native screenshot and accessibility tools
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Missing UI automation dependencies' }
+      - name: Download exact currently shipped Windows app for baseline
+        if: contains(github.event.head_commit.message, '[baseline]')
+        shell: pwsh
+        run: |
+          New-Item review -ItemType Directory -Force | Out-Null
+          $exe='review/You-Want-Download-0.5.34-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.34-rc.1/You-Want-Download-0.5.34-Portable.exe' -OutFile $exe
+          if ((Get-FileHash $exe).Hash.ToLowerInvariant() -ne '654ca23939b48a3cb241b686757075b386d98767edebfbda54dd9a78b43af708') { throw 'Baseline executable did not match the shipped bytes' }
+      - uses: actions/setup-go@v5
+        if: "!contains(github.event.head_commit.message, '[baseline]')"
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        if: "!contains(github.event.head_commit.message, '[baseline]')"
+        with:
+          node-version: '22'
+      - name: Build actual Wails Windows x64 and NSIS setup
+        if: "!contains(github.event.head_commit.message, '[baseline]')"
+        shell: pwsh
+        run: |
+          go test -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Windows tests failed' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails tool failed to install' }
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Browser helper failed to build' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags '-X main.Version=0.5.34'
+          if ($LASTEXITCODE -ne 0) { throw 'Wails application failed to build' }
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS failed to install' }
+          Push-Location build/windows
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' '/DAPP_VERSION=0.5.34' installer.nsi
+          $code=$LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw 'NSIS setup failed to build' }
+          $installer=(Resolve-Path 'release/You-Want-Download-0.5.34-x64-Setup.exe').Path
+          $target=Join-Path $env:RUNNER_TEMP 'You Want Download Typography Review'
+          $p=Start-Process -FilePath $installer -ArgumentList ('/S /D=' + $target) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Review package failed to install' }
+          $app=Join-Path $target 'You-Want-Download.exe'
+          $hash=(Get-FileHash $app).Hash.ToLowerInvariant()
+          if ($hash -ne (Get-FileHash 'build/bin/You-Want-Download.exe').Hash.ToLowerInvariant()) { throw 'Installed and standalone builds are not byte-identical' }
+          New-Item review -ItemType Directory -Force | Out-Null
+          Copy-Item $app 'review/You-Want-Download-0.5.34-Portable.exe'
+          [ordered]@{commit=$env:GITHUB_SHA;run=$env:GITHUB_RUN_ID;portable_sha256=$hash;setup_sha256=(Get-FileHash $installer).Hash.ToLowerInvariant();installed_parity=$true} | ConvertTo-Json | Set-Content review/package-evidence.json -Encoding utf8NoBOM
+      - name: Capture actual Windows Downloads, Queues and both selectors
+        shell: pwsh
+        run: |
+          python -u tests/windows_typography_review.py 'review/You-Want-Download-0.5.34-Portable.exe' --out screenshots
+          if ($LASTEXITCODE -ne 0) { throw 'Native typography screenshot collection did not pass' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-typography-native-evidence
+          path: |
+            screenshots/*
+            review/package-evidence.json
+          if-no-files-found: warn
+          retention-days: 10
