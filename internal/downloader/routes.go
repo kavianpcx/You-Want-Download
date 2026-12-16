@@ -149,9 +149,6 @@ func newDownloadTransport(base *http.Transport) *http.Transport {
 	if t.TLSClientConfig != nil {
 		t.TLSClientConfig.NextProtos = nil
 	}
-	t.Protocols = new(http.Protocols)
-	t.Protocols.SetHTTP1(true)
-	t.Protocols.SetHTTP2(true)
 	t.ForceAttemptHTTP2 = true
 	return t
 }
