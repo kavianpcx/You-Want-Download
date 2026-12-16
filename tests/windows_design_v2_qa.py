@@ -34,15 +34,20 @@ class Handler(BaseHTTPRequestHandler):
     def respond(self, write):
         if self.path.startswith('/missing'): self.send_error(404); return
         if self.path.startswith('/retry-proof') and not retry_released.is_set(): self.send_error(503); return
-        if self.path=='/installed-toolbar-fixture':
+        if self.path in ('/installed-toolbar-fixture','/installed-toolbar-fixture-dark'):
             # Link display only: the reserved example.com URLs are never
             # fetched or started by this end-to-end handoff check.
-            links=''.join(f'<a href="https://downloads.example.com/final-proof.part{i:02d}.rar">Fixture archive part {i:02d}</a>' for i in range(1,14))
-            html=('<!doctype html><meta charset=utf-8><title>YWD installed toolbar test</title>'
-                '<style>body{background:#edf1f8;color:#182130;font:16px Segoe UI,sans-serif;padding:42px}'
-                'main{max-width:680px;margin:auto;padding:28px;background:white;border-radius:14px}'
-                'a{display:block;color:#164ac5;padding:7px;line-height:20px}</style>'
-                '<main><h1>Archive selection fixture</h1><p>Thirteen selectable files. Nothing is downloaded by this check.</p>'+
+            dark=self.path.endswith('-dark')
+            names=('بخش آرشیو آزمایشی','جزء الأرشيف التجريبي') if dark else ('Fixture archive part','Fixture archive part')
+            links=''.join(f'<a href="https://downloads.example.com/final-proof.part{i:02d}.rar">{names[i%2]} {i:02d}</a>' for i in range(1,14))
+            colors=('#090f1a','#eef3ff','#141f31','#82aaff') if dark else ('#edf1f8','#182130','#ffffff','#164ac5')
+            title,copy=('آزمایش انتخاب پیوندها','سیزده فایل قابل انتخاب است؛ این آزمون دانلودی را شروع نمی‌کند.') if dark else (
+                'Archive selection fixture','Thirteen selectable files. Nothing is downloaded by this check.')
+            html=(f'<!doctype html><html dir="{"rtl" if dark else "ltr"}"><meta charset=utf-8><title>YWD installed toolbar test</title>'
+                f'<style>body{{background:{colors[0]};color:{colors[1]};font:16px Segoe UI,sans-serif;padding:42px}}'
+                f'main{{max-width:680px;margin:auto;padding:28px;background:{colors[2]};border-radius:14px}}'
+                f'a{{display:block;color:{colors[3]};padding:7px;line-height:20px}}</style>'
+                f'<main><h1>{title}</h1><p>{copy}</p>'+
                 links+'<a href="https://downloads.example.com/article">Ordinary navigation link</a></main>').encode()
             self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8')
             self.send_header('Content-Length',str(len(html)));self.end_headers()
@@ -852,14 +857,35 @@ def main():
                             page.screenshot(path=str(out/'installed-windows-chromium-toolbar.png'))
                             bounds=bar.bounding_box()
                             assert bounds and bounds['width']>80,'Native handoff toolbar not placed'
-                            page.mouse.click(bounds['x']+16,bounds['y']+20)
+                            selection_before=page.evaluate('getSelection().toString()')
+                            view=page.evaluate('({width:innerWidth,height:innerHeight})')
+                            gx,gy=bounds['x']+bounds['width']-18,bounds['y']+20
+                            dx=105 if gx<view['width']/2 else -105
+                            dy=52 if gy<view['height']/2 else -52
+                            page.mouse.move(gx,gy);page.mouse.down()
+                            page.mouse.move(gx+dx,gy+dy,steps=9);page.mouse.up()
+                            moved=bar.bounding_box()
+                            assert moved and abs(moved['x']-bounds['x'])>35,'Trusted grip drag did not move toolbar'
+                            assert page.evaluate('getSelection().toString()')==selection_before,'Drag lost the selected links'
+                            assert not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'Drag triggered import'
+                            page.screenshot(path=str(out/'installed-windows-chromium-dragged.png'))
+                            page.mouse.click(moved['x']+16,moved['y']+20)
                             imported=window(title='You Want Download - Review browser downloads')
                             try:
                                 pick(imported,'final-proof.rar',('CheckBox','Text','DataItem'),True,15)
                                 pick(imported,'final-proof.part01.rar',('CheckBox','Text','DataItem'),True,15)
+                                for label in ('Hide HTML and web pages','Hide folder and navigation links'):
+                                    filter_control=pick(imported,label,('CheckBox',),True,5)
+                                    if filter_control.get_toggle_state()==1:filter_control.click_input()
+                                pick(imported,'13 links visible',('Text','DataItem'),True,8)
                                 assert len(browser.pages)==1,'Intermediate browser page unexpectedly opened'
                                 pic(imported,'installed-windows-native-import')
                             finally:imported.close()
+                            page.bring_to_front();page.goto(host+'/installed-toolbar-fixture-dark')
+                            page.locator('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm-controller="on"]').wait_for(state='attached',timeout=8000)
+                            page.keyboard.press('Control+a');bar.wait_for(state='visible',timeout=8000)
+                            assert page.locator('html').get_attribute('dir')=='rtl','RTL fixture did not load'
+                            page.screenshot(path=str(out/'installed-windows-chromium-dark-rtl-toolbar.png'))
                         finally:browser.close()
                 finally:
                     if recorder and recorder.poll() is None:

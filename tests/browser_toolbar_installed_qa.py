@@ -162,15 +162,35 @@ def main(port):
         logs = lambda: [json.loads(row) for row in (temp/'requests.ndjson').read_text().splitlines()] if (temp/'requests.ndjson').exists() else []
         env = dict(os.environ, HOME=str(temp), XDG_CONFIG_HOME=str(temp / '.config'), YWD_NATIVE_FIXTURE=str(temp))
         extension = BASE / 'browser-extension'
-        context = pw.chromium.launch_persistent_context(str(temp/'browser'), executable_path=CHROME,
-            headless=True, env=env, ignore_default_args=['--disable-extensions'],
-            args=['--no-sandbox','--disable-dev-shm-usage',f'--disable-extensions-except={extension}',f'--load-extension={extension}'],
-            viewport={'width':1000,'height':650},
-            **({'record_video_dir':str(OUT/'recordings'),'record_video_size':{'width':1000,'height':650}}
-               if os.environ.get('YWD_TOOLBAR_RECORD') else {}))
-        worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker', timeout=12000)
-        assert worker.url.startswith('chrome-extension://'+EXTENSION+'/'),worker.url
-        page = context.pages[0]
+        content_script_only=os.environ.get('YWD_TOOLBAR_CONTENT_SCRIPT_ONLY')=='1'
+        recording=({'record_video_dir':str(OUT/'recordings'),'record_video_size':{'width':1000,'height':650}}
+                   if os.environ.get('YWD_TOOLBAR_RECORD') else {})
+        if content_script_only:
+            # Fallback covers only content script logic, not the installed-extension
+            # lifecycle. Its screenshots and measurements must remain labeled.
+            browser=pw.chromium.launch(executable_path=CHROME,headless=True,env=env,args=['--no-sandbox'])
+            context=browser.new_context(viewport={'width':1000,'height':650},**recording)
+            def receive_fixture(_source,message):
+                with (temp/'requests.ndjson').open('a') as log:
+                    log.write(json.dumps({'links':message['links']})+'\n')
+                time.sleep(.65)
+                return {'ok':(temp/'mode').read_text()=='ready'}
+            context.expose_binding('__qaNativeFixture',receive_fixture)
+            context.add_init_script("""
+                window.chrome={runtime:{sendMessage:message=>window.__qaNativeFixture(message)},storage:{
+                  local:{get:async()=>({})},onChanged:{addListener:fn=>{window.qaPopupPreference=fn},removeListener:()=>{}}}};
+            """+ "document.addEventListener('DOMContentLoaded',()=>{"+(extension/'selection-button.js').read_text()+"});")
+            # Real content script normally runs at document_end; evaluate it at
+            # that time below for the restricted-environment fallback.
+            page=context.new_page()
+        else:
+            context = pw.chromium.launch_persistent_context(str(temp/'browser'), executable_path=CHROME,
+                headless=True, env=env, ignore_default_args=['--disable-extensions'],
+                args=['--no-sandbox','--disable-dev-shm-usage',f'--disable-extensions-except={extension}',f'--load-extension={extension}'],
+                viewport={'width':1000,'height':650},**recording)
+            worker = context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker', timeout=12000)
+            assert worker.url.startswith('chrome-extension://'+EXTENSION+'/'),worker.url
+            page=context.pages[0]
         cdp = context.new_cdp_session(page)
         errors = []
         page.on('pageerror',lambda event: errors.append(str(event)))
@@ -289,12 +309,15 @@ def main(port):
         (temp/'mode').write_text('ready')
         hit(page,cdp,'.action');overlay.wait_for(state='hidden')
         assert len(logs())==5
-        worker.evaluate("chrome.storage.local.set({'ywd-selection-popup': false})")
+        if content_script_only:
+            page.evaluate("qaPopupPreference({'ywd-selection-popup':{newValue:false}},'local')")
+        else:
+            worker.evaluate("chrome.storage.local.set({'ywd-selection-popup': false})")
         page.wait_for_selector('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm-controller="off"]', state='attached')
         scan(page)
         assert not overlay.is_visible()
         assert not errors,errors
-        evidence.update(browser=cdp.send('Browser.getVersion'),native_fixture_messages=[len(x['links']) for x in logs()],checks=[
+        evidence.update(mode='content-script-only, mocked native reply' if content_script_only else 'installed extension, actual browser native-message wire',browser=cdp.send('Browser.getVersion'),native_fixture_messages=[len(x['links']) for x in logs()],checks=[
             'MV3 extension and service worker installed on real Chrome','one partial selection and three links','13-part RTL with long filenames, Arabic and Persian plus relative URL resolution',
             '180/200 exact counts and 201 capped','duplicate fragments and ordinary links excluded, explicit download accepted','dynamic addition', 'scroll and page-scale zoom',
             'mouse drag and edge clamp with no import, keyboard focus and movement','single confirmed native-message request despite repeat clicks',
@@ -302,9 +325,12 @@ def main(port):
             limitations=['Native receiver in this Linux QA is a controlled protocol fixture, not Wails; verify actual Windows continuation separately.',
                          'Page-scale zoom exercises visualViewport; browser settings UI zoom is separate.', 'Chrome tested in this run; Edge needs its own executable.',
                          'Round trips include Playwright and browser dispatch, not isolated script CPU benchmarks.'])
+        if content_script_only:
+            evidence['checks'][0]='Actual content script in Chromium with mock extension APIs, not installed'
+            evidence['checks'][9]='Single fixture bridge acknowledgement; browser native messaging not exercised'
         context.close()
     (OUT/'browser-toolbar-installed-report.json').write_text(json.dumps(evidence,indent=2))
-    print('PASS: installed Chrome extension, local native wire, 1/3/13/180/200 selected, 201 cap, repeated-click gate, RTL and real browser gestures')
+    print('PASS: '+evidence['mode']+', 1/3/13/180/200 selected, 201 cap, repeated-click gate, RTL and real browser gestures')
 
 
 if __name__ == '__main__':

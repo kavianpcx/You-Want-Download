@@ -30,7 +30,7 @@
   };
   let popupReady = !chrome.storage?.local, popupEnabled = popupReady, pendingGesture = false;
   let host, bar, action, count, status, chosen = [], dismissed = '', displayed = '', pointerStart;
-  let pendingReview, scanFrame=0, positionFrame=0, scannedPoints=[], anchorBox, lastView;
+  let pendingReview, scanFrame=0, positionFrame=0, scannedPoints=[], anchors=[], anchorBox, lastView;
   let directStatus, inFlight = false, selectChord = false, selectDeadline = 0, pinned, drag;
   const applyPopup = value => {
     if(!isCurrent())return;
@@ -72,16 +72,20 @@
         && !hostName.endsWith('.home.arpa');
     } catch { return false; }
   }
-  function selectedLinks(selection) {
+  const fileMime=/^(?:audio\/|video\/|image\/|application\/(?:octet-stream|zip|pdf|epub\+zip|gzip|x-(?:7z-compressed|rar-compressed|tar|msdownload)|vnd\.rar)(?:$|\s*;))/i;
+  function selectedLinks(selection, geometry=[]) {
     const found=new Map(), ranges=[];
     let remaining=4000, remainingText=maxSelectedText, intersectsAnchor=false;
     const editable='input,textarea,[contenteditable]:not([contenteditable=false])';
-    function add(url, explicit=false) {
+    function add(url, explicit=false, anchor=null) {
       if(!candidate(url))return;
       const parsed=new URL(url);
       if(!explicit&&!filePath.test(parsed.pathname)&&!splitArchive.test(parsed.pathname))return;
       parsed.hash=''; // fragments are not sent in an HTTP download request
-      if(!found.has(parsed.href))found.set(parsed.href,url);
+      if(!found.has(parsed.href)){
+        found.set(parsed.href,url);
+        if(anchor)geometry.push(anchor);
+      }
     }
     for(let i=0;i<Math.min(selection?.rangeCount||0,8);i++){
       const r=selection.getRangeAt(i), common=r.commonAncestorContainer;
@@ -96,7 +100,7 @@
         if(r.compareBoundaryPoints(Range.END_TO_START,text)>=0 ||
            r.compareBoundaryPoints(Range.START_TO_END,text)<=0)return;
         intersectsAnchor=true;
-        add(anchor.href,anchor.hasAttribute('download'));
+        add(anchor.href,anchor.hasAttribute('download')||fileMime.test(anchor.type),anchor);
       }
       accept(root.closest('a[href]'));
       // Skip out-of-range subtrees. Count visited siblings too; a selection
@@ -145,7 +149,7 @@
   function hide() {
     if(host)host.style.setProperty('display','none','important');
     chosen=[];
-    scannedPoints=[];
+    scannedPoints=[];anchors=[];
     anchorBox=lastView=null;
   }
   function updateNotice(message) {
@@ -195,16 +199,16 @@
         background:transparent;border:0;border-radius:7px;cursor:pointer;padding:0;font:inherit}
       .action{display:flex;align-items:center;gap:7px;min-width:55px;width:auto;height:32px;padding-inline-end:6px;color:var(--text)}
       .brand{position:relative;display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:8px;
-        color:#fff;background:#2d5ee2}
+        color:#fff;background:var(--accent)}
       .count{font-variant-numeric:tabular-nums;min-width:9px;text-align:center;direction:ltr;unicode-bidi:isolate}
       .separator{width:1px;height:17px;background:rgba(255,255,255,.10)}
       .grip{cursor:grab;touch-action:none}
       .grip:active,.grip[data-dragging]{cursor:grabbing}
       button:enabled:hover{background:#242934;color:var(--text)}
       button:enabled:active{background:#2b3345}
-      .action:enabled:hover .brand{background:#3467ee}
-      .action:enabled:active .brand{background:#254fc4}
-      button:focus-visible{outline:2px solid #91afff;outline-offset:-1px}
+      .action:enabled:hover .brand{background:#3e6ee9}
+      .action:enabled:active .brand{background:#305dcd}
+      button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
       button:disabled{cursor:default}
       .activity{display:none;box-sizing:border-box;width:14px;height:14px;border:1.75px solid #b7c9ff;border-top-color:#fff;border-radius:50%}
       [data-state=detecting] .brand svg,[data-state=opening] .brand svg{display:none}
@@ -307,10 +311,17 @@
       const inView=box=>box.height&&box.bottom>=top-edge&&box.top<=bottom+edge&&box.right>=left-edge&&box.left<=right+edge;
       let rect=caret.getBoundingClientRect();
       if(!inView(rect)){
-        const fragments=sel.getRangeAt(sel.rangeCount-1).getClientRects();
+        // Only matched anchors or endpoints are queried. Do not materialize
+        // every client rectangle of a huge or offscreen selected Range.
         rect=null;
-        for(let i=fragments.length-1;i>=0;i--){
-          if(inView(fragments[i])){rect=fragments[i];break;}
+        for(let i=anchors.length-1;i>=0;i--){
+          const box=anchors[i].getBoundingClientRect();
+          if(inView(box)){rect=box;break;}
+        }
+        if(!rect&&sel.anchorNode){
+          caret.setStart(sel.anchorNode,sel.anchorOffset);caret.collapse(true);
+          const box=caret.getBoundingClientRect();
+          if(inView(box))rect=box;
         }
       }
       anchorBox=rect;lastView=view;
@@ -334,7 +345,8 @@
     if(!popupEnabled)return;
     const sel=getSelection();
     if(!sel || sel.isCollapsed || !sel.rangeCount){dismissed='';hide();return;}
-    const links=selectedLinks(sel);
+    const matchedAnchors=[];
+    const links=selectedLinks(sel,matchedAnchors);
     if(!links.length){hide();return;}
     const signature=JSON.stringify(links);
     if(signature!==displayed)pinned=null;
@@ -342,7 +354,7 @@
     if(dismissed===displayed){hide();return;}
     if(!host?.isConnected)make();
     if(directStatus?.isConnected)directStatus.remove();
-    chosen=links;
+    chosen=links;anchors=matchedAnchors;
     scannedPoints=points();anchorBox=lastView=null;
     const tooMany=links.length>maxLinks;
     setToolbarState(tooMany?'limited':pendingReview?.signature===signature?'opening':'ready',

@@ -118,3 +118,33 @@ jobs:
           path: qa-design-v2-perf/
           if-no-files-found: warn
           retention-days: 7
+  installed-toolbar:
+    name: Installed browser toolbar review (no release)
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify unchanged browser messaging protocol
+        run: node tests/browser_extension_test.mjs
+      - name: Install Chromium and record the actual extension
+        env:
+          YWD_TOOLBAR_OUT: qa-installed-toolbar
+          YWD_TOOLBAR_RECORD: '1'
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          export YWD_TOOLBAR_CHROME="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          python tests/browser_toolbar_installed_qa.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-v2-installed-toolbar
+          path: qa-installed-toolbar/
+          if-no-files-found: warn
+          retention-days: 7
