@@ -580,7 +580,8 @@ def refreshed_url_preserves_progress(page,base):
     assert page.evaluate('fixture.jobs[0].downloaded')==2048
     assert page.evaluate("fixture.calls.at(-1)") == ['resume','older']
     page.evaluate("Object.assign(fixture.jobs[0],{status:'error',error:'The alternate file failed its integrity check.'});fixture.emit()")
-    expect(page.locator('#toast')).to_have_text('Resume failed. Select the file to see the error.')
+    expect(page.locator('#download-failure-notice')).to_be_visible()
+    expect(page.locator('#download-failure-heading')).to_have_text('A download needs attention')
     row.get_by_text('Existing.zip',exact=True).click()
     expect(page.locator('#detail-error')).to_have_text('The alternate file failed its integrity check.')
 
