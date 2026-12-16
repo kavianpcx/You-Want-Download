@@ -113,8 +113,7 @@ jobs:
     timeout-minutes: 32
     strategy:
       fail-fast: false
-      matrix:
-        scenario: [install, browsers, updater]
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[only-workflows]') && '{"scenario":["workflows"]}' || '{"scenario":["install","browsers","updater","workflows"]}') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -174,6 +173,19 @@ jobs:
           $old=(Get-ChildItem 'public-extension' -Filter 'manifest.json' -Recurse | Select-Object -First 1).FullName
           if (-not $old) { throw 'Public browser bundle manifest missing' }
           python -u tests/windows_rc_extension.py (Join-Path $target 'You-Want-Download.exe') --portable-exe 'qa-package/You-Want-Download-0.5.33-Portable.exe' --baseline-manifest $old --out qa-rc-browser
+      - name: Run existing workflows, varied connections, and repeated native imports
+        if: matrix.scenario == 'workflows'
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Workflow harness dependencies failed' }
+          $target=Join-Path $env:RUNNER_TEMP 'You Want Download RC workflows'
+          $installer=(Resolve-Path 'qa-package/You-Want-Download-0.5.33-x64-Setup.exe').Path
+          $p=Start-Process -FilePath $installer -ArgumentList ('/S /D=' + $target) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
+          $app=Join-Path $target 'You-Want-Download.exe'
+          if ((Get-FileHash $app).Hash -ne (Get-FileHash 'qa-package/You-Want-Download-0.5.33-Portable.exe').Hash) { throw 'Workflow executable SHA-256 mismatch' }
+          python -u tests/windows_rc_workflows.py $app --output qa-rc-workflows
       - uses: actions/setup-go@v5
         if: matrix.scenario == 'updater'
         with:
@@ -196,5 +208,6 @@ jobs:
             qa-rc-install/*
             qa-rc-browser/*
             qa-rc-updater/*
+            qa-rc-workflows/*
           if-no-files-found: warn
           retention-days: 10
