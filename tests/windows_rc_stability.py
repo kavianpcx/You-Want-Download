@@ -1,5 +1,6 @@
 """Bounded soak against an installed Windows executable. No QA JS/Go injected."""
 import argparse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -22,6 +23,20 @@ DATA = bytes(range(256)) * 32768
 DIGEST = sha256(DATA).hexdigest()
 
 
+@contextmanager
+def managed_server(handler):
+    with ThreadingHTTPServer(('127.0.0.1', 0), handler) as server:
+        worker=Thread(target=server.serve_forever,daemon=True)
+        worker.start()
+        try:
+            yield server
+        finally:
+            # Stop the selector before closing the Windows socket. A cleanup
+            # race after a failure obscures whether the server was live at timeout.
+            server.shutdown()
+            worker.join(timeout=3)
+
+
 def run(args, out, summary):
     marks, lock = {}, Lock()
 
@@ -31,6 +46,10 @@ def run(args, out, summary):
         def do_GET(self): self.respond(True)
         def respond(self, write):
             name = self.path.rsplit('/',1)[-1]
+            if re.fullmatch(r'rc-work-\d+\.bin', name):
+                with lock:
+                    marks.setdefault(name,{}).setdefault('requests',[]).append(
+                        dict(method=self.command, range=self.headers.get('Range',''), time=time.monotonic()))
             if not re.fullmatch(r'rc-(?:work|review)-\d+\.bin', name):
                 return self.send_error(404)
             r = re.fullmatch(r'bytes=(\d+)-(\d*)', self.headers.get('Range',''))
@@ -59,8 +78,7 @@ def run(args, out, summary):
                         if i+65536<=last:time.sleep(.02)
             except OSError: pass
 
-    with tempfile.TemporaryDirectory(prefix='ywd-rc-soak-',ignore_cleanup_errors=True) as temp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
-        Thread(target=server.serve_forever,daemon=True).start()
+    with tempfile.TemporaryDirectory(prefix='ywd-rc-soak-',ignore_cleanup_errors=True) as temp, managed_server(Fixture) as server:
         host=f'http://127.0.0.1:{server.server_port}'
         profile=Path(temp); cfg=profile/'Roaming'/'YouWantDownload';cfg.mkdir(parents=True)
         sink=profile/'Downloads';sink.mkdir()
@@ -120,13 +138,36 @@ def run(args, out, summary):
                 click(w,'Paste links',('Edit',),True,8)
                 clipboard(w,host+'/'+name);send_keys('^v')
                 button=pick(w,'Start selected now',('Button',),True,8)
-                wait(button.is_enabled,'Add URL not enabled',8);button.click_input()
+                wait(button.is_enabled,'Add URL not enabled',8)
+                entry=pick(w,'Paste links',('Edit',),True,8)
+                expected_url=host+'/'+name
+                assert entry.get_value().strip()==expected_url,'Clipboard did not populate the exact QA link'
+                button.click_input()
                 log_sample('submitted')
                 def completed():
                     if not target.is_file() or target.stat().st_size!=len(DATA):return False
                     jobs=json.loads(state.read_text(encoding='utf-8-sig'))['items']
                     return next((j for j in jobs if j['fileName']==name and j['status']=='completed'),None)
-                wait(completed,'Download not durably complete',25)
+                try:
+                    wait(completed,'Download not durably complete',25)
+                except (AssertionError,TimeoutError) as error:
+                    failure=dict(cycle=count,elapsed_s=time.monotonic()-start,error=str(error),
+                                 process_exit=proc.poll(),target_exists=target.exists(),
+                                 target_size=target.stat().st_size if target.is_file() else None)
+                    with lock:failure['http']=dict(marks.get(name,{}))
+                    try:
+                        jobs=json.loads(state.read_text(encoding='utf-8-sig'))['items']
+                        failure['durable_rows']=[{k:j.get(k) for k in ('fileName','status','error','downloaded','size','segments')}
+                                                 for j in jobs if j.get('fileName')==name or j.get('url')==expected_url]
+                    except Exception as diagnostic:failure['durable_read_error']=str(diagnostic)
+                    try:
+                        failure['visible_controls']=[x.window_text() for x in w.descendants() if x.is_visible() and x.window_text()][:150]
+                        w.capture_as_image().save(out/'timeout-window.png')
+                    except Exception as diagnostic:failure['window_diagnostic_error']=str(diagnostic)
+                    summary['failed_cycle']=failure
+                    (out/'timeout-details.json').write_text(json.dumps(failure,indent=2),encoding='utf-8')
+                    log_sample('download-timeout')
+                    raise
                 observed=time.monotonic()
                 if sha256(target.read_bytes()).hexdigest()!=DIGEST: raise AssertionError('download digest mismatch')
                 with lock: transfer=dict(marks.get(name,{}))
