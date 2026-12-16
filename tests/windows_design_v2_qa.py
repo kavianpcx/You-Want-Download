@@ -5,14 +5,18 @@ import json
 import os
 from pathlib import Path
 import re
-import socket
+import ctypes
+from datetime import datetime, timezone
 import subprocess
 import sys
 import tempfile
 from threading import Event, Thread
 import time
-from urllib.request import build_opener, ProxyHandler
-from playwright.sync_api import sync_playwright, expect
+import win32api
+import win32con
+import win32clipboard
+from pywinauto import Desktop
+from pywinauto.keyboard import send_keys
 
 ARCHIVE = 'Debian workstation recovery'
 FIXTURE = bytes(range(256)) * 65536
@@ -30,7 +34,7 @@ class Handler(BaseHTTPRequestHandler):
         if span:
             start=int(span[1]); stop=min(int(span[2]) if span[2] else stop,stop)
             if start>stop: self.send_error(416);return
-        requests.append((self.path, start, write))
+        requests.append((self.path, start, stop, write))
         self.send_response(206 if span else 200)
         if span: self.send_header('Content-Range',f'bytes {start}-{stop}/{len(FIXTURE)}')
         self.send_header('Content-Length',str(stop-start+1))
@@ -55,13 +59,60 @@ def wait(check, why, seconds=30):
         time.sleep(.25)
     raise AssertionError(f'{why} ({err})')
 
+def pick(window,name,kinds=('Button',),prefix=False,timeout=12):
+    def locate():
+        for control in window.descendants():
+            if control.element_info.control_type not in kinds or not control.is_visible():
+                continue
+            label=control.window_text()
+            if label==name or prefix and label.startswith(name):
+                return control
+    return wait(locate,f'control not found: {name}',timeout)
+
+def click(window,name,kinds=('Button',),prefix=False,timeout=12):
+    target=pick(window,name,kinds,prefix,timeout)
+    target.click_input()
+    return target
+
+def clipboard(window,text):
+    def acquire():
+        win32clipboard.OpenClipboard(window.handle)
+        return True
+    wait(acquire,'could not access isolated clipboard',5)
+    try:
+        win32clipboard.EmptyClipboard()
+        win32clipboard.SetClipboardData(win32con.CF_UNICODETEXT,text)
+    finally:
+        win32clipboard.CloseClipboard()
+
+def read_size(window):
+    r=window.rectangle()
+    return r.width(),r.height()
+
+def screen_mode():
+    try:
+        current=win32api.EnumDisplaySettings(None,win32con.ENUM_CURRENT_SETTINGS)
+        if current.PelsWidth>=1460 and current.PelsHeight>=930:
+            return current
+        i=0
+        while True:
+            mode=win32api.EnumDisplaySettings(None,i);i+=1
+            if (mode.PelsWidth,mode.PelsHeight,mode.BitsPerPel)==(1600,1000,32) or (mode.PelsWidth>=1600 and mode.PelsHeight>=980 and mode.BitsPerPel==32):
+                if win32api.ChangeDisplaySettings(mode,0)==win32con.DISP_CHANGE_SUCCESSFUL:
+                    return current
+    except Exception as error:
+        print(f'Could not enlarge runner desktop: {error}',flush=True)
+    return None
+
 def main():
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':
         raise RuntimeError('Native QA requires a disposable Windows GitHub runner.')
     out=Path('qa-design-v2').resolve();out.mkdir(exist_ok=True)
     exe=Path(sys.argv[1]).resolve(strict=True)
-    opener=build_opener(ProxyHandler({}))
-    with tempfile.TemporaryDirectory(prefix='ywd-v2-native-',ignore_cleanup_errors=True) as temp, sync_playwright() as pw, ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
+    current=screen_mode()
+    results={}
+    failures={}
+    with tempfile.TemporaryDirectory(prefix='ywd-v2-native-',ignore_cleanup_errors=True) as temp, ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
         Thread(target=server.serve_forever,daemon=True).start()
         host=f'http://127.0.0.1:{server.server_port}'
         profile=Path(temp)
@@ -78,108 +129,149 @@ def main():
             if status=='completed':p.write_bytes(bytes(1024))
             rows.append(dict(id=f'file-{i}',url=f'{host}/archive-{i}',fileName=name,directory=str(downloads),target=str(p),status=status,total=1024,downloaded=1024 if status=='completed' else 0,error='HTTP 404' if status=='error' else '',createdAt='2026-12-01T11:00:00Z'))
         settings=dict(concurrency=3,segments=1,downloadDirectory=str(downloads),networkMode='system',interfaces=[],retries=2,autoPaste=False)
-        (config/'downloads.json').write_text(json.dumps({'items':rows,'settings':settings,'queues':[]}),encoding='utf-8')
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-        endpoint=f'http://127.0.0.1:{port}'
-        env=dict(os.environ,APPDATA=str(config.parent),USERPROFILE=str(profile),
-                 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-address=127.0.0.1 --remote-debugging-port={port}')
-        proc=subprocess.Popen([str(exe)],env=env)
-        errors=[]
-        def ready(expected):
-            def candidate():
-                targets=json.load(opener.open(endpoint+'/json/list',timeout=1))
-                if not any(t.get('type')=='page' and 'wails.localhost' in t.get('url','') for t in targets): return
-                b=pw.chromium.connect_over_cdp(endpoint,timeout=3000)
-                for c in b.contexts:
-                    for p in c.pages:
-                        if 'wails.localhost' not in p.url:continue
-                        if p.evaluate('async () => {if(!window.ywdStartupReady)return "";await window.ywdStartupReady;return document.documentElement.dataset.interfaceDesign||"original"}')==expected:
-                            p.on('pageerror',lambda e: errors.append(str(e)))
-                            return p
-            return wait(candidate,f'app did not restart into {expected}',45)
-        def pic(page,name):
-            page.wait_for_timeout(120)
-            page.screenshot(path=str(out/(name+'.png')),animations='disabled')
-        def change(page, design):
-            page.locator('[data-view="settings"]').click()
+        (config/'downloads.json').write_text(json.dumps({'items':rows,'settings':settings,'queues':[{'id':'qa-queue','name':'Workstation setup','concurrency':2}]}),encoding='utf-8')
+        env=dict(os.environ,APPDATA=str(config.parent),USERPROFILE=str(profile))
+        desktop=Desktop(backend='uia')
+        def launch():
+            proc=subprocess.Popen([str(exe)],env=env,stdout=(out/'app.log').open('ab'),stderr=subprocess.STDOUT)
+            return proc
+        proc=launch()
+        def window(old_pid=None,title='You Want Download'):
+            def match():
+                return next((w for w in desktop.windows(title=title) if w.is_visible() and w.element_info.process_id!=old_pid),None)
+            return wait(match,f'window {title} did not open',40)
+        def pic(w,name):
+            w.set_focus();time.sleep(.35)
+            img=w.capture_as_image()
+            if not img or not img.getbbox():raise AssertionError('window screenshot is blank')
+            img.save(out/(name+'.png'))
+            print(f'CAPTURE {name} {img.width}x{img.height}',flush=True)
+        def attempt(key,fn):
+            try:
+                fn()
+                results[key]='pass'
+            except Exception as error:
+                failures[key]=str(error)
+                print(f'QA {key}: {error}',flush=True)
+        def resize(w,ww,hh):
+            ok=ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(w.handle),0,15,20,ww,hh,0x04)
+            assert ok,'native SetWindowPos failed'
+            time.sleep(.25)
+            return read_size(w)
+        def select(w,name):
+            return click(w,name,('TabItem','Button'),prefix=True)
+        def action(w,name):
+            return click(w,name,prefix=True)
+        def change(w,design):
+            action(w,'Settings')
             if design=='v2':
-                page.locator('#v2-design-picker button').nth(1).click()
+                action(w,'Version 2')
             else:
-                page.get_by_role('tab',name='Appearance').click()
-                page.locator('#v2-design-picker').get_by_role('button',name='Back to Original design').click()
-            page.locator('.v2-switch-dialog .primary-btn').click(no_wait_after=True)
-        def job(page):
-            return page.evaluate('async ()=>(await window.go.main.App.State()).items.find(j=>j.fileName==="switch-proof.bin")')
-        def active(page):
-            j=job(page);return j and j.get('status')=='downloading' and j.get('downloaded',0)>0
-        def zoom(page,width,height,scale=1):
-            cdp=page.context.new_cdp_session(page)
-            cdp.send('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':scale,'mobile':False,'screenWidth':width,'screenHeight':height})
-            page.evaluate('() => new Promise(requestAnimationFrame)')
-            assert page.evaluate('innerWidth')==width
-            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1')
-            return cdp
+                select(w,'Appearance')
+                action(w,'Back to Original design')
+            pid=w.element_info.process_id
+            action(w,'Apply and restart')
+            after=window(pid)
+            expected='Search or paste a link' if design=='v2' else 'Tasks'
+            pick(after,expected,('Button','MenuItem','Group','Text'),True,30)
+            return after
         try:
-            old=ready('original')
-            assert len(old.locator('.v2-transfer-hero').all())==0
-            old.evaluate('(url)=>window.go.main.App.Add({url,fileName:"switch-proof.bin"})',host+'/switch-proof.bin')
-            wait(lambda:active(old),'test transfer never started',20)
-            change(old,'v2');proc.wait(timeout=25)
-            v2=ready('v2');wait(lambda:active(v2),'transfer was not resumed after V2 restart',25)
-            change(v2,'original');old=ready('original')
-            wait(lambda:active(old),'transfer was not resumed after Original restart',25)
-            fast.set()
-            wait(lambda:(downloads/'switch-proof.bin').exists() and (downloads/'switch-proof.bin').stat().st_size==len(FIXTURE),'test transfer did not complete',25)
-            assert sha256((downloads/'switch-proof.bin').read_bytes()).digest()==sha256(FIXTURE).digest()
-            assert any(start>0 and write for name,start,write in requests if name=='/switch-proof.bin'),requests
-            assert old.evaluate('async()=> (await window.go.main.App.State()).items.find(j=>j.id==="file-2").status')=='paused'
-            print('PASS: Original → V2 → Original with active real transfer; verified exact bytes and paused job unchanged.',flush=True)
+            old=window()
+            pick(old,'Add URL',('Button',),True,30)
             pic(old,'00-original')
-            change(old,'v2');v2=ready('v2')
-            cdp=zoom(v2,1440,900)
-            v2.locator('[data-view="all"]').click()
-            pic(v2,'01-downloads-classic-1440')
-            for theme in ['cinema','light','cute','matrix','black']:
-                v2.evaluate('(theme)=>document.documentElement.dataset.theme=theme',theme)
-                pic(v2,'theme-'+theme)
-            v2.evaluate('delete document.documentElement.dataset.theme')
-            group=v2.locator('.v2-package-row button').first
-            expect(group).to_be_visible(timeout=5000)
-            group.click()
-            v2.locator('[data-id="part-1"]').click()
-            expect(v2.locator('#details')).to_be_visible()
-            pic(v2,'02-expanded-package-and-details')
-            v2.locator('#close-details').click()
-            v2.locator('#new-download').click()
-            pic(v2,'03-add-url')
-            v2.keyboard.press('Escape')
-            assert v2.evaluate('(host)=>window.openYwdBrowserBatch([host+"/sample.zip",host+"/logo.png",host+"/notes.pdf"])',host)
-            pic(v2,'04-browser-import')
-            v2.keyboard.press('Escape')
-            q=v2.evaluate('()=>window.go.main.App.CreateQueue("Workstation setup",2)')
-            v2.locator('#open-named-queues').click()
-            expect(v2.locator('.v2-queues-page')).to_be_visible()
-            pic(v2,'05-queues')
-            v2.locator('[data-view="settings"]').click()
-            for tab in ['general','appearance','downloads','save','proxy']:
-                v2.locator(f'[data-settings-tab="{tab}"]').click()
-                pic(v2,'settings-'+tab)
-            v2.locator('[data-view="updates"]').click()
-            pic(v2,'06-updates')
-            v2.locator('[data-view="all"]').click()
-            for width,height,scale in [(800,560,1),(1024,690,1),(1440,900,1),(1024,690,1.5),(800,560,2)]:
-                cdp.send('Emulation.setDeviceMetricsOverride',{'width':width,'height':height,'deviceScaleFactor':scale,'mobile':False})
-                assert v2.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,scale)
-                pic(v2,f'viewport-{width}-scale-{scale}')
-            cdp.send('Emulation.setDeviceMetricsOverride',{'width':1024,'height':690,'deviceScaleFactor':1,'mobile':False})
-            v2.evaluate("window.ywdSetLanguage('fa')")
-            expect(v2.locator('html')).to_have_attribute('dir','rtl')
-            pic(v2,'rtl-persian')
-            (out/'run-notes.json').write_text(json.dumps({'engine':'Wails WebView2, real download engine','seed':'local isolated download fixture','viewport':'CDP effective viewport and device scale; not physical monitors','page_errors':errors,'images':[p.name for p in out.glob('*.png')]},indent=2))
-            assert not errors,errors
-            print('PASS: native screenshots and effective width/scale checks.',flush=True)
+            def restart_check():
+                old.set_focus();clipboard(old,host+'/switch-proof.bin')
+                action(old,'Add URL')
+                edit=pick(old,'Paste links',('Edit',))
+                edit.click_input();send_keys('^v')
+                action(old,'Start selected now')
+                wait(lambda:any(name=='/switch-proof.bin' and write and stop-start>32768 for name,start,stop,write in requests),'test transfer never started',20)
+                time.sleep(2)
+                v2=change(old,'v2')
+                wait(lambda:any(start>0 and write and stop-start>32768 for name,start,stop,write in requests if name=='/switch-proof.bin'),'the transfer did not resume from partial bytes in V2',18)
+                count=len(requests)
+                before=change(v2,'original')
+                wait(lambda:len([1 for n,s,e,w in requests[count:] if n=='/switch-proof.bin' and w and s>0])>0,'the transfer did not resume after returning to Original',18)
+                fast.set()
+                path=downloads/'switch-proof.bin'
+                wait(lambda:path.exists() and path.stat().st_size==len(FIXTURE),'test transfer did not finish',25)
+                assert sha256(path.read_bytes()).digest()==sha256(FIXTURE).digest()
+                assert next(x for x in json.loads((config/'downloads.json').read_text())['items'] if x['id']=='file-2')['status']=='paused'
+                print('PASS: Original → V2 → Original with real active transfer; exact bytes verified.',flush=True)
+            attempt('active-download-switch',restart_check)
+            fast.set()
+            w=window()
+            selection=(config/'interface-design')
+            if not selection.exists() or selection.read_text().strip()!='v2':
+                w=change(w,'v2')
+            else:
+                pick(w,'Search or paste a link',('Button',),True,20)
+            main_pid=w.element_info.process_id
+            desk_w=win32api.GetSystemMetrics(0)
+            desk_h=win32api.GetSystemMetrics(1)
+            print(f'Desktop {desk_w}x{desk_h}',flush=True)
+            resize(w,min(1440,desk_w-24),min(900,desk_h-36))
+            all_page=lambda:action(w,'All downloads')
+            def main_screen():
+                all_page()
+                pic(w,'01-downloads-classic')
+            attempt('downloads',main_screen)
+            def group():
+                all_page();action(w,ARCHIVE)
+                # The child name is part of an accessible row; avoid its checkbox.
+                found=pick(w,'Select '+ARCHIVE+'.part01.rar',('DataItem',),True)
+                found.click_input(coords=(110,max(4,found.rectangle().height()//2)))
+                pick(w,'Close details')
+                pic(w,'02-expanded-package-and-details')
+                action(w,'Close details')
+            attempt('expanded-archive',group)
+            def add():
+                all_page();action(w,'Add URL');pic(w,'03-add-url');send_keys('{ESC}')
+            attempt('add-url',add)
+            def review():
+                inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)
+                payload=json.dumps({'links':[host+'/sample.zip',host+'/logo.png',host+'/notes.pdf'],'created':datetime.now(timezone.utc).isoformat()})
+                scratch=inbox/'.write';scratch.write_text(payload,encoding='utf-8');scratch.replace(inbox/'review.json')
+                r=window(title='You Want Download - Review browser downloads')
+                pick(r,'Start download',('Button',),True,15)
+                pic(r,'04-native-browser-import')
+                r.close()
+            attempt('browser-import',review)
+            def queues():
+                action(w,'Queues');pick(w,'Workstation setup',('Button','Text'),True);pic(w,'05-queues')
+            attempt('queues',queues)
+            for name in ['General','Appearance','Downloads','Files','Network']:
+                def settings_page(name=name):
+                    action(w,'Settings');select(w,name);pic(w,'settings-'+name.lower())
+                attempt('settings-'+name.lower(),settings_page)
+            attempt('updates',lambda:(action(w,'Updates'),pic(w,'06-updates')))
+            for theme in ['Cinema','Light','Pink','Matrix','Pure Black','Classic']:
+                def palette(theme=theme):
+                    action(w,'Settings');select(w,'Appearance')
+                    click(w,theme,('RadioButton','Text'),prefix=True)
+                    action(w,'Keep');time.sleep(.4);all_page()
+                    pic(w,'theme-'+theme.lower().replace(' ','-'))
+                attempt('theme-'+theme.lower(),palette)
+            for width,height in [(800,560),(1024,690),(1440,900)]:
+                def responsive(width=width,height=height):
+                    if width+20>desk_w or height+30>desk_h:
+                        raise AssertionError(f'runner desktop {desk_w}x{desk_h} cannot contain requested frame')
+                    got=resize(w,width,height)
+                    assert abs(got[0]-width)<=2 and abs(got[1]-height)<=2,got
+                    all_page();pic(w,f'viewport-{width}x{height}')
+                attempt('viewport-'+str(width),responsive)
+            def rtl():
+                action(w,'Settings');select(w,'General')
+                combo=pick(w,'App language',('ComboBox',),True);combo.click_input()
+                click(w,'فارسی',('ListItem','Text'),True)
+                wait(lambda:pick(w,'همهٔ دانلودها',('Button',),True,3),'Persian navigation absent',15).click_input()
+                pic(w,'rtl-persian')
+            attempt('rtl',rtl)
+            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(w.handle)),'screen':[desk_w,desk_h],'checks':results,'failures':failures,'images':[p.name for p in out.glob('*.png')]},indent=2))
+            assert not failures,failures
         finally:
             subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)
+            server.shutdown()
+            if current:win32api.ChangeDisplaySettings(current,0)
 
 if __name__=='__main__': main()
