@@ -128,3 +128,6 @@ html[data-interface-design="v2"] .v2-global-counts{display:flex;align-items:cent
  html[data-interface-design="v2"] .v2-rail-shell .rail-bottom{padding:0;justify-content:center}
  html[data-interface-design="v2"] .v2-rail-shell .rail-bottom #app-version{margin:0;}
 }
+html[data-interface-design="v2"] .v2-rail-shell :is(.v2-rail-workspace,.v2-rail-utilities)>nav:last-of-type{
+ margin-block-start:0;
+}

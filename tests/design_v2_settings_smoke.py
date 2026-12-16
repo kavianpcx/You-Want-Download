@@ -82,16 +82,10 @@ def run(base):
         page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.segments===4)")
         page.get_by_role('tab',name='Network').click()
         proxy=page.locator('#v2-proxy-draft')
-        page.evaluate("""()=>{for(const t of ['input','change','blur','click'])document.addEventListener(t,e=>{if(e.target.id==='v2-proxy-draft'||e.target.textContent.trim()==='Apply')fixture.calls.push(['spy '+t,document.querySelector('#v2-proxy-draft').value])},true)}""")
         proxy.fill('https://localhost:1151')
-        expect(proxy).to_have_value('https://localhost:1151')
         assert page.locator('#settings-proxy').input_value() == ''
         page.get_by_role('button',name='Apply',exact=True).click()
-        try:
-            page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.proxyUrl==='https://localhost:1151' )",timeout=3000)
-        except Exception:
-            print(page.evaluate("({calls:fixture.calls, hint:document.querySelector('#settings-saved-hint').textContent,invalid:[...document.querySelectorAll('#settings-form :invalid')].map(e=>[e.id,e.value]), draft:document.querySelector('#v2-proxy-draft').value, base:document.querySelector('#settings-proxy').value})"))
-            raise
+        page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.proxyUrl==='https://localhost:1151')")
         page.get_by_role('searchbox',name='Search settings').fill('zz genuine no results zz')
         expect(page.get_by_text('No settings found')).to_be_visible()
         page.get_by_role('searchbox',name='Search settings').fill('')

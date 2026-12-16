@@ -59,7 +59,7 @@
   const selectors=['html','body','.window-chrome','.shell','#downloads-screen','#download-list',
    '.downloads-table','.v2-package-row','.v2-package-child','.v2-package-child[aria-selected="true"]','#details',
    '.v2-details-tabs','#settings-screen','#updates-screen','#queues-dialog','#add-dialog',
-   '.v2-package-parts','#new-download','.v2-overview','.v2-command-bar','.v2-global-status','.rail','.download-row:not(.v2-package-row)','.multipart-prefix','.multipart-suffix','.v2-overview .v2-command'];
+   '.v2-package-parts','#new-download','.v2-overview','.v2-command-bar','.v2-global-status','.rail','.download-row:not(.v2-package-row)','.multipart-prefix','.multipart-suffix','.v2-overview .v2-command','.setting-group:not([hidden])','.setting-group:not([hidden]) .setting-card','.setting-group:not([hidden]) .setting-card input','.setting-group:not([hidden]) .setting-card select','.settings-tab[aria-selected="true"]','#v2-proxy-draft','.v2-proxy-configured:not([hidden])','.scheduler-queue-button','.scheduler-queue-row.is-current','#queue-start-clock','#queue-end-clock','#queue-set','#updates-screen button','.v2-update-status','.v2-update-progress'];
   const sample={viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,visualViewportScale:window.visualViewport?.scale,cssZoom:getComputedStyle(document.documentElement).zoom},records:Object.fromEntries(selectors.map(x=>[x,describe(x)]))};
   runtime.ClipboardSetText('YWD-QA-LAYOUT:'+JSON.stringify(sample));
  },true);

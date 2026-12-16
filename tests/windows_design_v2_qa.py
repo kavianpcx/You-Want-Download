@@ -318,7 +318,7 @@ def main():
                 click(w,'Paste links',('Edit',),True,8)
                 clipboard(w,host+'/download-example.zip')
                 send_keys('^v')
-                pick(w,'download-example.zip',('Text','DataItem'),True,10)
+                wait(lambda:any('download-example.zip' in x.window_text() for x in w.descendants() if x.is_visible() and x.element_info.control_type in ('Text','DataItem','CheckBox','Button')), 'pasted fixture did not appear in the link review', 10)
                 pic(w,'03-add-url-populated')
                 send_keys('{ESC}')
             attempt('add-url',add)
@@ -367,24 +367,24 @@ def main():
                 action(w,'Queues');pick(w,'Workstation setup',('Button','Text'),True);pic(w,'05-queues')
                 for queue,state in [('Workstation setup','disabled'),('Training resources','once'),('Media production','weekly'),('Research library','overnight')]:
                     click(w,queue,('Button','TabItem'),True)
-                    pic(w,'05-queue-'+state)
+                    pic(w,'05-queue-'+state);sample_layout(w,'05-queue-'+state)
                 click(w,'Shared downloads',('Button','TabItem'),True)
                 click(w,'Start queue: Shared downloads')
                 wait(lambda:any(n.startswith('/resource-6-') and wr for n,st,en,wr in requests),'queue did not transfer from loopback',15)
-                pic(w,'05-queue-active')
+                pic(w,'05-queue-active');sample_layout(w,'05-queue-active')
                 click(w,'Stop queue: Shared downloads')
                 def held():
                     entries=json.loads((config/'downloads.json').read_text())['items']
                     active=[e for e in entries if e.get('queueId')=='shared']
                     return active and all(x['status'] in ['held','completed'] for x in active) and any(x['status']=='held' for x in active)
                 wait(held,'stopping queue did not return unfinished files to hold',12)
-                pic(w,'05-queue-stopped')
+                pic(w,'05-queue-stopped');sample_layout(w,'05-queue-stopped')
             attempt('queues',queues)
             for name in ['General','Appearance','Downloads','Files','Network']:
                 def settings_page(name=name):
-                    action(w,'Settings');select(w,name);pic(w,'settings-'+name.lower())
+                    action(w,'Settings');select(w,name);shot='settings-'+name.lower();pic(w,shot);sample_layout(w,shot)
                 attempt('settings-'+name.lower(),settings_page)
-            attempt('updates',lambda:(action(w,'Updates'),pic(w,'06-updates')))
+            attempt('updates',lambda:(action(w,'Updates'),pic(w,'06-updates'),sample_layout(w,'06-updates')))
             def updater_fixtures():
                 for index,state in enumerate(['current','checking','available','downloading','verifying','ready','failure','unsupported'],1):
                     action(w,'Updates')
@@ -398,7 +398,7 @@ def main():
                         time.sleep({'downloading':.55,'verifying':1.1,'ready':1.2}[state])
                     elif state!='checking':
                         time.sleep(.45)
-                    pic(w,'update-fixture-'+state)
+                    pic(w,'update-fixture-'+state);sample_layout(w,'update-fixture-'+state)
                     # Ready falls through to the existing close/install action.
                     # The review-only fixture suppresses that native close.
                     if state=='ready':
@@ -427,6 +427,28 @@ def main():
                 assert sha256(path.read_bytes()).digest()==sha256(FIXTURE).digest()
                 all_page()
             attempt('failed-and-retry',failed_and_retry)
+            def proxy_states():
+                action(w,'Settings');select(w,'Network')
+                def value():
+                    return json.loads((config/'downloads.json').read_text())['settings'].get('proxyUrl','')
+                initial=value()
+                assert not initial,'proxy fixture did not start in its unconfigured state'
+                def set_proxy(text):
+                    click(w,'Proxy URL',('Edit',),False,12)
+                    send_keys('^a{BACKSPACE}')
+                    if text:
+                        clipboard(w,text);send_keys('^v')
+                    click(w,'Apply')
+                    wait(lambda:value()==text,'the real settings service did not persist the proxy',12)
+                pic(w,'settings-network-unconfigured');sample_layout(w,'settings-network-unconfigured')
+                address=host # never used for download; a local-only display fixture
+                try:
+                    set_proxy(address)
+                    pick(w,'Proxy configured; connection not verified.',('Text',),True,8)
+                    pic(w,'settings-network-configured');sample_layout(w,'settings-network-configured')
+                finally:
+                    if value()!=initial:set_proxy(initial)
+            attempt('settings-network-proxy-states',proxy_states)
             for width,height in [(800,560),(1024,690),(1280,800),(1440,900),(1920,1080)]:
                 def responsive(width=width,height=height):
                     if width>desk_w or height>desk_h:
@@ -466,6 +488,10 @@ def main():
                 'native-multi-monitor':'No multi-monitor movement, restore geometry across monitors, or Snap Layout flyout verification.',
                 'accessibility':'UI Automation samples and computed contrast only; not a full screen-reader or accessibility certification.',
                 'contrast-measurement':'Samples computed solid CSS colors composited through ancestors; no gradient or shadow analysis.',
+                'native-inbox-invalid':'Validated browser inbox rejects malformed URLs before opening the native companion; invalid-input evidence is captured in Add URL.',
+                'updater':'Update response and progress fixtures do not fetch or launch an installer.',
+                'package-selection':'Only member/action and native group-checkbox behavior are exercised; the Downloads package parent is not itself a selected download.',
+                'proxy':'The configured proxy screenshot uses a local-only setting and verifies persistence/revert, not a proxied connection.',
                 'native-rendering':'The computed-layout file comes from the real Wails WebView. CSS font-family reports its stack, not the glyph fallback font.',
             })
             (out/'computed-layout.json').write_text(json.dumps(layout_samples,indent=2),encoding='utf-8')

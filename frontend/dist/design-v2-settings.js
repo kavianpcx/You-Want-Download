@@ -176,6 +176,19 @@
    const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#i-'+name);svg.append(use);item.replaceChildren(svg,label);
   }
   tab('connection').hidden=true;
+  const visibleTabs=()=>Array.from(tabs.querySelectorAll('[data-settings-tab]:not([hidden])'));
+  for(const item of visibleTabs()){
+   const key=item.dataset.settingsTab,panel=group(key);
+   if(panel){item.id='v2-settings-tab-'+key;panel.id='v2-settings-panel-'+key;item.setAttribute('aria-controls',panel.id);panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',item.id);}
+  }
+  tabs.addEventListener('keydown',event=>{
+   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+   const options=visibleTabs(), at=options.indexOf(document.activeElement);
+   if(at<0)return;
+   event.preventDefault();
+   const next=event.key==='Home'?0:event.key==='End'?options.length-1:(at+options.length+(event.key==='ArrowDown'?1:-1))%options.length;
+   options[next].click();options[next].focus();
+  });
   const initialShow=showSettingsTab;
   const heading=node('h2',null,'v2-settings-section-title'), subtitle=node('p',null,'v2-settings-section-subtitle');
   const sectionHeader=node('header',null,'v2-settings-section-header');sectionHeader.append(heading,subtitle);
@@ -226,7 +239,8 @@
   const mode=by('settings-network-mode');
   const proxyState=own(node('p',null,'v2-proxy-configured'),'Proxy configured; connection not verified.');
   controls('v2-proxy-draft').append(proxyState);
-  const refreshProxy=()=>{if(document.activeElement!==proxyDraft)proxyDraft.value=proxy.value;
+  let proxyDirty=false;
+  const refreshProxy=()=>{if(!proxyDirty&&document.activeElement!==proxyDraft)proxyDraft.value=proxy.value;
    proxyState.hidden=!proxy.value.trim();
    const opt=mode.querySelector('[value=combine]');if(opt){opt.disabled=Boolean(proxy.value.trim());mode.dispatchEvent(new Event('ywd:select-refresh'));}
   };
@@ -241,10 +255,10 @@
    const old=proxy.value, oldMode=mode.value;proxy.value=value;
    if(value&&mode.value==='combine')mode.value='system';
    if(!(await saveSettings())){proxy.value=old;mode.value=oldMode;}
-   if(document.activeElement!==proxyDraft)proxyDraft.value=proxy.value;
+   else proxyDirty=false;
    refreshProxy();
   },'primary-btn'));
-  proxyDraft.addEventListener('input',()=>proxyDraft.setCustomValidity(''));
+  proxyDraft.addEventListener('input',()=>{proxyDirty=true;proxyDraft.setCustomValidity('')});
   const speed=by('settings-speed-limit'), speedControl=node('div',null,'v2-speed-control'), speedToggle=node('input');speedToggle.type='checkbox';speedToggle.setAttribute('aria-label','Speed limit per file');
   const speedLabel=node('label','KiB/s','v2-speed-label');speedLabel.prepend(speedToggle);
   speed.before(speedControl);speedControl.append(speed,speedLabel);
