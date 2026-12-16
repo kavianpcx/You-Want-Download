@@ -172,10 +172,10 @@ def main():
             return click(w,name,prefix=True)
         def change(w,design):
             action(w,'Settings')
+            select(w,'Appearance')
             if design=='v2':
                 action(w,'Version 2')
             else:
-                select(w,'Appearance')
                 action(w,'Back to Original design')
             pid=w.element_info.process_id
             action(w,'Apply and restart')
@@ -247,7 +247,7 @@ def main():
                 payload=json.dumps({'links':[host+'/sample.zip',host+'/logo.png',host+'/notes.pdf'],'created':datetime.now(timezone.utc).isoformat()})
                 scratch=inbox/'.write';scratch.write_text(payload,encoding='utf-8');scratch.replace(inbox/'review.json')
                 r=window(title='You Want Download - Review browser downloads')
-                pick(r,'Start download',('Button',),True,15)
+                pick(r,'sample.zip',('CheckBox','Text'),True,15)
                 pic(r,'04-native-browser-import')
                 r.close()
             attempt('browser-import',review)

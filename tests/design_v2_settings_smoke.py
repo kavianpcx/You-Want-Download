@@ -44,6 +44,7 @@ def run(base):
         browser = pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         original=shell(base,browser,False)
         expect(original.locator('.v2-settings-nav')).to_have_count(0)
+        original.get_by_role('tab',name='Appearance').click()
         expect(original.locator('#v2-design-picker')).to_be_visible()
         original.get_by_role('button',name='Version 2',exact=True).click()
         original.get_by_role('button',name='Cancel',exact=True).click()

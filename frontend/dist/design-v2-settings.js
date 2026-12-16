@@ -71,21 +71,34 @@
   copy.append(own(button(v2?'Back to Original design':'Try Design Version 2',()=>showPicker(v2?'original':'v2',api)),v2?'Back to Original design':'Try Design Version 2'));
   update.append(copy);by('updates-screen').append(update);
   labels();new MutationObserver(labels).observe(root,{attributes:true,attributeFilter:['lang']});
-  if(!v2)return;
+  if(!v2){if(api?.InterfaceDesign)originalAppearance();return;}
   modernSettings();
+ }
+ function originalAppearance(){
+  const tabs=document.querySelector('.setting-tabs'), container=by('settings-scroll'), panel=by('appearance-settings');
+  if(!tabs||!container||!panel||tabs.querySelector('[data-settings-tab="appearance"]'))return;
+  const section=node('div',null,'setting-group');section.dataset.settingGroup='appearance';section.hidden=true;
+  const tab=own(node('button','Appearance','settings-tab'),'Appearance');
+  tab.type='button';tab.dataset.settingsTab='appearance';tab.setAttribute('role','tab');tab.setAttribute('aria-selected','false');
+  tabs.querySelector('[data-settings-tab="general"]').after(tab);
+  if(document.readyState!=='loading'&&typeof window.ywdStartupReady!=='undefined')tab.addEventListener('click',()=>showSettingsTab('appearance'));
+  section.append(panel);container.append(section);labels();
  }
  function modernSettings(){
   const tabs=document.querySelector('.setting-tabs'), container=by('settings-scroll'), form=by('settings-form');
   const group=k=>container.querySelector('[data-setting-group="'+k+'"]');
   const tab=k=>tabs.querySelector('[data-settings-tab="'+k+'"]');
   const styleSettings=by('appearance-settings');
-  const a=node('div',null,'setting-group');a.dataset.settingGroup='appearance';a.hidden=true;container.append(a);a.append(styleSettings);
+  const currentAppearance=tab('appearance');
+  const a=group('appearance')||node('div',null,'setting-group');a.dataset.settingGroup='appearance';a.hidden=true;container.append(a);a.append(styleSettings);
   const nav=node('div',null,'v2-settings-nav');tabs.before(nav);nav.append(tabs);
   const search=own(node('input'),'Search settings');search.type='search';nav.prepend(search);
   const missing=own(node('p','No settings found','v2-settings-no-results'),'No settings found');missing.hidden=true;container.append(missing);
-  const appearance=own(button('Appearance',()=>showSettingsTab('appearance'),'settings-tab'),'Appearance');
-  appearance.dataset.settingsTab='appearance';appearance.setAttribute('role','tab');appearance.setAttribute('aria-selected','false');
-  tab('general').after(appearance);
+  if(!currentAppearance){
+   const appearance=own(node('button','Appearance','settings-tab'),'Appearance');
+   appearance.type='button';appearance.dataset.settingsTab='appearance';appearance.setAttribute('role','tab');appearance.setAttribute('aria-selected','false');
+   tab('general').after(appearance);
+  }
   own(tab('save'),'Files');own(tab('proxy'),'Network');
   for(const [key,name] of [['general','settings'],['appearance','eye'],['downloads','download'],['save','folder'],['proxy','link']]){
    const item=tab(key), label=node('span',item.textContent), svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
