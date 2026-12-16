@@ -290,6 +290,14 @@
  const detailsIdentity=el('div','v2-details-identity'), detailsGlyph=el('span','v2-details-glyph');
  const detailsName=el('div','v2-inspector-name'),detailsMeta=el('div','v2-inspector-meta');
  detailsHead.classList.add('v2-inspector-heading');
+ const properties=$('detail-properties');
+ if(properties){
+   const label=properties.textContent.trim();
+   properties.setAttribute('aria-label',label);
+   properties.title=label;
+   properties.className='v2-icon-button';
+   properties.replaceChildren(icon('sliders'));
+ }
  detailsName.append($('details-title'),detailsMeta);detailsIdentity.append(detailsGlyph,detailsName);detailsHead.prepend(detailsIdentity);
  detailsHead.after(nav);fields.after(section);
  const metrics=el('div','v2-details-metrics');fields.prepend(metrics);

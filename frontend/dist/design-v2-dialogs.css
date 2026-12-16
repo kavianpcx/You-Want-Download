@@ -3,7 +3,7 @@
  scrollbar-color:var(--v2-border) var(--v2-surface);max-block-size:calc(100dvh - 32px);max-inline-size:calc(100vw - 32px)
 }
 [data-interface-design=v2] :is(#add-dialog,.queue-dialog,#download-properties)::backdrop{background:color-mix(in srgb,var(--v2-bg) 75%,transparent)}
-[data-interface-design=v2] :is(.paste-dialog,.scheduler-shell){font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+[data-interface-design=v2] :is(.paste-dialog,.scheduler-shell){font-family:var(--v2-font)}
 [data-interface-design=v2] :is(.paste-dialog,.queue-dialog) :is(input:not([type=checkbox],[type=radio]),select,textarea){
  color:var(--v2-text);background-color:var(--v2-bg);border-color:var(--v2-border);border-radius:8px;
 }

@@ -220,3 +220,5 @@ html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):ind
 html[data-interface-design="v2"] .download-row .bar-fill{
  transition:width var(--v2-motion) var(--v2-ease-out);
 }
+html[data-interface-design="v2"] .details .detail-action-buttons{display:flex;align-items:flex-start;gap:4px;}
+html[data-interface-design="v2"] .details :is(#detail-properties,#close-details){inline-size:32px;block-size:32px;padding:0}

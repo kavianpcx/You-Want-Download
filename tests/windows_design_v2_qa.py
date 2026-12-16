@@ -509,22 +509,26 @@ def main():
                     sample_layout(w,f'viewport-{width}x{height}')
                 attempt('viewport-'+str(width),responsive)
             def responsive_surfaces():
-                for width,height in [(800,560),(1024,690),(1440,900)]:
+                for width,height in [(800,560),(1024,690),(1280,800),(1440,900),(1920,1080)]:
                     if width>desk_w or height>desk_h:
                         limitations['responsive-surfaces-'+str(width)]='Hosted desktop too small'
                         continue
                     resize(w,width,height)
-                    for key,label in [('settings','Settings'),('queues','Queues'),('updates','Updates')]:
-                        action(w,label)
+                    def check(key):
                         trace=sample_layout(w,f'responsive-{key}-{width}')
                         assert trace['records']['html']['scrollWidth']<=trace['viewport']['width']+2, (key,width,'viewport scrolls horizontally')
                         if width==800:pic(w,f'responsive-{key}-{width}')
+                        return trace
+                    action(w,'Settings')
+                    for section in ['General','Appearance','Downloads','Files','Network']:
+                        select(w,section);check('settings-'+section.lower())
+                    for key,label in [('queues','Queues'),('updates','Updates')]:
+                        action(w,label);check(key)
                     all_page();action(w,'Add URL')
                     try:
-                        trace=sample_layout(w,f'responsive-add-{width}')
+                        trace=check('add')
                         rect=trace['records']['#add-dialog']['rect']
                         assert rect['right']<=trace['viewport']['width']+2 and rect['bottom']<=trace['viewport']['height']+2, ('Add URL exceeds viewport',width,rect)
-                        if width==800:pic(w,'responsive-add-800')
                     finally:close_add()
             attempt('responsive-primary-surfaces',responsive_surfaces)
             def hover_context_no_match():
@@ -629,6 +633,9 @@ def main():
                 clean=window()
                 pick(clean,'No downloads yet',('Text',),True,20)
                 pic(clean,'premium-empty-library');sample_layout(clean,'premium-empty-library')
+                click(clean,'Queues',('Button',),False)
+                pick(clean,'No queues yet',('Text',),True,8)
+                pic(clean,'premium-empty-queue');sample_layout(clean,'premium-empty-queue')
             attempt('premium-empty-library',empty_profile)
             limitations.update({
                 'native-footage':'Silent GIFs sample the actual hosted Windows window at ~7 fps; they do not measure frame cadence or performance.',
