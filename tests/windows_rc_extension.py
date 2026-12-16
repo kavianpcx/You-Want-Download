@@ -180,7 +180,10 @@ def main():
     from playwright.sync_api import sync_playwright
     from windows_design_v2_qa import wait, pick, click, clipboard
     from browser_toolbar_installed_qa import HOST, diagnostics, hit
+    import faulthandler
     import sys
+    faulthandler.enable()
+    faulthandler.dump_traceback_later(90,repeat=True)
     sys.stdout.reconfigure(encoding='utf-8',errors='backslashreplace')
 
     cli=ArgumentParser(description=__doc__)
@@ -245,8 +248,12 @@ def main():
            no_viewport=True,env=env,ignore_default_args=['--disable-extensions'],
            args=['--no-first-run','--no-default-browser-check','--start-maximized'])
 
+    def progress(browser, stage):
+        print(f'{browser}: {stage}',flush=True)
+
     def install_extension(context,page,extensions_url,prepared,browser):
-        page.goto(extensions_url)
+        progress(browser,'open browser extensions page')
+        page.goto(extensions_url,timeout=15000)
         page.bring_to_front()
         # Chrome puts the toggle in its toolbar. Edge releases may put it
         # in a side panel, so look inside all the open component trees.
@@ -258,18 +265,32 @@ def main():
         if not button.is_visible():
             dev.click(timeout=5000)
         existing={w.handle for w in desktop.windows(class_name='#32770') if w.is_visible()}
-        button.click(timeout=10000)
-        picker=wait(lambda:next((child for child in desktop.windows(class_name='#32770')
-                                if child.is_visible() and child.handle not in existing),None),
-                    'Browser did not open a native Load unpacked picker',15)
-        picker.set_focus()
-        clipboard(picker,str(prepared))
-        send_keys('%d^v{ENTER}',pause=.08)
-        confirm=pick(picker,'Select Folder',('Button',),False,12)
-        confirm.click_input()
-        handle=picker.handle
-        wait(lambda:not any(x.handle==handle and x.is_visible() for x in desktop.windows(class_name='#32770')),
-             'Folder picker did not finish')
+        pending_dialog=lambda:next((child for child in desktop.windows(class_name='#32770')
+                                     if child.is_visible() and child.handle not in existing),None)
+        progress(browser,'focus genuine Load unpacked control')
+        button.wait_for(state='visible',timeout=8000)
+        button.focus(timeout=5000)
+        progress(browser,'activate native picker through Windows keyboard')
+        # Playwright click/waits can block while a browser-owned OS picker
+        # opens. Focus with CDP, activate the actual button using SendInput.
+        send_keys('{ENTER}',pause=.05)
+        try:
+            picker=wait(pending_dialog,'Browser did not open a native Load unpacked picker',15)
+            progress(browser,'native picker opened')
+            picker.set_focus()
+            clipboard(picker,str(prepared))
+            send_keys('%d^v{ENTER}',pause=.08)
+            confirm=pick(picker,'Select Folder',('Button',),False,12)
+            confirm.click_input()
+            handle=picker.handle
+            wait(lambda:not any(x.handle==handle and x.is_visible() for x in desktop.windows(class_name='#32770')),
+                 'Folder picker did not finish',12)
+        finally:
+            # Dismiss only the newly opened chooser before browser teardown.
+            if stuck:=pending_dialog():
+                progress(browser,'dismiss unclosed browser folder chooser')
+                stuck.set_focus();send_keys('{ESC}',pause=.05)
+        progress(browser,'verify installed extension card')
         assert_extension_card(page)
         page.screenshot(path=str(out/f'{browser}-extension-installed.png'))
 
@@ -279,8 +300,9 @@ def main():
         assert card.count()==1,'Browser did not retain the app-owned extension ID'
 
     def handoff(context,page,url,count,browser,signal):
+        progress(browser,f'check native handoff: {signal}')
         before=len(context.pages)
-        page.goto(url);page.bring_to_front()
+        page.goto(url,timeout=15000);page.bring_to_front()
         page.locator('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm-controller="on"]').wait_for(state='attached',timeout=10000)
         page.keyboard.press('Control+a')
         page.locator(HOST).wait_for(state='visible',timeout=10000)
@@ -297,6 +319,7 @@ def main():
             assert packet['links'][0].endswith('rc-browser-archive.part01.rar')
             assert not visible(REVIEW_TITLE),'Unexpected application window before restart'
             launch(env)
+        progress(browser,f'await independent native Import: {signal}')
         imported=wait(lambda:visible(REVIEW_TITLE),'Packaged app did not open independent native Import from browser',25)
         pick(imported,f'{count} links visible',('Text','DataItem','Group'),True,15)
         if count==13:
@@ -337,16 +360,22 @@ def main():
                 entry=report['browsers'][browser]={}
                 try:
                     path=locate_browser(browser)
+                    progress(browser,'prepare bundled extension from installed app')
                     entry['embedded_helper_sha256']=setup(w,browser,prepared)
+                    progress(browser,'native registry and bundled helper verified')
                     entry.update(check_manifest(prepared,args.baseline_manifest))
                     browser_profile=profile/('profile-'+browser)
+                    progress(browser,'launch actual browser with disposable profile')
                     with browser_context(pw,path,browser_profile,env) as context:
+                        context.set_default_timeout(12000)
                         page=context.pages[0]
                         install_extension(context,page,extensions_url,prepared,browser)
                         entry['browser_build']=context.new_cdp_session(page).send('Browser.getVersion')
                         entry['initial']=handoff(context,page,host+'/archive',13,browser,'running-app')
+                    progress(browser,'restart browser with the same profile')
                     with browser_context(pw,path,browser_profile,env) as context:
-                        page=context.pages[0];page.goto(extensions_url);assert_extension_card(page)
+                        context.set_default_timeout(12000)
+                        page=context.pages[0];page.goto(extensions_url,timeout=15000);assert_extension_card(page)
                         entry['after_browser_restart']=handoff(context,page,host+'/batch',180,browser,'browser-restart')
                         stop()
                         entry['after_app_restart']=handoff(context,page,host+'/archive',13,browser,'with-app-closed')
@@ -364,6 +393,7 @@ def main():
         finally:
             stop()
             server.shutdown()
+    faulthandler.cancel_dump_traceback_later()
     assert all(report['browsers'][b]['result']=='pass' for b in BROWSERS), 'One or more actual browser checks failed; see report'
     print('PASS: Chrome and Edge from the NSIS-installed application, exact bundled bytes, native review, browser/app restart')
 
