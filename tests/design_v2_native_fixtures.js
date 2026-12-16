@@ -6,21 +6,31 @@
  const api = window.go?.main?.App, runtime = window.runtime;
  if (!api || !runtime) return;
  const openHistory=api.OpenHistory?.bind(api), pageHistory=api.HistoryPage?.bind(api), addReviewed=api.AddReviewedDownloads?.bind(api);
- function stagedFixture(){
-  if(!openHistory||!pageHistory||typeof loadV2History!=='function')return;
-  const old=document.getElementById('qa-history-fixture');old?.remove();
-  const label=document.createElement('span');label.id='qa-history-fixture';label.textContent='QA fixture · delayed local history';
-  label.setAttribute('role','status');
-  label.style.cssText='position:fixed;inset-inline-start:18px;inset-block-end:38px;z-index:100;padding:4px 8px;border-radius:6px;background:#372608;color:#ffe4a0;font-size:12px';
-  document.body.append(label);
-  api.OpenHistory=async (...args)=>{const seed=await openHistory(...args);await new Promise(r=>setTimeout(r,6400));return seed;};
-  api.HistoryPage=async (...args)=>{const batch=await pageHistory(...args);await new Promise(r=>setTimeout(r,4200));return batch;};
-  if(addReviewed)api.AddReviewedDownloads=async (...args)=>{
-   api.AddReviewedDownloads=addReviewed;
-   await new Promise(r=>setTimeout(r,3600));return addReviewed(...args);
+ const reviewScenario=api.QAReviewScenario?.().catch(()=>null);
+ let staged=false;
+ if(openHistory&&pageHistory&&reviewScenario){
+  api.OpenHistory=async (...args)=>{
+   staged=(await reviewScenario)==='slow-history';
+   if(!staged)return openHistory(...args);
+   if(!document.getElementById('qa-history-fixture')){
+    const label=document.createElement('span');label.id='qa-history-fixture';label.textContent='QA fixture · delayed local history';
+    label.setAttribute('role','status');
+    label.style.cssText='position:fixed;inset-inline-start:18px;inset-block-end:38px;z-index:100;padding:4px 8px;border-radius:6px;background:#372608;color:#ffe4a0;font-size:12px';
+    document.body.append(label);
+   }
+   const seed=await openHistory(...args);
+   await new Promise(resolve=>setTimeout(resolve,6500));
+   return seed;
   };
-  state.items=[];
-  void loadV2History().finally(()=>{api.OpenHistory=openHistory;api.HistoryPage=pageHistory;});
+  api.HistoryPage=async (...args)=>{
+   const data=await pageHistory(...args);
+   if(staged)await new Promise(resolve=>setTimeout(resolve,5000));
+   return data;
+  };
+  if(addReviewed)api.AddReviewedDownloads=async (...args)=>{
+   if(staged)await new Promise(resolve=>setTimeout(resolve,4300));
+   return addReviewed(...args);
+  };
  }
  const confirm=api.ConfirmInterfaceDesignReady?.bind(api);
  api.ConfirmInterfaceDesignReady = (...args) => {
@@ -74,7 +84,6 @@
  window.addEventListener('keydown',e=>{
   if(!e.ctrlKey||!e.altKey||e.code!=='F8')return;
   e.preventDefault();e.stopImmediatePropagation();
-  if(e.shiftKey){stagedFixture();return;}
   const selectors=['html','body','.window-chrome','.shell','#downloads-screen','#download-list',
    '.downloads-table','.v2-package-row','.v2-package-child','.v2-package-child[aria-selected="true"]','#details',
    '.v2-details-tabs','#settings-screen','#updates-screen','#queues-dialog','#add-dialog',

@@ -28,6 +28,7 @@ jobs:
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
           if ($LASTEXITCODE -ne 0) { throw 'Installing build tool failed' }
+          Copy-Item tests/design_v2_qa_bridge.go.txt app_qa_measurement.go
           Copy-Item tests/design_v2_native_fixtures.js frontend/dist/design-v2-native-fixtures.js
           $index = 'frontend/dist/index.html'
           $html = Get-Content -Raw -Encoding utf8 $index
@@ -78,10 +79,12 @@ jobs:
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
           if ($LASTEXITCODE -ne 0) { throw 'Installing build tool failed' }
           $probe = Resolve-Path tests/design_v2_perf_probe.js
+          $bridge = Resolve-Path tests/design_v2_qa_bridge.go.txt
           foreach ($edition in @(@{Folder='benchmark-baseline'; Name='YWD-Perf-Baseline.exe'}, @{Folder='.'; Name='YWD-Perf-Candidate.exe'})) {
             Push-Location $edition.Folder
             try {
               Copy-Item $probe frontend/dist/design-v2-perf-probe.js
+              Copy-Item $bridge app_qa_measurement.go
               $page = 'frontend/dist/index.html'
               $html = Get-Content -Raw -Encoding utf8 $page
               $anchor = '<script defer src="app.js"></script>'

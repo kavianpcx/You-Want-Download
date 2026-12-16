@@ -7,9 +7,7 @@ from threading import Lock
 from threading import Event, Thread
 import psutil
 from pywinauto import Desktop
-from pywinauto.keyboard import send_keys
-import win32clipboard
-from windows_design_v2_qa import wait, clipboard
+from windows_design_v2_qa import wait
 
 DESKTOP=Desktop(backend='uia')
 OUT=Path('qa-design-v2-perf')
@@ -42,7 +40,20 @@ def seed(profile,n,design):
     return dict(os.environ,APPDATA=str(config.parent),USERPROFILE=str(profile),
                 WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
 
+def qa_dir(env):
+    directory=Path(env['USERPROFILE'])/'qa-webview-probe'
+    directory.mkdir(exist_ok=True)
+    env['YWD_QA_RESULT_DIR']=str(directory)
+    for name in ['startup.json','soak.json','scroll.json','command']:
+        (directory/name).unlink(missing_ok=True)
+    return directory
+
+def trace(directory,name,timeout=6):
+    return wait(lambda:json.loads((directory/(name+'.json')).read_text(encoding='utf-8')),
+                'QA bridge did not produce '+name,timeout)
+
 def measure(exe,env,n,label):
+    directory=qa_dir(env)
     t0=time.time()*1000
     child=subprocess.Popen([str(exe)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     proc=psutil.Process(child.pid)
@@ -57,34 +68,20 @@ def measure(exe,env,n,label):
         w=wait(lambda:next((x for x in DESKTOP.windows(title='You Want Download') if x.element_info.process_id==child.pid and x.is_visible()),None),'Native window absent',20)
         window=time.time()*1000-t0
         w.set_focus()
-        def pull():
-            clipboard(w,'YWD-PENDING');send_keys('^%{F7}')
-            def read():
-                win32clipboard.OpenClipboard(w.handle)
-                try:
-                    line=win32clipboard.GetClipboardData()
-                    return json.loads(line[len('YWD-PERF:'):]) if isinstance(line,str) and line.startswith('YWD-PERF:') else None
-                finally:win32clipboard.CloseClipboard()
-            return wait(read,'WebView performance probe absent',4)
         def ready():
-            probe=pull();m=probe['marks']
+            probe=json.loads((directory/'startup.json').read_text(encoding='utf-8'))
+            m=probe['marks']
             if 'ywd-history-error' in m:raise RuntimeError('History probe reported failure')
             if 'ywd-history-complete' in m or (probe['ready'] is None and (('qa-rows-observed' in m) if n else any(c['method']=='State' for c in probe['entries']))):return probe
-        data=wait(ready,'History never became ready',25)
+        data=wait(ready,'History never became ready',9)
         before=tree(proc); clock=time.perf_counter(); time.sleep(.65);after=tree(proc); interval=time.perf_counter()-clock
         stop.set();sampler.join(1)
         if samples:data['startup_sampled_peak']=dict(interval_ms=100, samples=len(samples),working_set_bytes=max(x['working_set_bytes'] for x in samples),private_bytes=max(x['private_bytes'] for x in samples))
         data.update(native_window_ms=window, webview_time_origin_from_launch_ms=data['timeOrigin']-t0,
            idle_tree_before=before,idle_tree_after=after,idle_sample_seconds=interval,cpu_core_equivalent_pct=100*(after.get('cpu_seconds',0)-before.get('cpu_seconds',0))/interval)
         if n>=1000 and label=='first':
-            clipboard(w,'YWD-PENDING');send_keys('^%{F6}')
-            def scroll_probe():
-                win32clipboard.OpenClipboard(w.handle)
-                try:
-                    line=win32clipboard.GetClipboardData()
-                    return json.loads(line[len('YWD-SCROLL:'):]) if isinstance(line,str) and line.startswith('YWD-SCROLL:') else None
-                finally:win32clipboard.CloseClipboard()
-            try:data['scroll_probe']=wait(scroll_probe,'Scroll probe absent',5)
+            (directory/'command').write_text('scroll')
+            try:data['scroll_probe']=trace(directory,'scroll',6)
             except AssertionError as error:data['scroll_probe_error']=str(error)
         if n in [0,10000] and label=='first':
             OUT.mkdir(exist_ok=True);w.capture_as_image().save(OUT/f'{exe.stem}-{data["design"]}-{n}.png')
@@ -152,6 +149,7 @@ def transfer_soak(exe, edition, design):
         paths=[folder/f'transfer-{i}.bin' for i in range(4)]
         for i,path in enumerate(paths):fixture['items'].append(dict(id=f'transfer-{i}',url=f'http://127.0.0.1:{server.server_port}/{path.name}',fileName=path.name,directory=str(folder),target=str(path),status='queued',downloaded=0,createdAt='2026-01-02T00:00:00Z'))
         state.write_text(json.dumps(fixture),encoding='utf-8')
+        directory=qa_dir(env)
         child=subprocess.Popen([str(exe)],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         proc=psutil.Process(child.pid); samples=[]; stop=Event()
         def sample_loop():
@@ -184,15 +182,10 @@ def transfer_soak(exe, edition, design):
             report['aggregate_mib_s']=4*file_size/1048576/report['elapsed_s_to_observed_persisted_completion']
             report['navigation']=[]
             for _ in range(3):
-                w.set_focus();clipboard(w,'YWD-PENDING'); before=tree(proc)
-                send_keys('^%{F8}')
-                def read():
-                    win32clipboard.OpenClipboard(w.handle)
-                    try:
-                        line=win32clipboard.GetClipboardData()
-                        return json.loads(line[len('YWD-SOAK:'):]) if isinstance(line,str) and line.startswith('YWD-SOAK:') else None
-                    finally:win32clipboard.CloseClipboard()
-                navigation=wait(read,'Navigation probe absent',15)
+                w.set_focus();before=tree(proc)
+                (directory/'soak.json').unlink(missing_ok=True)
+                (directory/'command').write_text('soak')
+                navigation=trace(directory,'soak',15)
                 time.sleep(.65)
                 report['navigation'].append(dict(browser=navigation,before=before,after=tree(proc)))
                 assert 'error' not in navigation and len(navigation['timings'])==40,navigation.get('error','Incomplete navigation test')

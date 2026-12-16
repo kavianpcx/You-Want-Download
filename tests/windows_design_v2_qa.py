@@ -651,11 +651,9 @@ def main():
                       directory=str(stage_downloads),target=str(stage_downloads/f'Startup item {i}.zip'),
                       status='paused',total=1024,downloaded=0,createdAt='2026-12-01T10:00:00Z') for i in range(50)]
                 (cfg/'downloads.json').write_text(json.dumps({'items':local_rows,'settings':dict(settings,downloadDirectory=str(stage_downloads))}),encoding='utf-8')
-                launch(dict(env,APPDATA=str(stage_appdata),USERPROFILE=str(stage)))
+                launch(dict(env,APPDATA=str(stage_appdata),USERPROFILE=str(stage),YWD_QA_SCENARIO='slow-history'))
                 w=window()
-                pick(w,'Select Startup item',('DataItem','CheckBox'),True,20)
                 resize(w,min(1440,desk_w),min(900,desk_h))
-                w.set_focus();send_keys('^%+{F8}')
                 pick(w,'QA fixture',('Text','Group','StatusBar'),True,8)
                 pick(w,'Loading download history',('Text','DataItem'),True,7)
                 pic(w,'instant-01-shell-skeleton-qa-fixture')
@@ -676,7 +674,7 @@ def main():
                 pic(w,'instant-06-add-confirmed-qa-fixture')
             attempt('native-staged-history-and-add',staged_startup)
             limitations.update({
-                'startup-fixture':'The marked history and add captures use intentional bridge delay during QA-only native rehydration. Real process startup is studied by the separate Windows benchmark, which does not include that delay.',
+                'startup-fixture':'The marked history and add captures use intentional bridge delay during QA-only startup in an isolated profile. Real process startup is studied by the separate Windows benchmark, which does not include that delay.',
                 'native-footage':'Silent GIFs sample the actual hosted Windows window at ~7 fps; they do not measure frame cadence or performance.',
                 'native-scaling':'Only the hosted DPI measured below was exercised; not 125/150/200% Windows scaling.',
                 'native-multi-monitor':'No multi-monitor movement, restore geometry across monitors, or Snap Layout flyout verification.',
