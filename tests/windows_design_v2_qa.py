@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import ctypes
 from datetime import datetime, timedelta, timezone
 import subprocess
@@ -33,6 +34,20 @@ class Handler(BaseHTTPRequestHandler):
     def respond(self, write):
         if self.path.startswith('/missing'): self.send_error(404); return
         if self.path.startswith('/retry-proof') and not retry_released.is_set(): self.send_error(503); return
+        if self.path=='/installed-toolbar-fixture':
+            # Link display only: the reserved example.com URLs are never
+            # fetched or started by this end-to-end handoff check.
+            links=''.join(f'<a href="https://downloads.example.com/final-proof.part{i:02d}.rar">Fixture archive part {i:02d}</a>' for i in range(1,14))
+            html=('<!doctype html><meta charset=utf-8><title>YWD installed toolbar test</title>'
+                '<style>body{background:#edf1f8;color:#182130;font:16px Segoe UI,sans-serif;padding:42px}'
+                'main{max-width:680px;margin:auto;padding:28px;background:white;border-radius:14px}'
+                'a{display:block;color:#164ac5;padding:7px;line-height:20px}</style>'
+                '<main><h1>Archive selection fixture</h1><p>Thirteen selectable files. Nothing is downloaded by this check.</p>'+
+                links+'<a href="https://downloads.example.com/article">Ordinary navigation link</a></main>').encode()
+            self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8')
+            self.send_header('Content-Length',str(len(html)));self.end_headers()
+            if write:self.wfile.write(html)
+            return
         start, stop = 0, len(FIXTURE)-1
         span = re.fullmatch(r'bytes=(\d+)-(\d*)',self.headers.get('Range',''))
         if span:
@@ -201,6 +216,7 @@ def main():
             if not img or not img.getbbox():raise AssertionError('window screenshot is blank')
             img.save(out/(name+'.png'))
             print(f'CAPTURE {name} {img.width}x{img.height}',flush=True)
+            return sha256(img.tobytes()).hexdigest()
         def did_record(w,name,action):
             # Capture only the active application bounds, not unrelated desktop content.
             r=w.rectangle()
@@ -651,28 +667,181 @@ def main():
                       directory=str(stage_downloads),target=str(stage_downloads/f'Startup item {i}.zip'),
                       status='paused',total=1024,downloaded=0,createdAt='2026-12-01T10:00:00Z') for i in range(50)]
                 (cfg/'downloads.json').write_text(json.dumps({'items':local_rows,'settings':dict(settings,downloadDirectory=str(stage_downloads))}),encoding='utf-8')
-                launch(dict(env,APPDATA=str(stage_appdata),USERPROFILE=str(stage),YWD_QA_SCENARIO='slow-history'))
+                probe=stage/'qa-probe';probe.mkdir()
+                launch(dict(env,APPDATA=str(stage_appdata),USERPROFILE=str(stage),YWD_QA_SCENARIO='slow-history',YWD_QA_RESULT_DIR=str(probe)))
                 w=window()
                 resize(w,min(1440,desk_w),min(900,desk_h))
-                pick(w,'QA fixture',('Text','Group','StatusBar'),True,8)
-                pick(w,'Loading download history',('Text','DataItem'),True,7)
-                pic(w,'instant-01-shell-skeleton-qa-fixture')
-                action(w,'Updates')
-                pic(w,'instant-02-navigation-during-load-qa-fixture')
-                all_page()
-                pick(w,'Loading more downloads',('Text','DataItem'),True,10)
-                pic(w,'instant-03-first-history-window-qa-fixture')
-                wait(lambda:not any('Loading more downloads' in node.window_text() for node in w.descendants(control_type='Text')),'history did not complete',15)
-                pic(w,'instant-04-history-complete-qa-fixture')
-                action(w,'Add URL');click(w,'Paste links',('Edit',),True,8)
-                clipboard(w,host+'/new-visual-proof.zip');send_keys('^v')
-                button=pick(w,'Start selected now',('Button',),True,8)
-                wait(button.is_enabled,'Add request not enabled',8);button.click_input()
-                pick(w,'Waiting for confirmation',('Text',),True,5)
-                pic(w,'instant-05-add-awaiting-confirmation-qa-fixture')
-                pick(w,'Select new-visual-proof.zip',('DataItem','CheckBox'),True,12)
-                pic(w,'instant-06-add-confirmed-qa-fixture')
+                r=w.rectangle();ffmpeg=shutil.which('ffmpeg')
+                movie=None
+                recording=out/'instant-native-startup-navigation.mp4'
+                if ffmpeg:
+                    movie=subprocess.Popen([ffmpeg,'-y','-loglevel','error','-f','gdigrab','-framerate','30',
+                       '-draw_mouse','1','-offset_x',str(r.left),'-offset_y',str(r.top),'-video_size',
+                       f'{r.width()}x{r.height()}','-i','desktop','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
+                       '-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p',str(recording)],
+                       stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                frames=[];stop=Event()
+                def fallback_frames():
+                    box=(r.left,r.top,r.right,r.bottom)
+                    while not stop.is_set() and len(frames)<320:
+                        try:
+                            image=ImageGrab.grab(bbox=box).convert('RGB');image.thumbnail((820,550))
+                            frames.append((time.monotonic(),image))
+                        except OSError:return
+                        stop.wait(.1)
+                fallback=Thread(target=fallback_frames,daemon=True);fallback.start()
+                marks=[]
+                begin=time.monotonic()
+                def observe(label,**expected):
+                    def read_matching():
+                        state=json.loads((probe/'review.json').read_text(encoding='utf-8'))
+                        return state if all(state.get(key)==value for key,value in expected.items()) else None
+                    state=wait(read_matching,label,7)
+                    marks.append(dict(action=label,elapsed_ms=round((time.monotonic()-begin)*1000),state=state))
+                    (out/'instant-native-startup-navigation.json').write_text(json.dumps(marks,indent=2))
+                    return state
+                def command(name):
+                    temp=probe/'command.next';temp.write_text(name);temp.replace(probe/'command')
+                def click_until(target,**expected):
+                    btn=pick(w,target,('TabItem','Button'),True,4)
+                    try: btn.invoke()
+                    except Exception:btn.click_input()
+                    try:return observe(target,**expected)
+                    except AssertionError:
+                        btn.click_input()
+                        return observe(target,**expected)
+                try:
+                    observe('Shell and pending history',phase='seed-held',history='waiting',screen='downloads')
+                    fingerprints=[pic(w,'instant-01-shell-skeleton-qa-fixture')]
+                    click_until('Settings',screen='settings',history='waiting')
+                    fingerprints.append(pic(w,'instant-02-settings-during-load-qa-fixture'))
+                    click_until('Downloads',section='downloads',screen='settings',history='waiting')
+                    fingerprints.append(pic(w,'instant-03-settings-downloads-during-load-qa-fixture'))
+                    click_until('All downloads',screen='downloads',history='waiting')
+                    command('seed')
+                    observe('First rows visible while tail is held',phase='tail-held',history='paging',screen='downloads')
+                    click(w,'Search downloads',('Edit',),True,5)
+                    send_keys('Startup item 0')
+                    observe('Filtered the available rows',query='Startup item 0',history='paging')
+                    fingerprints.append(pic(w,'instant-04-history-first-page-filtered-qa-fixture'))
+                    click(w,'Search downloads',('Edit',),True,5);send_keys('^a{BACKSPACE}')
+                    observe('Cleared the filter',query='',history='paging')
+                    action(w,'Add URL');click(w,'Paste links',('Edit',),True,5)
+                    clipboard(w,host+'/new-visual-proof.zip');send_keys('^v')
+                    button=pick(w,'Start selected now',('Button',),True,5)
+                    wait(button.is_enabled,'Add request not enabled',5);button.click_input()
+                    observe('Request pending while the tail is held',phase='add-pending',history='paging',pending=True)
+                    fingerprints.append(pic(w,'instant-05-add-awaiting-confirmation-qa-fixture'))
+                    confirmed=observe('Native Add returned actual transfer IDs before hydration',
+                                      phase='add-native-confirmed',history='paging',pending=False)
+                    assert confirmed['result'] and all(confirmed['result']),'Native Add returned no transfer ID'
+                    fingerprints.append(pic(w,'instant-06-add-native-confirmed-qa-fixture'))
+                    command('tail')
+                    observe('Remaining history hydrated',history='ready',archiveReleased=True)
+                    pick(w,'Select new-visual-proof.zip',('DataItem','CheckBox'),True,7)
+                    fingerprints.append(pic(w,'instant-07-history-complete-qa-fixture'))
+                    assert len(set(fingerprints))==len(fingerprints),'Native stages yielded duplicate screenshots'
+                    target=stage_downloads/'new-visual-proof.zip'
+                    wait(lambda:target.exists() and target.stat().st_size==len(FIXTURE),
+                         'real staged transfer did not complete',25)
+                    assert sha256(target.read_bytes()).digest()==sha256(FIXTURE).digest(),'staged transfer content differs'
+                    saved=json.loads((cfg/'downloads.json').read_text(encoding='utf-8-sig'))['items']
+                    assert sum(row.get('id') in confirmed['result'] for row in saved)==1,'native transfer identity was lost or duplicated'
+                finally:
+                    stop.set();fallback.join(2)
+                    if movie and movie.poll() is None:
+                        try:movie.communicate(input=b'q\n',timeout=6)
+                        except subprocess.TimeoutExpired:movie.kill();movie.wait(3)
+                    if not recording.exists() or recording.stat().st_size<20000:
+                        recording.unlink(missing_ok=True)
+                        if len(frames)>4:
+                            durations=[round(1000*(b[0]-a[0])) for a,b in zip(frames,frames[1:])]+[100]
+                            frames[0][1].save(out/'instant-native-startup-navigation.gif',save_all=True,
+                                append_images=[im for _,im in frames[1:]],duration=durations,loop=0,disposal=2)
+                            limitations['startup-motion']='FFmpeg capture was unavailable; retained timestamped desktop fallback.'
+                    else:
+                        limitations['startup-motion']='Native desktop capture requested at 30 fps; capture rate is not app frame pacing.'
             attempt('native-staged-history-and-add',staged_startup)
+            def installed_browser_handoff():
+                import winreg
+                from playwright.sync_api import sync_playwright
+                helper=exe.with_name('ywd-browser-host.exe')
+                assert helper.is_file(),'Disposable native messaging helper missing'
+                assert not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads'))
+                manifest=profile/'qa-native-host-manifest.json'
+                subprocess.run([str(helper),'--manifest',str(manifest)],check=True,env=env)
+                assert manifest.is_file()
+                # Chromium builds differ in registry branding. Restore all
+                # previous entries and values; the enclosing script is CI-only.
+                paths=[fr'Software\{family}\NativeMessagingHosts\com.you_want_download.browser'
+                       for family in ('Chromium',r'Google\Chrome')]
+                old=[]
+                profiles=profile/'installed-browser-handoff';profiles.mkdir()
+                stage=profile/'staged-history-profile'
+                browser_env=dict(env,APPDATA=str(stage/'AppData'),USERPROFILE=str(stage))
+                recorder=None
+                recording=out/'installed-extension-to-native-import.mp4'
+                try:
+                    for key in paths:
+                        exists=True;value=None
+                        try:
+                            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,key) as state:
+                                try:value=winreg.QueryValueEx(state,'')
+                                except FileNotFoundError:pass
+                        except FileNotFoundError:exists=False
+                        old.append((key,exists,value))
+                        with winreg.CreateKey(winreg.HKEY_CURRENT_USER,key) as state:
+                            winreg.SetValueEx(state,'',0,winreg.REG_SZ,str(manifest))
+                    extension=(Path(__file__).resolve().parents[1]/'browser-extension').resolve()
+                    with sync_playwright() as pw:
+                        browser=pw.chromium.launch_persistent_context(str(profiles),headless=False,no_viewport=True,env=browser_env,
+                            args=['--start-maximized','--no-default-browser-check','--no-first-run',
+                                f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
+                        try:
+                            page=browser.pages[0];page.goto(host+'/installed-toolbar-fixture')
+                            page.bring_to_front()
+                            marker='[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm="selection"]'
+                            page.locator('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm-controller="on"]').wait_for(state='attached',timeout=8000)
+                            if ffmpeg:=shutil.which('ffmpeg'):
+                                recorder=subprocess.Popen([ffmpeg,'-y','-loglevel','error','-f','gdigrab','-framerate','30',
+                                    '-draw_mouse','1','-i','desktop','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
+                                    '-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p',str(recording)],
+                                    stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                            page.keyboard.press('Control+a')
+                            bar=page.locator(marker)
+                            bar.wait_for(state='visible',timeout=8000)
+                            page.screenshot(path=str(out/'installed-windows-chromium-toolbar.png'))
+                            bounds=bar.bounding_box()
+                            assert bounds and bounds['width']>80,'Native handoff toolbar not placed'
+                            page.mouse.click(bounds['x']+16,bounds['y']+20)
+                            imported=window(title='You Want Download - Review browser downloads')
+                            try:
+                                pick(imported,'final-proof.rar',('CheckBox','Text','DataItem'),True,15)
+                                pick(imported,'final-proof.part01.rar',('CheckBox','Text','DataItem'),True,15)
+                                assert len(browser.pages)==1,'Intermediate browser page unexpectedly opened'
+                                pic(imported,'installed-windows-native-import')
+                            finally:imported.close()
+                        finally:browser.close()
+                finally:
+                    if recorder and recorder.poll() is None:
+                        try:recorder.communicate(input=b'q\n',timeout=6)
+                        except subprocess.TimeoutExpired:recorder.kill();recorder.wait(3)
+                    if recording.exists() and recording.stat().st_size<20000:
+                        recording.unlink()
+                    for key,exists,value in reversed(old):
+                        if not exists:
+                            try:winreg.DeleteKey(winreg.HKEY_CURRENT_USER,key)
+                            except FileNotFoundError:pass
+                        else:
+                            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,key,0,winreg.KEY_SET_VALUE) as state:
+                                if value is not None:winreg.SetValueEx(state,'',0,value[1],value[0])
+                                else:
+                                    try:winreg.DeleteValue(state,'')
+                                    except FileNotFoundError:pass
+            if os.environ.get('YWD_QA_NATIVE_BROWSER')=='1':
+                attempt('installed-chromium-native-handoff',installed_browser_handoff)
+            else:
+                limitations['installed-native-browser']='Opt-in Chromium/native-host job not requested.'
             limitations.update({
                 'startup-fixture':'The marked history and add captures use intentional bridge delay during QA-only startup in an isolated profile. Real process startup is studied by the separate Windows benchmark, which does not include that delay.',
                 'native-footage':'Silent GIFs sample the actual hosted Windows window at ~7 fps; they do not measure frame cadence or performance.',
@@ -687,7 +856,7 @@ def main():
                 'native-rendering':'The computed-layout file comes from the real Wails WebView. CSS font-family reports its stack, not the glyph fallback font. Fresh empty profiles are verified via native UI Automation and capture rather than the clipboard measurement hook.',
             })
             (out/'computed-layout.json').write_text(json.dumps(layout_samples,indent=2),encoding='utf-8')
-            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'functionalChecks':{k:v for k,v in results.items() if k in ['active-download-switch','failed-and-retry','native-interface-fallback','queues','browser-import-mixed-partial','browser-import-duplicate']},'visualChecks':{k:v for k,v in results.items() if k not in ['active-download-switch','failed-and-retry','native-interface-fallback']},'limitations':limitations,'images':[p.name for p in out.glob('*.png')],'recordings':[p.name for p in out.glob('*.gif')]},indent=2))
+            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'functionalChecks':{k:v for k,v in results.items() if k in ['active-download-switch','failed-and-retry','native-interface-fallback','queues','browser-import-mixed-partial','browser-import-duplicate']},'visualChecks':{k:v for k,v in results.items() if k not in ['active-download-switch','failed-and-retry','native-interface-fallback']},'limitations':limitations,'images':[p.name for p in out.glob('*.png')],'recordings':[p.name for p in out.iterdir() if p.suffix in ('.gif','.mp4')]},indent=2))
             assert not failures,failures
         finally:
             subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)

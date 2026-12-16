@@ -15,14 +15,18 @@ OUT=Path('qa-design-v2-perf')
 def tree(proc):
     work=private=cpu=0
     count=0
+    groups={}
     try: processes=[proc,*proc.children(recursive=True)]
     except psutil.Error: return {}
     for p in processes:
         try:
             m=p.memory_info();t=p.cpu_times()
+            key='main' if p.pid==proc.pid else 'webview2' if 'webview2' in p.name().lower() else 'other_descendants'
+            g=groups.setdefault(key,dict(processes=0,working_set_bytes=0,private_bytes=0,cpu_seconds=0))
+            g['processes']+=1;g['working_set_bytes']+=m.rss;g['private_bytes']+=getattr(m,'private',0);g['cpu_seconds']+=t.user+t.system
             work+=m.rss;private+=getattr(m,'private',0);cpu+=t.user+t.system;count+=1
         except psutil.Error: pass
-    return dict(processes=count,working_set_bytes=work,private_bytes=private,cpu_seconds=cpu)
+    return dict(processes=count,working_set_bytes=work,private_bytes=private,cpu_seconds=cpu,groups=groups)
 
 def seed(profile,n,design):
     config=profile/'Roaming'/'YouWantDownload'
@@ -90,13 +94,13 @@ def measure(exe,env,n,label):
         stop.set();sampler.join(1)
         subprocess.run(['taskkill','/pid',str(child.pid),'/t','/f'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
 
-def transfer_soak(exe, edition, design):
+def transfer_soak(exe, edition, design, repeat=0):
     """Four throttled loopback files plus three bounded navigation bursts."""
     chunk=bytes(range(256))*256
     phase_buffer=chunk+chunk[:255]
     file_size=len(chunk)*256
     expected=sha256(chunk*256).hexdigest()
-    tracking={'active_large_requests':0,'max_overlapping_large_requests':0,'started':None}
+    tracking={'active_large_requests':0,'max_overlapping_large_requests':0,'started':None,'last_write':None,'bytes_written':0}
     guard=Lock()
 
     class Fixture(BaseHTTPRequestHandler):
@@ -130,13 +134,17 @@ def transfer_soak(exe, edition, design):
                     count=min(len(chunk),last-offset+1)
                     # Preserve deterministic bytes at arbitrary Range offsets.
                     self.wfile.write(phase_buffer[offset%256:offset%256+count])
-                    if large:time.sleep(.035)
+                    if large:
+                        with guard:
+                            tracking['last_write']=time.perf_counter()
+                            tracking['bytes_written']+=count
+                        if offset+count<=last:time.sleep(.035)
             except OSError:pass
             finally:
                 if large:
                     with guard:tracking['active_large_requests']-=1
 
-    report=dict(edition=edition,design=design,bytes_per_file=file_size,files=4,
+    report=dict(edition=edition,design=design,bytes_per_file=file_size,files=4,repeat=repeat,chunk_bytes=len(chunk),throttle_seconds_per_chunk=.035,
                 expected_fixture_sha256=expected,seeded_history=1000)
     with tempfile.TemporaryDirectory(prefix='ywd-perf-soak-',ignore_cleanup_errors=True) as temp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
         server.daemon_threads=True
@@ -178,10 +186,17 @@ def transfer_soak(exe, edition, design):
                     sampled_cpu_core_equivalent_pct=100*(active[-1]['cpu_seconds']-active[0]['cpu_seconds'])/duration if duration else None)
             assert tracking['started'] and tracking['max_overlapping_large_requests']==4,'Expected four concurrent long requests'
             assert report['actual_sha256']==[expected]*4,'Fixture SHA-256 integrity mismatch'
+            with guard:
+                server_end=tracking['last_write']; delivered=tracking['bytes_written']
+            assert server_end and delivered==4*file_size,'Unexpected long-request byte count'
+            report['server_payload_elapsed_s']=server_end-tracking['started']
+            report['server_payload_mib_s']=delivered/1048576/report['server_payload_elapsed_s']
+            report['server_payload_bytes']=delivered
+            report['tail_to_observed_completion_s']=finished-server_end
             report['elapsed_s_to_observed_persisted_completion']=finished-tracking['started']
             report['aggregate_mib_s']=4*file_size/1048576/report['elapsed_s_to_observed_persisted_completion']
             report['navigation']=[]
-            for _ in range(3):
+            for _ in range(3 if repeat==0 else 0):
                 w.set_focus();before=tree(proc)
                 (directory/'soak.json').unlink(missing_ok=True)
                 (directory/'command').write_text('soak')
@@ -192,6 +207,9 @@ def transfer_soak(exe, edition, design):
         except Exception as error:report['error']=str(error)
         finally:
             stop.set();sampler.join(1)
+            if repeat==0:
+                time.sleep(2)
+                report['settled_after_navigation']=tree(proc)
             report['process_tree_samples']=samples
             subprocess.run(['taskkill','/pid',str(child.pid),'/t','/f'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
             server.shutdown();service.join(2)
@@ -211,6 +229,23 @@ def summary(rows):
         out.append(dict(edition=edition,dataset=n,design=design,kind=kind,metrics=stats))
     return out
 
+def paired_throughput(rows):
+    out=[]
+    for design in sorted({r['design'] for r in rows}):
+        matched={}
+        for r in rows:
+            if r['design']==design and 'error' not in r:
+                matched.setdefault(r['repeat'],{})[r['edition']]=r
+        for field in ('server_payload_mib_s','aggregate_mib_s','tail_to_observed_completion_s'):
+            valid=[(i,r['baseline'][field],r['candidate'][field]) for i,r in sorted(matched.items()) if set(r)=={'baseline','candidate'}]
+            if not valid:continue
+            base=[x[1] for x in valid]; after=[x[2] for x in valid]
+            out.append(dict(design=design,metric=field,pairs=len(valid),trial_pairs=valid,
+                baseline_median=statistics.median(base),candidate_median=statistics.median(after),
+                baseline_range=[min(base),max(base)],candidate_range=[min(after),max(after)],
+                median_paired_delta=statistics.median(y-x for _,x,y in valid)))
+    return out
+
 def main():
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':raise RuntimeError('Disposable Windows GitHub runner only')
     OUT.mkdir(exist_ok=True)
@@ -226,16 +261,19 @@ def main():
             'pressure':'Optional bounded single-process CPU workload; no memory/storage pressure imposed on hosted Windows.',
             'missing':'No OS-exhaustion tests, Internet/maximum throughput claims, GPU benchmarks, or true system-cold result. Historical baseline lacks production hydration marks.',
             'scroll':'Programmatic scroll and WebView requestAnimationFrame intervals; not presented FPS or input-device latency.',
-            'transfer_soak':'Four real 16-MiB throttled loopback downloads. CPU is sampled from living descendants only; process churn can undercount. Duration includes completion polling and persistence. 120 short screen switches via in-WebView DOM click; not physical input or a long-duration leak test.',
+            'transfer_soak':'Four paired trials per build/design, alternated order on the same runner, each with four overlapping 16-MiB loopback files and SHA-256 verification. Report first long request to final server write separately from durable client completion; server writes can be buffered. CPU covers living descendants only. First trial also performs 120 DOM navigation switches; not physical input or a long-duration leak test.',
             'native_window':'First UIA visibility observation includes probe overhead; not the usable shell milestone.'}
     def save():
-        (OUT/'windows-performance.json').write_text(json.dumps(dict(host=platform.platform(),cpu_count=os.cpu_count(),physical_ram=psutil.virtual_memory().total,limits=limits,scenarios=rows,summary=summary(rows),transfer_soak=soaks),indent=2))
+        (OUT/'windows-performance.json').write_text(json.dumps(dict(host=platform.platform(),cpu_count=os.cpu_count(),physical_ram=psutil.virtual_memory().total,limits=limits,scenarios=rows,summary=summary(rows),transfer_soak=soaks,paired_throughput=paired_throughput(soaks)),indent=2))
     for design in designs if group in ('','small') else []:
-        for edition,exe in zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])):
-            try:result=transfer_soak(exe,edition,design)
-            except Exception as error:result=dict(edition=edition,design=design,error=str(error))
-            soaks.append(result);save()
-            print('transfer-soak',edition,design,result.get('error','ok'),flush=True)
+        for repeat in range(4):
+            executions=list(zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])))
+            if repeat%2:executions.reverse()
+            for edition,exe in executions:
+                try:result=transfer_soak(exe,edition,design,repeat)
+                except Exception as error:result=dict(edition=edition,design=design,repeat=repeat,error=str(error))
+                soaks.append(result);save()
+                print('transfer-soak',repeat,edition,design,result.get('error','ok'),flush=True)
     for n in datasets:
       for design in designs:
        for repeat in range(3):

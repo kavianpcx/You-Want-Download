@@ -71,10 +71,12 @@
      const row=document.createElement('tr');row.className='v2-review-group';
      const cell=row.insertCell();cell.colSpan=5;
      const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';
-     const groupTitle=document.createElement('span');groupTitle.textContent=key.slice(key.lastIndexOf('/')+1);
+     const groupTitle=document.createElement('span');groupTitle.textContent=key.slice(key.lastIndexOf('/')+1);groupTitle.title=groupTitle.textContent;
+     const packageIcon=document.createElement('span');packageIcon.className='v2-review-package';packageIcon.setAttribute('aria-hidden','true');
+     packageIcon.innerHTML='<svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10M7.5 5l9 4"/></svg>';
      const details=document.createElement('small');details.textContent=items.length+' parts';
      const groupHead=document.createElement('div');groupHead.className='v2-review-group-head';
-     label.append(box,groupTitle,details);
+     label.append(box,packageIcon,groupTitle,details);
      const expand=document.createElement('button');expand.type='button';expand.className='v2-review-expand';
      expand.setAttribute('aria-expanded','true');expand.setAttribute('aria-label','Collapse multipart group');
      expand.title='Collapse multipart group';expand.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>';
@@ -185,11 +187,13 @@
    feedback.textContent='';
    for(const q of model.queues)picker.add(new Option(q.name,q.id));
    if(!model.queues.length){picker.add(new Option('No queues', ''));queueHint.textContent='Create a queue in Queues first.';}
-   byId('directory').textContent=model.directory||'Default download folder';
-   withQueue.onchange=picker.onchange=sync;
+   const folderLabel=byId('directory');
+   folderLabel.textContent=model.directory||'Default download folder';
+   if(modern){folderLabel.title=model.directory||'';folderLabel.tabIndex=0;picker.title=picker.selectedOptions[0]?.textContent||'';}
+   withQueue.onchange=picker.onchange=()=>{if(modern)picker.title=picker.selectedOptions[0]?.textContent||'';sync()};
    folder.onclick=async()=>{
      busy=true;feedback.textContent='';sync();
-     try{const dir=await api.ChooseFolder();if(dir){directory=dir;byId('directory').textContent=dir;byId('duplicate-actions').hidden=true;}}
+     try{const dir=await api.ChooseFolder();if(dir){directory=dir;folderLabel.textContent=dir;if(modern)folderLabel.title=dir;byId('duplicate-actions').hidden=true;}}
      catch(e){feedback.textContent=String(e?.message||e);}
      finally{busy=false;sync();}
    };

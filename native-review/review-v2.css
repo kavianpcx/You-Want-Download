@@ -106,3 +106,25 @@ html[data-interface-design=v2] .v2-review-group label span{font-weight:550;min-i
 html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{padding-inline-start:24px}
 html[data-interface-design=v2] .v2-review-member .filename-label{opacity:.94}
 html[data-interface-design=v2] .v2-review-group small{white-space:nowrap;color:var(--v2-secondary)}
+/* A compact review list with a distinct bundle header, not another table stripe. */
+html[data-interface-design=v2] .v2-review-package{
+ display:grid;place-items:center;flex:none;inline-size:26px;block-size:26px;
+ background:var(--v2-selected);border-radius:7px;color:var(--v2-accent)
+}
+html[data-interface-design=v2] .v2-review-package svg{
+ inline-size:18px;block-size:18px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round
+}
+html[data-interface-design=v2] .v2-review-group label{min-inline-size:0}
+html[data-interface-design=v2] .v2-review-group label>span:not(.v2-review-package){
+ white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:isolate
+}
+html[data-interface-design=v2] .files-table .file-name{font-weight:500;line-height:1.35}
+html[data-interface-design=v2] .files-table .source-cell .link{color:var(--v2-secondary);text-align:start}
+html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{padding-inline-start:20px}
+html[data-interface-design=v2] .files-table .v2-review-member .type{inline-size:22px;block-size:22px}
+html[data-interface-design=v2] .files-table .v2-review-member .type img{inline-size:19px;block-size:19px}
+html[data-interface-design=v2] input[type=checkbox]{flex:none;border-color:var(--v2-muted)}
+html[data-interface-design=v2] input[type=checkbox]:is(:checked,:indeterminate){border-color:var(--v2-action)}
+html[data-interface-design=v2] .v2-review-live #visible-count{color:var(--v2-text);font-weight:600}
+html[data-interface-design=v2] .v2-review-dock :is(select,#folder){min-block-size:32px}
+html[data-interface-design=v2] #directory:focus{overflow-wrap:anywhere;white-space:normal}

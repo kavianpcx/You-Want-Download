@@ -66,6 +66,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             assert page.evaluate('v2MountSamples.length >= 2 && v2MountSamples[0].added < 200 && v2MountSamples.every(x=>!x.removed)')
             group=page.locator('.v2-review-group input')
             expect(group).to_have_count(1)
+            expect(page.locator('.v2-review-package svg')).to_be_visible()
+            expect(page.locator('#directory')).to_have_attribute('title','C:/Downloads')
             group.check()
             expect(page.locator('#files tr:not(.v2-review-group) input:checked')).to_have_count(200)
             page.get_by_role('button',name='Collapse multipart group').click()

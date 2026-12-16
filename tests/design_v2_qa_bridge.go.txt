@@ -9,7 +9,7 @@ import (
 
 func (a *App) QAPerfSample(label, payload string) error {
  dir := os.Getenv("YWD_QA_RESULT_DIR")
- if dir=="" || len(payload)>262144 || (label!="startup" && label!="scroll" && label!="soak") { return errors.New("invalid QA measurement") }
+ if dir=="" || len(payload)>262144 || (label!="startup" && label!="scroll" && label!="soak" && label!="review") { return errors.New("invalid QA measurement") }
  return os.WriteFile(filepath.Join(dir,label+".json"),[]byte(payload),0600)
 }
 func (a *App) QAPerfCommand() string {

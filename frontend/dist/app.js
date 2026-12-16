@@ -666,6 +666,7 @@ function scheduleDownloadWindow(){
  listFrame=requestAnimationFrame(()=>{listFrame=0;paintDownloadWindow()});
 }
 function renderList(){
+ window.ywdPositionPendingFeedback?.();
  renderCounts();
  const list=$('download-list');
  const live=new Set(state.items.map(i=>i.id));

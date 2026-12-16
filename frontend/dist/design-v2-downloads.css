@@ -422,3 +422,15 @@ html[data-interface-design="v2"] .v2-name-tip[dir="rtl"]{direction:rtl}
 /* The full filename already lives in the inspector header (and its tooltip).
    Do not repeat it in a second property row. */
 html[data-interface-design="v2"] #details .details-grid>div:has(>#detail-name){display:none}
+
+/* Give transfer labels room without letting short names create a wide gutter. */
+html[data-interface-design="v2"] #downloads-screen .download-row{
+ grid-template-columns:minmax(168px,1.9fr) minmax(108px,1.16fr) minmax(120px,.8fr) minmax(70px,.52fr) 64px;
+}
+@container(max-width:680px){
+ html[data-interface-design="v2"] #downloads-screen .download-row{
+  grid-template-columns:minmax(126px,1.62fr) minmax(86px,.94fr) minmax(105px,.76fr) 60px;
+ }
+}
+html[data-interface-design="v2"] #details .v2-property-label svg{color:var(--v2-secondary)}
+html[data-interface-design="v2"] #details .v2-details-tabs{border-block-end:1px solid var(--v2-border)}

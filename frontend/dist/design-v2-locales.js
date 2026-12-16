@@ -320,6 +320,8 @@
   ]
 ];
  for(const row of progressCopy)row.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(row[0],value));
+ const pendingNames=['Download request','درخواست دانلود','Solicitud de descarga','İndirme isteği','طلب التنزيل','Demande de téléchargement','Downloadanfrage','ダウンロードのリクエスト','다운로드 요청','下载请求'];
+ pendingNames.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(pendingNames[0],value));
  const emptyCopy={"en": ["No active downloads", "No completed downloads", "No failed downloads", "No waiting downloads"], "fa": ["دانلود فعالی نیست", "دانلودی کامل نشده", "دانلود ناموفقی نیست", "دانلودی در صف نیست"], "ar": ["لا تنزيلات نشطة", "لا تنزيلات مكتملة", "لا تنزيلات فاشلة", "لا تنزيلات في الانتظار"], "es": ["No hay descargas activas", "No hay descargas completadas", "No hay descargas fallidas", "No hay descargas en espera"], "tr": ["Etkin indirme yok", "Tamamlanmış indirme yok", "Başarısız indirme yok", "Bekleyen indirme yok"], "de": ["Keine aktiven Downloads", "Keine abgeschlossenen Downloads", "Keine fehlgeschlagenen Downloads", "Keine wartenden Downloads"], "fr": ["Aucun téléchargement actif", "Aucun téléchargement terminé", "Aucun téléchargement échoué", "Aucun téléchargement en attente"], "ja": ["実行中のダウンロードはありません", "完了したダウンロードはありません", "失敗したダウンロードはありません", "待機中のダウンロードはありません"], "ko": ["진행 중인 다운로드가 없습니다", "완료된 다운로드가 없습니다", "실패한 다운로드가 없습니다", "대기 중인 다운로드가 없습니다"], "zh-Hans": ["没有正在进行的下载", "没有已完成的下载", "没有失败的下载", "没有等待中的下载"]};
  for(const [language,labels] of Object.entries(emptyCopy))labels.forEach((value,i)=>catalogs[language].set(emptyCopy.en[i],value));
  window.ywdDesignV2LocaleCopy=Object.freeze(catalogs);

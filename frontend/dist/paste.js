@@ -11,31 +11,71 @@
  const designV2=()=>document.documentElement.dataset.interfaceDesign==='v2';
  const canQueue=()=>browserReview||Boolean(designV2()&&api?.SaveBatch);
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false, browserBatch=false;
- let pendingPanel=null;
+ // The draft lives outside state.items and outside the virtualized viewport.
+ // Only the backend may create a download or update counts/queue membership.
+ let pendingPanel=null, pendingSlot=null, pendingRequest=null, pendingSerial=0;
+ function positionPendingFeedback(){
+   if(!pendingPanel||pendingPanel.hidden)return;
+   const inline=view==='all'&&!query&&$('file-type-filter').value==='all';
+   const destination=inline?pendingSlot:document.querySelector('.main');
+   if(!destination)return;
+   if(pendingPanel.parentNode!==destination)destination.append(pendingPanel);
+   pendingSlot.parentElement.hidden=!inline;
+   pendingPanel.classList.toggle('is-inline',inline);
+ }
+ window.ywdPositionPendingFeedback=positionPendingFeedback;
  function pendingFeedback(message,failed=false){
    if(!pendingPanel){
      pendingPanel=el('div','v2-add-request');
-     pendingPanel.setAttribute('role','status');
-     document.querySelector('.main')?.append(pendingPanel);
+     const row=el('div','v2-add-draft-row');
+     row.setAttribute('role','row');
+     pendingSlot=el('div');pendingSlot.setAttribute('role','gridcell');pendingSlot.setAttribute('aria-colspan','7');
+     row.append(pendingSlot);$('download-list').before(row);
    }
    pendingPanel.hidden=false;
+   pendingPanel.dataset.requestId=String(pendingRequest.id);
    pendingPanel.classList.toggle('has-error',failed);
-   pendingPanel.replaceChildren(icon(failed?'alert':'clock'),el('span','',message));
-   if(failed){
+   const identity=el('div','v2-add-draft-copy');
+   const name=el('bdi','v2-add-draft-name',pendingRequest.name||'Download request');
+   if(pendingRequest.name)name.title=pendingRequest.name;
+   const status=el('span','v2-add-draft-status',message);
+   status.setAttribute('role','status');
+   identity.append(name,status);
+   pendingPanel.replaceChildren(icon(failed?'alert':'clock'),identity);
+   if(!failed){
+     const placeholder=el('span','v2-add-draft-skeleton');
+     placeholder.setAttribute('aria-hidden','true');
+     pendingPanel.append(placeholder);
+   }else{
      const retry=el('button','secondary-btn','Review request');
      const dismiss=el('button','secondary-btn','Dismiss');
      retry.type=dismiss.type='button';
      retry.onclick=()=>{
        if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
-       pendingPanel.hidden=true;dialog.showModal();
+       clearPendingFeedback();dialog.showModal();
        if(!$('paste-duplicate').hidden)$('paste-duplicate-cancel').focus();
        else $('paste-start').focus();
      };
-     dismiss.onclick=()=>{pendingPanel.hidden=true;};
+     dismiss.onclick=clearPendingFeedback;
      pendingPanel.append(retry,dismiss);
    }
+   positionPendingFeedback();
  }
- function clearPendingFeedback(){if(pendingPanel)pendingPanel.hidden=true;}
+ function clearPendingFeedback(){
+   pendingRequest=null;
+   if(!pendingPanel)return;
+   pendingPanel.hidden=true;
+   pendingPanel.removeAttribute('data-request-id');
+   pendingSlot.parentElement.hidden=true;
+ }
+ function pendingName(picked,customName){
+   if(picked.length!==1)return '';
+   if(customName)return customName;
+   try{
+     const raw=new URL(picked[0].url).pathname.split('/').pop();
+     return decodeURIComponent(raw||'').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,255);
+   }catch{return '';}
+ }
 
  const views={
    valid:['Not checked','link',''],
@@ -480,6 +520,7 @@
    submitting=true;feedback('');sync();
    if(background){
      dialog.close('pending');
+     pendingRequest={id:++pendingSerial,name:pendingName(picked,single?data.fileName:'')};
      pendingFeedback('Waiting for confirmation…');
    }
    try{

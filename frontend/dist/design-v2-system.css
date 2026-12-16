@@ -274,3 +274,20 @@ html[data-interface-design="v2"] .v2-global-status .v2-history-indicator{
  margin-inline-start:auto;padding:0;
 }
 html[data-interface-design="v2"] .v2-global-status .v2-history-indicator[hidden]{display:none}
+html[data-interface-design="v2"] #downloads-screen .table-wrap:has(>.v2-add-draft-row:not([hidden])){
+ grid-template-rows:auto auto minmax(0,1fr);
+}
+html[data-interface-design="v2"] .v2-add-request.is-inline:not([hidden]){
+ margin:0 0 6px;min-block-size:57px;column-gap:12px;padding:8px 12px;
+}
+html[data-interface-design="v2"] .v2-add-draft-copy{display:grid;min-inline-size:0;gap:3px;flex:1}
+html[data-interface-design="v2"] .v2-add-draft-name{
+ display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;
+}
+html[data-interface-design="v2"] .v2-add-draft-status{color:var(--v2-muted);font-size:12px}
+html[data-interface-design="v2"] .v2-add-request.has-error .v2-add-draft-status{color:var(--v2-error)}
+html[data-interface-design="v2"] .v2-add-request .v2-add-draft-skeleton{display:none}
+html[data-interface-design="v2"] .v2-add-request.is-inline .v2-add-draft-skeleton{
+ display:block;width:clamp(36px,16%,104px);height:6px;border-radius:4px;
+ background:var(--v2-skeleton-base);margin-inline-end:0;flex:none;
+}

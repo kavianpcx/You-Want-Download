@@ -7,7 +7,30 @@
  if (!api || !runtime) return;
  const openHistory=api.OpenHistory?.bind(api), pageHistory=api.HistoryPage?.bind(api), addReviewed=api.AddReviewedDownloads?.bind(api);
  const reviewScenario=api.QAReviewScenario?.().catch(()=>null);
- let staged=false;
+ let staged=false, phase='', result=[], archiveReleased=false, reporting=false;
+ const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+ async function gate(command){
+  const expires=performance.now()+16500;
+  while(performance.now()<expires){
+   if(await api.QAPerfCommand?.()===command)return;
+   await sleep(100);
+  }
+  throw new Error('QA gate timed out: '+command);
+ }
+ function reportReview(){
+  if(reporting||!api.QAPerfSample)return;
+  reporting=true;
+  const visible=(q)=>{const e=document.querySelector(q);return !!e&&e.getClientRects().length>0;};
+  const snapshot={
+   phase, result, history:document.documentElement.dataset.historyState||'',
+   screen:visible('#settings-screen')?'settings':visible('#downloads-screen')?'downloads':'other',
+   section:document.querySelector('[data-settings-tab].selected')?.dataset.settingsTab||'',
+   query:document.querySelector('#search')?.value||'', addOpen:visible('#add-dialog'),
+   pending:visible('.v2-add-request')||visible('.v2-pending-row'),
+   archiveReleased,
+  };
+  Promise.resolve(api.QAPerfSample('review',JSON.stringify(snapshot))).catch(()=>{}).finally(()=>{reporting=false});
+ }
  if(openHistory&&pageHistory&&reviewScenario){
   api.OpenHistory=async (...args)=>{
    staged=(await reviewScenario)==='slow-history';
@@ -15,21 +38,33 @@
    if(!document.getElementById('qa-history-fixture')){
     const label=document.createElement('span');label.id='qa-history-fixture';label.textContent='QA fixture · delayed local history';
     label.setAttribute('role','status');
-    label.style.cssText='position:fixed;inset-inline-start:18px;inset-block-end:38px;z-index:100;padding:4px 8px;border-radius:6px;background:#372608;color:#ffe4a0;font-size:12px';
+    label.style.cssText='position:fixed;left:50%;bottom:3px;transform:translateX(-50%);z-index:100;padding:4px 8px;border-radius:6px;background:#372608;color:#ffe4a0;font-size:12px;pointer-events:none';
     document.body.append(label);
+    setInterval(reportReview,150);
    }
    const seed=await openHistory(...args);
-   await new Promise(resolve=>setTimeout(resolve,6500));
+   phase='seed-held';reportReview();
+   await gate('seed');
+   phase='seed-released';
    return seed;
   };
   api.HistoryPage=async (...args)=>{
    const data=await pageHistory(...args);
-   if(staged)await new Promise(resolve=>setTimeout(resolve,5000));
+   if(staged&&!archiveReleased){
+    phase='tail-held';reportReview();
+    await gate('tail');
+    archiveReleased=true;phase='tail-released';reportReview();
+   }
    return data;
   };
   if(addReviewed)api.AddReviewedDownloads=async (...args)=>{
-   if(staged)await new Promise(resolve=>setTimeout(resolve,4300));
-   return addReviewed(...args);
+   if(!staged)return addReviewed(...args);
+   // No competing command consumer: Add is released by elapsed capture time,
+   // while the independent tail stays under explicit test control.
+   phase='add-pending';reportReview();await sleep(2500);
+   result=await addReviewed(...args);
+   phase='add-native-confirmed';reportReview();
+   return result;
   };
  }
  const confirm=api.ConfirmInterfaceDesignReady?.bind(api);
