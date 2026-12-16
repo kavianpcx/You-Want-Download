@@ -113,7 +113,7 @@ jobs:
     timeout-minutes: 32
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[only-workflows]') && '{"scenario":["workflows"]}' || '{"scenario":["install","browsers","updater","workflows"]}') }}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[only-workflows]') && '{"scenario":["workflows"]}' || contains(github.event.head_commit.message || '', '[retry-browser]') && '{"scenario":["browsers"]}' || contains(github.event.head_commit.message || '', '[retry-install-browser]') && '{"scenario":["install","browsers"]}' || '{"scenario":["install","browsers","updater","workflows"]}') }}
     steps:
       - uses: actions/checkout@v4
         with:

@@ -144,11 +144,28 @@ def restore_native_registry():
 def native_helper_for(browser, prepared):
     import winreg
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER,key_for(browser)) as state:
-        manifest = Path(winreg.QueryValueEx(state,'')[0]).resolve()
-    assert manifest==prepared.parent/(HOST_NAME+'.json'), 'Native registration did not point to this isolated packaged-app profile'
+        registered, kind = winreg.QueryValueEx(state,'')
+    expected=prepared.parent/(HOST_NAME+'.json')
+    assert kind==winreg.REG_SZ and isinstance(registered,str) and Path(registered).is_absolute(), (
+        'Packaged app did not set an absolute REG_SZ native-registration path')
+    actual=Path(registered)
+    assert expected.is_file() and actual.is_file(), (
+        f'Isolated manifest missing: browser={browser}, expected={expected!s}, actual={actual!s}')
+    # A runner can expose its TEMP directory through a short-name or a
+    # junction. Compare actual file identity, not one resolved and one
+    # unresolved lexical path. Never fall back to a different profile.
+    assert expected.samefile(actual), (
+        f'Native registration points outside the isolated manifest: browser={browser}, '
+        f'expected={expected.resolve(strict=True)!s}, actual={actual.resolve(strict=True)!s}')
+    manifest=expected.resolve(strict=True)
+    scope=prepared.parent.resolve(strict=True)
+    assert manifest.parent==scope and actual.resolve(strict=True).parent==scope, (
+        'Manifest registration escaped the canonical isolated browser-setup directory')
     details=json_in(manifest)
     assert details['name']==HOST_NAME and details['type']=='stdio' and details['allowed_origins']==[ORIGIN]
-    helper=Path(details['path']).resolve(strict=True)
+    helper_path=Path(details['path'])
+    assert helper_path.is_absolute() and helper_path.is_file(), 'Embedded helper missing'
+    helper=helper_path.resolve(strict=True)
     checksum=digest(helper)
     assert helper.parent==manifest.parent and helper.name==f'ywd-browser-host-{checksum[:24]}.exe'
     assert helper.read_bytes()[:2]==b'MZ', 'Extracted helper is not a Windows executable'
@@ -231,11 +248,13 @@ def main():
     def install_extension(context,page,extensions_url,prepared,browser):
         page.goto(extensions_url)
         page.bring_to_front()
-        toolbar=page.locator('extensions-toolbar').first
-        toolbar.wait_for(state='attached',timeout=15000)
-        dev=toolbar.locator('#devMode')
-        dev.wait_for(state='visible',timeout=12000)
-        button=toolbar.locator('#loadUnpacked')
+        # Chrome puts the toggle in its toolbar. Edge releases may put it
+        # in a side panel, so look inside all the open component trees.
+        dev=page.locator('#devMode, #developer-mode, #developerMode').or_(
+            page.get_by_role('switch',name='Developer mode')).filter(visible=True).first
+        dev.wait_for(state='visible',timeout=15000)
+        button=page.locator('#loadUnpacked, #load-unpacked').or_(
+            page.get_by_role('button',name='Load unpacked')).filter(visible=True).first
         if not button.is_visible():
             dev.click(timeout=5000)
         existing={w.handle for w in desktop.windows(class_name='#32770') if w.is_visible()}
@@ -248,7 +267,9 @@ def main():
         send_keys('%d^v{ENTER}',pause=.08)
         confirm=pick(picker,'Select Folder',('Button',),False,12)
         confirm.click_input()
-        wait(lambda:not picker.is_visible(),'Folder picker did not finish')
+        handle=picker.handle
+        wait(lambda:not any(x.handle==handle and x.is_visible() for x in desktop.windows(class_name='#32770')),
+             'Folder picker did not finish')
         assert_extension_card(page)
         page.screenshot(path=str(out/f'{browser}-extension-installed.png'))
 
@@ -283,11 +304,12 @@ def main():
         else:
             pick(imported,'rc-browser-batch-001.zip',('CheckBox','Text','DataItem'),True,12)
         assert len(context.pages)==before,'Handoff opened an intermediate browser tab'
+        elapsed=round((time.monotonic()-started)*1000)
         imported.capture_as_image().save(out/f'{browser}-{signal}-native-import.png')
         imported.close()
         wait(lambda:not visible(REVIEW_TITLE),'Native window did not close')
-        return {'links':count,'click_to_verified_import_ms':round((time.monotonic()-started)*1000),
-                'recording':None,'after_test_process_restart':signal=='with-app-closed'}
+        return {'links':count,'click_to_verified_import_ms':elapsed,
+                'after_test_process_restart':signal=='with-app-closed'}
 
     save()
     with tempfile.TemporaryDirectory(prefix='ywd-rc-browser-',ignore_cleanup_errors=True) as temp,         ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server, restore_native_registry(), sync_playwright() as pw:

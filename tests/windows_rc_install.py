@@ -4,12 +4,14 @@ from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
 import tempfile
 import time
 import winreg
+from urllib.request import Request, urlopen
 
 import psutil
 from pywinauto import Desktop, mouse
@@ -81,7 +83,8 @@ def profile(root):
     (root/'Downloads').mkdir()
     # Prevent an unrelated first-launch suggestion from covering the real app.
     (cfg/'startup-choice-v1').write_text('dismissed\n')
-    env=dict(os.environ, APPDATA=str(cfg.parent), USERPROFILE=str(root), WEBVIEW2_USER_DATA_FOLDER=str(root/'WebView2'))
+    (root/'Local').mkdir()
+    env=dict(os.environ, APPDATA=str(cfg.parent), LOCALAPPDATA=str(root/'Local'), USERPROFILE=str(root), WEBVIEW2_USER_DATA_FOLDER=str(root/'WebView2'))
     return cfg,env
 
 
@@ -173,6 +176,49 @@ def assert_retained(path, expected, completed, original_hash):
     assert digest(completed)==original_hash,'Installer altered downloaded file contents'
 
 
+def public_update_check(window, exe, image_hash, env, out):
+    release_api='https://api.github.com/repos/kavianpcx/You-Want-Download/releases/latest'
+    req=Request(release_api,headers={'Accept':'application/vnd.github+json','User-Agent':'YWD-Windows-Release-QA'})
+    with urlopen(req,timeout=18) as response:
+        tag=json.load(response)['tag_name']
+    def parse_version(value):
+        assert re.fullmatch(r'v?\d+\.\d+\.\d+',value),f'Unexpected official release tag: {value}'
+        return tuple(map(int,value.lstrip('v').split('.')))
+    has_newer=parse_version(tag)>parse_version(VERSION)
+    cache=Path(env['LOCALAPPDATA'])/'YouWantDownload'/'updates'
+    before={entry.name for entry in cache.glob('update-*')}
+    pid=window.element_info.process_id
+    action(window,'Updates')
+    control=pick(window,'Check for updates',('Button',),True,14)
+    wait(control.is_enabled,'Update check button stayed busy before manual discovery',18)
+    control.click_input()
+    expected=('A verified update is available','A newer version is available') if has_newer else (
+              'You have the latest published version.',)
+    def readable_update_result():
+        for item in window.descendants():
+            if item.element_info.control_type not in ('Text','Group','DataItem') or not item.is_visible():continue
+            if (value:=item.window_text()).startswith(expected):return value
+    text=wait(readable_update_result,'Installed app did not agree with official public release metadata',23)
+    wait(lambda:any(item.is_visible() and item.window_text().startswith(("You're using v"+VERSION,'v'+VERSION))
+                    for item in window.descendants() if item.element_info.control_type in ('Text','Group','DataItem')),
+         'Installed UI did not report current version v'+VERSION,10)
+    if has_newer:
+        recorded_tag=tag.lstrip('v')
+        wait(lambda:any(recorded_tag in item.window_text() and 'available' in item.window_text().lower()
+                        for item in window.descendants() if item.is_visible()),
+             'Installed app did not show the exact newer public release version',8)
+    time.sleep(1.0)
+    assert psutil.pid_exists(pid) and window.is_visible(),'App exited or restarted without update consent'
+    assert digest(exe)==image_hash,'Installed executable changed during read-only public discovery'
+    assert before=={entry.name for entry in cache.glob('update-*')},'Read-only discovery started staging an installer'
+    active_labels=('Downloading and verifying the update','Starting update download','Downloading update','Update verified. Closing')
+    assert not any(item.is_visible() and item.window_text().startswith(active_labels)
+                   for item in window.descendants()),'Update progress visible without consent'
+    capture(window,out/'rc-public-updates-discovery.png')
+    return {'latest_release_tag':tag,'installed_version':VERSION,'result':'available-not-installed' if has_newer else 'current',
+            'displayed_message':text,'automatic_install_started':False}
+
+
 def prepare_host(window,cfg,env,out,expected_hash):
     action(window,'Settings');action(window,'General')
     # Original and V2 use the same shipped desktop browser-setup bridge.
@@ -258,6 +304,12 @@ def main():
             assert_mode(window,'original')
             assert not (cfg/'interface-design').exists() or (cfg/'interface-design').read_text().strip()=='original'
             capture(window,out/'rc-clean-installed-original.png');passed('real-nsis-clean-install-original-default')
+            try:
+                report['public_update_discovery']=public_update_check(window,clean/EXE,image_hash,env,out)
+                passed('public-update-channel-read-only-discovery')
+            except Exception as exc:
+                report['public_update_discovery']={'failure':str(exc)}
+                print('FAIL public update discovery: '+str(exc),flush=True)
             uninstall(clean)
             assert (cfg/'startup-choice-v1').is_file(), 'Uninstall deleted isolated user profile'
             passed('real-nsis-uninstall-keeps-profile')
@@ -288,8 +340,26 @@ def main():
 
             window=change(desktop,window,upgrade/EXE,cfg,'v2')
             pick(window,'Select Upgrade completed proof.bin',('CheckBox','DataItem','Text'),True,18)
-            pick(window,'Upgrade retained queue',('Button',),True,12)
+            pick(window,'Select Upgrade queued proof.zip',('CheckBox','DataItem','Text'),True,10)
+            assert_retained(settings,old,completed,file_hash)
             capture(window,out/'rc-upgraded-installed-v2.png')
+            # The compact V2 Downloads view may hide queue shortcuts. Inspect
+            # the explicit Queues screen, including across UIA text/heading roles.
+            try:
+                action(window,'Queues')
+                queue=wait(lambda:next((item for item in window.descendants()
+                    if item.is_visible() and 'Upgrade retained queue' in item.window_text()),None),
+                    'The retained queue name was not exposed in the V2 Queues screen',12)
+                report['retained_queue_uia_role']=queue.element_info.control_type
+                capture(window,out/'rc-upgraded-installed-v2-queue.png')
+                passed('upgraded-v2-exposes-retained-queue-in-queues-screen')
+            except Exception as exc:
+                report['retained_queue_screen_failure']=str(exc)
+                print('FAIL retained V2 queue UI: '+str(exc),flush=True)
+                capture(window,out/'rc-upgraded-v2-queue-diagnostic.png')
+                report['retained_queue_visible_labels']=[(item.element_info.control_type,item.window_text())
+                    for item in window.descendants() if item.is_visible() and item.window_text()][:100]
+            action(window,'All downloads')
             window=change(desktop,window,upgrade/EXE,cfg,'original')
             pick(window,'Select Upgrade completed proof.bin',('CheckBox','DataItem','Text'),True,18)
             assert_retained(settings,old,completed,file_hash)
@@ -304,6 +374,8 @@ def main():
             finally:child.close()
             passed('shipped-native-host-opens-installed-independent-review')
             report['installed_executable_sha256']=image_hash
+            assert 'failure' not in report.get('public_update_discovery',{}),'Public update discovery unverified; see separate result'
+            assert 'retained_queue_screen_failure' not in report,'Retained V2 queue UI unverified; see diagnostic'
         except Exception as exc:
             report['failure']=str(exc)
             raise
