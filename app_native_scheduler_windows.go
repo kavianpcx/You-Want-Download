@@ -66,6 +66,29 @@ func showCompanionForPID(pid int, titleText string) {
 	user.NewProc("ShowWindowAsync").Call(hwnd, 9) // SW_RESTORE
 	user.NewProc("SetForegroundWindow").Call(hwnd)
 }
+
+// Wails removes the visible frame by expanding the WebView, but Windows
+// still exposes the overlapped-window caption buttons through UI Automation.
+func removePropertiesCaption() {
+	user := windows.NewLazySystemDLL("user32.dll")
+	title, _ := windows.UTF16PtrFromString(propertiesTitle)
+	hwnd, _, _ := user.NewProc("FindWindowW").Call(0, uintptr(unsafe.Pointer(title)))
+	if hwnd == 0 {
+		return
+	}
+	var pid uint32
+	user.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	if pid != uint32(os.Getpid()) {
+		return
+	}
+	const styleIndex = ^uintptr(15) // GWL_STYLE (-16)
+	const captionButtons = 0x00c00000 | 0x00080000 | 0x00020000 | 0x00010000
+	style, _, _ := user.NewProc("GetWindowLongW").Call(hwnd, styleIndex)
+	user.NewProc("SetWindowLongW").Call(hwnd, styleIndex, style&^captionButtons)
+	// Apply the nonclient change without moving, resizing or activating the window.
+	user.NewProc("SetWindowPos").Call(hwnd, 0, 0, 0, 0, 0, 0x0037)
+}
+
 func (a *App) OpenQueueScheduler(id, theme, language string) bool {
 	return a.openCompanion(&schedulerProcess, schedulerOpen{QueueID: id, Theme: theme, Language: language}, schedulerTitle, a.schedulerCall)
 }
@@ -239,6 +262,7 @@ func (s schedulerAssets) Open(name string) (fs.File, error) {
 	}
 	after := bytes.Replace(before, header, []byte(`<link rel="stylesheet" href="`+kind+`.css"><script src="`+kind+`.js"></script>`+string(header)), 1)
 	if s.properties {
+		after = bytes.Replace(after, []byte(`<html lang="en">`), []byte(`<html lang="en" class="properties-companion-window">`), 1)
 		// This surface only uses the properties editor. Keep the existing CSS
 		// and precise editor behavior without loading unrelated app scripts.
 		for _, name := range []string{"updates", "browser-setup", "paste", "queues", "startup-prompt"} {
@@ -355,9 +379,12 @@ func tryQueueSchedulerMode() bool {
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 255},
 		LogLevel:         logger.ERROR,
 		AssetServer:      &assetserver.Options{Assets: schedulerAssets{FS: assets, properties: property}},
-		Windows:          &winopts.Options{WebviewUserDataPath: filepath.Join(cfg, "YouWantDownload", dataDir)},
+		Windows:          &winopts.Options{WebviewUserDataPath: filepath.Join(cfg, "YouWantDownload", dataDir), DisableFramelessWindowDecorations: property},
 		OnStartup: func(ctx context.Context) {
 			child.ctx = ctx
+			if property {
+				removePropertiesCaption()
+			}
 			go func() {
 				select {
 				case <-child.gone:

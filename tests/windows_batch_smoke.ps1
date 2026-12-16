@@ -509,10 +509,15 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             assert source == uri + "/" + slow_name and Path(folder) == downloads
             assert properties_window.element_info.process_id != app.pid, "Properties should be an independent native window"
             elapsed = time.monotonic() - opened_at
-            assert not any(item.is_visible() and item.window_text() in {"Minimize","Maximize","Restore"}
-                           for item in properties_window.descendants(control_type="Button")), "Properties shows extra title controls"
-            print(f"Properties opened and rendered its fields in {elapsed:.2f}s on this runner", flush=True)
             screenshot(properties_window, "windows-download-properties.png")
+            user32 = ctypes.windll.user32
+            user32.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            style = user32.GetWindowLongW(properties_window.handle, -16)
+            assert style & 0x00CB0000 == 0, f"Windows Properties caption style: {style:#x}"
+            extra_controls = [item.window_text() for item in properties_window.descendants(control_type="Button")
+                              if item.is_visible() and item.window_text() in {"Minimize","Maximize","Restore","Close app window"}]
+            assert not extra_controls, f"Properties shows extra title controls: {extra_controls}"
+            print(f"Properties opened and rendered its fields in {elapsed:.2f}s on this runner", flush=True)
             pick(properties_window, "Close download properties", {"Button"}, timeout=30).click_input()
             properties_window.wait_not("visible", timeout=15)
             pick(window, "Close details", {"Button"}, timeout=15).click_input()
