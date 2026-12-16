@@ -350,8 +350,16 @@ def main():
                     # toggle in the open native browser's sidebar, not a pref
                     # or policy. Verify that Load unpacked becomes available.
                     label=page.get_by_text('Developer mode',exact=True).filter(visible=True).first
-                    box=label.bounding_box(timeout=5000)
-                    assert box and 12<=box['x']<=54 and box['y']>=120, 'Edge developer mode is not visibly present in its sidebar'
+                    previous=None
+                    def settled_label():
+                        nonlocal previous
+                        rect=label.bounding_box(timeout=1500)
+                        stable=previous and rect and all(abs(previous[k]-rect[k])<1 for k in ('x','y','width','height'))
+                        previous=rect
+                        if stable and 12<=rect['x']<=54 and rect['y']>=120:return rect
+                    # Playwright considers the label visible during Edge's
+                    # slide-in, before its bounding box reaches the viewport.
+                    box=wait(settled_label,'Edge Developer mode drawer did not settle on the visible sidebar',8)
                     sidebar=None
                     dialogs=page.get_by_role('dialog').filter(visible=True)
                     for i in range(min(dialogs.count(),12)):
