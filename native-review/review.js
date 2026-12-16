@@ -4,11 +4,12 @@
  const api=window.go?.main?.NativeReviewWindow;
  const files=byId('files'), primary=byId('primary'), folder=byId('folder'), withQueue=byId('queue');
  const picker=byId('queue-picker'), queueHint=byId('queue-hint'), cancel=byId('cancel'), feedback=byId('feedback');
- let directory='', busy=false;
+ let directory='', busy=false,mounting=true,closed=false;
+ window.addEventListener('pagehide',()=>{closed=true;},{once:true});
  const checks=[], entries=[], iconGroups=new Map();
  let modernGroups=[],sizeSummary=null;
  const list=files.closest('section'), loading=byId('review-loading');
- const finishLoading=()=>{loading.remove();list.setAttribute('aria-busy','false');};
+ const finishLoading=()=>{mounting=false;loading.remove();list.setAttribute('aria-busy','false');};
  const yieldForPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
  const showType=(type,glyph,data)=>{
    delete type.dataset.iconState;
@@ -22,14 +23,14 @@
    const todo=[...iconGroups];
    let next=0;
    async function worker(){
-     for(let group;(group=todo[next++]);){
+     for(let group;!closed&&(group=todo[next++]);){
        const [ext,rows]=group;
        let data='';
        try {
          const value=await api.FileTypeIcon(ext);
          if(typeof value==='string'&&value.length<=30000&&/^data:image\/png;base64,[a-z0-9+/]+=*$/i.test(value))data=value;
        } catch {}
-       for(const [type,glyph] of rows)showType(type,glyph,data);
+       if(!closed)for(const [type,glyph] of rows)showType(type,glyph,data);
      }
    }
    await Promise.all(Array.from({length:Math.min(3,todo.length)},worker));
@@ -54,7 +55,7 @@
    byId('hidden-count').textContent=hidden?hidden+' link'+(hidden===1?'':'s')+' hidden':'';
    sync();
  };
- function groupRows(){
+ function groupRows(target){
    const buckets=new Map();
    for(const item of entries){
      try {
@@ -77,9 +78,10 @@
      const expand=document.createElement('button');expand.type='button';expand.className='v2-review-expand';
      expand.setAttribute('aria-expanded','true');expand.setAttribute('aria-label','Collapse multipart group');
      expand.title='Collapse multipart group';expand.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>';
-     groupHead.append(label,expand);cell.append(groupHead);files.append(row);
-     const members=items.map(x=>x.item),group={row,box,members,collapsed:false};
-     for(const member of members){member.group=group;files.append(member.row);}
+     groupHead.append(label,expand);cell.append(groupHead);target.insertBefore(row,items[0].item.row);
+     const members=items.sort((a,b)=>a.part-b.part).map(x=>x.item),group={row,box,members,collapsed:false};
+     let anchor=row;
+     for(const member of members){member.group=group;member.row.classList.add('v2-review-member');anchor.after(member.row);anchor=member.row;}
      box.onchange=()=>{for(const e of members.filter(x=>!x.filtered))e.box.checked=box.checked;sync()};
      expand.onclick=()=>{
        group.collapsed=!group.collapsed;
@@ -106,7 +108,7 @@
    selectVisible.indeterminate=picked>0&&picked<shown.length;
    selectVisible.checked=shown.length>0&&picked===shown.length;
    selectVisible.disabled=busy||!shown.length;
-   primary.disabled=busy||!picked||(toQueue&&!picker.value);
+   primary.disabled=mounting||busy||!picked||(toQueue&&!picker.value);
    const actionName=toQueue?'Add selected to queue':checks.length===1?'Start download':'Start selected now';
    primary.setAttribute('aria-label',actionName);
    primary.title=actionName;
@@ -126,6 +128,7 @@
    const modern=window.ywdNativeReviewV2?.setup(model);
    if(model.links.length>32)await yieldForPaint();
    const fragment=document.createDocumentFragment();
+   let sliceStart=performance.now();
    for(const [i,url] of model.links.entries()){
      const row=document.createElement('tr'), label=document.createElement('label'), box=document.createElement('input');
      const cell=(cls='')=>{const td=document.createElement('td');td.className=cls;row.append(td);return td;};
@@ -144,6 +147,7 @@
      path.setAttribute('d',archive?'M4 5h16v5H4zm1 5h14v10H5zm5 3h4m-2-8v5':executable?'M3 5h18v13H3zm0 4h18m-14-2h.01m9 6 2 2-2 2m-5-4-2 2 2 2':picture?'M4 4h16v16H4zm2 13 4-5 3 3 2-2 3 4m-5-8h.01':'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6');
      glyph.append(path);
      if(ext&&typeof api.FileTypeIcon==='function'){
+       showType(type,glyph,'');
        type.dataset.iconState='pending';
        if(!iconGroups.has(ext))iconGroups.set(ext,[]);
        iconGroups.get(ext).push([type,glyph]);
@@ -158,14 +162,25 @@
      cell('source-cell').append(link);
      if(modern){size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';}
      fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture,url});
-     if(i%32===31&&i+1<model.links.length)await yieldForPaint();
+     if(performance.now()-sliceStart>7&&i+1<model.links.length){await yieldForPaint();if(closed)return;sliceStart=performance.now();}
    }
-   files.append(fragment);
    if(modern){
-     groupRows();
+     groupRows(fragment);
      sizeSummary=document.createElement('span');sizeSummary.className='v2-review-subtotal';byId('visible-count').parentElement.append(sizeSummary);
 
    }
+   if(modern&&entries.length>40){
+     // Preserve grouping and the original selection indexes before any rows are painted.
+     // Mount one viewport first, then yield only between remaining measured slices.
+     const rows=[...fragment.children], first=Math.max(8,Math.ceil(list.clientHeight/44)+2);
+     files.append(...rows.slice(0,first));loading.remove();
+     for(let i=first;i<rows.length;){
+       await yieldForPaint();if(closed)return;
+       const start=performance.now(),batch=document.createDocumentFragment();
+       do{batch.append(rows[i++]);}while(i<rows.length&&performance.now()-start<5);
+       files.append(batch);
+     }
+   }else files.append(fragment);
    finishLoading();
    feedback.textContent='';
    for(const q of model.queues)picker.add(new Option(q.name,q.id));

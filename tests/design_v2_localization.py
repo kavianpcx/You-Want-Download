@@ -23,6 +23,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
    assert ('queued' in status) == (lang=='en'), (lang,status)
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.text_content()=='One.zip'
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.evaluate("e=>getComputedStyle(e).direction")=='ltr'
+   p.evaluate("report('Settings saved.','success')")
+   expect(p.locator('#toast-copy')).to_have_text({'en':'Settings saved.','fa':'تنظیمات ذخیره شد.','ar':'حُفظت الإعدادات.'}[lang])
    p.locator('#open-named-queues').click()
    p.locator('#queues-dialog[open]').wait_for()
    expect(p.locator('#queue-selected-name')).to_have_text('Night transfers')

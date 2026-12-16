@@ -49,6 +49,7 @@ type reviewReply struct {
 func (a *App) SetCompanionTheme(theme string) {
 	theme = (schedulerOpen{Theme: theme}).normalized().Theme
 	a.reviewTheme.Store(&theme)
+	a.persistStartupTheme(theme)
 }
 
 func (a *App) companionTheme() string {

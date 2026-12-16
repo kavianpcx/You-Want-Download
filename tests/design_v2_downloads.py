@@ -77,6 +77,21 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         assert page.locator('#download-list .download-row').count()<90
         page.locator('[data-id="linux-1"]').click()
         expect(page.locator('#details')).to_be_visible()
+        # Constant measured traffic stays flat, while a brief partial sample
+        # never extrapolates fake graph history over the full chart.
+        page.evaluate("""() => {
+          window.qaCopyControl=document.querySelector('.v2-details-actions button');
+          const item=fixture.jobs.find(j=>j.id==='linux-1');
+          item.downloaded+=500;
+          fixture.emit();
+        }""")
+        page.wait_for_timeout(1050) # The two measurements use the chart's real sample cadence.
+        page.evaluate('fixture.emit()')
+        page.wait_for_function("""() => {
+          const points=document.querySelector('.v2-details-live polyline').getAttribute('points').split(' ');
+          return points.length>=2 && new Set(points.map(p=>p.split(',')[1])).size===1;
+        }""")
+        assert page.evaluate("window.qaCopyControl===document.querySelector('.v2-details-actions button')")
         page.locator('.v2-details-tabs').get_by_role('button',name='Parts').click()
         expect(page.locator('.v2-details-parts button')).to_have_count(3)
         page.locator('#close-details').click()

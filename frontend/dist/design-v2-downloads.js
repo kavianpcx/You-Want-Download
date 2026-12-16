@@ -41,7 +41,7 @@
  renderFileTypeIcon=function(node,name,type){
   node.dataset.fileType=type;node.setAttribute('aria-hidden','true');putFileGlyph(node,styleForFile(name,type));
  };
- let scopedGroups=new Map(), samples=[], lastSample=0;
+ let scopedGroups=new Map();
  const num=x=>Math.max(0,Number(x)||0), speedOf=i=>i.status==='downloading'?num(i.speed):0;
  const statusGlyph={downloading:'download',queued:'clock',held:'clock',paused:'pause',completed:'v2-done',error:'alert'};
  function statusBadge(status,label){
@@ -62,15 +62,53 @@
  const partCount=n=>t('{n} parts').replace('{n}',localNumber(n));
  const pane=$('downloads-screen'), toolbar=pane.querySelector('.action-strip');
  const hero=el('section','v2-transfer-hero');
- const chart=document.createElementNS('http://www.w3.org/2000/svg','svg');
- chart.setAttribute('viewBox','0 0 280 60');chart.setAttribute('preserveAspectRatio','none');chart.setAttribute('aria-hidden','true');
- const line=document.createElementNS(chart.namespaceURI,'polyline');
- const area=document.createElementNS(chart.namespaceURI,'polygon');area.setAttribute('class','v2-hero-graph-fill');
- const point=document.createElementNS(chart.namespaceURI,'circle');point.setAttribute('r','3');point.setAttribute('visibility','hidden');
- chart.append(area,line,point);
+ // The graph maps real, bounded samples into a fixed recent-time window.
+ // A single sample is shown as a point, never extrapolated across the chart.
+ function speedChart(id) {
+  const svg=(tag)=>document.createElementNS('http://www.w3.org/2000/svg',tag);
+  const chart=svg('svg');
+  chart.setAttribute('viewBox','0 0 280 60');chart.setAttribute('preserveAspectRatio','none');chart.setAttribute('aria-hidden','true');
+  const gradient=svg('linearGradient');gradient.id=id;
+  gradient.setAttribute('x1','0');gradient.setAttribute('x2','0');gradient.setAttribute('y1','0');gradient.setAttribute('y2','60');
+  gradient.setAttribute('gradientUnits','userSpaceOnUse');
+  for(const [offset,opacity] of [['0','0.18'],['1','0']]){
+   const stop=svg('stop');stop.setAttribute('offset',offset);stop.setAttribute('stop-opacity',opacity);
+   stop.setAttribute('stop-color','var(--v2-graph)');gradient.append(stop);
+  }
+  const defs=svg('defs');defs.append(gradient);
+  const guides=svg('path');guides.setAttribute('class','v2-chart-guides');guides.setAttribute('d','M0 20H280 M0 40H280 M0 57H280');
+  const area=svg('polygon');area.setAttribute('class','v2-hero-graph-fill');area.setAttribute('fill','url(#'+id+')');
+  const line=svg('polyline'), dot=svg('circle');dot.setAttribute('r','2.3');
+  chart.append(defs,guides,area,line,dot);
+  const stateLabel=el('span','v2-chart-state');
+  let samples=[], last=0;
+  function setRate(rate,key){
+   const now=performance.now();
+   if(key!==setRate.key){setRate.key=key;samples=[];last=-Infinity;}
+   if(now-last<950)return;
+   last=now;
+   if(rate||samples.length){
+    samples.push([now,rate]);
+    samples=samples.filter(([time])=>now-time<=48000);
+    if(!samples.some(([,value])=>value>0))samples=[];
+   }
+   const status=samples.length<2?(rate?'Collecting speed…':'Waiting for an active download'):'';
+   if(stateLabel.dataset.source!==status){stateLabel.dataset.source=status;stateLabel.textContent=status;}
+   chart.hidden=!samples.length;
+   const max=Math.max(1,...samples.map(([,value])=>value))*1.12;
+   const duration=Math.max(12000,samples.length?now-samples[0][0]:0);
+   const points=samples.map(([time,value])=>[275-(now-time)/duration*270,56-value/max*46]);
+   const coord=list=>list.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' ');
+   line.setAttribute('points',coord(points));
+   area.setAttribute('points',points.length>1?coord([[points[0][0],57],...points,[points.at(-1)[0],57]]):'');
+   dot.setAttribute('visibility',points.length?'visible':'hidden');
+   if(points.length){dot.setAttribute('cx',points.at(-1)[0]);dot.setAttribute('cy',points.at(-1)[1]);}
+  }
+  return {chart,stateLabel,setRate};
+ }
+ const overallChart=speedChart('v2-chart-overall-fill');
  const chartBox=el('div','v2-hero-chart');
- const chartState=el('span','v2-chart-state','Waiting for an active download');
- chartBox.append(chart,chartState);
+ chartBox.append(overallChart.chart,overallChart.stateLabel);
  const speed=el('strong','v2-transfer-speed','—'), summary=el('span','v2-transfer-size','—'), eta=el('span','v2-transfer-eta','—');
  for(const metric of [speed,summary,eta])metric.dir='ltr';
  const flux=el('div','v2-transfer-metric');flux.append(el('span','v2-transfer-label','Total speed'),speed);
@@ -178,11 +216,11 @@
     items.some(i=>i.status==='downloading')?'downloading':items.some(i=>i.status==='paused')?'paused':'queued';
   const status=el('div','status-cell');status.append(statusBadge(visibleState,statuses[visibleState]||visibleState));
   const stats=el('div','v2-row-stats');
-  stats.append(el('strong','',a.unknown?'—':formatSize(a.size)),
+  stats.dir='ltr';stats.append(el('strong','',a.unknown?'—':formatSize(a.size)),
      el('small','',a.speed?formatSpeed(a.speed):'—'));
   const eta=a.speed&&!a.unknown?formatETA({total:a.size,downloaded:a.bytes,speed:a.speed,status:'downloading'}):'—';
   const transfer=el('div','v2-card-transfer'), progressText=el('div','v2-card-progress-text');
-  progressText.append(el('span','',a.unknown?'—':Math.round(100*a.bytes/Math.max(1,a.size))+'%'),
+  progressText.dir='ltr';progressText.append(el('span','',a.unknown?'—':Math.round(100*a.bytes/Math.max(1,a.size))+'%'),
    el('span','',formatSize(a.bytes)),el('span','v2-card-eta',eta));
   transfer.append(progress,progressText);
   for(const cell of [name,transfer,status,stats,el('div','row-controls')]){
@@ -201,7 +239,7 @@
  const rowShape=i=>JSON.stringify(i.v2Group
   ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName,j.status])]
   :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.v2Child,i.v2LastChild,busyRows.has(i.id)]);
- const textValue=(node,value)=>{if(node&&node.textContent!==value)node.textContent=value;};
+ function textValue(node,value){if(node&&node.textContent!==value)node.textContent=value;}
  function patchWindow(list,items,first,stop,length,windowed){
   const cards=[...list.children].filter(x=>x.classList.contains('download-row'));
   if(cards.length!==items.length||cards.some((node,index)=>node.dataset.v2RowShape!==rowShape(items[index])))return false;
@@ -264,9 +302,10 @@
   file?.querySelector('small')?.setAttribute('dir','ltr');
   const progress=node.querySelector('.progress-wrapper');
   progress.classList.add('v2-card-transfer');
+  progress.querySelector('.progress-description').dir='ltr';
   const speedCell=node.querySelector('.speed-cell'), sizeCell=node.querySelector('.size-cell');
   const stats=el('div','v2-row-stats');stats.setAttribute('role','gridcell');
-  stats.append(el('strong','',sizeCell.textContent),el('small','',speedCell.textContent));
+  stats.dir='ltr';stats.append(el('strong','',sizeCell.textContent),el('small','',speedCell.textContent));
   const eta=formatETA(item);if(eta!=='—')progress.querySelector('.progress-description').append(el('span','v2-card-eta',eta));
   const pill=node.querySelector('.status-chip');
   pill.classList.add('v2-state-pill');
@@ -276,7 +315,8 @@
   if(item.status==='error'){
    const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry');
       retry.replaceChildren(icon('v2-retry'),el('span','v2-retry-label','Retry'));}
-   const status=node.querySelector('.status-cell');status?.append(el('small','v2-row-error',downloadFailureReason(item.error||'')));
+   const status=node.querySelector('.status-cell'), reason=downloadFailureReason(item.error||'');
+   const context=el('small','v2-row-error',reason);context.dataset.v2Tip=reason;status?.append(context);
   }
   return node;
  };
@@ -304,30 +344,17 @@
  const controls=el('div','v2-details-actions');panel.append(controls);
  const live=el('section','v2-details-live'), liveTop=el('div','v2-details-live-top'), liveValue=el('strong','','—');
  liveTop.append(el('span','','Live speed'),liveValue);live.append(liveTop);
- const liveSvg=document.createElementNS(chart.namespaceURI,'svg');
- const liveState=el('span','v2-chart-state');
- liveSvg.setAttribute('viewBox','0 0 280 60');liveSvg.setAttribute('preserveAspectRatio','none');liveSvg.setAttribute('aria-hidden','true');
- const liveLine=document.createElementNS(chart.namespaceURI,'polyline'),liveDot=document.createElementNS(chart.namespaceURI,'circle');
- liveDot.setAttribute('r','3');liveSvg.append(liveLine,liveDot);live.append(liveSvg,liveState);nav.after(live);live.after(controls);
- let liveKey='',liveSamples=[],liveSince=0;
+ const inspectorChart=speedChart('v2-chart-inspector-fill');
+ liveValue.dir='ltr';
+ live.append(inspectorChart.chart,inspectorChart.stateLabel);nav.after(live);live.after(controls);
  function plotDetail(item,g){
-  const key=g?.key||item.id;
-  if(key!==liveKey){liveKey=key;liveSamples=[];liveSince=0;}
-  const values=g?g.entries.map(x=>x.item):[item];
-  const rate=values.reduce((n,j)=>n+(j.status==='downloading'?Math.max(0,Number(j.speed)||0):0),0);
+  let rate=0;
+  for(const value of g?g.entries.map(x=>x.item):[item]){
+   if(value.status==='downloading')rate+=Math.max(0,Number(value.speed)||0);
+  }
   live.hidden=mode!=='Details';
-  liveValue.textContent=formatSpeed(rate);
-  if(Date.now()-liveSince<900)return;
-  liveSince=Date.now();if(rate||liveSamples.length)liveSamples.push(rate);
-  if(liveSamples.length>24)liveSamples.shift();
-  const status=liveSamples.length<2?(rate?'Collecting speed…':'Waiting for an active download'):'';
-  liveState.textContent=status;
-  liveSvg.hidden=!liveSamples.length;
-  if(!liveSamples.length)return;
-  const max=Math.max(1,...liveSamples);
-  const pts=liveSamples.map((v,i)=>[liveSamples.length===1?8:280*i/(liveSamples.length-1),54-(v/max)*48]);
-  liveLine.setAttribute('points',pts.map(x=>x.join(',')).join(' '));
-  liveDot.setAttribute('cx',String(pts.at(-1)[0]));liveDot.setAttribute('cy',String(pts.at(-1)[1]));
+  textValue(liveValue,formatSpeed(rate));
+  inspectorChart.setRate(rate,g?.key||item.id);
  }
 
  const propertyIcons={
@@ -373,17 +400,27 @@
    ['Remaining',item.total!=null?formatSize(Math.max(0,item.total-item.downloaded)):'—']
   ];
   if(item.startedAt){const start=new Date(item.startedAt);if(!isNaN(start))values.push(['Started',start.toLocaleString()]);}
-  const cache=JSON.stringify([item.id,values,item.error,mode,g?.entries.map(x=>[x.item.id,x.item.status,x.item.downloaded])]);
-  if(panel.dataset.detailsSignature===cache)return;
-  panel.dataset.detailsSignature=cache;
-  metrics.replaceChildren(...values.map(([k,v])=>kv(k,v)));
-  const label=el('span','v2-details-note',g?partCount(g.entries.length):item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
-  section.replaceChildren(label);
-  if(g)for(const {item:p} of g.entries) {
-    const button=command(p.fileName,'chevron',()=>selectRow(p.id,{openDetails:true}));
-    button.title=p.fileName;button.dir='ltr';section.append(button);
+  const shape=JSON.stringify(values.map(([key])=>key));
+  if(metrics.dataset.shape!==shape){
+   metrics.dataset.shape=shape;
+   metrics.replaceChildren(...values.map(([k,v])=>kv(k,v)));
+  }else values.forEach(([,value],i)=>textValue(metrics.children[i].lastChild,value));
+  if(mode==='Parts'){
+   const partsShape=JSON.stringify([item.id,g?.entries.map(x=>[x.item.id,x.item.fileName]),item.parts?.map(p=>[p.start,p.end]),locale()]);
+   if(section.dataset.shape!==partsShape){
+    section.dataset.shape=partsShape;
+    const label=el('span','v2-details-note',g?partCount(g.entries.length):item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
+    section.replaceChildren(label);
+    if(g)for(const {item:p} of g.entries) {
+      const button=command(p.fileName,'chevron',()=>selectRow(p.id,{openDetails:true}));
+      button.title=p.fileName;button.dir='ltr';section.append(button);
+    }
+    if(!g)for(const [idx,p] of (item.parts||[]).entries())section.append(kv(t('Part')+' '+localNumber(idx+1),formatSize(p.start)+' – '+formatSize(p.end)));
+   }
   }
-  if(!g)for(const [idx,p] of (item.parts||[]).entries())section.append(kv(t('Part')+' '+localNumber(idx+1),formatSize(p.start)+' – '+formatSize(p.end)));
+  const actionShape=JSON.stringify([item.id,item.status,item.error,item.url,item.mirrorUrl]);
+  if(controls.dataset.shape===actionShape)return;
+  controls.dataset.shape=actionShape;
   const more=[command('Copy link','link',()=>copy(item.mirrorUrl||item.url))];
   if(api?.OpenDownloadInBrowser)more.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
   if(item.status==='error')more.push(command('Retry','v2-retry',()=>runRows('Resume',[item])),command('Copy error details','clipboard',()=>copy(item.error)));
@@ -398,7 +435,7 @@
  pane.addEventListener('pointerover',e=>{
    const target=e.target.closest('[data-v2-tip]');
    if(!target||target===hoveredName)return;
-   hoveredName=target;tip.textContent=target.dataset.v2Tip;tip.hidden=false;
+   hoveredName=target;tip.textContent=target.dataset.v2Tip;tip.dir=target.classList.contains('v2-row-error')?document.documentElement.dir:'ltr';tip.hidden=false;
    const box=target.getBoundingClientRect(),width=tip.offsetWidth,height=tip.offsetHeight;
    tip.style.left=Math.max(8,Math.min(box.left,innerWidth-width-8))+'px';
    tip.style.top=Math.max(8,Math.min(box.bottom+6,innerHeight-height-8))+'px';
@@ -442,18 +479,7 @@
    eta.textContent=a.speed&&!a.unknown?formatETA({status:'downloading',total:a.size,downloaded:a.bytes,speed:a.speed}):'—';
    if(a.size&&!a.unknown)bar.value=Math.min(100,a.bytes/a.size*100);else if(a.speed)bar.removeAttribute('value');else bar.value=0;
    progressText.textContent=a.size&&!a.unknown?new Intl.NumberFormat(locale(),{style:'percent',maximumFractionDigits:0}).format(bar.value/100):'—';
-   if(Date.now()-lastSample>=900){
-    const value=a.speed;
-    if(samples.length||value){samples=[...samples,value].slice(-60);const max=Math.max(1,...samples);
-    const dots=samples.map((v,i)=>[samples.length===1?8:280*i/(samples.length-1),58-(v/max)*52]);
-    line.setAttribute('points',dots.map(x=>x.join(',')).join(' '));
-    area.setAttribute('points',dots.length>1?[[dots[0][0],60],...dots,[dots.at(-1)[0],60]].map(x=>x.join(',')).join(' '):'');
-    point.setAttribute('cx',String(dots.at(-1)[0]));point.setAttribute('cy',String(dots.at(-1)[1]));point.setAttribute('visibility','visible');}
-    lastSample=Date.now();
-    const status=samples.length<2?(value?'Collecting speed…':'Waiting for an active download'):'';
-    if(chartState.textContent!==status)chartState.textContent=status;
-    chart.hidden=!samples.length;
-   }
+   overallChart.setRate(a.speed,'overall');
  };
  }
  window.addEventListener('ywd:design-v2',activate,{once:true});

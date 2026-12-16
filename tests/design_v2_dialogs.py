@@ -11,6 +11,7 @@ src = root / "frontend" / "dist"
 fixture = (root / "tests" / "queues_ui_smoke.py").read_text().split('page.add_init_script(r"""', 1)[1].split('""")', 1)[0]
 fixture += """
 test.queues=[{id:'q',name:'Night transfers',concurrency:2},{id:'office',name:'Office assets — نسخهٔ فارسی و English — 週次バックアップ distribution queue with many sections',concurrency:1}];
+test.queues.push(...Array.from({length:6},(_,i)=>({id:'extra-'+i,name:'Fixture queue '+i,concurrency:1})));
 test.items.slice(0,3).forEach((item,i)=>Object.assign(item,{queueId:'q',queuePosition:i+1,queueHeld:true,status:'held'}));
 let app=go.main.App;
 app.InterfaceDesign=async()=>'v2';
@@ -82,6 +83,8 @@ def main():
                     page.screenshot(path=str(Path(directory) / "v2-queues-1440.png"))
                 page.set_viewport_size({"width":800,"height":560})
                 expect(page.locator("#queue-files-panel")).to_be_hidden()
+                assert page.locator("#queue-list").evaluate("el=>el.scrollWidth>el.clientWidth && el.clientHeight<=120"), "Queue cards must fit a single scrollable strip"
+
 
                 captures = os.environ.get("YWD_V2_CAPTURE_DIR")
                 if captures:

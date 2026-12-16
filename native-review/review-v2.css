@@ -99,3 +99,10 @@ html[data-interface-design=v2] .files-table .v2-review-group{background:var(--v2
 html[data-interface-design=v2] .files-table .v2-review-group:hover{background:var(--v2-hover)}
 html[data-interface-design=v2] .files-table .v2-review-group:has(input:indeterminate)>td{box-shadow:inset 2px 0 var(--v2-accent)}
 html[data-interface-design=v2][dir=rtl] .files-table .v2-review-group:has(input:indeterminate)>td{box-shadow:inset -2px 0 var(--v2-accent)}
+html[data-interface-design=v2] .files-table .v2-review-group>td{
+ background:var(--v2-elevated);border-radius:8px;
+}
+html[data-interface-design=v2] .v2-review-group label span{font-weight:550;min-inline-size:0}
+html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{padding-inline-start:24px}
+html[data-interface-design=v2] .v2-review-member .filename-label{opacity:.94}
+html[data-interface-design=v2] .v2-review-group small{white-space:nowrap;color:var(--v2-secondary)}

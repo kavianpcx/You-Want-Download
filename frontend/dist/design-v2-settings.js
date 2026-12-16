@@ -8,6 +8,9 @@
  const button=(copy,fn,classes='secondary-btn')=>{const b=node('button',copy,classes);b.type='button';b.addEventListener('click',fn);return b};
  const languageOrder=['fa','es','tr','ar','fr','de','ja','ko','zh-Hans'];
  const newCopy={
+ "Read links from clipboard":["خواندن لینک‌ها از کلیپ‌بورد", "Leer enlaces del portapapeles", "Panodan bağlantıları oku", "قراءة الروابط من الحافظة", "Lire les liens du presse-papiers", "Links aus der Zwischenablage lesen", "クリップボードからリンクを読む", "클립보드에서 링크 읽기", "读取剪贴板中的链接"],
+ "Reads copied links only when Add URL opens.":["لینک‌های کپی‌شده فقط هنگام باز کردن «افزودن لینک» خوانده می‌شوند.", "Lee los enlaces copiados solo al abrir Añadir URL.", "Kopyalanan bağlantıları yalnızca URL Ekle açıldığında okur.", "يقرأ الروابط المنسوخة فقط عند فتح «إضافة رابط».", "Lit les liens copiés uniquement à l’ouverture d’Ajouter une URL.", "Liest kopierte Links nur beim Öffnen von „URL hinzufügen“.", "「URL を追加」を開いたときだけコピー済みリンクを読みます。", "URL 추가를 열 때만 복사한 링크를 읽습니다.", "仅在打开“添加链接”时读取已复制的链接。"],
+ "Send links from a supported Chromium browser.":["از مرورگرهای سازگار با کرومیوم لینک بفرستید.", "Envía enlaces desde un navegador Chromium compatible.", "Desteklenen bir Chromium tarayıcıdan bağlantı gönderin.", "أرسل الروابط من متصفح Chromium مدعوم.", "Envoyez des liens depuis un navigateur Chromium compatible.", "Links aus einem unterstützten Chromium-Browser senden.", "対応する Chromium ブラウザーからリンクを送信します。", "지원되는 Chromium 브라우저에서 링크를 보냅니다.", "从受支持的 Chromium 浏览器发送链接。"],
  'Interface design':['طراحی رابط','Diseño de interfaz','Arayüz tasarımı','تصميم الواجهة','Interface','Oberfläche','画面デザイン','인터페이스 디자인','界面设计'],
  'Original':['اصلی','Original','Orijinal','الأصلي','Original','Original','オリジナル','기존 디자인','原版'],
  'Version 2':['نسخهٔ ۲','Versión 2','Sürüm 2','الإصدار ٢','Version 2','Version 2','バージョン 2','버전 2','版本 2'],
@@ -208,7 +211,13 @@
   paintSection();
   const controls=id=>{const item=by(id);return item.closest('.setting-card')};
   const clipboardFoot=group('general').querySelector('.setting-foot');
-  if(clipboardFoot){controls('settings-autopaste').querySelector('.setting-info p').textContent=clipboardFoot.textContent;clipboardFoot.remove();}
+  if(clipboardFoot){
+   const info=controls('settings-autopaste').querySelector('.setting-info');
+   own(info.querySelector('h2'),'Read links from clipboard');
+   own(info.querySelector('p'),'Reads copied links only when Add URL opens.');
+   clipboardFoot.remove();
+  }
+  own(controls('browser-ext-setup').querySelector('.setting-info p'),'Send links from a supported Chromium browser.');
   controls('settings-concurrency').after(controls('settings-segments'));
   const repeatedProxyNote=group('proxy').querySelector('.setting-foot');
   if(repeatedProxyNote)repeatedProxyNote.remove();

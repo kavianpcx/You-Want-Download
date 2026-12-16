@@ -487,6 +487,10 @@
    const asciiDigits=raw.replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c)%10));
    const format=n=>new Intl.NumberFormat(language).format(Number(n));
    const translateNums=(regex,key)=>{const m=asciiDigits.match(regex),t=m&&designCatalog.get(key);return t?.replace('{n}',()=>format(m[1])).replace('{m}',()=>format(m[2]));};
+   if(node.matches('#selection-count,#paste-summary,#queue-import-count,.v2-list-selection')){
+    const count=translateNums(/^(\d+) selected$/,'{n} selected');
+    if(count)return count;
+   }
    if(node.matches('.v2-global-active,.v2-global-waiting')){
     const count=translateNums(/^(\d+) active$/,'{n} active')||translateNums(/^(\d+) queued$/,'{n} queued');
     if(count)return count;

@@ -18,6 +18,13 @@ class Handler(SimpleHTTPRequestHandler):
 
 fixture = """
 window.calls=[];
+window.v2MountSamples=[];
+const observeMount=new MutationObserver(records=>{
+  for(const entry of records)if(entry.target.id==='files'&&entry.addedNodes.length)
+    v2MountSamples.push({added:entry.addedNodes.length,removed:entry.removedNodes.length});
+});
+observeMount.observe(document,{subtree:true,childList:true});
+
 const args=new URLSearchParams(location.search);
 const names=args.has('many')?Array.from({length:200},(_,i)=>'backup.part'+i+'.rar'):['path','a.pdf','large-file-with-a-very-long-title-and-part10.rar'];
 window.go={main:{NativeReviewWindow:{
@@ -56,6 +63,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             assert page.evaluate('calls')==[dict(action='queue',picked=[1,2],directory='C:/Saved',queueId='one'),'closed']
             page.goto(url+'/?many')
             expect(page.locator('#files tr:not(.v2-review-group)')).to_have_count(200)
+            assert page.evaluate('v2MountSamples.length >= 2 && v2MountSamples[0].added < 200 && v2MountSamples.every(x=>!x.removed)')
             group=page.locator('.v2-review-group input')
             expect(group).to_have_count(1)
             group.check()

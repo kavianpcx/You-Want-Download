@@ -13,7 +13,7 @@ html[data-interface-design="v2"] .v2-transfer-metric{display:flex;flex-direction
 html[data-interface-design="v2"] .v2-transfer-speed{font-size:32px;line-height:1.04}
 html[data-interface-design="v2"] :is(.v2-transfer-size,.v2-transfer-label,.v2-transfer-eta,.v2-row-eta,.v2-row-error,.v2-package-name small,.v2-details-note){color:var(--v2-muted);font-size:12px}
 html[data-interface-design="v2"] .v2-hero-chart>svg{width:100%;height:62px;overflow:visible}
-html[data-interface-design="v2"] .v2-hero-chart>svg polyline{stroke:var(--v2-graph,var(--v2-accent));stroke-width:2;fill:none;vector-effect:non-scaling-stroke}
+html[data-interface-design="v2"] .v2-hero-chart>svg polyline{stroke:var(--v2-graph,var(--v2-accent));stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;fill:none;vector-effect:non-scaling-stroke}
 html[data-interface-design="v2"] .v2-transfer-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 html[data-interface-design="v2"] .v2-transfer-actions #new-download{min-height:36px}
 html[data-interface-design="v2"] :is(.v2-download-action,.v2-filter){
@@ -156,10 +156,10 @@ html[data-interface-design="v2"] .v2-details-live:not([hidden]){
  border-radius:var(--v2-radius);color:var(--v2-text);background:var(--v2-bg);
 }
 html[data-interface-design="v2"] .v2-details-live-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px;font-variant-numeric:tabular-nums}
-html[data-interface-design="v2"] .v2-details-live svg{inline-size:100%;block-size:60px;overflow:visible;background:linear-gradient(to bottom,var(--v2-border) 1px,transparent 1px);background-size:100% 20px}
-html[data-interface-design="v2"] .v2-details-live polyline{fill:none;stroke:var(--v2-graph);stroke-width:2;vector-effect:non-scaling-stroke;}
+html[data-interface-design="v2"] .v2-details-live svg{inline-size:100%;block-size:46px;overflow:visible}
+html[data-interface-design="v2"] .v2-details-live polyline{fill:none;stroke:var(--v2-graph);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;}
 html[data-interface-design="v2"] .v2-details-live circle{fill:var(--v2-graph)}
-html[data-interface-design="v2"] .v2-hero-graph-fill{stroke:none;fill:color-mix(in srgb,var(--v2-graph) 24%,transparent);}
+html[data-interface-design="v2"] .v2-hero-graph-fill{stroke:none;}
 
 
 /* One explicit layout owns sizing. The overlay never reserves a track.
@@ -372,7 +372,7 @@ html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph="pdf"]{
 html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph]:is([data-v2-file-glyph="video"],[data-v2-file-glyph="audio"]){
  --v2-icon-ink:var(--v2-graph);--v2-icon-tile:color-mix(in srgb,var(--v2-graph) 12%,var(--v2-surface));
 }
-html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph] svg{width:18px;height:18px;stroke-width:1.55}
+html[data-interface-design="v2"] #downloads-screen [data-v2-file-glyph] svg{width:20px;height:20px;stroke-width:1.65}
 html[data-interface-design="v2"] #downloads-screen .v2-package-child [data-v2-file-glyph] svg{width:15px;height:15px}
 html[data-interface-design="v2"] #details .v2-property-label{display:grid;grid-template-columns:16px minmax(0,1fr);align-items:start;gap:6px;min-width:0}
 html[data-interface-design="v2"] #details .v2-property-label svg{width:14px;height:14px;stroke-width:1.65;color:var(--v2-muted)}
@@ -388,11 +388,11 @@ html[data-interface-design="v2"] #downloads-screen :is(.v2-transfer-label,.v2-tr
 html[data-interface-design="v2"] #downloads-screen :is(.v2-card-transfer .progress-description,.v2-card-progress-text){color:var(--v2-secondary);font-size:12px}
 html[data-interface-design="v2"] #downloads-screen .v2-row-error{color:var(--v2-error)}
 html[data-interface-design="v2"] #downloads-screen .download-row{
- grid-template-columns:minmax(160px,1.8fr) minmax(100px,1fr) minmax(106px,.66fr) minmax(67px,.52fr) 64px;
+ grid-template-columns:minmax(168px,2.4fr) minmax(99px,1fr) minmax(112px,.66fr) minmax(66px,.5fr) 64px;
 }
 @container(max-width:680px){
  html[data-interface-design="v2"] #downloads-screen .download-row{
-  grid-template-columns:minmax(130px,1.55fr) minmax(92px,.9fr) minmax(98px,.66fr) 60px;
+  grid-template-columns:minmax(126px,1.85fr) minmax(86px,.85fr) minmax(105px,.7fr) 60px;
  }
 }
 /* Recovery and copy actions come immediately after the inspector chart.
@@ -401,3 +401,24 @@ html[data-interface-design="v2"] #details .v2-details-actions{
  padding-block-end:10px;border-block-end:1px solid var(--v2-border);
 }
 html[data-interface-design="v2"] #details .v2-details-actions:empty{display:none}
+
+html[data-interface-design="v2"] .v2-chart-guides{
+ fill:none;stroke:var(--v2-border);stroke-width:1;vector-effect:non-scaling-stroke;
+}
+html[data-interface-design="v2"] :is(.v2-hero-chart,.v2-details-live) svg{direction:ltr}
+html[data-interface-design="v2"] #downloads-screen .v2-row-error{
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+ white-space:normal;overflow-wrap:anywhere;line-height:1.18;
+}
+html[data-interface-design="v2"] #downloads-screen .download-row:has(.v2-row-error) .status-cell{gap:2px}
+html[data-interface-design="v2"] #details :is(.details-head,.details-grid,.v2-details-tabs,.v2-details-actions){margin-block-end:8px}
+html[data-interface-design="v2"] #details .v2-details-live:not([hidden]){padding-block:3px;gap:4px}
+html[data-interface-design="v2"] #details .details-grid>div:not(.v2-details-metrics,[hidden]),
+html[data-interface-design="v2"] #details .v2-details-metrics>div{padding-block:5px}
+html[data-interface-design="v2"] #details .v2-details-actions{padding-block-end:6px}
+html[data-interface-design="v2"] #details .details-grid :is(#detail-path,#detail-url,#detail-size,#detail-eta){unicode-bidi:isolate;direction:ltr}
+html[data-interface-design="v2"][dir="rtl"] .v2-row-stats{text-align:left}
+html[data-interface-design="v2"] .v2-name-tip[dir="rtl"]{direction:rtl}
+/* The full filename already lives in the inspector header (and its tooltip).
+   Do not repeat it in a second property row. */
+html[data-interface-design="v2"] #details .details-grid>div:has(>#detail-name){display:none}

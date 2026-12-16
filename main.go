@@ -44,6 +44,8 @@ func main() {
 		application.interfaceDesign.current = originalDesign
 	}
 	application.interfaceDesign.launchedV2 = application.interfaceDesign.current == designV2
+	application.prepareStartup()
+	background := application.loadStartupTheme()
 	minWidth, minHeight := 790, 500
 	if application.interfaceDesign.launchedV2 {
 		minWidth, minHeight = 800, 560
@@ -67,14 +69,17 @@ func main() {
 	}
 	err := wails.Run(&options.App{
 		Title: "You Want Download", Width: 1010, Height: 660, MinWidth: minWidth, MinHeight: minHeight, Frameless: true, DisableResize: false,
-		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 1},
+		BackgroundColour: &background,
 		AssetServer:      &assetserver.Options{Assets: assets},
 		Windows:          &windows.Options{WebviewIsTransparent: false, DisableWindowIcon: false},
 		WindowStartState: windowState,
 		OnStartup: func(ctx context.Context) {
-			application.Startup(ctx)
 			if application.interfaceDesign.launchedV2 {
 				time.AfterFunc(15*time.Second, application.fallbackInterfaceDesign)
+			}
+			application.Startup(ctx)
+			if application.forceQuit.Load() {
+				return
 			}
 			go refreshPreparedBrowserExtension()
 			enabled, _ := startup.Enabled()

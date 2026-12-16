@@ -24,6 +24,13 @@ const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 type App struct {
 	ctx               context.Context
 	engine            *downloader.Engine
+	startupReady      chan struct{}
+	startupConfig     string
+	startupErr        error
+	history           bootstrapHistory
+	startupThemeMu    sync.Mutex
+	startupThemePath  string
+	startupThemeSaved string
 	updateCheck       updater.CheckGate
 	updateMu          sync.Mutex
 	updateReady       bool
@@ -51,12 +58,23 @@ type AppState struct {
 type UpdateInfo = updater.Info
 
 func NewApp() *App { return &App{} }
-func (a *App) Startup(ctx context.Context) {
-	a.ctx = ctx
+func (a *App) prepareStartup() {
 	config, err := os.UserConfigDir()
 	if err != nil {
 		config, _ = os.UserHomeDir()
 	}
+	a.startupReady = make(chan struct{})
+	a.startupConfig = config
+	home, _ := os.UserHomeDir()
+	a.engine = downloader.New(filepath.Join(config, "YouWantDownload", "downloads.json"), filepath.Join(home, "Downloads"))
+}
+
+func (a *App) Startup(ctx context.Context) {
+	a.ctx = ctx
+	if a.startupReady == nil {
+		a.prepareStartup()
+	}
+	config := a.startupConfig
 	root := filepath.Join(config, "YouWantDownload")
 	statePath := filepath.Join(root, "downloads.json")
 	// Best-effort, one-way history migration from the previous Electron edition.
@@ -74,18 +92,12 @@ func (a *App) Startup(ctx context.Context) {
 			}
 		}
 	}
-	home, _ := os.UserHomeDir()
-	downloads := filepath.Join(home, "Downloads")
-	a.engine = downloader.New(statePath, downloads)
 	a.engine.SetOnFinalFailure(a.scheduleDownloadFailure)
-	a.engine.SetOnChange(func() {
-		if a.ctx != nil {
-			wailsruntime.EventsEmit(a.ctx, "downloads:changed", a.engine.Snapshot())
-		}
-	})
-	if err := a.engine.Init(); err != nil {
-		wailsruntime.MessageDialog(ctx, wailsruntime.MessageDialogOptions{Type: wailsruntime.ErrorDialog, Title: "Download manager error", Message: err.Error()})
-	}
+	a.engine.SetOnChange(a.publishDownloads)
+	a.startupErr = a.engine.Init()
+	close(a.startupReady)
+	// History failures are reported through State/OpenHistory. Do not block
+	// the native window or replace the history file on failed initialization.
 }
 func (a *App) WindowMinimise() {
 	wailsruntime.WindowMinimise(a.ctx)
@@ -124,33 +136,55 @@ func shouldHideForWindowClose(tray, enabled, exiting, updating bool) bool {
 	return tray && enabled && !exiting && !updating
 }
 func (a *App) Shutdown(_ context.Context) {
+	a.stopBootstrapHistory()
 	a.failureNotices.stop()
 	if a.stopTray != nil {
 		a.stopTray()
 	}
-	if a.engine != nil {
+	if a.waitForEngine() == nil {
 		_ = a.engine.Close()
 	}
 }
-func (a *App) State() AppState {
-	if a.engine == nil {
-		return AppState{Version: Version, Snapshot: downloader.Snapshot{Items: []*downloader.Job{}}}
+
+func (a *App) waitForEngine() error {
+	if a.startupReady != nil {
+		<-a.startupReady
+		if a.startupErr != nil {
+			return a.startupErr
+		}
 	}
-	return AppState{Snapshot: a.engine.Snapshot(), Version: Version, Portable: true, InstalledUpdateNotifications: updater.InstalledUpdateNotifications()}
+	if a.engine == nil {
+		return errors.New("engine not ready")
+	}
+	return nil
+}
+
+func (a *App) State() (AppState, error) {
+	if err := a.waitForEngine(); err != nil {
+		return AppState{}, err
+	}
+	return appStateForSnapshot(a.engine.Snapshot()), nil
+}
+
+func appStateForSnapshot(s downloader.Snapshot) AppState {
+	return AppState{Snapshot: s, Version: Version, Portable: true, InstalledUpdateNotifications: updater.InstalledUpdateNotifications()}
 }
 func (a *App) Add(arg downloader.AddRequest) (string, error) {
+	if err := a.waitForEngine(); err != nil {
+		return "", err
+	}
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	if a.updateReady {
 		return "", errors.New("the app is restarting to install an update")
 	}
-	if a.engine == nil {
-		return "", errors.New("engine not ready")
-	}
 	return a.engine.Add(arg)
 }
-func (a *App) Pause(id string) error { return a.engine.Pause(id) }
+func (a *App) Pause(id string) error {
+	if err := a.waitForEngine(); err != nil { return err }; return a.engine.Pause(id)
+}
 func (a *App) Resume(id string) error {
+	if err := a.waitForEngine(); err != nil { return err }
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	if a.updateReady {
@@ -159,6 +193,7 @@ func (a *App) Resume(id string) error {
 	return a.engine.Resume(id)
 }
 func (a *App) ResumePlain(id string) error {
+	if err := a.waitForEngine(); err != nil { return err }
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	if a.updateReady {
@@ -168,6 +203,7 @@ func (a *App) ResumePlain(id string) error {
 }
 
 func (a *App) OpenDownloadInBrowser(id string) error {
+	if err := a.waitForEngine(); err != nil { return err }
 	job, err := a.engine.Get(id)
 	if err != nil {
 		return err
@@ -179,14 +215,22 @@ func (a *App) OpenDownloadInBrowser(id string) error {
 	wailsruntime.BrowserOpenURL(a.ctx, job.URL)
 	return nil
 }
-func (a *App) Remove(id string) error                     { return a.engine.Remove(id) }
-func (a *App) UpdateSettings(s downloader.Settings) error { return a.engine.UpdateSettings(s) }
+func (a *App) Remove(id string) error {
+	if err := a.waitForEngine(); err != nil { return err }; return a.engine.Remove(id)
+}
+func (a *App) UpdateSettings(s downloader.Settings) error {
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
+	return a.engine.UpdateSettings(s)
+}
 func (a *App) ChooseDirectory() (string, error) {
 	return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: "Choose download folder"})
 }
 func (a *App) Clipboard() (string, error)                  { return wailsruntime.ClipboardGetText(a.ctx) }
 func (a *App) NetworkInterfaces() []downloader.NetworkLink { return downloader.AvailableLinks() }
 func (a *App) OpenDownloadDirectory() error {
+	if err := a.waitForEngine(); err != nil { return err }
 	dir := a.engine.Snapshot().Settings.DownloadDirectory
 	if dir == "" {
 		return errors.New("set a download folder in Settings")
@@ -200,6 +244,7 @@ func (a *App) OpenDownloadDirectory() error {
 	return exec.Command("xdg-open", dir).Start()
 }
 func (a *App) PauseAll() error {
+	if err := a.waitForEngine(); err != nil { return err }
 	for _, j := range a.engine.Snapshot().Items {
 		if !j.QueueHeld && (j.Status == "downloading" || j.Status == "queued") {
 			if err := a.engine.Pause(j.ID); err != nil {
@@ -210,6 +255,7 @@ func (a *App) PauseAll() error {
 	return nil
 }
 func (a *App) ResumeAll() error {
+	if err := a.waitForEngine(); err != nil { return err }
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	if a.updateReady {
@@ -225,6 +271,7 @@ func (a *App) ResumeAll() error {
 	return nil
 }
 func (a *App) ClearCompleted() error {
+	if err := a.waitForEngine(); err != nil { return err }
 	for _, j := range a.engine.Snapshot().Items {
 		if j.Status == "completed" {
 			if err := a.engine.Remove(j.ID); err != nil {
@@ -236,6 +283,7 @@ func (a *App) ClearCompleted() error {
 }
 
 func (a *App) ShowFile(id string) error {
+	if err := a.waitForEngine(); err != nil { return err }
 	j, err := a.engine.Get(id)
 	if err != nil {
 		return err

@@ -47,3 +47,52 @@ jobs:
           path: qa-design-v2/
           if-no-files-found: warn
           retention-days: 7
+  performance-windows:
+    name: Comparative Windows startup and resource QA (no release)
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: 49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75
+          path: benchmark-baseline
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build exact baseline and candidate with the same QA timing probe
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Installing build tool failed' }
+          $probe = Resolve-Path tests/design_v2_perf_probe.js
+          foreach ($edition in @(@{Folder='benchmark-baseline'; Name='YWD-Perf-Baseline.exe'}, @{Folder='.'; Name='YWD-Perf-Candidate.exe'})) {
+            Push-Location $edition.Folder
+            try {
+              Copy-Item $probe frontend/dist/design-v2-perf-probe.js
+              $page = 'frontend/dist/index.html'
+              $html = Get-Content -Raw -Encoding utf8 $page
+              $anchor = '<script defer src="app.js"></script>'
+              if (!$html.Contains($anchor)) { throw 'Performance instrumentation insertion point missing' }
+              $html.Replace($anchor, '<script defer src="design-v2-perf-probe.js"></script>' + $anchor) | Set-Content -Encoding utf8NoBOM $page
+              wails build -platform windows/amd64 -webview2 embed -o $edition.Name -ldflags '-X main.Version=0.5.33'
+              if ($LASTEXITCODE -ne 0) { throw ('Building ' + $edition.Name + ' failed') }
+            } finally { Pop-Location }
+          }
+      - name: Run isolated repeated startup benchmark
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          python tests/windows_design_v2_perf.py benchmark-baseline/build/bin/YWD-Perf-Baseline.exe build/bin/YWD-Perf-Candidate.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-v2-windows-performance
+          path: qa-design-v2-perf/
+          if-no-files-found: warn
+          retention-days: 7

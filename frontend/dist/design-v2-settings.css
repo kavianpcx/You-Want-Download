@@ -281,3 +281,20 @@ html[data-interface-design=v2] #settings-saved-hint[data-save-result]::before{
 html[data-interface-design=v2] #settings-saved-hint[data-save-result=saved]{color:var(--v2-success)}
 html[data-interface-design=v2] #settings-saved-hint[data-save-result=saving]{color:var(--v2-accent)}
 html[data-interface-design=v2] #settings-saved-hint[data-save-result=error]{color:var(--v2-error)}
+
+/* Draw settings content toward its own navigation and keep the labels and
+   controls visually connected, independent of the width of the shell. */
+html[data-interface-design=v2] #settings-screen.active-screen{column-gap:20px}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav{padding-inline-end:12px}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav .settings-tab.selected{background:var(--v2-selected)}
+html[data-interface-design=v2] #settings-screen .v2-settings-section-title{font-weight:600}
+html[data-interface-design=v2] #settings-screen :is(.v2-settings-section-subtitle,.setting-card p,.setting-card .v2-setting-row-icon){color:var(--v2-secondary)}
+html[data-interface-design=v2] #settings-screen .setting-card .v2-setting-row-icon{stroke-width:1.75}
+html[data-interface-design=v2] #settings-screen .setting-card p{overflow-wrap:break-word}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{inline-size:40px;block-size:22px}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{inline-size:14px;block-size:14px}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked::after{inset-inline-start:21px}
+@media(max-width:1050px){
+ html[data-interface-design=v2] #settings-screen.active-screen{column-gap:14px}
+ html[data-interface-design=v2] #settings-screen .v2-settings-nav{padding-inline-end:8px}
+}

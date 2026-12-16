@@ -285,3 +285,13 @@
 [data-interface-design=v2] .v2-queues-page .scheduler-queue-button .scheduler-queue-name{
  overflow-wrap:normal;word-break:normal;hyphens:none;
 }
+/* A single bounded strip keeps the selected queue's work area visible. */
+@media(max-width:1099px){
+ [data-interface-design=v2] .v2-queues-page .scheduler-sidebar ul{
+  flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;
+  scroll-snap-type:x proximity;padding-block-end:6px;max-inline-size:100%;
+ }
+ [data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{
+  flex:0 0 min(184px,76%);scroll-snap-align:start;
+ }
+}

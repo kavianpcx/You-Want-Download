@@ -226,3 +226,38 @@ html[data-interface-design="v2"] .v2-rail-shell .v2-queue-name{
  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
  line-height:1.35;overflow-wrap:anywhere;unicode-bidi:isolate;
 }
+/* Only the history region has placeholders; the shell remains interactive. */
+html[data-interface-design="v2"]{
+ --v2-skeleton-base:color-mix(in srgb,var(--v2-secondary) 10%,var(--v2-surface));
+ --v2-skeleton-highlight:color-mix(in srgb,var(--v2-secondary) 17%,var(--v2-surface));
+}
+html[data-interface-design="v2"] .v2-history-note{padding:7px 12px;color:var(--v2-secondary);font-size:12px}
+html[data-interface-design="v2"] .v2-history-error{
+ display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap;
+ margin-block:12px;padding:12px;color:var(--v2-text);border:1px solid var(--v2-border);
+ border-radius:var(--v2-card-radius);background:var(--v2-surface);
+}
+html[data-interface-design="v2"] .v2-history-error>svg{color:var(--v2-error)}
+html[data-interface-design="v2"] .v2-history-rows{display:grid}
+html[data-interface-design="v2"] .v2-history-skeleton-row{
+ display:grid;grid-template-columns:minmax(160px,1.8fr) minmax(100px,1fr) minmax(106px,.66fr) minmax(67px,.52fr) 64px;
+ column-gap:12px;align-items:center;height:64px;padding-inline:12px;
+ border:1px solid var(--v2-border);border-radius:10px;background:var(--v2-surface);
+}
+html[data-interface-design="v2"] .v2-sk-slot{display:grid;gap:7px;min-width:0}
+html[data-interface-design="v2"] .v2-sk-slot :is(b,small,i){display:block;background:var(--v2-skeleton-base);border-radius:4px;height:7px}
+html[data-interface-design="v2"] .v2-sk-slot small{width:63%;height:6px}
+html[data-interface-design="v2"] .v2-sk-identity{grid-template-columns:30px minmax(0,1fr);grid-template-rows:8px 7px;align-items:center}
+html[data-interface-design="v2"] .v2-sk-identity i{height:30px;width:30px;grid-row:1/3;background:var(--v2-skeleton-highlight)}
+html[data-interface-design="v2"] .v2-sk-identity b{width:83%}
+html[data-interface-design="v2"] .v2-sk-progress b{height:5px}
+html[data-interface-design="v2"] .v2-sk-status b{width:78%;height:16px;border-radius:9px}
+html[data-interface-design="v2"] .v2-sk-actions b{width:26px;height:23px;margin-inline-start:auto}
+html[data-interface-design="v2"]:is([data-history-state="waiting"],[data-history-state="paging"]) :is(.v2-progress-heading span:last-child,.v2-transfer-figures,.v2-transfer-speed,.v2-hero-chart,.v2-transfer-progress>progress,.v2-filter-count,.v2-global-counts,.v2-global-speed){visibility:hidden}
+html[data-interface-design="v2"][data-history-state="waiting"] #settings-form .setting-savebar{display:none}
+@container(max-width:680px){
+ html[data-interface-design="v2"] .v2-history-skeleton-row{
+  grid-template-columns:minmax(130px,1.55fr) minmax(92px,.9fr) minmax(98px,.66fr) 60px;column-gap:8px;
+ }
+ html[data-interface-design="v2"] .v2-sk-stats{display:none}
+}
