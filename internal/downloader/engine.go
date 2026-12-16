@@ -109,6 +109,7 @@ type Engine struct {
 	done              chan struct{}
 	wg                sync.WaitGroup
 	onChange          func()
+	onFinalFailure    func(FinalFailure)
 	lastEvent         atomic.Int64
 	routeCursor       atomic.Uint64
 	closed            bool
@@ -696,10 +697,20 @@ func (e *Engine) execute(ctx context.Context, j *Job) {
 		j.Status = "error"
 		j.QueueRetryAt = ""
 		j.QueueRetryCount--
+		retrying = false
+	}
+	var notify func(FinalFailure)
+	var failure FinalFailure
+	if err != nil && attached && j.Status == "error" && !retrying && !errors.Is(err, context.Canceled) {
+		notify = e.onFinalFailure
+		failure = FinalFailure{ID: j.ID, Name: j.FileName, Reason: classifyFinalFailure(err)}
 	}
 	e.mu.Unlock()
 	e.saveMu.Unlock()
 	e.broadcast()
+	if notify != nil {
+		notify(failure)
+	}
 	e.kick()
 }
 func (e *Engine) clientRequest(ctx context.Context, client *http.Client, method, raw string, headers http.Header) (*http.Response, error) {

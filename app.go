@@ -22,20 +22,23 @@ var Version = "0.5.2"
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 
 type App struct {
-	ctx              context.Context
-	engine           *downloader.Engine
-	updateCheck      updater.CheckGate
-	updateMu         sync.Mutex
-	updateReady      bool
-	updateInProgress bool
-	updateOffered    string
-	trayAvailable    atomic.Bool
-	signInEnabled    atomic.Bool
-	forceQuit        atomic.Bool
-	stopTray         func()
-	trayUpdateNotice func()
-	windowInTray     atomic.Bool
-	reviewTheme      atomic.Pointer[string]
+	ctx               context.Context
+	engine            *downloader.Engine
+	updateCheck       updater.CheckGate
+	updateMu          sync.Mutex
+	updateReady       bool
+	updateInProgress  bool
+	updateOffered     string
+	trayAvailable     atomic.Bool
+	signInEnabled     atomic.Bool
+	forceQuit         atomic.Bool
+	stopTray          func()
+	trayUpdateNotice  func()
+	trayFailureNotice func(string, string) bool
+	windowInTray      atomic.Bool
+	reviewTheme       atomic.Pointer[string]
+	failureNotices    downloadFailureNotices
+	noticeLanguage    atomic.Pointer[string]
 }
 type AppState struct {
 	downloader.Snapshot
@@ -72,6 +75,7 @@ func (a *App) Startup(ctx context.Context) {
 	home, _ := os.UserHomeDir()
 	downloads := filepath.Join(home, "Downloads")
 	a.engine = downloader.New(statePath, downloads)
+	a.engine.SetOnFinalFailure(a.scheduleDownloadFailure)
 	a.engine.SetOnChange(func() {
 		if a.ctx != nil {
 			wailsruntime.EventsEmit(a.ctx, "downloads:changed", a.engine.Snapshot())
@@ -118,6 +122,7 @@ func shouldHideForWindowClose(tray, enabled, exiting, updating bool) bool {
 	return tray && enabled && !exiting && !updating
 }
 func (a *App) Shutdown(_ context.Context) {
+	a.failureNotices.stop()
 	if a.stopTray != nil {
 		a.stopTray()
 	}

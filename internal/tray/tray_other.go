@@ -2,4 +2,6 @@
 
 package tray
 
-func Start(show, exit func()) (func(), func(), bool) { return func() {}, func() {}, false }
+func Start(show, exit, showFailures func()) (func(), func(), func(string, string) bool, bool) {
+	return func() {}, func() {}, func(string, string) bool { return false }, false
+}

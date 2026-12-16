@@ -27,6 +27,7 @@ window.fixture={calls:[], clipboard:'https://files.example/single.zip', reject:f
 ]:[]};
 const snapshot=()=>({version:'0.5.1',items:fixture.jobs,settings,queues:[]});
 fixture.emit=()=>hooks['downloads:changed']?.(snapshot());
+fixture.emitShowFailed=()=>hooks['downloads:show-failed']?.();
 const transfer=(id,status,action)=>{
     fixture.calls.push([action,id]);
     const job=fixture.jobs.find(j=>j.id===id);
@@ -755,12 +756,23 @@ def archive_part_number_remains_visible_on_narrow_rows(page, base):
     expect(page.locator('[data-id="failed"] .multipart-suffix')).to_have_count(0)
 
 
+def native_failure_notice_opens_unfiltered_failed_list(page, base):
+    page.goto(base+'?existing')
+    page.evaluate("window.ywdStartupReady")
+    page.locator('#search').fill('exclude all filenames')
+    page.evaluate("fixture.emitShowFailed()")
+    expect(page.locator('#page-title')).to_have_text('Failed')
+    expect(page.locator('#search')).to_have_value('')
+    expect(page.locator('[data-id="failed"]')).to_be_visible()
+    expect(page.locator('[data-id="complete"]')).to_have_count(0)
+
+
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [archive_part_number_remains_visible_on_narrow_rows,failed_file_transport_choices_use_the_saved_download,duplicate_requires_explicit_keep,final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
+        for case in [native_failure_notice_opens_unfiltered_failed_list,archive_part_number_remains_visible_on_narrow_rows,failed_file_transport_choices_use_the_saved_download,duplicate_requires_explicit_keep,final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

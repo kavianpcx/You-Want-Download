@@ -169,3 +169,64 @@ func TestUnattendedQueueRecoversSingleStreamAndContinuesPastRefusal(t *testing.T
 		}
 	}
 }
+
+func TestOnlyFinalErrorsReachDownloadNotificationObserver(t *testing.T) {
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/missing.bin" {
+			w.WriteHeader(404)
+			return
+		}
+		if attempts.Add(1) == 1 {
+			w.WriteHeader(503)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = fmt.Fprint(w, "recovered")
+	}))
+	defer server.Close()
+	e := newEngine(t, t.TempDir())
+	events := make(chan FinalFailure, 4)
+	e.SetOnFinalFailure(func(f FinalFailure) { events <- f })
+	q, err := e.SaveBatch(BatchRequest{URLs: []string{server.URL + "/missing.bin", server.URL + "/ok.bin"}, QueueName: "Alerts"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.SetQueueRetryLimit(q, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.StartQueue(q); err != nil {
+		t.Fatal(err)
+	}
+	var failure FinalFailure
+	select {
+	case failure = <-events:
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing terminal error")
+	}
+	if failure.Name != "missing.bin" || failure.Reason != "unavailable" {
+		t.Fatalf("incorrect final failure: %+v", failure)
+	}
+	waitOnRestart(t, "the other queued file recovered", func() bool {
+		for _, j := range e.Snapshot().Items {
+			if j.FileName == "ok.bin" {
+				return j.Status == "completed"
+			}
+		}
+		return false
+	})
+	select {
+	case stale := <-events:
+		t.Fatalf("temporary retry announced as final: %+v", stale)
+	default:
+	}
+	if got := e.StillFailed(map[string]FinalFailure{failure.ID: failure}); len(got) != 1 {
+		t.Fatalf("terminal job disappeared: %v", got)
+	}
+	if err := e.Remove(failure.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.StillFailed(map[string]FinalFailure{failure.ID: failure}); len(got) != 0 {
+		t.Fatalf("removed job still announces: %v", got)
+	}
+}
