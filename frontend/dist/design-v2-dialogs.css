@@ -157,3 +157,61 @@
 [data-interface-design=v2] .v2-queues-page .v2-queue-overflow-pop .scheduler-row-action{
  display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;height:auto;min-height:32px;padding:4px 8px;opacity:1!important;white-space:normal
 }
+/* V2 uses modal chrome and a fixed action footer. Only the form body scrolls. */
+[data-interface-design=v2] #add-dialog[open]{
+ inline-size:min(660px,calc(100vw - 32px));max-block-size:calc(100dvh - 40px);
+ overflow:hidden;padding:0;border-radius:var(--v2-dialog-radius,16px)
+}
+[data-interface-design=v2] #add-dialog.browser-batch[open]{inline-size:min(880px,calc(100vw - 32px))}
+[data-interface-design=v2] #add-form{display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-block-size:calc(100dvh - 42px);padding:0;gap:0}
+[data-interface-design=v2] .paste-heading{margin:0;padding:16px 20px;border-block-end:1px solid var(--v2-border)}
+[data-interface-design=v2] .paste-heading .icon-btn{width:36px;height:36px}
+[data-interface-design=v2] .paste-heading p{margin-block:4px 0}
+[data-interface-design=v2] .v2-add-scroll{min-block-size:0;min-inline-size:0;padding:16px 20px;overflow:auto;overflow-x:hidden}
+[data-interface-design=v2] #add-form .paste-footer{position:static;inset:auto;margin:0;padding:10px 20px;border-color:var(--v2-border);background:var(--v2-surface);z-index:0}
+[data-interface-design=v2] .paste-stage textarea{min-block-size:98px;border-radius:8px;font-size:13px;font-variant-numeric:tabular-nums;padding:9px 10px}
+[data-interface-design=v2] #paste-batch-mode{
+ margin-block:12px 0;padding:12px 0 0;border:0;border-block-start:1px solid var(--v2-border);border-radius:0
+}
+[data-interface-design=v2] #paste-batch-mode legend{padding:0;margin:0 0 6px;font-weight:650;color:var(--v2-text)}
+[data-interface-design=v2] #paste-batch-mode label{min-height:32px}
+[data-interface-design=v2] #paste-batch-mode .scheduler-choice label{background:var(--v2-surface);border-color:var(--v2-border)}
+[data-interface-design=v2] #paste-batch-mode .scheduler-choice label:has(input:checked){background:var(--v2-selected);border-color:var(--v2-accent)}
+[data-interface-design=v2] #paste-rows{scrollbar-color:var(--v2-muted) var(--v2-bg)}
+[data-interface-design=v2] .paste-destination{border:0;padding:0;background:transparent}
+[data-interface-design=v2] .paste-destination .secondary-btn,[data-interface-design=v2] .paste-destination label>input{min-height:36px}
+[data-interface-design=v2] .paste-destination .paste-folder-icon{display:none}
+[data-interface-design=v2] .paste-destination input{inline-size:100%}
+[data-interface-design=v2] #paste-duplicate{padding:10px 12px;border:1px solid var(--v2-border);border-radius:8px;background:var(--v2-bg)}
+/* Constrain queue cards by their content rhythm; one queue isn't a full-row banner. */
+[data-interface-design=v2] .v2-queues-page .scheduler-sidebar ul{
+ display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{
+ inline-size:min(186px,100%);min-inline-size:0;padding:6px;grid-template-columns:minmax(0,1fr) 24px 24px;
+ grid-template-rows:minmax(44px,auto);border-radius:var(--v2-card-radius,12px)
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-queue-button{min-block-size:0;padding-block:4px}
+[data-interface-design=v2] .v2-queues-page .scheduler-sidebar{margin-block-end:12px}
+[data-interface-design=v2] .v2-queues-page .scheduler-sidebar>strong{display:none}
+[data-interface-design=v2] .v2-queues-page .scheduler-panel{min-inline-size:0}
+[data-interface-design=v2] .v2-queues-page .scheduler-window{padding:8px;border-color:var(--v2-border);background:transparent}
+[data-interface-design=v2] .v2-queues-page :is(.scheduler-event-group,.queue-limit-control,.queue-retry-settings){border-color:var(--v2-border)}
+[data-interface-design=v2] .v2-queues-page :is(.queue-limit-control,.queue-retry-settings){border-radius:0;background:transparent;padding-inline:0;border-inline:0}
+[data-interface-design=v2] .v2-queues-page .queue-file-table .queue-member-actions{gap:4px}
+@media(min-width:1100px){
+ [data-interface-design=v2] .v2-queues-page .scheduler-work:not([hidden]){grid-template-columns:minmax(0,1.56fr) minmax(300px,1fr)}
+ [data-interface-design=v2] .v2-queues-page .queue-file-table th:first-child{width:53%}
+}
+@media(min-width:1380px){
+ [data-interface-design=v2] .v2-queues-page .queue-file-table th:nth-child(4),
+ [data-interface-design=v2] .v2-queues-page .queue-file-table td:nth-child(4){display:table-cell}
+ [data-interface-design=v2] .v2-queues-page .queue-file-table th:first-child{width:44%}
+}
+[data-interface-design=v2] .v2-paste-group{display:flex;align-items:center;justify-content:space-between;gap:8px}
+[data-interface-design=v2] .v2-paste-group-expand{min-inline-size:30px;inline-size:30px;block-size:30px}
+[data-interface-design=v2] .v2-paste-group-expand[aria-expanded=false] svg{rotate:-90deg}
+[data-interface-design=v2] .v2-queues-page .queue-file-table{border-collapse:separate;border-spacing:0 6px}
+[data-interface-design=v2] .v2-queues-page #queue-jobs tr :is(td,th){border-block:1px solid var(--v2-border)}
+[data-interface-design=v2] .v2-queues-page #queue-jobs tr th:first-child{border-inline-start:1px solid var(--v2-border);border-start-start-radius:8px;border-end-start-radius:8px}
+[data-interface-design=v2] .v2-queues-page #queue-jobs tr td:last-child{border-inline-end:1px solid var(--v2-border);border-start-end-radius:8px;border-end-end-radius:8px}

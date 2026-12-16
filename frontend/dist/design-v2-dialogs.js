@@ -4,6 +4,13 @@
  const by=id=>document.getElementById(id);
  function activate(){
    if(root.dataset.interfaceDesign!=='v2'||root.classList.contains('queue-companion-window')||root.classList.contains('properties-companion-window'))return;
+   const add=by('add-form');
+   if(add&&!add.querySelector('.v2-add-scroll')){
+     const head=add.querySelector('.paste-heading'),foot=add.querySelector('.paste-footer');
+     const scroll=document.createElement('div');scroll.className='v2-add-scroll';
+     const afterHead=[...add.children].filter(child=>child!==head&&child!==foot);
+     foot.before(scroll);scroll.append(...afterHead);
+   }
    const manager=by('queues-dialog'),main=document.querySelector('.main');
    if(!manager||!main||manager.classList.contains('v2-queues-page'))return;
    manager.classList.add('v2-queues-page');
@@ -89,7 +96,7 @@
      const start=(from[0]*60+from[1])/14.4,end=(to[0]*60+to[1])/14.4;
      const begin=by('queue-start-enabled').checked,finish=by('queue-end-enabled').checked;
      const spans=begin&&finish?(end<=start?[[start,100],[0,end]]:[[start,end]]):begin?[[start,100]]:finish?[[0,end]]:[];
-     timeline.hidden=!spans.length||spans.some(span=>span.some(v=>!Number.isFinite(v)));
+     timeline.hidden=spans.some(span=>span.some(v=>!Number.isFinite(v)));
      const track=timeline.firstElementChild;
      track.replaceChildren(...spans.map(([a,b])=>{
        const item=document.createElement('span');item.style.left=a+'%';item.style.width=(b-a)+'%';return item;

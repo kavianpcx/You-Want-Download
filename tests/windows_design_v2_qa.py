@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import re
 import ctypes
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import subprocess
 import sys
 import tempfile
@@ -49,7 +49,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 for i in range(start,stop+1,32768):
                     self.wfile.write(FIXTURE[i:min(i+32768,stop+1)])
-                    if self.path=='/switch-proof.bin' and not fast.is_set(): time.sleep(.095)
+                    if (self.path=='/switch-proof.bin' and not fast.is_set()) or self.path.startswith('/resource-6-'): time.sleep(.095)
             except (OSError,ConnectionError): pass
 
 def wait(check, why, seconds=30):
@@ -148,8 +148,18 @@ def main():
             row.update(queueId='qa-queue',queuePosition=i+1,queueHeld=True)
         seeded=downloads/'switch-proof.bin'
         rows.append(dict(id='active-proof',url=host+'/switch-proof.bin',fileName=seeded.name,directory=str(downloads),target=str(seeded),status='queued',downloaded=0,createdAt='2026-12-01T12:00:00Z'))
+        queue_specs=[('qa-queue','Workstation setup'),('training','Training resources'),('media','Media production'),('research','Research library'),('archive','Monthly archive'),('shared','Shared downloads')]
+        for index,(qid,_) in enumerate(queue_specs):
+            for offset in range(1,index%3+4):
+                name=f'Queue resource {index+1}-{offset}.zip'
+                rows.append(dict(id=f'q-{qid}-{offset}',url=f'{host}/resource-{index+1}-{offset}.zip',fileName=name,directory=str(downloads),target=str(downloads/name),status='held',queueId=qid,queuePosition=offset+(qid=='qa-queue'),queueHeld=True,total=2**20*(18+index),createdAt='2026-12-01T10:00:00Z'))
         settings=dict(concurrency=3,segments=1,downloadDirectory=str(downloads),networkMode='system',interfaces=[],retries=2,autoPaste=False)
-        (config/'downloads.json').write_text(json.dumps({'items':rows,'settings':settings,'queues':[{'id':'qa-queue','name':'Workstation setup','concurrency':2}]}),encoding='utf-8')
+        review_queues=[dict(id=qid,name=name,concurrency=2) for qid,name in queue_specs]
+        future=datetime.now(timezone.utc)+timedelta(days=5)
+        review_queues[1].update(scheduledAt=future.isoformat(),stopAt=(future+timedelta(hours=2)).isoformat())
+        for index,start,end in [(2,'08:30','14:00'),(3,'22:30','02:00')]:
+            review_queues[index]['weeklySchedule']=dict(localTime=start,endLocalTime=end,weekdays=[int(future.strftime('%w'))],timeZone='UTC',nextAt=future.isoformat())
+        (config/'downloads.json').write_text(json.dumps({'items':rows,'settings':settings,'queues':review_queues}),encoding='utf-8')
         env=dict(os.environ,APPDATA=str(config.parent),USERPROFILE=str(profile))
         desktop=Desktop(backend='uia')
         def launch():
@@ -160,6 +170,20 @@ def main():
             def match():
                 return next((w for w in desktop.windows(title=title) if w.is_visible() and w.element_info.process_id!=old_pid),None)
             return wait(match,f'window {title} did not open',40)
+        layout_samples={}
+        def sample_layout(w,name):
+            w.set_focus()
+            def read_trace():
+                win32clipboard.OpenClipboard(w.handle)
+                try:
+                    value=win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)
+                    return json.loads(value.removeprefix('YWD-QA-LAYOUT:')) if value.startswith('YWD-QA-LAYOUT:') else None
+                finally:win32clipboard.CloseClipboard()
+            clipboard(w,'YWD-QA-LAYOUT-PENDING')
+            send_keys('^%{F8}')
+            data=wait(read_trace,'No native WebView computed-style response',8)
+            layout_samples[name]=data
+            return data
         def pic(w,name):
             w.set_focus()
             r=w.rectangle()
@@ -286,36 +310,75 @@ def main():
                 found.click_input(coords=(110,max(4,found.rectangle().height()//2)))
                 pick(w,'Close details')
                 pic(w,'02-expanded-package-and-details')
+                sample_layout(w,'expanded-package-and-details')
                 action(w,'Close details')
             attempt('expanded-archive',group)
             def add():
-                all_page();action(w,'Add URL');pic(w,'03-add-url');send_keys('{ESC}')
+                all_page();action(w,'Add URL');pic(w,'03-add-url')
+                click(w,'Paste links',('Edit',),True,8)
+                clipboard(w,host+'/download-example.zip')
+                send_keys('^v')
+                pick(w,'download-example.zip',('Text','DataItem'),True,10)
+                pic(w,'03-add-url-populated')
+                send_keys('{ESC}')
             attempt('add-url',add)
-            def review(many=False):
+            def invalid_link():
+                all_page();action(w,'Add URL')
+                click(w,'Paste links',('Edit',),True,8)
+                clipboard(w,'not a valid URL')
+                send_keys('^v')
+                pick(w,'No links found.',('Text',),True,10)
+                pic(w,'03-add-url-invalid');send_keys('{ESC}')
+            attempt('add-url-invalid',invalid_link)
+            def review(mode='unrelated'):
                 inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)
-                links=([host+'/course-assets.part%02d.rar'%i for i in range(1,14)]+[host+'/sample-%03d.zip'%i for i in range(1,168)]) if many else [host+'/sample.zip',host+'/logo.png',host+'/notes.pdf']
+                single=[host+'/sample.zip',host+'/logo.png',host+'/notes.pdf']
+                archive=[host+'/course-assets.part%02d.rar'%i for i in range(1,14)]
+                links={'unrelated':single,'multipart':archive,'mixed-partial':single+archive,
+                       '180':archive+[host+'/sample-%03d.zip'%i for i in range(1,168)],
+                       'duplicate':[host+'/switch-proof.bin']}[mode]
                 payload=json.dumps({'links':links,'created':datetime.now(timezone.utc).isoformat()})
                 scratch=inbox/'.write';scratch.write_text(payload,encoding='utf-8');scratch.replace(inbox/'review.json')
                 r=window(title='You Want Download - Review browser downloads')
                 try:
-                    if many:
+                    if mode=='180':
                         click(r,'Select all visible',('CheckBox',),True,20)
                         wait(lambda:any('180 selected' in x.window_text() for x in r.descendants(control_type='Text')),'180 distinct links did not become selected',15)
+                    elif mode=='mixed-partial':
+                        member=pick(r,'course-assets.part01.rar',('CheckBox',),True,15)
+                        member.click_input()
+                        group=pick(r,'course-assets.rar',('CheckBox',),True,15)
+                        assert group.get_toggle_state()==2,'multipart selection is not indeterminate'
+                    elif mode=='duplicate':
+                        click(r,'Start download',('Button',),True,15)
+                        pick(r,'A selected link or filename already exists.',('Text',),True,15)
+                    elif mode=='multipart':
+                        pick(r,'course-assets.rar',('CheckBox','Text','DataItem'),True,15)
                     else:
                         pick(r,'sample.zip',('CheckBox','Text','DataItem'),True,15)
-                    pic(r,'04-native-browser-import-180' if many else '04-native-browser-import')
+                    pic(r,'04-native-browser-import'+('' if mode=='unrelated' else '-'+mode))
                 finally:
                     r.close()
                 wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'browser dialog did not close',10)
             attempt('browser-import-3',review)
-            attempt('browser-import-180',lambda:review(True))
+            for mode in ['multipart','mixed-partial','180','duplicate']:
+                attempt('browser-import-'+mode,lambda mode=mode:review(mode))
             def queues():
                 action(w,'Queues');pick(w,'Workstation setup',('Button','Text'),True);pic(w,'05-queues')
-                click(w,'Start downloads at',('CheckBox',),True)
-                click(w,'Stop downloads at',('CheckBox',),True)
-                pic(w,'05-queue-scheduling-enabled')
-                click(w,'Start downloads at',('CheckBox',),True)
-                click(w,'Stop downloads at',('CheckBox',),True)
+                for queue,state in [('Workstation setup','disabled'),('Training resources','once'),('Media production','weekly'),('Research library','overnight')]:
+                    click(w,queue,('Button','TabItem'),True)
+                    pic(w,'05-queue-'+state)
+                click(w,'Shared downloads',('Button','TabItem'),True)
+                click(w,'Start queue: Shared downloads')
+                wait(lambda:any(n.startswith('/resource-6-') and wr for n,st,en,wr in requests),'queue did not transfer from loopback',15)
+                pic(w,'05-queue-active')
+                click(w,'Stop queue: Shared downloads')
+                def held():
+                    entries=json.loads((config/'downloads.json').read_text())['items']
+                    active=[e for e in entries if e.get('queueId')=='shared']
+                    return active and all(x['status'] in ['held','completed'] for x in active) and any(x['status']=='held' for x in active)
+                wait(held,'stopping queue did not return unfinished files to hold',12)
+                pic(w,'05-queue-stopped')
             attempt('queues',queues)
             for name in ['General','Appearance','Downloads','Files','Network']:
                 def settings_page(name=name):
@@ -350,7 +413,8 @@ def main():
                     action(w,'Settings');select(w,'Appearance')
                     click(w,theme,('RadioButton','Text'),prefix=True)
                     action(w,'Keep');time.sleep(.4);all_page()
-                    pic(w,'theme-'+theme.lower().replace(' ','-'))
+                    name='theme-'+theme.lower().replace(' ','-')
+                    pic(w,name);sample_layout(w,name)
                 attempt('theme-'+theme.lower(),palette)
             def failed_and_retry():
                 action(w,'Failed')
@@ -371,6 +435,7 @@ def main():
                     got=resize(w,width,height)
                     assert abs(got[0]-width)<=2 and abs(got[1]-height)<=2,got
                     all_page();pic(w,f'viewport-{width}x{height}')
+                    sample_layout(w,f'viewport-{width}x{height}')
                 attempt('viewport-'+str(width),responsive)
             def rtl():
                 resize(w,min(1440,desk_w),min(900,desk_h))
@@ -396,7 +461,15 @@ def main():
                 assert original.element_info.process_id!=bad.pid
                 print('PASS: failed V2 confirmation restored and relaunched Original.',flush=True)
             attempt('native-interface-fallback',failed_v2_falls_back)
-            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'limitations':limitations,'images':[p.name for p in out.glob('*.png')]},indent=2))
+            limitations.update({
+                'native-scaling':'Only the hosted DPI measured below was exercised; not 125/150/200% Windows scaling.',
+                'native-multi-monitor':'No multi-monitor movement, restore geometry across monitors, or Snap Layout flyout verification.',
+                'accessibility':'UI Automation samples and computed contrast only; not a full screen-reader or accessibility certification.',
+                'contrast-measurement':'Samples computed solid CSS colors composited through ancestors; no gradient or shadow analysis.',
+                'native-rendering':'The computed-layout file comes from the real Wails WebView. CSS font-family reports its stack, not the glyph fallback font.',
+            })
+            (out/'computed-layout.json').write_text(json.dumps(layout_samples,indent=2),encoding='utf-8')
+            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'functionalChecks':{k:v for k,v in results.items() if k in ['active-download-switch','failed-and-retry','native-interface-fallback','queues','browser-import-mixed-partial','browser-import-duplicate']},'visualChecks':{k:v for k,v in results.items() if k not in ['active-download-switch','failed-and-retry','native-interface-fallback']},'limitations':limitations,'images':[p.name for p in out.glob('*.png')]},indent=2))
             assert not failures,failures
         finally:
             subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)

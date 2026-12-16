@@ -11,7 +11,7 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
     def translate_path(self, path):
-        if path in ('/theme-tokens.css','/pink-brand.svg','/pink-pointer.svg','/design-v2.css',
+        if path in ('/theme-tokens.css','/pink-brand.svg','/pink-pointer.svg','/design-v2.css','/design-v2-system.css',
                     '/locale-copy.js','/design-v2-locales.js','/localization.js'):
             return str(root/'frontend'/'dist'/path.lstrip('/'))
         return super().translate_path(path)
@@ -41,6 +41,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 page.goto(url+'/?theme='+theme)
                 expect(page.locator('#primary')).to_have_text('Start selected now')
                 expect(page.locator('#cancel')).to_have_text('Cancel')
+                expect(page.locator('.v2-review-dock #queue-picker')).to_be_visible()
+                expect(page.locator('.v2-review-dock #primary')).to_be_visible()
+                assert page.locator('.review-filters').bounding_box()["y"] < page.locator('.review-list').bounding_box()["y"]
                 expect(page.locator('.file-size').nth(1)).to_have_text('Unknown')
                 expect(page.locator('.source-cell .link').nth(1)).to_have_text('origin.test')
                 assert page.locator('.review-list section').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), theme
@@ -57,6 +60,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             expect(group).to_have_count(1)
             group.check()
             expect(page.locator('#files tr:not(.v2-review-group) input:checked')).to_have_count(200)
+            page.get_by_role('button',name='Collapse multipart group').click()
+            expect(page.locator('#files tr:not(.v2-review-group):visible')).to_have_count(0)
+            expect(page.locator('.v2-review-subtotal')).to_have_text('200 selected · 200 unknown size')
+            page.get_by_role('button',name='Expand multipart group').click()
             expect(page.get_by_role('button',name='Check selected sizes')).to_have_count(0)
             group.press('Space')
             expect(page.locator('#files tr:not(.v2-review-group) input:checked')).to_have_count(0)

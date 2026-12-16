@@ -39,25 +39,40 @@
   const title=ui('button','v2-title-search');
   title.type='button';title.setAttribute('aria-haspopup','dialog');labeled(title,'Search or paste a link (Ctrl+K)');
   title.append(icon('magnify'),ui('span','','Search or paste a link'),ui('kbd','','Ctrl K'));
-  bar.insertBefore(title,controls);
+  title.classList.add('v2-search-trigger');
   const overflow=labeled(ui('button','v2-overflow'),'App menu');overflow.type='button';overflow.setAttribute('aria-haspopup','dialog');
   // Three-dot icon uses the existing vector icon set.
-  overflow.append(icon('more'));bar.insertBefore(overflow,controls);
+  overflow.append(icon('more'));
+  // Recompose the shell at V2 activation; the existing native buttons keep their listeners.
+  const titleActions=ui('div','v2-window-actions');titleActions.append(overflow,controls);
+  bar.classList.add('v2-window-bar');bar.append(title,titleActions);
   const addQueue=labeled(ui('button','v2-queue-plus'),'Create queue');addQueue.type='button';addQueue.append(icon('plus'));
   const queue=$('open-named-queues'), unit=ui('div','v2-queue-nav');queue.before(unit);unit.append(queue,addQueue);
   addQueue.addEventListener('click',()=>window.ywdDesignV2Queues?.create());
   const brand=ui('span','v2-open-source','Free & Open Source');
   const resultsToolbar=document.querySelector('.toolbar-actions');
   if(resultsToolbar)$('downloads-screen').querySelector('.action-strip')?.append(resultsToolbar);
-  bar.querySelector('.window-title')?.append(brand);
+  const identity=bar.querySelector('.window-title');identity?.classList.add('v2-window-identity');identity?.append(brand);
   const knownQueues=ui('div','v2-sidebar-queues');
   knownQueues.setAttribute('role','group');knownQueues.setAttribute('aria-label','Queues');
-  unit.after(knownQueues);
+  const queueRegion=ui('section','v2-queue-region');queueRegion.append(unit,knownQueues);
+  const primaryNav=rail.querySelector('#navigation'), utilities=rail.querySelector('nav[aria-label="Preferences"]')||rail.querySelector('nav:last-of-type');
+  const footer=rail.querySelector('.rail-bottom');
+  const workspaceNav=ui('div','v2-rail-workspace');workspaceNav.append(primaryNav,queueRegion);
+  const appNav=ui('div','v2-rail-utilities');appNav.append(utilities,footer);
+  rail.classList.add('v2-rail-shell');rail.append(workspaceNav,appNav);
+  for(const [key,name] of [['all','v2-grid'],['downloading','download'],['completed','v2-done'],['updates','update-check']]){
+   const symbol=rail.querySelector(`button[data-view="${key}"] svg use`);
+   if(symbol)symbol.setAttribute('href','#i-'+name);
+  }
   const statusBar=ui('footer','v2-global-status');
   const statusMark=ui('span','v2-global-mark');statusMark.append(icon('download'));
   const active=ui('span','v2-global-active'), waiting=ui('span','v2-global-waiting');
   const speed=ui('span','v2-global-speed');
-  statusBar.append(statusMark,active,waiting,speed);
+  const activity=ui('div','v2-global-counts');
+  activity.append(statusMark,active,waiting);
+  speed.classList.add('v2-technical','v2-metric');
+  statusBar.append(activity,speed);
   document.querySelector('.main').append(statusBar);
   const number=n=>new Intl.NumberFormat(root.lang||'en').format(n);
   let railState='';

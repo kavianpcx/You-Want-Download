@@ -7,6 +7,12 @@
  const expanded=new Set(), membership=new Map();
  let scopedGroups=new Map(), samples=[], lastSample=0;
  const num=x=>Math.max(0,Number(x)||0), speedOf=i=>i.status==='downloading'?num(i.speed):0;
+ const statusGlyph={downloading:'arrow-down',queued:'clock',paused:'pause',completed:'check',error:'alert'};
+ function statusBadge(status,label){
+  const pill=el('span','status-chip v2-state-pill '+status);
+  pill.append(icon(statusGlyph[status]||'queue'),el('span','',label));
+  return pill;
+ }
  const totals=items=>items.reduce((a,i)=>({
     size:a.size+num(i.total), unknown:a.unknown||!(i.total>0) && i.status!=='completed',
     bytes:a.bytes+num(i.downloaded),speed:a.speed+speedOf(i),remaining:a.remaining+(i.status==='completed'?0:Math.max(0,num(i.total)-num(i.downloaded)))
@@ -64,7 +70,15 @@
   b.append(el('span','',label),el('span','v2-filter-count','0'));
   b.addEventListener('click',()=>switchView(key));chips.append(b);
  }
- toolbar.prepend(chips);toolbar.append(sortTools);
+ const tools=el('div','v2-list-tools'), selectionTool=el('label','v2-list-selection');
+ selectionTool.append($('select-visible'),el('span','','Select all'));
+ const contextual=el('div','v2-contextual-list-actions');
+ contextual.append(toolbar.querySelector('.transfer-actions'),$('selection-count'));
+ tools.append(selectionTool,sortTools);
+ toolbar.prepend(chips);toolbar.append(tools,contextual);
+ const listHeading=pane.querySelector('.table-header');
+ listHeading.classList.add('v2-legacy-table-heading');
+
  windowedRowHeight=64;
  // Group only clear numbered archive parts sharing the same stem, format and source.
  function part(i){
@@ -97,13 +111,13 @@
    done.add(g.key);
    const v2Signature=JSON.stringify([expanded.has(g.key),g.entries.map(({item:j})=>[j.id,j.status,j.speed,j.total,j.downloaded])]);
    out.push({id:'group:'+g.entries[0].item.id,v2Group:g,v2Signature});
-   if(expanded.has(g.key))out.push(...g.entries.map(e=>({...e.item,v2Child:true})));
+   if(expanded.has(g.key))out.push(...g.entries.map((e,idx)=>({...e.item,v2Child:true,v2LastChild:idx===g.entries.length-1})));
   }
   return out;
  }
  function groupRow({id,v2Group:g}){
   const items=g.entries.map(e=>e.item), a=totals(items), row=el('div','download-row v2-package-row');
-  row.dataset.id=id;row.setAttribute('role','row');row.tabIndex=0;
+  row.dataset.id=id;row.dataset.expanded=String(expanded.has(g.key));row.setAttribute('role','row');row.tabIndex=0;
   const toggle=command(g.name,'chevron',()=>{
    expanded.has(g.key)?expanded.delete(g.key):expanded.add(g.key);
    renderList();
@@ -113,15 +127,28 @@
   const name=el('div','v2-package-name');
  const packageIcon=el('span','v2-package-icon');packageIcon.append(icon('queue'));
  const groupTitle=el('div','v2-package-title');
- groupTitle.append(toggle,el('small','',partCount(g.entries.length)));name.append(packageIcon,groupTitle);
+ const groupMeta=el('small','v2-package-meta');groupMeta.append(el('span','',partCount(g.entries.length)));
+ try{const source=el('span','',new URL(items[0].url).hostname);source.dir='ltr';groupMeta.append(source);}catch{}
+ groupTitle.append(toggle,groupMeta);name.append(packageIcon,groupTitle);
   const progress=el('div','v2-package-parts');
-  for(const {item,number} of g.entries.slice(0,48)){
+  for(const {item} of g.entries){
    const part=document.createElement('progress');
-   part.max=100;part.value=percent(item);part.title=item.fileName;part.setAttribute('aria-label',item.fileName+' '+percent(item)+'%');progress.append(part);
+   part.max=100;part.value=percent(item);part.dataset.status=item.status;part.title=item.fileName;part.setAttribute('aria-label',item.fileName+' '+percent(item)+'%');progress.append(part);
   }
-  if(g.entries.length>48)progress.append(el('span','', '+'+(g.entries.length-48)));
+
   progress.setAttribute('aria-label',a.unknown?'Unknown total size':Math.round(100*a.bytes/Math.max(1,a.size))+'%');
-  for(const cell of [name,el('div','size-cell',a.unknown?'—':formatSize(a.size)),progress,el('div','status-cell',items.some(i=>i.status==='error')?'Failed':items.every(i=>i.status==='completed')?'Completed':a.speed?'Downloading':'Package'),el('div','speed-cell',a.speed?formatSpeed(a.speed):'—'),el('div','v2-package-eta',a.speed&&!a.unknown?formatETA({remaining:a.remaining,total:a.size,downloaded:a.bytes,speed:a.speed,status:'downloading'}):'—')]){
+  const visibleState=items.some(i=>i.status==='error')?'error':items.every(i=>i.status==='completed')?'completed':
+    items.some(i=>i.status==='downloading')?'downloading':items.some(i=>i.status==='paused')?'paused':'queued';
+  const status=el('div','status-cell');status.append(statusBadge(visibleState,statuses[visibleState]||visibleState));
+  const stats=el('div','v2-row-stats');
+  stats.append(el('strong','',a.unknown?'—':formatSize(a.size)),
+     el('small','',a.speed?formatSpeed(a.speed):'—'));
+  const eta=a.speed&&!a.unknown?formatETA({total:a.size,downloaded:a.bytes,speed:a.speed,status:'downloading'}):'—';
+  const transfer=el('div','v2-card-transfer'), progressText=el('div','v2-card-progress-text');
+  progressText.append(el('span','',a.unknown?'—':Math.round(100*a.bytes/Math.max(1,a.size))+'%'),
+   el('span','',formatSize(a.bytes)),el('span','v2-card-eta',eta));
+  transfer.append(progress,progressText);
+  for(const cell of [name,transfer,status,stats,el('div','row-controls')]){
    cell.setAttribute('role','gridcell');row.append(cell);
   }
   row.addEventListener('keydown',e=>{
@@ -148,12 +175,22 @@
  row=function(item){
   const node=originalRow(item);node.removeAttribute('title');
   if(membership.has(item.id))node.classList.add('v2-package-child');
+  if(item.v2LastChild)node.classList.add('v2-package-last-child');
   const file=node.querySelector('.file-text');
   const filename=file?.querySelector('strong');
   if(filename){filename.setAttribute('dir','ltr');filename.removeAttribute('title');filename.dataset.v2Tip=item.fileName;}
   file?.querySelector('small')?.setAttribute('dir','ltr');
-  const stats=node.querySelector('.speed-cell');
-  if(item.status==='downloading'&&stats)stats.append(el('small','v2-row-eta',formatETA(item)));
+  const progress=node.querySelector('.progress-wrapper');
+  progress.classList.add('v2-card-transfer');
+  const speedCell=node.querySelector('.speed-cell'), sizeCell=node.querySelector('.size-cell');
+  const stats=el('div','v2-row-stats');stats.setAttribute('role','gridcell');
+  stats.append(el('strong','',sizeCell.textContent),el('small','',speedCell.textContent));
+  const eta=formatETA(item);if(eta!=='—')progress.querySelector('.progress-description').append(el('span','v2-card-eta',eta));
+  const pill=node.querySelector('.status-chip');
+  pill.classList.add('v2-state-pill');
+  pill.prepend(icon(statusGlyph[item.status]||'queue'));
+  pill.removeAttribute('title');
+  node.replaceChildren(node.querySelector('.file-cell'),progress,node.querySelector('.status-cell'),stats,node.querySelector('.row-controls'));
   if(item.status==='error'){
    const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry');
       retry.append(el('span','v2-retry-label','Retry'));}
@@ -169,7 +206,9 @@
  }));
  const detailsHead=panel.querySelector('.details-head');
  const detailsIdentity=el('div','v2-details-identity'), detailsGlyph=el('span','v2-details-glyph');
- detailsIdentity.append(detailsGlyph,$('details-title'));detailsHead.prepend(detailsIdentity);
+ const detailsName=el('div','v2-inspector-name'),detailsMeta=el('div','v2-inspector-meta');
+ detailsHead.classList.add('v2-inspector-heading');
+ detailsName.append($('details-title'),detailsMeta);detailsIdentity.append(detailsGlyph,detailsName);detailsHead.prepend(detailsIdentity);
  detailsHead.after(nav);fields.after(section);
  const metrics=el('div','v2-details-metrics');fields.prepend(metrics);
  const controls=el('div','v2-details-actions');panel.append(controls);
@@ -214,14 +253,20 @@
   const identityKey=item.id+'|'+item.fileName;
   if(detailsGlyph.dataset.identity!==identityKey){
    detailsGlyph.dataset.identity=identityKey;
-   detailsGlyph.replaceChildren(icon(g?'queue':fileType(item.fileName)==='archives'?'queue':'file'));
+   const kind=fileType(item.fileName);
+   detailsGlyph.replaceChildren(icon(g?'queue':kind==='archives'?'file-archives':kind==='other'?'file':'file-'+kind));
    $('details-title').title='';
+  }
+  const statusKey=item.queueHeld?'paused':item.status;
+  const statusText=item.queueHeld?'Held':item.status==='downloading'&&item.mirrorUrl?'Checking file':(statuses[statusKey]||statusKey);
+  if(detailsMeta.dataset.status!==statusText){
+   detailsMeta.dataset.status=statusText;detailsMeta.replaceChildren(statusBadge(statusKey,statusText));
   }
   plotDetail(item,g);
   for(const [idx,b] of [...nav.children].entries())b.setAttribute('aria-pressed',String(modes[idx]===mode));
   fields.classList.toggle('v2-details-hidden',mode==='Parts');section.hidden=mode!=='Parts';
   const values=[
-   ['Speed',item.status==='downloading'?formatSpeed(item.speed):'—'],[item.singleConnection?'Transfer mode':'Planned ranges',item.singleConnection?'Single stream':String(item.parts?.length||'—')],
+   [item.singleConnection?'Transfer mode':'Planned ranges',item.singleConnection?'Single stream':String(item.parts?.length||'—')],
    ['Queue',state.queues?.find(q=>q.id===item.queueId)?.name||'—'],
    ['Remaining',item.total!=null?formatSize(Math.max(0,item.total-item.downloaded)):'—']
   ];
@@ -236,7 +281,7 @@
     const button=command(p.fileName,'chevron',()=>selectRow(p.id,{openDetails:true}));
     button.title=p.fileName;button.dir='ltr';section.append(button);
   }
-  if(!g)for(const [idx,p] of (item.parts||[]).entries())section.append(kv('Part '+(idx+1),formatSize(p.start)+' – '+formatSize(p.end)));
+  if(!g)for(const [idx,p] of (item.parts||[]).entries())section.append(kv(t('Part')+' '+localNumber(idx+1),formatSize(p.start)+' – '+formatSize(p.end)));
   const more=[command('Copy link','link',()=>copy(item.mirrorUrl||item.url))];
   if(api?.OpenDownloadInBrowser)more.push(command('Open link','link',()=>task('OpenDownloadInBrowser',item.id)));
   if(item.status==='error')more.push(command('Retry','play',()=>runRows('Resume',[item])),command('Copy error details','clipboard',()=>copy(item.error)));
@@ -261,7 +306,9 @@
  renderSelected=function(){
   originalRenderSelected();
   const items=selectedItems();
-  toolbar.querySelector('.transfer-actions').hidden=!(items.length&&items.some(i=>canPause(i)||canResume(i)));
+  const showActions=items.length>0&&items.some(i=>canPause(i)||canResume(i));
+  toolbar.querySelector('.transfer-actions').hidden=!showActions;
+  contextual.hidden=!showActions&&items.length<2;
   if(!panel.hidden){
     const filename=$('details-title'), item=items[0];
     if(item)filename.dataset.v2Tip=item.fileName;

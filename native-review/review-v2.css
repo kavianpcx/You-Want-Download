@@ -49,3 +49,49 @@ html[data-interface-design=v2] .review-counts{align-items:center}
 }
 html[data-interface-design=v2] .review-list>section{scroll-padding-block-start:38px;overflow-anchor:none}
 html[data-interface-design=v2] .files-table input{scroll-margin-block-start:8px}
+/* One shell, one scrolling file list, and a stationary commit zone. */
+html[data-interface-design=v2] main{
+ width:100%;height:100dvh;padding:14px 20px 16px;gap:12px;
+ grid-template-rows:auto auto minmax(72px,1fr) auto;overflow:hidden
+}
+html[data-interface-design=v2] header{min-height:56px;padding-block-end:8px;border-block-end:1px solid var(--v2-border)}
+html[data-interface-design=v2] .v2-review-close{
+ --wails-draggable:no-drag;display:grid;place-items:center;margin-inline-start:auto;inline-size:36px;block-size:36px;padding:0;
+ background:transparent;color:var(--v2-text);border-color:transparent
+}
+html[data-interface-design=v2] .v2-review-close svg{inline-size:18px;block-size:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round}
+html[data-interface-design=v2] .v2-review-close:hover{background:var(--v2-hover);border-color:var(--v2-border)}
+html[data-interface-design=v2] .review-filters{
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;border:1px solid var(--v2-border)
+}
+html[data-interface-design=v2] .review-filters legend{font-size:11px;font-weight:650}
+html[data-interface-design=v2] .review-filters label{line-height:1.35;font-size:12px}
+html[data-interface-design=v2] .v2-review-live{margin-inline-start:auto;gap:4px 8px;align-items:center;font-variant-numeric:tabular-nums}
+html[data-interface-design=v2] .v2-review-subtotal:not(:empty){border-inline-start:1px solid var(--v2-border);padding-inline-start:8px;font-weight:650}
+html[data-interface-design=v2] .v2-review-dock{
+ display:grid;gap:8px;max-height:46vh;min-width:0;overflow-y:auto;overflow-x:hidden;
+ padding:10px 12px;background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:12px
+}
+html[data-interface-design=v2] .v2-review-dock .review-options{display:block}
+html[data-interface-design=v2] .review-destination{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+html[data-interface-design=v2] :is(.destination,.queue-field){background:var(--v2-bg);padding:6px 10px}
+html[data-interface-design=v2] #queue-options{align-items:center;gap:8px}
+html[data-interface-design=v2] #queue-options>span:first-child{display:none}
+html[data-interface-design=v2] .v2-review-dock #feedback:empty{display:none}
+html[data-interface-design=v2] .v2-review-dock footer{display:flex;justify-content:flex-end;position:sticky;bottom:0;background:var(--v2-surface);padding-block-start:6px;z-index:2}
+@media (max-width:680px){
+ html[data-interface-design=v2] main{padding:10px;gap:8px}
+ html[data-interface-design=v2] .review-filters{gap:4px 10px;padding:4px 8px}
+ html[data-interface-design=v2] .v2-review-live{margin:0;flex-basis:100%}
+ html[data-interface-design=v2] .v2-review-dock{padding:6px 8px;gap:4px}
+ html[data-interface-design=v2] :is(.destination,.queue-field){padding:4px 6px}
+}
+html[data-interface-design=v2] .files-table .v2-review-group{background:var(--v2-hover)}
+html[data-interface-design=v2] .v2-review-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+html[data-interface-design=v2] .v2-review-expand{
+ display:grid;place-items:center;flex:none;width:30px;height:30px;padding:0;
+ background:transparent;border-color:transparent;color:var(--v2-muted)
+}
+html[data-interface-design=v2] .v2-review-expand svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+html[data-interface-design=v2] .v2-review-expand[aria-expanded=false] svg{rotate:-90deg}
+html[data-interface-design=v2] .files-table tbody tr:not(.v2-review-group):has(input:checked){background:color-mix(in srgb,var(--v2-selected) 42%,var(--v2-surface))}

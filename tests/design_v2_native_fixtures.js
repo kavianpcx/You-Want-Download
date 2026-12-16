@@ -38,6 +38,31 @@
   return chosen==='ready'?{status:'ready',message:'Review fixture: verification completed. No installer is launched.'}:{status:'error',message:'Review fixture: installation was not run.'};
  };
  api.WindowClose = () => mode==='ready'?Promise.resolve():close?.();
+ const rgb = color => [...color.matchAll(/[\d.]+/g)].map(x=>Number(x[0]));
+ const composite=(fg,bg)=>fg.slice(0,3).map((v,i)=>v*(fg[3]??1)+bg[i]*(1-(fg[3]??1)));
+ const surface=node=>node?composite(rgb(getComputedStyle(node).backgroundColor),surface(node.parentElement)):[255,255,255];
+ const brightness=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+ const contrast=(a,b)=>{const lo=Math.min(brightness(a),brightness(b)),hi=Math.max(brightness(a),brightness(b));return +((hi+.05)/(lo+.05)).toFixed(2);};
+ const describe = (selector) => {
+  const node=document.querySelector(selector);
+  if(!node) return null;
+  const css=getComputedStyle(node), rect=node.getBoundingClientRect();
+  return {rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height,right:rect.right,bottom:rect.bottom},
+   clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,display:css.display,direction:css.direction,
+   fontSize:css.fontSize,fontFamily:css.fontFamily,fontWeight:css.fontWeight,lineHeight:css.lineHeight,color:css.color,background:css.backgroundColor,contrast:contrast(composite(rgb(css.color),surface(node)),surface(node)),
+   border:css.borderColor,position:css.position,overflowX:css.overflowX,grid:css.gridTemplateColumns,
+   gap:css.columnGap,height:css.height,padding:css.padding,textOverflow:css.textOverflow,whiteSpace:css.whiteSpace,displayed:!!node.getClientRects().length};
+ };
+ window.addEventListener('keydown',e=>{
+  if(!e.ctrlKey||!e.altKey||e.code!=='F8')return;
+  e.preventDefault();e.stopImmediatePropagation();
+  const selectors=['html','body','.window-chrome','.shell','#downloads-screen','#download-list',
+   '.downloads-table','.v2-package-row','.v2-package-child','.v2-package-child[aria-selected="true"]','#details',
+   '.v2-details-tabs','#settings-screen','#updates-screen','#queues-dialog','#add-dialog',
+   '.v2-package-parts','#new-download','.v2-overview','.v2-command-bar','.v2-global-status','.rail','.download-row:not(.v2-package-row)','.multipart-prefix','.multipart-suffix','.v2-overview .v2-command'];
+  const sample={viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,visualViewportScale:window.visualViewport?.scale,cssZoom:getComputedStyle(document.documentElement).zoom},records:Object.fromEntries(selectors.map(x=>[x,describe(x)]))};
+  runtime.ClipboardSetText('YWD-QA-LAYOUT:'+JSON.stringify(sample));
+ },true);
  window.addEventListener('keydown',e=>{
   if(!e.ctrlKey||!e.altKey)return;
   const langs={F1:'en',F2:'fa',F3:'ar'};

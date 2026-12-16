@@ -458,3 +458,11 @@ Generated from literal `errors.New` and `fmt.Errorf` call sites in the audited a
 - `The update download size didn't match. No update was installed.`
 - `The update download was interrupted. Try again or use Open releases.`
 - `release package failed SHA-256 or size verification`
+
+## Final visual rebuild parity notes
+
+- The reconstructed title bar keeps the existing native window controls and double-click handler. Ctrl+K and overflow route to the same application commands.
+- Downloads keeps selection, select-all, sorting, filters, native details and original actions behind the new card slots. Archive parent expansion is a presentation action; actions remain on individual downloads and do not invent package-level mutations.
+- Settings retains the exact supported numeric option sets behind the replacement controls. Proxy stays staged; theme preview remains reversible; interface switching still performs the supported safe restart.
+- Queue destination and submit action remain separate in native import. Existing validation, server decisions and scheduled-queue availability are retained. The independent review window preserves Original's launch size; V2 fits the preferred larger review to the actual Windows work area.
+- V2 uses the existing updater callback state and official release link. Fixtures must be absent from production builds.

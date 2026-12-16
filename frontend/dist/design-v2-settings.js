@@ -20,6 +20,16 @@
  'Manage startup, clipboard, browser and language preferences.':['تنظیم راه‌اندازی، کلیپ‌بورد، مرورگر و زبان.','Configura el inicio, el portapapeles, el navegador y el idioma.','Başlangıç, pano, tarayıcı ve dil ayarlarını yönet.','اضبط بدء التشغيل والحافظة والمتصفح واللغة.','Gérez le démarrage, le presse-papiers, le navigateur et la langue.','Start, Zwischenablage, Browser und Sprache einstellen.','起動、クリップボード、ブラウザー、言語を設定します。','시작, 클립보드, 브라우저 및 언어를 설정합니다.','管理启动、剪贴板、浏览器和语言设置。'],
  'Used only when Separate software installers is enabled.':['فقط با فعال بودن جداسازی نصب‌کننده‌ها استفاده می‌شود.','Solo se usa si separas los instaladores.','Yalnızca yükleyicileri ayırma açıkken kullanılır.','يُستخدم فقط عند تفعيل فصل ملفات التثبيت.','Utilisé uniquement si les installateurs sont séparés.','Wird nur bei separaten Installationsdateien verwendet.','インストーラーの分離が有効な場合のみ使用します。','설치 프로그램 분리가 켜졌을 때만 사용합니다.','仅在启用安装程序分离时使用。'],
  'Proxy configured; connection not verified.':['پراکسی تنظیم شده؛ اتصال تأیید نشده است.','Proxy configurado; conexión sin verificar.','Proxy ayarlandı; bağlantı doğrulanmadı.','تم ضبط الوكيل؛ لم يُتحقق من الاتصال.','Proxy configuré ; connexion non vérifiée.','Proxy konfiguriert; Verbindung nicht geprüft.','プロキシ設定済み。接続は未確認です。','프록시 구성됨. 연결은 확인되지 않았습니다.','已配置代理，连接未验证。'],
+ 'Increase':['افزایش','Aumentar','Artır','زيادة','Augmenter','Erhöhen','増やす','늘리기','增加'],
+ 'Decrease':['کاهش','Reducir','Azalt','خفض','Diminuer','Verringern','減らす','줄이기','减少'],
+ 'Current version:':['نسخهٔ فعلی:','Versión actual:','Mevcut sürüm:','الإصدار الحالي:','Version actuelle :','Aktuelle Version:','現在のバージョン:','현재 버전:','当前版本：'],
+ 'Checking for updates':['در حال بررسی به‌روزرسانی‌ها','Buscando actualizaciones','Güncellemeler denetleniyor','جارٍ التحقق من التحديثات','Recherche de mises à jour','Updates werden geprüft','更新を確認中','업데이트 확인 중','正在检查更新'],
+ 'Up to date':['به‌روز است','Al día','Güncel','محدّث','À jour','Aktuell','最新です','최신 상태','已是最新'],
+ 'Update available':['به‌روزرسانی موجود است','Actualización disponible','Güncelleme mevcut','تحديث متاح','Mise à jour disponible','Update verfügbar','更新があります','업데이트 가능','有可用更新'],
+ 'Downloading update':['در حال دانلود به‌روزرسانی','Descargando actualización','Güncelleme indiriliyor','جارٍ تنزيل التحديث','Téléchargement de la mise à jour','Update wird geladen','更新をダウンロード中','업데이트 다운로드 중','正在下载更新'],
+ 'Verifying update':['در حال بررسی صحت به‌روزرسانی','Verificando actualización','Güncelleme doğrulanıyor','جارٍ التحقق من التحديث','Vérification de la mise à jour','Update wird verifiziert','更新を検証中','업데이트 확인 중','正在验证更新'],
+ 'Update verified':['به‌روزرسانی تأیید شد','Actualización verificada','Güncelleme doğrulandı','تم التحقق من التحديث','Mise à jour vérifiée','Update verifiziert','更新を検証済み','업데이트 검증 완료','更新已验证'],
+ 'Update failed':['به‌روزرسانی ناموفق بود','Error de actualización','Güncelleme başarısız','فشل التحديث','Échec de la mise à jour','Update fehlgeschlagen','更新に失敗しました','업데이트 실패','更新失败'],
  'Advanced':['پیشرفته','Avanzado','Gelişmiş','متقدم','Avancé','Erweitert','詳細','고급','高级'],
  'Files':['فایل‌ها','Archivos','Dosyalar','الملفات','Fichiers','Dateien','ファイル','파일','文件'],
  'Network':['شبکه','Red','Ağ','الشبكة','Réseau','Netzwerk','ネットワーク','네트워크','网络'],
@@ -51,6 +61,15 @@
    d.addEventListener('close',()=>d.remove(),{once:true});
    foot.append(cancel,apply);d.append(title,choice,message,foot);document.body.append(d);labels();d.showModal();cancel.focus();
  }
+ function swatchWindow(){
+  const shell=node('span',null,'v2-mini-window');shell.setAttribute('aria-hidden','true');
+  const top=node('span',null,'v2-mini-title');top.append(node('i'),node('i'),node('i'));
+  const rail=node('span',null,'v2-mini-rail');rail.append(node('i'),node('i'),node('i'));
+  const content=node('span',null,'v2-mini-content');
+  const control=node('i',null,'v2-mini-control'), row=node('span',null,'v2-mini-row');
+  row.append(node('i'),node('i'));content.append(control,row,row.cloneNode(true),row.cloneNode(true));
+  shell.append(top,rail,content);return shell;
+ }
  function install(){
   if(!by('appearance-settings')||window.ywdQueueCompanion||window.ywdPropertiesCompanion)return;
   const existing=by('v2-design-picker'); if(existing){if(root.dataset.interfaceDesign!=='v2'||document.querySelector('.v2-settings-nav'))return; existing.remove();document.querySelector('.v2-update-design')?.remove();}
@@ -61,7 +80,7 @@
   const options=node('div',null,'v2-interface-options');
   for(const [key,caption] of [['original','Original'],['v2','Version 2']]){
     const b=button('',()=>showPicker(key,api),'secondary-btn v2-design-option');
-    const art=node('span',null,'v2-design-art v2-design-art-'+key);art.setAttribute('aria-hidden','true');
+    const art=node('span',null,'v2-design-art v2-design-art-'+key);art.setAttribute('aria-hidden','true');if(v2)art.append(swatchWindow());
     const current=(v2?'v2':'original')===key;
     b.setAttribute('aria-pressed',String(current));if(current)b.disabled=true;
     b.append(art,own(node('span',caption),caption));options.append(b);
@@ -85,10 +104,32 @@
   const install=by('install-update'), check=by('check-update'), visit=by('visit-release');
   const status=by('update-status');
   const glyph=card.querySelector('.update-icon use');
+  const layout=node('div',null,'v2-updates-layout');
+  const rail=node('aside',null,'v2-updates-aside');
+  const note=screen.querySelector('.update-hint'), preference=screen.querySelector('.v2-update-design');
+  card.before(layout);layout.append(card,rail);
+  if(note)rail.append(note);
+  if(preference)rail.append(preference);
+  const installedTitle=updateCopy.querySelector('h2'), message=by('update-status');
+  const installed=node('section',null,'v2-update-installed');
+  const appMark=node('span','↓','v2-update-app-mark');appMark.setAttribute('aria-hidden','true');
+  const project=node('div',null,'v2-update-project');project.append(node('strong','You Want Download'));
+  if(installedTitle){const installedText=node('p','Current version: ');const version=by('update-current');if(version)installedText.append(version);project.append(installedText);installedTitle.remove();}
+  installed.append(appMark,project);layout.prepend(installed);
+  const title=node('h2',null,'v2-update-state-title'), versionBadge=node('span',null,'v2-update-version-badge');
+  const titleRow=node('div',null,'v2-update-state-line');titleRow.append(title,versionBadge);
+  const actions=updateCopy.querySelector('.update-buttons'), progress=by('update-progress');
+  const header=node('div',null,'v2-updates-summary');
+  if(message){message.before(header);header.append(titleRow,message);}
+  if(progress)updateCopy.append(progress);
+  if(actions)updateCopy.append(actions);
+  const captions={idle:'Check for updates',checking:'Checking for updates',current:'Up to date',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};
   const glyphs={current:'check',available:'arrow-up',unsupported:'info',failure:'alert',ready:'check',verifying:'clock',downloading:'download',checking:'update',idle:'update'};
   const paint=()=>{
    const state=screen.dataset.updateState||'idle';
    // Keep the controller's actual buttons and steady announcement in place.
+   title.textContent=local(captions[state]||captions.idle);
+   versionBadge.textContent=screen.dataset.availableVersion||'';versionBadge.hidden=!versionBadge.textContent;
    const busy=['checking','downloading','verifying','ready'].includes(state);
    check.setAttribute('aria-busy',String(state==='checking'));
    install.setAttribute('aria-busy',String(busy&&state!=='checking'));
@@ -97,7 +138,7 @@
    check.classList.toggle('v2-update-secondary',state==='unsupported'||(state==='available'&&!install.hidden));
    status.classList.toggle('v2-update-status-pip',state!=='idle');
   };
-  new MutationObserver(paint).observe(screen,{attributes:true,attributeFilter:['data-update-state']});
+  new MutationObserver(paint).observe(screen,{attributes:true,attributeFilter:['data-update-state','data-available-version']});
   new MutationObserver(paint).observe(install,{attributes:true,attributeFilter:['hidden']});
   paint();
  }
@@ -170,6 +211,7 @@
   new MutationObserver(()=>{language.value=root.lang}).observe(root,{attributes:true,attributeFilter:['lang']});
   const themeActions=node('div',null,'v2-switch-actions');themeActions.append(own(button('Revert',()=>{window.ywdAppearance?.discard();showSettingsDraft()}),'Revert'),own(button('Keep',()=>void saveSettings(),'primary-btn'),'Keep'));
   styleSettings.querySelector('fieldset.appearance-field:not(#v2-design-picker)').append(themeActions);
+  for(const swatch of styleSettings.querySelectorAll('.appearance-swatch'))swatch.replaceChildren(swatchWindow());
   const installerInfo=controls('settings-programs-dir').querySelector('.setting-info p');
   if(installerInfo)own(installerInfo,'Used only when Separate software installers is enabled.');
   const installerSplit=by('settings-separate-programs'), installerBrowse=by('choose-programs-dir'), installerPath=by('settings-programs-dir');
@@ -178,6 +220,7 @@
   installerPath.setAttribute('aria-describedby','v2-installer-folder-note');
   function syncInstaller(){installerBrowse.disabled=installerPath.disabled=!installerSplit.checked;}
   installerSplit.addEventListener('change',syncInstaller);
+  let saveTimer=0, automaticSave=Promise.resolve();
   const proxy=by('settings-proxy'), proxyDraft=proxy.cloneNode();proxyDraft.id='v2-proxy-draft';proxyDraft.dir='ltr';
   proxy.hidden=true;proxy.after(proxyDraft);proxyDraft.value=proxy.value;
   const mode=by('settings-network-mode');
@@ -193,6 +236,8 @@
     try{const u=new URL(value);if(!['http:','https:','socks5:'].includes(u.protocol)||!u.hostname||u.username||u.password)throw Error();}
     catch{proxyDraft.setCustomValidity('Enter an HTTP, HTTPS or SOCKS5 URL without credentials.');proxyDraft.reportValidity();proxyDraft.setCustomValidity('');return;}
    }
+   clearTimeout(saveTimer);
+   await automaticSave;
    const old=proxy.value, oldMode=mode.value;proxy.value=value;
    if(value&&mode.value==='combine')mode.value='system';
    if(!(await saveSettings())){proxy.value=old;mode.value=oldMode;}
@@ -211,6 +256,37 @@
   });
   speed.addEventListener('change',()=>{speed.setCustomValidity(Number(speed.value)!==0&&Number(speed.value)<64?'Set at least 64 KiB/s.':'');if(!speed.checkValidity())speed.reportValidity();speedSync()});
   speed.addEventListener('input',()=>speed.setCustomValidity(''));
+  const choiceSteppers=[];
+  function makeChoiceStepper(id) {
+   const select=by(id), wrapper=node('div',null,'v2-number-stepper');
+   const title=select.getAttribute('aria-label')||select.closest('.setting-card').querySelector('h2').textContent;
+   const fieldLabel=node('output',null,'v2-stepper-value');
+   fieldLabel.setAttribute('aria-live','polite');
+   function change(delta){
+    const target=select.selectedIndex+delta;
+    if(target<0||target>=select.options.length)return;
+    select.selectedIndex=target;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+    sync();
+   }
+   const less=button('−',()=>change(-1),'secondary-btn'), more=button('+',()=>change(1),'secondary-btn');
+   function sync(){
+    const index=select.selectedIndex;
+    less.disabled=select.disabled||index<=0;
+    more.disabled=select.disabled||index>=select.options.length-1;
+    fieldLabel.value=select.value||'—';
+    less.setAttribute('aria-label',local('Decrease')+' · '+title);
+    more.setAttribute('aria-label',local('Increase')+' · '+title);
+   }
+   wrapper.setAttribute('role','group');wrapper.setAttribute('aria-label',title);
+   select.dataset.nativeSelect='';select.hidden=true;select.tabIndex=-1;
+   select.after(wrapper);wrapper.append(less,fieldLabel,more);
+   select.addEventListener('change',sync);
+   select.addEventListener('ywd:select-refresh',sync);
+   choiceSteppers.push(sync);sync();
+  }
+  for(const id of ['settings-concurrency','settings-segments','settings-retries'])makeChoiceStepper(id);
+  new MutationObserver(()=>choiceSteppers.forEach(sync=>sync())).observe(root,{attributes:true,attributeFilter:['lang']});
   const filter=()=>{
     const query=search.value.trim().toLocaleLowerCase();
     sectionHeader.hidden=Boolean(query);
@@ -230,14 +306,17 @@
   };
   search.addEventListener('input',filter);
   tabs.addEventListener('click',e=>{if(e.target.closest('[data-settings-tab]')&&search.value){search.value='';filter();}});
-  let saveTimer=0;
   const deferSave=()=>{
     clearTimeout(saveTimer);
-    saveTimer=setTimeout(()=>{if(!form.matches(':invalid')&&typeof hasSettingsDraft==='function'&&hasSettingsDraft()&&!window.ywdAppearance?.dirty())void saveSettings();},180);
+    saveTimer=setTimeout(()=>{
+     automaticSave=automaticSave.then(()=>{
+      if(!form.matches(':invalid')&&typeof hasSettingsDraft==='function'&&hasSettingsDraft()&&!window.ywdAppearance?.dirty())return saveSettings();
+     });
+    },180);
   };
   form.addEventListener('change',e=>{if(e.target!==proxyDraft&&!e.target.matches('[name=app-theme], [name=app-language]'))deferSave()});
   for(const id of ['choose-download-dir','choose-programs-dir','auto-adapters'])by(id)?.addEventListener('click',()=>{const watchId=id==='choose-download-dir'?'settings-download-dir':'settings-programs-dir';if(id==='auto-adapters'){deferSave();return;}const before=by(watchId).value;const since=Date.now();const task=setInterval(()=>{if(by(watchId).value!==before){clearInterval(task);deferSave()}else if(Date.now()-since>60000)clearInterval(task)},200)});
-  const screen=by('settings-screen');new MutationObserver(()=>{if(!screen.hidden){speedSync();refreshProxy();syncInstaller();}}).observe(screen,{attributes:true,attributeFilter:['hidden']});
+  const screen=by('settings-screen');new MutationObserver(()=>{if(!screen.hidden){speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());}}).observe(screen,{attributes:true,attributeFilter:['hidden']});
   for(const [id,glyph] of [
    ['start-on-sign-in','power'],['settings-autopaste','clipboard'],['browser-ext-setup','link'],
    ['v2-settings-language','globe'],['settings-segments','sliders'],['settings-concurrency','queue'],
@@ -255,7 +334,7 @@
    const toggled=row.querySelector('input[type="checkbox"]');
    if(toggled){row.classList.add('v2-setting-toggle-row');toggled.setAttribute('role','switch');}
   }
-  speedSync();refreshProxy();syncInstaller();labels();paintSection();
+  speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());labels();paintSection();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});
  else install();

@@ -35,7 +35,7 @@
    await Promise.all(Array.from({length:Math.min(3,todo.length)},worker));
  }
  const hiding=byId('hide-pages'),navigation=byId('hide-nav'),images=byId('hide-images'),selectVisible=byId('select-visible');
- const visible=()=>entries.filter(e=>!e.row.hidden);
+ const visible=()=>entries.filter(e=>!e.filtered);
  const linkKind=raw=>{
    const u=new URL(raw);
    const p=u.pathname.toLowerCase();
@@ -47,8 +47,9 @@
  const filter=()=>{
    let hidden=0;
    for(const e of entries){
-     e.row.hidden=(hiding.checked&&e.kind==='page')||(navigation.checked&&e.kind==='nav')||(images.checked&&e.image);
-     if(e.row.hidden){e.box.checked=false;hidden++}
+     e.filtered=(hiding.checked&&e.kind==='page')||(navigation.checked&&e.kind==='nav')||(images.checked&&e.image);
+     e.row.hidden=e.filtered||Boolean(e.group?.collapsed);
+     if(e.filtered){e.box.checked=false;hidden++}
    }
    byId('hidden-count').textContent=hidden?hidden+' link'+(hidden===1?'':'s')+' hidden':'';
    sync();
@@ -71,11 +72,22 @@
      const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';
      const groupTitle=document.createElement('span');groupTitle.textContent=key.slice(key.lastIndexOf('/')+1);
      const details=document.createElement('small');details.textContent=items.length+' parts';
-     label.append(box,groupTitle,details);cell.append(label);files.append(row);
-     const members=items.map(x=>x.item);
-     for(const member of members)files.append(member.row);
-     box.onchange=()=>{for(const e of members.filter(x=>!x.row.hidden))e.box.checked=box.checked;sync()};
-     modernGroups.push({row,box,members});
+     const groupHead=document.createElement('div');groupHead.className='v2-review-group-head';
+     label.append(box,groupTitle,details);
+     const expand=document.createElement('button');expand.type='button';expand.className='v2-review-expand';
+     expand.setAttribute('aria-expanded','true');expand.setAttribute('aria-label','Collapse multipart group');
+     expand.title='Collapse multipart group';expand.innerHTML='<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>';
+     groupHead.append(label,expand);cell.append(groupHead);files.append(row);
+     const members=items.map(x=>x.item),group={row,box,members,collapsed:false};
+     for(const member of members){member.group=group;files.append(member.row);}
+     box.onchange=()=>{for(const e of members.filter(x=>!x.filtered))e.box.checked=box.checked;sync()};
+     expand.onclick=()=>{
+       group.collapsed=!group.collapsed;
+       const name=group.collapsed?'Expand multipart group':'Collapse multipart group';
+       expand.title=name;expand.setAttribute('aria-label',name);expand.setAttribute('aria-expanded',String(!group.collapsed));
+       members.forEach(e=>e.row.hidden=e.filtered||group.collapsed);
+     };
+     modernGroups.push(group);
    }
  }
  const sync=()=>{
@@ -84,7 +96,7 @@
    byId('visible-count').textContent=shown.length+' links visible';
    if(sizeSummary) sizeSummary.textContent=picked?picked+' selected · '+picked+' unknown size':'';
    for(const {row,box,members} of modernGroups){
-     const candidates=members.filter(e=>!e.row.hidden);
+     const candidates=members.filter(e=>!e.filtered);
      const selected=candidates.filter(e=>e.box.checked).length;
      row.hidden=!candidates.length;
      box.checked=Boolean(candidates.length)&&selected===candidates.length;
@@ -172,7 +184,7 @@
    byId('duplicate-keep').onclick=()=>submit('keep');
    primary.onclick=()=>submit('');
    async function submit(action){
-     const picked=entries.flatMap((e,i)=>e.box.checked&&!e.row.hidden?[i]:[]);
+     const picked=entries.flatMap((e,i)=>e.box.checked&&!e.filtered?[i]:[]);
      if(busy||!picked.length)return;
      busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {

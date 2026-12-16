@@ -56,6 +56,7 @@ def main():
                 expect(page.locator("#queue-files-panel")).to_be_visible()
                 expect(page.locator("#queue-schedule-panel")).to_be_visible()
                 expect(page.locator(".v2-queue-card-data")).to_have_text("3 downloads · 0 active")
+                assert page.locator("#queue-list li").bounding_box()["width"] <= 188
                 assert page.locator("#queue-files-panel").bounding_box()["x"] < page.locator("#queue-schedule-panel").bounding_box()["x"]
                 assert page.locator("#queues-dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                 if directory := os.environ.get("YWD_V2_CAPTURE_DIR"):
@@ -71,6 +72,8 @@ def main():
                 page.evaluate("window.openPastedDownloads(false)")
                 expect(page.locator("#add-dialog[open]")).to_be_visible()
                 expect(page.locator("#paste-batch-mode")).to_be_visible()
+                expect(page.locator(".v2-add-scroll #add-url")).to_be_visible()
+                assert page.locator("#add-dialog .paste-footer").evaluate("el=>el.getBoundingClientRect().bottom<=innerHeight+1")
                 assert page.locator("#add-dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                 if captures:
                     page.screenshot(path=str(Path(captures) / "v2-add-url-800.png"))
@@ -93,6 +96,10 @@ def main():
                 expect(page.locator('#paste-rows .paste-row')).to_have_count(200)
                 page.locator('.v2-paste-group input').check()
                 expect(page.locator('#paste-rows .paste-row input:checked')).to_have_count(200)
+                page.get_by_role('button',name='Collapse multipart group').click()
+                expect(page.locator('#paste-rows .paste-row:visible')).to_have_count(0)
+                expect(page.locator('#paste-rows .paste-row input:checked')).to_have_count(200)
+                page.get_by_role('button',name='Expand multipart group').click()
                 page.locator('#paste-rows .paste-row input').first.uncheck()
                 assert page.locator('.v2-paste-group input').evaluate('el=>el.indeterminate')
                 br.close()

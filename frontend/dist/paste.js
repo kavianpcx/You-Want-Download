@@ -44,11 +44,20 @@
      if(items.length<2||new Set(items.map(item=>item.part)).size!==items.length)continue;
      const heading=el('li','v2-paste-group'),label=el('label'),check=el('input');check.type='checkbox';
      const name=key.slice(key.lastIndexOf('/')+1);
-     label.append(check,el('span','',name),el('small','',items.length+' parts'));heading.append(label);
-     rowsUI.append(heading);for(const {row} of items)rowsUI.append(row.element);
-     const members=items.map(x=>x.row);
+     label.append(check,el('span','',name),el('small','',items.length+' parts'));
+     const expand=el('button','icon-btn v2-paste-group-expand');expand.type='button';
+     expand.append(icon('arrow-down'));expand.title='Collapse multipart group';
+     expand.setAttribute('aria-label',expand.title);expand.setAttribute('aria-expanded','true');
+     heading.append(label,expand);rowsUI.append(heading);for(const {row} of items)rowsUI.append(row.element);
+     const members=items.map(x=>x.row),group={heading,check,members,collapsed:false};
+     members.forEach(row=>row.group=group);
      check.onchange=()=>{for(const r of members.filter(x=>addable(x)&&x.status!=='unavailable'))r.selected=check.checked;sync()};
-     groups.push({heading,check,members});
+     expand.onclick=()=>{
+       group.collapsed=!group.collapsed;
+       expand.title=group.collapsed?'Expand multipart group':'Collapse multipart group';
+       expand.setAttribute('aria-label',expand.title);expand.setAttribute('aria-expanded',String(!group.collapsed));sync();
+     };
+     groups.push(group);
    }
  }
  function applyResults(row,result){
@@ -87,7 +96,7 @@
        (hideHTML.checked&&row.fileKind==='pages')||
        (hideNav.checked&&row.navigation)||
        (hideImages.checked&&row.fileKind==='images'));
-     row.element.hidden=Boolean(row.filtered);
+     row.element.hidden=Boolean(row.filtered||row.group?.collapsed);
      if(row.filtered){row.selected=false;hiddenCount++;}
    }
    for(const {heading,check,members} of groups){

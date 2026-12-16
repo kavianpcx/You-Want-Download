@@ -28,7 +28,11 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
  const describe = info => {
   const available = info?.status === 'available';
   visualState(available ? (info.canInstall ? 'available' : 'unsupported') : info?.status === 'current' ? 'current' : 'failure');
-  current.textContent = 'v' + getVersion() + (available ? ' · available ' + info.version : '');
+  if(updateScreen){
+   if(available)updateScreen.dataset.availableVersion=info.version;
+   else delete updateScreen.dataset.availableVersion;
+  }
+  current.textContent = 'v' + getVersion() + (available && document.documentElement.dataset.interfaceDesign!=='v2' ? ' · available ' + info.version : '');
   status.textContent = info?.message || 'Could not check for updates. Try again.';
   if (available && !info.canInstall) status.textContent += (info.message ? ' ' : '') + 'Use Open releases for this installation.';
  };
