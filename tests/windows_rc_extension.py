@@ -423,7 +423,7 @@ def main():
             confirm.click_input()
             wait(lambda:pending_dialog() is None,'Folder picker did not finish',12)
             progress(browser,'verify installed extension card')
-            assert_extension_card(page)
+            assert_extension_card(page,browser)
             page.screenshot(path=str(out/f'{browser}-extension-installed.png'),timeout=8000)
         except Exception:
             describe_browser_failure(page,browser,'browser-install-failure')
@@ -434,8 +434,13 @@ def main():
                 progress(browser,'dismiss unclosed browser folder chooser')
                 stuck.set_focus();send_keys('{ESC}',pause=.05)
 
-    def assert_extension_card(page):
-        card=page.locator(f'extensions-item[id="{EXT_ID}"]')
+    def assert_extension_card(page,browser):
+        if browser=='edge':
+            # Real Edge shows the ID as visible text in its custom list item,
+            # unlike Chrome's extensions-item host id.
+            card=page.get_by_role('listitem').filter(has_text='Send to You Want Download').filter(has_text=f'ID: {EXT_ID}')
+        else:
+            card=page.locator(f'extensions-item[id="{EXT_ID}"]')
         card.wait_for(state='visible',timeout=20000)
         assert card.count()==1,'Browser did not retain the app-owned extension ID'
 
@@ -515,7 +520,7 @@ def main():
                     progress(browser,'restart browser with the same profile')
                     with browser_context(pw,path,browser_profile,env,defaults[browser]) as context:
                         context.set_default_timeout(12000)
-                        page=context.pages[0];page.goto(extensions_url,timeout=15000);assert_extension_card(page)
+                        page=context.pages[0];page.goto(extensions_url,timeout=15000);assert_extension_card(page,browser)
                         batch_path,batch_count=('/batch-edge',200) if browser=='edge' else ('/batch',180)
                         entry['after_browser_restart']=handoff(context,page,host+batch_path,batch_count,browser,'browser-restart')
                         stop()
