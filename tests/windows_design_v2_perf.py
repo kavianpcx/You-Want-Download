@@ -222,6 +222,10 @@ def main():
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':raise RuntimeError('Disposable Windows GitHub runner only')
     OUT.mkdir(exist_ok=True)
     rows=[];soaks=[]
+    requested=os.environ.get('YWD_PERF_DESIGN','')
+    group=os.environ.get('YWD_PERF_GROUP','')
+    designs=[requested] if requested in ('original','v2') else ['original','v2']
+    datasets={'small':[0,10],'medium':[100,1000],'large':[5000,10000]}.get(group,[0,10,100,1000,5000,10000])
     limits={'cold':'First launch with a new WebView user-data directory; OS disk cache is not flushed. Baseline/candidate alternate order.',
             'warm':'Second process launch with the same profile, still a new main process.',
             'sampling':'Three fresh-profile / warm pairs per design, edition, dataset; small sample p95 is descriptive.',
@@ -233,14 +237,14 @@ def main():
             'native_window':'First UIA visibility observation includes probe overhead; not the usable shell milestone.'}
     def save():
         (OUT/'windows-performance.json').write_text(json.dumps(dict(host=platform.platform(),cpu_count=os.cpu_count(),physical_ram=psutil.virtual_memory().total,limits=limits,scenarios=rows,summary=summary(rows),transfer_soak=soaks),indent=2))
-    for design in ['original','v2']:
+    for design in designs if group in ('','small') else []:
         for edition,exe in zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])):
             try:result=transfer_soak(exe,edition,design)
             except Exception as error:result=dict(edition=edition,design=design,error=str(error))
             soaks.append(result);save()
             print('transfer-soak',edition,design,result.get('error','ok'),flush=True)
-    for n in [0,10,100,1000,5000,10000]:
-      for design in ['original','v2']:
+    for n in datasets:
+      for design in designs:
        for repeat in range(3):
         executions=list(zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])))
         if repeat%2:executions.reverse()
@@ -255,7 +259,8 @@ def main():
            except Exception as error:row['error']=str(error)
            rows.append(row);save()
            print(edition,n,design,kind,'error='+row['error'] if 'error' in row else 'ok',flush=True)
-    for edition,exe in zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])):
+    pressure_builds=zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])) if 'v2' in designs and group in ('','large') else []
+    for edition,exe in pressure_builds:
         with tempfile.TemporaryDirectory(prefix='ywd-perf-cpu-',ignore_cleanup_errors=True) as temp:
             row=dict(edition=edition,dataset=10000,requested_design='v2',repeat=0,kind='single-cpu-worker')
             load=subprocess.Popen([sys.executable,'-c','import time; end=time.monotonic()+35; x=1; exec("while time.monotonic()<end: x=(x*3+1)%999983")'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)

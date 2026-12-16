@@ -613,8 +613,7 @@ def main():
                 nonlocal w
                 resize(w,min(1440,desk_w),min(900,desk_h));all_page()
                 w.set_focus();send_keys('^%{F10}')
-                time.sleep(1.0);w=window()
-                pick(w,'QA fixture',('Text',),True,14)
+                pick(w,'QA fixture',('Text','Group','StatusBar'),True,8)
                 pick(w,'Loading download history',('Text','DataItem'),True,7)
                 pic(w,'instant-01-shell-skeleton-qa-fixture')
                 action(w,'Updates')
@@ -664,7 +663,7 @@ def main():
                 pic(clean,'premium-empty-queue')
             attempt('premium-empty-library',empty_profile)
             limitations.update({
-                'startup-fixture':'The marked startup-history and add captures use intentional bridge delay in the QA build only. Comparative Windows benchmark builds do not include it.',
+                'startup-fixture':'The marked history and add captures use intentional bridge delay during QA-only native rehydration. Real process startup is studied by the separate Windows benchmark, which does not include that delay.',
                 'native-footage':'Silent GIFs sample the actual hosted Windows window at ~7 fps; they do not measure frame cadence or performance.',
                 'native-scaling':'Only the hosted DPI measured below was exercised; not 125/150/200% Windows scaling.',
                 'native-multi-monitor':'No multi-monitor movement, restore geometry across monitors, or Snap Layout flyout verification.',

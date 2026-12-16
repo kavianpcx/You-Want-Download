@@ -48,9 +48,14 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   performance-windows:
-    name: Comparative Windows startup and resource QA (no release)
+    name: Comparative Windows startup and resource QA (${{ matrix.design }} / ${{ matrix.group }}, no release)
     runs-on: windows-latest
-    timeout-minutes: 35
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix:
+        design: [original, v2]
+        group: [small, medium, large]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -86,13 +91,17 @@ jobs:
             } finally { Pop-Location }
           }
       - name: Run isolated repeated startup benchmark
+        timeout-minutes: 16
+        env:
+          YWD_PERF_DESIGN: ${{ matrix.design }}
+          YWD_PERF_GROUP: ${{ matrix.group }}
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
           python tests/windows_design_v2_perf.py benchmark-baseline/build/bin/YWD-Perf-Baseline.exe build/bin/YWD-Perf-Candidate.exe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: design-v2-windows-performance
+          name: design-v2-windows-performance-${{ matrix.design }}-${{ matrix.group }}
           path: qa-design-v2-perf/
           if-no-files-found: warn
           retention-days: 7

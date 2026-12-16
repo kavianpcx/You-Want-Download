@@ -5,22 +5,22 @@
  let handler = null;
  const api = window.go?.main?.App, runtime = window.runtime;
  if (!api || !runtime) return;
- const stagedFixture=sessionStorage.getItem('ywd.qa.slow-history')==='1';
- if(stagedFixture){
-  sessionStorage.removeItem('ywd.qa.slow-history');
-  try{const current=JSON.parse(localStorage.getItem('ywd.appearance.v1')||'{}');
-   localStorage.setItem('ywd.appearance.v1',JSON.stringify({...current,language:'en'}));
-  }catch{}
-  document.addEventListener('DOMContentLoaded',()=>window.ywdSetLanguage?.('en'),{once:true});
-  const open=api.OpenHistory?.bind(api), page=api.HistoryPage?.bind(api), add=api.AddReviewedDownloads?.bind(api);
-  if(open&&page){
-   const label=document.createElement('span');label.textContent='QA fixture · delayed local history';
-   label.style.cssText='position:fixed;inset-inline-start:18px;inset-block-end:38px;z-index:100;padding:4px 8px;border-radius:6px;background:#372608;color:#ffe4a0;font-size:12px';
-   document.body.append(label);
-   api.OpenHistory=async (...args)=>{const seed=await open(...args);await new Promise(r=>setTimeout(r,6500));return seed;};
-   api.HistoryPage=async (...args)=>{const batch=await page(...args);await new Promise(r=>setTimeout(r,4200));return batch;};
-   if(add)api.AddReviewedDownloads=async (...args)=>{await new Promise(r=>setTimeout(r,1900));return add(...args);};
-  }
+ const openHistory=api.OpenHistory?.bind(api), pageHistory=api.HistoryPage?.bind(api), addReviewed=api.AddReviewedDownloads?.bind(api);
+ function stagedFixture(){
+  if(!openHistory||!pageHistory||typeof loadV2History!=='function')return;
+  const old=document.getElementById('qa-history-fixture');old?.remove();
+  const label=document.createElement('span');label.id='qa-history-fixture';label.textContent='QA fixture · delayed local history';
+  label.setAttribute('role','status');
+  label.style.cssText='position:fixed;inset-inline-start:18px;inset-block-end:38px;z-index:100;padding:4px 8px;border-radius:6px;background:#372608;color:#ffe4a0;font-size:12px';
+  document.body.append(label);
+  api.OpenHistory=async (...args)=>{const seed=await openHistory(...args);await new Promise(r=>setTimeout(r,6400));return seed;};
+  api.HistoryPage=async (...args)=>{const batch=await pageHistory(...args);await new Promise(r=>setTimeout(r,4200));return batch;};
+  if(addReviewed)api.AddReviewedDownloads=async (...args)=>{
+   api.AddReviewedDownloads=addReviewed;
+   await new Promise(r=>setTimeout(r,2000));return addReviewed(...args);
+  };
+  state.items=[];
+  void loadV2History().finally(()=>{api.OpenHistory=openHistory;api.HistoryPage=pageHistory;});
  }
  const confirm=api.ConfirmInterfaceDesignReady?.bind(api);
  api.ConfirmInterfaceDesignReady = (...args) => {
@@ -85,7 +85,7 @@
   if(!e.ctrlKey||!e.altKey)return;
   if(e.code==='F10'){
    e.preventDefault();e.stopImmediatePropagation();
-   sessionStorage.setItem('ywd.qa.slow-history','1');location.reload();return;
+   stagedFixture();return;
   }
   const langs={F1:'en',F2:'fa',F3:'ar'};
   if(langs[e.code]){
