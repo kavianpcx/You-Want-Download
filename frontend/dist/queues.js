@@ -505,7 +505,7 @@
        const check=el('input');check.type='checkbox';check.value=job.id;check.dataset.blocked=String(!!reason);
        check.setAttribute('aria-label',job.fileName);
        const type=fileType(job.fileName), fileIcon=icon(type==='other'?'file':'file-'+type);
-       const name=el('span','queue-import-name',job.fileName), status=el('small','queue-import-status',displayStatus(job));
+       const name=filenameLabel('span','queue-import-name',job.fileName), status=el('small','queue-import-status',displayStatus(job));
        name.title=job.fileName;
        const detail=el('small','queue-import-reason',description);
        detail.id='queue-import-reason-'+job.id;status.id='queue-import-status-'+job.id;
@@ -646,7 +646,7 @@
      memberRows=downloads.map((job,i)=>{
        const row=el('tr'), name=el('th','queue-file-name'), size=el('td'), status=el('td','queue-file-status');
        const eta=el('td'), actionCell=el('td'), actions=el('div','queue-member-actions');
-       name.scope='row';const type=fileType(job.fileName);name.append(icon(type==='other'?'file':'file-'+type),el('span','',job.fileName));
+       name.scope='row';const type=fileType(job.fileName);name.append(icon(type==='other'?'file':'file-'+type),filenameLabel('span','',job.fileName));
        const controls=[];
        for(const [delta,direction,atEnd] of [[-1,'up',i===0],[1,'down',i===downloads.length-1]]){
          const button=el('button','secondary-btn');button.type='button';button.append(icon(delta<0?'arrow-up':'arrow-down'));

@@ -182,3 +182,15 @@
 #properties-form input:not([type=checkbox]){min-inline-size:0;max-inline-size:100%}
 #properties-form .field-row{grid-template-columns:minmax(0,1fr) auto}
 #properties-form .dialog-buttons{flex-wrap:wrap}
+
+
+.file-text .multipart-name,.queue-file-name .multipart-name,.queue-import-name.multipart-name{
+ display:flex;align-items:baseline;min-inline-size:0;max-inline-size:100%;overflow:hidden;
+}
+.multipart-prefix{flex:1 1 auto;min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.multipart-suffix{flex:none;white-space:nowrap}
+
+/* A nonmodal Properties fallback is still centered in the viewport. */
+html:not(.properties-companion-window) #download-properties[open]:not(:modal){
+ position:fixed;inset:0;margin:auto;z-index:20;max-block-size:calc(100vh - 22px);overflow-x:hidden;
+}

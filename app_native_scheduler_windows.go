@@ -25,16 +25,24 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-var schedulerProcess struct {
+type companionProcess struct {
 	sync.Mutex
 	child *exec.Cmd
 	done  chan struct{}
+	jobID string
 }
 
+var schedulerProcess, propertiesProcess companionProcess
+
 func (a *App) stopQueueScheduler() {
-	schedulerProcess.Lock()
-	child, done := schedulerProcess.child, schedulerProcess.done
-	schedulerProcess.Unlock()
+	schedulerProcess.stop()
+	propertiesProcess.stop()
+}
+
+func (p *companionProcess) stop() {
+	p.Lock()
+	child, done := p.child, p.done
+	p.Unlock()
 	if child != nil {
 		_ = child.Process.Kill()
 		select {
@@ -43,9 +51,9 @@ func (a *App) stopQueueScheduler() {
 		}
 	}
 }
-func showSchedulerForPID(pid int) {
+func showCompanionForPID(pid int, titleText string) {
 	user := windows.NewLazySystemDLL("user32.dll")
-	title, _ := windows.UTF16PtrFromString(schedulerTitle)
+	title, _ := windows.UTF16PtrFromString(titleText)
 	hwnd, _, _ := user.NewProc("FindWindowW").Call(0, uintptr(unsafe.Pointer(title)))
 	if hwnd == 0 {
 		return
@@ -58,14 +66,59 @@ func showSchedulerForPID(pid int) {
 	user.NewProc("ShowWindowAsync").Call(hwnd, 9) // SW_RESTORE
 	user.NewProc("SetForegroundWindow").Call(hwnd)
 }
+
+// Wails removes the visible frame by expanding the WebView, but Windows
+// still exposes the overlapped-window caption buttons through UI Automation.
+func removePropertiesCaption() {
+	user := windows.NewLazySystemDLL("user32.dll")
+	title, _ := windows.UTF16PtrFromString(propertiesTitle)
+	hwnd, _, _ := user.NewProc("FindWindowW").Call(0, uintptr(unsafe.Pointer(title)))
+	if hwnd == 0 {
+		return
+	}
+	var pid uint32
+	user.NewProc("GetWindowThreadProcessId").Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	if pid != uint32(os.Getpid()) {
+		return
+	}
+	const styleIndex = ^uintptr(15) // GWL_STYLE (-16)
+	const captionButtons = 0x00c00000 | 0x00080000 | 0x00020000 | 0x00010000
+	style, _, _ := user.NewProc("GetWindowLongW").Call(hwnd, styleIndex)
+	user.NewProc("SetWindowLongW").Call(hwnd, styleIndex, style&^captionButtons)
+	// Apply the nonclient change without moving, resizing or activating the window.
+	user.NewProc("SetWindowPos").Call(hwnd, 0, 0, 0, 0, 0, 0x0037)
+}
+
 func (a *App) OpenQueueScheduler(id, theme, language string) bool {
+	return a.openCompanion(&schedulerProcess, schedulerOpen{QueueID: id, Theme: theme, Language: language}, schedulerTitle, a.schedulerCall)
+}
+
+func (a *App) OpenPropertiesWindow(id, suggestedURL, theme, language string) bool {
+	if a.engine == nil || !validPropertiesID(id) {
+		return false
+	}
+	if _, err := a.engine.Get(id); err != nil {
+		return false
+	}
+	state := &propertiesSession{id: id}
+	return a.openCompanion(&propertiesProcess, schedulerOpen{PropertyID: id, SuggestedURL: suggestedURL, Theme: theme, Language: language}, propertiesTitle, func(req schedulerRequest) (any, error) { return a.propertiesCall(state, req) })
+}
+
+func (a *App) openCompanion(process *companionProcess, boot schedulerOpen, title string, call func(schedulerRequest) (any, error)) bool {
 	if a.ctx == nil || a.engine == nil || a.forceQuit.Load() {
 		return false
 	}
-	schedulerProcess.Lock()
-	defer schedulerProcess.Unlock()
-	if cmd := schedulerProcess.child; cmd != nil {
-		showSchedulerForPID(cmd.Process.Pid)
+	if boot.PropertyID == "" {
+		boot.Compact = !a.engine.HasQueues()
+	}
+	boot = boot.normalized()
+	process.Lock()
+	defer process.Unlock()
+	if cmd := process.child; cmd != nil {
+		if process.jobID != boot.PropertyID {
+			return false
+		}
+		showCompanionForPID(cmd.Process.Pid, title)
 		return true
 	}
 	exe, err := os.Executable()
@@ -93,7 +146,6 @@ func (a *App) OpenQueueScheduler(id, theme, language string) bool {
 		var request schedulerRequest
 		started <- schedulerRead(scanner, &request) == nil && request.Method == "ready" && len(request.Args) == 0
 	}()
-	boot := schedulerOpen{QueueID: id, Theme: theme, Language: language, Compact: !a.engine.HasQueues()}.normalized()
 	setupDone := make(chan error, 1)
 	go func() { setupDone <- schedulerWrite(input, boot) }()
 	timer := time.NewTimer(12 * time.Second)
@@ -125,7 +177,7 @@ func (a *App) OpenQueueScheduler(id, theme, language string) bool {
 		return false
 	}
 	done := make(chan struct{})
-	schedulerProcess.child, schedulerProcess.done = cmd, done
+	process.child, process.done, process.jobID = cmd, done, boot.PropertyID
 	go func() {
 		defer func() {
 			input.Close()
@@ -138,19 +190,19 @@ func (a *App) OpenQueueScheduler(id, theme, language string) bool {
 				_ = cmd.Process.Kill()
 				<-exited
 			}
-			schedulerProcess.Lock()
-			if schedulerProcess.child == cmd {
-				schedulerProcess.child, schedulerProcess.done = nil, nil
+			process.Lock()
+			if process.child == cmd {
+				process.child, process.done = nil, nil
 			}
 			close(done)
-			schedulerProcess.Unlock()
+			process.Unlock()
 		}()
 		for {
 			var request schedulerRequest
 			if schedulerRead(scanner, &request) != nil {
 				return
 			}
-			value, err := a.schedulerCall(request)
+			value, err := call(request)
 			reply := schedulerReply{Value: value}
 			if err != nil {
 				reply.Error = err.Error()
@@ -165,7 +217,10 @@ func (a *App) OpenQueueScheduler(id, theme, language string) bool {
 
 // Read-only overlay adds companion initialization before the regular app
 // scripts. All queue markup and behavior originate from the main app assets.
-type schedulerAssets struct{ fs.FS }
+type schedulerAssets struct {
+	fs.FS
+	properties bool
+}
 type schedulerIndex struct {
 	fs.File
 	*bytes.Reader
@@ -201,7 +256,19 @@ func (s schedulerAssets) Open(name string) (fs.File, error) {
 		f.Close()
 		return nil, errors.New("scheduler shell assets unavailable")
 	}
-	after := bytes.Replace(before, header, []byte("<link rel=\"stylesheet\" href=\"queue-companion.css\"><script src=\"queue-companion.js\"></script>"+string(header)), 1)
+	kind := "queue-companion"
+	if s.properties {
+		kind = "properties-companion"
+	}
+	after := bytes.Replace(before, header, []byte(`<link rel="stylesheet" href="`+kind+`.css"><script src="`+kind+`.js"></script>`+string(header)), 1)
+	if s.properties {
+		after = bytes.Replace(after, []byte(`<html lang="en">`), []byte(`<html lang="en" class="properties-companion-window">`), 1)
+		// This surface only uses the properties editor. Keep the existing CSS
+		// and precise editor behavior without loading unrelated app scripts.
+		for _, name := range []string{"updates", "browser-setup", "paste", "queues", "startup-prompt"} {
+			after = bytes.ReplaceAll(after, []byte(`<script defer src="`+name+`.js"></script>`), nil)
+		}
+	}
 	return schedulerIndex{File: f, Reader: bytes.NewReader(after)}, nil
 }
 
@@ -215,6 +282,12 @@ type QueueSchedulerWindow struct {
 }
 
 func (s *QueueSchedulerWindow) Init() schedulerOpen { return s.boot }
+func (s *QueueSchedulerWindow) ChoosePropertyDirectory() (string, error) {
+	if s.boot.PropertyID == "" {
+		return "", errors.New("directory picker unavailable")
+	}
+	return wailsruntime.OpenDirectoryDialog(s.ctx, wailsruntime.OpenDialogOptions{Title: "Choose download folder"})
+}
 func (s *QueueSchedulerWindow) Ready() error {
 	s.calls.Lock()
 	defer s.calls.Unlock()
@@ -294,15 +367,24 @@ func tryQueueSchedulerMode() bool {
 	}()
 	child := &QueueSchedulerWindow{boot: boot.normalized(), replies: replies, gone: gone}
 	width, height, minWidth, minHeight := schedulerWindowSize(boot.Compact)
+	property := child.boot.PropertyID != ""
+	title, dataDir := schedulerTitle, "SchedulerWebView"
+	if property {
+		width, height, minWidth, minHeight = 580, 520, 340, 350
+		title, dataDir = propertiesTitle, "PropertiesWebView"
+	}
 	_ = wails.Run(&options.App{
-		Title: schedulerTitle, Width: width, Height: height, MinWidth: minWidth, MinHeight: minHeight,
+		Title: title, Width: width, Height: height, MinWidth: minWidth, MinHeight: minHeight,
 		Frameless:        true,
 		BackgroundColour: &options.RGBA{R: 15, G: 19, B: 27, A: 255},
 		LogLevel:         logger.ERROR,
-		AssetServer:      &assetserver.Options{Assets: schedulerAssets{assets}},
-		Windows:          &winopts.Options{WebviewUserDataPath: filepath.Join(cfg, "YouWantDownload", "SchedulerWebView")},
+		AssetServer:      &assetserver.Options{Assets: schedulerAssets{FS: assets, properties: property}},
+		Windows:          &winopts.Options{WebviewUserDataPath: filepath.Join(cfg, "YouWantDownload", dataDir), DisableFramelessWindowDecorations: property},
 		OnStartup: func(ctx context.Context) {
 			child.ctx = ctx
+			if property {
+				removePropertiesCaption()
+			}
 			go func() {
 				select {
 				case <-child.gone:

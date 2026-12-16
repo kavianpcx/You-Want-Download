@@ -52,7 +52,8 @@ func main() {
 			go refreshPreparedBrowserExtension()
 			enabled, _ := startup.Enabled()
 			application.signInEnabled.Store(enabled)
-			stopTray, updateNotice, available := tray.Start(application.ShowBrowserReview, application.quitApp)
+			stopTray, updateNotice, failureNotice, available := tray.Start(application.ShowBrowserReview, application.quitApp, application.showFailedDownloads)
+			application.trayFailureNotice = failureNotice
 			application.trayUpdateNotice = updateNotice
 			application.stopTray = stopTray
 			application.trayAvailable.Store(available)
