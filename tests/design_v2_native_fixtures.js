@@ -39,7 +39,14 @@
  };
  api.WindowClose = () => mode==='ready'?Promise.resolve():close?.();
  window.addEventListener('keydown',e=>{
-  if(!e.ctrlKey||!e.altKey||!/^Digit[0-9]$/.test(e.code))return;
+  if(!e.ctrlKey||!e.altKey)return;
+  const langs={F1:'en',F2:'fa',F3:'ar'};
+  if(langs[e.code]){
+   e.preventDefault();e.stopImmediatePropagation();
+   window.ywdSetLanguage?.(langs[e.code]);
+   return;
+  }
+  if(!/^Digit[0-9]$/.test(e.code))return;
   e.preventDefault();e.stopImmediatePropagation();
   if(e.code==='Digit9'){
    localStorage.setItem('ywd.qa.noConfirm','1');

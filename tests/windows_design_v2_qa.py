@@ -112,6 +112,7 @@ def screen_mode():
     return None
 
 def main():
+    sys.stdout.reconfigure(encoding='utf-8',errors='backslashreplace')
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':
         raise RuntimeError('Native QA requires a disposable Windows GitHub runner.')
     out=Path('qa-design-v2').resolve();out.mkdir(exist_ok=True)
@@ -293,11 +294,11 @@ def main():
                 payload=json.dumps({'links':links,'created':datetime.now(timezone.utc).isoformat()})
                 scratch=inbox/'.write';scratch.write_text(payload,encoding='utf-8');scratch.replace(inbox/'review.json')
                 r=window(title='You Want Download - Review browser downloads')
-                expected='course-assets' if many else 'sample.zip'
-                pick(r,expected,('CheckBox','Text','DataItem'),True,15)
                 if many:
-                    click(r,'Select all',('CheckBox',),True)
-                    pick(r,'180',('Text','Group'),True,15)
+                    click(r,'Select all visible',('CheckBox',),True,20)
+                    wait(lambda:any('180 selected' in x.window_text() for x in r.descendants(control_type='Text')),'180 distinct links did not become selected',15)
+                else:
+                    pick(r,'sample.zip',('CheckBox','Text','DataItem'),True,15)
                 pic(r,'04-native-browser-import-180' if many else '04-native-browser-import')
                 r.close()
                 wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'browser dialog did not close',10)
@@ -348,10 +349,10 @@ def main():
                 attempt('theme-'+theme.lower(),palette)
             def failed_and_retry():
                 action(w,'Failed')
-                pick(w,'Missing report.pdf',('Text','Button','DataItem'),True,15)
+                pick(w,'Select Missing report.pdf',('CheckBox','DataItem'),True,15)
                 pic(w,'01-failed-transfer')
                 retry_released.set()
-                click(w,'Retry Missing report.pdf',('Button',),True,15)
+                click(w,'Retry',('Button',),True,15)
                 path=downloads/'Missing report.pdf'
                 wait(lambda:path.exists() and path.stat().st_size==len(FIXTURE),'failed item did not complete after Retry',25)
                 assert sha256(path.read_bytes()).digest()==sha256(FIXTURE).digest()
@@ -372,12 +373,10 @@ def main():
                 click(w,'العربية',('ListItem','Text'),True)
                 click(w,'كل التنزيلات',('Button',),True,15)
                 pic(w,'rtl-arabic')
-                click(w,'الإعدادات',('Button',),True)
-                click(w,'عام',('TabItem','Button'),True)
-                combo=pick(w,'لغة التطبيق',('ComboBox',),True);combo.click_input()
-                click(w,'فارسی',('ListItem','Text'),True)
+                w.set_focus();send_keys('^%{F2}')
                 click(w,'همهٔ دانلودها',('Button',),True,15)
                 pic(w,'rtl-persian')
+                w.set_focus();send_keys('^%{F1}')
             attempt('rtl',rtl)
             captured_dpi=ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(w.handle))
             def failed_v2_falls_back():
