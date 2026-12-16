@@ -118,6 +118,9 @@ def main():
     out=Path('qa-design-v2').resolve();out.mkdir(exist_ok=True)
     exe=Path(sys.argv[1]).resolve(strict=True)
     current=screen_mode()
+    taskbar=ctypes.windll.user32.FindWindowW('Shell_TrayWnd',None)
+    taskbar_was_visible=bool(taskbar and ctypes.windll.user32.IsWindowVisible(taskbar))
+    if taskbar_was_visible:ctypes.windll.user32.ShowWindow(taskbar,0)
     results={}
     failures={}
     limitations={}
@@ -294,13 +297,15 @@ def main():
                 payload=json.dumps({'links':links,'created':datetime.now(timezone.utc).isoformat()})
                 scratch=inbox/'.write';scratch.write_text(payload,encoding='utf-8');scratch.replace(inbox/'review.json')
                 r=window(title='You Want Download - Review browser downloads')
-                if many:
-                    click(r,'Select all visible',('CheckBox',),True,20)
-                    wait(lambda:any('180 selected' in x.window_text() for x in r.descendants(control_type='Text')),'180 distinct links did not become selected',15)
-                else:
-                    pick(r,'sample.zip',('CheckBox','Text','DataItem'),True,15)
-                pic(r,'04-native-browser-import-180' if many else '04-native-browser-import')
-                r.close()
+                try:
+                    if many:
+                        click(r,'Select all visible',('CheckBox',),True,20)
+                        wait(lambda:any('180 selected' in x.window_text() for x in r.descendants(control_type='Text')),'180 distinct links did not become selected',15)
+                    else:
+                        pick(r,'sample.zip',('CheckBox','Text','DataItem'),True,15)
+                    pic(r,'04-native-browser-import-180' if many else '04-native-browser-import')
+                finally:
+                    r.close()
                 wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'browser dialog did not close',10)
             attempt('browser-import-3',review)
             attempt('browser-import-180',lambda:review(True))
@@ -368,6 +373,7 @@ def main():
                     all_page();pic(w,f'viewport-{width}x{height}')
                 attempt('viewport-'+str(width),responsive)
             def rtl():
+                resize(w,min(1440,desk_w),min(900,desk_h))
                 action(w,'Settings');select(w,'General')
                 combo=pick(w,'App language',('ComboBox',),True);combo.click_input()
                 click(w,'العربية',('ListItem','Text'),True)
@@ -395,6 +401,7 @@ def main():
         finally:
             subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)
             server.shutdown()
+            if taskbar_was_visible:ctypes.windll.user32.ShowWindow(taskbar,5)
             if current:win32api.ChangeDisplaySettings(current,0)
 
 if __name__=='__main__': main()

@@ -204,3 +204,7 @@ html[data-interface-design="v2"] .primary-btn svg{color:inherit}
 html[data-interface-design="v2"] .v2-global-status{font-size:var(--v2-fine);min-block-size:36px}
 html[data-interface-design="v2"] .toast{inset-inline-end:var(--v2-gutter);inset-block-end:calc(44px + var(--v2-gap));max-inline-size:min(320px,80vw);pointer-events:none}
 @media(max-height:650px){html[data-interface-design="v2"] .toast:not([hidden]){inset-block-end:48px;max-inline-size:240px}}
+/* Avoid legacy whole-window tint/texture and preserve the same shell in each palette. */
+html[data-interface-design="v2"]:is([data-theme="cute"],[data-theme="matrix"],[data-theme="cinema"]) :is(.window-chrome,.rail,.main,.table-wrap,.table-header,.download-list,.v2-global-status){background-image:none;}
+html[data-interface-design="v2"][data-theme="cute"]{--v2-bg:#121016;--v2-surface:#1a171e;--v2-elevated:#24212a;}
+html[data-interface-design="v2"][data-theme="matrix"]{--v2-bg:#0d110f;--v2-surface:#151a17;--v2-elevated:#202622;}
