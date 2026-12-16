@@ -347,3 +347,10 @@ html[data-interface-design="v2"] .v2-transfer-speed{white-space:nowrap;unicode-b
   grid-template-columns:minmax(160px,.74fr) minmax(70px,.9fr) minmax(150px,1fr);
  }
 }
+/* The desktop filter bar spans the workspace; docking never takes width
+   from the filters or forces a second row merely to place the sort control. */
+@media(min-width:1280px){
+ html[data-interface-design="v2"] #downloads-screen:not([hidden]):has(>#details:not([hidden])){
+  grid-template-areas:"top top" "filters filters" "downloads detail";
+ }
+}

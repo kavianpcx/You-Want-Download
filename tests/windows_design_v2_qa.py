@@ -313,22 +313,32 @@ def main():
                 sample_layout(w,'expanded-package-and-details')
                 action(w,'Close details')
             attempt('expanded-archive',group)
+            def close_add():
+                # Explicit dismiss prevents failed assertions from leaving the shell inert.
+                click(w,'Close Add URLs',('Button',),True,5)
+                pick(w,'All downloads',('Button',),True,8)
             def add():
-                all_page();action(w,'Add URL');pic(w,'03-add-url')
-                click(w,'Paste links',('Edit',),True,8)
-                clipboard(w,host+'/download-example.zip')
-                send_keys('^v')
-                wait(lambda:any('download-example.zip' in x.window_text() for x in w.descendants() if x.is_visible() and x.element_info.control_type in ('Text','DataItem','CheckBox','Button')), 'pasted fixture did not appear in the link review', 10)
-                pic(w,'03-add-url-populated')
-                send_keys('{ESC}')
+                all_page();action(w,'Add URL')
+                try:
+                    pic(w,'03-add-url')
+                    click(w,'Paste links',('Edit',),True,8)
+                    clipboard(w,host+'/download-example.zip')
+                    send_keys('^v')
+                    wait(lambda:any('download-example.zip' in x.window_text() for x in w.descendants() if x.is_visible() and x.element_info.control_type in ('Text','ListItem','DataItem','CheckBox','Button')), 'pasted fixture did not appear in the link review', 10)
+                    pic(w,'03-add-url-populated')
+                finally:
+                    close_add()
             attempt('add-url',add)
             def invalid_link():
                 all_page();action(w,'Add URL')
-                click(w,'Paste links',('Edit',),True,8)
-                clipboard(w,'not a valid URL')
-                send_keys('^v')
-                pick(w,'No links found.',('Text',),True,10)
-                pic(w,'03-add-url-invalid');send_keys('{ESC}')
+                try:
+                    click(w,'Paste links',('Edit',),True,8)
+                    clipboard(w,'not a valid URL')
+                    send_keys('^v')
+                    pick(w,'No links found.',('Text',),True,10)
+                    pic(w,'03-add-url-invalid')
+                finally:
+                    close_add()
             attempt('add-url-invalid',invalid_link)
             def review(mode='unrelated'):
                 inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)
