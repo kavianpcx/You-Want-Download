@@ -632,10 +632,11 @@ def main():
                 launch(dict(env,APPDATA=str(empty_appdata),USERPROFILE=str(empty)))
                 clean=window()
                 pick(clean,'No downloads yet',('Text','DataItem'),True,20)
-                pic(clean,'premium-empty-library');sample_layout(clean,'premium-empty-library')
+                resize(clean,min(1024,desk_w),min(690,desk_h))
+                pic(clean,'premium-empty-library')
                 click(clean,'Queues',('Button',),False)
                 pick(clean,'No queues yet',('Text','DataItem','Heading'),True,8)
-                pic(clean,'premium-empty-queue');sample_layout(clean,'premium-empty-queue')
+                pic(clean,'premium-empty-queue')
             attempt('premium-empty-library',empty_profile)
             limitations.update({
                 'native-footage':'Silent GIFs sample the actual hosted Windows window at ~7 fps; they do not measure frame cadence or performance.',
@@ -647,7 +648,7 @@ def main():
                 'updater':'Update response and progress fixtures do not fetch or launch an installer.',
                 'package-selection':'Only member/action and native group-checkbox behavior are exercised; the Downloads package parent is not itself a selected download.',
                 'proxy':'The configured proxy screenshot uses a local-only setting and verifies persistence/revert, not a proxied connection.',
-                'native-rendering':'The computed-layout file comes from the real Wails WebView. CSS font-family reports its stack, not the glyph fallback font.',
+                'native-rendering':'The computed-layout file comes from the real Wails WebView. CSS font-family reports its stack, not the glyph fallback font. Fresh empty profiles are verified via native UI Automation and capture rather than the clipboard measurement hook.',
             })
             (out/'computed-layout.json').write_text(json.dumps(layout_samples,indent=2),encoding='utf-8')
             (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'functionalChecks':{k:v for k,v in results.items() if k in ['active-download-switch','failed-and-retry','native-interface-fallback','queues','browser-import-mixed-partial','browser-import-duplicate']},'visualChecks':{k:v for k,v in results.items() if k not in ['active-download-switch','failed-and-retry','native-interface-fallback']},'limitations':limitations,'images':[p.name for p in out.glob('*.png')],'recordings':[p.name for p in out.glob('*.gif')]},indent=2))
