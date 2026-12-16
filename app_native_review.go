@@ -32,11 +32,12 @@ type reviewInput struct {
 	Queues       []reviewQueue `json:"queues"`
 }
 type reviewChoice struct {
-	Action    string `json:"action"`
-	Picked    []int  `json:"picked,omitempty"`
-	Directory string `json:"directory,omitempty"`
-	QueueID   string `json:"queueId,omitempty"`
-	QueueName string `json:"queueName,omitempty"`
+	DuplicateAction string `json:"duplicateAction,omitempty"`
+	Action          string `json:"action"`
+	Picked          []int  `json:"picked,omitempty"`
+	Directory       string `json:"directory,omitempty"`
+	QueueID         string `json:"queueId,omitempty"`
+	QueueName       string `json:"queueName,omitempty"`
 }
 type reviewReply struct {
 	Error string `json:"error,omitempty"`
@@ -163,9 +164,9 @@ func (a *App) applyNativeReview(input reviewInput, choice reviewChoice) error {
 		return errors.New("The download manager is restarting. Try again after it opens.")
 	}
 	if choice.Action == "queue" {
-		_, err = a.SaveBatch(downloader.BatchRequest{URLs: links, Directory: choice.Directory, QueueID: choice.QueueID, ManualOnly: true})
+		_, err = a.SaveBatch(downloader.BatchRequest{URLs: links, Directory: choice.Directory, QueueID: choice.QueueID, ManualOnly: true, DuplicateAction: choice.DuplicateAction})
 	} else {
-		_, err = a.AddReviewedDownloads(downloader.ReviewedDownloadsRequest{URLs: links, Directory: choice.Directory})
+		_, err = a.AddReviewedDownloads(downloader.ReviewedDownloadsRequest{URLs: links, Directory: choice.Directory, DuplicateAction: choice.DuplicateAction})
 	}
 	return err
 }

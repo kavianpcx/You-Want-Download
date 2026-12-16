@@ -119,18 +119,29 @@
    withQueue.onchange=picker.onchange=sync;
    folder.onclick=async()=>{
      busy=true;feedback.textContent='';sync();
-     try{const dir=await api.ChooseFolder();if(dir){directory=dir;byId('directory').textContent=dir;}}
+     try{const dir=await api.ChooseFolder();if(dir){directory=dir;byId('directory').textContent=dir;byId('duplicate-actions').hidden=true;}}
      catch(e){feedback.textContent=String(e?.message||e);}
      finally{busy=false;sync();}
    };
-   primary.onclick=async()=>{
+   const duplicate=byId('duplicate-actions');
+   document.addEventListener('change',()=>{duplicate.hidden=true;});
+   byId('duplicate-cancel').onclick=()=>{duplicate.hidden=true;feedback.textContent='';primary.focus();};
+   byId('duplicate-keep').onclick=()=>submit('keep');
+   primary.onclick=()=>submit('');
+   async function submit(action){
      const picked=entries.flatMap((e,i)=>e.box.checked&&!e.row.hidden?[i]:[]);
      if(busy||!picked.length)return;
-     busy=true;cancel.disabled=true;feedback.textContent='';sync();
+     busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {
-       await api.Confirm({action:withQueue.checked?'queue':'start',picked,directory,queueId:withQueue.checked?picker.value:''});
+       await api.Confirm({action:withQueue.checked?'queue':'start',picked,directory,queueId:withQueue.checked?picker.value:'',...(action?{duplicateAction:action}:{})});
        await api.Close();
-     } catch(e) {feedback.textContent=String(e?.message||e);busy=false;cancel.disabled=false;sync();}
+     } catch(e) {
+       const message=String(e?.message||e);
+       duplicate.hidden=!/^YWD_DUPLICATE:([0-9a-f]{32}|-)$/.test(message);
+       feedback.textContent=duplicate.hidden?message:'A selected link or filename already exists. Nothing was added.';
+       busy=false;cancel.disabled=false;sync();
+       if(!duplicate.hidden)byId('duplicate-cancel').focus();
+     }
    };
    hiding.onchange=navigation.onchange=images.onchange=filter;
    selectVisible.onchange=()=>{for(const e of visible())e.box.checked=selectVisible.checked;sync();};

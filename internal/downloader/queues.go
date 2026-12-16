@@ -31,11 +31,12 @@ type BatchReviewRow struct {
 }
 
 type BatchRequest struct {
-	URLs       []string `json:"urls"`
-	Directory  string   `json:"directory"`
-	QueueID    string   `json:"queueId"`
-	QueueName  string   `json:"queueName"`
-	ManualOnly bool     `json:"manualOnly,omitempty"`
+	DuplicateAction string   `json:"duplicateAction,omitempty"`
+	URLs            []string `json:"urls"`
+	Directory       string   `json:"directory"`
+	QueueID         string   `json:"queueId"`
+	QueueName       string   `json:"queueName"`
+	ManualOnly      bool     `json:"manualOnly,omitempty"`
 }
 
 func ReviewBatch(links []string) ([]BatchReviewRow, error) {
@@ -100,6 +101,9 @@ func (e *Engine) queueChange(mutate func() error) error {
 }
 
 func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
+	if arg.DuplicateAction != "" && arg.DuplicateAction != "keep" {
+		return "", errors.New("invalid batch duplicate decision")
+	}
 	rows, err := ReviewBatch(arg.URLs)
 	if err != nil {
 		return "", err
@@ -146,20 +150,10 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 			rollback()
 			return err
 		}
-		existing := make(map[string]bool)
-		for _, j := range e.jobs {
-			if j.QueueID == queueID && j.Status != "completed" {
-				existing[batchURLKey(j.URL)] = true
-			}
-		}
 		now := time.Now().UTC().Format(time.RFC3339)
 		position := e.queueLastPositionLocked(queueID)
 		for _, row := range rows {
 			position++
-			if existing[batchURLKey(row.URL)] {
-				rollback()
-				return errors.New("a selected link is already in this queue")
-			}
 			destination := dir
 			if arg.ManualOnly && arg.Directory == "" && e.settings.SeparatePrograms && e.settings.ProgramsDirectory != "" && isInstaller("", row.URL) {
 				destination = filepath.Clean(e.settings.ProgramsDirectory)
@@ -172,7 +166,7 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 					return err
 				}
 			}
-			target, err := e.uniqueTargetLocked(destination, nameFromURL(row.URL))
+			target, err := e.targetForAddLocked(destination, nameFromURL(row.URL), row.URL, arg.DuplicateAction)
 			if err != nil {
 				rollback()
 				return err

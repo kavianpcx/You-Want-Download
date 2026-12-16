@@ -2,6 +2,12 @@
 (() => {
  'use strict';
  const fa = new Map(Object.entries({
+  'Duplicate download':'دانلود تکراری',
+  'A selected link or filename already exists. Nothing was added.':'پیوند یا نام فایل از قبل وجود دارد. چیزی اضافه نشد.',
+  'Review replacement link':'بررسی پیوند جایگزین',
+  'Choose a filename':'انتخاب نام فایل',
+  'Keep a copy':'نگه‌داشتن یک نسخهٔ جداگانه',
+
   'OK':'باشه',
   'The download stopped. Open the file details for more information.':'دانلود متوقف شد. برای اطلاعات بیشتر، جزئیات فایل را باز کن.',
   'The server or connection did not respond. You can try again.':'سرور یا اتصال پاسخ نداد. می‌توانی دوباره تلاش کنی.',
@@ -10,6 +16,8 @@
   'There is not enough space in the download folder.':'فضای پوشهٔ دانلود کافی نیست.',
   'The file is no longer available from this link.':'فایل دیگر از این لینک در دسترس نیست.',
   'A dropped single-connection download gets one recovery attempt even with extra retries off. Permanent errors such as 404 are not retried.':'اگر دانلود تک‌اتصالی قطع شود، حتی با خاموش بودن تلاش‌های اضافه یک بار بازیابی می‌شود. خطاهای دائمی مثل ۴۰۴ دوباره امتحان نمی‌شوند.',
+  'Retry with one connection':'تلاش دوباره با یک اتصال',
+  'Open link in browser':'باز کردن لینک در مرورگر',
   'The server denied access. Check whether the link still works.':'سرور دسترسی نداد. بررسی کن که لینک هنوز کار می‌کند.',
   'Show affected file':'نمایش فایل',
   'Downloads need attention':'چند دانلود نیاز به بررسی دارند',

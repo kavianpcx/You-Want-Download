@@ -71,6 +71,7 @@ type Job struct {
 	Speed            int64  `json:"speed"`
 	Error            string `json:"error,omitempty"`
 	manualRetry      bool
+	preferPlain      bool
 	SingleConnection bool         `json:"singleConnection,omitempty"`
 	PreviousParts    int          `json:"previousParts,omitempty"`
 	DirectRefresh    bool         `json:"directRefresh,omitempty"`
@@ -88,11 +89,12 @@ type Snapshot struct {
 	Settings Settings        `json:"settings"`
 }
 type AddRequest struct {
-	URL         string `json:"url"`
-	FileName    string `json:"fileName"`
-	Directory   string `json:"directory"`
-	ScheduledAt string `json:"scheduledAt"`
-	SHA256      string `json:"sha256"`
+	DuplicateAction string `json:"duplicateAction,omitempty"`
+	URL             string `json:"url"`
+	FileName        string `json:"fileName"`
+	Directory       string `json:"directory"`
+	ScheduledAt     string `json:"scheduledAt"`
+	SHA256          string `json:"sha256"`
 }
 type Engine struct {
 	mu                sync.Mutex
@@ -338,7 +340,7 @@ func (e *Engine) uniqueTargetLocked(dir, name string) (string, error) {
 		if found {
 			continue
 		}
-		_, err := os.Stat(candidate)
+		_, err := os.Lstat(candidate)
 		if os.IsNotExist(err) {
 			return candidate, nil
 		}
@@ -389,26 +391,27 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 		}
 		scheduled = t.UTC().Format(time.RFC3339)
 	}
-	e.mu.Lock()
-	if e.closed {
-		e.mu.Unlock()
-		return "", errors.New("download manager is shutting down")
-	}
-	target, err := e.uniqueTargetLocked(dir, name)
+	id := newID()
+	err = e.queueChange(func() error {
+		target, err := e.targetForAddLocked(dir, name, link, arg.DuplicateAction)
+		if err != nil {
+			return err
+		}
+		j := &Job{ID: id, URL: link, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
+		old := e.jobs
+		e.jobs = append([]*Job{j}, e.jobs...)
+		if err := e.saveLocked(); err != nil {
+			e.jobs = old
+			return err
+		}
+		return nil
+	})
 	if err != nil {
-		e.mu.Unlock()
-		return "", err
-	}
-
-	j := &Job{ID: newID(), URL: link, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
-	e.jobs = append([]*Job{j}, e.jobs...)
-	e.mu.Unlock()
-	if err = e.save(); err != nil {
 		return "", err
 	}
 	e.broadcast()
 	e.kick()
-	return j.ID, nil
+	return id, nil
 }
 func (e *Engine) findLocked(id string) (*Job, error) {
 	for _, j := range e.jobs {
@@ -442,13 +445,22 @@ func (e *Engine) Pause(id string) error {
 	e.broadcast()
 	return nil
 }
-func (e *Engine) Resume(id string) error {
+func (e *Engine) Resume(id string) error { return e.resume(id, false) }
+
+// ResumePlain requests one ordinary GET for this attempt only.
+func (e *Engine) ResumePlain(id string) error { return e.resume(id, true) }
+
+func (e *Engine) resume(id string, plain bool) error {
 	e.mu.Lock()
 	j, err := e.findLocked(id)
 	if err == nil && j.QueueHeld {
 		err = errors.New("start this download from Named queues")
 	}
+	if plain && err == nil && (j.MirrorURL != "" || j.DirectRefresh || (j.Status != "error" && j.Status != "paused")) {
+		err = errors.New("one-connection retry is available for failed or paused downloads using the original link")
+	}
 	if err == nil && (j.Status == "error" || j.Status == "paused" || j.Status == "queued") {
+		j.preferPlain = plain
 		j.manualRetry = j.Status == "error" || j.Status == "paused" || j.manualRetry
 		j.Status = "queued"
 		j.Error = ""
@@ -655,7 +667,7 @@ func (e *Engine) execute(ctx context.Context, j *Job) {
 	e.mu.Lock()
 	retrying := false
 	delete(e.active, j.ID)
-	j.manualRetry = false
+	j.manualRetry, j.preferPlain = false, false
 	attached := false
 	for _, x := range e.jobs {
 		if x == j {
@@ -702,7 +714,16 @@ func (e *Engine) clientRequest(ctx context.Context, client *http.Client, method,
 			req.Header.Add(k, v)
 		}
 	}
-	return client.Do(req)
+	res, err := client.Do(req)
+	var requestErr *url.Error
+	if errors.As(err, &requestErr) {
+		// Do not surface signed URLs and raw binary frames in the UI.
+		if strings.Contains(requestErr.Err.Error(), "malformed HTTP response") {
+			return nil, errors.New("the server returned an invalid HTTP response")
+		}
+		return res, requestErr.Err
+	}
+	return res, err
 }
 func parseContentRange(s string) (int64, int64, int64, bool) {
 	m := rangePattern.FindStringSubmatch(s)
@@ -714,61 +735,83 @@ func parseContentRange(s string) (int64, int64, int64, bool) {
 	total, er3 := strconv.ParseInt(m[3], 10, 64)
 	return a, b, total, er1 == nil && er2 == nil && er3 == nil && a <= b && b < total
 }
-func (e *Engine) probe(ctx context.Context, client *http.Client, raw string, allowPlainGET bool) (size *int64, ranges bool, validator string, err error) {
-	h := http.Header{}
-	h.Set("Range", "bytes=0-0")
-	res, err := e.clientRequest(ctx, client, http.MethodGet, raw, h)
+
+type routeProbe struct {
+	index     int
+	route     downloadRoute
+	size      *int64
+	ranges    bool
+	validator string
+	full      *plainRetry
+	err       error
+}
+
+// Retain a valid full response if the server ignores Range. A second GET
+// can lose the file when the URL is redeemable only once.
+func (e *Engine) probe(ctx context.Context, route downloadRoute, raw string, timeout time.Duration, allowHTML bool) (p routeProbe) {
+	p.route = route
+	transfer, cancel := context.WithCancel(ctx)
+	timer := time.AfterFunc(timeout, cancel)
+	h := http.Header{"Range": []string{"bytes=0-0"}}
+	res, err := e.clientRequest(transfer, route.client, http.MethodGet, raw, h)
+	timer.Stop()
 	if err != nil {
-		return nil, false, "", err
+		cancel()
+		p.err = err
+		return
+	}
+	defer func() {
+		if p.full == nil {
+			cancel()
+			res.Body.Close()
+		}
+	}()
+	if transfer.Err() != nil {
+		p.err = transfer.Err()
+		return
 	}
 	if res.StatusCode == http.StatusRequestedRangeNotSatisfiable && res.Header.Get("Content-Range") == "bytes */0" {
-		defer res.Body.Close()
-		empty := int64(0)
-		return &empty, false, strongValidator(res.Header), nil
+		p.size = new(int64)
+		p.validator = strongValidator(res.Header)
+		return
 	}
-	// Some servers reject a Range probe but accept a normal file GET.
-	// Retry without Range, never with Chrome cookies or authorization.
-	switch res.StatusCode {
-	case http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed,
-		http.StatusRequestedRangeNotSatisfiable, http.StatusNotImplemented:
-		if !allowPlainGET {
-			defer res.Body.Close()
-			return nil, false, "", transferHTTPError{status: res.StatusCode, expected: http.StatusPartialContent, retryAfter: res.Header.Get("Retry-After")}
+	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusPartialContent {
+		expected := 0
+		switch res.StatusCode {
+		case http.StatusBadRequest, http.StatusForbidden, http.StatusMethodNotAllowed, http.StatusRequestedRangeNotSatisfiable, http.StatusNotImplemented:
+			expected = http.StatusPartialContent
 		}
-		res.Body.Close()
-		res, err = e.clientRequest(ctx, client, http.MethodGet, raw, nil)
-		if err != nil {
-			return nil, false, "", err
-		}
-		defer res.Body.Close()
-		if res.StatusCode != http.StatusOK {
-			return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
-		}
-	default:
-		defer res.Body.Close()
-	}
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
+		p.err = transferHTTPError{status: res.StatusCode, expected: expected, retryAfter: res.Header.Get("Retry-After")}
+		return
 	}
 	if enc := res.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
-		return nil, false, "", errors.New("compressed HTTP response cannot be downloaded safely")
+		p.err = errors.New("compressed HTTP response cannot be downloaded safely")
+		return
 	}
-	validator = strongValidator(res.Header)
-	if res.StatusCode == 206 {
+	p.validator = strongValidator(res.Header)
+	if res.StatusCode == http.StatusPartialContent {
 		start, end, total, valid := parseContentRange(res.Header.Get("Content-Range"))
 		if !valid || start != 0 || end != 0 {
-			return nil, false, "", errInvalidRange
+			p.err = errInvalidRange
+			return
 		}
-		return &total, true, validator, nil
+		p.size, p.ranges = &total, true
+		return
 	}
-	if res.StatusCode != http.StatusOK {
-		return nil, false, "", fmt.Errorf("unexpected HTTP %d during file probe", res.StatusCode)
+	if res.Header.Get("Content-Range") != "" {
+		p.err = errInvalidRange
+		return
+	}
+	if !allowHTML && looksLikeWebPage(res.Header) {
+		p.err = errDownloadPage
+		return
 	}
 	if res.ContentLength >= 0 {
 		n := res.ContentLength
-		return &n, false, validator, nil
+		p.size = &n
 	}
-	return nil, false, validator, nil
+	p.full = &plainRetry{route: route, size: p.size, validator: p.validator, response: res, cancel: cancel}
+	return
 }
 func (e *Engine) download(ctx context.Context, j *Job) error {
 	e.mu.Lock()
@@ -843,10 +886,28 @@ func strongValidator(h http.Header) string {
 }
 
 func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settings, routes []downloadRoute) error {
-	err := e.downloadAttempt(ctx, j, settings, routes, nil)
+	e.mu.Lock()
+	force, previousSize, previousValidator := j.preferPlain, j.Total, j.Validator
+	e.mu.Unlock()
 	var fallback *plainRetry
-	if !errors.As(err, &fallback) {
-		return err
+	if force {
+		for _, route := range routes {
+			fallback = e.checkPlainRetry(ctx, route, j.URL, previousSize, previousValidator, isHTMLFile(j.FileName))
+			if fallback != nil {
+				break
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+		}
+		if fallback == nil {
+			return errors.New("the server did not return this file with one connection. If the link works only in your browser, open it there")
+		}
+	} else {
+		err := e.downloadAttempt(ctx, j, settings, routes, nil)
+		if !errors.As(err, &fallback) {
+			return err
+		}
 	}
 	defer fallback.response.Body.Close()
 	defer fallback.cancel()
@@ -862,22 +923,13 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 			routes[i].client = withoutRedirects(routes[i].client)
 		}
 	}
-	type probeResult struct {
-		index     int
-		route     downloadRoute
-		size      *int64
-		ranges    bool
-		validator string
-		err       error
-	}
-	probes := make(chan probeResult, len(routes))
+	probes := make(chan routeProbe, len(routes))
 	timeout := 15 * time.Second
 	if len(routes) > 1 {
 		timeout = 5 * time.Second
 	}
 	e.mu.Lock()
 	previousSize, previousValidator := j.Total, j.Validator
-	allowPlainGET := len(j.Parts) == 0 && !j.DirectRefresh
 	one := plain != nil
 	canSwitch := !one && !j.DirectRefresh && j.MirrorURL == ""
 	queueDownload := j.QueueID != "" && !j.QueueHeld
@@ -886,29 +938,38 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	recoverOld := queueDownload || (j.manualRetry && (settings.Segments > 1 || j.SingleConnection))
 	initialCanSwitch := canSwitch && (len(j.Parts) != 1 || j.Downloaded == 0 || recoverOld)
 	e.mu.Unlock()
+	allowHTML := isHTMLFile(j.FileName)
 	for index, route := range routes {
 		go func() {
-			probeCtx, stop := context.WithTimeout(ctx, timeout)
-			defer stop()
-			var n *int64
-			var r bool
-			var v string
-			var err error
+			p := routeProbe{route: route}
 			if one {
-				n, v = plain.size, plain.validator
+				p.size, p.validator = plain.size, plain.validator
 			} else {
-				n, r, v, err = e.probe(probeCtx, route.client, j.URL, allowPlainGET && !canSwitch)
+				p = e.probe(ctx, route, j.URL, timeout, allowHTML)
 			}
-			probes <- probeResult{index, route, n, r, v, err}
+			p.index = index
+			probes <- p
 		}()
 	}
+	var retained []*plainRetry
+	var selected *plainRetry
+	defer func() {
+		for _, candidate := range retained {
+			if candidate != selected {
+				candidate.cancel()
+				candidate.response.Body.Close()
+			}
+		}
+	}()
 	var firstProbeErr error
 	var refusedRoute downloadRoute
-	var fallback probeResult
-	var primary probeResult
+	var fallback, primary routeProbe
 	matches := make([]bool, len(routes))
 	for range routes {
 		result := <-probes
+		if result.full != nil {
+			retained = append(retained, result.full)
+		}
 		if result.err != nil {
 			if refusedRoute.client == nil && batchRejected(result.err) {
 				refusedRoute = result.route
@@ -918,7 +979,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 			}
 			continue
 		}
-		if fallback.route.client == nil {
+		if fallback.route.client == nil || (fallback.full == nil && result.full != nil) {
 			fallback = result
 		}
 		if !result.ranges || result.validator == "" || (previousValidator != "" && previousValidator != result.validator) ||
@@ -937,9 +998,12 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	}
 	if fallback.route.client == nil {
 		if initialCanSwitch && refusedRoute.client != nil {
-			if retry := e.checkPlainRetry(ctx, refusedRoute, j.URL, previousSize, previousValidator); retry != nil {
+			if retry := e.checkPlainRetry(ctx, refusedRoute, j.URL, previousSize, previousValidator, allowHTML); retry != nil {
 				return retry
 			}
+		}
+		if errors.Is(firstProbeErr, errDownloadPage) {
+			return fmt.Errorf("%w. Open the link in your browser if the site requires sign-in", firstProbeErr)
 		}
 		var rejected transferHTTPError
 		if errors.As(firstProbeErr, &rejected) {
@@ -1025,7 +1089,14 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 			canRestart := canSwitch && !ranges && (len(j.Parts) > 1 || recoverOld)
 			e.mu.Unlock()
 			if canRestart {
-				if retry := e.checkPlainRetry(ctx, primary.route, j.URL, previousSize, previousValidator); retry != nil {
+				if primary.full != nil {
+					selected = primary.full
+					if selected.size == nil {
+						selected.size = previousSize
+					}
+					return selected
+				}
+				if retry := e.checkPlainRetry(ctx, primary.route, j.URL, previousSize, previousValidator, allowHTML); retry != nil {
 					return retry
 				}
 			}
@@ -1033,6 +1104,18 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 		}
 	} else {
 		// A snapshot can outlive an empty probe, so recompute its layout.
+		if canSwitch && primary.full != nil {
+			changed := (previousSize != nil && size != nil && *previousSize != *size) || (previousValidator != "" && validator != "" && previousValidator != validator)
+			e.mu.Unlock()
+			if changed {
+				return errors.New("remote file changed; saved data was kept; get a fresh direct link")
+			}
+			selected = primary.full
+			if selected.size == nil {
+				selected.size = previousSize
+			}
+			return selected
+		}
 		j.Parts = nil
 	}
 	j.Total = size
@@ -1156,7 +1239,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	wg.Wait()
 	if transferErr != nil {
 		if canSwitch && ranges && ((len(parts) > 1 && parallelTransportFailed(transferErr)) || (recoverOld && batchRejected(transferErr))) {
-			if retry := e.checkPlainRetry(parentCtx, primary.route, j.URL, size, validator); retry != nil {
+			if retry := e.checkPlainRetry(parentCtx, primary.route, j.URL, size, validator, allowHTML); retry != nil {
 				return retry
 			}
 		}
@@ -1315,8 +1398,8 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 			return fmt.Errorf("%w: mismatched Content-Range; refusing corrupt file", errInvalidRange)
 		}
 	}
-	if !useRange && j.SingleConnection && looksLikeWebPage(res.Header) {
-		return errors.New("server returned a web page instead of the download")
+	if !useRange && !isHTMLFile(j.FileName) && looksLikeWebPage(res.Header) {
+		return errDownloadPage
 	}
 	accepted()
 	flag := os.O_CREATE | os.O_WRONLY
@@ -1462,15 +1545,10 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 		return context.Canceled
 	}
 	target := j.Target
-	for {
-		err = publishFile(tmp, target)
-		if !errors.Is(err, os.ErrExist) {
-			break
-		}
-		target, err = e.uniqueTargetLocked(j.Directory, j.FileName)
-		if err != nil {
-			break
-		}
+	err = publishFile(tmp, target)
+	if errors.Is(err, os.ErrExist) {
+		e.mu.Unlock()
+		return errors.New("another file now has this name; existing file and downloaded parts were kept")
 	}
 	if err != nil {
 		e.mu.Unlock()

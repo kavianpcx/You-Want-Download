@@ -335,6 +335,24 @@
    catch(error){feedback(error?.message||String(error),true);}
    finally{choosing=false;sync();}
  });
+ const duplicateBox=$('paste-duplicate');
+ let duplicateAction='',duplicateID='',duplicateURL='',renameFrom=null;
+ const hideDuplicate=()=>{duplicateBox.hidden=true;duplicateID='';duplicateURL='';};
+ dialog.addEventListener('close',()=>{duplicateAction='';renameFrom=null;hideDuplicate();});
+ form.addEventListener('input',hideDuplicate);
+ $('paste-duplicate-cancel').onclick=()=>{hideDuplicate();$('paste-start').focus();};
+ $('paste-duplicate-keep').onclick=()=>{duplicateAction='keep';form.requestSubmit();duplicateAction='';};
+ $('paste-duplicate-rename').onclick=()=>{
+   hideDuplicate();advanced.open=true;
+   const field=$('add-filename');field.focus();field.select();
+   renameFrom=field.value.trim();
+ };
+ $('paste-duplicate-relink').onclick=()=>{
+   const id=duplicateID,url=duplicateURL;
+   if(!id||!url)return;
+   dialog.close();
+   switchView('all',()=>openDownloadProperties(id,url));
+ };
  form.addEventListener('submit',async e=>{
    e.preventDefault();
    const picked=rows.filter(r=>r.selected&&addable(r));
@@ -355,26 +373,41 @@
      }
      scheduledAt=date.toISOString();
    }
-   const data={url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folderOverride,scheduledAt,sha256:$('add-checksum').value.trim()};
+   const newName=$('add-filename').value.trim();
+   const action=duplicateAction||(single&&renameFrom!==null&&newName&&newName!==renameFrom?'rename':'');
+   duplicateAction='';renameFrom=null;
+   const choice=action?{duplicateAction:action}:{};
+   const data={...choice,url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folderOverride,scheduledAt,sha256:$('add-checksum').value.trim()};
    const customized=single&&(data.fileName||data.scheduledAt||data.sha256);
    submitting=true;feedback('');sync();
    try{
      if(browserReview&&queueChoice.checked){
        const queueId=queuePicker.value;
        if(!queueId)throw new Error('Create a queue in Queues first.');
-       const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:folderOverride,queueId,queueName:'',manualOnly:true});
+       const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:folderOverride,queueId,queueName:'',manualOnly:true,...choice});
        if(!saved)throw new Error('No downloads were added to the queue.');
        dialog.close();
        report(`${picked.length} download${picked.length===1?'':'s'} saved to queue. Open Queues to start.`);
        return;
      }
-     const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:folderOverride});
+     const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:folderOverride,...choice});
      if(!Array.isArray(ids)||ids.length===0)throw new Error('No downloads were added.');
      dialog.close();
      selectOnly(ids.length===1?ids[0]:null);
      switchView('all');
      report(data.scheduledAt&&customized?'Download scheduled.':`${ids.length} download${ids.length===1?'':'s'} added. Downloads start as slots become available.`);
-   }catch(error){feedback(error?.message||String(error),true);}
+   }catch(error){
+     const message=error?.message||String(error);
+     const duplicate=/^YWD_DUPLICATE:([0-9a-f]{32}|-)$/.exec(message);
+     if(!duplicate){feedback(message,true);return;}
+     duplicateURL=picked.length===1?picked[0].url:'';
+     const item=state.items.find(i=>i.id===duplicate[1]);
+     duplicateID=duplicateURL&&item&&item.url!==duplicateURL&&['queued','paused','error'].includes(item.status)&&!item.queueHeld?item.id:'';
+     $('paste-duplicate-relink').hidden=!duplicateID;
+     $('paste-duplicate-rename').hidden=!single;
+     duplicateBox.hidden=false;
+     $('paste-duplicate-cancel').focus();
+   }
    finally{submitting=false;sync();}
  });
 })();

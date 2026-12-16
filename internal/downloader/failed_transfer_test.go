@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -34,7 +33,7 @@ func waitForDownloadError(t *testing.T, e *Engine, id string) *Job {
 	return nil
 }
 
-func TestInterruptedDownloadKeepsPartialAndResumesOnlyWithRange(t *testing.T) {
+func TestInterruptedDownloadPreservesPartialAndRecoversAccordingToRange(t *testing.T) {
 	const prefix = 73_019
 	const validator = `"fixture-unchanged"`
 	data := bytes.Repeat([]byte{0x02, 0x4a, 0x28, 0x19}, 256*1024)
@@ -46,22 +45,24 @@ func TestInterruptedDownloadKeepsPartialAndResumesOnlyWithRange(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("ETag", validator)
 				rangeHeader := r.Header.Get("Range")
-				if rangeHeader == "bytes=0-0" {
-					if supportsRange {
-						http.ServeContent(w, r, "fixture.bin", time.Time{}, bytes.NewReader(data))
-					} else {
-						w.Header().Set("Content-Length", strconv.Itoa(len(data)))
-						w.WriteHeader(http.StatusOK)
-						_, _ = w.Write(data)
-					}
+				if rangeHeader == "bytes=0-0" && supportsRange {
+					http.ServeContent(w, r, "fixture.bin", time.Time{}, bytes.NewReader(data))
 					return
 				}
 				index := bodies.Add(1)
 				if recovered.Load() {
-					if !supportsRange || index != 2 || rangeHeader != fmt.Sprintf("bytes=%d-%d", prefix, len(data)-1) || r.Header.Get("If-Range") != validator {
-						t.Errorf("unsafe restart after error: request %d, Range=%q, If-Range=%q", index, rangeHeader, r.Header.Get("If-Range"))
+					if supportsRange {
+						if index != 2 || rangeHeader != fmt.Sprintf("bytes=%d-%d", prefix, len(data)-1) || r.Header.Get("If-Range") != validator {
+							t.Errorf("wrong ranged resume request %d, Range=%q, If-Range=%q", index, rangeHeader, r.Header.Get("If-Range"))
+						}
+						http.ServeContent(w, r, "fixture.bin", time.Time{}, bytes.NewReader(data))
+					} else {
+						if index != 2 || rangeHeader != "bytes=0-0" {
+							t.Errorf("non-range server should return one complete response, got %d %q", index, rangeHeader)
+						}
+						w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+						_, _ = w.Write(data)
 					}
-					http.ServeContent(w, r, "fixture.bin", time.Time{}, bytes.NewReader(data))
 					return
 				}
 				// Return a valid header and deliberately disconnect mid-stream.
@@ -107,7 +108,7 @@ func TestInterruptedDownloadKeepsPartialAndResumesOnlyWithRange(t *testing.T) {
 				}
 			}
 			checkPrefix(j)
-			if bodies.Load() != 1 || (!supportsRange && !strings.Contains(j.Error, "downloaded bytes were kept")) {
+			if bodies.Load() != 1 {
 				t.Fatalf("error handling: data requests=%d error=%q", bodies.Load(), j.Error)
 			}
 			if err := engine.Close(); err != nil {
@@ -122,13 +123,7 @@ func TestInterruptedDownloadKeepsPartialAndResumesOnlyWithRange(t *testing.T) {
 			if err := restored.Resume(id); err != nil {
 				t.Fatal(err)
 			}
-			if !supportsRange {
-				checkPrefix(waitForDownloadError(t, restored, id))
-				if bodies.Load() != 1 {
-					t.Fatal("resume re-fetched a non-range body")
-				}
-				return
-			}
+
 			finished := await(t, restored, id)
 			got, err := os.ReadFile(finished.Target)
 			if err != nil || !bytes.Equal(got, data) || !finished.Verified || bodies.Load() != 2 {

@@ -7,6 +7,7 @@ import (
 	"github.com/kavianpcx/You-Want-Download/internal/updater"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -149,6 +150,27 @@ func (a *App) Resume(id string) error {
 		return errors.New("the app is restarting to install an update")
 	}
 	return a.engine.Resume(id)
+}
+func (a *App) ResumePlain(id string) error {
+	a.updateMu.Lock()
+	defer a.updateMu.Unlock()
+	if a.updateReady {
+		return errors.New("the app is restarting to install an update")
+	}
+	return a.engine.ResumePlain(id)
+}
+
+func (a *App) OpenDownloadInBrowser(id string) error {
+	job, err := a.engine.Get(id)
+	if err != nil {
+		return err
+	}
+	u, err := url.Parse(job.URL)
+	if err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return errors.New("only ordinary HTTP(S) download links can be opened in the browser")
+	}
+	wailsruntime.BrowserOpenURL(a.ctx, job.URL)
+	return nil
 }
 func (a *App) Remove(id string) error                     { return a.engine.Remove(id) }
 func (a *App) UpdateSettings(s downloader.Settings) error { return a.engine.UpdateSettings(s) }

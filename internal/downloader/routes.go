@@ -140,6 +140,22 @@ func (e *Engine) clientsFor(settings Settings) ([]downloadRoute, func(), error) 
 	return e.clientsForLinks(settings, links)
 }
 
+// Clone per route before installing its dialer. A cloned Go transport may
+// inherit an ALPN list that advertises h2; the HTTP/2 handler must be configured
+// to match that list. Let net/http build both together, with HTTP/1.1 fallback.
+func newDownloadTransport(base *http.Transport) *http.Transport {
+	t := base.Clone()
+	t.TLSNextProto = nil
+	if t.TLSClientConfig != nil {
+		t.TLSClientConfig.NextProtos = nil
+	}
+	t.Protocols = new(http.Protocols)
+	t.Protocols.SetHTTP1(true)
+	t.Protocols.SetHTTP2(true)
+	t.ForceAttemptHTTP2 = true
+	return t
+}
+
 func (e *Engine) clientsForLinks(settings Settings, links []NetworkLink) ([]downloadRoute, func(), error) {
 	var proxy func(*http.Request) (*url.URL, error)
 	if settings.NetworkMode == "combine" && settings.ProxyURL != "" {
@@ -160,7 +176,7 @@ func (e *Engine) clientsForLinks(settings Settings, links []NetworkLink) ([]down
 			dialer.LocalAddr = &net.TCPAddr{IP: link.ip}
 			dialer.Control = bindInterfaceControl(link.Index)
 		}
-		transport := http.DefaultTransport.(*http.Transport).Clone()
+		transport := newDownloadTransport(http.DefaultTransport.(*http.Transport))
 		transport.Proxy = proxy
 		transport.DialContext = dialer.DialContext
 		if link != nil {
@@ -168,7 +184,6 @@ func (e *Engine) clientsForLinks(settings Settings, links []NetworkLink) ([]down
 				return dialer.DialContext(ctx, "tcp4", addr)
 			}
 		}
-		transport.ForceAttemptHTTP2 = false // do not multiplex all segments onto one connection
 		transport.MaxIdleConnsPerHost = MaxConnections + 2
 		transport.ResponseHeaderTimeout = 25 * time.Second
 		transport.DisableCompression = true

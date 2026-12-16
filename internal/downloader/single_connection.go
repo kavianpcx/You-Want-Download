@@ -50,6 +50,15 @@ func batchRejected(err error) bool {
 }
 
 var errInvalidRange = errors.New("invalid or mismatched HTTP byte range")
+var errDownloadPage = errors.New("server returned a web page instead of the download")
+
+func isHTMLFile(name string) bool {
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".html", ".htm", ".xhtml":
+		return true
+	}
+	return false
+}
 
 func parallelTransportFailed(err error) bool {
 	var network net.Error
@@ -62,7 +71,7 @@ func looksLikeWebPage(h http.Header) bool {
 	return strings.HasPrefix(strings.ToLower(h.Get("Content-Type")), "text/html") && h.Get("Content-Disposition") == ""
 }
 
-func (e *Engine) checkPlainRetry(ctx context.Context, route downloadRoute, url string, size *int64, validator string) *plainRetry {
+func (e *Engine) checkPlainRetry(ctx context.Context, route downloadRoute, url string, size *int64, validator string, allowHTML bool) *plainRetry {
 	transfer, cancel := context.WithCancel(ctx)
 	timer := time.AfterFunc(8*time.Second, cancel)
 	// The successful ordinary GET is the download. Don't throw it away and
@@ -74,7 +83,7 @@ func (e *Engine) checkPlainRetry(ctx context.Context, route downloadRoute, url s
 		return nil
 	}
 	reject := func() *plainRetry { cancel(); res.Body.Close(); return nil }
-	if transfer.Err() != nil || res.StatusCode != http.StatusOK || looksLikeWebPage(res.Header) ||
+	if transfer.Err() != nil || res.StatusCode != http.StatusOK || (!allowHTML && looksLikeWebPage(res.Header)) ||
 		res.Header.Get("Content-Range") != "" {
 		return reject()
 	}

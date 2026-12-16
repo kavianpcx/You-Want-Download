@@ -288,6 +288,16 @@
    <label>Expected SHA-256 <span>(optional)</span><input id="add-checksum" type="text" pattern="[A-Fa-f0-9]{64}" maxlength="64" spellcheck="false" placeholder="64 hexadecimal characters"></label>
    <div class="dialog-note"><svg aria-hidden="true"><use href="#i-info"/></svg>Parallel connections need a server that supports HTTP range requests.</div>
   </details>
+  <section id="paste-duplicate" aria-labelledby="paste-duplicate-title" hidden>
+   <strong id="paste-duplicate-title">Duplicate download</strong>
+   <p>A selected link or filename already exists. Nothing was added.</p>
+   <div class="dialog-buttons">
+    <button id="paste-duplicate-cancel" class="secondary-btn" type="button">Cancel</button>
+    <button id="paste-duplicate-relink" class="secondary-btn" type="button" hidden>Review replacement link</button>
+    <button id="paste-duplicate-rename" class="secondary-btn" type="button" hidden>Choose a filename</button>
+    <button id="paste-duplicate-keep" class="primary-btn" type="button">Keep a copy</button>
+   </div>
+  </section>
   <p id="paste-feedback" class="paste-feedback" role="status"></p>
   <div class="dialog-buttons paste-footer"><button type="button" class="secondary-btn" data-paste-dismiss>Cancel</button><button id="paste-start" title="Start selected now" type="submit" class="primary-btn" disabled><svg aria-hidden="true"><use href="#i-download"/></svg><span>Start selected now</span></button></div>
  </form>
