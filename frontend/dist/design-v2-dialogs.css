@@ -279,3 +279,9 @@
 [data-interface-design=v2] .v2-queues-page #queue-selected-name{
  overflow-wrap:anywhere;min-inline-size:0;unicode-bidi:isolate;
 }
+/* Queue cards keep whole words intact. The small action slots need not
+   split ordinary queue names in the center of a word. */
+[data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{inline-size:min(184px,100%)}
+[data-interface-design=v2] .v2-queues-page .scheduler-queue-button .scheduler-queue-name{
+ overflow-wrap:normal;word-break:normal;hyphens:none;
+}
