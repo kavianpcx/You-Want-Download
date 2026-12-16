@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   visual-windows:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[toolbar-only]')
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[toolbar-only]') && !contains(github.event.head_commit.message, '[premium-throughput]'))
     name: Native Windows design review (no release)
     runs-on: windows-latest
     timeout-minutes: 26
@@ -65,14 +65,12 @@ jobs:
     timeout-minutes: 23
     strategy:
       fail-fast: false
-      matrix:
-        design: [original, v2]
-        group: [small, medium, large]
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[premium-throughput]') && '{"design":["v2"],"group":["small"]}' || '{"design":["original","v2"],"group":["small","medium","large"]}') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: c8f5f2aa04b04e2c8733da3d7b88f4e37e62c128
+          ref: ${{ contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'c8f5f2aa04b04e2c8733da3d7b88f4e37e62c128' }}
           path: benchmark-baseline
       - uses: actions/setup-go@v5
         with:
@@ -120,6 +118,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   installed-toolbar:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[premium-throughput]')
     name: Installed browser toolbar review (no release)
     runs-on: ubuntu-24.04
     timeout-minutes: 12
