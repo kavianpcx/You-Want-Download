@@ -1,6 +1,5 @@
 package main
 
-
 func (a *App) RenameQueue(id, name string) error {
 	if err := a.waitForEngine(); err != nil {
 		return err

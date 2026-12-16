@@ -5,6 +5,19 @@
  let handler = null;
  const api = window.go?.main?.App, runtime = window.runtime;
  if (!api || !runtime) return;
+ const stagedFixture=sessionStorage.getItem('ywd.qa.slow-history')==='1';
+ if(stagedFixture){
+  sessionStorage.removeItem('ywd.qa.slow-history');
+  const open=api.OpenHistory?.bind(api), page=api.HistoryPage?.bind(api), add=api.AddReviewedDownloads?.bind(api);
+  if(open&&page){
+   const label=document.createElement('span');label.textContent='QA fixture · delayed local history';
+   label.style.cssText='position:fixed;inset-inline-start:18px;inset-block-end:38px;z-index:100;padding:4px 8px;border-radius:6px;background:#372608;color:#ffe4a0;font-size:12px';
+   document.body.append(label);
+   api.OpenHistory=async (...args)=>{const seed=await open(...args);await new Promise(r=>setTimeout(r,4300));return seed;};
+   api.HistoryPage=async (...args)=>{const batch=await page(...args);await new Promise(r=>setTimeout(r,3600));return batch;};
+   if(add)api.AddReviewedDownloads=async (...args)=>{await new Promise(r=>setTimeout(r,1900));return add(...args);};
+  }
+ }
  const confirm=api.ConfirmInterfaceDesignReady?.bind(api);
  api.ConfirmInterfaceDesignReady = (...args) => {
   if(sessionStorage.getItem('ywd.qa.noConfirm')==='1'||localStorage.getItem('ywd.qa.noConfirm')==='1'){
@@ -66,6 +79,10 @@
  },true);
  window.addEventListener('keydown',e=>{
   if(!e.ctrlKey||!e.altKey)return;
+  if(e.code==='F10'){
+   e.preventDefault();e.stopImmediatePropagation();
+   sessionStorage.setItem('ywd.qa.slow-history','1');location.reload();return;
+  }
   const langs={F1:'en',F2:'fa',F3:'ar'};
   if(langs[e.code]){
    e.preventDefault();e.stopImmediatePropagation();

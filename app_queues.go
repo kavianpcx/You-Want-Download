@@ -1,7 +1,6 @@
 package main
 
 import (
-
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
 )
 

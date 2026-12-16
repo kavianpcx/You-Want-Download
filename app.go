@@ -74,6 +74,9 @@ func (a *App) Startup(ctx context.Context) {
 	if a.startupReady == nil {
 		a.prepareStartup()
 	}
+	if a.interfaceDesign.launchedV2 {
+		a.beginBootstrapHistory()
+	}
 	config := a.startupConfig
 	root := filepath.Join(config, "YouWantDownload")
 	statePath := filepath.Join(root, "downloads.json")
@@ -181,10 +184,15 @@ func (a *App) Add(arg downloader.AddRequest) (string, error) {
 	return a.engine.Add(arg)
 }
 func (a *App) Pause(id string) error {
-	if err := a.waitForEngine(); err != nil { return err }; return a.engine.Pause(id)
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
+	return a.engine.Pause(id)
 }
 func (a *App) Resume(id string) error {
-	if err := a.waitForEngine(); err != nil { return err }
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	if a.updateReady {
@@ -193,7 +201,9 @@ func (a *App) Resume(id string) error {
 	return a.engine.Resume(id)
 }
 func (a *App) ResumePlain(id string) error {
-	if err := a.waitForEngine(); err != nil { return err }
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	if a.updateReady {
@@ -203,7 +213,9 @@ func (a *App) ResumePlain(id string) error {
 }
 
 func (a *App) OpenDownloadInBrowser(id string) error {
-	if err := a.waitForEngine(); err != nil { return err }
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
 	job, err := a.engine.Get(id)
 	if err != nil {
 		return err
@@ -216,7 +228,10 @@ func (a *App) OpenDownloadInBrowser(id string) error {
 	return nil
 }
 func (a *App) Remove(id string) error {
-	if err := a.waitForEngine(); err != nil { return err }; return a.engine.Remove(id)
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
+	return a.engine.Remove(id)
 }
 func (a *App) UpdateSettings(s downloader.Settings) error {
 	if err := a.waitForEngine(); err != nil {
@@ -230,7 +245,9 @@ func (a *App) ChooseDirectory() (string, error) {
 func (a *App) Clipboard() (string, error)                  { return wailsruntime.ClipboardGetText(a.ctx) }
 func (a *App) NetworkInterfaces() []downloader.NetworkLink { return downloader.AvailableLinks() }
 func (a *App) OpenDownloadDirectory() error {
-	if err := a.waitForEngine(); err != nil { return err }
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
 	dir := a.engine.Snapshot().Settings.DownloadDirectory
 	if dir == "" {
 		return errors.New("set a download folder in Settings")
@@ -244,7 +261,9 @@ func (a *App) OpenDownloadDirectory() error {
 	return exec.Command("xdg-open", dir).Start()
 }
 func (a *App) PauseAll() error {
-	if err := a.waitForEngine(); err != nil { return err }
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
 	for _, j := range a.engine.Snapshot().Items {
 		if !j.QueueHeld && (j.Status == "downloading" || j.Status == "queued") {
 			if err := a.engine.Pause(j.ID); err != nil {
@@ -255,7 +274,9 @@ func (a *App) PauseAll() error {
 	return nil
 }
 func (a *App) ResumeAll() error {
-	if err := a.waitForEngine(); err != nil { return err }
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	if a.updateReady {
@@ -271,7 +292,9 @@ func (a *App) ResumeAll() error {
 	return nil
 }
 func (a *App) ClearCompleted() error {
-	if err := a.waitForEngine(); err != nil { return err }
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
 	for _, j := range a.engine.Snapshot().Items {
 		if j.Status == "completed" {
 			if err := a.engine.Remove(j.ID); err != nil {
@@ -283,7 +306,9 @@ func (a *App) ClearCompleted() error {
 }
 
 func (a *App) ShowFile(id string) error {
-	if err := a.waitForEngine(); err != nil { return err }
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
 	j, err := a.engine.Get(id)
 	if err != nil {
 		return err
@@ -336,6 +361,10 @@ var errUpdateActiveDownloads = errors.New("Pause or finish active downloads befo
 
 func (a *App) InstallUpdate() UpdateInfo {
 	result := UpdateInfo{URL: ReleasesURL, Status: "error"}
+	if err := a.waitForEngine(); err != nil {
+		result.Message = err.Error()
+		return result
+	}
 	a.updateMu.Lock()
 	if a.updateInProgress {
 		a.updateMu.Unlock()

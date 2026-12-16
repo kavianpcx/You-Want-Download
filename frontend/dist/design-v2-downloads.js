@@ -49,16 +49,27 @@
   pill.append(icon(statusGlyph[status]||'queue'),el('span','',label));
   return pill;
  }
- const totals=items=>items.reduce((a,i)=>({
-    size:a.size+num(i.total), unknown:a.unknown||!(i.total>0) && i.status!=='completed',
-    bytes:a.bytes+num(i.downloaded),speed:a.speed+speedOf(i),remaining:a.remaining+(i.status==='completed'?0:Math.max(0,num(i.total)-num(i.downloaded)))
- }),{size:0,unknown:false,bytes:0,speed:0,remaining:0});
+ const blankTotals=()=>({size:0,unknown:false,bytes:0,speed:0});
+ function accumulate(a,i){
+  a.size+=num(i.total);
+  a.bytes+=num(i.downloaded);
+  a.speed+=speedOf(i);
+  a.unknown ||= !(i.total>0)&&i.status!=='completed';
+  return a;
+ }
+ const totals=items=>items.reduce(accumulate,blankTotals());
  function command(label,glyph,fn){
   const b=el('button','v2-download-action');b.type='button';b.append(icon(glyph),el('span','',label));b.addEventListener('click',fn);return b;
  }
  const locale=()=>document.documentElement.lang;
  const t=s=>window.ywdDesignV2LocaleCopy?.[locale()]?.get(s)||s;
- const localNumber=n=>new Intl.NumberFormat(locale()).format(n);
+ let numberLocale, integers, percentages;
+ function refreshFormatters(){
+  const current=locale();if(current===numberLocale)return;
+  numberLocale=current;integers=new Intl.NumberFormat(current);
+  percentages=new Intl.NumberFormat(current,{style:'percent',maximumFractionDigits:0});
+ }
+ const localNumber=n=>{refreshFormatters();return integers.format(n);};
  const partCount=n=>t('{n} parts').replace('{n}',localNumber(n));
  const pane=$('downloads-screen'), toolbar=pane.querySelector('.action-strip');
  const hero=el('section','v2-transfer-hero');
@@ -81,18 +92,19 @@
   const line=svg('polyline'), dot=svg('circle');dot.setAttribute('r','2.3');
   chart.append(defs,guides,area,line,dot);
   const stateLabel=el('span','v2-chart-state');
-  let samples=[], last=0;
-  function setRate(rate,key){
+  let samples=[], last=0, wasActive=false;
+  function setRate(rate,key,loading=false){
    const now=performance.now();
    if(key!==setRate.key){setRate.key=key;samples=[];last=-Infinity;}
-   if(now-last<950)return;
-   last=now;
+   const active=rate>0;
+   if(now-last<950&&active===wasActive)return;
+   last=now;wasActive=active;
    if(rate||samples.length){
     samples.push([now,rate]);
     samples=samples.filter(([time])=>now-time<=48000);
     if(!samples.some(([,value])=>value>0))samples=[];
    }
-   const status=samples.length<2?(rate?'Collecting speed…':'Waiting for an active download'):'';
+   const status=loading?'Loading download history…':samples.length<2?(rate?'Collecting speed…':'Waiting for an active download'):'';
    if(stateLabel.dataset.source!==status){stateLabel.dataset.source=status;stateLabel.textContent=status;}
    chart.hidden=!samples.length;
    const max=Math.max(1,...samples.map(([,value])=>value))*1.12;
@@ -370,7 +382,12 @@
    return label;
  };
  for(const label of fields.querySelectorAll('label'))propertyLabel(label);
- const kv=(k,v)=>{const box=el('div');box.append(propertyLabel(el('label','',k)),el('span','',v));return box;};
+ const kv=(k,v)=>{
+  const box=el('div'), value=el('span','',v);
+  value.dir=k==='Queue'||k==='Transfer mode'||k==='Started'?'auto':'ltr';
+  if(k==='Queue')value.setAttribute('data-no-translate','');
+  box.append(propertyLabel(el('label','',k)),value);return box;
+ };
  function copy(str){
   if(!str)return;
   if(window.runtime?.ClipboardSetText)Promise.resolve(window.runtime.ClipboardSetText(str)).catch(()=>report('Could not copy to clipboard.','error'));
@@ -435,16 +452,19 @@
  pane.addEventListener('pointerover',e=>{
    const target=e.target.closest('[data-v2-tip]');
    if(!target||target===hoveredName)return;
-   hoveredName=target;tip.textContent=target.dataset.v2Tip;tip.dir=target.classList.contains('v2-row-error')?document.documentElement.dir:'ltr';tip.hidden=false;
+   const errorContext=target.classList.contains('v2-row-error');
+   hoveredName=target;tip.toggleAttribute('data-no-translate',!errorContext);
+   tip.textContent=errorContext?target.textContent:target.dataset.v2Tip;
+   tip.dir=errorContext?document.documentElement.dir:'ltr';tip.hidden=false;
    const box=target.getBoundingClientRect(),width=tip.offsetWidth,height=tip.offsetHeight;
    tip.style.left=Math.max(8,Math.min(box.left,innerWidth-width-8))+'px';
    tip.style.top=Math.max(8,Math.min(box.bottom+6,innerHeight-height-8))+'px';
  });
  pane.addEventListener('pointerout',e=>{if(hoveredName&&!hoveredName.contains(e.relatedTarget))hideTip();});
  list.addEventListener('scroll',hideTip,{passive:true});
- renderSelected=function(){
-  originalRenderSelected();
-  const items=selectedItems();
+ renderSelected=function(visible){
+  originalRenderSelected(visible);
+  const items=selectedItems(visible);
   const showActions=items.length>0&&items.some(i=>canPause(i)||canResume(i));
   toolbar.querySelector('.transfer-actions').hidden=!showActions;
   contextual.hidden=!showActions&&items.length<2;
@@ -457,11 +477,16 @@
  };
  renderCounts=function(){
    originalRenderCounts();
-   const counts={all:state.items.length};
-  for(const item of state.items)counts[item.status]=(counts[item.status]||0)+1;
+   const waiting=typeof historyPending==='function'&&historyPending();
+   const counts={all:state.items.length}, a=blankTotals();
+  for(const item of state.items){
+   counts[item.status]=(counts[item.status]||0)+1;
+   if(item.status!=='completed')accumulate(a,item);
+  }
   for(const b of chips.children){
-   b.setAttribute('aria-pressed',String(b.dataset.filter===view));
-   const label=b.querySelector('.v2-filter-count'), next=localNumber(counts[b.dataset.filter]||0);
+   const pressed=String(b.dataset.filter===view);
+   if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
+   const label=b.querySelector('.v2-filter-count'), next=waiting?'—':localNumber(counts[b.dataset.filter]||0);
    if(label.textContent!==next)label.textContent=next;
   }
   if(sort.value!==sortKey){sort.value=sortKey;syncCustomSelect(sort);}
@@ -473,13 +498,19 @@
    direction.title=dirText;
    direction.setAttribute('aria-label',dirText);
   }
-   const a=totals(state.items.filter(x=>x.status!=='completed'));
-   if(!$('downloads-screen').hidden)speed.textContent=formatSpeed(a.speed);
-   summary.textContent=formatSize(a.bytes)+' / '+(a.unknown?'—':formatSize(a.size));
-   eta.textContent=a.speed&&!a.unknown?formatETA({status:'downloading',total:a.size,downloaded:a.bytes,speed:a.speed}):'—';
-   if(a.size&&!a.unknown)bar.value=Math.min(100,a.bytes/a.size*100);else if(a.speed)bar.removeAttribute('value');else bar.value=0;
-   progressText.textContent=a.size&&!a.unknown?new Intl.NumberFormat(locale(),{style:'percent',maximumFractionDigits:0}).format(bar.value/100):'—';
-   overallChart.setRate(a.speed,'overall');
+   if(!$('downloads-screen').hidden)textValue(speed,waiting?'—':formatSpeed(a.speed));
+   const known=!waiting&&a.size&&!a.unknown;
+   textValue(summary,waiting?'—':formatSize(a.bytes)+' / '+(a.unknown?'—':formatSize(a.size)));
+   textValue(eta,known&&a.speed?formatETA({status:'downloading',total:a.size,downloaded:a.bytes,speed:a.speed}):'—');
+   if(known){
+    const percent=Math.min(100,a.bytes/a.size*100);
+    if(bar.value!==percent||!bar.hasAttribute('value'))bar.value=percent;
+   }else if(waiting||a.speed){
+    if(bar.hasAttribute('value'))bar.removeAttribute('value');
+   }else if(bar.value!==0||!bar.hasAttribute('value'))bar.value=0;
+   refreshFormatters();
+   textValue(progressText,known?percentages.format(bar.value/100):'—');
+   overallChart.setRate(waiting?0:a.speed,waiting?'loading':'overall',waiting);
  };
  }
  window.addEventListener('ywd:design-v2',activate,{once:true});

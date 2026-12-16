@@ -221,6 +221,105 @@
   fa: {'Select all':'انتخاب همه', 'Settings saved.':'تنظیمات ذخیره شد.', '{n} selected':'{n} مورد انتخاب شده', 'Saving…':'در حال ذخیره…'},
   ar: {'Select all':'تحديد الكل', 'Settings saved.':'حُفظت الإعدادات.', '{n} selected':'تم تحديد {n}', 'Saving…':'جارٍ الحفظ…'},
  })) for(const [key,value] of Object.entries(entries)) catalogs[language].set(key,value);
+ const progressCopy=[
+  [
+    "Loading download history…",
+    "در حال بارگیری سابقهٔ دانلود…",
+    "Cargando el historial de descargas…",
+    "İndirme geçmişi yükleniyor…",
+    "جارٍ تحميل سجل التنزيلات…",
+    "Chargement de l’historique des téléchargements…",
+    "Downloadverlauf wird geladen…",
+    "ダウンロード履歴を読み込み中…",
+    "다운로드 기록을 불러오는 중…",
+    "正在加载下载历史…"
+  ],
+  [
+    "Loading more downloads…",
+    "در حال بارگیری دانلودهای بیشتر…",
+    "Cargando más descargas…",
+    "Diğer indirmeler yükleniyor…",
+    "جارٍ تحميل المزيد من التنزيلات…",
+    "Chargement d’autres téléchargements…",
+    "Weitere Downloads werden geladen…",
+    "続きのダウンロードを読み込み中…",
+    "추가 다운로드를 불러오는 중…",
+    "正在加载更多下载…"
+  ],
+  [
+    "Could not load download history.",
+    "بارگیری سابقهٔ دانلود ناموفق بود.",
+    "No se pudo cargar el historial de descargas.",
+    "İndirme geçmişi yüklenemedi.",
+    "تعذّر تحميل سجل التنزيلات.",
+    "Impossible de charger l’historique des téléchargements.",
+    "Der Downloadverlauf konnte nicht geladen werden.",
+    "ダウンロード履歴を読み込めませんでした。",
+    "다운로드 기록을 불러오지 못했습니다.",
+    "无法加载下载历史。"
+  ],
+  [
+    "Waiting for confirmation…",
+    "در انتظار تأیید…",
+    "Esperando confirmación…",
+    "Onay bekleniyor…",
+    "في انتظار التأكيد…",
+    "En attente de confirmation…",
+    "Warten auf Bestätigung…",
+    "確認を待っています…",
+    "확인 대기 중…",
+    "正在等待确认…"
+  ],
+  [
+    "Review request",
+    "بررسی درخواست",
+    "Revisar solicitud",
+    "İsteği incele",
+    "مراجعة الطلب",
+    "Examiner la demande",
+    "Anfrage prüfen",
+    "リクエストを確認",
+    "요청 검토",
+    "查看请求"
+  ],
+  [
+    "Dismiss",
+    "بستن",
+    "Cerrar",
+    "Kapat",
+    "إغلاق",
+    "Fermer",
+    "Schließen",
+    "閉じる",
+    "닫기",
+    "关闭"
+  ],
+  [
+    "Download request failed.",
+    "درخواست دانلود ناموفق بود.",
+    "No se pudo solicitar la descarga.",
+    "İndirme isteği başarısız oldu.",
+    "فشل طلب التنزيل.",
+    "La demande de téléchargement a échoué.",
+    "Die Downloadanfrage ist fehlgeschlagen.",
+    "ダウンロードのリクエストに失敗しました。",
+    "다운로드 요청이 실패했습니다.",
+    "下载请求失败。"
+  ],
+  [
+    "A download already exists.",
+    "این دانلود از قبل وجود دارد.",
+    "Esta descarga ya existe.",
+    "Bu indirme zaten var.",
+    "هذا التنزيل موجود بالفعل.",
+    "Ce téléchargement existe déjà.",
+    "Dieser Download ist bereits vorhanden.",
+    "このダウンロードはすでに存在します。",
+    "이미 있는 다운로드입니다.",
+    "该下载已存在。"
+  ]
+];
+ for(const row of progressCopy)row.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(row[0],value));
  const emptyCopy={"en": ["No active downloads", "No completed downloads", "No failed downloads", "No waiting downloads"], "fa": ["دانلود فعالی نیست", "دانلودی کامل نشده", "دانلود ناموفقی نیست", "دانلودی در صف نیست"], "ar": ["لا تنزيلات نشطة", "لا تنزيلات مكتملة", "لا تنزيلات فاشلة", "لا تنزيلات في الانتظار"], "es": ["No hay descargas activas", "No hay descargas completadas", "No hay descargas fallidas", "No hay descargas en espera"], "tr": ["Etkin indirme yok", "Tamamlanmış indirme yok", "Başarısız indirme yok", "Bekleyen indirme yok"], "de": ["Keine aktiven Downloads", "Keine abgeschlossenen Downloads", "Keine fehlgeschlagenen Downloads", "Keine wartenden Downloads"], "fr": ["Aucun téléchargement actif", "Aucun téléchargement terminé", "Aucun téléchargement échoué", "Aucun téléchargement en attente"], "ja": ["実行中のダウンロードはありません", "完了したダウンロードはありません", "失敗したダウンロードはありません", "待機中のダウンロードはありません"], "ko": ["진행 중인 다운로드가 없습니다", "완료된 다운로드가 없습니다", "실패한 다운로드가 없습니다", "대기 중인 다운로드가 없습니다"], "zh-Hans": ["没有正在进行的下载", "没有已完成的下载", "没有失败的下载", "没有等待中的下载"]};
  for(const [language,labels] of Object.entries(emptyCopy))labels.forEach((value,i)=>catalogs[language].set(emptyCopy.en[i],value));
  window.ywdDesignV2LocaleCopy=Object.freeze(catalogs);

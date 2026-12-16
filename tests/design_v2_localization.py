@@ -23,6 +23,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
    assert ('queued' in status) == (lang=='en'), (lang,status)
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.text_content()=='One.zip'
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.evaluate("e=>getComputedStyle(e).direction")=='ltr'
+   expect(p.locator('.v2-list-selection span')).to_have_text({'en':'Select all','fa':'انتخاب همه','ar':'تحديد الكل'}[lang])
    p.evaluate("report('Settings saved.','success')")
    expect(p.locator('#toast-copy')).to_have_text({'en':'Settings saved.','fa':'تنظیمات ذخیره شد.','ar':'حُفظت الإعدادات.'}[lang])
    p.locator('#open-named-queues').click()
@@ -41,4 +42,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
    if proxy.count():
     assert proxy.evaluate("e=>getComputedStyle(e).direction")=='ltr'
    p.evaluate("switchView('all')")
-  print('PASS: V2 English, Persian and Arabic live switch, queue actions and counts, directional isolation')
+  for lang in ['de','es','fr','ja','ko','tr','zh-Hans']:
+   p.evaluate('l=>window.ywdSetLanguage(l)',lang)
+   assert p.locator('html').get_attribute('lang')==lang
+   expect(p.locator('.v2-list-selection span')).not_to_have_text('Select all')
+   p.evaluate("report('Settings saved.','success')")
+   expect(p.locator('#toast-copy')).not_to_have_text('Settings saved.')
+  print('PASS: V2 10-language switch; detailed English, Persian and Arabic queue, toast and bidi checks')

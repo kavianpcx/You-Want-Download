@@ -1,0 +1,165 @@
+{
+  "scope": "Go snapshot clone and initial JSON encoding, not native startup or full hydration",
+  "platform": "Linux amd64",
+  "cpu": "AMD EPYC 9V74 80-Core Processor",
+  "go": "1.24.12",
+  "command": "go test -run '^$' -bench '^BenchmarkStartupHistoryBridgeJSON$' -benchtime=150ms -count=3 .",
+  "limitations": [
+    "not native Windows launch, WebView2 bridge overhead, p95 interaction latency, or process tree memory",
+    "engine JSON still fully loaded and validated for recovery",
+    "staged total hydration traffic still contains the full dataset",
+    "fixtures contain completed downloads only; remote metadata not probed"
+  ],
+  "datasets": [
+    {
+      "jobs": 0,
+      "legacy-full": {
+        "median_ns_per_op": 975.5,
+        "median_response_payload_bytes": 350,
+        "median_allocated_bytes_per_op": 560,
+        "median_allocations_per_op": 2,
+        "runs_ns_per_op": [
+          1011.0,
+          829.4,
+          975.5
+        ]
+      },
+      "first-page": {
+        "median_ns_per_op": 1256.0,
+        "median_response_payload_bytes": 377,
+        "median_allocated_bytes_per_op": 776,
+        "median_allocations_per_op": 5,
+        "runs_ns_per_op": [
+          1200.0,
+          1259.0,
+          1256.0
+        ]
+      }
+    },
+    {
+      "jobs": 10,
+      "legacy-full": {
+        "median_ns_per_op": 9480.0,
+        "median_response_payload_bytes": 3590,
+        "median_allocated_bytes_per_op": 8233,
+        "median_allocations_per_op": 13,
+        "runs_ns_per_op": [
+          9096.0,
+          10593.0,
+          9480.0
+        ]
+      },
+      "first-page": {
+        "median_ns_per_op": 10540.0,
+        "median_response_payload_bytes": 3617,
+        "median_allocated_bytes_per_op": 8497,
+        "median_allocations_per_op": 17,
+        "runs_ns_per_op": [
+          10540.0,
+          11302.0,
+          10455.0
+        ]
+      }
+    },
+    {
+      "jobs": 100,
+      "legacy-full": {
+        "median_ns_per_op": 78994.0,
+        "median_response_payload_bytes": 32851,
+        "median_allocated_bytes_per_op": 81853,
+        "median_allocations_per_op": 103,
+        "runs_ns_per_op": [
+          86694.0,
+          78929.0,
+          78994.0
+        ]
+      },
+      "first-page": {
+        "median_ns_per_op": 39317.0,
+        "median_response_payload_bytes": 10778,
+        "median_allocated_bytes_per_op": 51157,
+        "median_allocations_per_op": 107,
+        "runs_ns_per_op": [
+          39317.0,
+          35042.0,
+          48598.0
+        ]
+      }
+    },
+    {
+      "jobs": 1000,
+      "legacy-full": {
+        "median_ns_per_op": 1200570.0,
+        "median_response_payload_bytes": 326352,
+        "median_allocated_bytes_per_op": 953820,
+        "median_allocations_per_op": 1010,
+        "runs_ns_per_op": [
+          1278060.0,
+          1200570.0,
+          1168060.0
+        ]
+      },
+      "first-page": {
+        "median_ns_per_op": 189382.0,
+        "median_response_payload_bytes": 10812,
+        "median_allocated_bytes_per_op": 409639,
+        "median_allocations_per_op": 1010,
+        "runs_ns_per_op": [
+          255014.0,
+          170582.0,
+          189382.0
+        ]
+      }
+    },
+    {
+      "jobs": 5000,
+      "legacy-full": {
+        "median_ns_per_op": 5606690.0,
+        "median_response_payload_bytes": 1630352,
+        "median_allocated_bytes_per_op": 5451352,
+        "median_allocations_per_op": 5019,
+        "runs_ns_per_op": [
+          5070097.0,
+          5606690.0,
+          6078404.0
+        ]
+      },
+      "first-page": {
+        "median_ns_per_op": 996883.0,
+        "median_response_payload_bytes": 10811,
+        "median_allocated_bytes_per_op": 1984423,
+        "median_allocations_per_op": 5014,
+        "runs_ns_per_op": [
+          996883.0,
+          1029677.0,
+          953411.0
+        ]
+      }
+    },
+    {
+      "jobs": 10000,
+      "legacy-full": {
+        "median_ns_per_op": 11963221.0,
+        "median_response_payload_bytes": 3270353,
+        "median_allocated_bytes_per_op": 9849328,
+        "median_allocations_per_op": 10017,
+        "runs_ns_per_op": [
+          11963221.0,
+          10310587.0,
+          12719799.0
+        ]
+      },
+      "first-page": {
+        "median_ns_per_op": 2060881.0,
+        "median_response_payload_bytes": 10845,
+        "median_allocated_bytes_per_op": 3947535,
+        "median_allocations_per_op": 10016,
+        "runs_ns_per_op": [
+          1900748.0,
+          2070502.0,
+          2060881.0
+        ]
+      }
+    }
+  ]
+}

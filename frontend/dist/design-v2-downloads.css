@@ -54,7 +54,7 @@ html[data-interface-design="v2"] #details :is(.details-head,.details-grid,.v2-de
 html[data-interface-design="v2"] #details :is(.details-grid,.v2-details-metrics){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 html[data-interface-design="v2"] #details .v2-details-metrics{grid-column:1/-1}
 html[data-interface-design="v2"] #details .v2-details-hidden{display:none}
-html[data-interface-design="v2"] #details :is(.v2-details-metrics span,#detail-url,#detail-path){direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
+html[data-interface-design="v2"] #details :is(.v2-details-metrics>div>span,#detail-url,#detail-path){unicode-bidi:isolate;overflow-wrap:anywhere}
 html[data-interface-design="v2"] #details :is(.v2-details-tabs,.v2-details-actions){display:flex;flex-wrap:wrap;gap:8px}
 html[data-interface-design="v2"] .v2-details-parts:not([hidden]){display:grid;gap:6px;margin-block-end:12px}
 @media(max-width:1023px){

@@ -253,7 +253,7 @@ html[data-interface-design="v2"] .v2-sk-identity b{width:83%}
 html[data-interface-design="v2"] .v2-sk-progress b{height:5px}
 html[data-interface-design="v2"] .v2-sk-status b{width:78%;height:16px;border-radius:9px}
 html[data-interface-design="v2"] .v2-sk-actions b{width:26px;height:23px;margin-inline-start:auto}
-html[data-interface-design="v2"]:is([data-history-state="waiting"],[data-history-state="paging"]) :is(.v2-progress-heading span:last-child,.v2-transfer-figures,.v2-transfer-speed,.v2-hero-chart,.v2-transfer-progress>progress,.v2-filter-count,.v2-global-counts,.v2-global-speed){visibility:hidden}
+html[data-interface-design="v2"]:is([data-history-state="waiting"],[data-history-state="paging"]) :is(.v2-progress-heading span:last-child,.v2-transfer-figures,.v2-transfer-progress>progress,.v2-global-counts,.v2-global-speed){visibility:hidden}
 html[data-interface-design="v2"][data-history-state="waiting"] #settings-form .setting-savebar{display:none}
 @container(max-width:680px){
  html[data-interface-design="v2"] .v2-history-skeleton-row{
@@ -261,3 +261,12 @@ html[data-interface-design="v2"][data-history-state="waiting"] #settings-form .s
  }
  html[data-interface-design="v2"] .v2-sk-stats{display:none}
 }
+html[data-interface-design="v2"] .v2-add-request:not([hidden]){
+ display:flex;align-items:center;gap:8px;flex-wrap:wrap;order:99;flex:none;
+ margin-top:8px;padding:8px 12px;border:1px solid var(--v2-border);
+ border-radius:var(--v2-radius);background:var(--v2-surface);color:var(--v2-text);
+ font-size:13px;
+}
+html[data-interface-design="v2"] .v2-add-request span{margin-inline-end:auto}
+html[data-interface-design="v2"] .v2-add-request svg{color:var(--v2-accent)}
+html[data-interface-design="v2"] .v2-add-request.has-error svg{color:var(--v2-error)}

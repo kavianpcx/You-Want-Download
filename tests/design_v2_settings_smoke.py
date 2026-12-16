@@ -67,7 +67,7 @@ def run(base):
         page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.autoPaste===false)")
         receipt=page.locator('#settings-saved-hint')
         expect(receipt).to_have_attribute('data-save-result','saved')
-        toggle=page.get_by_role('switch',name='Read URL from clipboard when adding')
+        toggle=page.get_by_role('switch',name='Read links from clipboard')
         size=toggle.bounding_box()
         assert size and size['width']==40 and size['height']==22,size
         page.emulate_media(reduced_motion='reduce')

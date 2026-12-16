@@ -15,13 +15,14 @@ const maxHistoryPageSize = 256
 const historySeedLifetime = 30 * time.Second
 
 type bootstrapHistory struct {
-	mu      sync.Mutex
-	counter uint64
-	token   string
-	state   AppState
-	timer   *time.Timer
-	dirty   bool
-	closing bool
+	mu          sync.Mutex
+	counter     uint64
+	token       string
+	state       AppState
+	timer       *time.Timer
+	bootPending bool
+	dirty       bool
+	closing     bool
 }
 
 type HistorySeed struct {
@@ -48,6 +49,7 @@ func (a *App) OpenHistory() (HistorySeed, error) {
 		return HistorySeed{}, errors.New("download manager is closing")
 	}
 	if h.token == "" {
+		h.reset() // absorb pre-seed changes in the fresh recovery snapshot
 		h.counter++
 		h.token = strconv.FormatUint(h.counter, 10)
 		h.state = appStateForSnapshot(a.engine.Snapshot())
@@ -97,7 +99,31 @@ func (h *bootstrapHistory) reset() {
 		h.timer.Stop()
 		h.timer = nil
 	}
-	h.token, h.state, h.dirty = "", AppState{}, false
+	h.token, h.state, h.dirty, h.bootPending = "", AppState{}, false, false
+}
+
+// A resumed transfer may emit before the renderer has asked for a seed. Hold
+// such early events only for V2, so the first bridge payload stays bounded.
+func (a *App) beginBootstrapHistory() {
+	h := &a.history
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closing || h.token != "" || h.bootPending {
+		return
+	}
+	h.bootPending = true
+	h.timer = time.AfterFunc(historySeedLifetime, func() {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if !h.bootPending {
+			return
+		}
+		dirty := h.dirty
+		h.reset()
+		if dirty {
+			a.emitHistorySnapshot()
+		}
+	})
 }
 
 func (a *App) stopBootstrapHistory() {
@@ -115,7 +141,7 @@ func (a *App) publishDownloads() {
 	if h.closing {
 		return
 	}
-	if h.token != "" {
+	if h.token != "" || h.bootPending {
 		// Avoid re-serializing the whole history for each engine change
 		// during first paint. Close or expiry emits current truth once.
 		h.dirty = true
@@ -126,6 +152,8 @@ func (a *App) publishDownloads() {
 
 func (a *App) emitHistorySnapshot() {
 	if a.ctx != nil {
-		wailsruntime.EventsEmit(a.ctx, "downloads:changed", a.engine.Snapshot())
+		// If an event reaches the renderer before its first RPC, it is
+		// already a complete application-state replacement.
+		wailsruntime.EventsEmit(a.ctx, "downloads:changed", appStateForSnapshot(a.engine.Snapshot()))
 	}
 }

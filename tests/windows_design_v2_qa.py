@@ -610,6 +610,28 @@ def main():
                 pic(w,'rtl-persian')
                 w.set_focus();send_keys('^%{F1}')
             attempt('rtl',rtl)
+            def staged_startup():
+                resize(w,min(1440,desk_w),min(900,desk_h));all_page()
+                w.set_focus();send_keys('^%{F10}')
+                pick(w,'QA fixture',('Text',),True,9)
+                pick(w,'Loading download history',('Text','DataItem'),True,7)
+                pic(w,'instant-01-shell-skeleton-qa-fixture')
+                action(w,'Updates')
+                pic(w,'instant-02-navigation-during-load-qa-fixture')
+                all_page()
+                pick(w,'Loading more downloads',('Text','DataItem'),True,10)
+                pic(w,'instant-03-first-history-window-qa-fixture')
+                wait(lambda:not any('Loading more downloads' in node.window_text() for node in w.descendants(control_type='Text')),'history did not complete',15)
+                pic(w,'instant-04-history-complete-qa-fixture')
+                action(w,'Add URL');click(w,'Paste links',('Edit',),True,8)
+                clipboard(w,host+'/new-visual-proof.zip');send_keys('^v')
+                button=pick(w,'Start selected now',('Button',),True,8)
+                wait(button.is_enabled,'Add request not enabled',8);button.click_input()
+                pick(w,'Waiting for confirmation',('Text',),True,5)
+                pic(w,'instant-05-add-awaiting-confirmation-qa-fixture')
+                pick(w,'Select new-visual-proof.zip',('DataItem','CheckBox'),True,12)
+                pic(w,'instant-06-add-confirmed-qa-fixture')
+            attempt('native-staged-history-and-add',staged_startup)
             captured_dpi=ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(w.handle))
             def failed_v2_falls_back():
                 w.set_focus();send_keys('^%9')
@@ -639,6 +661,7 @@ def main():
                 pic(clean,'premium-empty-queue')
             attempt('premium-empty-library',empty_profile)
             limitations.update({
+                'startup-fixture':'The marked startup-history and add captures use intentional bridge delay in the QA build only. Comparative Windows benchmark builds do not include it.',
                 'native-footage':'Silent GIFs sample the actual hosted Windows window at ~7 fps; they do not measure frame cadence or performance.',
                 'native-scaling':'Only the hosted DPI measured below was exercised; not 125/150/200% Windows scaling.',
                 'native-multi-monitor':'No multi-monitor movement, restore geometry across monitors, or Snap Layout flyout verification.',
