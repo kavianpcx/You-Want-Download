@@ -101,7 +101,7 @@ size=struct.unpack('<I',header)[0]
 if not 0<size<=512*1024: sys.exit(1)
 message=json.loads(sys.stdin.buffer.read(size))
 with (directory/'requests.ndjson').open('a') as log: log.write(json.dumps(message)+'\\n')
-time.sleep(.65) # Only local fixture delay so the Opening state can be inspected.
+time.sleep(1.35) # QA protocol only, long enough to inspect actual pending feedback.
 if (directory/'mode').read_text()!='ready': sys.exit(1)
 data=b'{"ok":true}'
 sys.stdout.buffer.write(struct.pack('<I',len(data))+data)
@@ -109,10 +109,12 @@ sys.stdout.buffer.flush()
 ''')
     app.chmod(0o700)
     manifest['path'] = str(app)
-    for brand in ('google-chrome-for-testing','google-chrome','chromium','chromium-browser'):
-        folder = temp / '.config' / brand / 'NativeMessagingHosts'
-        folder.mkdir(parents=True)
-        (folder / (manifest['name']+'.json')).write_text(json.dumps(manifest))
+    # Chromium resolves DIR_USER_NATIVE_MESSAGING under DIR_USER_DATA,
+    # including when launch_persistent_context supplies a custom profile root.
+    # No system or ordinary browser profile configuration is touched.
+    folder=temp/'browser'/'NativeMessagingHosts'
+    folder.mkdir(parents=True)
+    (folder/(manifest['name']+'.json')).write_text(json.dumps(manifest))
     (temp/'mode').write_text('ready')
 
 
@@ -257,9 +259,18 @@ def main(port):
         page.set_viewport_size({'width':650,'height':500})
         wait_for(lambda: (clipped:=overlay.bounding_box()) and clipped['x']+clipped['width']<=650 and clipped['y']+clipped['height']<=500)
         page.set_viewport_size({'width':1000,'height':650})
+        page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
         hit(page,cdp,'.count')
-        wait_for(lambda:diagnostics(cdp)['state']=='opening')
-        page.screenshot(path=OUT/'04-toolbar-opening-native.png')
+        try:
+            wait_for(lambda: len(logs())==1)
+            assert diagnostics(cdp)['state']=='opening', diagnostics(cdp)
+            page.screenshot(path=OUT/'04-toolbar-opening-native.png')
+        except AssertionError:
+            (OUT/'browser-toolbar-handoff-diagnostic.json').write_text(json.dumps({
+                'state':diagnostics(cdp),'protocol_request_lengths':[len(v['links']) for v in logs()],
+                'visible':overlay.is_visible(),'browser':cdp.send('Browser.getVersion')
+            },indent=2))
+            raise
         hit(page,cdp,'.count');hit(page,cdp,'.count')
         overlay.wait_for(state='hidden',timeout=8000)
         assert len(logs())==1 and len(logs()[0]['links'])==3,logs()
@@ -289,15 +300,19 @@ def main(port):
             open_fixture(f'/{count}-dark'+('-stress' if count==200 else ''))
             select_count(count)
             page.screenshot(path=OUT/f'06-toolbar-{count}-links.png')
-            if count==201:
-                assert diagnostics(cdp)['state']=='limited'
-                hit(page,cdp,'.action')
-                assert len(logs())==3
             if count==200:
                 page.evaluate('scrollTo(0,200)')
                 overlay.wait_for(state='visible')
                 page.evaluate('scrollTo(0,0)')
                 overlay.wait_for(state='visible')
+                page.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+            before_count=len(logs())
+            hit(page,cdp,'.action')
+            if count==201:
+                assert diagnostics(cdp)['state']=='limited' and len(logs())==before_count
+            else:
+                overlay.wait_for(state='hidden')
+                assert len(logs())==before_count+1 and len(logs()[-1]['links'])==count
 
         (temp/'mode').write_text('unavailable')
         open_fixture('/3')
@@ -305,10 +320,10 @@ def main(port):
         wait_for(lambda:diagnostics(cdp)['state']=='error')
         assert 'Open You Want Download' in diagnostics(cdp)['status'] and len(context.pages)==1
         page.screenshot(path=OUT/'07-toolbar-unavailable-retry.png')
-        assert len(logs())==4
+        assert len(logs())==6
         (temp/'mode').write_text('ready')
         hit(page,cdp,'.action');overlay.wait_for(state='hidden')
-        assert len(logs())==5
+        assert len(logs())==7
         if content_script_only:
             page.evaluate("qaPopupPreference({'ywd-selection-popup':{newValue:false}},'local')")
         else:
@@ -319,7 +334,7 @@ def main(port):
         assert not errors,errors
         evidence.update(mode='content-script-only, mocked native reply' if content_script_only else 'installed extension, actual browser native-message wire',browser=cdp.send('Browser.getVersion'),native_fixture_messages=[len(x['links']) for x in logs()],checks=[
             'MV3 extension and service worker installed on real Chrome','one partial selection and three links','13-part RTL with long filenames, Arabic and Persian plus relative URL resolution',
-            '180/200 exact counts, larger selections display 200+ and do not send','duplicate fragments and ordinary links excluded, explicit download accepted','dynamic addition', 'scroll and page-scale zoom',
+            '180/200 exact counts and native protocol payloads, larger selections display 200+ and do not send','duplicate fragments and ordinary links excluded, explicit download accepted','dynamic addition', 'scroll and page-scale zoom',
             'mouse drag and edge clamp with no import, keyboard focus and movement','single confirmed native-message request despite repeat clicks',
             'browser-integration unavailability with explicit Retry','default enabled, disable respected','page layout and unrelated buttons unchanged'],
             limitations=['Native receiver in this Linux QA is a controlled protocol fixture, not Wails; verify actual Windows continuation separately.',
