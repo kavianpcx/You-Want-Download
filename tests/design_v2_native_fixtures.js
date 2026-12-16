@@ -27,7 +27,7 @@
    section:document.querySelector('[data-settings-tab].selected')?.dataset.settingsTab||'',
    query:document.querySelector('#search')?.value||'', addOpen:visible('#add-dialog'),
    pending:visible('.v2-add-request')||visible('.v2-pending-row'),
-   archiveReleased,
+   archiveReleased, rows:[...document.querySelectorAll('#download-list .download-row[data-id]')].map(e=>e.dataset.id),
   };
   Promise.resolve(api.QAPerfSample('review',JSON.stringify(snapshot))).catch(()=>{}).finally(()=>{reporting=false});
  }

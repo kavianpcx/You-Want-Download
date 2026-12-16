@@ -389,7 +389,30 @@ def main():
                 finally:
                     close_add()
             attempt('add-url-invalid',invalid_link)
+            import_tree=[]
+            def sample_import_tree(mode,stage):
+                try:
+                    import psutil
+                except ImportError:
+                    limitations['native-import-memory']='Process-tree sampler was unavailable in the visual job.'
+                    return
+                try:
+                    parent=psutil.Process(w.element_info.process_id)
+                    processes=[]
+                    for child in [parent,*parent.children(recursive=True)]:
+                        try:
+                            info=child.memory_info()
+                            processes.append(dict(pid=child.pid,executable=child.name(),resident_bytes=info.rss,
+                                private_bytes=getattr(info,'private',None),main_app=child.pid==parent.pid))
+                        except (psutil.NoSuchProcess,psutil.AccessDenied):pass
+                    import_tree.append(dict(mode=mode,stage=stage,elapsed_ms=round((time.monotonic()-import_baseline)*1000),
+                        tree_resident_bytes=sum(item['resident_bytes'] for item in processes),processes=processes))
+                except (psutil.NoSuchProcess,psutil.AccessDenied) as err:
+                    import_tree.append(dict(mode=mode,stage=stage,error=str(err)))
+                (out/'native-import-process-tree.json').write_text(json.dumps(import_tree,indent=2))
+            import_baseline=time.monotonic()
             def review(mode='unrelated'):
+                sample_import_tree(mode,'before')
                 inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)
                 single=[host+'/sample.zip',host+'/logo.png',host+'/notes.pdf']
                 archive=[host+'/course-assets.part%02d.rar'%i for i in range(1,14)]
@@ -416,9 +439,12 @@ def main():
                     else:
                         pick(r,'sample.zip',('CheckBox','Text','DataItem'),True,15)
                     pic(r,'04-native-browser-import'+('' if mode=='unrelated' else '-'+mode))
+                    sample_import_tree(mode,'open')
                 finally:
                     r.close()
                 wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'browser dialog did not close',10)
+                time.sleep(.2)
+                sample_import_tree(mode,'closed+200ms')
             attempt('browser-import-3',review)
             for mode in ['multipart','mixed-partial','180','duplicate']:
                 attempt('browser-import-'+mode,lambda mode=mode:review(mode))
@@ -668,20 +694,33 @@ def main():
                       status='paused',total=1024,downloaded=0,createdAt='2026-12-01T10:00:00Z') for i in range(50)]
                 (cfg/'downloads.json').write_text(json.dumps({'items':local_rows,'settings':dict(settings,downloadDirectory=str(stage_downloads))}),encoding='utf-8')
                 probe=stage/'qa-probe';probe.mkdir()
-                launch(dict(env,APPDATA=str(stage_appdata),USERPROFILE=str(stage),YWD_QA_SCENARIO='slow-history',YWD_QA_RESULT_DIR=str(probe)))
-                w=window()
-                resize(w,min(1440,desk_w),min(900,desk_h))
-                r=w.rectangle();ffmpeg=shutil.which('ffmpeg')
+                width,height=min(1440,desk_w),min(900,desk_h)
+                ffmpeg=shutil.which('ffmpeg')
                 movie=None
                 recording=out/'instant-native-startup-navigation.mp4'
                 if ffmpeg:
+                    # Same rectangle resize() places the native window in.
+                    # Begin on the disposable desktop, before launching the process.
+                    left=0 if desk_w-width<24 else 12
+                    top=0 if desk_h-height<34 else 16
                     movie=subprocess.Popen([ffmpeg,'-y','-loglevel','error','-f','gdigrab','-framerate','30',
-                       '-draw_mouse','1','-offset_x',str(r.left),'-offset_y',str(r.top),'-video_size',
-                       f'{r.width()}x{r.height()}','-i','desktop','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
+                       '-draw_mouse','1','-offset_x',str(left),'-offset_y',str(top),'-video_size',
+                       f'{width}x{height}','-i','desktop','-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
                        '-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p',str(recording)],
                        stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+                begin=time.monotonic()
+                try:
+                    launch(dict(env,APPDATA=str(stage_appdata),USERPROFILE=str(stage),YWD_QA_SCENARIO='slow-history',YWD_QA_RESULT_DIR=str(probe)))
+                    w=window()
+                    resize(w,width,height)
+                except Exception:
+                    if movie and movie.poll() is None:movie.kill();movie.wait(3)
+                    raise
+                r=w.rectangle()
                 frames=[];stop=Event()
                 def fallback_frames():
+                    # Do not double-capture while FFmpeg is active.
+                    if movie and not stop.wait(.8) and movie.poll() is None:return
                     box=(r.left,r.top,r.right,r.bottom)
                     while not stop.is_set() and len(frames)<320:
                         try:
@@ -691,7 +730,6 @@ def main():
                         stop.wait(.1)
                 fallback=Thread(target=fallback_frames,daemon=True);fallback.start()
                 marks=[]
-                begin=time.monotonic()
                 def observe(label,**expected):
                     def read_matching():
                         state=json.loads((probe/'review.json').read_text(encoding='utf-8'))
@@ -703,7 +741,8 @@ def main():
                 def command(name):
                     temp=probe/'command.next';temp.write_text(name);temp.replace(probe/'command')
                 def click_until(target,**expected):
-                    btn=pick(w,target,('TabItem','Button'),True,4)
+                    is_tab=target=='Downloads' and expected.get('screen')=='settings'
+                    btn=pick(w,target,('TabItem','Button') if is_tab else ('Button',),not is_tab,4)
                     try: btn.invoke()
                     except Exception:btn.click_input()
                     try:return observe(target,**expected)
@@ -721,8 +760,8 @@ def main():
                     command('seed')
                     observe('First rows visible while tail is held',phase='tail-held',history='paging',screen='downloads')
                     click(w,'Search downloads',('Edit',),True,5)
-                    send_keys('Startup item 0')
-                    observe('Filtered the available rows',query='Startup item 0',history='paging')
+                    send_keys('Startup item 0',with_spaces=True)
+                    observe('Filtered the available rows',query='Startup item 0',history='paging',rows=['staged-0'])
                     fingerprints.append(pic(w,'instant-04-history-first-page-filtered-qa-fixture'))
                     click(w,'Search downloads',('Edit',),True,5);send_keys('^a{BACKSPACE}')
                     observe('Cleared the filter',query='',history='paging')
@@ -752,7 +791,7 @@ def main():
                     if movie and movie.poll() is None:
                         try:movie.communicate(input=b'q\n',timeout=6)
                         except subprocess.TimeoutExpired:movie.kill();movie.wait(3)
-                    if not recording.exists() or recording.stat().st_size<20000:
+                    if movie and movie.returncode!=0 or not recording.exists() or recording.stat().st_size<20000:
                         recording.unlink(missing_ok=True)
                         if len(frames)>4:
                             durations=[round(1000*(b[0]-a[0])) for a,b in zip(frames,frames[1:])]+[100]
@@ -826,7 +865,7 @@ def main():
                     if recorder and recorder.poll() is None:
                         try:recorder.communicate(input=b'q\n',timeout=6)
                         except subprocess.TimeoutExpired:recorder.kill();recorder.wait(3)
-                    if recording.exists() and recording.stat().st_size<20000:
+                    if recording.exists() and (recording.stat().st_size<20000 or recorder and recorder.returncode!=0):
                         recording.unlink()
                     for key,exists,value in reversed(old):
                         if not exists:
@@ -844,7 +883,8 @@ def main():
                 limitations['installed-native-browser']='Opt-in Chromium/native-host job not requested.'
             limitations.update({
                 'startup-fixture':'The marked history and add captures use intentional bridge delay during QA-only startup in an isolated profile. Real process startup is studied by the separate Windows benchmark, which does not include that delay.',
-                'native-footage':'Silent GIFs sample the actual hosted Windows window at ~7 fps; they do not measure frame cadence or performance.',
+                'native-import-memory-observation':'Process tree samples surround five actual companion windows and include the short-lived child when discoverable. Release latency and RSS are descriptive only; this is not a long-run memory-leak or system-wide pressure test.',
+                'native-footage':'Short regression GIFs sample the Windows window at ~7 fps. When available, end-to-end video uses 30 fps-requested desktop capture. Neither measures application frame pacing.',
                 'native-scaling':'Only the hosted DPI measured below was exercised; not 125/150/200% Windows scaling.',
                 'native-multi-monitor':'No multi-monitor movement, restore geometry across monitors, or Snap Layout flyout verification.',
                 'accessibility':'UI Automation samples and computed contrast only; not a full screen-reader or accessibility certification.',
