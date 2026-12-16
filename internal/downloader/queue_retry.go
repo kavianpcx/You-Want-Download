@@ -15,6 +15,7 @@ import (
 const maxQueueRetries = 10
 
 var errTransferStalled = errors.New("network route stalled while reading the file")
+var errQueueSingleStreamInterrupted = errors.New("single-connection download was interrupted")
 
 type transferHTTPError struct {
 	status, expected int
@@ -63,6 +64,11 @@ func (e *Engine) setQueueRetryLocked(j *Job, err error, now time.Time) bool {
 		return false
 	}
 	limit := e.queues[index].RetryLimit
+	// Stream recovery is independent of the optional additional queue
+	// retries. It frees the slot during backoff so other files keep moving.
+	if errors.Is(err, errQueueSingleStreamInterrupted) {
+		limit = max(limit, 1)
+	}
 	if limit <= 0 || limit > maxQueueRetries || j.QueueRetryCount >= limit {
 		return false
 	}
@@ -76,8 +82,8 @@ func (e *Engine) setQueueRetryLocked(j *Job, err error, now time.Time) bool {
 	return true
 }
 
-// SetQueueRetryLimit is opt-in. Zero disables future retries and cancels any
-// retries not yet launched, without modifying an active transfer.
+// SetQueueRetryLimit configures optional retries on top of the first built-in
+// single-stream recovery. Active transfers are not modified.
 func (e *Engine) SetQueueRetryLimit(id string, limit int) error {
 	if limit < 0 || limit > maxQueueRetries {
 		return errors.New("choose 0–10 automatic retries per file")

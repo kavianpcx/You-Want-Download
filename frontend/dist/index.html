@@ -371,7 +371,7 @@
        <input id="queue-retry-count" type="number" min="1" max="10" step="1" inputmode="numeric" value="2">
        <button id="queue-retry-save" type="button" class="secondary-btn"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save retry settings</span></button>
       </div>
-      <p class="queue-note">Does not retry permanent errors such as 404, or bypass file verification.</p>
+      <p class="queue-note">A dropped single-connection download gets one recovery attempt even with extra retries off. Permanent errors such as 404 are not retried.</p>
      </fieldset>
 
     </div>
@@ -419,6 +419,18 @@
 </div>
 <div id="update-notice-live" class="update-notice-live" role="status" aria-atomic="true"></div>
 <div id="download-context" class="download-context" role="menu" aria-label="Download actions" hidden></div>
+<aside id="download-failure-notice" class="download-failure-notice" aria-labelledby="download-failure-heading" hidden>
+ <div>
+  <strong id="download-failure-heading"></strong>
+  <bdi id="download-failure-file" data-no-translate hidden></bdi>
+  <p id="download-failure-reason"></p>
+ </div>
+ <div class="download-failure-actions">
+  <button type="button" class="secondary-btn" id="download-failure-details">Show affected file</button>
+  <button type="button" class="primary-btn" id="download-failure-ack">OK</button>
+ </div>
+</aside>
+<div id="download-failure-live" class="toast-sr-only" role="status" aria-atomic="true"></div>
 <div id="toast-status" class="toast-sr-only" role="status" aria-atomic="true"></div>
 
 </body></html>
