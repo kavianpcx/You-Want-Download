@@ -141,13 +141,13 @@
   container.before(sectionHeader);
   const descriptions={
    general:'Manage startup, clipboard, browser and language preferences.',
-   appearance:'Preview a look, then save to keep it.',
-   downloads:'Settings apply to new downloads.',
-   save:'Temporary parts and finished downloads go in the chosen folder.',
+   appearance:'',
+   downloads:'',
+   save:'',
    proxy:'Proxy settings apply to future or resumed downloads, not transfers already in progress.'
   };
   let section='general';
-  function paintSection(){heading.textContent=tab(section)?.textContent||'Settings';subtitle.textContent=local(descriptions[section]||'');}
+  function paintSection(){heading.textContent=tab(section)?.textContent||'Settings';subtitle.textContent=local(descriptions[section]||'');subtitle.hidden=!subtitle.textContent;}
   showSettingsTab=function(name){section=name==='connection'?'proxy':name;const result=initialShow(section);paintSection();return result};
   new MutationObserver(paintSection).observe(root,{attributes:true,attributeFilter:['lang']});
   paintSection();
@@ -155,6 +155,8 @@
   const clipboardFoot=group('general').querySelector('.setting-foot');
   if(clipboardFoot){controls('settings-autopaste').querySelector('.setting-info p').textContent=clipboardFoot.textContent;clipboardFoot.remove();}
   controls('settings-concurrency').after(controls('settings-segments'));
+  const repeatedProxyNote=group('proxy').querySelector('.setting-foot');
+  if(repeatedProxyNote)repeatedProxyNote.remove();
   group('proxy').append(...group('connection').children);
   const advanced=node('details',null,'v2-settings-advanced');advanced.append(own(node('summary','Advanced'),'Advanced'),controls('settings-retries'));group('downloads').append(advanced);
   const nativeLanguages=by('appearance-language');
