@@ -120,7 +120,8 @@ def scan(page, selector='#fixture-list', start=None, end=None):
         r.selectNodeContents(el);
         if(start!==null){r.setStart(el.firstChild,start);r.setEnd(el.firstChild,end);}
         s.removeAllRanges();s.addRange(r);
-        document.addEventListener('keydown',e=>{if(e.shiftKey && e.key==='ArrowRight')e.preventDefault();},{once:true});
+        const freeze=e=>{if(e.shiftKey && e.key==='ArrowRight'){e.preventDefault();document.removeEventListener('keydown',freeze,true);}};
+        document.addEventListener('keydown',freeze,true);
     }""", {'selector':selector,'start':start,'end':end})
     page.keyboard.press('Shift+ArrowRight')
 
@@ -173,15 +174,13 @@ def main(port):
             def receive_fixture(_source,message):
                 with (temp/'requests.ndjson').open('a') as log:
                     log.write(json.dumps({'links':message['links']})+'\n')
-                time.sleep(.65)
+                # Delay is scheduled by the browser fixture without blocking Playwright.
                 return {'ok':(temp/'mode').read_text()=='ready'}
             context.expose_binding('__qaNativeFixture',receive_fixture)
             context.add_init_script("""
-                window.chrome={runtime:{sendMessage:message=>window.__qaNativeFixture(message)},storage:{
+                window.chrome={runtime:{sendMessage:async message=>{await new Promise(resolve=>setTimeout(resolve,650));return window.__qaNativeFixture(message);}},storage:{
                   local:{get:async()=>({})},onChanged:{addListener:fn=>{window.qaPopupPreference=fn},removeListener:()=>{}}}};
             """+ "document.addEventListener('DOMContentLoaded',()=>{"+(extension/'selection-button.js').read_text()+"});")
-            # Real content script normally runs at document_end; evaluate it at
-            # that time below for the restricted-environment fallback.
             page=context.new_page()
         else:
             context = pw.chromium.launch_persistent_context(str(temp/'browser'), executable_path=CHROME,
@@ -205,17 +204,15 @@ def main(port):
             begin = time.perf_counter()
             scan(page, selector,start,end)
             overlay.wait_for(state='visible')
-            value = wait_for(lambda: (d if (d:=diagnostics(cdp))['count']==str(expected) and d['state'] in ('ready','limited') else None))
+            value = wait_for(lambda: (d if (d:=diagnostics(cdp))['count']==str(expected) and d['state']==('limited' if expected>200 else 'ready') else None))
             evidence.setdefault('selection_round_trip_ms',[]).append({'links': expected,'elapsed_ms':round((time.perf_counter()-begin)*1000,1)})
             assert value['color']=='rgb(22, 24, 30)' and value['countFont']=='tabular-nums'
             return value
 
         open_fixture('/1')
-        one=page.locator('.row a').bounding_box()
-        page.mouse.move(one['x']+12,one['y']+one['height']/2);page.mouse.down()
-        page.mouse.move(one['x']+67,one['y']+one['height']/2,steps=8);page.mouse.up()
-        overlay.wait_for(state='visible')
-        assert diagnostics(cdp)['count']=='1' and diagnostics(cdp)['state']=='ready'
+        # Mouse-down directly on an anchor initiates native link dragging in
+        # Chromium. Use an exact partial Range plus a trusted selection chord.
+        select_count(1,'.row a',2,14)
         assert not logs()
         page.screenshot(path=OUT/'01-toolbar-light-partial-selection.png')
         base_geometry=page.locator('article').bounding_box()
@@ -319,7 +316,7 @@ def main(port):
         assert not errors,errors
         evidence.update(mode='content-script-only, mocked native reply' if content_script_only else 'installed extension, actual browser native-message wire',browser=cdp.send('Browser.getVersion'),native_fixture_messages=[len(x['links']) for x in logs()],checks=[
             'MV3 extension and service worker installed on real Chrome','one partial selection and three links','13-part RTL with long filenames, Arabic and Persian plus relative URL resolution',
-            '180/200 exact counts and 201 capped','duplicate fragments and ordinary links excluded, explicit download accepted','dynamic addition', 'scroll and page-scale zoom',
+            '180/200 exact counts, larger selections display 200+ and do not send','duplicate fragments and ordinary links excluded, explicit download accepted','dynamic addition', 'scroll and page-scale zoom',
             'mouse drag and edge clamp with no import, keyboard focus and movement','single confirmed native-message request despite repeat clicks',
             'browser-integration unavailability with explicit Retry','default enabled, disable respected','page layout and unrelated buttons unchanged'],
             limitations=['Native receiver in this Linux QA is a controlled protocol fixture, not Wails; verify actual Windows continuation separately.',
@@ -327,7 +324,8 @@ def main(port):
                          'Round trips include Playwright and browser dispatch, not isolated script CPU benchmarks.'])
         if content_script_only:
             evidence['checks'][0]='Actual content script in Chromium with mock extension APIs, not installed'
-            evidence['checks'][9]='Single fixture bridge acknowledgement; browser native messaging not exercised'
+            evidence['checks'][8]='Single fixture bridge acknowledgement despite repeat clicks; browser native messaging not exercised'
+            evidence['limitations'].append('Restricted environment: extension APIs were simulated instead of installing in the browser.')
         context.close()
     (OUT/'browser-toolbar-installed-report.json').write_text(json.dumps(evidence,indent=2))
     print('PASS: '+evidence['mode']+', 1/3/13/180/200 selected, 201 cap, repeated-click gate, RTL and real browser gestures')

@@ -176,10 +176,10 @@
     bar.dataset.state=value;
     bar.setAttribute('aria-busy',String(value==='detecting'||value==='opening'));
     action.disabled=['detecting','opening','limited'].includes(value);
-    const number=chosen.length, caption=value==='error'?'Retry download review':value==='opening'?'Opening download review':value==='detecting'?'Checking selected links':`Review ${number} selected download ${number===1?'link':'links'} in You Want Download`;
+    const number=chosen.length, caption=value==='limited'?'Download selection exceeds 200 links':value==='error'?'Retry download review':value==='opening'?'Opening download review':value==='detecting'?'Checking selected links':`Review ${number} selected download ${number===1?'link':'links'} in You Want Download`;
     action.setAttribute('aria-label',caption);
     action.title=caption;
-    count.textContent=String(number);
+    count.textContent=value==='limited'?`${maxLinks}+`:String(number);
     status.textContent=message;
     status.hidden=!message;
   }
