@@ -8,13 +8,17 @@
  const stagedFixture=sessionStorage.getItem('ywd.qa.slow-history')==='1';
  if(stagedFixture){
   sessionStorage.removeItem('ywd.qa.slow-history');
+  try{const current=JSON.parse(localStorage.getItem('ywd.appearance.v1')||'{}');
+   localStorage.setItem('ywd.appearance.v1',JSON.stringify({...current,language:'en'}));
+  }catch{}
+  document.addEventListener('DOMContentLoaded',()=>window.ywdSetLanguage?.('en'),{once:true});
   const open=api.OpenHistory?.bind(api), page=api.HistoryPage?.bind(api), add=api.AddReviewedDownloads?.bind(api);
   if(open&&page){
    const label=document.createElement('span');label.textContent='QA fixture · delayed local history';
    label.style.cssText='position:fixed;inset-inline-start:18px;inset-block-end:38px;z-index:100;padding:4px 8px;border-radius:6px;background:#372608;color:#ffe4a0;font-size:12px';
    document.body.append(label);
-   api.OpenHistory=async (...args)=>{const seed=await open(...args);await new Promise(r=>setTimeout(r,4300));return seed;};
-   api.HistoryPage=async (...args)=>{const batch=await page(...args);await new Promise(r=>setTimeout(r,3600));return batch;};
+   api.OpenHistory=async (...args)=>{const seed=await open(...args);await new Promise(r=>setTimeout(r,6500));return seed;};
+   api.HistoryPage=async (...args)=>{const batch=await page(...args);await new Promise(r=>setTimeout(r,4200));return batch;};
    if(add)api.AddReviewedDownloads=async (...args)=>{await new Promise(r=>setTimeout(r,1900));return add(...args);};
   }
  }

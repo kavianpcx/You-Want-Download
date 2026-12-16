@@ -270,3 +270,7 @@ html[data-interface-design="v2"] .v2-add-request:not([hidden]){
 html[data-interface-design="v2"] .v2-add-request span{margin-inline-end:auto}
 html[data-interface-design="v2"] .v2-add-request svg{color:var(--v2-accent)}
 html[data-interface-design="v2"] .v2-add-request.has-error svg{color:var(--v2-error)}
+html[data-interface-design="v2"] .v2-global-status .v2-history-indicator{
+ margin-inline-start:auto;padding:0;
+}
+html[data-interface-design="v2"] .v2-global-status .v2-history-indicator[hidden]{display:none}

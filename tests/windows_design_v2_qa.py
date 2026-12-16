@@ -609,11 +609,12 @@ def main():
                 click(w,'همهٔ دانلودها',('Button',),True,15)
                 pic(w,'rtl-persian')
                 w.set_focus();send_keys('^%{F1}')
-            attempt('rtl',rtl)
             def staged_startup():
+                nonlocal w
                 resize(w,min(1440,desk_w),min(900,desk_h));all_page()
                 w.set_focus();send_keys('^%{F10}')
-                pick(w,'QA fixture',('Text',),True,9)
+                time.sleep(1.0);w=window()
+                pick(w,'QA fixture',('Text',),True,14)
                 pick(w,'Loading download history',('Text','DataItem'),True,7)
                 pic(w,'instant-01-shell-skeleton-qa-fixture')
                 action(w,'Updates')
@@ -632,6 +633,8 @@ def main():
                 pick(w,'Select new-visual-proof.zip',('DataItem','CheckBox'),True,12)
                 pic(w,'instant-06-add-confirmed-qa-fixture')
             attempt('native-staged-history-and-add',staged_startup)
+            w=window()
+            attempt('rtl',rtl)
             captured_dpi=ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(w.handle))
             def failed_v2_falls_back():
                 w.set_focus();send_keys('^%9')

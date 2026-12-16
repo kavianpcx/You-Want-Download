@@ -103,12 +103,20 @@
   const activity=ui('div','v2-global-counts');
   activity.append(statusMark,active,waiting);
   speed.classList.add('v2-technical','v2-metric');
-  statusBar.append(activity,speed);
+  const historyNote=ui('span','v2-history-note v2-history-indicator');
+  historyNote.hidden=true;historyNote.setAttribute('role','status');
+  statusBar.append(activity,speed,historyNote);
   document.querySelector('.main').append(statusBar);
   const number=n=>new Intl.NumberFormat(root.lang||'en').format(n);
   let railState='';
   const updateChrome=()=>{
    const jobs=state.items||[], queues=state.queues||[];
+   const showHistoryNote=root.dataset.historyState==='paging'&&jobs.length>0;
+   historyNote.hidden=!showHistoryNote;
+   if(showHistoryNote){
+    const copy=strings('Loading more downloads…');
+    if(historyNote.textContent!==copy)historyNote.textContent=copy;
+   }
    const running=jobs.filter(j=>j.status==='downloading');
    const started=jobs.filter(j=>j.status==='queued'||j.queueHeld).length;
    active.textContent=number(running.length)+' '+strings('active');

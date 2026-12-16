@@ -339,7 +339,7 @@ function renderView(next){
   pane.hidden=!active;pane.classList.toggle('active-screen',active);
  }
  if(view==='settings'&&previous!=='settings'){
-  hydrateSettings();$('settings-scroll').scrollTop=0;if(!isV2()||settingsTab==='connection')void loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting();
+  hydrateSettings();$('settings-scroll').scrollTop=0;if(!isV2()||['proxy','connection'].includes(settingsTab))void loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting();
  }
  if(document.documentElement.dataset.interfaceDesign==='v2'){
   document.documentElement.dataset.v2View=next;
@@ -746,8 +746,7 @@ function paintDownloadWindow(){
     cells.append(entry);
    }
    if(stop<length)cells.append(spacer(offsetForRow(length)-offsetForRow(stop)));
-   if(historyPending())cells.append(el('div','v2-history-note','Loading more downloads…'));
-   else if(isV2()&&historyBoot.phase==='error')cells.append(historyErrorCard());
+   if(isV2()&&historyBoot.phase==='error')cells.append(historyErrorCard());
 
    list.replaceChildren(cells);
    if(windowed)list.scrollTop=offset;
@@ -923,7 +922,7 @@ async function showWindowsStartupSetting(){
  }catch(e){card.hidden=false;$('start-on-sign-in-feedback').textContent=e?.message||'Could not read Windows Startup apps.';}
  finally{signInBusy=false}
 }
-function showSettingsTab(tab){if(settingsTab!==tab)settingsScroll.scrollTop=0;settingsTab=tab;if(tab==='general'&&view==='settings')void showWindowsStartupSetting();document.querySelectorAll('[data-settings-tab]').forEach(b=>{b.classList.toggle('selected',b.dataset.settingsTab===tab);b.setAttribute('aria-selected',String(b.dataset.settingsTab===tab))});document.querySelectorAll('[data-setting-group]').forEach(g=>g.hidden=g.dataset.settingGroup!==tab)}
+function showSettingsTab(tab){if(settingsTab!==tab)settingsScroll.scrollTop=0;settingsTab=tab;if(tab==='general'&&view==='settings')void showWindowsStartupSetting();if(isV2()&&view==='settings'&&(tab==='proxy'||tab==='connection'))void loadAdapters();document.querySelectorAll('[data-settings-tab]').forEach(b=>{b.classList.toggle('selected',b.dataset.settingsTab===tab);b.setAttribute('aria-selected',String(b.dataset.settingsTab===tab))});document.querySelectorAll('[data-setting-group]').forEach(g=>g.hidden=g.dataset.settingGroup!==tab)}
 const maxNetworkAdapters=32;
 function updateAdapterSummary(){
  const count=selectedAdapters.size;
@@ -949,7 +948,12 @@ function renderAdapters(){
    label.append(input,el('span','',adapter.label));container.append(label);
  }
 }
-async function loadAdapters(){const found=await task('NetworkInterfaces');if(Array.isArray(found)){adapters=found;renderAdapters()}}
+let pendingAdapters=null;
+async function loadAdapters(){
+ if(pendingAdapters)return pendingAdapters;
+ pendingAdapters=(async()=>{const found=await task('NetworkInterfaces');if(Array.isArray(found)){adapters=found;renderAdapters()}})();
+ try{return await pendingAdapters}finally{pendingAdapters=null;}
+}
 function openAdd(forceClipboard=false){return window.openPastedDownloads?.(forceClipboard)}
 function bindClicks(){
  initDownloadSorting();
