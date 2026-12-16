@@ -220,12 +220,22 @@ def public_update_check(window, exe, image_hash, env, out):
 
 
 def prepare_host(window,cfg,env,out,expected_hash):
-    action(window,'Settings');action(window,'General')
-    # Original and V2 use the same shipped desktop browser-setup bridge.
+    window.set_focus()
+    settings=action(window,'Settings')
+    # A fresh Original restart already opens the General pane. The settings
+    # tab strip can be collapsed, so do not require a separate visible tab.
     try:
-        action(window,'Set up in browser')
+        launcher=pick(window,'Set up in browser',('Button',),True,5)
     except AssertionError:
-        action(window,'Browser integration')
+        try:settings.invoke()
+        except Exception:settings.click_input()
+        try:
+            launcher=pick(window,'Set up in browser',('Button',),True,5)
+        except AssertionError:
+            general=pick(window,'General',('TabItem','Button','Text'),True,5)
+            general.click_input()
+            launcher=pick(window,'Set up in browser',('Button',),True,10)
+    launcher.click_input()
     button=pick(window,'Prepare extension folder',('Button',),True,15)
     wait(button.is_enabled,'No standard-location browser available for registration',12)
     button.click_input()

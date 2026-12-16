@@ -41,36 +41,45 @@ def trial(exe, segments, out, report):
             if a>b:return self.send_error(416)
             long=write and b-a+1>=CHUNK
             row=dict(name=name,start=a,end=b,request='GET' if write else 'HEAD',status=206 if span else 200,long=long,bytes=0,start_s=time.monotonic())
-            self.send_response(row['status'])
-            self.send_header('Content-Length',str(b-a+1))
-            self.send_header('Content-Type','application/octet-stream')
-            self.send_header('Accept-Ranges','bytes')
-            self.send_header('ETag','"rc-32m-fixture"')
-            if span:self.send_header('Content-Range',f'bytes {a}-{b}/{len(DATA)}')
-            self.end_headers()
             with lock:
                 calls.append(row)
                 if long:
                     active[name]=active.get(name,0)+1
                     peak_files=max(peak_files,len(active))
                     peak_per_file[name]=max(peak_per_file.get(name,0),active[name])
-            if not write:return
+            stage='headers'
             try:
+                self.send_response(row['status'])
+                self.send_header('Content-Length',str(b-a+1))
+                self.send_header('Content-Type','application/octet-stream')
+                self.send_header('Accept-Ranges','bytes')
+                self.send_header('ETag','"rc-32m-fixture"')
+                if span:self.send_header('Content-Range',f'bytes {a}-{b}/{len(DATA)}')
+                self.end_headers()
+                with lock:row['headers_sent_s']=time.monotonic()
+                stage='body'
+                if not write:return
                 for i in range(a,b+1,CHUNK):
                     block=DATA[i:min(i+CHUNK,b+1)]
                     self.wfile.write(block)
                     with lock:
                         row['bytes']+=len(block);row['last_write_s']=time.monotonic()
                     if i+len(block)<=b:time.sleep(.12 if name=='rc-bulk-0.bin' else .035)
-            except OSError:
-                pass
+            except OSError as error:
+                with lock:row.update(socket_error=dict(stage=stage,type=type(error).__name__,
+                    errno=error.errno,winerror=getattr(error,'winerror',None),message=str(error)))
             finally:
-                if long:
-                    with lock:
+                with lock:
+                    row['finished_s']=time.monotonic()
+                    if long:
                         active[name]-=1
                         if not active[name]:del active[name]
 
-    with tempfile.TemporaryDirectory(prefix='ywd-rc-work-',ignore_cleanup_errors=True) as temp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
+    class BenchServer(ThreadingHTTPServer):
+        # Four files x eight workers, plus probes; set before socket.listen().
+        request_queue_size=128
+
+    with tempfile.TemporaryDirectory(prefix='ywd-rc-work-',ignore_cleanup_errors=True) as temp, BenchServer(('127.0.0.1',0),Fixture) as server:
         Thread(target=server.serve_forever,daemon=True).start()
         host=f'http://127.0.0.1:{server.server_port}'
         root=Path(temp); folder=root/'Downloads';folder.mkdir()
@@ -168,6 +177,15 @@ def trial(exe, segments, out, report):
                      'Native Import window did not close',10)
                 pick(w,'Add URL',('Button',),True,10)
                 report['native_reviews'].append(dict(selected=n,companion_closed=True,main_still_responsive=True))
+        except Exception:
+            try:
+                persisted=app_state()
+                report['failure_persisted_jobs']=[{k:j.get(k) for k in ('fileName','status','error','downloaded','total')}
+                                                   for j in persisted['items']]
+                snap(w,'failure')
+            except Exception:
+                pass # Diagnostics must not replace the primary failure.
+            raise
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
             with lock:(out/f'http-connections-{segments}.json').write_text(json.dumps(calls,indent=2),encoding='utf-8')
@@ -177,11 +195,12 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('exe',type=lambda x:Path(x).resolve(strict=True))
     p.add_argument('--output',type=Path,default=Path('qa-rc-workflows'))
+    p.add_argument('--connections',type=int,choices=(1,4,8),nargs='+',default=[1,4,8])
     args=p.parse_args()
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':p.error('requires disposable Windows GitHub runner')
     args.output.mkdir(parents=True,exist_ok=True)
     records=[]
-    for segments in (1,4,8):
+    for segments in dict.fromkeys(args.connections):
         result={'connections_setting':segments,'passed':False}
         try:
             trial(args.exe,segments,args.output,result);result['passed']=True
