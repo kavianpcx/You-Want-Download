@@ -54,7 +54,8 @@ func TestImportActiveQueueDownloadPersistsBeforePausingAndResumes(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, err := e.Add(AddRequest{URL: srv.URL + "/fixture.bin", Connections: 1, SHA256: fmt.Sprintf("%x", sha256.Sum256(payload))})
+	testConnections(t, e, 1)
+	id, err := e.Add(AddRequest{URL: srv.URL + "/fixture.bin", SHA256: fmt.Sprintf("%x", sha256.Sum256(payload))})
 	if err != nil {
 		t.Fatal(err)
 	}

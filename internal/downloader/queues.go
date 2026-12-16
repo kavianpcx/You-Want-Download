@@ -177,7 +177,7 @@ func (e *Engine) SaveBatch(arg BatchRequest) (string, error) {
 				rollback()
 				return err
 			}
-			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: destination, Target: target, Status: "held", CreatedAt: now, QueueID: queueID, QueuePosition: position, QueueHeld: true, Connections: e.settings.Segments}
+			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: destination, Target: target, Status: "held", CreatedAt: now, QueueID: queueID, QueuePosition: position, QueueHeld: true}
 			e.jobs = append([]*Job{j}, e.jobs...)
 		}
 		if err := e.saveLocked(); err != nil {

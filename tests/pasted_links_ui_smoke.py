@@ -61,7 +61,7 @@ def run(port):
         expect(dialog.get_by_role("textbox",name="Paste links")).to_be_focused()
         expect(dialog.get_by_role("button",name="Start selected now")).to_be_disabled()
         expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/downloads")
-        expect(dialog.locator("#paste-defaults")).to_have_text("8 saved connections per file · Installers use their saved folder.")
+        expect(dialog.locator("#paste-defaults")).to_have_text("Installers use their saved folder.")
         assert page.evaluate("fixture.folderCalls") == 0
         page.keyboard.press("Escape")
         expect(dialog).not_to_be_visible()
@@ -121,7 +121,6 @@ def run(port):
         expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/current.zip")
         expect(dialog.locator("#add-advanced summary")).to_be_visible()
         dialog.locator("#add-advanced summary").click()
-        expect(dialog.get_by_role("combobox",name="Connections per file")).to_have_text("8 connections")
         expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/downloads")
         dialog.get_by_role("button",name="Choose another folder").click()
         dialog.get_by_role("button",name="Use saved download folders").click()
@@ -140,7 +139,7 @@ def run(port):
         expect(dialog).not_to_be_visible()
         assert page.evaluate("fixture.singles") == [{
             "url":"https://files.example/tool.exe","fileName":"renamed.exe",
-            "directory":"","connections":0,"scheduledAt":"","sha256":""
+            "directory":"","scheduledAt":"","sha256":""
         }]
         page.evaluate("fixture.clip=Array.from({length:200}, (_,i)=>'https://files.example/'+i+'.fixtureext').join('\\n')")
         page.locator("#new-download").focus()

@@ -120,7 +120,8 @@ func TestVerifiedDownloadHasOneCopyAtTheChosenDestination(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer e.Close()
-			id, err := e.Add(AddRequest{URL: srv.URL + "/exact.bin", Directory: chosen, SHA256: fmt.Sprintf("%x", sha256.Sum256(blob)), Connections: connections})
+			testConnections(t, e, connections)
+			id, err := e.Add(AddRequest{URL: srv.URL + "/exact.bin", Directory: chosen, SHA256: fmt.Sprintf("%x", sha256.Sum256(blob))})
 			if err != nil {
 				t.Fatal(err)
 			}

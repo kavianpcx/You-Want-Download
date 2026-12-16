@@ -98,7 +98,8 @@ func startResumable(t *testing.T, dir, url string, sum [32]byte) (*Engine, strin
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = e.Close() })
-	id, err := e.Add(AddRequest{URL: url, Connections: 1, SHA256: fmt.Sprintf("%x", sum)})
+	testConnections(t, e, 1)
+	id, err := e.Add(AddRequest{URL: url, SHA256: fmt.Sprintf("%x", sum)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +173,8 @@ func TestRestartAfterProcessKill(t *testing.T) {
 		if err := e.Init(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := e.Add(AddRequest{URL: url, Connections: 1, SHA256: os.Getenv("YWD_TEST_RESTART_HASH")}); err != nil {
+		testConnections(t, e, 1)
+		if _, err := e.Add(AddRequest{URL: url, SHA256: os.Getenv("YWD_TEST_RESTART_HASH")}); err != nil {
 			t.Fatal(err)
 		}
 		// The parent terminates this process without Engine.Close().

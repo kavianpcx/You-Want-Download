@@ -79,12 +79,12 @@
 
 /* Each statistic owns its column, even with wide digits or high zoom. */
 .table-header,.download-row{
- grid-template-columns:minmax(0,2fr) minmax(73px,.65fr) minmax(110px,1.3fr) minmax(77px,.72fr) minmax(87px,.68fr) 49px 66px;
+ grid-template-columns:minmax(0,2fr) minmax(73px,.65fr) minmax(110px,1.3fr) minmax(77px,.72fr) minmax(87px,.68fr) 66px;
  column-gap:11px;
 }
-:is(.col-size,.col-speed,.col-connections,.size-cell,.speed-cell,.connection-cell){text-align:end}
+:is(.col-size,.col-speed,.size-cell,.speed-cell){text-align:end}
 .table-header>*,.download-row>[role=gridcell]{min-width:0}
-.download-row :is(.size-cell,.speed-cell,.connection-cell){
+.download-row :is(.size-cell,.speed-cell){
  font-variant-numeric:tabular-nums lining-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .progress-description{gap:7px;min-width:0;font-variant-numeric:tabular-nums lining-nums}
@@ -93,7 +93,7 @@
 .status-cell .status-chip{max-width:100%;overflow:hidden;white-space:nowrap}
 .status-cell .status-chip::before{flex:none}
 @media(max-width:1020px){
- .table-header,.download-row{grid-template-columns:minmax(0,2fr) 68px minmax(98px,1.3fr) 74px 79px 46px 66px;column-gap:9px}
+ .table-header,.download-row{grid-template-columns:minmax(0,2fr) 68px minmax(98px,1.3fr) 74px 79px 66px;column-gap:9px}
 }
 @media(max-width:895px){
  .table-header,.download-row{grid-template-columns:minmax(0,2fr) 60px minmax(82px,1.3fr) 68px 74px 66px;column-gap:8px}

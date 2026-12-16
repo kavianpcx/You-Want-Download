@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strconv"
 	"sync/atomic"
 	"testing"
@@ -88,12 +90,13 @@ func TestLargeVerifiedDownloadUses32ConnectionBudget(t *testing.T) {
 	if settings.Segments != DefaultConnections {
 		t.Fatalf("fresh default is %d", settings.Segments)
 	}
-	id, err := e.Add(AddRequest{URL: server.URL + "/fixture.bin", Connections: 32, SHA256: fmt.Sprintf("%x", digest.Sum(nil))})
+	testConnections(t, e, 32)
+	id, err := e.Add(AddRequest{URL: server.URL + "/fixture.bin", SHA256: fmt.Sprintf("%x", digest.Sum(nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
 	job := await(t, e, id)
-	if job.Connections != 32 || !job.Verified || len(job.Parts) != 28 || peak.Load() <= 16 || peak.Load() > 28 {
+	if !job.Verified || len(job.Parts) != 28 || peak.Load() <= 16 || peak.Load() > 28 {
 		t.Fatalf("expected adaptive connection use above sixteen under the cap, verified output and 28 parts: peak %d, parts %d, verified %v", peak.Load(), len(job.Parts), job.Verified)
 	}
 	f, err := os.Open(job.Target)
@@ -107,7 +110,10 @@ func TestLargeVerifiedDownloadUses32ConnectionBudget(t *testing.T) {
 	}
 }
 
-func TestVerifiedRangesReach64ConcurrentRequests(t *testing.T) {
+func TestVerifiedRangesReach64ConcurrentRequests(t *testing.T)     { exerciseSocketLimit(t, 64, false) }
+func TestLegacyDownloadUsesNewGlobalLimitWhenResumed(t *testing.T) { exerciseSocketLimit(t, 32, true) }
+
+func exerciseSocketLimit(t *testing.T, limit int, legacy bool) {
 	const total = adaptiveMinPartSize * 64
 	const tag = `"large-file"`
 	var active, peak atomic.Int32
@@ -140,16 +146,43 @@ func TestVerifiedRangesReach64ConcurrentRequests(t *testing.T) {
 		<-r.Context().Done()
 	}))
 	defer server.Close()
-	e := newEngine(t, t.TempDir())
-	id, err := e.Add(AddRequest{URL: server.URL + "/large.bin", Connections: 64})
-	if err != nil {
-		t.Fatal(err)
+	dir := t.TempDir()
+	var id string
+	if legacy {
+		id = "legacy-file"
+		data, err := json.Marshal(map[string]any{
+			"settings": Settings{Segments: 16, Concurrency: 3},
+			"items": []map[string]any{{"id": id, "url": server.URL + "/large.bin", "status": "error", "connections": 16,
+				"singleConnectionOffer": true, "directory": dir, "target": filepath.Join(dir, "large.bin"), "fileName": "large.bin"}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "state.json"), data, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	waitOnRestart(t, "64 overlapping HTTP requests", func() bool { return peak.Load() >= 64 })
-	if got := peak.Load(); got != 64 {
-		t.Fatalf("opened %d requests, want 64", got)
+	e := newEngine(t, dir)
+	testConnections(t, e, limit)
+	if legacy {
+		if err := e.Resume(id); err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "state.json"))
+		if err != nil || bytes.Contains(raw, []byte(`"connections"`)) {
+			t.Fatalf("legacy connection override persisted: %v", err)
+		}
+	} else {
+		var err error
+		id, err = e.Add(AddRequest{URL: server.URL + "/large.bin"})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := e.Pause(id); err != nil {
-		t.Fatal(err)
+	// Register a defer before httptest.Close waits on the active handlers.
+	defer func() { _ = e.Pause(id) }()
+	waitOnRestart(t, fmt.Sprintf("%d overlapping HTTP requests", limit), func() bool { return peak.Load() >= int32(limit) })
+	if got := peak.Load(); got != int32(limit) {
+		t.Fatalf("opened %d requests, want %d", got, limit)
 	}
 }

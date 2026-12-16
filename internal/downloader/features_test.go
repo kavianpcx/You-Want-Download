@@ -111,7 +111,7 @@ func TestSettingsFolderRoutingAndPersistence(t *testing.T) {
 		t.Fatal(err)
 	}
 	job := await(t, e, id)
-	if job.Directory != installers || job.Connections != 8 {
+	if job.Directory != installers || e.Snapshot().Settings.Segments != 8 {
 		t.Fatalf("not using saved defaults: %+v", job)
 	}
 	checkFile(t, job)

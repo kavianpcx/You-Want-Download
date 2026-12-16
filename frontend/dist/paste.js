@@ -7,7 +7,7 @@
  const cap=30, maxPasteBytes=1024*1024;
  // Keep this aligned with maxPastedBytes in the native review parser.
  const pasteBytes=new TextEncoder();
- let savedFolder="", savedConnections=4, separateInstallerFolder=false, folderOverride="";
+ let savedFolder="", separateInstallerFolder=false, folderOverride="";
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false, browserBatch=false;
  const views={
    valid:['Not checked','link',''],
@@ -72,7 +72,6 @@
    advanced.hidden=!advancedEligible()||savingQueue;
    if(advanced.hidden)advanced.open=false;
    for(const field of advanced.querySelectorAll('input,select'))field.disabled=locked||advanced.hidden;
-   syncCustomSelect($('add-connections'));
    checkAll.disabled=locked||parsing||!rows.some(addable);
    selectAll.disabled=locked||parsing||defaultRows.length===0;
    selectAll.checked=marked>0&&marked===defaultRows.length;
@@ -140,9 +139,7 @@
    $('add-filename').value='';
    $('add-schedule').value='';
    $('add-checksum').value='';
-   $('add-connections').value=String(savedConnections);
    advanced.open=false;
-   syncCustomSelect($('add-connections'));
  }
  async function call(method,...args){
    if(!api?.[method])throw new Error('Open the installed app to use this action.');
@@ -235,7 +232,6 @@
      queuePicker.value=first?.value||'';
    }
    savedFolder=String(state.settings.downloadDirectory||'');
-   savedConnections=Number(state.settings.segments)||4;
    separateInstallerFolder=Boolean(state.settings.separatePrograms&&state.settings.programsDirectory);
    renderDestination();
    currentCheck=null;submitting=choosing=false;
@@ -329,8 +325,7 @@
  function renderDestination(){
    folder.value=folderOverride||savedFolder;
    folder.title=folder.value;
-   const connections=`${savedConnections} saved connection${savedConnections===1?'':'s'} per file`;
-   $('paste-defaults').textContent=connections+(folderOverride?' · Different folder for this operation only.':separateInstallerFolder?' · Installers use their saved folder.':' · Using saved download folder.');
+   $('paste-defaults').textContent=folderOverride?'Different folder for this operation only.':separateInstallerFolder?'Installers use their saved folder.':'Using saved download folder.';
  }
  $('paste-reset-folder').addEventListener('click',()=>{folderOverride='';renderDestination();sync();$('browse-directory').focus()});
  $('browse-directory').addEventListener('click',async()=>{
@@ -360,11 +355,8 @@
      }
      scheduledAt=date.toISOString();
    }
-   const chosenConnections=Number($('add-connections').value);
-   // A displayed default is not an explicit override: the engine can still
-   // route installers separately and apply the current saved connections.
-   const data={url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folderOverride,connections:chosenConnections===savedConnections?0:chosenConnections,scheduledAt,sha256:$('add-checksum').value.trim()};
-   const customized=single&&(data.fileName||data.scheduledAt||data.sha256||data.connections);
+   const data={url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folderOverride,scheduledAt,sha256:$('add-checksum').value.trim()};
+   const customized=single&&(data.fileName||data.scheduledAt||data.sha256);
    submitting=true;feedback('');sync();
    try{
      if(browserReview&&queueChoice.checked){

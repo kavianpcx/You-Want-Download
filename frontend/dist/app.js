@@ -12,19 +12,18 @@ let selectionAnchor = null, contextRow = null, contextScrollTop = 0;
 let detailsID = null, deferredDetailsFor = null, detailsTimer = 0;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
 const samples = [
- {id:'demo-1',fileName:'Design-assets.zip',url:'https://example.com/design-assets.zip',status:'downloading',total:912680550,downloaded:593240200,speed:6453451,connections:8,routes:[{label:'Wi-Fi',bytes:380000},{label:'Ethernet',bytes:890000}],directory:'C:\\Downloads',target:'C:\\Downloads\\Design-assets.zip',parts:[{start:0,end:100}]},
- {id:'demo-2',fileName:'Project-backup.tar',url:'https://example.com/backup.tar',status:'paused',total:3589323450,downloaded:1150744369,speed:0,connections:4,directory:'C:\\Downloads',target:'C:\\Downloads\\Project-backup.tar',parts:[{start:0,end:100}]},
- {id:'demo-3',fileName:'App-setup.exe',url:'https://example.com/setup.exe',status:'completed',total:56258100,downloaded:56258100,speed:0,connections:4,directory:'C:\\Downloads',target:'C:\\Downloads\\App-setup.exe',parts:[]},
- {id:'demo-4',fileName:'Archive-2026.7z',url:'https://example.com/archive.7z',status:'queued',total:null,downloaded:0,speed:0,connections:16,directory:'C:\\Downloads',target:'C:\\Downloads\\Archive-2026.7z',parts:[]}
+ {id:'demo-1',fileName:'Design-assets.zip',url:'https://example.com/design-assets.zip',status:'downloading',total:912680550,downloaded:593240200,speed:6453451,routes:[{label:'Wi-Fi',bytes:380000},{label:'Ethernet',bytes:890000}],directory:'C:\\Downloads',target:'C:\\Downloads\\Design-assets.zip',parts:[{start:0,end:100}]},
+ {id:'demo-2',fileName:'Project-backup.tar',url:'https://example.com/backup.tar',status:'paused',total:3589323450,downloaded:1150744369,speed:0,directory:'C:\\Downloads',target:'C:\\Downloads\\Project-backup.tar',parts:[{start:0,end:100}]},
+ {id:'demo-3',fileName:'App-setup.exe',url:'https://example.com/setup.exe',status:'completed',total:56258100,downloaded:56258100,speed:0,directory:'C:\\Downloads',target:'C:\\Downloads\\App-setup.exe',parts:[]},
+ {id:'demo-4',fileName:'Archive-2026.7z',url:'https://example.com/archive.7z',status:'queued',total:null,downloaded:0,speed:0,directory:'C:\\Downloads',target:'C:\\Downloads\\Archive-2026.7z',parts:[]}
 ];
 const mock = {
  State:async()=>state,
- Add:async x=>{const id='demo-'+Date.now();state.items.unshift({id,fileName:x.fileName || decodeURIComponent(new URL(x.url).pathname.split('/').at(-1)) || 'download',url:x.url,status:'queued',total:null,downloaded:0,speed:0,connections:x.connections||state.settings.segments,directory:x.directory||'Downloads',target:'Downloads',parts:[],sha256:x.sha256});refresh();return id},
+ Add:async x=>{const id='demo-'+Date.now();state.items.unshift({id,fileName:x.fileName || decodeURIComponent(new URL(x.url).pathname.split('/').at(-1)) || 'download',url:x.url,status:'queued',total:null,downloaded:0,speed:0,directory:x.directory||'Downloads',target:'Downloads',parts:[],sha256:x.sha256});refresh();return id},
  Pause:async id=>{state.items.find(i=>i.id===id).status='paused';refresh()},
  Resume:async id=>{state.items.find(i=>i.id===id).status='queued';refresh()},
  Remove:async id=>{state.items=state.items.filter(i=>i.id!==id);refresh()},
  UpdateSettings:async s=>{state.settings=s;refresh()},
- SetConnections:async(id,c)=>{state.items.find(i=>i.id===id).connections=c;refresh()},
  ChooseDirectory:async()=> 'C:\\Selected Downloads', Clipboard:async()=>'https://example.com/from-clipboard.zip', ShowFile:async()=>{},
  NetworkInterfaces:async()=>[{id:'Wi-Fi',label:'Wi-Fi · 192.168.1.100',address:'192.168.1.100',index:5},{id:'Ethernet',label:'Ethernet · 192.168.2.120',address:'192.168.2.120',index:10}],
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
@@ -356,7 +355,7 @@ function selectOnly(id){
 }
 const sortColumns={
  name:i=>i.fileName||'', size:i=>i.total, progress:i=>i.total==null&&i.status!=='completed'?null:percent(i),
- status:i=>i.queueHeld?'held':i.status||'', speed:i=>i.speed||0, connections:i=>i.connections
+ status:i=>i.queueHeld?'held':i.status||'', speed:i=>i.speed||0
 };
 const sortCollator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 let sortKey='',sortDir=1;
@@ -460,13 +459,11 @@ function closeDownloadMenu(restore=false){
 }
 const removeDialog=$('remove-download-dialog');
 let removeAction=null;
-function confirmDownloadRemoval(title,message,button,action,retry=false){
+function confirmDownloadRemoval(title,message,button,action){
  if(document.querySelector('dialog[open]'))return;
  $('remove-download-title').textContent=title;
  $('remove-download-message').textContent=message;
  $('remove-download-label').textContent=button;
- $('remove-download-note').hidden=retry;
- $('remove-download-accept').querySelector('use').setAttribute('href',retry?'#i-play':'#i-trash');
  removeAction=action;
  removeDialog.showModal();
  $('remove-download-cancel').focus();
@@ -477,26 +474,6 @@ $('remove-download-accept').addEventListener('click',()=>{
  const action=removeAction;removeAction=null;removeDialog.close();
  action?.();
 });
-const seenSingleConnectionOffers=new Set();
-function canRetrySingle(i){
- return typeof api?.RetrySingleConnection==='function' && i?.status==='error' && !i.queueHeld && !i.mirrorUrl && i.singleConnectionOffer;
-}
-function confirmSingleConnection(i){
- if(!canRetrySingle(i)||document.querySelector('dialog[open]'))return false;
- seenSingleConnectionOffers.add(i.id);
- confirmDownloadRemoval('Try one connection?', 'The server rejected multiple connections. Download this file from the beginning with one connection? Saved parts are kept until the new download finishes.', 'Download with one connection',()=>task('RetrySingleConnection',i.id),true);
- return true;
-}
-function watchSingleConnectionOffers(){
- let job;
- const active=new Set();
- for(const i of state.items){
-  if(canRetrySingle(i)){active.add(i.id);if(!job&&!seenSingleConnectionOffers.has(i.id))job=i;}
- }
- for(const id of seenSingleConnectionOffers)if(!active.has(id))seenSingleConnectionOffers.delete(id);
- if(job)confirmSingleConnection(job);
-}
-document.addEventListener('close',()=>setTimeout(watchSingleConnectionOffers,0),true);
 function showDownloadMenu(i,x,y){
  if(!selectedIds.has(i.id))selectRow(i.id);
  const selectedNow=()=>selectedItems();
@@ -526,7 +503,6 @@ function showDownloadMenu(i,x,y){
  const suffix=group.length>1?' selected':'';
  add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
  add('Resume'+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
- if(group.length===1&&canRetrySingle(group[0]))add('Download with one connection','play',jobs=>confirmSingleConnection(jobs[0]),true);
  add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
  add('Add to queue…','queue',(jobs,anchor,button)=>window.openYwdQueueAssignment?.(
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
@@ -593,8 +569,8 @@ function row(i){
  fill.style.width=percent(i)+'%';track.append(fill);const detail=el('div','progress-description');
  detail.append(el('span','',percent(i)+'%'),el('span','',formatSize(i.downloaded||0)));progress.append(track,detail);
  const status=el('div','status-cell');const mirrorActive=i.status==='downloading'&&!!i.mirrorUrl;const pill=el('span','status-chip '+i.status,i.queueHeld?'Held':mirrorActive?'Checking file':(statuses[i.status]||i.status));if(i.error||mirrorActive)pill.title=i.error||'Downloading missing bytes from the alternate server and verifying the complete file.';status.append(pill);
- const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');const connections=el('div','connection-cell',`${i.connections||state.settings.segments} ×`);
- for(const cell of [size,speed,connections])cell.title=cell.textContent;
+ const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');
+ for(const cell of [size,speed])cell.title=cell.textContent;
  const controls=el('div','row-controls');
  const method=['queued','downloading'].includes(i.status)?'Pause':['paused','error'].includes(i.status)?'Resume':null;
  const toggle=el('button','row-action row-transfer');toggle.type='button';toggle.dataset.part='transfer';
@@ -607,7 +583,7 @@ function row(i){
  const openFromButton=anchor=>{const b=anchor.getBoundingClientRect();showDownloadMenu(i,b.right-180,b.bottom+4)};
  more.addEventListener('click',e=>{e.stopPropagation();openFromButton(more)});
  controls.append(toggle,more);
- for(const cell of [file,size,progress,status,speed,connections,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
+ for(const cell of [file,size,progress,status,speed,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
  r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:true,detailsNow:i.status!=='completed'}));
  r.addEventListener('dblclick',e=>{if(!e.target.closest('button,input')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&i.status==='completed'){clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();task('ShowFile',i.id)}});
  r.addEventListener('contextmenu',e=>{e.preventDefault();if(e.clientX||e.clientY)showDownloadMenu(i,e.clientX,e.clientY);else openFromButton(more)});
@@ -680,7 +656,7 @@ function paintDownloadWindow(){
  const show=listRows.slice(first,stop);
  // Progress ticks outside the mounted window do not replace the visible DOM.
  const signature=JSON.stringify([listFilter,Boolean(state.items.length),length,first,stop,state.settings.segments,
-  show.map(j=>[j.id,j.fileName,j.url,j.mirrorUrl,j.status,j.total,j.downloaded,j.speed,j.connections,j.error,j.queueHeld,busyRows.has(j.id)])]);
+  show.map(j=>[j.id,j.fileName,j.url,j.mirrorUrl,j.status,j.total,j.downloaded,j.speed,j.error,j.queueHeld,busyRows.has(j.id)])]);
  if(signature===listSignature){syncRowSelection(false);return}
  listSignature=signature;
  if(length===0){
@@ -733,9 +709,8 @@ function renderSelected(){
  const routes=(i.routes||[]).filter(route=>route.bytes>0);
  $('detail-routes-row').hidden=!routes.length;
  $('detail-routes').replaceChildren(...routes.map(route=>el('li','',route.label+' · '+formatSize(route.bytes))));
- const select=$('detail-connections');select.value=String(i.connections||state.settings.segments);const canEdit=!['downloading','completed'].includes(i.status)&&!(i.parts?.length>0)&&!(i.downloaded>0);select.disabled=!canEdit;syncCustomSelect(select);$('save-connections').disabled=!canEdit;$('detail-info').textContent=canEdit?'Choose 1–64 connections. The server must support byte ranges to use more than one.':'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.';
 }
-function refresh(){renderList();propertiesUpdate();watchSingleConnectionOffers()}
+function refresh(){renderList();propertiesUpdate()}
 function hydrateSettings(){
  const s=state.settings;
  $('settings-concurrency').value=String(s.concurrency||3);
@@ -956,7 +931,7 @@ function bindClicks(){
  window.addEventListener('resize',scheduleDownloadWindow);
  window.addEventListener('resize',()=>{if(!$('download-context').querySelector('[aria-expanded=true]'))closeDownloadMenu()});
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openDownloadProperties(items[0].id)});
- $('close-details').addEventListener('click',()=>{closeDetails();renderSelected()});$('save-connections').addEventListener('click',async()=>{const jobs=selectedItems();if(jobs.length!==1)return;const n=Number($('detail-connections').value);const result=await task('SetConnections',jobs[0].id,n);if(result!==undefined||preview){if(preview)refresh();report('Connections updated')}});
+ $('close-details').addEventListener('click',()=>{closeDetails();renderSelected()});
  settingsForm.addEventListener('input',showSettingsDraft);
  settingsForm.addEventListener('change',showSettingsDraft);
  window.addEventListener('ywd-settings-draft',showSettingsDraft);

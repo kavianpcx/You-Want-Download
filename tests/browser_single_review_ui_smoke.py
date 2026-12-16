@@ -52,7 +52,7 @@ def run(base):
         expect(dialog.get_by_role("textbox", name="Paste links")).to_have_value(URL)
         expect(dialog.locator("#paste-rows bdi")).to_have_text(URL)
         expect(dialog.get_by_role("textbox", name="Save to")).to_have_value("/saved downloads")
-        expect(dialog.locator("#paste-defaults")).to_contain_text("8 saved connections")
+        expect(dialog.locator("#paste-defaults")).not_to_contain_text("connections")
         expect(start).to_be_enabled()
         assert page.evaluate("calls") == []
         dialog.get_by_role("button", name="Cancel", exact=True).click()
@@ -159,7 +159,7 @@ window.go.main.App.TakeBrowserLinks = async () => {
         cold.evaluate("window.releaseDefaults()")
         expect(cold_dialog).to_be_visible()
         expect(cold_dialog.get_by_role("textbox", name="Save to")).to_have_value("/saved downloads")
-        expect(cold_dialog.locator("#paste-defaults")).to_contain_text("8 saved connections")
+        expect(cold_dialog.locator("#paste-defaults")).not_to_contain_text("connections")
         assert cold.evaluate("calls") == []
         print("Browser confirmation: exact signed URLs, file-type labels/icons, selected starts and queue-only submission, cold defaults and folder override")
         browser.close()

@@ -65,10 +65,6 @@ window.go={main:{App:{
     Add:async req=>{fixture.calls.push(['single',req]);return 'new'},
     Pause:async id=>transfer(id,'paused','pause'),
     Resume:async id=>transfer(id,'downloading','resume'),
-    RetrySingleConnection:async id=>{
-        delete fixture.jobs.find(j=>j.id===id).singleConnectionOffer;
-        transfer(id,'queued','retry-single');
-    },
     ResumeOriginalLink:async(id,original,mirror)=>{
         const job=fixture.jobs.find(j=>j.id===id);
         if(job.url!==original || (job.mirrorUrl||'')!==mirror || job.queueHeld)throw new Error('Download changed');
@@ -97,7 +93,6 @@ window.go={main:{App:{
         }
         fixture.emit();
     },
-    SetConnections:async (id,n)=>fixture.calls.push(['connections',id,n]),
     Remove:async id=>{fixture.calls.push(['remove',id]);fixture.jobs=fixture.jobs.filter(j=>j.id!==id);fixture.emit()}
 }}};
 """
@@ -160,16 +155,8 @@ def existing_profile(page, base):
     assert 'clipboard' not in [call[0] for call in page.evaluate('fixture.calls')]
     text.fill('https://files.example/one.zip')
     dialog.locator('#add-advanced summary').click()
-    connections=dialog.get_by_role('combobox',name='Connections per file')
-    connections.press('ArrowDown')
-    connections.press('ArrowDown')
-    connections.press('Enter')
-    expect(connections).to_have_text('8 connections')
-    connections.press('ArrowDown')
-    expect(dialog.get_by_role('option',name='8 connections')).to_have_attribute('aria-selected','true')
-    connections.press('Escape')
+    expect(dialog.locator('#add-connections')).to_have_count(0)
     expect(dialog).to_be_visible()
-    expect(connections).to_have_attribute('aria-expanded','false')
 
 
 def filtered_actions(page, base):
@@ -294,7 +281,7 @@ def row_actions_and_ten_selected(page, base):
     assert page.evaluate('fixture.calls.at(-1)') == ['show file','complete']
 
 
-def connection_edit_uses_only_visible_selected_row(page, base):
+def file_details_show_only_visible_selected_row(page, base):
     page.goto(base+'?existing')
     grid=page.get_by_role('grid',name='Downloads')
     grid.get_by_role('checkbox',name='Select Failed.zip').check()
@@ -303,8 +290,8 @@ def connection_edit_uses_only_visible_selected_row(page, base):
     expect(page.locator('#details')).not_to_be_visible()
     grid.get_by_text('Failed.zip',exact=True).click()
     expect(page.locator('#details-title')).to_have_text('Failed.zip')
-    page.locator('#save-connections').click()
-    assert page.evaluate('fixture.calls.at(-1)') == ['connections','failed',4]
+    expect(page.locator('#detail-connections')).to_have_count(0)
+    expect(grid.get_by_role('columnheader').filter(has_text='CONN.')).to_have_count(0)
 
 
 def native_type_icons(page, base):
@@ -661,7 +648,7 @@ def numeric_columns_stay_separate(page, base):
     page.goto(base+'?existing')
     page.evaluate("""Object.assign(fixture.jobs[0],{total:992345678912345,downloaded:987345678912345,speed:5812345678,connections:16,status:'downloading'});fixture.emit()""")
     row=page.locator('#download-list .download-row').first
-    expect(row.locator('.connection-cell')).to_have_text('16 ×')
+    expect(row.locator('.connection-cell')).to_have_count(0)
     for width in [790,900,1010,1350]:
         page.set_viewport_size({'width':width,'height':530})
         assert row.evaluate("""row=>{
@@ -670,29 +657,19 @@ def numeric_columns_stay_separate(page, base):
           const header=[...document.querySelector('.table-header').children].filter(e=>e.getBoundingClientRect().width);
           return cells.every((el,i)=>(i===0||rects[i-1].right+3<=rects[i].left) &&
             Math.abs(header[i].getBoundingClientRect().left-rects[i].left)<=1) &&
-            [...row.querySelectorAll('.size-cell,.speed-cell,.connection-cell')].every(el=>!el.offsetWidth||el.scrollWidth<=el.clientWidth);
+            [...row.querySelectorAll('.size-cell,.speed-cell')].every(el=>!el.offsetWidth||el.scrollWidth<=el.clientWidth);
         }"""), f"numeric layout at {width}px"
         assert page.locator('#navigation').evaluate("nav=>[...nav.querySelectorAll('.nav-number')].every(badge=>badge.getBoundingClientRect().left-badge.previousElementSibling.getBoundingClientRect().right>=6&&badge.parentElement.getBoundingClientRect().right-badge.getBoundingClientRect().right>=7)"), f"sidebar badge at {width}px"
 
-def single_connection_confirmation(page, base):
+def settings_owns_the_connection_limit(page, base):
     page.goto(base+'?existing')
     page.evaluate("window.ywdStartupReady")
-    for selector in ('#add-connections', '#settings-segments', '#detail-connections'):
-        assert page.locator(selector).evaluate("select=>Array.from(select.options).some(option=>option.value==='64')")
-    dialog=page.get_by_role('dialog', name='Try one connection?')
+    assert page.locator('#settings-segments').evaluate("select=>Array.from(select.options).some(option=>option.value==='64')")
+    for selector in ('#add-connections', '#detail-connections', '.connection-cell', '.col-connections'):
+        expect(page.locator(selector)).to_have_count(0)
+    # Legacy data must not display a stale setting or a modal from v0.5.26.
     page.evaluate("fixture.jobs.find(j=>j.id==='failed').singleConnectionOffer=true;fixture.emit()")
-    expect(dialog).to_be_visible()
-    expect(dialog.get_by_role('button',name='Cancel')).to_be_focused()
-    page.keyboard.press('Escape')
-    page.evaluate("fixture.emit()")
-    expect(dialog).to_be_hidden()
-    assert page.evaluate("fixture.calls.filter(x=>x[0]==='retry-single')")==[]
-    page.locator('[data-id="failed"]').click(button='right')
-    page.get_by_role('menuitem',name='Download with one connection').click()
-    expect(dialog).to_be_visible()
-    dialog.get_by_role('button',name='Download with one connection').click()
-    expect(dialog).not_to_be_visible()
-    assert page.evaluate("fixture.calls.filter(x=>x[0]==='retry-single')")==[['retry-single','failed']]
+    expect(page.get_by_role('dialog', name='Try one connection?')).not_to_be_visible()
 
 
 def run(port):
@@ -700,7 +677,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [single_connection_confirmation,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,connection_edit_uses_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
+        for case in [settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

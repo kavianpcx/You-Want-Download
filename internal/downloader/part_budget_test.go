@@ -123,7 +123,7 @@ func TestExactByteRangesAt16And32Connections(t *testing.T) {
 			defer cancel()
 			dir := t.TempDir()
 			engine := New(filepath.Join(dir, "state.json"), dir)
-			job := &Job{ID: "budget", URL: server.URL, Status: "downloading", Connections: cap,
+			job := &Job{ID: "budget", URL: server.URL, Status: "downloading",
 				Directory: dir, Target: filepath.Join(dir, "data.bin"), SHA256: fmt.Sprintf("%x", original.Sum(nil))}
 			routes := []downloadRoute{{client: server.Client(), label: "first"}}
 			if cap == 32 {
@@ -131,7 +131,7 @@ func TestExactByteRangesAt16And32Connections(t *testing.T) {
 				// not actual multi-ISP routing hardware.
 				routes = append(routes, downloadRoute{client: server.Client(), label: "second"})
 			}
-			if err := engine.downloadWithRoutes(ctx, job, Settings{}, routes); err != nil {
+			if err := engine.downloadWithRoutes(ctx, job, Settings{Segments: cap}, routes); err != nil {
 				t.Fatalf("transfer: %v (peak %d, requests %d)", err, peak.Load(), received.Load())
 			}
 			f, err := os.Open(job.Target)

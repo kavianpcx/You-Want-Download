@@ -131,7 +131,8 @@ func TestSegmentedExactData(t *testing.T) {
 	srv, counter := fixture(t, false)
 	dir := t.TempDir()
 	e := newEngine(t, dir)
-	id, err := e.Add(AddRequest{URL: srv.URL + "/file.zip", Connections: 8})
+	testConnections(t, e, 8)
+	id, err := e.Add(AddRequest{URL: srv.URL + "/file.zip"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +152,8 @@ func TestSegmentedExactData(t *testing.T) {
 func TestSingleConnectionOverride(t *testing.T) {
 	srv, counter := fixture(t, false)
 	e := newEngine(t, t.TempDir())
-	id, err := e.Add(AddRequest{URL: srv.URL + "/data", Connections: 1})
+	testConnections(t, e, 1)
+	id, err := e.Add(AddRequest{URL: srv.URL + "/data"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +166,8 @@ func TestSingleConnectionOverride(t *testing.T) {
 func TestRangeUnsupportedFallback(t *testing.T) {
 	srv, counter := fixture(t, false)
 	e := newEngine(t, t.TempDir())
-	id, err := e.Add(AddRequest{URL: srv.URL + "/no-range", Connections: 32})
+	testConnections(t, e, 32)
+	id, err := e.Add(AddRequest{URL: srv.URL + "/no-range"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +184,8 @@ func TestPauseRestartResume(t *testing.T) {
 	if err := e.Init(); err != nil {
 		t.Fatal(err)
 	}
-	id, err := e.Add(AddRequest{URL: srv.URL + "/slow", Connections: 1})
+	testConnections(t, e, 1)
+	id, err := e.Add(AddRequest{URL: srv.URL + "/slow"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +262,7 @@ func TestRejectCorruptRangeAndUnsafeURL(t *testing.T) {
 	}
 	t.Fatal("bad-range never rejected")
 }
-func TestPerDownloadSettingsAndNoOverwrite(t *testing.T) {
+func TestGlobalDownloadSettingsAndNoOverwrite(t *testing.T) {
 	srv, _ := fixture(t, false)
 	dir := t.TempDir()
 	e := newEngine(t, dir)
@@ -273,10 +277,10 @@ func TestPerDownloadSettingsAndNoOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	j, _ := e.Get(id)
-	if j.Connections != 16 || j.FileName != "data (1).zip" {
+	if j.FileName != "data (1).zip" {
 		t.Fatalf("override and naming broken: %+v", j)
 	}
-	if err := e.SetConnections(id, 2); err != nil {
+	if err := e.UpdateSettings(Settings{Concurrency: 2, Segments: 2}); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.Resume(id); err != nil {
@@ -333,18 +337,9 @@ func TestPastedURLFallsBackToPlainGetWithoutLosingQuery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			waitOnRestart(t, "single connection offer", func() bool {
-				j, _ := e.Get(id)
-				return j.SingleConnectionOffer
-			})
-			if plain.Load() != 1 {
-				t.Fatalf("started downloading before consent: %d", plain.Load())
-			}
-			if err := e.RetrySingleConnection(id); err != nil {
-				t.Fatal(err)
-			}
+
 			checkFile(t, await(t, e, id))
-			if ranges.Load() != 1 || plain.Load() != 3 {
+			if ranges.Load() != 1 || plain.Load() != 2 {
 				t.Fatalf("got %d range and %d full requests", ranges.Load(), plain.Load())
 			}
 		})
@@ -377,16 +372,29 @@ func TestBrowserSessionRefusalHasActionableError(t *testing.T) {
 	t.Fatal("missing HTTP refusal")
 }
 
-func TestMultipartRejectionOffersSingleConnectionWithoutOverwritingParts(t *testing.T) {
+func TestMultipartRejectionRetriesOnceWithoutOverwritingParts(t *testing.T) {
 	data := bytes.Repeat([]byte{1, 2, 3, 4, 0xFF}, 300000)
 	var plain atomic.Int32
 	reject := make(chan struct{})
+	finish := make(chan struct{})
+	defer func() { close(finish) }()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw := r.Header.Get("Range")
 		if raw == "" {
-			plain.Add(1)
+			attempt := plain.Add(1)
 			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 			w.Header().Set("ETag", `"same"`)
+			w.WriteHeader(200)
+			w.(http.Flusher).Flush()
+			if attempt > 1 {
+				select {
+				case <-finish:
+				case <-r.Context().Done():
+					return
+				}
+			} else {
+				return
+			}
 			_, _ = w.Write(data)
 			return
 		}
@@ -412,29 +420,37 @@ func TestMultipartRejectionOffersSingleConnectionWithoutOverwritingParts(t *test
 	}))
 	defer server.Close()
 	e := newEngine(t, t.TempDir())
-	id, err := e.Add(AddRequest{URL: server.URL + "/fixture.bin", Connections: 32})
+	testConnections(t, e, 32)
+	id, err := e.Add(AddRequest{URL: server.URL + "/fixture.bin"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	waitOnRestart(t, "saved first segment", func() bool { j, _ := e.Get(id); return j.Downloaded >= int64(len(data)/2) })
 	close(reject)
-	waitOnRestart(t, "single connection offer", func() bool { j, _ := e.Get(id); return j.SingleConnectionOffer })
+	waitOnRestart(t, "plain retry started", func() bool { return plain.Load() == 2 })
 	j, _ := e.Get(id)
-	firstPart := e.partPath(j, 0)
+	firstPart := originalPartPath(j, 0)
 	original, err := os.ReadFile(firstPart)
-	if err != nil || !bytes.Equal(original, data[:len(data)/2]) || plain.Load() != 1 {
-		t.Fatalf("expected preserved partial and one availability check: %v, %d, %d", err, len(original), plain.Load())
+	if err != nil || !bytes.Equal(original, data[:len(data)/2]) {
+		t.Fatalf("old partial was not preserved: %v, %d", err, len(original))
 	}
 	if _, err := os.Stat(j.Target); !os.IsNotExist(err) {
-		t.Fatal("published file before consent")
+		t.Fatal("published incomplete file")
 	}
-	if err := e.RetrySingleConnection(id); err != nil {
-		t.Fatal(err)
-	}
+	finish <- struct{}{}
 	j = await(t, e, id)
 	got, err := os.ReadFile(j.Target)
-	if err != nil || !bytes.Equal(data, got) || j.Connections != 1 || plain.Load() != 3 {
-		t.Fatalf("bad confirmed single-connection result: %v, %d, %d", err, len(got), plain.Load())
+	if err != nil || !bytes.Equal(data, got) || e.Snapshot().Settings.Segments != 32 || plain.Load() != 2 {
+		t.Fatalf("bad automatic single-connection result: %v, %d, %d", err, len(got), plain.Load())
 	}
 	waitOnRestart(t, "old part cleanup", func() bool { _, err := os.Stat(firstPart); return os.IsNotExist(err) })
+}
+
+func testConnections(t *testing.T, e *Engine, n int) {
+	t.Helper()
+	cfg := e.Snapshot().Settings
+	cfg.Segments = n
+	if err := e.UpdateSettings(cfg); err != nil {
+		t.Fatal(err)
+	}
 }

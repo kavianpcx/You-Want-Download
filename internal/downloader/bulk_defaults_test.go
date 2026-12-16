@@ -26,8 +26,8 @@ func TestReviewedDownloadsRespectSavedRoutingAndConnections(t *testing.T) {
 	want := map[string]string{ids[0]: downloadDir, ids[1]: installerDir, overrides[0]: alternateDir}
 	for id, dir := range want {
 		job := await(t, e, id)
-		if job.Directory != dir || job.Connections != 8 {
-			t.Fatalf("destination or saved connections not applied: want %q and 8, got %q and %d", dir, job.Directory, job.Connections)
+		if job.Directory != dir || e.Snapshot().Settings.Segments != 8 {
+			t.Fatalf("destination or saved connections not applied: want %q and 8, got %q and %d", dir, job.Directory, e.Snapshot().Settings.Segments)
 		}
 	}
 	saved := e.Snapshot().Settings

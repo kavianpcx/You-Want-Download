@@ -75,7 +75,8 @@ func TestExpiredLinkRefreshResumesExactBytesAndRejectsChangedSource(t *testing.T
 	dir := t.TempDir()
 	e := newEngine(t, dir)
 	original := srv.URL + "/file.zip?token=expired"
-	id, err := e.Add(AddRequest{URL: original, FileName: "file.zip", Connections: 1})
+	testConnections(t, e, 1)
+	id, err := e.Add(AddRequest{URL: original, FileName: "file.zip"})
 	if err != nil {
 		t.Fatal(err)
 	}
