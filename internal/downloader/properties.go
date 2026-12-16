@@ -104,7 +104,8 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		}
 		if replaceParts {
 			j.ID = newID()
-			j.DirectRefresh = false
+			j.DirectRefresh, j.SingleConnectionOffer = false, false
+			j.PreviousParts = 0
 			j.QueueRetryAt, j.QueueRetryCount = "", 0
 			j.Parts, j.Routes, j.Total = nil, nil, nil
 			j.Downloaded, j.Speed, j.Validator, j.Verified = 0, 0, "", false
@@ -120,6 +121,9 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 			if _, err := hex.DecodeString(old.ID); err == nil {
 				for i := range old.Parts {
 					_ = os.Remove(e.partPath(&old, i))
+				}
+				for i := 0; i < old.PreviousParts; i++ {
+					_ = os.Remove(originalPartPath(&old, i))
 				}
 			}
 		}

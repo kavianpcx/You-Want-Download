@@ -106,3 +106,50 @@ func TestLargeVerifiedDownloadUses32ConnectionBudget(t *testing.T) {
 		t.Fatalf("published output mismatch: %d bytes, %v", n, err)
 	}
 }
+
+func TestVerifiedRangesReach64ConcurrentRequests(t *testing.T) {
+	const total = adaptiveMinPartSize * 64
+	const tag = `"large-file"`
+	var active, peak atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var first, last int64
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &first, &last); err != nil {
+			http.Error(w, "Range required", 400)
+			return
+		}
+		w.Header().Set("ETag", tag)
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", first, last, total))
+		w.Header().Set("Content-Length", strconv.FormatInt(last-first+1, 10))
+		if first != last {
+			if last-first+1 != adaptiveMinPartSize || r.Header.Get("If-Range") != tag {
+				t.Error("unexpected part or validator")
+			}
+			n := active.Add(1)
+			defer active.Add(-1)
+			for old := peak.Load(); n > old && !peak.CompareAndSwap(old, n); old = peak.Load() {
+			}
+		}
+		w.WriteHeader(http.StatusPartialContent)
+		if first == last {
+			_, _ = w.Write([]byte{0})
+			return
+		}
+		// Ship validated headers, but keep the part open so real overlapping HTTP
+		// requests can be counted without downloading 256 MiB in this pacing test.
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	}))
+	defer server.Close()
+	e := newEngine(t, t.TempDir())
+	id, err := e.Add(AddRequest{URL: server.URL + "/large.bin", Connections: 64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitOnRestart(t, "64 overlapping HTTP requests", func() bool { return peak.Load() >= 64 })
+	if got := peak.Load(); got != 64 {
+		t.Fatalf("opened %d requests, want 64", got)
+	}
+	if err := e.Pause(id); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -61,7 +61,7 @@ Under **Tools → Options / Settings**:
 | Tab | Options and behavior |
 | --- | --- |
 | **General** | Auto-fill the Add URL box from clipboard on opening. |
-| **Connection** | Save **1, 2, 4, 8, 10, 12, 16, 24 or 32 default connections per file**, choose **System default** or **Combine adapters**, and select available IPv4 network adapters. Fresh installs default to 8. Above 16, the app ramps up only for large files with verified byte ranges and no speed limit. Eligible files can be split into up to 64 parts without opening more than 32 connections. |
+| **Connection** | Save **1, 2, 4, 8, 10, 12, 16, 24, 32 or 64 default connections per file**, choose **System default** or **Combine adapters**, and select available IPv4 network adapters. Fresh installs default to 8. Above 16, the app ramps up only for large files with verified byte ranges and no speed limit. If the server refuses parallel requests but accepts a normal download, the app asks before restarting that file with one connection. |
 | **Save To** | Default download folder; optionally store downloaded software installers (`.exe`, `.msi`, `.msix`, `.appx`) in their own directory. Does **not** silently install software or change Windows' installed-program paths. |
 | **Downloads** | FIFO queue, 1–8 concurrent downloads, a minimum retry budget, and a bandwidth limit per file shared across its connections. |
 | **Proxy / SOCKS** | Optional `http://`, `https://`, or `socks5://` proxy URL without credentials. Empty means use proxy environment settings. |

@@ -23,7 +23,7 @@ import (
 )
 
 const MinPartSize int64 = 512 * 1024
-const MaxConnections = 32
+const MaxConnections = 64
 const DefaultConnections = 8
 
 var rangePattern = regexp.MustCompile(`^bytes\s+(\d+)-(\d+)/(\d+|\*)$`)
@@ -53,32 +53,35 @@ type RouteUsage struct {
 }
 
 type Job struct {
-	QueueID         string       `json:"queueId,omitempty"`
-	QueuePosition   int          `json:"queuePosition,omitempty"`
-	QueueHeld       bool         `json:"queueHeld,omitempty"`
-	ID              string       `json:"id"`
-	URL             string       `json:"url"`
-	MirrorURL       string       `json:"mirrorUrl,omitempty"`
-	MirrorValidator string       `json:"mirrorValidator,omitempty"`
-	FileName        string       `json:"fileName"`
-	Directory       string       `json:"directory"`
-	Target          string       `json:"target"`
-	Status          string       `json:"status"`
-	CreatedAt       string       `json:"createdAt"`
-	ScheduledAt     string       `json:"scheduledAt,omitempty"`
-	Total           *int64       `json:"total"`
-	Downloaded      int64        `json:"downloaded"`
-	Speed           int64        `json:"speed"`
-	Error           string       `json:"error,omitempty"`
-	DirectRefresh   bool         `json:"directRefresh,omitempty"`
-	Validator       string       `json:"validator,omitempty"`
-	Connections     int          `json:"connections"`
-	Parts           []Part       `json:"parts,omitempty"`
-	Routes          []RouteUsage `json:"routes,omitempty"`
-	SHA256          string       `json:"sha256,omitempty"`
-	Verified        bool         `json:"verified,omitempty"`
-	QueueRetryAt    string       `json:"queueRetryAt,omitempty"`
-	QueueRetryCount int          `json:"queueRetryCount,omitempty"`
+	QueueID               string       `json:"queueId,omitempty"`
+	QueuePosition         int          `json:"queuePosition,omitempty"`
+	QueueHeld             bool         `json:"queueHeld,omitempty"`
+	ID                    string       `json:"id"`
+	URL                   string       `json:"url"`
+	MirrorURL             string       `json:"mirrorUrl,omitempty"`
+	MirrorValidator       string       `json:"mirrorValidator,omitempty"`
+	FileName              string       `json:"fileName"`
+	Directory             string       `json:"directory"`
+	Target                string       `json:"target"`
+	Status                string       `json:"status"`
+	CreatedAt             string       `json:"createdAt"`
+	ScheduledAt           string       `json:"scheduledAt,omitempty"`
+	Total                 *int64       `json:"total"`
+	Downloaded            int64        `json:"downloaded"`
+	Speed                 int64        `json:"speed"`
+	Error                 string       `json:"error,omitempty"`
+	SingleConnection      bool         `json:"singleConnection,omitempty"`
+	SingleConnectionOffer bool         `json:"singleConnectionOffer,omitempty"`
+	PreviousParts         int          `json:"previousParts,omitempty"`
+	DirectRefresh         bool         `json:"directRefresh,omitempty"`
+	Validator             string       `json:"validator,omitempty"`
+	Connections           int          `json:"connections"`
+	Parts                 []Part       `json:"parts,omitempty"`
+	Routes                []RouteUsage `json:"routes,omitempty"`
+	SHA256                string       `json:"sha256,omitempty"`
+	Verified              bool         `json:"verified,omitempty"`
+	QueueRetryAt          string       `json:"queueRetryAt,omitempty"`
+	QueueRetryCount       int          `json:"queueRetryCount,omitempty"`
 }
 type Snapshot struct {
 	Queues   []DownloadQueue `json:"queues,omitempty"`
@@ -404,7 +407,7 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 	}
 	if count < 1 || count > MaxConnections {
 		e.mu.Unlock()
-		return "", errors.New("connections must be 1–32")
+		return "", errors.New("connections must be 1–64")
 	}
 	j := &Job{ID: newID(), URL: link, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, Connections: count, SHA256: digest}
 	e.jobs = append([]*Job{j}, e.jobs...)
@@ -456,6 +459,7 @@ func (e *Engine) Resume(id string) error {
 	}
 	if err == nil && j.Status != "completed" {
 		j.Status = "queued"
+		j.SingleConnectionOffer = false
 		j.Error = ""
 		j.ScheduledAt = ""
 		j.QueueRetryAt, j.QueueRetryCount = "", 0
@@ -517,7 +521,7 @@ func (e *Engine) UpdateSettings(s Settings) error {
 		s = old
 	}
 	if s.Concurrency < 1 || s.Concurrency > 8 || s.Segments < 1 || s.Segments > MaxConnections || s.Retries < 0 || s.Retries > 5 {
-		return errors.New("simultaneous downloads 1–8, connections per file 1–32, retries 0–5")
+		return errors.New("simultaneous downloads 1–8, connections per file 1–64, retries 0–5")
 	}
 	if s.SpeedLimitKiB != 0 && (s.SpeedLimitKiB < 64 || s.SpeedLimitKiB > 1048576) {
 		return errors.New("per-file speed limit must be 0 (unlimited) or 64–1048576 KiB/s")
@@ -571,7 +575,7 @@ func (e *Engine) UpdateSettings(s Settings) error {
 }
 func (e *Engine) SetConnections(id string, count int) error {
 	if count < 1 || count > MaxConnections {
-		return errors.New("connections must be 1–32")
+		return errors.New("connections must be 1–64")
 	}
 	e.mu.Lock()
 	j, err := e.findLocked(id)
@@ -585,6 +589,10 @@ func (e *Engine) SetConnections(id string, count int) error {
 			err = errors.New("this download has partial data; remove and re-add it to change connections")
 		default:
 			j.Connections = count
+			if count > 1 {
+				j.SingleConnection = false
+			}
+			j.SingleConnectionOffer = false
 		}
 	}
 	e.mu.Unlock()
@@ -707,7 +715,10 @@ func (e *Engine) execute(ctx context.Context, j *Job) {
 			} else {
 				j.Status = "error"
 				j.Error = err.Error()
-				retrying = e.setQueueRetryLocked(j, err, time.Now())
+				j.SingleConnectionOffer = errors.Is(err, errOfferSingleConnection)
+				if !j.SingleConnectionOffer {
+					retrying = e.setQueueRetryLocked(j, err, time.Now())
+				}
 			}
 		}
 		j.Speed = 0
@@ -765,7 +776,7 @@ func (e *Engine) probe(ctx context.Context, client *http.Client, raw string, all
 		http.StatusRequestedRangeNotSatisfiable, http.StatusNotImplemented:
 		if !allowPlainGET {
 			defer res.Body.Close()
-			return nil, false, "", transferHTTPError{status: res.StatusCode, retryAfter: res.Header.Get("Retry-After")}
+			return nil, false, "", transferHTTPError{status: res.StatusCode, expected: http.StatusPartialContent, retryAfter: res.Header.Get("Retry-After")}
 		}
 		res.Body.Close()
 		res, err = e.clientRequest(ctx, client, http.MethodGet, raw, nil)
@@ -896,22 +907,43 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	e.mu.Lock()
 	previousSize, previousValidator := j.Total, j.Validator
 	allowPlainGET := len(j.Parts) == 0 && !j.DirectRefresh
+	one := j.SingleConnection
+	configured := j.Connections
+	if configured < 1 {
+		configured = settings.Segments
+	}
+	needsConsent := configured > 1 && !j.DirectRefresh && j.MirrorURL == ""
+	if one {
+		routes = routes[:1]
+	}
 	e.mu.Unlock()
 	for index, route := range routes {
 		go func() {
 			probeCtx, stop := context.WithTimeout(ctx, timeout)
 			defer stop()
-			n, r, v, err := e.probe(probeCtx, route.client, j.URL, allowPlainGET)
+			var n *int64
+			var r bool
+			var v string
+			var err error
+			if one {
+				n, v, err = e.probePlain(probeCtx, route.client, j.URL)
+			} else {
+				n, r, v, err = e.probe(probeCtx, route.client, j.URL, allowPlainGET && !needsConsent)
+			}
 			probes <- probeResult{index, route, n, r, v, err}
 		}()
 	}
 	var firstProbeErr error
+	var refusedRoute *http.Client
 	var fallback probeResult
 	var primary probeResult
 	matches := make([]bool, len(routes))
 	for range routes {
 		result := <-probes
 		if result.err != nil {
+			if refusedRoute == nil && batchRejected(result.err) {
+				refusedRoute = result.route.client
+			}
 			if firstProbeErr == nil {
 				firstProbeErr = result.err
 			}
@@ -935,6 +967,9 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 		return err
 	}
 	if fallback.route.client == nil {
+		if needsConsent && refusedRoute != nil && e.canDownloadPlain(ctx, refusedRoute, j.URL, previousSize, previousValidator) {
+			return errOfferSingleConnection
+		}
 		var rejected transferHTTPError
 		if errors.As(firstProbeErr, &rejected) {
 			switch rejected.status {
@@ -1000,6 +1035,11 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 		e.mu.Unlock()
 		return err
 	}
+	if one && ((previousSize != nil && size != nil && *previousSize != *size) ||
+		(previousValidator != "" && validator != "" && previousValidator != validator)) {
+		e.mu.Unlock()
+		return errors.New("remote file changed; saved data was kept; get a fresh direct link")
+	}
 	if savedBytes > 0 {
 		// Never append a newer representation, or silently delete a partial
 		// download if the server stops supporting validated Range requests.
@@ -1063,6 +1103,7 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	j.Downloaded = downloaded
 	e.mu.Unlock()
 	e.progressEvent()
+	parentCtx := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	pending := make([]int, 0, len(parts))
@@ -1129,6 +1170,9 @@ func (e *Engine) downloadWithRoutes(ctx context.Context, j *Job, settings Settin
 	}
 	wg.Wait()
 	if transferErr != nil {
+		if needsConsent && ranges && len(parts) > 1 && batchRejected(transferErr) && e.canDownloadPlain(parentCtx, primary.route.client, j.URL, size, validator) {
+			return errOfferSingleConnection
+		}
 		return transferErr
 	}
 
@@ -1166,7 +1210,10 @@ func (e *Engine) partialSizes(j *Job, parts []Part) ([]int64, int64, error) {
 }
 
 func (e *Engine) partPath(j *Job, i int) string {
-	return filepath.Join(j.Directory, fmt.Sprintf(".ywd-%s-%d.part", j.ID, i))
+	if j.SingleConnection {
+		return filepath.Join(j.Directory, fmt.Sprintf(".ywd-%s-single-%d.part", j.ID, i))
+	}
+	return originalPartPath(j, i)
 }
 func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing int64, ranges bool, routes []downloadRoute, preferred, retries int, limiter *transferLimiter, pacing *adaptivePacer) (int, error) {
 	dest := e.partPath(j, i)
@@ -1182,7 +1229,11 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 		if err := pacing.acquire(ctx); err != nil {
 			return preferred, err
 		}
-		err := e.fetchOnce(ctx, routes[route], j, dest, p, existing, ranges, limiter)
+		err := e.fetchOnce(ctx, routes[route], j, dest, p, existing, ranges, limiter, func() {
+			if attempt == 0 {
+				pacing.accepted()
+			}
+		})
 		pacing.release(err == nil, attempt == 0)
 		if err == nil {
 			return route, nil
@@ -1212,7 +1263,7 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 	}
 	return preferred, errors.New("exhausted retries")
 }
-func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, dest string, p Part, existing int64, ranges bool, limiter *transferLimiter) (result error) {
+func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, dest string, p Part, existing int64, ranges bool, limiter *transferLimiter, accepted func()) (result error) {
 	h := http.Header{}
 	start := p.Start + existing
 	useRange := ranges && p.End >= 0
@@ -1257,6 +1308,10 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 			return errors.New("mismatched Content-Range; refusing corrupt file")
 		}
 	}
+	if j.SingleConnection && looksLikeWebPage(res.Header) {
+		return errors.New("server returned a web page instead of the download")
+	}
+	accepted()
 	flag := os.O_CREATE | os.O_WRONLY
 	if existing > 0 {
 		flag |= os.O_APPEND
@@ -1426,6 +1481,9 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 	e.mu.Unlock()
 	for i := range j.Parts {
 		_ = os.Remove(e.partPath(j, i))
+	}
+	for i := 0; i < j.PreviousParts; i++ {
+		_ = os.Remove(originalPartPath(j, i))
 	}
 	return nil
 }
