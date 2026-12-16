@@ -340,3 +340,10 @@ html[data-interface-design="v2"] #downloads-screen #download-list .v2-package-la
 html[data-interface-design="v2"] .v2-package-parts progress[data-status="completed"]::-webkit-progress-value{background:var(--v2-success)}
 html[data-interface-design="v2"] .v2-package-parts progress[data-status="paused"]::-webkit-progress-value{background:var(--v2-warning)}
 html[data-interface-design="v2"] .v2-package-parts progress[data-status="error"]::-webkit-progress-value{background:var(--v2-error)}
+/* Live metric and unit stay on one baseline while its real samples update. */
+html[data-interface-design="v2"] .v2-transfer-speed{white-space:nowrap;unicode-bidi:isolate}
+@media(min-width:1024px){
+ html[data-interface-design="v2"] .v2-transfer-hero{
+  grid-template-columns:minmax(160px,.74fr) minmax(70px,.9fr) minmax(150px,1fr);
+ }
+}

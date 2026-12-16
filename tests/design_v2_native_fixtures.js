@@ -44,12 +44,13 @@
  const brightness=rgb=>rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
  const contrast=(a,b)=>{const lo=Math.min(brightness(a),brightness(b)),hi=Math.max(brightness(a),brightness(b));return +((hi+.05)/(lo+.05)).toFixed(2);};
  const describe = (selector) => {
-  const node=document.querySelector(selector);
+  const matches=[...document.querySelectorAll(selector)];
+  const node=matches.find(x=>x.getClientRects().length)||matches[0];
   if(!node) return null;
   const css=getComputedStyle(node), rect=node.getBoundingClientRect();
   return {rect:{x:rect.x,y:rect.y,width:rect.width,height:rect.height,right:rect.right,bottom:rect.bottom},
    clientWidth:node.clientWidth,scrollWidth:node.scrollWidth,display:css.display,direction:css.direction,
-   fontSize:css.fontSize,fontFamily:css.fontFamily,fontWeight:css.fontWeight,lineHeight:css.lineHeight,color:css.color,background:css.backgroundColor,contrast:contrast(composite(rgb(css.color),surface(node)),surface(node)),
+   fontSize:css.fontSize,fontFamily:css.fontFamily,fontWeight:css.fontWeight,lineHeight:css.lineHeight, clipped:node.scrollWidth>node.clientWidth+1&&node.clientWidth>0,color:css.color,background:css.backgroundColor,contrast:contrast(composite(rgb(css.color),surface(node)),surface(node)),
    border:css.borderColor,position:css.position,overflowX:css.overflowX,grid:css.gridTemplateColumns,
    gap:css.columnGap,height:css.height,padding:css.padding,textOverflow:css.textOverflow,whiteSpace:css.whiteSpace,displayed:!!node.getClientRects().length};
  };
@@ -59,7 +60,7 @@
   const selectors=['html','body','.window-chrome','.shell','#downloads-screen','#download-list',
    '.downloads-table','.v2-package-row','.v2-package-child','.v2-package-child[aria-selected="true"]','#details',
    '.v2-details-tabs','#settings-screen','#updates-screen','#queues-dialog','#add-dialog',
-   '.v2-package-parts','#new-download','.v2-overview','.v2-command-bar','.v2-global-status','.rail','.download-row:not(.v2-package-row)','.multipart-prefix','.multipart-suffix','.v2-overview .v2-command','.setting-group:not([hidden])','.setting-group:not([hidden]) .setting-card','.setting-group:not([hidden]) .setting-card input','.setting-group:not([hidden]) .setting-card select','.settings-tab[aria-selected="true"]','#v2-proxy-draft','.v2-proxy-configured:not([hidden])','.scheduler-queue-button','.scheduler-queue-row.is-current','#queue-start-clock','#queue-end-clock','#queue-set','#updates-screen button','.v2-update-status','.v2-update-progress'];
+   '.v2-package-parts','#new-download','.v2-transfer-hero','.v2-transfer-speed','.v2-transfer-size','.download-row .file-text strong','.download-row .file-text small','.download-row .v2-state-pill','.download-row .bar-track','.v2-overview','.v2-command-bar','.v2-global-status','.rail','.download-row:not(.v2-package-row)','.multipart-prefix','.multipart-suffix','.v2-overview .v2-command','.setting-group:not([hidden])','.setting-group:not([hidden]) .setting-card','.setting-group:not([hidden]) .setting-card input','.setting-group:not([hidden]) .setting-card select','.settings-tab[aria-selected="true"]','#v2-proxy-draft','.v2-proxy-configured:not([hidden])','.scheduler-queue-button','.scheduler-queue-row.is-current','#queue-start-clock','#queue-end-clock','#queue-set','#updates-screen button','.v2-update-status','.v2-update-progress'];
   const sample={viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,visualViewportScale:window.visualViewport?.scale,cssZoom:getComputedStyle(document.documentElement).zoom},records:Object.fromEntries(selectors.map(x=>[x,describe(x)]))};
   runtime.ClipboardSetText('YWD-QA-LAYOUT:'+JSON.stringify(sample));
  },true);
