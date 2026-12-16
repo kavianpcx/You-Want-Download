@@ -1,15 +1,104 @@
-.v2-interface-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-block:8px;max-inline-size:420px}
-.v2-design-option{display:grid;justify-items:stretch;gap:8px;min-inline-size:0;text-align:start;padding:8px}
-.v2-design-option[aria-pressed=true]{border-color:var(--v2-accent,var(--accent));opacity:1}
-.v2-design-art{display:block;position:relative;block-size:40px;border:1px solid var(--v2-border,var(--line));border-radius:8px;background:var(--v2-bg,var(--bg));overflow:hidden}
-.v2-design-art::before,.v2-design-art::after{content:"";position:absolute;background:var(--v2-accent,var(--accent));opacity:.28;border-radius:4px}
-.v2-design-art::before{inset-block:4px;inset-inline-start:4px;inline-size:18%}.v2-design-art::after{inset-block-start:5px;inset-inline-start:28%;inline-size:66%;block-size:4px;box-shadow:0 10px var(--v2-muted,var(--muted)),0 20px var(--v2-muted,var(--muted))}
-.v2-design-art-v2::before{inline-size:12%}.v2-design-art-v2::after{inset-inline-start:22%;inline-size:70%;block-size:8px}
+/* Shared design selector. The theme swatches below retain their own styling. */
+#v2-design-picker{
+ --pick-text:var(--v2-text,var(--text));--pick-subtle:color-mix(in srgb,var(--v2-muted,var(--muted)) 83%,var(--pick-text));
+ --pick-surface:var(--v2-surface,var(--panel2));--pick-line:var(--v2-border,var(--line));
+ --pick-accent:var(--v2-accent,var(--accent));--pick-selected:color-mix(in srgb,var(--pick-accent) 9%,var(--pick-surface));
+ min-inline-size:0
+}
+#v2-design-picker legend{font-size:15px;line-height:1.35;font-weight:600;letter-spacing:0}
+#v2-design-picker .v2-design-intro{margin:4px 0 12px;color:var(--pick-subtle);font-size:13px;font-weight:400;line-height:1.45}
+.v2-interface-options{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));
+ gap:12px;max-inline-size:600px;margin-block:0 12px
+}
+#v2-design-picker .v2-design-option{
+ display:grid;grid-template-rows:auto 1fr;align-items:start;justify-items:stretch;gap:12px;
+ inline-size:100%;block-size:auto;min-inline-size:0;padding:10px;text-align:start;
+ border:1px solid var(--pick-line);border-radius:11px;background:var(--pick-surface);color:var(--pick-text);
+ transition:border-color 150ms ease,background-color 150ms ease
+}
+#v2-design-picker .v2-design-option:not(:disabled):hover{
+ border-color:color-mix(in srgb,var(--pick-accent) 68%,var(--pick-line));background:var(--pick-selected)
+}
+#v2-design-picker .v2-design-option[aria-pressed=true]{
+ border-color:var(--pick-accent);background:var(--pick-selected);opacity:1;cursor:default
+}
+#v2-design-picker .v2-design-option:focus-visible{outline:2px solid var(--pick-accent);outline-offset:3px}
+.v2-design-info{display:grid;align-content:start;min-inline-size:0;gap:5px;padding:0 2px 2px}
+.v2-design-option-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-inline-size:0}
+.v2-design-option-heading strong{font-size:15px;font-weight:600;line-height:1.3;letter-spacing:0;overflow-wrap:anywhere}
+.v2-design-help{font-size:12px;font-weight:400;line-height:1.45;color:var(--pick-subtle);overflow-wrap:anywhere}
+.v2-design-badges{display:flex;flex-wrap:wrap;gap:5px;margin-block-start:2px;min-inline-size:0}
+.v2-design-badges>span{
+ padding:2px 7px;border-radius:20px;line-height:1.4;font-size:11px;font-weight:500;
+ color:var(--pick-subtle);border:1px solid var(--pick-line);overflow-wrap:anywhere
+}
+.v2-design-badges .v2-design-active{
+ color:var(--pick-text);background:color-mix(in srgb,var(--pick-accent) 17%,var(--pick-surface));
+ border-color:color-mix(in srgb,var(--pick-accent) 42%,var(--pick-line))
+}
+.v2-design-marker{
+ inline-size:16px;block-size:16px;flex:none;display:grid;place-items:center;
+ border:1px solid var(--pick-subtle);border-radius:50%
+}
+.v2-design-option[aria-pressed=true] .v2-design-marker{border-color:var(--pick-accent)}
+.v2-design-option[aria-pressed=true] .v2-design-marker::after{
+ content:"";inline-size:8px;block-size:8px;border-radius:50%;background:var(--pick-accent)
+}
+.v2-design-art{
+ --scene-bg:var(--v2-bg,var(--bg));--scene-panel:var(--v2-surface,var(--panel));--scene-accent:var(--v2-accent,var(--accent));
+ --scene-line:color-mix(in srgb,var(--scene-accent) 26%,var(--scene-bg));
+ --scene-ink:color-mix(in srgb,var(--v2-muted,var(--muted)) 63%,var(--scene-bg));
+ display:block;position:relative;min-inline-size:0;block-size:clamp(64px,8.5vw,92px);border:1px solid var(--scene-line);
+ border-radius:7px;background:var(--scene-bg);overflow:hidden
+}
+.v2-design-scene{
+ display:grid;block-size:100%;grid-template-columns:minmax(0,23%) minmax(0,1fr);
+ grid-template-rows:16px minmax(0,1fr);direction:ltr
+}
+.v2-design-art-v2 .v2-design-scene{grid-template-columns:minmax(0,19%) minmax(0,1fr) minmax(0,19%)}
+.v2-design-scene-title{
+ display:grid;grid-column:1/-1;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;
+ padding-inline:5px;border-block-end:1px solid var(--scene-line);background:var(--scene-panel)
+}
+.v2-design-scene-title i{display:block}
+.v2-design-scene-logo{inline-size:7px;block-size:7px;border-radius:2px;background:var(--scene-accent)}
+.v2-design-scene-search{inline-size:42%;block-size:4px;border-radius:3px;background:var(--scene-ink)}
+.v2-design-art-v2 .v2-design-scene-search{justify-self:center;inline-size:52%;block-size:6px;border:1px solid var(--scene-line);background:var(--scene-bg)}
+.v2-design-scene-controls{inline-size:3px;block-size:3px;margin-inline:8px 0;background:var(--scene-ink);box-shadow:-4px 0 var(--scene-ink),-8px 0 var(--scene-ink)}
+.v2-design-scene-rail{
+ display:grid;align-content:start;gap:5px;padding:6px 4px;min-inline-size:0;
+ border-inline-end:1px solid var(--scene-line);background:var(--scene-panel)
+}
+.v2-design-scene-rail i{min-inline-size:0;block-size:4px;border-radius:2px;background:var(--scene-ink)}
+.v2-design-scene-rail i:first-child{background:var(--scene-accent)}
+.v2-design-scene-work{display:grid;align-content:start;gap:4px;min-inline-size:0;padding:5px}
+.v2-design-scene-toolbar{display:grid;grid-template-columns:29% 18% 22%;gap:3px;align-items:center}
+.v2-design-scene-toolbar i{block-size:3px;border-radius:2px;background:var(--scene-ink)}
+.v2-design-scene-toolbar i:first-child{block-size:6px;background:var(--scene-accent)}
+.v2-design-scene-row{
+ display:grid;grid-template-columns:9% minmax(0,1fr) 23% 12%;
+ align-items:center;gap:4px;padding-block:2px;border-block-end:1px solid var(--scene-line)
+}
+.v2-design-scene-row i{block-size:3px;border-radius:2px;background:var(--scene-ink)}
+.v2-design-scene-row i:first-child{block-size:5px;background:var(--scene-line)}
+.v2-design-scene-row i:nth-child(3){background:var(--scene-accent)}
+.v2-design-art-v2 .v2-design-scene-row{border:1px solid var(--scene-line);border-radius:3px;padding:2px 3px;background:var(--scene-panel)}
+.v2-design-scene-inspector{display:grid;align-content:start;gap:4px;border-inline-start:1px solid var(--scene-line);background:var(--scene-panel);padding:6px 3px}
+.v2-design-scene-inspector i{display:block;block-size:3px;border-radius:2px;background:var(--scene-ink)}
+.v2-design-scene-inspector i:first-child{block-size:7px;background:var(--scene-line)}
+.v2-design-scene-inspector i:last-child{inline-size:68%}
 .v2-switch-dialog{inline-size:min(460px,calc(100vw - 32px));max-block-size:calc(100dvh - 32px);padding:24px;color:var(--v2-text,var(--text));background:var(--v2-surface,var(--panel));border:1px solid var(--v2-border,var(--line));border-radius:16px;overflow:auto}
-.v2-switch-dialog h2{margin-block:0 8px;font-size:18px}.v2-switch-dialog p{margin-block:8px;overflow-wrap:anywhere}
+.v2-switch-dialog h2{margin-block:0 12px;font-size:19px;line-height:1.3;font-weight:600}
+.v2-switch-dialog p{margin-block:8px;overflow-wrap:anywhere}
+.v2-switch-target{display:flex;align-items:center;gap:12px;min-inline-size:0;margin-block:0 10px}
+.v2-switch-target .v2-design-art{inline-size:107px;block-size:60px;flex:none}
+.v2-switch-target strong{font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.v2-switch-note{display:block;color:var(--v2-muted,var(--muted));font-size:13px;line-height:1.45;overflow-wrap:anywhere}
 .v2-switch-dialog::backdrop{background:color-mix(in srgb,var(--v2-bg,var(--bg)) 70%,transparent)}
-.v2-switch-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-block-start:16px}
+.v2-switch-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-block-start:18px}
 .v2-switch-error:empty{display:none}.v2-switch-error{color:var(--v2-error,var(--text))}
+@media(prefers-reduced-motion:reduce){#v2-design-picker .v2-design-option{transition:none}}
 .v2-update-design{margin-block:16px}
 html[data-interface-design=v2] #settings-screen.active-screen{display:grid;grid-template-columns:minmax(131px,184px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:16px 24px;min-inline-size:0}
 html[data-interface-design=v2] #settings-screen>.screen-heading{grid-column:1/-1;margin:0}
@@ -50,12 +139,6 @@ html[data-interface-design=v2] #updates-screen .update-buttons{gap:8px;flex-wrap
 .v2-settings-nav .settings-tab>svg{inline-size:16px;block-size:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6}
 .v2-settings-nav .settings-tab>span{min-inline-size:0}
 html[data-interface-design=v2] :is(#settings-screen,#updates-screen) button:focus-visible{outline-offset:3px}
-html[data-interface-design=v2] .v2-design-option{
- display:grid;grid-template-rows:auto auto;inline-size:100%;block-size:auto;min-block-size:84px;gap:8px;
- padding:8px;align-items:start;justify-items:stretch;text-align:start
-}
-html[data-interface-design=v2] .v2-design-option[aria-pressed=true]{border-color:var(--v2-accent);background:var(--v2-selected);color:var(--v2-text);opacity:1}
-html[data-interface-design=v2] .v2-design-option>span:last-child{padding-inline:3px}
 html[data-interface-design=v2] .v2-settings-nav>input{
  appearance:none;block-size:36px;border:1px solid var(--v2-border);border-radius:8px;
  color:var(--v2-text);background:var(--v2-surface);padding-inline:10px;font:inherit
@@ -198,16 +281,11 @@ html[data-interface-design=v2] #settings-screen .appearance-choice{
 html[data-interface-design=v2] #settings-screen .appearance-choice>input{margin:2px 2px 0}
 html[data-interface-design=v2] #settings-screen .appearance-choice-caption strong{font-weight:500;font-size:14px;line-height:1.35}
 html[data-interface-design=v2] #settings-screen .appearance-choice-caption small{font-size:12px;line-height:1.35}
-html[data-interface-design=v2] #settings-screen .appearance-swatch,
-html[data-interface-design=v2] #settings-screen .v2-design-art{
+html[data-interface-design=v2] #settings-screen .appearance-swatch{
  display:block;position:relative;width:100%;height:auto;block-size:64px;
  border:1px solid var(--v2-border);border-radius:7px;overflow:hidden;
  background:var(--swatch-bg,var(--v2-bg));
 }
-html[data-interface-design=v2] #settings-screen .v2-design-art::before,
-html[data-interface-design=v2] #settings-screen .v2-design-art::after{content:none}
-html[data-interface-design=v2] #settings-screen .v2-design-art-original{--mini-rail-width:28%}
-html[data-interface-design=v2] #settings-screen .v2-design-art-v2{--mini-rail-width:17%}
 .v2-mini-window{
  --mini-accent:var(--swatch-accent,var(--v2-action));--mini-neutral:color-mix(in srgb,var(--mini-accent) 28%,var(--swatch-bg,var(--v2-bg)));
  display:grid;width:100%;height:100%;
@@ -224,11 +302,6 @@ html[data-interface-design=v2] #settings-screen .v2-design-art-v2{--mini-rail-wi
 .v2-mini-row{display:flex;align-items:center;justify-content:space-between;gap:4px;border-block-end:1px solid var(--mini-neutral);padding-block-end:2px}
 .v2-mini-row i{width:26%;height:3px;border-radius:4px;background:var(--mini-accent)}
 .v2-mini-row i:first-child{width:44%;background:var(--mini-neutral)}
-html[data-interface-design=v2] #settings-screen .v2-design-option{
- grid-template-columns:minmax(0,1fr);justify-content:stretch;justify-items:stretch;
-}
-html[data-interface-design=v2] #settings-screen .v2-design-option .v2-design-art{justify-self:stretch}
-html[data-interface-design=v2] #settings-screen .v2-design-option>span:last-child{text-align:start}
 html[data-interface-design=v2] #settings-screen .setting-card h2{font-size:15px;font-weight:550;line-height:1.35}
 html[data-interface-design=v2] #settings-screen .setting-card p{font-size:13px;font-weight:400}
 html[data-interface-design=v2] #updates-screen .v2-updates-layout{

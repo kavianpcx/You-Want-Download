@@ -14,6 +14,12 @@
  'Interface design':['طراحی رابط','Diseño de interfaz','Arayüz tasarımı','تصميم الواجهة','Interface','Oberfläche','画面デザイン','인터페이스 디자인','界面设计'],
  'Original':['اصلی','Original','Orijinal','الأصلي','Original','Original','オリジナル','기존 디자인','原版'],
  'Version 2':['نسخهٔ ۲','Versión 2','Sürüm 2','الإصدار ٢','Version 2','Version 2','バージョン 2','버전 2','版本 2'],
+ 'Choose the layout you prefer.':['چیدمان دلخواهتان را انتخاب کنید.','Elige la distribución que prefieras.','Tercih ettiğin düzeni seç.','اختر التخطيط الذي تفضّله.','Choisissez la disposition qui vous convient.','Wähle die passende Anordnung.','お好みのレイアウトを選択します。','원하는 레이아웃을 선택하세요.','选择你喜欢的布局。'],
+ 'Classic layout with a menu bar and a compact download list.':['چیدمان کلاسیک با نوار منو و فهرست فشردهٔ دانلودها.','Diseño clásico con barra de menús y lista compacta.','Menü çubuğu ve kompakt liste içeren klasik düzen.','تخطيط كلاسيكي بشريط قوائم وقائمة تنزيلات مدمجة.','Interface classique avec barre de menus et liste compacte.','Klassische Ansicht mit Menüleiste und kompakter Downloadliste.','メニューバーとコンパクトな一覧を備えたクラシックな画面。','메뉴 막대와 간결한 다운로드 목록을 갖춘 클래식 화면.','带菜单栏和紧凑下载列表的经典布局。'],
+ 'New sidebar, grouped downloads, and a details panel.':['نوار کناری تازه، دانلودهای گروه‌بندی‌شده و پنل جزئیات.','Nueva barra lateral, descargas agrupadas y panel de detalles.','Yeni kenar çubuğu, gruplu indirmeler ve ayrıntı bölmesi.','شريط جانبي جديد وتنزيلات مجمّعة ولوحة تفاصيل.','Nouvelle barre latérale, téléchargements groupés et panneau de détails.','Neue Seitenleiste, gruppierte Downloads und Detailbereich.','新しいサイドバー、グループ表示、詳細パネル。','새 사이드바, 그룹화된 다운로드, 상세 정보 패널.','新增侧栏、分组下载列表和详细信息面板。'],
+ 'Default design':['طراحی پیش‌فرض','Diseño predeterminado','Varsayılan tasarım','التصميم الافتراضي','Interface par défaut','Standarddesign','既定のデザイン','기본 디자인','默认设计'],
+ 'In use':['در حال استفاده','En uso','Kullanımda','قيد الاستخدام','Actif','Aktiv','使用中','사용 중','使用中'],
+ 'The app will restart to apply this design.':['برنامه برای اعمال این طراحی دوباره راه‌اندازی می‌شود.','La aplicación se reiniciará para aplicar este diseño.','Bu tasarımı uygulamak için uygulama yeniden başlatılacak.','سيُعاد تشغيل التطبيق لتطبيق هذا التصميم.','L’application redémarrera pour appliquer cette interface.','Die App wird neu gestartet, um das Design anzuwenden.','適用するにはアプリが再起動します。','이 디자인을 적용하려면 앱이 다시 시작됩니다.','应用此设计时，程序将重新启动。'],
  'Try Design Version 2':['امتحان طراحی نسخهٔ ۲','Probar diseño versión 2','Tasarım Sürüm 2’yi dene','جرّب تصميم الإصدار ٢','Essayer le design Version 2','Design Version 2 testen','デザイン バージョン 2 を試す','디자인 버전 2 사용해 보기','试用第二版设计'],
  'Back to Original design':['بازگشت به طراحی اصلی','Volver al diseño original','Orijinal tasarıma dön','العودة إلى التصميم الأصلي','Revenir au design original','Zum Originaldesign zurück','元のデザインに戻す','기존 디자인으로 돌아가기','恢复原版设计'],
  'Apply and restart':['اعمال و راه‌اندازی دوباره','Aplicar y reiniciar','Uygula ve yeniden başlat','تطبيق وإعادة التشغيل','Appliquer et redémarrer','Anwenden und neu starten','適用して再起動','적용 후 다시 시작','应用并重启'],
@@ -51,8 +57,12 @@
    const d=node('dialog',null,'v2-switch-dialog');
    d.setAttribute('aria-labelledby','v2-switch-title');
    const title=own(node('h2','Change interface design?'),'Change interface design?');title.id='v2-switch-title';
-   const choice=own(node('p'),target==='v2'?'Version 2':'Original'), message=node('p',null,'v2-switch-error');
-   message.setAttribute('role','alert');
+   const next=node('div',null,'v2-switch-target');
+   const choice=own(node('strong'),target==='v2'?'Version 2':'Original');
+   const copy=own(node('span',null,'v2-switch-note'),'The app will restart to apply this design.');
+   const message=node('p',null,'v2-switch-error');
+   copy.id='v2-switch-note';d.setAttribute('aria-describedby',copy.id);
+   next.append(designPreview(target),choice);message.setAttribute('role','alert');
    const foot=node('div',null,'v2-switch-actions');
    const cancel=button('Cancel',()=>d.close());
    const apply=own(button('Apply and restart',async()=>{
@@ -64,7 +74,7 @@
    },'primary-btn'),'Apply and restart');
    d.addEventListener('cancel',e=>{if(apply.disabled)e.preventDefault()});
    d.addEventListener('close',()=>d.remove(),{once:true});
-   foot.append(cancel,apply);d.append(title,choice,message,foot);document.body.append(d);labels();d.showModal();cancel.focus();
+   foot.append(cancel,apply);d.append(title,next,copy,message,foot);document.body.append(d);labels();d.showModal();cancel.focus();
  }
  function swatchWindow(){
   const shell=node('span',null,'v2-mini-window');shell.setAttribute('aria-hidden','true');
@@ -75,6 +85,23 @@
   row.append(node('i'),node('i'));content.append(control,row,row.cloneNode(true),row.cloneNode(true));
   shell.append(top,rail,content);return shell;
  }
+ function designPreview(key){
+  const art=node('span',null,'v2-design-art v2-design-art-'+key);art.setAttribute('aria-hidden','true');
+  const scene=node('span',null,'v2-design-scene');
+  const title=node('span',null,'v2-design-scene-title');
+  title.append(node('i',null,'v2-design-scene-logo'),node('i',null,'v2-design-scene-search'),node('i',null,'v2-design-scene-controls'));
+  const rail=node('span',null,'v2-design-scene-rail');
+  for(let i=0;i<4;i++)rail.append(node('i'));
+  const work=node('span',null,'v2-design-scene-work');
+  const toolbar=node('span',null,'v2-design-scene-toolbar');toolbar.append(node('i'),node('i'),node('i'));
+  const row=node('span',null,'v2-design-scene-row');
+  row.append(node('i'),node('i'),node('i'),node('i'));work.append(toolbar,row,row.cloneNode(true),row.cloneNode(true));
+  scene.append(title,rail,work);
+  if(key==='v2'){
+   const inspector=node('span',null,'v2-design-scene-inspector');inspector.append(node('i'),node('i'),node('i'));scene.append(inspector);
+  }
+  art.append(scene);return art;
+ }
  function install(){
   if(!by('appearance-settings')||window.ywdQueueCompanion||window.ywdPropertiesCompanion)return;
   const existing=by('v2-design-picker'); if(existing){if(root.dataset.interfaceDesign!=='v2'||document.querySelector('.v2-settings-nav'))return; existing.remove();document.querySelector('.v2-update-design')?.remove();}
@@ -82,13 +109,28 @@
   for(let i=0;i<languageOrder.length;i++){const map=window.ywdDesignV2LocaleCopy?.[languageOrder[i]]||window.ywdLocaleCopy?.[languageOrder[i]];if(map)for(const [key,names] of Object.entries(newCopy))if(!map.has(key))map.set(key,names[i])}
   const choice=node('fieldset',null,'appearance-field');choice.id='v2-design-picker';
   choice.append(own(node('legend','Interface design'),'Interface design'));
+  choice.append(own(node('p',null,'v2-design-intro'),'Choose the layout you prefer.'));
   const options=node('div',null,'v2-interface-options');
-  for(const [key,caption] of [['original','Original'],['v2','Version 2']]){
+  for(const [key,caption,description] of [
+   ['original','Original','Classic layout with a menu bar and a compact download list.'],
+   ['v2','Version 2','New sidebar, grouped downloads, and a details panel.']
+  ]){
     const b=button('',()=>showPicker(key,api),'secondary-btn v2-design-option');
-    const art=node('span',null,'v2-design-art v2-design-art-'+key);art.setAttribute('aria-hidden','true');if(v2)art.append(swatchWindow());
     const current=(v2?'v2':'original')===key;
+    const info=node('span',null,'v2-design-info'), heading=node('span',null,'v2-design-option-heading');
+    const title=own(node('strong',caption),caption), help=own(node('span',null,'v2-design-help'),description);
+    title.id='v2-design-name-'+key;help.id='v2-design-help-'+key;
+    const marker=node('span',null,'v2-design-marker');marker.setAttribute('aria-hidden','true');
+    const badges=node('span',null,'v2-design-badges'), descriptions=[help.id];
+    const addBadge=(copy,classes)=>{
+     const badge=own(node('span',null,classes),copy);badge.id='v2-design-'+key+'-'+classes;badges.append(badge);descriptions.push(badge.id);
+    };
+    if(key==='original')addBadge('Default design','v2-design-default');
+    if(current)addBadge('In use','v2-design-active');
+    b.setAttribute('aria-labelledby',title.id);b.setAttribute('aria-describedby',descriptions.join(' '));
     b.setAttribute('aria-pressed',String(current));if(current)b.disabled=true;
-    b.append(art,own(node('span',caption),caption));options.append(b);
+    heading.append(title,marker);info.append(heading,help);if(badges.children.length)info.append(badges);
+    b.append(designPreview(key),info);options.append(b);
   }
   choice.append(options);
   if(v2)choice.append(own(button('Back to Original design',()=>showPicker('original',api)),'Back to Original design'));

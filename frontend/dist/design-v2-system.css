@@ -291,3 +291,14 @@ html[data-interface-design="v2"] .v2-add-request.is-inline .v2-add-draft-skeleto
  display:block;width:clamp(36px,16%,104px);height:6px;border-radius:4px;
  background:var(--v2-skeleton-base);margin-inline-end:0;flex:none;
 }
+
+/* Readable workspace typography without changing shell geometry. */
+html[data-interface-design="v2"] .v2-settings-section-title {
+ font-family:var(--v2-font);font-weight:600;line-height:1.28;letter-spacing:normal
+}
+html[data-interface-design="v2"] #settings-screen :is(.v2-settings-section-subtitle,.setting-card p,.setting-foot) {
+ color:var(--v2-secondary);font-size:var(--v2-caption);line-height:1.5
+}
+html[data-interface-design="v2"] :is(.v2-global-counts,.v2-global-speed) {
+ font-variant-numeric:tabular-nums;line-height:1.4
+}
