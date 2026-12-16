@@ -63,3 +63,48 @@ html[data-interface-design=v2] .v2-settings-nav>input{
 html[data-interface-design=v2] .v2-settings-nav>input::placeholder{color:var(--v2-muted)}
 html[data-interface-design=v2] .appearance-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:900px){html[data-interface-design=v2] .appearance-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
+html[data-interface-design=v2] #settings-screen.active-screen{
+ gap:16px 32px;
+ grid-template-columns:minmax(0,208px) minmax(0,1fr);
+}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav{
+ border-inline-end:1px solid var(--v2-border);
+ padding-inline-end:16px;
+ min-block-size:0;
+}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav .settings-tab.selected{
+ background:linear-gradient(90deg,var(--v2-selected),color-mix(in srgb,var(--v2-selected) 62%,var(--v2-bg)));
+ color:var(--v2-text);border-color:color-mix(in srgb,var(--v2-accent) 24%,var(--v2-border));
+}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav .settings-tab.selected svg{
+ color:var(--v2-accent);
+}
+html[data-interface-design=v2] #settings-form{max-inline-size:min(760px,100%);justify-self:start}
+.v2-settings-section-header{padding-block:5px 16px;border-block-end:1px solid var(--v2-border);margin-block-end:5px}
+.v2-settings-section-title{font-size:24px;line-height:1.2;margin:0;font-weight:650}
+.v2-settings-section-subtitle{font-size:13px;color:var(--v2-muted);margin:7px 0 0;line-height:1.45}
+html[data-interface-design=v2] .setting-card .v2-setting-row-icon{
+ inline-size:18px;block-size:18px;flex:none;color:var(--v2-muted);
+ fill:none;stroke:currentColor;stroke-width:1.5;align-self:center
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{
+ appearance:none;position:relative;inline-size:36px;block-size:20px;flex:none;
+ border-radius:999px;border:1px solid var(--v2-border);background:var(--v2-surface);cursor:pointer
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked{
+ background:var(--v2-action,var(--v2-accent));border-color:var(--v2-accent)
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{
+ content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;
+ inline-size:12px;block-size:12px;border:0;border-radius:50%;background:var(--v2-muted);transform:none;
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked::after{
+ inset-inline-start:19px;background:var(--v2-on-accent)
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:disabled{cursor:default}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:hover:not(:disabled){border-color:var(--v2-accent)}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row .switch-label{font-size:0;gap:0;min-inline-size:0}
+@media(max-width:1050px){
+ html[data-interface-design=v2] #settings-screen.active-screen{grid-template-columns:minmax(122px,153px) minmax(0,1fr);gap:12px 20px}
+ html[data-interface-design=v2] #settings-screen .v2-settings-nav{padding-inline-end:10px}
+}

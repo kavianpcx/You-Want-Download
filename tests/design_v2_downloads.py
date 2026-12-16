@@ -48,6 +48,16 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         pack=page.locator('.v2-package-row')
         expect(pack).to_have_count(1)
         expect(pack.locator('progress')).to_have_count(3)
+        expect(page.locator('.v2-filter[data-filter="downloading"] .v2-filter-count')).to_have_text('4')
+        expect(page.locator('.v2-transfer-actions #new-download')).to_be_visible()
+        assert page.locator('.v2-transfer-hero #new-download').count()==0
+        assert page.locator('.v2-transfer-speed').inner_text() not in ('—', '0 B/s')
+        page.locator('.v2-sort-tools select').evaluate("node => {node.value='name';node.dispatchEvent(new Event('change',{bubbles:true}));}")
+        expect(page.locator('.v2-sort-tools button[data-direction="Ascending"]')).to_be_enabled()
+        page.locator('.v2-sort-tools button[data-direction="Ascending"]').click()
+        expect(page.locator('.v2-sort-tools button[data-direction="Descending"]')).to_be_enabled()
+        page.locator('.v2-sort-tools select').evaluate("node => {node.value='';node.dispatchEvent(new Event('change',{bubbles:true}));}")
+
         expect(page.locator('[data-id="linux-1"]')).to_have_count(0)
         pack.get_by_role('button').click()
         expect(page.locator('[data-id="linux-1"]')).to_be_visible()

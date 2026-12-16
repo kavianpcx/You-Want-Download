@@ -128,6 +128,8 @@ def main():
             p=downloads/name
             if status=='completed':p.write_bytes(bytes(1024))
             rows.append(dict(id=f'file-{i}',url=f'{host}/archive-{i}',fileName=name,directory=str(downloads),target=str(p),status=status,total=1024,downloaded=1024 if status=='completed' else 0,error='HTTP 404' if status=='error' else '',createdAt='2026-12-01T11:00:00Z'))
+        for i,row in enumerate(x for x in rows if x['status']=='paused'):
+            row.update(queueId='qa-queue',queuePosition=i+1,queueHeld=True)
         seeded=downloads/'switch-proof.bin'
         rows.append(dict(id='active-proof',url=host+'/switch-proof.bin',fileName=seeded.name,directory=str(downloads),target=str(seeded),status='queued',downloaded=0,createdAt='2026-12-01T12:00:00Z'))
         settings=dict(concurrency=3,segments=1,downloadDirectory=str(downloads),networkMode='system',interfaces=[],retries=2,autoPaste=False)
@@ -192,6 +194,11 @@ def main():
                 time.sleep(2)
                 v2=change(old,'v2')
                 wait(lambda:any(start>0 and write and stop-start>32768 for name,start,stop,write in requests if name=='/switch-proof.bin'),'the transfer did not resume from partial bytes in V2',18)
+                preview_w=min(1440,win32api.GetSystemMetrics(0)-24)
+                preview_h=min(900,win32api.GetSystemMetrics(1)-36)
+                resize(v2,preview_w,preview_h)
+                time.sleep(1.05)
+                pic(v2,'01-live-transfer')
                 count=len(requests)
                 before=change(v2,'original')
                 wait(lambda:len([1 for n,s,e,w in requests[count:] if n=='/switch-proof.bin' and w and s>0])>0,'the transfer did not resume after returning to Original',18)

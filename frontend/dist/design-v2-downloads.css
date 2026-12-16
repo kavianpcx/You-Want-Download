@@ -88,3 +88,83 @@ html[data-interface-design="v2"] #downloads-screen .status-chip.error{background
 html[data-interface-design="v2"] #downloads-screen .status-chip.paused{background:color-mix(in srgb,var(--v2-warning) 10%,var(--v2-bg))}
 
 html[data-interface-design="v2"] .v2-transfer-hero>svg circle{fill:var(--v2-graph)}
+
+/* V2 reference composition: a single live transfer panel followed by independent action controls. */
+html[data-interface-design="v2"] #downloads-screen{
+ grid-template-rows:auto auto auto minmax(0,1fr) auto;
+}
+html[data-interface-design="v2"] .v2-transfer-hero{
+ grid-template-columns:minmax(115px,.6fr) minmax(78px,1fr) minmax(170px,1fr);
+ gap:24px;padding:14px 18px;
+}
+html[data-interface-design="v2"] .v2-transfer-progress{display:grid;min-width:0;gap:9px}
+html[data-interface-design="v2"] .v2-transfer-progress progress{height:6px}
+html[data-interface-design="v2"] :is(.v2-progress-heading,.v2-transfer-figures){
+ display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;
+ font-variant-numeric:tabular-nums;
+}
+html[data-interface-design="v2"] .v2-progress-heading span{font-size:13px;font-weight:600}
+html[data-interface-design="v2"] .v2-transfer-actions{justify-content:start;min-width:0}
+html[data-interface-design="v2"] .v2-transfer-actions #new-download{margin-inline-end:4px}
+html[data-interface-design="v2"] .v2-download-filters .v2-filter{
+ min-block-size:30px;border-radius:20px;gap:5px;padding-inline:9px;
+}
+html[data-interface-design="v2"] .v2-filter-count{
+ color:var(--v2-muted);font-size:12px;line-height:1;
+ font-variant-numeric:tabular-nums;background:var(--v2-hover);padding:3px 5px;border-radius:10px;
+}
+html[data-interface-design="v2"] .v2-filter[aria-pressed=true] .v2-filter-count{color:inherit}
+html[data-interface-design="v2"] .v2-sort-tools{
+ display:flex;align-items:center;margin-inline-start:auto;gap:5px;min-width:0;
+}
+html[data-interface-design="v2"] .v2-sort-tools .v2-download-action{
+ min-width:30px;min-height:32px;padding:4px;
+}
+html[data-interface-design="v2"] .v2-sort-tools .v2-download-action span{position:absolute;width:1px;height:1px;clip-path:inset(50%)}
+html[data-interface-design="v2"] .v2-sort-tools button[data-direction="Ascending"] svg{transform:rotate(-90deg)}
+html[data-interface-design="v2"] .v2-sort-tools button[data-direction="Descending"] svg{transform:rotate(90deg)}
+html[data-interface-design="v2"] .v2-sort-tools button:disabled{opacity:.5}
+html[data-interface-design="v2"] #download-list .download-row{
+ border:1px solid var(--v2-border);border-radius:8px;
+ background:var(--v2-surface);background-clip:padding-box;
+}
+html[data-interface-design="v2"] #download-list .download-row:not(.active){border-block-end-color:var(--v2-bg)}
+html[data-interface-design="v2"] #download-list .download-row:hover{background:var(--v2-hover)}
+html[data-interface-design="v2"] #download-list .download-row.active{border-color:var(--v2-accent);background:var(--v2-selected,var(--v2-hover))}
+html[data-interface-design="v2"] #download-list .v2-package-row{border-color:var(--v2-border);background:var(--v2-hover)}
+html[data-interface-design="v2"] #download-list .v2-package-child{inline-size:calc(100% - 12px);margin-inline-start:12px}
+html[data-interface-design="v2"] .v2-package-name{display:flex;align-items:center;gap:8px;align-self:stretch}
+html[data-interface-design="v2"] .v2-package-title{display:grid;justify-items:start;gap:3px;min-width:0}
+html[data-interface-design="v2"] .v2-package-title button{border:0;background:transparent;padding:0;min-height:0;justify-content:start;font-weight:600;text-align:start}
+html[data-interface-design="v2"] .v2-package-title button[aria-expanded=true] svg{transform:rotate(90deg)}
+html[data-interface-design="v2"] .v2-package-icon{
+ display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:8px;
+ color:var(--v2-accent);background:var(--v2-selected,var(--v2-surface));
+}
+html[data-interface-design="v2"] .v2-package-icon svg{width:17px;height:17px}
+html[data-interface-design="v2"] .v2-retry-label{display:none}
+html[data-interface-design="v2"] .download-row:has(.status-chip.error) .row-transfer{color:var(--v2-error)}
+html[data-interface-design="v2"] .download-row:has(.status-chip.completed) .bar-fill{background:var(--v2-success)}
+html[data-interface-design="v2"] .download-row:has(.status-chip.paused) .bar-fill{background:var(--v2-warning)}
+html[data-interface-design="v2"] .download-row:has(.status-chip.error) .bar-fill{background:var(--v2-error)}
+html[data-interface-design="v2"] #details .details-head{padding-block-end:12px;border-block-end:1px solid var(--v2-border)}
+html[data-interface-design="v2"] #details .details-head strong{font-size:18px;line-height:1.28;overflow-wrap:anywhere}
+html[data-interface-design="v2"] #details .v2-details-metrics{padding:10px;border:1px solid var(--v2-border);border-radius:8px}
+@media(min-width:1280px){
+ html[data-interface-design="v2"] .download-row:has(.v2-retry-label) .row-transfer{inline-size:auto;gap:3px;padding-inline:4px}
+ html[data-interface-design="v2"] .download-row:has(.v2-retry-label) .row-transfer svg{display:none}
+ html[data-interface-design="v2"] .v2-retry-label{display:inline;font-size:12px}
+}
+@media(max-width:1023px){
+ html[data-interface-design="v2"] .v2-transfer-hero{grid-template-columns:minmax(110px,1fr) minmax(150px,1.3fr);gap:10px}
+ html[data-interface-design="v2"] .v2-transfer-hero>svg{display:none}
+}
+html[data-interface-design="v2"] .v2-details-live:not([hidden]){
+ display:grid;gap:8px;margin-block-end:12px;padding:10px;border:1px solid var(--v2-border);
+ border-radius:var(--v2-radius);color:var(--v2-text);background:var(--v2-bg);
+}
+html[data-interface-design="v2"] .v2-details-live-top{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px;font-variant-numeric:tabular-nums}
+html[data-interface-design="v2"] .v2-details-live svg{inline-size:100%;block-size:60px;overflow:visible;background:linear-gradient(to bottom,var(--v2-border) 1px,transparent 1px);background-size:100% 20px}
+html[data-interface-design="v2"] .v2-details-live polyline{fill:none;stroke:var(--v2-graph);stroke-width:2;vector-effect:non-scaling-stroke;}
+html[data-interface-design="v2"] .v2-details-live circle{fill:var(--v2-graph)}
+html[data-interface-design="v2"] .v2-hero-graph-fill{fill:color-mix(in srgb,var(--v2-graph) 24%,transparent);}

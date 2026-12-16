@@ -10,8 +10,32 @@
    manager.setAttribute('role','region');
    manager.showModal=()=>manager.show();
    main.append(manager);
+   const schedulePane=by('queue-schedule-panel'),filesPane=by('queue-files-panel');
+   const selectHeading=(id,label,pane)=>{
+     const h=document.createElement('h3');
+     h.id=id;h.className='v2-queue-section-title';h.textContent=label;
+     pane.prepend(h);
+   };
+   selectHeading('v2-queue-schedule-heading','Schedule & settings',schedulePane);
+   selectHeading('v2-queue-files-heading','Files in the queue',filesPane);
+   schedulePane.before(filesPane);
+   const reposition=()=>{
+     const split=matchMedia('(min-width:1100px)').matches;
+     const limit=manager.querySelector('.queue-limit-control');
+     const actions=by('queue-schedule-actions');
+     if(split){by('queue-retry-settings').before(limit);schedulePane.append(actions);}
+     else{by('queue-files-settings').append(limit);by('queue-footer').insertBefore(actions,by('queue-stop').parentElement);}
+     for(const [pane,heading,tab] of [[schedulePane,'v2-queue-schedule-heading','queue-tab-schedule'],[filesPane,'v2-queue-files-heading','queue-tab-files']]){
+       pane.setAttribute('role',split?'region':'tabpanel');
+       pane.setAttribute('aria-labelledby',split?heading:tab);
+     }
+   };
+   matchMedia('(min-width:1100px)').addEventListener('change',reposition);
+   reposition();
+
    const dismiss=manager.querySelector('[data-queue-dismiss]');
    if(dismiss)dismiss.hidden=true;
+   manager.querySelector('.scheduler-header')?.append(by('queue-new'));
    const queueLink=by('open-named-queues');
    let wantCreate=false, drag=null;
    const page={

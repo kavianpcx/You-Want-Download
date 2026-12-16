@@ -54,6 +54,8 @@
  });
  let queueListKey='', scheduleKey='', calendarDate=null, calendarTopLayer=false;
  const currentQueue=()=>available.find(x=>x.id===managerPicker.value);
+ const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&matchMedia('(min-width:1100px)').matches;
+ let currentTab=0;
  const scheduleTimeZone=()=>scheduleMode.checked?(currentQueue()?.weeklySchedule?.timeZone||scheduleZone):scheduleZone;
 
  const pad=n=>String(n).padStart(2,'0');
@@ -62,12 +64,14 @@
  const dateLong=new Intl.DateTimeFormat(undefined,{dateStyle:'full'});
  const monthLong=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'long'});
  function showTab(index,focus=false){
+   currentTab=index;
+   const split=twoColumnQueue();
    queueTabs.forEach((tab,i)=>{
      tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=i===index?0:-1;
-     byId(tab.getAttribute('aria-controls')).hidden=i!==index;
+     byId(tab.getAttribute('aria-controls')).hidden=!split&&i!==index;
    });
-   byId('queue-schedule-actions').hidden=index!==0;
-   if(index!==0)toggleCalendar(false);
+   byId('queue-schedule-actions').hidden=!split&&index!==0;
+   if(!split&&index!==0)toggleCalendar(false);
    if(focus)queueTabs[index].focus();
  }
  queueTabs.forEach((tab,i)=>{
@@ -78,6 +82,7 @@
      showTab(event.key==='Home'?0:event.key==='End'?1:1-i,true);
    };
  });
+ matchMedia('(min-width:1100px)').addEventListener('change',()=>{if(manager.classList.contains('v2-queues-page'))showTab(currentTab)});
  const queueRows=new Map();
  function selectedQueueButton(){return queueRows.get(managerPicker.value)?.button||newQueue}
  function renderQueueList(){
@@ -108,11 +113,44 @@
          if(managerPicker.value!==q.id)selectQueue(q.id);
          toggleCreate(false);promptDelete(q);
        };
-       item.append(button,rename,del);queueRows.set(q.id,{button,rename,del,item});
+       const details=el('span','v2-queue-card-data');details.hidden=true;button.append(details);
+       const transfer=el('button','icon-btn v2-queue-card-action');transfer.type='button';transfer.hidden=true;
+       transfer.onclick=()=>{
+         if(busy)return;
+         if(managerPicker.value!==q.id)selectQueue(q.id);
+         byId(transfer.dataset.action==='stop'?'queue-stop':'queue-start').click();
+       };
+       item.append(button,transfer,rename,del);queueRows.set(q.id,{button,rename,del,item,details,transfer});
        return item;
      }));
    }
+   const modern=manager.classList.contains('v2-queues-page');
+   const tallies=new Map();
+   if(modern)for(const job of jobs){
+      if(!job.queueId)continue;
+      const stats=tallies.get(job.queueId)||{total:0,active:0,inFlight:0,eligible:0};
+      stats.total++;if(!job.queueHeld&&['downloading','queued'].includes(job.status))stats.inFlight++;
+      if(job.status==='downloading')stats.active++;
+      if(job.queueHeld||['paused','error'].includes(job.status))stats.eligible++;
+      tallies.set(job.queueId,stats);
+   }
    for(const [id,row] of queueRows){
+     row.details.hidden=!modern;row.transfer.hidden=!modern;
+     if(modern){
+       const {total=0,active=0,inFlight=0,eligible=0}=tallies.get(id)||{};
+       const selected=available.find(q=>q.id===id);
+       const stop=Boolean(inFlight||selected?.scheduledAt||selected?.weeklySchedule||selected?.stopAt);
+       const action=stop?'stop':'start';
+       if(row.transfer.dataset.action!==action){
+         row.transfer.dataset.action=action;
+         row.transfer.replaceChildren(icon(stop?'pause':'play'));
+       }
+       const label=stop?'Stop queue':'Start queue';
+       row.transfer.title=label;row.transfer.setAttribute('aria-label',label+': '+selected.name);
+       row.transfer.disabled=busy||!(stop?(typeof api?.StopQueue==='function'):(eligible&&typeof api?.StartQueue==='function'));
+       const tally=`${total} ${total===1?'download':'downloads'} · ${active} active`;
+       if(row.details.dataset.tally!==tally){row.details.dataset.tally=tally;row.details.textContent=tally}
+     }
      const selected=id===managerPicker.value, first=queueRows.values().next().value===row;
      row.item.classList.toggle('is-current',selected);
      if(selected)row.button.setAttribute('aria-current','true');else row.button.removeAttribute('aria-current');
@@ -646,7 +684,17 @@
      memberRows=downloads.map((job,i)=>{
        const row=el('tr'), name=el('th','queue-file-name'), size=el('td'), status=el('td','queue-file-status');
        const eta=el('td'), actionCell=el('td'), actions=el('div','queue-member-actions');
-       name.scope='row';const type=fileType(job.fileName);name.append(icon(type==='other'?'file':'file-'+type),filenameLabel('span','',job.fileName));
+       name.scope='row';const type=fileType(job.fileName);
+       const modern=manager.classList.contains('v2-queues-page');
+       const glyph=icon(type==='other'?'file':'file-'+type),title=filenameLabel('span','',job.fileName);
+       if(modern){
+         const grip=el('span','v2-queue-grip','⠿');grip.setAttribute('aria-hidden','true');
+         const info=el('span','v2-queue-member-label');info.append(title);
+         const source=el('small','v2-queue-member-domain');
+         try{source.textContent=new URL(job.url).hostname}catch{}
+         source.dir='ltr';if(source.textContent)info.append(source);
+         name.append(grip,glyph,info);
+       }else name.append(glyph,title);
        const controls=[];
        row.dataset.queueMember=job.id;
        for(const [delta,direction,atEnd] of [[-1,'up',i===0],[1,'down',i===downloads.length-1]]){
@@ -682,6 +730,7 @@
      for(const button of row.controls)button.disabled=busy||button.dataset.end==='true'||!api?.MoveQueueJob;
      row.remove.disabled=busy||job.status==='downloading'||!api?.RemoveFromQueue;
      row.status.title=job.error||'';
+     if(manager.classList.contains('v2-queues-page'))row.status.dataset.status=job.queueHeld?'held':job.status;
    }
    if(refocus)focusMember(...refocus);
  }

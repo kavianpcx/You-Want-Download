@@ -42,7 +42,15 @@
   "Enter an HTTP, HTTPS or SOCKS5 URL without credentials.|نشانی HTTP، HTTPS یا SOCKS5 را بدون نام کاربری یا رمز وارد کن.|Introduce una URL HTTP, HTTPS o SOCKS5 sin credenciales.|Kimlik bilgisi içermeyen bir HTTP, HTTPS veya SOCKS5 URL’si gir.|أدخل عنوان HTTP أو HTTPS أو SOCKS5 من دون بيانات اعتماد.|Saisissez une URL HTTP, HTTPS ou SOCKS5 sans identifiants.|Gib eine HTTP-, HTTPS- oder SOCKS5-URL ohne Anmeldedaten ein.|認証情報を含まない HTTP、HTTPS、SOCKS5 の URL を入力してください。|인증 정보가 없는 HTTP, HTTPS 또는 SOCKS5 URL을 입력하세요.|请输入不含凭据的 HTTP、HTTPS 或 SOCKS5 URL。",
   "Set at least 64 KiB/s.|حداقل ۶۴ کیبی‌بایت بر ثانیه تنظیم کن.|Establece al menos 64 KiB/s.|En az 64 KiB/s olarak ayarla.|اضبط القيمة على 64 كِبيبايت في الثانية على الأقل.|Définissez au moins 64 Kio/s.|Stelle mindestens 64 KiB/s ein.|64 KiB/s 以上に設定してください。|64 KiB/s 이상으로 설정하세요.|请设置为至少 64 KiB/s。",
   "Adding…|در حال افزودن…|Añadiendo…|Ekleniyor…|جارٍ الإضافة…|Ajout…|Wird hinzugefügt…|追加中…|추가 중…|正在添加…",
-  "Resume all|ادامهٔ همه|Reanudar todo|Tümünü sürdür|استئناف الكل|Tout reprendre|Alle fortsetzen|すべて再開|모두 다시 시작|全部继续"
+  "Resume all|ادامهٔ همه|Reanudar todo|Tümünü sürdür|استئناف الكل|Tout reprendre|Alle fortsetzen|すべて再開|모두 다시 시작|全部继续",
+  "Ascending|صعودی|Ascendente|Artan|تصاعدي|Croissant|Aufsteigend|昇順|오름차순|升序",
+  "Descending|نزولی|Descendente|Azalan|تنازلي|Décroissant|Absteigend|降順|내림차순|降序",
+  "active|فعال|activas|etkin|نشطة|actifs|aktiv|実行中|진행 중|进行中",
+  "queued|در صف|en cola|kuyrukta|في الانتظار|en attente|wartend|待機中|대기 중|排队中",
+  "Live speed|سرعت لحظه‌ای|Velocidad en directo|Anlık hız|السرعة الحالية|Vitesse en direct|Aktuelle Geschwindigkeit|現在の速度|실시간 속도|实时速度",
+  "Schedule & settings|زمان‌بندی و تنظیمات|Horario y ajustes|Zamanlama ve ayarlar|الجدول والإعدادات|Planification et réglages|Zeitplan und Einstellungen|スケジュールと設定|일정 및 설정|计划与设置",
+  "Files in the queue|فایل‌های صف|Archivos de la cola|Kuyruktaki dosyalar|الملفات في قائمة الانتظار|Fichiers en attente|Dateien in der Warteschlange|キュー内のファイル|대기열 파일|队列中的文件",
+  "Free & Open Source|رایگان و متن‌باز|Gratis y de código abierto|Ücretsiz ve açık kaynak|مجاني ومفتوح المصدر|Gratuit et open source|Kostenlos und quelloffen|無料・オープンソース|무료 오픈 소스|免费开源"
  ];
  for(const row of extras){
   const [key,...values]=row.split('|');

@@ -740,7 +740,7 @@ function renderSelected(){
  $('detail-routes-row').hidden=!routes.length;
  $('detail-routes').replaceChildren(...routes.map(route=>el('li','',route.label+' · '+formatSize(route.bytes))));
 }
-function refresh(){renderList();propertiesUpdate()}
+function refresh(){renderList();propertiesUpdate();window.ywdDesignV2UpdateShell?.()}
 function hydrateSettings(){
  const s=state.settings;
  $('settings-concurrency').value=String(s.concurrency||3);
@@ -1055,7 +1055,7 @@ async function startup(){let initialized=true;enhanceSelects();bindClicks();upda
  $('search').value='';query='';
  const filter=$('file-type-filter');filter.value='all';syncCustomSelect(filter);refresh();
  $('search').focus();
-}));window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];watchDownloadFailures(state.items);watchResumedLinks(state.items);state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
+}));window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];watchDownloadFailures(state.items);watchResumedLinks(state.items);state.settings=next.settings||state.settings;if(document.documentElement.dataset.interfaceDesign==='v2'&&Array.isArray(next.queues))state.queues=next.queues;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
  refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'));return initialized}
 const props=$('download-properties');
 const propFields=[$('properties-url'),$('properties-folder'),$('properties-name')];
@@ -1157,7 +1157,7 @@ props.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.s
  }
  async function propsRefresh(){
   const next=await api.State();
-  state.items=next.items||[];window.syncNamedQueueState?.(next);refresh();
+  state.items=next.items||[];if(document.documentElement.dataset.interfaceDesign==='v2'&&Array.isArray(next.queues))state.queues=next.queues;window.syncNamedQueueState?.(next);refresh();
  }
  propPause.onclick=()=>propsRun(async()=>{await api.Pause(propID);await propsRefresh();});
  $('properties-browse').onclick=()=>propsRun(async()=>{const folder=await api.ChooseDirectory();if(folder)propFields[1].value=folder;});

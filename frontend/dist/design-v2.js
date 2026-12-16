@@ -46,6 +46,44 @@
   const addQueue=labeled(ui('button','v2-queue-plus'),'Create queue');addQueue.type='button';addQueue.append(icon('plus'));
   const queue=$('open-named-queues'), unit=ui('div','v2-queue-nav');queue.before(unit);unit.append(queue,addQueue);
   addQueue.addEventListener('click',()=>window.ywdDesignV2Queues?.create());
+  const brand=ui('span','v2-open-source','Free & Open Source');
+  const resultsToolbar=document.querySelector('.toolbar-actions');
+  if(resultsToolbar)$('downloads-screen').querySelector('.action-strip')?.append(resultsToolbar);
+  bar.querySelector('.window-title')?.append(brand);
+  const knownQueues=ui('div','v2-sidebar-queues');
+  knownQueues.setAttribute('role','group');knownQueues.setAttribute('aria-label','Queues');
+  unit.after(knownQueues);
+  const statusBar=ui('footer','v2-global-status');
+  const statusMark=ui('span','v2-global-mark');statusMark.append(icon('download'));
+  const active=ui('span','v2-global-active'), waiting=ui('span','v2-global-waiting');
+  const speed=ui('span','v2-global-speed');
+  statusBar.append(statusMark,active,waiting,speed);
+  document.querySelector('.main').append(statusBar);
+  const number=n=>new Intl.NumberFormat(root.lang||'en').format(n);
+  let railState='';
+  const updateChrome=()=>{
+   const jobs=state.items||[], queues=state.queues||[];
+   const running=jobs.filter(j=>j.status==='downloading');
+   const started=jobs.filter(j=>j.status==='queued'||j.queueHeld).length;
+   active.textContent=number(running.length)+' '+strings('active');
+   waiting.textContent=number(started)+' '+strings('queued');
+   speed.textContent='↓ '+formatSpeed(running.reduce((n,j)=>n+Math.max(0,Number(j.speed)||0),0));
+   const counts=new Map();
+   for(const j of jobs)if(j.queueId)counts.set(j.queueId,(counts.get(j.queueId)||0)+1);
+   const signature=JSON.stringify(queues.map(q=>[q.id,q.name,counts.get(q.id)||0]));
+   if(signature!==railState){
+    railState=signature;
+    knownQueues.replaceChildren(...queues.map(q=>{
+     const item=labeled(ui('button','nav-btn v2-saved-queue'),q.name);item.type='button';item.setAttribute('data-no-translate','');
+     const name=ui('span','v2-queue-name',q.name);name.dataset.noTranslate='true';name.dir='auto';
+     item.append(icon('queue'),name,ui('span','nav-number',String(counts.get(q.id)||0)));
+     item.addEventListener('click',()=>window.ywdDesignV2Queues?.open(q.id));
+     return item;
+    }));
+   }
+   knownQueues.hidden=!queues.length;
+  };
+  window.ywdDesignV2UpdateShell=updateChrome;
   let result=[], at=0, opener=null, initial='';
   function normalized(s){return String(s??'').normalize('NFKC').toLocaleLowerCase().trim()}
   function finish(call){palette.close();call?.()}

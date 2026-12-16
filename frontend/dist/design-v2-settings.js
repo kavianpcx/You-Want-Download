@@ -17,6 +17,7 @@
  'Revert':['بازگردانی','Revertir','Geri al','تراجع','Annuler','Zurücksetzen','元に戻す','되돌리기','还原'],
  'No settings found':['تنظیمی پیدا نشد','No se encontraron ajustes','Ayar bulunamadı','لم يتم العثور على إعدادات','Aucun réglage trouvé','Keine Einstellungen gefunden','設定が見つかりません','검색 결과 없음','找不到设置'],
  'Change interface design?':['طراحی رابط تغییر کند؟','¿Cambiar el diseño?','Arayüz tasarımı değişsin mi?','هل تريد تغيير تصميم الواجهة؟','Changer le design ?','Oberfläche wechseln?','画面デザインを変更しますか？','디자인을 바꾸시겠어요?','更换界面设计？'],
+ 'Manage startup, clipboard, browser and language preferences.':['تنظیم راه‌اندازی، کلیپ‌بورد، مرورگر و زبان.','Configura el inicio, el portapapeles, el navegador y el idioma.','Başlangıç, pano, tarayıcı ve dil ayarlarını yönet.','اضبط بدء التشغيل والحافظة والمتصفح واللغة.','Gérez le démarrage, le presse-papiers, le navigateur et la langue.','Start, Zwischenablage, Browser und Sprache einstellen.','起動、クリップボード、ブラウザー、言語を設定します。','시작, 클립보드, 브라우저 및 언어를 설정합니다.','管理启动、剪贴板、浏览器和语言设置。'],
  'Advanced':['پیشرفته','Avanzado','Gelişmiş','متقدم','Avancé','Erweitert','詳細','고급','高级'],
  'Files':['فایل‌ها','Archivos','Dosyalar','الملفات','Fichiers','Dateien','ファイル','파일','文件'],
  'Network':['شبکه','Red','Ağ','الشبكة','Réseau','Netzwerk','ネットワーク','네트워크','网络'],
@@ -108,7 +109,21 @@
   }
   tab('connection').hidden=true;
   const initialShow=showSettingsTab;
-  showSettingsTab=function(name){return initialShow(name==='connection'?'proxy':name)};
+  const heading=node('h2',null,'v2-settings-section-title'), subtitle=node('p',null,'v2-settings-section-subtitle');
+  const sectionHeader=node('header',null,'v2-settings-section-header');sectionHeader.append(heading,subtitle);
+  container.before(sectionHeader);
+  const descriptions={
+   general:'Manage startup, clipboard, browser and language preferences.',
+   appearance:'Preview a look, then save to keep it.',
+   downloads:'Settings apply to new downloads.',
+   save:'Temporary parts and finished downloads go in the chosen folder.',
+   proxy:'Proxy settings apply to future or resumed downloads, not transfers already in progress.'
+  };
+  let section='general';
+  function paintSection(){heading.textContent=tab(section)?.textContent||'Settings';subtitle.textContent=local(descriptions[section]||'');}
+  showSettingsTab=function(name){section=name==='connection'?'proxy':name;const result=initialShow(section);paintSection();return result};
+  new MutationObserver(paintSection).observe(root,{attributes:true,attributeFilter:['lang']});
+  paintSection();
   const controls=id=>{const item=by(id);return item.closest('.setting-card')};
   group('downloads').prepend(controls('settings-segments'));
   group('proxy').append(...group('connection').children);
@@ -156,6 +171,7 @@
   speed.addEventListener('input',()=>speed.setCustomValidity(''));
   const filter=()=>{
     const query=search.value.trim().toLocaleLowerCase();
+    sectionHeader.hidden=Boolean(query);
     let any=false;
     for(const panel of container.querySelectorAll('[data-setting-group]')){
      const label=tab(panel.dataset.settingGroup)?.textContent||'';
@@ -180,7 +196,24 @@
   form.addEventListener('change',e=>{if(e.target!==proxyDraft&&!e.target.matches('[name=app-theme], [name=app-language]'))deferSave()});
   for(const id of ['choose-download-dir','choose-programs-dir','auto-adapters'])by(id)?.addEventListener('click',()=>{const watchId=id==='choose-download-dir'?'settings-download-dir':'settings-programs-dir';if(id==='auto-adapters'){deferSave();return;}const before=by(watchId).value;const since=Date.now();const task=setInterval(()=>{if(by(watchId).value!==before){clearInterval(task);deferSave()}else if(Date.now()-since>60000)clearInterval(task)},200)});
   const screen=by('settings-screen');new MutationObserver(()=>{if(!screen.hidden){speedSync();refreshProxy();}}).observe(screen,{attributes:true,attributeFilter:['hidden']});
-  speedSync();refreshProxy();labels();
+  for(const [id,glyph] of [
+   ['start-on-sign-in','power'],['settings-autopaste','clipboard'],['browser-ext-setup','link'],
+   ['v2-settings-language','globe'],['settings-segments','sliders'],['settings-concurrency','queue'],
+   ['settings-retries','update'],['settings-speed-limit','active'],['settings-download-dir','folder'],
+   ['settings-separate-programs','file-programs'],['settings-programs-dir','folder'],
+   ['v2-proxy-draft','link'],['settings-network-mode','sliders']
+  ]){
+   const control=by(id), row=control?.closest('.setting-card');
+   if(!row)continue;
+   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   icon.setAttribute('class','v2-setting-row-icon');icon.setAttribute('aria-hidden','true');
+   const use=document.createElementNS('http://www.w3.org/2000/svg','use');
+   const available=by('i-'+glyph)?glyph:glyph==='power'?'play':'link';
+   use.setAttribute('href','#i-'+available);icon.append(use);row.prepend(icon);
+   const toggled=row.querySelector('input[type="checkbox"]');
+   if(toggled){row.classList.add('v2-setting-toggle-row');toggled.setAttribute('role','switch');}
+  }
+  speedSync();refreshProxy();labels();paintSection();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});
  else install();

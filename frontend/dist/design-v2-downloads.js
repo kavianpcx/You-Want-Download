@@ -14,26 +14,54 @@
  function command(label,glyph,fn){
   const b=el('button','v2-download-action');b.type='button';b.append(icon(glyph),el('span','',label));b.addEventListener('click',fn);return b;
  }
+ const locale=()=>document.documentElement.lang;
+ const t=s=>window.ywdDesignV2LocaleCopy?.[locale()]?.get(s)||s;
+ const localNumber=n=>new Intl.NumberFormat(locale()).format(n);
+ const partCount=n=>t('{n} parts').replace('{n}',localNumber(n));
  const pane=$('downloads-screen'), toolbar=pane.querySelector('.action-strip');
  const hero=el('section','v2-transfer-hero');
  const chart=document.createElementNS('http://www.w3.org/2000/svg','svg');
  chart.setAttribute('viewBox','0 0 280 60');chart.setAttribute('preserveAspectRatio','none');chart.setAttribute('aria-hidden','true');
  const line=document.createElementNS(chart.namespaceURI,'polyline');
+ const area=document.createElementNS(chart.namespaceURI,'polygon');area.setAttribute('class','v2-hero-graph-fill');
  const point=document.createElementNS(chart.namespaceURI,'circle');point.setAttribute('r','3');point.setAttribute('visibility','hidden');
- chart.append(line,point);
+ chart.append(area,line,point);
  const speed=el('strong','v2-transfer-speed','—'), summary=el('span','v2-transfer-size','—'), eta=el('span','v2-transfer-eta','—');
- const flux=el('div','v2-transfer-metric');flux.append(el('span','v2-transfer-label','Total speed'),speed,summary,eta);
+ const flux=el('div','v2-transfer-metric');flux.append(el('span','v2-transfer-label','Total speed'),speed);
  const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Overall progress');
- flux.append(bar);
+ const progressMetric=el('div','v2-transfer-progress');
+ const progressHeading=el('div','v2-progress-heading');
+ const progressText=el('strong','v2-transfer-percent','—');
+ progressHeading.append(el('span','','Overall progress'),progressText);
+ const figures=el('div','v2-transfer-figures');figures.append(summary,eta);
+ progressMetric.append(progressHeading,bar,figures);
  const actions=el('div','v2-transfer-actions');
  actions.append($('new-download'),command('Pause all','pause',()=>document.querySelector('[data-command="pause-all"]').click()),command('Resume all','play',()=>document.querySelector('[data-command="resume-all"]').click()));
- hero.append(flux,chart,actions);pane.prepend(hero);
+ hero.append(flux,chart,progressMetric);pane.prepend(hero,actions);
+ const sort=document.createElement('select');sort.setAttribute('aria-label','Sort downloads');
+ for(const [key,label] of [['','Sort downloads'],['name','Name'],['size','Size'],['progress','Progress'],['status','Status'],['speed','Speed']]){
+  const option=el('option','',label);option.value=key;sort.append(option);
+ }
+ sort.addEventListener('change',()=>{
+   sortKey=sort.value;sortDir=1;
+   try{localStorage.setItem('download-sort',JSON.stringify({key:sortKey,dir:sortDir}));}catch{}
+   renderSortHeads();renderList();
+ });
+ const direction=command('Ascending','chevron',()=>{
+   if(!sortKey)return;
+   sortDir*=-1;
+   try{localStorage.setItem('download-sort',JSON.stringify({key:sortKey,dir:sortDir}));}catch{}
+   renderSortHeads();renderList();
+ });
+ const sortTools=el('div','v2-sort-tools');sortTools.append(sort,direction);
  const chips=el('div','v2-download-filters');chips.setAttribute('role','group');chips.setAttribute('aria-label','Filter downloads');
  const filters=[['all','All'],['downloading','Downloading'],['paused','Paused'],['completed','Completed'],['error','Failed']];
  for(const [key,label] of filters){
-  const b=el('button','v2-filter',label);b.type='button';b.dataset.filter=key;b.addEventListener('click',()=>switchView(key));chips.append(b);
+  const b=el('button','v2-filter');b.type='button';b.dataset.filter=key;
+  b.append(el('span','',label),el('span','v2-filter-count','0'));
+  b.addEventListener('click',()=>switchView(key));chips.append(b);
  }
- toolbar.prepend(chips);
+ toolbar.prepend(chips);toolbar.append(sortTools);
  windowedRowHeight=64;
  // Group only clear numbered archive parts sharing the same stem, format and source.
  function part(i){
@@ -79,7 +107,10 @@
    [...$('download-list').children].find(r=>r.dataset.id===id)?.querySelector('button')?.focus({preventScroll:true});
   });
   toggle.setAttribute('aria-expanded',String(expanded.has(g.key)));toggle.dataset.part='package';toggle.title=g.name;
-  const name=el('div','v2-package-name');name.append(toggle,el('small','',g.entries.length+' parts'));
+  const name=el('div','v2-package-name');
+ const packageIcon=el('span','v2-package-icon');packageIcon.append(icon('queue'));
+ const groupTitle=el('div','v2-package-title');
+ groupTitle.append(toggle,el('small','',partCount(g.entries.length)));name.append(packageIcon,groupTitle);
   const progress=el('div','v2-package-parts');
   for(const {item,number} of g.entries.slice(0,48)){
    const part=document.createElement('progress');
@@ -120,7 +151,8 @@
   const stats=node.querySelector('.speed-cell');
   if(item.status==='downloading'&&stats)stats.append(el('small','v2-row-eta',formatETA(item)));
   if(item.status==='error'){
-   const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry '+item.fileName);}
+   const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry');
+      retry.append(el('span','v2-retry-label','Retry'));}
    const status=node.querySelector('.status-cell');status?.append(el('small','v2-row-error',downloadFailureReason(item.error||'')));
   }
   return node;
@@ -134,6 +166,28 @@
  panel.querySelector('.details-head').after(nav);fields.after(section);
  const metrics=el('div','v2-details-metrics');fields.prepend(metrics);
  const controls=el('div','v2-details-actions');panel.append(controls);
+ const live=el('section','v2-details-live'), liveTop=el('div','v2-details-live-top'), liveValue=el('strong','','—');
+ liveTop.append(el('span','','Live speed'),liveValue);live.append(liveTop);
+ const liveSvg=document.createElementNS(chart.namespaceURI,'svg');
+ liveSvg.setAttribute('viewBox','0 0 280 60');liveSvg.setAttribute('preserveAspectRatio','none');liveSvg.setAttribute('aria-hidden','true');
+ const liveLine=document.createElementNS(chart.namespaceURI,'polyline'),liveDot=document.createElementNS(chart.namespaceURI,'circle');
+ liveDot.setAttribute('r','3');liveSvg.append(liveLine,liveDot);live.append(liveSvg);nav.after(live);
+ let liveKey='',liveSamples=[],liveSince=0;
+ function plotDetail(item,g){
+  const key=g?.key||item.id;
+  if(key!==liveKey){liveKey=key;liveSamples=[];liveSince=0;}
+  const values=g?g.entries.map(x=>x.item):[item];
+  const rate=values.reduce((n,j)=>n+(j.status==='downloading'?Math.max(0,Number(j.speed)||0):0),0);
+  live.hidden=mode!=='Details';
+  liveValue.textContent=formatSpeed(rate);
+  if(Date.now()-liveSince<900)return;
+  liveSince=Date.now();liveSamples.push(rate);if(liveSamples.length>24)liveSamples.shift();
+  const max=Math.max(1,...liveSamples);
+  const pts=liveSamples.map((v,i)=>[liveSamples.length===1?8:280*i/(liveSamples.length-1),54-(v/max)*48]);
+  liveLine.setAttribute('points',pts.map(x=>x.join(',')).join(' '));
+  liveDot.setAttribute('cx',String(pts.at(-1)[0]));liveDot.setAttribute('cy',String(pts.at(-1)[1]));
+ }
+
  const kv=(k,v)=>{const box=el('div');box.append(el('label','',k),el('span','',v));return box;};
  function copy(str){
   if(!str)return;
@@ -144,6 +198,7 @@
   if(panel.hidden)return;
   const item=selectedItems()[0];if(!item)return;
   const g=membership.get(item.id);
+  plotDetail(item,g);
   for(const [idx,b] of [...nav.children].entries())b.setAttribute('aria-pressed',String(modes[idx]===mode));
   fields.classList.toggle('v2-details-hidden',mode==='Parts');section.hidden=mode!=='Parts';
   const values=[
@@ -156,7 +211,7 @@
   if(panel.dataset.detailsSignature===cache)return;
   panel.dataset.detailsSignature=cache;
   metrics.replaceChildren(...values.map(([k,v])=>kv(k,v)));
-  const label=el('span','v2-details-note',g?g.entries.length+' parts':item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
+  const label=el('span','v2-details-note',g?partCount(g.entries.length):item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
   section.replaceChildren(label);
   if(g)for(const {item:p} of g.entries) {
     const button=command(p.fileName,'chevron',()=>selectRow(p.id,{openDetails:true}));
@@ -173,17 +228,34 @@
  renderSelected=function(){originalRenderSelected();showDetailsV2();};
  renderCounts=function(){
    originalRenderCounts();
-   for(const b of chips.children)b.setAttribute('aria-pressed',String(b.dataset.filter===view));
+   const counts={all:state.items.length};
+  for(const item of state.items)counts[item.status]=(counts[item.status]||0)+1;
+  for(const b of chips.children){
+   b.setAttribute('aria-pressed',String(b.dataset.filter===view));
+   const label=b.querySelector('.v2-filter-count'), next=localNumber(counts[b.dataset.filter]||0);
+   if(label.textContent!==next)label.textContent=next;
+  }
+  if(sort.value!==sortKey){sort.value=sortKey;syncCustomSelect(sort);}
+  direction.disabled=!sortKey;
+  const dirText=sortDir<0?'Descending':'Ascending';
+  if(direction.dataset.direction!==dirText){
+   direction.dataset.direction=dirText;
+   direction.querySelector('span').textContent=dirText;
+   direction.title=dirText;
+   direction.setAttribute('aria-label',dirText);
+  }
    const a=totals(state.items.filter(x=>x.status!=='completed'));
    if(!$('downloads-screen').hidden)speed.textContent=formatSpeed(a.speed);
    summary.textContent=formatSize(a.bytes)+' / '+(a.unknown?'—':formatSize(a.size));
    eta.textContent=a.speed&&!a.unknown?formatETA({status:'downloading',total:a.size,downloaded:a.bytes,speed:a.speed}):'—';
    if(a.size&&!a.unknown)bar.value=Math.min(100,a.bytes/a.size*100);else if(a.speed)bar.removeAttribute('value');else bar.value=0;
+   progressText.textContent=a.size&&!a.unknown?new Intl.NumberFormat(locale(),{style:'percent',maximumFractionDigits:0}).format(bar.value/100):'—';
    if(Date.now()-lastSample>=900){
     const value=a.speed;
     if(samples.length||value){samples=[...samples,value].slice(-60);const max=Math.max(1,...samples);
     const dots=samples.map((v,i)=>[samples.length===1?8:280*i/(samples.length-1),58-(v/max)*52]);
     line.setAttribute('points',dots.map(x=>x.join(',')).join(' '));
+    area.setAttribute('points',dots.length>1?[[dots[0][0],60],...dots,[dots.at(-1)[0],60]].map(x=>x.join(',')).join(' '):'');
     point.setAttribute('cx',String(dots.at(-1)[0]));point.setAttribute('cy',String(dots.at(-1)[1]));point.setAttribute('visibility','visible');}
     lastSample=Date.now();
    }
