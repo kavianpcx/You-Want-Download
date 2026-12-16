@@ -1,0 +1,105 @@
+name: YWD Windows RC validation (no publication)
+on:
+  push:
+    branches: ['qa/ywd-rc-validation']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  YWD_RC_SOURCE: d2b1c989168e80859180c4fdbb696147d5d260c8
+  YWD_PUBLIC_SETUP_SHA256: 1f691f5da20c0f15d3cfa7cd3040d6cd10ee531161c2273c39103fee7b51f21e
+jobs:
+  package:
+    name: Build exact frozen Windows distribution
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d2b1c989168e80859180c4fdbb696147d5d260c8
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify the production input and baseline tests
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne $env:YWD_RC_SOURCE) { throw 'Incorrect product source' }
+          if (Test-Path 'app_qa_measurement.go') { throw 'QA Go bridge found in production source' }
+          if ((Get-Content frontend/dist/index.html -Raw) -match 'design-v2-native-fixtures|design-v2-perf-probe') { throw 'QA JS entry found in production source' }
+          if ((Get-ChildItem frontend/dist,native-review,browser-extension -Recurse -File | Select-String -Pattern 'YWD_QA_SCENARIO|QA fixture · delayed local history|ywd.qa.noConfirm' -List)) { throw 'Controlled QA fixture found in distribution assets' }
+          go test -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Frozen source tests failed' }
+          node tests/browser_extension_test.mjs
+      - name: Build Wails application, helper and ordinary NSIS setup
+        shell: pwsh
+        run: |
+          $v = (Get-Content wails.json -Raw | ConvertFrom-Json).info.productVersion
+          if ($v -ne '0.5.33') { throw 'Unexpected version; RC must not change version' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails install failed' }
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser helper build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags "-X main.Version=$v"
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged executable build failed' }
+          choco install nsis -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS install failed' }
+          New-Item release -ItemType Directory -Force | Out-Null
+          Copy-Item build/bin/You-Want-Download.exe "release/You-Want-Download-$v-Portable.exe"
+          Push-Location build/windows
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' "/DAPP_VERSION=$v" installer.nsi
+          $code=$LASTEXITCODE
+          Pop-Location
+          if ($code -ne 0) { throw "NSIS package failed: $code" }
+          $assets=@(Get-ChildItem release/*.exe | Sort-Object Name)
+          if ($assets.Count -ne 2) { throw 'Setup or portable asset missing' }
+          $meta=@($assets | ForEach-Object {
+            [ordered]@{name=$_.Name;bytes=$_.Length;sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant();authenticode=(Get-AuthenticodeSignature $_.FullName).Status.ToString()}
+          })
+          [ordered]@{commit=$env:YWD_RC_SOURCE;productVersion=$v;artifactKind='QA distribution, no release';runId=$env:GITHUB_RUN_ID;files=$meta} | ConvertTo-Json -Depth 6 | Set-Content release/candidate-build.json -Encoding utf8NoBOM
+          @($meta | ForEach-Object { "$($_.sha256)  $($_.name)" }) | Set-Content release/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ywd-rc-frozen-windows-x64
+          path: release/*
+          if-no-files-found: error
+          retention-days: 10
+
+  stability:
+    name: Two-hour native installed stability
+    runs-on: windows-latest
+    needs: package
+    timeout-minutes: 155
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-rc-frozen-windows-x64
+          path: qa-package
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install exact setup and record stability
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
+          $target=Join-Path $env:RUNNER_TEMP 'You Want Download RC stability'
+          $installer=(Resolve-Path 'qa-package/You-Want-Download-0.5.33-x64-Setup.exe').Path
+          $p=Start-Process -FilePath $installer -ArgumentList ('/S /D=' + $target) -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
+          $app=Join-Path $target 'You-Want-Download.exe'
+          if ((Get-FileHash $app).Hash -ne (Get-FileHash 'qa-package/You-Want-Download-0.5.33-Portable.exe').Hash) { throw 'Installed binary does not match the candidate' }
+          python -u tests/windows_rc_stability.py $app --minutes 120 --output qa-rc-stability
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-rc-120-minute-native-stability
+          path: qa-rc-stability/*
+          if-no-files-found: warn
+          retention-days: 10

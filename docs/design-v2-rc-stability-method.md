@@ -1,0 +1,9 @@
+# Release-candidate Windows soak
+
+Run the **installed, unchanged** executable on a disposable Windows GitHub runner:
+
+`python tests/windows_rc_stability.py <installed-exe> --minutes 120 --output qa-rc-stability`
+
+Start time is measured only after the actual Wails UI is accessible. No QA binding, frontend injection, external server, or real user profile is used. Expect 24 cycles at the five-minute cadence. Each repeated cycle submits a new fixture file through Add URL, verifies its persisted terminal state and content hash, opens Settings and switches back, and opens and closes the native import companion using the existing inbox contract with 180 actual selected links. Pending files and fixture history are removed with the isolated profile. No extension-to-native or actual updater is exercised by this particular soak. Process records every ~15 seconds when idle and at workflow milestones are raw evidence, not a proof of no memory leaks; the seeded history grows by one genuine download per cycle.
+
+For the transfer-tail measurement, the loopback HTTP server records the first request with real bytes and timestamps the successful final write. The Python supervisor independently observes the first persisted completion and computes the difference on the same monotonic clock. The tail includes engine verification/persistence and observer polling (nominal 250 ms). It is **not** a frontend paint timestamp or network-packet timestamp. To measure confirmation in the same live application page, externally observe the named download's terminal status on its existing row through Windows UI Automation and capture the first matching observation on the same clock, without altering the engine, executable, or page. A UIA poll includes framework/polling latency and can miss unmounted rows; DOM-paint cadence requires a separate compatible external trace.
