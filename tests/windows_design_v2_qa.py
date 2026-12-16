@@ -377,7 +377,13 @@ def main():
                 action(w,'Queues');pick(w,'Workstation setup',('Button','Text'),True);pic(w,'05-queues')
                 for queue,state in [('Workstation setup','disabled'),('Training resources','once'),('Media production','weekly'),('Research library','overnight')]:
                     click(w,queue,('Button','TabItem'),True)
-                    pic(w,'05-queue-'+state);sample_layout(w,'05-queue-'+state)
+                    pick(w,queue,('Text','Header','Heading'),False,10)
+                    snapshot=sample_layout(w,'05-queue-'+state)
+                    schedule=snapshot.get('queue',{})
+                    assert schedule.get('name')==queue,('wrong selected queue',schedule)
+                    expected={'disabled':(False,0),'once':(False,1),'weekly':(True,1),'overnight':(True,2)}[state]
+                    assert (schedule.get('repeat'),schedule.get('segments'))==expected,(state,schedule)
+                    pic(w,'05-queue-'+state)
                 click(w,'Shared downloads',('Button','TabItem'),True)
                 click(w,'Start queue: Shared downloads')
                 wait(lambda:any(n.startswith('/resource-6-') and wr for n,st,en,wr in requests),'queue did not transfer from loopback',15)

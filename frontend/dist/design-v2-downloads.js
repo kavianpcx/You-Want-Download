@@ -36,6 +36,7 @@
  const chartState=el('span','v2-chart-state','Waiting for an active download');
  chartBox.append(chart,chartState);
  const speed=el('strong','v2-transfer-speed','—'), summary=el('span','v2-transfer-size','—'), eta=el('span','v2-transfer-eta','—');
+ for(const metric of [speed,summary,eta])metric.dir='ltr';
  const flux=el('div','v2-transfer-metric');flux.append(el('span','v2-transfer-label','Total speed'),speed);
  const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Overall progress');
  const progressMetric=el('div','v2-transfer-progress');

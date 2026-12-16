@@ -10,7 +10,7 @@ root = Path(__file__).resolve().parents[1]
 src = root / "frontend" / "dist"
 fixture = (root / "tests" / "queues_ui_smoke.py").read_text().split('page.add_init_script(r"""', 1)[1].split('""")', 1)[0]
 fixture += """
-test.queues=[{id:'q',name:'Night transfers',concurrency:2}];
+test.queues=[{id:'q',name:'Night transfers',concurrency:2},{id:'office',name:'Office assets',concurrency:1}];
 test.items.slice(0,3).forEach((item,i)=>Object.assign(item,{queueId:'q',queuePosition:i+1,queueHeld:true,status:'held'}));
 let app=go.main.App;
 app.InterfaceDesign=async()=>'v2';
@@ -55,8 +55,12 @@ def main():
                 page.set_viewport_size({"width":1440,"height":920})
                 expect(page.locator("#queue-files-panel")).to_be_visible()
                 expect(page.locator("#queue-schedule-panel")).to_be_visible()
-                expect(page.locator(".v2-queue-card-data")).to_have_text("3 downloads · 0 active")
-                assert page.locator("#queue-list li").bounding_box()["width"] <= 188
+                expect(page.locator(".v2-queue-card-data").first).to_have_text("3 downloads · 0 active")
+                page.evaluate("window.ywdDesignV2Queues.open('office')")
+                expect(page.locator("#queue-selected-name")).to_have_text("Office assets")
+                page.evaluate("window.ywdDesignV2Queues.open('q')")
+                expect(page.locator("#queue-selected-name")).to_have_text("Night transfers")
+                assert page.locator("#queue-list li").first.bounding_box()["width"] <= 188
                 assert page.locator("#queue-files-panel").bounding_box()["x"] < page.locator("#queue-schedule-panel").bounding_box()["x"]
                 assert page.locator("#queues-dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                 if directory := os.environ.get("YWD_V2_CAPTURE_DIR"):

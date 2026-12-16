@@ -215,3 +215,20 @@
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr :is(td,th){border-block:1px solid var(--v2-border)}
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr th:first-child{border-inline-start:1px solid var(--v2-border);border-start-start-radius:8px;border-end-start-radius:8px}
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr td:last-child{border-inline-end:1px solid var(--v2-border);border-start-end-radius:8px;border-end-end-radius:8px}
+/* Keep Start/Stop in view even when a schedule needs more vertical room. */
+[data-interface-design=v2] #queues-dialog.v2-queues-page[open]{overflow:hidden}
+[data-interface-design=v2] .v2-queues-page>.scheduler-shell{
+ display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+ block-size:100%;min-block-size:0;padding:16px 16px 4px;gap:8px;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-header{grid-row:1;margin:0 0 4px}
+[data-interface-design=v2] .v2-queues-page .scheduler-header h2{font-size:24px;font-weight:600;letter-spacing:-.02em}
+[data-interface-design=v2] .v2-queues-page .scheduler-grid{
+ grid-row:2;min-block-size:0;overflow:auto;scrollbar-width:thin;padding:0 2px 6px;
+}
+[data-interface-design=v2] .v2-queues-page #queue-create-form{grid-row:3}
+[data-interface-design=v2] .v2-queues-page #queue-footer{
+ grid-row:4;padding:8px 0 4px;border-block-start:1px solid var(--v2-border);
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{inline-size:min(176px,100%)}
+[data-interface-design=v2] .v2-queues-page .scheduler-queue-name{font-weight:500}

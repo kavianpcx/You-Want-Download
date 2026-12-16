@@ -1015,7 +1015,12 @@
    sync(next);
  }
  async function openManager(id='') {
-   if(manager.open||busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
+   if(busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
+   if(manager.open){
+     // The always-visible V2 queue rail must switch the current page in place.
+     if(id&&manager.classList.contains('v2-queues-page')&&available.some(q=>q.id===id))selectQueue(id);
+     return;
+   }
    selectedQueue=id||selectedQueue;
    toggleCreate(false);
    closeImports();
