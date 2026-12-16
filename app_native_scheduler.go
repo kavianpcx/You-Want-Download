@@ -17,10 +17,12 @@ const schedulerTitle = "You Want Download - Queues"
 const schedulerFrameLimit = 8 << 20
 
 type schedulerOpen struct {
-	QueueID  string `json:"queueId"`
-	Theme    string `json:"theme"`
-	Language string `json:"language"`
-	Compact  bool   `json:"compact"`
+	PropertyID   string `json:"propertyId,omitempty"`
+	SuggestedURL string `json:"suggestedUrl,omitempty"`
+	QueueID      string `json:"queueId"`
+	Theme        string `json:"theme"`
+	Language     string `json:"language"`
+	Compact      bool   `json:"compact"`
 }
 type schedulerRequest struct {
 	Method string            `json:"method"`
@@ -34,6 +36,12 @@ type schedulerReply struct {
 func (s schedulerOpen) normalized() schedulerOpen {
 	if len(s.QueueID) > 128 || strings.ContainsAny(s.QueueID, "\x00\r\n") {
 		s.QueueID = ""
+	}
+	if !validPropertiesID(s.PropertyID) {
+		s.PropertyID = ""
+	}
+	if len(s.SuggestedURL) > 8192 {
+		s.SuggestedURL = ""
 	}
 	switch s.Theme {
 	case "cinema", "light", "cute", "black", "matrix":

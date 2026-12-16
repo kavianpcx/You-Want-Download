@@ -736,12 +736,31 @@ def failed_file_transport_choices_use_the_saved_download(page, base):
     assert page.evaluate('fixture.calls')==[['resume-plain','failed'],['open-download-browser','failed']]
 
 
+def archive_part_number_remains_visible_on_narrow_rows(page, base):
+    page.goto(base+'?existing')
+    common='A very long archive title with the same beginning in each download'
+    names=[common+suffix for suffix in ('.part01.rar','.part02.rar','.zip.003','.part ۴.rar')]
+    page.evaluate("""names=>{
+      names.forEach((fileName,i)=>fixture.jobs.push({id:'multipart-'+i,fileName, url:'https://files.example/'+i, status:'queued'}));
+      fixture.emit();
+    }""",names)
+    for i,name in enumerate(names):
+        label=page.locator(f'[data-id="multipart-{i}"] .file-text strong')
+        expect(label).to_have_text(name)
+        expect(label).to_have_attribute('title',name)
+        assert label.evaluate("""el=>{
+          const prefix=el.querySelector('.multipart-prefix'),tail=el.querySelector('.multipart-suffix');
+          return prefix.scrollWidth>prefix.clientWidth && tail.getBoundingClientRect().right<=el.getBoundingClientRect().right+1;
+        }"""), name
+    expect(page.locator('[data-id="failed"] .multipart-suffix')).to_have_count(0)
+
+
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [failed_file_transport_choices_use_the_saved_download,duplicate_requires_explicit_keep,final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
+        for case in [archive_part_number_remains_visible_on_narrow_rows,failed_file_transport_choices_use_the_saved_download,duplicate_requires_explicit_keep,final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

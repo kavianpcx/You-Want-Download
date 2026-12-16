@@ -1,0 +1,15 @@
+.properties-companion-window body{display:block;min-width:0;min-height:0;overflow:hidden;background:var(--panel)}
+.properties-companion-window body>:not(svg,#download-properties,#toast-status){display:none!important}
+.properties-companion-window #download-properties[open]{
+ inset:0;position:fixed;inline-size:100%;max-inline-size:none;block-size:100%;max-block-size:none;
+ margin:0;padding:0;border:0;border-radius:0;box-shadow:none;overflow:auto;overflow-x:hidden;
+}
+.properties-companion-window #properties-form{min-block-size:100%}
+.properties-companion-window #properties-form>.dialog-head{
+ --wails-draggable:drag;-webkit-app-region:drag;user-select:none;cursor:default;
+}
+.properties-companion-window #properties-close{
+ --wails-draggable:no-drag;-webkit-app-region:no-drag;
+}
+.properties-companion-window #properties-close svg{pointer-events:none}
+#download-properties[open]:not(:modal){position:fixed;z-index:20;overflow-x:hidden}

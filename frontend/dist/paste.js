@@ -351,7 +351,7 @@
    const id=duplicateID,url=duplicateURL;
    if(!id||!url)return;
    dialog.close();
-   switchView('all',()=>openDownloadProperties(id,url));
+   switchView('all',()=>openPropertiesSurface(id,url));
  };
  form.addEventListener('submit',async e=>{
    e.preventDefault();
