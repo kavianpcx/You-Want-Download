@@ -353,7 +353,7 @@ function renderView(next){
  }
  renderList();
 }
-function renderCounts(){for(const s of ['all','downloading','completed','error'])$('cnt-'+s).textContent=historyPending()?'—':count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
+function renderCounts(){for(const s of ['all','downloading','completed','error'])$('cnt-'+s).textContent=historyTotalsUnknown()?'—':count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
 function closeDetails(){
  clearTimeout(detailsTimer);
  detailsID=deferredDetailsFor=null;
@@ -641,6 +641,9 @@ function row(i){
  return r;
 }
 const windowingThreshold=120, rowOverscan=8;
+function virtualThreshold(list){
+ return window.ywdV2Downloads?Math.max(24,Math.ceil((list.clientHeight||720)/64)+rowOverscan+3):windowingThreshold;
+}
 let windowedRowHeight=48;
 let listSignature=null, listFilter=null, listRows=[], listFrame=0, listOffsets=null;
 const offsetForRow=i=>listOffsets?.[i]??i*windowedRowHeight;
@@ -659,7 +662,7 @@ function focusDownloadIndex(index){
  list.querySelector(`[data-list-index="${index}"]`)?.focus({preventScroll:true});
 }
 function scheduleDownloadWindow(){
- if(listRows.length<=windowingThreshold||listFrame)return;
+ if(listRows.length<=virtualThreshold($('download-list'))||listFrame)return;
  listFrame=requestAnimationFrame(()=>{listFrame=0;paintDownloadWindow()});
 }
 function renderList(){
@@ -692,13 +695,14 @@ function paintDownloadWindow(){
  const list=$('download-list'), focused=document.activeElement?.closest('.download-row');
  const focusedID=focused?.parentElement===list?focused.dataset.id:null;
  const focusedPart=document.activeElement?.dataset.part;
- const length=listRows.length, windowed=length>windowingThreshold;
+ const length=listRows.length, windowed=length>virtualThreshold(list);
+ const overscan=rowOverscan;
  const grid=list.parentElement;
  if(windowed)grid.setAttribute('aria-rowcount',String(length+1));
  else grid.removeAttribute('aria-rowcount');
  list.classList.toggle('is-windowed',windowed);
- const first=windowed?Math.max(0,Math.min(length-1,rowAtOffset(list.scrollTop))-rowOverscan):0;
- const stop=windowed?Math.min(length,rowAtOffset(list.scrollTop+(list.clientHeight||720))+rowOverscan+2):length;
+ const first=windowed?Math.max(0,Math.min(length-1,rowAtOffset(list.scrollTop))-overscan):0;
+ const stop=windowed?Math.min(length,rowAtOffset(list.scrollTop+(list.clientHeight||720))+overscan+2):length;
  const show=listRows.slice(first,stop);
  // Progress ticks outside the mounted window do not replace the visible DOM.
  const signature=JSON.stringify([listFilter,isV2()?historyBoot.phase:'original',Boolean(state.items.length),length,first,stop,state.settings.segments,
@@ -997,7 +1001,7 @@ function bindClicks(){
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('.queue-context-assignment')&&!$('download-context').contains(e.target))closeDownloadMenu()});
  $('download-list').addEventListener('scroll',e=>{if(e.currentTarget.scrollTop!==contextScrollTop)closeDownloadMenu();scheduleDownloadWindow()});
  $('download-list').addEventListener('keydown',e=>{
-   if(e.target!==e.currentTarget||listRows.length<=windowingThreshold)return;
+   if(e.target!==e.currentTarget||listRows.length<=virtualThreshold(e.currentTarget))return;
    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selectVisible(true);return}
    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return;
    e.preventDefault();
@@ -1124,6 +1128,7 @@ function historyPlaceholder(list){
 const historyBoot={phase:'idle',epoch:0,versionSeen:false,token:'',first:false,settingsReady:false};
 const isV2=()=>document.documentElement.dataset.interfaceDesign==='v2';
 const historyPending=()=>isV2()&&['waiting','paging'].includes(historyBoot.phase);
+const historyTotalsUnknown=()=>isV2()&&['waiting','paging','error'].includes(historyBoot.phase);
 function setHistoryPhase(next){
  historyBoot.phase=next;
  document.documentElement.dataset.historyState=next;

@@ -21,6 +21,23 @@
  });
  watch.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['data-interface-design']});
  document.addEventListener('keydown',async e=>{
+  if(e.ctrlKey&&e.altKey&&e.code==='F8'){
+   e.preventDefault();
+   const timings=[], before=document.querySelectorAll('*').length;
+   try{
+    for(let i=0;i<20;i++)for(const [view,screen] of [['settings','settings-screen'],['all','downloads-screen']]){
+     const button=document.querySelector('[data-view="'+view+'"]');
+     if(!button)throw new Error('Missing navigation '+view);
+     const start=performance.now();
+     button.click();
+     await new Promise(requestAnimationFrame);
+     if(document.getElementById(screen)?.hidden!==false)throw new Error('Navigation did not show '+screen);
+     timings.push({view,next_raf_ms:performance.now()-start,nodes:document.querySelectorAll('*').length});
+    }
+    runtime.ClipboardSetText('YWD-SOAK:'+JSON.stringify({timings,before,after:document.querySelectorAll('*').length}));
+   }catch(error){runtime.ClipboardSetText('YWD-SOAK:'+JSON.stringify({error:String(error),timings}));}
+   return;
+  }
   if(e.ctrlKey&&e.altKey&&e.code==='F6'){
    e.preventDefault();
    const list=document.getElementById('download-list');

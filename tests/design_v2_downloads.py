@@ -140,6 +140,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
             page.set_viewport_size({'width':width,'height':650 if width==800 else 900})
             for kind,name in files.items():
                 card=page.locator(f'[data-id="glyph-{kind}"]')
+                if not card.count():
+                    page.locator('#download-list').evaluate('list=>{list.scrollTop=128;list.dispatchEvent(new Event("scroll"))}')
                 expect(card.locator('.file-icon')).to_have_attribute('data-v2-file-glyph',kind)
                 expect(card.locator('.file-icon use')).to_have_attribute('href',f'#i-v2-file-{kind}')
                 expect(card.locator('.file-text strong')).to_have_text(name)
