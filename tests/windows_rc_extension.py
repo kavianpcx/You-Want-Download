@@ -13,7 +13,7 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import subprocess
 import tempfile
 from threading import Thread
@@ -127,7 +127,7 @@ def default_profile_sentinels():
         defaults={}
         for browser,(_,family,_,_) in BROWSERS.items():
             current=known_local
-            for part in Path(family).parts+('User Data',):
+            for part in PureWindowsPath(family).parts+('User Data',):
                 current=current/part
                 try:
                     current.mkdir()
@@ -291,48 +291,76 @@ def main():
     def progress(browser, stage):
         print(f'{browser}: {stage}',flush=True)
 
+    def describe_browser_failure(page,browser,stage):
+        prefix=out/f'{browser}-{stage}'
+        try:page.screenshot(path=str(prefix)+'.png',timeout=4000)
+        except Exception as error:progress(browser,f'diagnostic browser screenshot unavailable: {error}')
+        try:snapshot=page.locator('body').aria_snapshot(timeout=4000)
+        except Exception as error:snapshot=f'Browser accessibility snapshot failed: {error}'
+        (Path(str(prefix)+'-details.json')).write_text(json.dumps({
+            'url':page.url,'accessibility':snapshot[:12000],
+            'top_level_windows': [{'title':w.window_text(),'class':w.class_name()}
+                for w in Desktop(backend='win32').windows(visible_only=True)][:40],
+        },indent=2),encoding='utf-8')
+
     def install_extension(context,page,extensions_url,prepared,browser):
         progress(browser,'open browser extensions page')
         page.goto(extensions_url,timeout=15000)
         page.bring_to_front()
-        # Chrome puts the toggle in its toolbar. Edge releases may put it
-        # in a side panel, so look inside all the open component trees.
+        # Browser control names and developer toggle location differ between
+        # Chrome and Edge versions; query the exposed labels and common ids.
         dev=page.locator('#devMode, #developer-mode, #developerMode').or_(
-            page.get_by_role('switch',name='Developer mode')).filter(visible=True).first
-        dev.wait_for(state='visible',timeout=15000)
+            page.get_by_role('switch',name='Developer mode')).or_(
+            page.get_by_role('checkbox',name='Developer mode')).or_(
+            page.get_by_text('Developer mode',exact=True)).filter(visible=True).first
         button=page.locator('#loadUnpacked, #load-unpacked').or_(
-            page.get_by_role('button',name='Load unpacked')).filter(visible=True).first
-        if not button.is_visible():
-            dev.click(timeout=5000)
-        existing={w.handle for w in desktop.windows(class_name='#32770') if w.is_visible()}
-        pending_dialog=lambda:next((child for child in desktop.windows(class_name='#32770')
-                                     if child.is_visible() and child.handle not in existing),None)
-        progress(browser,'focus genuine Load unpacked control')
-        button.wait_for(state='visible',timeout=8000)
-        button.focus(timeout=5000)
-        progress(browser,'activate native picker through Windows keyboard')
-        # Playwright click/waits can block while a browser-owned OS picker
-        # opens. Focus with CDP, activate the actual button using SendInput.
-        send_keys('{ENTER}',pause=.05)
+            page.get_by_role('button',name='Load unpacked')).or_(
+            page.get_by_text('Load unpacked',exact=True)).filter(visible=True).first
+        pending_dialog=lambda:None
         try:
+            if not button.is_visible():
+                progress(browser,'enable developer mode')
+                dev.click(timeout=8000)
+            progress(browser,'find native Load unpacked picker control')
+            button.wait_for(state='visible',timeout=8000)
+            native=Desktop(backend='win32')
+            existing={w.handle for w in native.windows(visible_only=True)}
+            def pending_dialog():
+                for child in native.windows(visible_only=True):
+                    if child.handle in existing:continue
+                    title=child.window_text().lower()
+                    wc=child.class_name()
+                    if wc=='#32770' or (wc in ('CabinetWClass','ExplorerWClass','Chrome_WidgetWin_1') and
+                                         ('extension directory' in title or 'select folder' in title or 'choose a folder' in title)):
+                        return child
+                return None
+            progress(browser,'activate Load unpacked through the real browser')
+            # The prior deadlock was pre-UI DevTools profile validation.
+            # A bounded browser click guarantees that the button sees input
+            # even if Windows did not foreground the new test browser.
+            try:button.click(timeout=6500,no_wait_after=True)
+            except Exception:
+                if not pending_dialog():raise
             picker=wait(pending_dialog,'Browser did not open a native Load unpacked picker',15)
             progress(browser,'native picker opened')
             picker.set_focus()
             clipboard(picker,str(prepared))
             send_keys('%d^v{ENTER}',pause=.08)
-            confirm=pick(picker,'Select Folder',('Button',),False,12)
+            picker_uia=desktop.window(handle=picker.handle).wrapper_object()
+            confirm=pick(picker_uia,'Select Folder',('Button',),False,12)
             confirm.click_input()
-            handle=picker.handle
-            wait(lambda:not any(x.handle==handle and x.is_visible() for x in desktop.windows(class_name='#32770')),
-                 'Folder picker did not finish',12)
+            wait(lambda:pending_dialog() is None,'Folder picker did not finish',12)
+            progress(browser,'verify installed extension card')
+            assert_extension_card(page)
+            page.screenshot(path=str(out/f'{browser}-extension-installed.png'),timeout=8000)
+        except Exception:
+            describe_browser_failure(page,browser,'browser-install-failure')
+            raise
         finally:
             # Dismiss only the newly opened chooser before browser teardown.
             if stuck:=pending_dialog():
                 progress(browser,'dismiss unclosed browser folder chooser')
                 stuck.set_focus();send_keys('{ESC}',pause=.05)
-        progress(browser,'verify installed extension card')
-        assert_extension_card(page)
-        page.screenshot(path=str(out/f'{browser}-extension-installed.png'))
 
     def assert_extension_card(page):
         card=page.locator(f'extensions-item[id="{EXT_ID}"]')
