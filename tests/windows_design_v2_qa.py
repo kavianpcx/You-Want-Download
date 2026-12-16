@@ -128,7 +128,7 @@ def main():
             p=downloads/name
             if status=='completed':p.write_bytes(bytes(1024))
             rows.append(dict(id=f'file-{i}',url=f'{host}/archive-{i}',fileName=name,directory=str(downloads),target=str(p),status=status,total=1024,downloaded=1024 if status=='completed' else 0,error='HTTP 404' if status=='error' else '',createdAt='2026-12-01T11:00:00Z'))
-        for i,row in enumerate(x for x in rows if x['status']=='paused'):
+        for i,row in enumerate(x for x in rows if x['id']=='file-3'):
             row.update(queueId='qa-queue',queuePosition=i+1,queueHeld=True)
         seeded=downloads/'switch-proof.bin'
         rows.append(dict(id='active-proof',url=host+'/switch-proof.bin',fileName=seeded.name,directory=str(downloads),target=str(seeded),status='queued',downloaded=0,createdAt='2026-12-01T12:00:00Z'))
@@ -172,13 +172,17 @@ def main():
             return click(w,name,('TabItem','Button'),prefix=True)
         def action(w,name):
             return click(w,name,prefix=True)
-        def change(w,design):
-            action(w,'Settings')
-            select(w,'Appearance')
-            if design=='v2':
-                action(w,'Version 2')
+        def change(w,design,via_updates=False):
+            if via_updates:
+                action(w,'Updates')
+                action(w,'Try Design Version 2')
             else:
-                action(w,'Back to Original design')
+                action(w,'Settings')
+                select(w,'Appearance')
+                if design=='v2':
+                    action(w,'Version 2')
+                else:
+                    action(w,'Back to Original design')
             pid=w.element_info.process_id
             action(w,'Apply and restart')
             after=window(pid)
@@ -207,7 +211,7 @@ def main():
                 wait(lambda:path.exists() and path.stat().st_size==len(FIXTURE),'test transfer did not finish',25)
                 assert sha256(path.read_bytes()).digest()==sha256(FIXTURE).digest()
                 assert next(x for x in json.loads((config/'downloads.json').read_text())['items'] if x['id']=='file-2')['status']=='paused'
-                print('PASS: Original → V2 → Original with real active transfer; exact bytes verified.',flush=True)
+                print('PASS: Original -> V2 -> Original with real active transfer; exact bytes verified.',flush=True)
             attempt('active-download-switch',restart_check)
             fast.set()
             w=window()
@@ -215,7 +219,7 @@ def main():
             def enter_review():
                 nonlocal w
                 if not selection.exists() or selection.read_text().strip()!='v2':
-                    w=change(w,'v2')
+                    w=change(w,'v2',via_updates=True)
                 else:
                     pick(w,'Search or paste a link',('Button',),True,20)
             attempt('open-v2-via-settings',enter_review)
