@@ -31,7 +31,7 @@ FileTypeIcon: async ext=>{
  if(mixed)return await new Promise(resolve=>releaseIcons[ext]=()=>resolve(ext==='ywdunknown'?'':png));
  return ext==='exe'&&location.search.includes('choices')?png:'';
 },
-Confirm: async x=>{calls.push(x);if(calls.length===1)throw Error('Folder is not writable')},
+Confirm: async x=>{calls.push(x);if(calls.length===1)throw Error(location.search.includes('duplicates')?'YWD_DUPLICATE:-':'Folder is not writable')},
 Close:async()=>calls.push('closed')
 }}};
 """
@@ -92,6 +92,13 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.get_by_role('button',name='Add selected to queue').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested
+        page.goto(f'http://127.0.0.1:{server.server_port}/?duplicates')
+        page.get_by_role('checkbox', name='files.rar', exact=False).check()
+        page.get_by_role('button', name='Start selected now').click()
+        expect(page.locator('#duplicate-cancel')).to_be_focused()
+        page.locator('#duplicate-keep').click()
+        page.wait_for_function("calls[2] === 'closed'")
+        assert page.evaluate('calls[1].duplicateAction') == 'keep'
         palettes={}
         for theme in ['classic','cinema','light','cute','matrix','black']:
             page.goto(f'http://127.0.0.1:{server.server_port}/?theme={theme}&choices')

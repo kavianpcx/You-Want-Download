@@ -418,6 +418,23 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             }, indent=2), encoding="utf-8")
             screenshot(window, "windows-batch-after-download.png")
 
+            # A second click for the same file must not start another transfer
+            # until the user expressly keeps a copy.
+            before_duplicate = snapshot_requests()
+            set_clipboard(window, uri + "/" + first_name)
+            send_keys("^v")
+            pick(window, "Paste links", {"Edit"}, timeout=30)
+            pick(window, "Start selected now", {"Button"}).click_input()
+            duplicate_keep = pick(window, "Keep a copy", {"Button"}, timeout=30)
+            assert snapshot_requests() == before_duplicate, "Duplicate initiated a request before approval"
+            assert not (downloads / "batch-keep (1).bin").exists()
+            duplicate_keep.click_input()
+            copy_target = downloads / "batch-keep (1).bin"
+            wait_for(lambda: copy_target.is_file() and copy_target.read_bytes() == payloads["/" + first_name],
+                     "Approved duplicate did not save an intact numbered copy", 45)
+            assert saved.read_bytes() == copy_target.read_bytes(), "Original file was changed"
+            print("PASS Windows duplicate stayed idle until explicit Keep a copy; original unchanged", flush=True)
+
             # Real Play entry: the first full stream is cut short, and the
             # second can succeed only on the same saved link without Range.
             set_clipboard(window, "No URL in the smoke fixture clipboard yet")

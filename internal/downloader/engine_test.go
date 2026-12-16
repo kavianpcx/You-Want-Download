@@ -277,7 +277,7 @@ func TestGlobalDownloadSettingsAndNoOverwrite(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "data.zip"), []byte("untouched"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	id, err := e.Add(AddRequest{URL: srv.URL + "/file", FileName: "data.zip", ScheduledAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
+	id, err := e.Add(AddRequest{URL: srv.URL + "/file", FileName: "data.zip", DuplicateAction: "keep", ScheduledAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -169,3 +169,16 @@
 #download-failure-file:not([hidden]){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-block:4px}
 #download-failure-reason{color:var(--muted);margin:4px 0;overflow-wrap:anywhere}
 .download-failure-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-block-start:9px}
+
+/* Diagnostics can contain a continuous signed URL or a nested network error. */
+.details-grid,.details-grid>div{min-inline-size:0;max-inline-size:100%}
+.details-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#detail-error,#properties-last-error,#properties-feedback,#properties-help{
+ display:block;min-inline-size:0;max-inline-size:100%;white-space:pre-wrap;
+ overflow-wrap:anywhere;word-break:normal;text-overflow:clip;
+}
+#detail-error-row[hidden],#properties-last-error[hidden]{display:none}
+#properties-form,#properties-form :is(label,.field-row,.dialog-head,.dialog-buttons){min-inline-size:0;max-inline-size:100%}
+#properties-form input:not([type=checkbox]){min-inline-size:0;max-inline-size:100%}
+#properties-form .field-row{grid-template-columns:minmax(0,1fr) auto}
+#properties-form .dialog-buttons{flex-wrap:wrap}

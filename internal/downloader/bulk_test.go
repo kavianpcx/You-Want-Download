@@ -234,7 +234,7 @@ func TestAddReviewedDownloadsPersistsAtomicallyBeforeStarting(t *testing.T) {
 	if err := os.Remove(state + ".tmp"); err != nil {
 		t.Fatal(err)
 	}
-	ids, err := e.AddReviewedDownloads(ReviewedDownloadsRequest{URLs: []string{srv.URL + "/v1/a.fixtureext", srv.URL + "/v2/a.fixtureext"}, Directory: dest})
+	ids, err := e.AddReviewedDownloads(ReviewedDownloadsRequest{URLs: []string{srv.URL + "/v1/a.fixtureext", srv.URL + "/v2/a.fixtureext"}, Directory: dest, DuplicateAction: "keep"})
 	if err != nil || len(ids) != 2 {
 		t.Fatalf("saved links %v %v", ids, err)
 	}

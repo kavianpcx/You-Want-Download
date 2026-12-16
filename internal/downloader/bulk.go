@@ -22,8 +22,9 @@ type PastedLinkRow struct {
 }
 
 type ReviewedDownloadsRequest struct {
-	URLs      []string `json:"urls"`
-	Directory string   `json:"directory"`
+	DuplicateAction string   `json:"duplicateAction,omitempty"`
+	URLs            []string `json:"urls"`
+	Directory       string   `json:"directory"`
 }
 
 // Require a link boundary so URL-like strings inside another URL's query or an
@@ -135,6 +136,9 @@ func reviewPastedRows(links []string) []PastedLinkRow {
 }
 
 func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, error) {
+	if arg.DuplicateAction != "" && arg.DuplicateAction != "keep" {
+		return nil, errors.New("invalid batch duplicate decision")
+	}
 	if len(arg.URLs) == 0 || len(arg.URLs) > maxBatchLinks {
 		return nil, fmt.Errorf("select 1–%d reviewed links", maxBatchLinks)
 	}
@@ -167,7 +171,7 @@ func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, e
 			if err = os.MkdirAll(dir, 0755); err != nil {
 				return rollback(err)
 			}
-			target, err := e.uniqueTargetLocked(dir, nameFromURL(row.URL))
+			target, err := e.targetForAddLocked(dir, nameFromURL(row.URL), row.URL, arg.DuplicateAction)
 			if err != nil {
 				return rollback(err)
 			}

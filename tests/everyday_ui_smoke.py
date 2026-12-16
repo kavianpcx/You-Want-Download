@@ -59,12 +59,15 @@ window.go={main:{App:{
     ReviewPastedLinks:async input=>[...input.matchAll(/https?:\/\/[^\s,()]+/g)].map(([url])=>({url,status:'valid'})),
     AddReviewedDownloads:async req=>{
         fixture.calls.push(['batch',req]);
+        if(fixture.rejectDuplicate&&req.duplicateAction!=='keep')throw new Error('YWD_DUPLICATE:-');
         if(fixture.reject)throw new Error('Local fixture: folder could not be written');
         return ['new'];
     },
     Add:async req=>{fixture.calls.push(['single',req]);return 'new'},
     Pause:async id=>transfer(id,'paused','pause'),
     Resume:async id=>transfer(id,'downloading','resume'),
+    ResumePlain:async id=>fixture.calls.push(['resume-plain',id]),
+    OpenDownloadInBrowser:async id=>fixture.calls.push(['open-download-browser',id]),
     ResumeOriginalLink:async(id,original,mirror)=>{
         const job=fixture.jobs.find(j=>j.id===id);
         if(job.url!==original || (job.mirrorUrl||'')!==mirror || job.queueHeld)throw new Error('Download changed');
@@ -702,12 +705,43 @@ def final_download_failures_are_nonblocking(page, base):
     expect(notice).to_be_hidden()
 
 
+def duplicate_requires_explicit_keep(page,base):
+    page.goto(base+'?existing')
+    page.evaluate("window.ywdStartupReady")
+    page.evaluate("fixture.rejectDuplicate=true")
+    page.locator('#new-download').click()
+    dialog=page.locator('#add-dialog')
+    dialog.locator('#add-url').fill('https://files.example/existing.zip')
+    expect(dialog.locator('#paste-rows bdi').first).to_have_text('https://files.example/existing.zip')
+    dialog.locator('#paste-start').click()
+    panel=page.locator('#paste-duplicate')
+    expect(panel).to_be_visible()
+    expect(panel.get_by_role('button',name='Cancel')).to_be_focused()
+    panel.get_by_role('button',name='Cancel').click()
+    expect(panel).to_be_hidden()
+    assert page.evaluate("fixture.calls.filter(x=>x[0]==='batch').length")==1
+    dialog.locator('#paste-start').click()
+    panel.get_by_role('button',name='Keep a copy').click()
+    expect(dialog).to_be_hidden()
+    assert page.evaluate("fixture.calls.filter(x=>x[0]==='batch').at(-1)[1].duplicateAction")=='keep'
+
+
+def failed_file_transport_choices_use_the_saved_download(page, base):
+    page.goto(base+'?existing')
+    row=page.locator('[data-id="failed"]')
+    row.click(button='right')
+    page.get_by_role('menuitem',name='Retry with one connection').click()
+    row.click(button='right')
+    page.get_by_role('menuitem',name='Open link in browser').click()
+    assert page.evaluate('fixture.calls')==[['resume-plain','failed'],['open-download-browser','failed']]
+
+
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
+        for case in [failed_file_transport_choices_use_the_saved_download,duplicate_requires_explicit_keep,final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

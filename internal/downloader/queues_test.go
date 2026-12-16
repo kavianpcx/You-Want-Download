@@ -173,10 +173,6 @@ func TestAssignQueuePersistsJobsAndEnforcesConfiguredConcurrency(t *testing.T) {
 	gate := make(chan struct{}, 10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", "5")
-		if r.Header.Get("Range") == "bytes=0-0" {
-			_, _ = fmt.Fprint(w, "ready")
-			return
-		}
 		n := running.Add(1)
 		defer running.Add(-1)
 		for m := peak.Load(); n > m; m = peak.Load() {
@@ -305,9 +301,7 @@ func TestQueuePriorityRetainedAcrossRestartAndObservedByScheduler(t *testing.T) 
 	requests := make(chan string, 8)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", "5")
-		if r.Header.Get("Range") != "bytes=0-0" {
-			requests <- r.URL.Path
-		}
+		requests <- r.URL.Path
 		_, _ = fmt.Fprint(w, "ready")
 	}))
 	defer server.Close()

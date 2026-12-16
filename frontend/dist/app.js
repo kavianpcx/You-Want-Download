@@ -503,6 +503,10 @@ function showDownloadMenu(i,x,y){
  const suffix=group.length>1?' selected':'';
  add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
  add('Resume'+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
+ if(group.length===1 && group[0].status==='error'){
+  if(api?.ResumePlain) add('Retry with one connection','play',jobs=>task('ResumePlain',jobs[0].id),canResume(group[0])&&!group[0].mirrorUrl&&!group[0].directRefresh);
+  if(api?.OpenDownloadInBrowser) add('Open link in browser','link',jobs=>task('OpenDownloadInBrowser',jobs[0].id),true);
+ }
  add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
  add('Add to queue…','queue',(jobs,anchor,button)=>window.openYwdQueueAssignment?.(
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
@@ -1074,13 +1078,14 @@ function propertiesUpdate(){
  propSave.hidden=!editable;
  propSave.disabled=propBusy||(editable&&plan.blocked)||(restart&&!propRestart.checked)||!propFields.some((f,i)=>f.value.trim()!==propInitial[i]);
 }
-function openDownloadProperties(id){
+function openDownloadProperties(id,replacementURL){
  if(document.querySelector('dialog[open]'))return;
  const item=state.items.find(i=>i.id===id);
  if(!item)return;
  propID=id;propNeedsRestart=false;
  propInitial=[item.mirrorUrl||item.url||'',item.directory||'',item.fileName||''];
  propFields.forEach((f,i)=>{f.value=propInitial[i]});
+ if(replacementURL&&['paused','queued','error'].includes(item.status)&&!item.queueHeld)propFields[0].value=replacementURL;
  propRestart.checked=false;
  propFields[0].removeAttribute('aria-invalid');
  $('properties-feedback').textContent='';
