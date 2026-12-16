@@ -307,20 +307,47 @@ def main():
         progress(browser,'open browser extensions page')
         page.goto(extensions_url,timeout=15000)
         page.bring_to_front()
-        # Browser control names and developer toggle location differ between
-        # Chrome and Edge versions; query the exposed labels and common ids.
-        dev=page.locator('#devMode, #developer-mode, #developerMode').or_(
-            page.get_by_role('switch',name='Developer mode')).or_(
-            page.get_by_role('checkbox',name='Developer mode')).or_(
-            page.get_by_text('Developer mode',exact=True)).filter(visible=True).first
-        button=page.locator('#loadUnpacked, #load-unpacked').or_(
-            page.get_by_role('button',name='Load unpacked')).or_(
+        # Prefer the actual accessible Developer mode switch. A locator union
+        # can put Chrome's earlier non-interactive text label ahead of it.
+        def first_visible(*choices):
+            for choice in choices:
+                shown=choice.filter(visible=True).first
+                if shown.is_visible():return shown
+            return None
+
+        def dev_control():
+            return first_visible(page.get_by_role('switch',name='Developer mode'),
+                                 page.get_by_role('checkbox',name='Developer mode'),
+                                 page.locator('#devMode, #developer-mode, #developerMode'))
+
+        button=page.get_by_role('button',name='Load unpacked',exact=True).or_(
+            page.locator('#loadUnpacked, #load-unpacked')).or_(
             page.get_by_text('Load unpacked',exact=True)).filter(visible=True).first
         pending_dialog=lambda:None
         try:
+            if browser=='edge' and not dev_control() and not button.is_visible():
+                progress(browser,'open collapsed Edge Extensions navigation')
+                menu=first_visible(page.get_by_role('button',name='Open menu',exact=True),
+                                   page.get_by_role('button',name='Open navigation menu',exact=True),
+                                   page.get_by_role('button',name='Menu',exact=True),
+                                   page.locator('#menuButton, #menu-button'))
+                if menu:
+                    menu.click(timeout=6500)
+                else:
+                    # At the hosted narrow viewport the visible unlabeled
+                    # hamburger is immediately left of the Extensions heading.
+                    heading=page.get_by_role('heading',name='Extensions',exact=True).first
+                    box=heading.bounding_box(timeout=5000)
+                    assert box and 30<=box['x']<=90 and box['y']<80, 'Cannot locate the visible collapsed Extensions navigation'
+                    page.mouse.click(box['x']-16,box['y']+box['height']/2)
             if not button.is_visible():
-                progress(browser,'enable developer mode')
-                dev.click(timeout=8000)
+                progress(browser,'enable the actual developer-mode switch')
+                dev=wait(dev_control,'Browser developer-mode switch not visible',10)
+                assert dev.is_enabled(),'The browser disabled developer mode; leave its policies untouched'
+                if dev.get_attribute('aria-checked')!='true':
+                    dev.click(timeout=8000)
+                wait(lambda:button.is_visible() or dev.get_attribute('aria-checked')=='true',
+                     'Developer mode switch did not enter enabled state',8)
             progress(browser,'find native Load unpacked picker control')
             button.wait_for(state='visible',timeout=8000)
             native=Desktop(backend='win32')
