@@ -137,6 +137,24 @@
    for(const [id,row] of queueRows){
      row.details.hidden=!modern;row.transfer.hidden=!modern;
      if(modern){
+       if(!row.overflow){
+         const overflow=el('details','v2-queue-overflow'),toggle=el('summary','icon-btn');
+         toggle.title='Queue actions';toggle.setAttribute('aria-label','Queue actions: '+row.button.title);
+         toggle.append(icon('more'));
+         const menu=el('div','v2-queue-overflow-pop');
+         for(const action of [row.rename,row.del]){
+           menu.append(action);action.append(el('span','',action.title));
+           action.addEventListener('click',()=>overflow.open=false);
+         }
+         overflow.append(toggle,menu);row.item.append(overflow);row.overflow=overflow;
+         overflow.addEventListener('toggle',()=>{
+           if(!overflow.open)return;
+           for(const other of queueList.querySelectorAll('.v2-queue-overflow[open]'))if(other!==overflow)other.open=false;
+         });
+         overflow.addEventListener('keydown',event=>{
+           if(event.key==='Escape'&&overflow.open){event.preventDefault();event.stopPropagation();overflow.open=false;toggle.focus()}
+         });
+       }
        const {total=0,active=0,inFlight=0,eligible=0}=tallies.get(id)||{};
        const selected=available.find(q=>q.id===id);
        const stop=Boolean(inFlight||selected?.scheduledAt||selected?.weeklySchedule||selected?.stopAt);

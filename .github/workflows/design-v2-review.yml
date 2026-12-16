@@ -28,6 +28,12 @@ jobs:
         run: |
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
           if ($LASTEXITCODE -ne 0) { throw 'Installing build tool failed' }
+          Copy-Item tests/design_v2_native_fixtures.js frontend/dist/design-v2-native-fixtures.js
+          $index = 'frontend/dist/index.html'
+          $html = Get-Content -Raw -Encoding utf8 $index
+          $anchor = '<script defer src="app.js"></script>'
+          if (!$html.Contains($anchor)) { throw 'Review fixture insertion point is missing' }
+          $html.Replace($anchor, '<script defer src="design-v2-native-fixtures.js"></script>' + $anchor) | Set-Content -Encoding utf8NoBOM $index
           wails build -platform windows/amd64 -webview2 embed -o YWD-Design-V2-QA.exe -ldflags '-X main.Version=0.5.33'
           if ($LASTEXITCODE -ne 0) { throw 'Review executable build failed' }
       - name: Exercise active-download restart and capture the running WebView

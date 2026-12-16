@@ -85,6 +85,16 @@ def main():
                 assert page.locator("#add-dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                 if captures:
                     page.screenshot(path=str(Path(captures) / "v2-browser-import-800.png"))
+                page.locator('#add-dialog [data-paste-dismiss]').first.click()
+                page.evaluate("""window.openPastedDownloads(false,'',Array.from({length:200},(_,i)=>
+                    ({url:'https://downloads.example.net/linux/archive.part'+i+'.rar',status:'valid'})
+                ))""")
+                expect(page.locator('.v2-paste-group')).to_have_count(1)
+                expect(page.locator('#paste-rows .paste-row')).to_have_count(200)
+                page.locator('.v2-paste-group input').check()
+                expect(page.locator('#paste-rows .paste-row input:checked')).to_have_count(200)
+                page.locator('#paste-rows .paste-row input').first.uncheck()
+                assert page.locator('.v2-paste-group input').evaluate('el=>el.indeterminate')
                 br.close()
         finally:
             server.shutdown()

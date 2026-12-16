@@ -18,6 +18,8 @@
  'No settings found':['تنظیمی پیدا نشد','No se encontraron ajustes','Ayar bulunamadı','لم يتم العثور على إعدادات','Aucun réglage trouvé','Keine Einstellungen gefunden','設定が見つかりません','검색 결과 없음','找不到设置'],
  'Change interface design?':['طراحی رابط تغییر کند؟','¿Cambiar el diseño?','Arayüz tasarımı değişsin mi?','هل تريد تغيير تصميم الواجهة؟','Changer le design ?','Oberfläche wechseln?','画面デザインを変更しますか？','디자인을 바꾸시겠어요?','更换界面设计？'],
  'Manage startup, clipboard, browser and language preferences.':['تنظیم راه‌اندازی، کلیپ‌بورد، مرورگر و زبان.','Configura el inicio, el portapapeles, el navegador y el idioma.','Başlangıç, pano, tarayıcı ve dil ayarlarını yönet.','اضبط بدء التشغيل والحافظة والمتصفح واللغة.','Gérez le démarrage, le presse-papiers, le navigateur et la langue.','Start, Zwischenablage, Browser und Sprache einstellen.','起動、クリップボード、ブラウザー、言語を設定します。','시작, 클립보드, 브라우저 및 언어를 설정합니다.','管理启动、剪贴板、浏览器和语言设置。'],
+ 'Used only when Separate software installers is enabled.':['فقط با فعال بودن جداسازی نصب‌کننده‌ها استفاده می‌شود.','Solo se usa si separas los instaladores.','Yalnızca yükleyicileri ayırma açıkken kullanılır.','يُستخدم فقط عند تفعيل فصل ملفات التثبيت.','Utilisé uniquement si les installateurs sont séparés.','Wird nur bei separaten Installationsdateien verwendet.','インストーラーの分離が有効な場合のみ使用します。','설치 프로그램 분리가 켜졌을 때만 사용합니다.','仅在启用安装程序分离时使用。'],
+ 'Proxy configured; connection not verified.':['پراکسی تنظیم شده؛ اتصال تأیید نشده است.','Proxy configurado; conexión sin verificar.','Proxy ayarlandı; bağlantı doğrulanmadı.','تم ضبط الوكيل؛ لم يُتحقق من الاتصال.','Proxy configuré ; connexion non vérifiée.','Proxy konfiguriert; Verbindung nicht geprüft.','プロキシ設定済み。接続は未確認です。','프록시 구성됨. 연결은 확인되지 않았습니다.','已配置代理，连接未验证。'],
  'Advanced':['پیشرفته','Avanzado','Gelişmiş','متقدم','Avancé','Erweitert','詳細','고급','高级'],
  'Files':['فایل‌ها','Archivos','Dosyalar','الملفات','Fichiers','Dateien','ファイル','파일','文件'],
  'Network':['شبکه','Red','Ağ','الشبكة','Réseau','Netzwerk','ネットワーク','네트워크','网络'],
@@ -73,7 +75,31 @@
   update.append(copy);by('updates-screen').append(update);
   labels();new MutationObserver(labels).observe(root,{attributes:true,attributeFilter:['lang']});
   if(!v2){if(api?.InterfaceDesign)originalAppearance();return;}
-  modernSettings();
+  modernSettings();modernUpdates();
+ }
+ function modernUpdates(){
+  const screen=by('updates-screen');
+  if(!screen)return;
+  const card=screen.querySelector('.update-card'), updateCopy=card?.querySelector('.update-copy');
+  if(!updateCopy)return;
+  const install=by('install-update'), check=by('check-update'), visit=by('visit-release');
+  const status=by('update-status');
+  const glyph=card.querySelector('.update-icon use');
+  const glyphs={current:'check',available:'arrow-up',unsupported:'info',failure:'alert',ready:'check',verifying:'clock',downloading:'download',checking:'update',idle:'update'};
+  const paint=()=>{
+   const state=screen.dataset.updateState||'idle';
+   // Keep the controller's actual buttons and steady announcement in place.
+   const busy=['checking','downloading','verifying','ready'].includes(state);
+   check.setAttribute('aria-busy',String(state==='checking'));
+   install.setAttribute('aria-busy',String(busy&&state!=='checking'));
+   if(glyph)glyph.setAttribute('href','#i-'+glyphs[state]);
+   visit.classList.toggle('v2-update-primary',state==='unsupported');
+   check.classList.toggle('v2-update-secondary',state==='unsupported'||(state==='available'&&!install.hidden));
+   status.classList.toggle('v2-update-status-pip',state!=='idle');
+  };
+  new MutationObserver(paint).observe(screen,{attributes:true,attributeFilter:['data-update-state']});
+  new MutationObserver(paint).observe(install,{attributes:true,attributeFilter:['hidden']});
+  paint();
  }
  function originalAppearance(){
   const tabs=document.querySelector('.setting-tabs'), container=by('settings-scroll'), panel=by('appearance-settings');
@@ -100,6 +126,7 @@
    appearance.type='button';appearance.dataset.settingsTab='appearance';appearance.setAttribute('role','tab');appearance.setAttribute('aria-selected','false');
    tab('general').after(appearance);
   }
+  tab('appearance').after(tab('downloads'),tab('save'),tab('proxy'));
   own(tab('save'),'Files');own(tab('proxy'),'Network');
   for(const [key,name] of [['general','settings'],['appearance','eye'],['downloads','download'],['save','folder'],['proxy','link']]){
    const item=tab(key), label=node('span',item.textContent), svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -125,7 +152,9 @@
   new MutationObserver(paintSection).observe(root,{attributes:true,attributeFilter:['lang']});
   paintSection();
   const controls=id=>{const item=by(id);return item.closest('.setting-card')};
-  group('downloads').prepend(controls('settings-segments'));
+  const clipboardFoot=group('general').querySelector('.setting-foot');
+  if(clipboardFoot){controls('settings-autopaste').querySelector('.setting-info p').textContent=clipboardFoot.textContent;clipboardFoot.remove();}
+  controls('settings-concurrency').after(controls('settings-segments'));
   group('proxy').append(...group('connection').children);
   const advanced=node('details',null,'v2-settings-advanced');advanced.append(own(node('summary','Advanced'),'Advanced'),controls('settings-retries'));group('downloads').append(advanced);
   const nativeLanguages=by('appearance-language');
@@ -139,10 +168,21 @@
   new MutationObserver(()=>{language.value=root.lang}).observe(root,{attributes:true,attributeFilter:['lang']});
   const themeActions=node('div',null,'v2-switch-actions');themeActions.append(own(button('Revert',()=>{window.ywdAppearance?.discard();showSettingsDraft()}),'Revert'),own(button('Keep',()=>void saveSettings(),'primary-btn'),'Keep'));
   styleSettings.querySelector('fieldset.appearance-field:not(#v2-design-picker)').append(themeActions);
+  const installerInfo=controls('settings-programs-dir').querySelector('.setting-info p');
+  if(installerInfo)own(installerInfo,'Used only when Separate software installers is enabled.');
+  const installerSplit=by('settings-separate-programs'), installerBrowse=by('choose-programs-dir'), installerPath=by('settings-programs-dir');
+  if(installerInfo)installerInfo.id='v2-installer-folder-note';
+  installerBrowse.setAttribute('aria-describedby','v2-installer-folder-note');
+  installerPath.setAttribute('aria-describedby','v2-installer-folder-note');
+  function syncInstaller(){installerBrowse.disabled=installerPath.disabled=!installerSplit.checked;}
+  installerSplit.addEventListener('change',syncInstaller);
   const proxy=by('settings-proxy'), proxyDraft=proxy.cloneNode();proxyDraft.id='v2-proxy-draft';proxyDraft.dir='ltr';
   proxy.hidden=true;proxy.after(proxyDraft);proxyDraft.value=proxy.value;
   const mode=by('settings-network-mode');
+  const proxyState=own(node('p',null,'v2-proxy-configured'),'Proxy configured; connection not verified.');
+  controls('v2-proxy-draft').append(proxyState);
   const refreshProxy=()=>{if(document.activeElement!==proxyDraft)proxyDraft.value=proxy.value;
+   proxyState.hidden=!proxy.value.trim();
    const opt=mode.querySelector('[value=combine]');if(opt){opt.disabled=Boolean(proxy.value.trim());mode.dispatchEvent(new Event('ywd:select-refresh'));}
   };
   proxyDraft.after(button('Apply',async ()=>{
@@ -195,7 +235,7 @@
   };
   form.addEventListener('change',e=>{if(e.target!==proxyDraft&&!e.target.matches('[name=app-theme], [name=app-language]'))deferSave()});
   for(const id of ['choose-download-dir','choose-programs-dir','auto-adapters'])by(id)?.addEventListener('click',()=>{const watchId=id==='choose-download-dir'?'settings-download-dir':'settings-programs-dir';if(id==='auto-adapters'){deferSave();return;}const before=by(watchId).value;const since=Date.now();const task=setInterval(()=>{if(by(watchId).value!==before){clearInterval(task);deferSave()}else if(Date.now()-since>60000)clearInterval(task)},200)});
-  const screen=by('settings-screen');new MutationObserver(()=>{if(!screen.hidden){speedSync();refreshProxy();}}).observe(screen,{attributes:true,attributeFilter:['hidden']});
+  const screen=by('settings-screen');new MutationObserver(()=>{if(!screen.hidden){speedSync();refreshProxy();syncInstaller();}}).observe(screen,{attributes:true,attributeFilter:['hidden']});
   for(const [id,glyph] of [
    ['start-on-sign-in','power'],['settings-autopaste','clipboard'],['browser-ext-setup','link'],
    ['v2-settings-language','globe'],['settings-segments','sliders'],['settings-concurrency','queue'],
@@ -213,7 +253,7 @@
    const toggled=row.querySelector('input[type="checkbox"]');
    if(toggled){row.classList.add('v2-setting-toggle-row');toggled.setAttribute('role','switch');}
   }
-  speedSync();refreshProxy();labels();paintSection();
+  speedSync();refreshProxy();syncInstaller();labels();paintSection();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});
  else install();

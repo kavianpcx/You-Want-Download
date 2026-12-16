@@ -187,6 +187,7 @@ func (n *NativeReviewWindow) Review() (reviewInput, error) {
 	}
 	return n.input, nil
 }
+
 func (n *NativeReviewWindow) FileTypeIcon(extension string) string {
 	return fileicons.DataURL(extension)
 }

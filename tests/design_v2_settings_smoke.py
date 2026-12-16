@@ -32,6 +32,17 @@ const snapshotForSettings=window.go.main.App.State;
 window.go.main.App.State=async()=>({...await snapshotForSettings(),version:'0.5.33'});
 window.go.main.App.ApplyInterfaceDesign=async next=>fixture.calls.push(['switch', next]);
 window.go.main.App.ConfirmInterfaceDesignReady=async()=>{};
+fixture.nextUpdate='current';
+window.go.main.App.CheckUpdate=async()=>{
+ if(fixture.nextUpdate==='deferred')return new Promise(resolve=>fixture.finishCheck=resolve);
+ if(fixture.nextUpdate==='current')return {status:'current',message:'You are up to date.'};
+ if(fixture.nextUpdate==='failure')return {status:'error',message:'Could not check for releases.'};
+ return {status:'available',message:'A fixture update is available.',canInstall:fixture.nextUpdate!=='unsupported',version:'v9.0.0'};
+};
+window.go.main.App.InstallUpdate=async()=>new Promise(resolve=>fixture.finishInstall=resolve);
+window.go.main.App.WindowClose=async()=>fixture.calls.push(['close-window']);
+fixture.updateProgress=(phase,downloaded,total)=>hooks['update:progress']?.({phase,downloaded,total});
+
 ''')
     page.goto(base)
     page.evaluate('window.ywdStartupReady')
@@ -76,6 +87,10 @@ def run(base):
                 page.get_by_role('tab',name=name,exact=True).click()
                 bounds=page.locator('#settings-form').evaluate('(form)=>({width:form.clientWidth, scroll:form.scrollWidth})')
                 assert bounds['scroll'] <= bounds['width']+1,(name,width,bounds)
+                if name in ('Files','Network'):
+                    for row in page.locator('#settings-screen .path-card:visible').all():
+                        geometry=row.evaluate("el=>{const r=el.getBoundingClientRect(), l=el.querySelector('.setting-info').getBoundingClientRect(), p=el.querySelector('.setting-path').getBoundingClientRect();return [r.height,p.top-l.bottom]}")
+                        assert geometry[0]<180 and 8<=geometry[1]<=17,(name,width,geometry)
         page.locator('[data-settings-tab="general"]').click()
         language=page.locator('#v2-settings-language')
         for code in ('fa','ar','de','fr','es','tr','ja','ko','zh-Hans','en'):
@@ -86,6 +101,34 @@ def run(base):
             expect(page.locator('#v2-design-picker')).to_be_visible()
             page.locator('[data-settings-tab="general"]').click()
         page.close()
+        update_page=shell(base,browser,True)
+        update_page.locator('[data-view="updates"]').first.click()
+        screen=update_page.locator('#updates-screen')
+        def update_state(name):
+            expect(screen).to_have_attribute('data-update-state',name)
+            if directory := os.environ.get('YWD_V2_SETTINGS_CAPTURE_DIR'):
+                dest=Path(directory);dest.mkdir(parents=True,exist_ok=True)
+                update_page.screenshot(path=str(dest/f'updates-{name}.png'),animations='disabled')
+        update_page.set_viewport_size({'width':1440,'height':900})
+        update_page.evaluate("fixture.nextUpdate='deferred'")
+        update_page.locator('#check-update').click()
+        update_state('checking')
+        update_page.evaluate("fixture.finishCheck({status:'current',message:'You are up to date.'})")
+        update_state('current')
+        for fixture_name in ('failure','unsupported','available'):
+            update_page.evaluate('status=>fixture.nextUpdate=status',fixture_name)
+            update_page.locator('#check-update').click()
+            update_state(fixture_name)
+        update_page.locator('#install-update').click()
+        update_page.evaluate("fixture.updateProgress('downloading', 60, 100)")
+        update_state('downloading')
+        expect(update_page.locator('#update-progress-bar')).to_have_attribute('value','60')
+        update_page.evaluate("fixture.updateProgress('verifying',100,100)")
+        update_state('verifying')
+        update_page.evaluate("fixture.finishInstall({status:'ready',message:'Update verified. Closing the app to install.'})")
+        update_state('ready')
+        assert update_page.evaluate("fixture.calls.some(([op])=>op==='close-window')")
+        update_page.close()
         if capture_dir := os.environ.get('YWD_V2_SETTINGS_CAPTURE_DIR'):
             out=Path(capture_dir)
             out.mkdir(parents=True,exist_ok=True)

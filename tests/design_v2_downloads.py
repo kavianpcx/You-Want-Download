@@ -61,6 +61,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator('[data-id="linux-1"]')).to_have_count(0)
         pack.get_by_role('button').click()
         expect(page.locator('[data-id="linux-1"]')).to_be_visible()
+        assert page.locator('[data-id="linux-1"]').evaluate('el => el.offsetHeight')==40
+        assert page.locator('[data-id="older"]').evaluate('el => el.offsetHeight')==64
         assert page.locator('#download-list .download-row').count()<90
         page.locator('[data-id="linux-1"]').click()
         expect(page.locator('#details')).to_be_visible()
@@ -71,10 +73,37 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator('[data-id="failed"]')).to_be_visible()
         page.locator('[data-id="failed"]').click()
         expect(page.get_by_role('button',name='Copy error details')).to_be_visible()
-        for width in [800, 1024, 1440]:
+        for width in [800, 1024, 1280, 1440, 1920]:
             page.set_viewport_size({'width':width,'height':560 if width==800 else 900})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
             assert page.locator('#download-list').evaluate('el => el.scrollWidth <= el.clientWidth + 2'), width
             expect(page.locator('#details')).to_be_visible()
-        print('PASS: V2 grouping, virtual list, error actions and 800/1024/1440 widths.')
+            geo=page.evaluate("""() => {
+                const pane=document.querySelector('#downloads-screen');
+                const table=pane.querySelector('.table-wrap');
+                const list=pane.querySelector('#download-list');
+                const details=pane.querySelector('#details');
+                return {pane:pane.offsetWidth, table:table.offsetWidth, listHeight:list.clientHeight,
+                    box:details.offsetWidth, position:getComputedStyle(details).position,
+                    tableRight:table.getBoundingClientRect().right, panelLeft:details.getBoundingClientRect().left,
+                    reserve:parseFloat(getComputedStyle(pane).paddingInlineEnd)};
+            }""")
+            assert geo['listHeight']>95, (width,geo)
+            if width>=1280:
+                assert geo['position']=='static' and geo['box']==320, geo
+                assert geo['tableRight']<=geo['panelLeft'] and geo['reserve']<=16, geo
+                assert abs(geo['pane']-geo['table']-geo['box'])<30, geo
+            else:
+                assert geo['position']=='absolute', geo
+                assert abs(geo['pane']-geo['table'])<30, geo
+            if width>=1440:
+                assert page.locator('.v2-transfer-actions').evaluate("el => new Set([...el.children].map(c=>c.offsetTop)).size === 1"),width
+        screenshot=os.environ.get('YWD_DOWNLOADS_LAYOUT_CAPTURE')
+        if screenshot:
+            page.set_viewport_size({'width':1440,'height':900})
+            page.locator('.v2-filter[data-filter="all"]').click()
+            page.locator('.v2-package-row button').evaluate("el => {if(el.getAttribute('aria-expanded')==='false')el.click();}")
+            page.locator('[data-id="linux-1"]').click()
+            page.screenshot(path=screenshot)
+        print('PASS: V2 variable-size rows, dock/overlay, single-line actions and 800/1024/1280/1440/1920 widths.')
         browser.close()

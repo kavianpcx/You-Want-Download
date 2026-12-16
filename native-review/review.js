@@ -6,6 +6,7 @@
  const picker=byId('queue-picker'), queueHint=byId('queue-hint'), cancel=byId('cancel'), feedback=byId('feedback');
  let directory='', busy=false;
  const checks=[], entries=[], iconGroups=new Map();
+ let modernGroups=[],sizeSummary=null;
  const list=files.closest('section'), loading=byId('review-loading');
  const finishLoading=()=>{loading.remove();list.setAttribute('aria-busy','false');};
  const yieldForPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
@@ -52,10 +53,44 @@
    byId('hidden-count').textContent=hidden?hidden+' link'+(hidden===1?'':'s')+' hidden':'';
    sync();
  };
+ function groupRows(){
+   const buckets=new Map();
+   for(const item of entries){
+     try {
+       const u=new URL(item.url),raw=decodeURIComponent(u.pathname);
+       const match=raw.match(/^(.*?)[._ -]part[._ -]?(\d{1,6})\.(rar|zip|7z)$/i);
+       if(!match)continue;
+       const key=u.origin+match[1]+'.'+match[3].toLowerCase();
+       const bucket=buckets.get(key)||[];bucket.push({item,part:Number(match[2])});buckets.set(key,bucket);
+     }catch{}
+   }
+   for(const [key,items] of buckets){
+     if(items.length<2||new Set(items.map(x=>x.part)).size!==items.length)continue;
+     const row=document.createElement('tr');row.className='v2-review-group';
+     const cell=row.insertCell();cell.colSpan=5;
+     const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';
+     const groupTitle=document.createElement('span');groupTitle.textContent=key.slice(key.lastIndexOf('/')+1);
+     const details=document.createElement('small');details.textContent=items.length+' parts';
+     label.append(box,groupTitle,details);cell.append(label);files.append(row);
+     const members=items.map(x=>x.item);
+     for(const member of members)files.append(member.row);
+     box.onchange=()=>{for(const e of members.filter(x=>!x.row.hidden))e.box.checked=box.checked;sync()};
+     modernGroups.push({row,box,members});
+   }
+ }
  const sync=()=>{
    const toQueue=withQueue.checked;
    const shown=visible(), picked=shown.filter(e=>e.box.checked).length;
    byId('visible-count').textContent=shown.length+' links visible';
+   if(sizeSummary) sizeSummary.textContent=picked?picked+' selected · '+picked+' unknown size':'';
+   for(const {row,box,members} of modernGroups){
+     const candidates=members.filter(e=>!e.row.hidden);
+     const selected=candidates.filter(e=>e.box.checked).length;
+     row.hidden=!candidates.length;
+     box.checked=Boolean(candidates.length)&&selected===candidates.length;
+     box.indeterminate=selected>0&&selected<candidates.length;
+     box.disabled=busy||!candidates.length;
+   }
    selectVisible.indeterminate=picked>0&&picked<shown.length;
    selectVisible.checked=shown.length>0&&picked===shown.length;
    selectVisible.disabled=busy||!shown.length;
@@ -110,10 +145,15 @@
      const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
      cell('source-cell').append(link);
      if(modern){size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';}
-     fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture});
+     fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture,url});
      if(i%32===31&&i+1<model.links.length)await yieldForPaint();
    }
    files.append(fragment);
+   if(modern){
+     groupRows();
+     sizeSummary=document.createElement('span');sizeSummary.className='v2-review-subtotal';byId('visible-count').parentElement.append(sizeSummary);
+
+   }
    finishLoading();
    feedback.textContent='';
    for(const q of model.queues)picker.add(new Option(q.name,q.id));

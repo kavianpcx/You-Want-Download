@@ -1,7 +1,7 @@
 html[data-interface-design="v2"] #downloads-screen{
  --v2-row-line:var(--v2-border);
  min-block-size:0;position:relative;
- grid-template-rows:auto auto minmax(0,1fr) auto;
+
 }
 html[data-interface-design="v2"] #downloads-screen:not([hidden]){display:grid;gap:12px}
 html[data-interface-design="v2"] .v2-transfer-hero{
@@ -12,8 +12,8 @@ html[data-interface-design="v2"] .v2-transfer-hero{
 html[data-interface-design="v2"] .v2-transfer-metric{display:flex;flex-direction:column;gap:3px;min-width:0;font-variant-numeric:tabular-nums}
 html[data-interface-design="v2"] .v2-transfer-speed{font-size:32px;line-height:1.04}
 html[data-interface-design="v2"] :is(.v2-transfer-size,.v2-transfer-label,.v2-transfer-eta,.v2-row-eta,.v2-row-error,.v2-package-name small,.v2-details-note){color:var(--v2-muted);font-size:12px}
-html[data-interface-design="v2"] .v2-transfer-hero>svg{width:100%;height:62px;overflow:visible}
-html[data-interface-design="v2"] .v2-transfer-hero>svg polyline{stroke:var(--v2-graph,var(--v2-accent));stroke-width:2;fill:none;vector-effect:non-scaling-stroke}
+html[data-interface-design="v2"] .v2-hero-chart>svg{width:100%;height:62px;overflow:visible}
+html[data-interface-design="v2"] .v2-hero-chart>svg polyline{stroke:var(--v2-graph,var(--v2-accent));stroke-width:2;fill:none;vector-effect:non-scaling-stroke}
 html[data-interface-design="v2"] .v2-transfer-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 html[data-interface-design="v2"] .v2-transfer-actions #new-download{min-height:36px}
 html[data-interface-design="v2"] :is(.v2-download-action,.v2-filter){
@@ -57,18 +57,13 @@ html[data-interface-design="v2"] #details .v2-details-hidden{display:none}
 html[data-interface-design="v2"] #details :is(.v2-details-metrics span,#detail-url,#detail-path){direction:ltr;unicode-bidi:isolate;overflow-wrap:anywhere}
 html[data-interface-design="v2"] #details :is(.v2-details-tabs,.v2-details-actions){display:flex;flex-wrap:wrap;gap:8px}
 html[data-interface-design="v2"] .v2-details-parts:not([hidden]){display:grid;gap:6px;margin-block-end:12px}
-@media(min-width:1280px){
- html[data-interface-design="v2"] #downloads-screen:has(#details:not([hidden])){padding-inline-end:320px}
- html[data-interface-design="v2"] #details:not([hidden]){inline-size:304px}
-}
 @media(max-width:1023px){
  html[data-interface-design="v2"] .v2-transfer-hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;}
- html[data-interface-design="v2"] .v2-transfer-actions{grid-column:1/-1;justify-content:start}
  html[data-interface-design="v2"] .v2-package-row .v2-package-eta{display:none}
 }
 @media(max-height:650px){
  html[data-interface-design="v2"] .v2-transfer-hero{padding:10px}
- html[data-interface-design="v2"] .v2-transfer-hero>svg{visibility:hidden;height:1px}
+ html[data-interface-design="v2"] .v2-hero-chart{visibility:hidden;height:1px}
  html[data-interface-design="v2"] .v2-transfer-speed{font-size:24px}
 }
 /* At compact widths keep status words and controls readable; size and speed stay in Details. */
@@ -87,12 +82,9 @@ html[data-interface-design="v2"] #downloads-screen .status-chip.completed{backgr
 html[data-interface-design="v2"] #downloads-screen .status-chip.error{background:color-mix(in srgb,var(--v2-error) 10%,var(--v2-bg))}
 html[data-interface-design="v2"] #downloads-screen .status-chip.paused{background:color-mix(in srgb,var(--v2-warning) 10%,var(--v2-bg))}
 
-html[data-interface-design="v2"] .v2-transfer-hero>svg circle{fill:var(--v2-graph)}
+html[data-interface-design="v2"] .v2-hero-chart>svg circle{fill:var(--v2-graph)}
 
 /* V2 reference composition: a single live transfer panel followed by independent action controls. */
-html[data-interface-design="v2"] #downloads-screen{
- grid-template-rows:auto auto auto minmax(0,1fr) auto;
-}
 html[data-interface-design="v2"] .v2-transfer-hero{
  grid-template-columns:minmax(115px,.6fr) minmax(78px,1fr) minmax(170px,1fr);
  gap:24px;padding:14px 18px;
@@ -157,7 +149,7 @@ html[data-interface-design="v2"] #details .v2-details-metrics{padding:10px;borde
 }
 @media(max-width:1023px){
  html[data-interface-design="v2"] .v2-transfer-hero{grid-template-columns:minmax(110px,1fr) minmax(150px,1.3fr);gap:10px}
- html[data-interface-design="v2"] .v2-transfer-hero>svg{display:none}
+ html[data-interface-design="v2"] .v2-hero-chart{display:none}
 }
 html[data-interface-design="v2"] .v2-details-live:not([hidden]){
  display:grid;gap:8px;margin-block-end:12px;padding:10px;border:1px solid var(--v2-border);
@@ -168,3 +160,64 @@ html[data-interface-design="v2"] .v2-details-live svg{inline-size:100%;block-siz
 html[data-interface-design="v2"] .v2-details-live polyline{fill:none;stroke:var(--v2-graph);stroke-width:2;vector-effect:non-scaling-stroke;}
 html[data-interface-design="v2"] .v2-details-live circle{fill:var(--v2-graph)}
 html[data-interface-design="v2"] .v2-hero-graph-fill{stroke:none;fill:color-mix(in srgb,var(--v2-graph) 24%,transparent);}
+
+
+/* One explicit layout owns sizing. The overlay never reserves a track.
+   At desktop the panel reserves one track, never additional screen padding. */
+html[data-interface-design="v2"] #downloads-screen:not([hidden]){
+ grid-template-columns:minmax(0,1fr);
+ grid-template-rows:auto auto minmax(0,1fr);
+ grid-template-areas:"top" "filters" "downloads";
+ min-inline-size:0;
+}
+html[data-interface-design="v2"] .v2-download-top{grid-area:top;display:grid;gap:12px;min-inline-size:0}
+html[data-interface-design="v2"] #downloads-screen .v2-transfer-actions{align-self:center;min-inline-size:0}
+html[data-interface-design="v2"] #downloads-screen .action-strip{grid-area:filters;}
+html[data-interface-design="v2"] #downloads-screen .table-wrap{
+ grid-area:downloads;display:grid;grid-template-rows:auto minmax(0,1fr);
+ min-block-size:0;margin:0;
+}
+html[data-interface-design="v2"] #downloads-screen #download-list{min-block-size:0;max-block-size:none;overflow:auto;overflow-inline:hidden}
+@media(min-width:1100px){
+ html[data-interface-design="v2"] .v2-download-top{grid-template-columns:minmax(0,1fr) max-content}
+ html[data-interface-design="v2"] #downloads-screen .v2-transfer-actions{justify-content:end;flex-wrap:nowrap}
+}
+@media(min-width:1280px){
+ html[data-interface-design="v2"] #downloads-screen:not([hidden]):has(>#details:not([hidden])){
+  grid-template-columns:minmax(0,1fr) 320px;
+  grid-template-areas:"top top" "filters detail" "downloads detail";
+ }
+ html[data-interface-design="v2"] #downloads-screen #details:not([hidden]){
+  grid-area:detail;position:static;inset:auto;inline-size:auto;min-block-size:0;min-inline-size:0;max-inline-size:none;
+ }
+}
+/* The row grid follows the actual list width, not the entire window width. */
+html[data-interface-design="v2"] #downloads-screen .table-wrap{container-type:inline-size}
+@container(max-width:720px){
+ html[data-interface-design="v2"] #downloads-screen :is(.table-header,.download-row){
+  grid-template-columns:minmax(0,1fr) minmax(88px,.62fr) minmax(88px,.48fr) 64px;gap:8px;
+ }
+ html[data-interface-design="v2"] #downloads-screen :is(.col-size,.col-speed,.size-cell,.speed-cell,.v2-package-eta){display:none}
+}
+html[data-interface-design="v2"] #download-list .v2-package-child{height:40px;min-height:40px}
+html[data-interface-design="v2"] .v2-package-child .file-icon{width:24px;height:24px;flex:0 0 24px}
+html[data-interface-design="v2"] #downloads-screen .transfer-actions[hidden]{display:none}
+html[data-interface-design="v2"] .v2-transfer-actions>button{white-space:nowrap;flex-shrink:0}
+html[data-interface-design="v2"] .v2-transfer-actions #new-download{color:var(--v2-on-accent)}
+html[data-interface-design="v2"] #downloads-screen .download-row .file-text strong{font-size:14px}
+html[data-interface-design="v2"] #downloads-screen .download-row .file-text small{font-size:12px}
+html[data-interface-design="v2"] #downloads-screen .download-row .bar-track{height:5px}
+html[data-interface-design="v2"] #details .details-head{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:center}
+html[data-interface-design="v2"] #details #details-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-inline-size:0}
+html[data-interface-design="v2"] .v2-name-tip{
+ position:fixed;z-index:90;max-inline-size:min(500px,calc(100vw - 16px));pointer-events:none;
+ padding:7px 10px;border:1px solid var(--v2-border);border-radius:8px;
+ background:var(--v2-surface);color:var(--v2-text);direction:ltr;overflow-wrap:anywhere;font-size:12px;
+}
+html[data-interface-design="v2"] .v2-name-tip[hidden]{display:none}
+html[data-interface-design="v2"] .v2-hero-chart{position:relative;min-width:0}
+html[data-interface-design="v2"] .v2-chart-state{font-size:12px;color:var(--v2-muted)}
+html[data-interface-design="v2"] .v2-chart-state:empty{display:none}
+html[data-interface-design="v2"] .v2-hero-chart:has(>svg:not([hidden])) .v2-chart-state{position:absolute;inset:auto 0 0;text-align:center}
+html[data-interface-design="v2"] .v2-hero-chart svg[hidden],
+html[data-interface-design="v2"] .v2-details-live svg[hidden]{display:none}

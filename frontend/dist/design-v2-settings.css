@@ -108,3 +108,50 @@ html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row .switch-l
  html[data-interface-design=v2] #settings-screen.active-screen{grid-template-columns:minmax(122px,153px) minmax(0,1fr);gap:12px 20px}
  html[data-interface-design=v2] #settings-screen .v2-settings-nav{padding-inline-end:10px}
 }
+/* Replace Original's column flex on folder/proxy rows. Explicit tracks keep
+   field groups compact even when a setting section fills a tall viewport. */
+html[data-interface-design=v2] #settings-screen .setting-card.path-card{
+ display:grid;grid-template-columns:18px minmax(0,1fr) minmax(215px,.85fr);
+ column-gap:12px;row-gap:8px;align-items:center;align-content:center;
+}
+html[data-interface-design=v2] #settings-screen .path-card>.setting-path{
+ width:100%;margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
+}
+html[data-interface-design=v2] #settings-screen .path-card>.setting-path :is(input,button){min-inline-size:0;}
+html[data-interface-design=v2] #settings-screen .path-card>.setting-path input[hidden]{display:none}
+html[data-interface-design=v2] #settings-screen .setting-path>button{white-space:nowrap;max-inline-size:100%}
+html[data-interface-design=v2] #settings-screen .setting-card.path-card .v2-setting-row-icon{grid-column:1}
+html[data-interface-design=v2] #settings-screen .setting-card.path-card .setting-info{grid-column:2}
+@media(max-width:1210px){
+ html[data-interface-design=v2] #settings-screen .setting-card.path-card{grid-template-columns:18px minmax(0,1fr)}
+ html[data-interface-design=v2] #settings-screen .path-card>.setting-path{grid-column:2;max-inline-size:100%}
+}
+/* Paths and proxy use the same compact two-line form row on every width. */
+html[data-interface-design=v2] #settings-screen .setting-card.path-card{
+ grid-template-columns:18px minmax(0,1fr);
+ grid-template-rows:auto auto;
+ row-gap:12px;
+}
+html[data-interface-design=v2] #settings-screen .path-card>.setting-path{grid-column:2}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{inline-size:40px;block-size:22px}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{inline-size:14px;block-size:14px}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked::after{inset-inline-start:21px}
+html[data-interface-design=v2] #settings-form{max-inline-size:min(720px,100%);justify-self:center}
+html[data-interface-design=v2] #updates-screen .update-card{--update-state-tone:var(--v2-accent);padding:24px;gap:14px}
+html[data-interface-design=v2] #updates-screen[data-update-state=current]>.update-card,
+html[data-interface-design=v2] #updates-screen[data-update-state=ready]>.update-card{--update-state-tone:var(--v2-success)}
+html[data-interface-design=v2] #updates-screen[data-update-state=failure]>.update-card{--update-state-tone:var(--v2-error)}
+html[data-interface-design=v2] #updates-screen[data-update-state=unsupported]>.update-card{--update-state-tone:var(--v2-warning)}
+html[data-interface-design=v2] #updates-screen .update-icon{color:var(--update-state-tone);background:var(--v2-selected)}
+html[data-interface-design=v2] #update-status.v2-update-status-pip::before{
+ content:"";display:inline-block;margin-inline-end:7px;vertical-align:1px;
+ inline-size:6px;block-size:6px;border-radius:50%;background:var(--update-state-tone)
+}
+html[data-interface-design=v2] #updates-screen .v2-update-primary{
+ background:var(--v2-action);color:var(--v2-on-accent)
+}
+html[data-interface-design=v2] #updates-screen .v2-update-secondary{
+ background:var(--v2-surface);color:var(--v2-text);border-color:var(--v2-border)
+}
+html[data-interface-design=v2] #updates-screen .update-progress progress{accent-color:var(--v2-action);width:100%}
+html[data-interface-design=v2] #settings-screen .path-card>.v2-proxy-configured{grid-column:2;margin:0;color:var(--v2-muted)}

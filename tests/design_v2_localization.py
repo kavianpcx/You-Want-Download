@@ -1,0 +1,42 @@
+from functools import partial
+from http.server import ThreadingHTTPServer
+import os
+import re
+from pathlib import Path
+from threading import Thread
+from playwright.sync_api import sync_playwright, expect
+from everyday_ui_smoke import QuietHandler
+ROOT=Path(__file__).resolve().parents[1]
+fixture=(ROOT/'tests/queues_ui_smoke.py').read_text().split('page.add_init_script(r"""',1)[1].split('""")',1)[0]+'''\ntest.queues=[{id:'q',name:'Night transfers',concurrency:2}];test.items.slice(0,3).forEach((item,i)=>Object.assign(item,{queueId:'q',queuePosition:i+1,queueHeld:true,status:'held'}));\nwindow.go.main.App.InterfaceDesign=async()=>'v2';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{window.designReady=true};'''
+with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'frontend/dist')) as server:
+ Thread(target=server.serve_forever,daemon=True).start()
+ with sync_playwright() as pw:
+  b=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
+  p=b.new_page(viewport={'width':1440,'height':900})
+  p.add_init_script(fixture)
+  p.goto(f'http://127.0.0.1:{server.server_port}/?existing')
+  p.wait_for_function('window.designReady')
+  for lang in ['fa','ar','en']:
+   p.evaluate('l=>window.ywdSetLanguage(l)',lang)
+   assert p.locator('html').get_attribute('dir')==('ltr' if lang=='en' else 'rtl')
+   status=p.locator('.v2-global-waiting').inner_text()
+   assert ('queued' in status) == (lang=='en'), (lang,status)
+   assert p.locator('.file-text strong').filter(has_text='One.zip').first.text_content()=='One.zip'
+   assert p.locator('.file-text strong').filter(has_text='One.zip').first.evaluate("e=>getComputedStyle(e).direction")=='ltr'
+   p.locator('#open-named-queues').click()
+   p.locator('#queues-dialog[open]').wait_for()
+   expect(p.locator('#queue-selected-name')).to_have_text('Night transfers')
+   expect(p.locator('.v2-queue-card-data').first).to_have_text(re.compile({'en':'downloads','fa':'دانلود','ar':'التنزيلات'}[lang]))
+   expect(p.locator('.v2-queue-overflow summary').first).to_have_attribute('aria-label',re.compile({'en':'Queue actions','fa':'عملیات صف','ar':'إجراءات قائمة الانتظار'}[lang]))
+   p.evaluate("switchView('all')")
+   p.keyboard.press('Control+n')
+   p.locator('#add-dialog[open]').wait_for()
+   assert p.locator('#add-url').evaluate("e=>getComputedStyle(e).direction")=='ltr'
+   p.keyboard.press('Escape')
+   p.evaluate("switchView('settings')")
+   p.evaluate("showSettingsTab('proxy')")
+   proxy=p.locator('#settings-proxy-url')
+   if proxy.count():
+    assert proxy.evaluate("e=>getComputedStyle(e).direction")=='ltr'
+   p.evaluate("switchView('all')")
+  print('PASS: V2 English, Persian and Arabic live switch, queue actions and counts, directional isolation')

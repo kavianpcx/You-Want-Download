@@ -19,10 +19,11 @@ class Handler(SimpleHTTPRequestHandler):
 fixture = """
 window.calls=[];
 const args=new URLSearchParams(location.search);
+const names=args.has('many')?Array.from({length:200},(_,i)=>'backup.part'+i+'.rar'):['path','a.pdf','large-file-with-a-very-long-title-and-part10.rar'];
 window.go={main:{NativeReviewWindow:{
 Review:async()=>({design:'v2',language:args.get('language')||'en',theme:args.get('theme')||'classic',
-links:['https://origin.test/path/','https://origin.test/a.pdf','https://origin.test/large-file-with-a-very-long-title-and-part10.rar'],
-previewNames:['path','a.pdf','large-file-with-a-very-long-title-and-part10.rar'],directory:'C:/Downloads',queues:[{id:'one',name:'Later'}]}),
+links:names.map(n=>'https://origin.test/'+(n==='path'?'path/':n)),
+previewNames:names,directory:'C:/Downloads',queues:[{id:'one',name:'Later'}]}),
 ChooseFolder:async()=> 'C:/Saved',
 Confirm:async value=>calls.push(value),
 Close:async()=>calls.push('closed')
@@ -50,6 +51,22 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             page.get_by_role('button',name='Choose folder').click()
             page.get_by_role('button',name='Add selected to queue').click()
             assert page.evaluate('calls')==[dict(action='queue',picked=[1,2],directory='C:/Saved',queueId='one'),'closed']
+            page.goto(url+'/?many')
+            expect(page.locator('#files tr:not(.v2-review-group)')).to_have_count(200)
+            group=page.locator('.v2-review-group input')
+            expect(group).to_have_count(1)
+            group.check()
+            expect(page.locator('#files tr:not(.v2-review-group) input:checked')).to_have_count(200)
+            expect(page.get_by_role('button',name='Check selected sizes')).to_have_count(0)
+            group.press('Space')
+            expect(page.locator('#files tr:not(.v2-review-group) input:checked')).to_have_count(0)
+            first=page.locator('#files tr:not(.v2-review-group) input').first
+            first.check()
+            assert group.evaluate('el=>el.indeterminate')
+            page.locator('#files tr:not(.v2-review-group) input').nth(1).check()
+            expect(page.locator('.v2-review-subtotal')).to_have_text('2 selected · 2 unknown size')
+            expect(page.locator('.file-size').first).to_have_text('Unknown')
+            expect(page.locator('.file-size').nth(1)).to_have_text('Unknown')
             page.goto(url+'/?language=fa&theme=light')
             expect(page.locator('html')).to_have_attribute('dir','rtl')
             expect(page.locator('.source-cell .link').nth(1)).to_have_attribute('dir','ltr')

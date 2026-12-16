@@ -638,10 +638,17 @@ function row(i){
 }
 const windowingThreshold=120, rowOverscan=8;
 let windowedRowHeight=48;
-let listSignature=null, listFilter=null, listRows=[], listFrame=0;
+let listSignature=null, listFilter=null, listRows=[], listFrame=0, listOffsets=null;
+const offsetForRow=i=>listOffsets?.[i]??i*windowedRowHeight;
+function rowAtOffset(top){
+ if(!listOffsets)return Math.floor(top/windowedRowHeight);
+ let lo=0,hi=listRows.length;
+ while(lo<hi){const mid=(lo+hi+1)>>1;if(listOffsets[mid]<=top)lo=mid;else hi=mid-1}
+ return lo;
+}
 function focusDownloadIndex(index){
  const list=$('download-list');
- const top=index*windowedRowHeight, bottom=top+windowedRowHeight;
+ const top=offsetForRow(index), bottom=offsetForRow(index+1);
  if(top<list.scrollTop)list.scrollTop=top;
  else if(bottom>list.scrollTop+list.clientHeight)list.scrollTop=bottom-list.clientHeight;
  paintDownloadWindow();
@@ -662,7 +669,12 @@ function renderList(){
  const nextFilter=JSON.stringify([view,query,fileType,sortKey,sortDir]);
  if(listFilter!==null&&nextFilter!==listFilter)list.scrollTop=0;
  listFilter=nextFilter;
- listRows=window.ywdV2Downloads?.group(visibleDownloads())||visibleDownloads();
+ const shown=visibleDownloads();
+ listRows=window.ywdV2Downloads?.group(shown)||shown;
+ if(window.ywdV2Downloads){
+  listOffsets=[0];
+  for(const item of listRows)listOffsets.push(listOffsets.at(-1)+(item.v2Child?40:windowedRowHeight));
+ }
  paintDownloadWindow();
  renderSelected();
 }
@@ -681,12 +693,12 @@ function paintDownloadWindow(){
  if(windowed)grid.setAttribute('aria-rowcount',String(length+1));
  else grid.removeAttribute('aria-rowcount');
  list.classList.toggle('is-windowed',windowed);
- const first=windowed?Math.max(0,Math.min(length-1,Math.floor(list.scrollTop/windowedRowHeight))-rowOverscan):0;
- const stop=windowed?Math.min(length,first+Math.ceil((list.clientHeight||720)/windowedRowHeight)+2*rowOverscan+1):length;
+ const first=windowed?Math.max(0,Math.min(length-1,rowAtOffset(list.scrollTop))-rowOverscan):0;
+ const stop=windowed?Math.min(length,rowAtOffset(list.scrollTop+(list.clientHeight||720))+rowOverscan+2):length;
  const show=listRows.slice(first,stop);
  // Progress ticks outside the mounted window do not replace the visible DOM.
  const signature=JSON.stringify([listFilter,Boolean(state.items.length),length,first,stop,state.settings.segments,
-  show.map(j=>[j.id,j.fileName,j.url,j.mirrorUrl,j.status,j.total,j.downloaded,j.speed,j.error,j.queueHeld,busyRows.has(j.id),j.v2Signature])]);
+  show.map(j=>[j.id,j.fileName,j.url,j.mirrorUrl,j.status,j.total,j.downloaded,j.speed,j.error,j.queueHeld,busyRows.has(j.id),j.v2Signature,j.v2Child])]);
  if(signature===listSignature){syncRowSelection(false);return}
  listSignature=signature;
  if(length===0){
@@ -699,7 +711,7 @@ function paintDownloadWindow(){
    empty.append(btn);list.replaceChildren(emptyRow);
  }else{
    const cells=document.createDocumentFragment(), offset=list.scrollTop;
-   if(first)cells.append(spacer(first*windowedRowHeight));
+   if(first)cells.append(spacer(offsetForRow(first)));
    for(const [j,item] of show.entries()){
     const entry=item.v2Group?window.ywdV2Downloads.groupRow(item):row(item);
     if(windowed){
@@ -708,7 +720,7 @@ function paintDownloadWindow(){
     }
     cells.append(entry);
    }
-   if(stop<length)cells.append(spacer((length-stop)*windowedRowHeight));
+   if(stop<length)cells.append(spacer(offsetForRow(length)-offsetForRow(stop)));
    list.replaceChildren(cells);
    if(windowed)list.scrollTop=offset;
  }

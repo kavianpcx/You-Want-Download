@@ -1,0 +1,59 @@
+/* Windows QA only. The workflow copies this file into a disposable build.
+   Production frontend/dist never contains it. No network or installer is used. */
+(() => {
+ let mode = '';
+ let handler = null;
+ const api = window.go?.main?.App, runtime = window.runtime;
+ if (!api || !runtime) return;
+ const confirm=api.ConfirmInterfaceDesignReady?.bind(api);
+ api.ConfirmInterfaceDesignReady = (...args) => {
+  if(sessionStorage.getItem('ywd.qa.noConfirm')==='1'||localStorage.getItem('ywd.qa.noConfirm')==='1'){
+   sessionStorage.removeItem('ywd.qa.noConfirm');localStorage.removeItem('ywd.qa.noConfirm');
+   return Promise.resolve(); // deliberately simulate a failed V2 first paint once
+  }
+  return confirm?.(...args);
+ };
+ const originalEvent = runtime.EventsOn;
+ runtime.EventsOn = (name, f) => {
+  if (name === 'update:progress') handler = f;
+  return originalEvent(name, f);
+ };
+ const check = api.CheckUpdate?.bind(api), install = api.InstallUpdate?.bind(api), close = api.WindowClose?.bind(api);
+ api.CheckUpdate = async () => {
+  if (!mode) return check?.();
+  const chosen=mode;
+  await new Promise(resolve=>setTimeout(resolve,chosen==='checking'?4500:120));
+  if(chosen==='checking'||chosen==='current')return {status:'current',message:'This review fixture is up to date.'};
+  if(chosen==='failure')return {status:'error',message:'Review fixture: the update server did not respond.'};
+  return {status:'available',version:'9.0.0-test',canInstall:chosen!=='unsupported',message:'Review fixture: an update is available. No package is downloaded.'};
+ };
+ api.InstallUpdate = async () => {
+  if(!mode)return install?.();
+  const chosen=mode;
+  await new Promise(r=>setTimeout(r,150));
+  handler?.({phase:'downloading',downloaded:6291456,total:10485760});
+  await new Promise(r=>setTimeout(r,chosen==='downloading'?4300:240));
+  handler?.({phase:'verifying',downloaded:10485760,total:10485760});
+  await new Promise(r=>setTimeout(r,chosen==='verifying'?4300:240));
+  return chosen==='ready'?{status:'ready',message:'Review fixture: verification completed. No installer is launched.'}:{status:'error',message:'Review fixture: installation was not run.'};
+ };
+ api.WindowClose = () => mode==='ready'?Promise.resolve():close?.();
+ window.addEventListener('keydown',e=>{
+  if(!e.ctrlKey||!e.altKey||!/^Digit[0-9]$/.test(e.code))return;
+  e.preventDefault();e.stopImmediatePropagation();
+  if(e.code==='Digit9'){
+   localStorage.setItem('ywd.qa.noConfirm','1');
+   const marker=document.createElement('span');marker.textContent='QA fallback armed';
+   marker.style.cssText='position:fixed;inset-inline-start:16px;inset-block-end:38px;z-index:100';
+   document.body.append(marker);return;
+  }
+  mode=['','current','checking','available','downloading','verifying','ready','failure','unsupported'][Number(e.code.at(-1))];
+  const flag=document.getElementById('qa-updater-mode');
+  if(flag)flag.remove();
+  if(!mode){window.location.reload();return;}
+  const tag=document.createElement('span');
+  tag.id='qa-updater-mode';tag.textContent='QA fixture · '+mode+' · no installation';
+  Object.assign(tag.style,{position:'fixed',insetInlineStart:'16px',insetBlockEnd:'42px',padding:'5px 8px',borderRadius:'6px',zIndex:'100',background:'#372608',color:'#ffe4a0',fontSize:'12px'});
+  document.body.append(tag);
+ },true);
+})();

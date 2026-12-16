@@ -22,6 +22,7 @@ from pywinauto import mouse
 ARCHIVE = 'Debian workstation recovery'
 FIXTURE = bytes(range(256)) * 65536
 fast = Event()
+retry_released = Event()
 requests = []
 
 class Handler(BaseHTTPRequestHandler):
@@ -30,6 +31,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self): self.respond(True)
     def respond(self, write):
         if self.path.startswith('/missing'): self.send_error(404); return
+        if self.path.startswith('/retry-proof') and not retry_released.is_set(): self.send_error(503); return
         start, stop = 0, len(FIXTURE)-1
         span = re.fullmatch(r'bytes=(\d+)-(\d*)',self.headers.get('Range',''))
         if span:
@@ -93,14 +95,18 @@ def read_size(window):
 def screen_mode():
     try:
         current=win32api.EnumDisplaySettings(None,win32con.ENUM_CURRENT_SETTINGS)
-        if current.PelsWidth>=1460 and current.PelsHeight>=930:
+        if current.PelsWidth>=1920 and current.PelsHeight>=1080:
             return current
-        i=0
+        modes=[];i=0
         while True:
-            mode=win32api.EnumDisplaySettings(None,i);i+=1
-            if (mode.PelsWidth,mode.PelsHeight,mode.BitsPerPel)==(1600,1000,32) or (mode.PelsWidth>=1600 and mode.PelsHeight>=980 and mode.BitsPerPel==32):
-                if win32api.ChangeDisplaySettings(mode,0)==win32con.DISP_CHANGE_SUCCESSFUL:
-                    return current
+            try: mode=win32api.EnumDisplaySettings(None,i);i+=1
+            except Exception: break
+            if mode.PelsWidth>=1600 and mode.PelsHeight>=940 and mode.BitsPerPel==32:
+                modes.append(mode)
+        modes.sort(key=lambda m:(not(m.PelsWidth>=1920 and m.PelsHeight>=1080),abs(m.PelsWidth-1920)+abs(m.PelsHeight-1080)))
+        for mode in modes:
+            if win32api.ChangeDisplaySettings(mode,0)==win32con.DISP_CHANGE_SUCCESSFUL:
+                return current
     except Exception as error:
         print(f'Could not enlarge runner desktop: {error}',flush=True)
     return None
@@ -113,6 +119,7 @@ def main():
     current=screen_mode()
     results={}
     failures={}
+    limitations={}
     with tempfile.TemporaryDirectory(prefix='ywd-v2-native-',ignore_cleanup_errors=True) as temp, ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
         Thread(target=server.serve_forever,daemon=True).start()
         host=f'http://127.0.0.1:{server.server_port}'
@@ -121,14 +128,18 @@ def main():
         config=profile/'AppData'/'Roaming'/'YouWantDownload';config.mkdir(parents=True)
         (config/'startup-choice-v1').write_text('dismissed\n')
         rows=[]
-        for i in range(1,4):
+        for i in range(1,14):
             name=f'{ARCHIVE}.part{i:02d}.rar'
-            p=downloads/name;p.write_bytes(bytes(i*3000))
-            rows.append(dict(id=f'part-{i}',url=f'{host}/part{i}',fileName=name,directory=str(downloads),target=str(p),status='completed',total=i*3000,downloaded=i*3000,createdAt='2026-12-01T10:00:00Z'))
+            p=downloads/name
+            complete=i<=7
+            size=2**20*(24+i)
+            if complete:
+                with p.open('wb') as f: f.truncate(size)
+            rows.append(dict(id=f'part-{i:02d}',url=f'{host}/part{i}',fileName=name,directory=str(downloads),target=str(p),status='completed' if complete else 'paused',total=size,downloaded=size if complete else 0,createdAt='2026-12-01T10:00:00Z'))
         for i,(name,status) in enumerate([('Graphics driver.exe','completed'),('Archived project notes.pdf','completed'),('Resource artwork.zip','paused'),('Conference videos.mp4','paused'),('Missing report.pdf','error')]):
             p=downloads/name
             if status=='completed':p.write_bytes(bytes(1024))
-            rows.append(dict(id=f'file-{i}',url=f'{host}/archive-{i}',fileName=name,directory=str(downloads),target=str(p),status=status,total=1024,downloaded=1024 if status=='completed' else 0,error='HTTP 404' if status=='error' else '',createdAt='2026-12-01T11:00:00Z'))
+            rows.append(dict(id=f'file-{i}',url=f'{host}/retry-proof.bin' if i==4 else f'{host}/archive-{i}',fileName=name,directory=str(downloads),target=str(p),status=status,total=1024,downloaded=1024 if status=='completed' else 0,error='HTTP 404' if status=='error' else '',createdAt='2026-12-01T11:00:00Z'))
         for i,row in enumerate(x for x in rows if x['id']=='file-3'):
             row.update(queueId='qa-queue',queuePosition=i+1,queueHeld=True)
         seeded=downloads/'switch-proof.bin'
@@ -168,7 +179,9 @@ def main():
                         (out/f'error-{key}.json').write_text(json.dumps({'controls':names,'requests':requests,'error':str(error)},indent=2))
                     except Exception:pass
         def resize(w,ww,hh):
-            ok=ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(w.handle),0,15,20,ww,hh,0x04)
+            safe_x=0 if win32api.GetSystemMetrics(0)-ww<24 else 12
+            safe_y=0 if win32api.GetSystemMetrics(1)-hh<34 else 16
+            ok=ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(w.handle),0,safe_x,safe_y,ww,hh,0x04)
             assert ok,'native SetWindowPos failed'
             time.sleep(.25)
             return read_size(w)
@@ -265,23 +278,58 @@ def main():
             def add():
                 all_page();action(w,'Add URL');pic(w,'03-add-url');send_keys('{ESC}')
             attempt('add-url',add)
-            def review():
+            def review(many=False):
                 inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)
-                payload=json.dumps({'links':[host+'/sample.zip',host+'/logo.png',host+'/notes.pdf'],'created':datetime.now(timezone.utc).isoformat()})
+                links=([host+'/course-assets.part%02d.rar'%i for i in range(1,14)]+[host+'/sample-%03d.zip'%i for i in range(1,168)]) if many else [host+'/sample.zip',host+'/logo.png',host+'/notes.pdf']
+                payload=json.dumps({'links':links,'created':datetime.now(timezone.utc).isoformat()})
                 scratch=inbox/'.write';scratch.write_text(payload,encoding='utf-8');scratch.replace(inbox/'review.json')
                 r=window(title='You Want Download - Review browser downloads')
-                pick(r,'sample.zip',('CheckBox','Text'),True,15)
-                pic(r,'04-native-browser-import')
+                expected='course-assets' if many else 'sample.zip'
+                pick(r,expected,('CheckBox','Text','DataItem'),True,15)
+                if many:
+                    click(r,'Select all',('CheckBox',),True)
+                    pick(r,'180',('Text','Group'),True,15)
+                pic(r,'04-native-browser-import-180' if many else '04-native-browser-import')
                 r.close()
-            attempt('browser-import',review)
+                wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'browser dialog did not close',10)
+            attempt('browser-import-3',review)
+            attempt('browser-import-180',lambda:review(True))
             def queues():
                 action(w,'Queues');pick(w,'Workstation setup',('Button','Text'),True);pic(w,'05-queues')
+                click(w,'Start downloads at',('CheckBox',),True)
+                click(w,'Stop downloads at',('CheckBox',),True)
+                pic(w,'05-queue-scheduling-enabled')
+                click(w,'Start downloads at',('CheckBox',),True)
+                click(w,'Stop downloads at',('CheckBox',),True)
             attempt('queues',queues)
             for name in ['General','Appearance','Downloads','Files','Network']:
                 def settings_page(name=name):
                     action(w,'Settings');select(w,name);pic(w,'settings-'+name.lower())
                 attempt('settings-'+name.lower(),settings_page)
             attempt('updates',lambda:(action(w,'Updates'),pic(w,'06-updates')))
+            def updater_fixtures():
+                for index,state in enumerate(['current','checking','available','downloading','verifying','ready','failure','unsupported'],1):
+                    action(w,'Updates')
+                    w.set_focus();send_keys('^%'+str(index))
+                    pick(w,'QA fixture',('Text',),True,5)
+                    check=pick(w,'Check for updates',('Button',),True,12)
+                    wait(check.is_enabled,'previous update state still busy',12)
+                    check.click_input()
+                    if state in ['downloading','verifying','ready']:
+                        action(w,'Download and install')
+                        time.sleep({'downloading':.55,'verifying':1.1,'ready':1.2}[state])
+                    elif state!='checking':
+                        time.sleep(.45)
+                    pic(w,'update-fixture-'+state)
+                    # Ready falls through to the existing close/install action.
+                    # The review-only fixture suppresses that native close.
+                    if state=='ready':
+                        w.set_focus();send_keys('^%0')
+                        pick(w,'Search or paste a link',('Button',),True,10)
+                    else:
+                        time.sleep(4.5 if state in ['checking','downloading','verifying'] else .1)
+                w.set_focus();send_keys('^%0');pick(w,'Search or paste a link',('Button',),True,10)
+            attempt('controlled-updater-states',updater_fixtures)
             for theme in ['Cinema','Light','Pink','Matrix','Pure Black','Classic']:
                 def palette(theme=theme):
                     action(w,'Settings');select(w,'Appearance')
@@ -289,10 +337,22 @@ def main():
                     action(w,'Keep');time.sleep(.4);all_page()
                     pic(w,'theme-'+theme.lower().replace(' ','-'))
                 attempt('theme-'+theme.lower(),palette)
-            for width,height in [(800,560),(1024,690),(1440,900)]:
+            def failed_and_retry():
+                action(w,'Failed')
+                pick(w,'Missing report.pdf',('Text','Button','DataItem'),True,15)
+                pic(w,'01-failed-transfer')
+                retry_released.set()
+                click(w,'Retry Missing report.pdf',('Button',),True,15)
+                path=downloads/'Missing report.pdf'
+                wait(lambda:path.exists() and path.stat().st_size==len(FIXTURE),'failed item did not complete after Retry',25)
+                assert sha256(path.read_bytes()).digest()==sha256(FIXTURE).digest()
+                all_page()
+            attempt('failed-and-retry',failed_and_retry)
+            for width,height in [(800,560),(1024,690),(1280,800),(1440,900),(1920,1080)]:
                 def responsive(width=width,height=height):
-                    if width+20>desk_w or height+30>desk_h:
-                        raise AssertionError(f'runner desktop {desk_w}x{desk_h} cannot contain requested frame')
+                    if width>desk_w or height>desk_h:
+                        limitations['viewport-'+str(width)]=f'runner desktop {desk_w}x{desk_h} cannot contain requested frame'
+                        return
                     got=resize(w,width,height)
                     assert abs(got[0]-width)<=2 and abs(got[1]-height)<=2,got
                     all_page();pic(w,f'viewport-{width}x{height}')
@@ -300,11 +360,29 @@ def main():
             def rtl():
                 action(w,'Settings');select(w,'General')
                 combo=pick(w,'App language',('ComboBox',),True);combo.click_input()
+                click(w,'العربية',('ListItem','Text'),True)
+                click(w,'كل التنزيلات',('Button',),True,15)
+                pic(w,'rtl-arabic')
+                click(w,'الإعدادات',('Button',),True)
+                click(w,'عام',('TabItem','Button'),True)
+                combo=pick(w,'لغة التطبيق',('ComboBox',),True);combo.click_input()
                 click(w,'فارسی',('ListItem','Text'),True)
-                wait(lambda:pick(w,'همهٔ دانلودها',('Button',),True,3),'Persian navigation absent',15).click_input()
+                click(w,'همهٔ دانلودها',('Button',),True,15)
                 pic(w,'rtl-persian')
             attempt('rtl',rtl)
-            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(w.handle)),'screen':[desk_w,desk_h],'checks':results,'failures':failures,'images':[p.name for p in out.glob('*.png')]},indent=2))
+            captured_dpi=ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(w.handle))
+            def failed_v2_falls_back():
+                w.set_focus();send_keys('^%9')
+                pick(w,'QA fallback armed',('Text',),True,5)
+                time.sleep(.65)
+                subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=True)
+                bad=launch()
+                wait(lambda:selection.read_text().strip()=='original','native fallback did not restore Original preference',32)
+                original=window(old_pid=bad.pid)
+                assert original.element_info.process_id!=bad.pid
+                print('PASS: failed V2 confirmation restored and relaunched Original.',flush=True)
+            attempt('native-interface-fallback',failed_v2_falls_back)
+            (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'limitations':limitations,'images':[p.name for p in out.glob('*.png')]},indent=2))
             assert not failures,failures
         finally:
             subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)

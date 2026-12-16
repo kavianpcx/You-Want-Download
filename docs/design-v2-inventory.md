@@ -36,6 +36,23 @@ Unless a source link explicitly refers to the native companion, shorthand fronte
 | Row / selection context | Pause; Resume; failed original-only eligible one-connection retry; failed Open link in browser (ordinary HTTP(S)); completed Open folder; Add to queue; Properties; Remove from queue (with eligibility); Remove from list with confirmation, leaving completed files alone. Row overflow and right-click share this menu. |
 | Windows tray | Open You Want Download (also icon activation); Exit You Want Download; verified update and grouped failure notices have their own click actions. Taskbar recreation and optional launch-minimized remain native. |
 
+### V2 parity cross-check (source review, not Windows acceptance)
+
+V2 hides the legacy menu with both `aria-hidden` and `inert`, but retains those original command nodes as its single dispatch source. The V2 title-bar ellipsis and Ctrl+K use the same command palette; the selected command invokes the original handler. The old menu is not displayed alongside these controls. A source comparison against the baseline confirmed the same 15 `data-command` keys, in the same order, and a corresponding handler for every key:
+
+| Original group | Confirmed command IDs and V2 access |
+| --- | --- |
+| Tasks | `add`, `clipboard`, `folder`: palette/ellipsis; Add URL or shortcuts also available. |
+| Downloads | `pause-all`, `resume-all`, `clear-completed`: palette/ellipsis; Pause all and Resume all also in the Downloads action strip. Clear completed retains confirmation without disk deletion. |
+| View | `all`, `queued`, `completed`, `search`: palette/ellipsis; direct filters/sidebar where applicable. `queued` selects the Original Waiting or paused view, not only jobs whose status is Queued. |
+| Tools | `settings`, `connection`, `updates`: palette/ellipsis; Settings, Network and Updates also reachable in the navigation. The menu’s Updates command opens the screen; the screen’s Check for updates actually checks. |
+| Help | `repository`, `releases`: palette/ellipsis, same official destinations. |
+| New commands | Open queues, Create queue, Match downloads, and stage a pasted HTTP(S) URL in Add URLs for confirmation. URL Enter does not silently start a transfer. |
+
+The row context still uses `showDownloadMenu` for eligible Pause/Resume, one-connection retry, browser-open fallback, Open folder, queue assignment/removal, Properties, and confirmed Remove. Details add copy link and copy original diagnostics, and one-file retry; these are not replacements for the context commands. File open is not offered without the native action. V2 uses the existing queue/create/delete, browser-review, Properties, download removal, update, and startup controllers. The Windows tray is not restyled and retains the native behavior described above. These mappings are not proof that every command path responds with the correct result on a particular Windows installation.
+
+For the approved boundaries and features not supported by the current application, see [Proposed features](design-v2-proposed-features.md). Runtime assertions and actual screenshot filenames belong with the test evidence, not this source inventory.
+
 ### Dialogs, popovers and other auxiliary surfaces
 
 Add URLs (single/batch preview, advanced fields, duplicate inline review), download removal / clear completed confirmation, Properties (native companion, in-app fallback), settings leave confirmation (uses dirty/error state), Queues (native companion or modal), calendar picker, 24h time widgets (start/end), create/rename inline form, queue-delete confirmation, Add existing downloads paginated picker, download-to-queue assignment popup (existing/new queue), browser integration setup, browser single handoff and batch review (native), Chromium review page fallback, OS folder pickers (general, installers, Add, Properties, import). Custom select popovers have a curated listbox, keyboard focus restoration, type-ahead, disabled entries and above/below placement. Update notices, startup opt-in and final failures are banners, not blocking modals.
