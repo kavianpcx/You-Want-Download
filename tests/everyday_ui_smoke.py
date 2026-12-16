@@ -740,7 +740,7 @@ def failed_file_transport_choices_use_the_saved_download(page, base):
 def archive_part_number_remains_visible_on_narrow_rows(page, base):
     page.goto(base+'?existing')
     common='A very long archive title with the same beginning in each download'
-    names=[common+suffix for suffix in ('.part01.rar','.part02.rar','.zip.003','.part ۴.rar')]
+    names=[common+suffix for suffix in ('.part01.rar','.part02.rar','.part ۴.rar','.zip.003','.r01')]
     page.evaluate("""names=>{
       names.forEach((fileName,i)=>fixture.jobs.push({id:'multipart-'+i,fileName, url:'https://files.example/'+i, status:'queued'}));
       fixture.emit();
@@ -749,6 +749,9 @@ def archive_part_number_remains_visible_on_narrow_rows(page, base):
         label=page.locator(f'[data-id="multipart-{i}"] .file-text strong')
         expect(label).to_have_text(name)
         expect(label).to_have_attribute('title',name)
+        if i >= 3:
+            expect(label.locator('.multipart-suffix')).to_have_count(0)
+            continue
         assert label.evaluate("""el=>{
           const prefix=el.querySelector('.multipart-prefix'),tail=el.querySelector('.multipart-suffix');
           return prefix.scrollWidth>prefix.clientWidth && tail.getBoundingClientRect().right<=el.getBoundingClientRect().right+1;

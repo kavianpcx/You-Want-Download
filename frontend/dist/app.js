@@ -563,7 +563,7 @@ function renderFileTypeIcon(node,name,type){
 function filenameLabel(tag, classes, filename){
  const node=el(tag,classes);
  node.title=filename;
- const numberedVolume=/(?:[. _-](?:part[. _-]?[0-9٠-٩۰-۹]{1,6}(?:[. _-]?of[. _-]?[0-9٠-٩۰-۹]{1,6})?(?:\.[a-z][a-z0-9]{0,8}){0,2}|r[0-9]{2,3}|z[0-9]{2,3})|\.(?:rar|7z|zip)\.[0-9]{2,6})$/i.exec(filename);
+ const numberedVolume=/[. _-]part[. _-]?[0-9٠-٩۰-۹]{1,6}(?:[. _-]?of[. _-]?[0-9٠-٩۰-۹]{1,6})?(?:\.[a-z][a-z0-9]{0,8}){0,2}$/i.exec(filename);
  if(!numberedVolume||numberedVolume.index===0){node.textContent=filename;return node;}
  node.classList.add('multipart-name');
  const prefix=el('span','multipart-prefix',filename.slice(0,numberedVolume.index));
