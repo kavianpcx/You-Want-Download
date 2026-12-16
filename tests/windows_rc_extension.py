@@ -322,7 +322,7 @@ def main():
                                  page.locator('#devMode, #developer-mode, #developerMode'))
 
         button=page.get_by_role('button',name='Load unpacked',exact=True).or_(
-            page.locator('#loadUnpacked, #load-unpacked')).or_(
+            page.locator('#loadUnpacked, #load-unpacked, [title="Load unpacked" i], [aria-label="Load unpacked" i]')).or_(
             page.get_by_text('Load unpacked',exact=True)).filter(visible=True).first
         pending_dialog=lambda:None
         try:
@@ -378,7 +378,14 @@ def main():
                             'Edge drawer geometry differs; leave browser settings untouched')
                         right=320
                     page.mouse.click(right-43,box['y']+box['height']/2)
-                    wait(button.is_visible,'Edge did not expose Load unpacked after the visible developer switch was clicked',8)
+                    developer=page.get_by_text('Developer options',exact=True).filter(visible=True).first
+                    developer.wait_for(state='visible',timeout=8000)
+                    # In the narrow Edge layout the just-used sidebar is
+                    # modal, and the background options are icon-only. Close
+                    # it and widen only this disposable QA browser viewport.
+                    page.keyboard.press('Escape')
+                    page.set_viewport_size({'width':1460,'height':840})
+                    wait(button.is_visible,'Edge did not expose labeled Load unpacked after enabling developer options',8)
                 else:
                     if not dev:dev=wait(dev_control,'Browser developer-mode switch not visible',10)
                     assert dev.is_enabled(),'The browser disabled developer mode; leave its policies untouched'
