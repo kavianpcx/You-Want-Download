@@ -101,7 +101,8 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 	e := newEngine(t, dir)
 	originalURL := original.URL + "/source"
 	sum := fmt.Sprintf("%x", sha256.Sum256(data))
-	id, err := e.Add(AddRequest{URL: originalURL, FileName: "file.zip", Connections: 1, SHA256: sum})
+	testConnections(t, e, 1)
+	id, err := e.Add(AddRequest{URL: originalURL, FileName: "file.zip", SHA256: sum})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +247,8 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 	// at the mirror resumes from the original part without a second click.
 	expired.Store(false)
 	originalURL = original.URL + "/fallback"
-	id, err = reopened.Add(AddRequest{URL: originalURL, FileName: "fallback.zip", Connections: 1, SHA256: sum})
+	testConnections(t, reopened, 1)
+	id, err = reopened.Add(AddRequest{URL: originalURL, FileName: "fallback.zip", SHA256: sum})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +274,8 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 	allowOriginal.Store(false)
 	originalContinued.Store(false)
 	originalURL = original.URL + "/fallback-from-corruption"
-	id, err = reopened.Add(AddRequest{URL: originalURL, FileName: "corrupt-mirror.zip", Connections: 1, SHA256: sum})
+	testConnections(t, reopened, 1)
+	id, err = reopened.Add(AddRequest{URL: originalURL, FileName: "corrupt-mirror.zip", SHA256: sum})
 	if err != nil {
 		t.Fatal(err)
 	}

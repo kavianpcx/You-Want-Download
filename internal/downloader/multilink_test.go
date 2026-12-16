@@ -48,9 +48,9 @@ func TestTenRouteDownloadAndFailure(t *testing.T) {
 			dir := t.TempDir()
 			engine := New(filepath.Join(dir, "state.json"), dir)
 			job := &Job{ID: "ten", Status: "downloading", URL: server.URL, Directory: dir,
-				Target: filepath.Join(dir, "data.bin"), FileName: "data.bin", Connections: 10,
+				Target: filepath.Join(dir, "data.bin"), FileName: "data.bin",
 				SHA256: fmt.Sprintf("%x", sha256.Sum256(payload))}
-			if err := engine.downloadWithRoutes(context.Background(), job, Settings{Retries: 0}, routes); err != nil {
+			if err := engine.downloadWithRoutes(context.Background(), job, Settings{Retries: 0, Segments: 10}, routes); err != nil {
 				t.Fatal(err)
 			}
 			expectedRoutes := 10
@@ -60,7 +60,7 @@ func TestTenRouteDownloadAndFailure(t *testing.T) {
 					t.Fatal("expected route failure")
 				}
 			}
-			if len(job.Routes) != expectedRoutes || len(job.Parts) <= job.Connections || !job.Verified {
+			if len(job.Routes) != expectedRoutes || len(job.Parts) <= 10 || !job.Verified {
 				t.Fatalf("routes=%v parts=%d verified=%v", job.Routes, len(job.Parts), job.Verified)
 			}
 			var transferred int64
@@ -86,7 +86,8 @@ func TestWeakValidatorUsesFullStream(t *testing.T) {
 	}))
 	defer server.Close()
 	e := newEngine(t, t.TempDir())
-	id, err := e.Add(AddRequest{URL: server.URL, Connections: 16})
+	testConnections(t, e, 16)
+	id, err := e.Add(AddRequest{URL: server.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,10 +104,10 @@ func TestChecksumMismatchKeepsTargetUnpublished(t *testing.T) {
 	if _, err := engine.Add(AddRequest{URL: server.URL, SHA256: "not-a-digest"}); err == nil {
 		t.Fatal("invalid checksum accepted")
 	}
-	job := &Job{ID: "mismatch", URL: server.URL, Status: "downloading", Connections: 4,
+	job := &Job{ID: "mismatch", URL: server.URL, Status: "downloading",
 		Directory: dir, Target: filepath.Join(dir, "file.bin"), SHA256: strings.Repeat("0", 64)}
 	routes := []downloadRoute{{client: server.Client(), label: "system"}}
-	err := engine.downloadWithRoutes(context.Background(), job, Settings{}, routes)
+	err := engine.downloadWithRoutes(context.Background(), job, Settings{Segments: 4}, routes)
 	if err == nil || !strings.Contains(err.Error(), "SHA-256 mismatch") || job.Verified {
 		t.Fatalf("expected checksum error, got %v", err)
 	}
@@ -171,7 +172,7 @@ func TestTwentyFourAdaptersShareTwoDownloads(t *testing.T) {
 	for i := range 2 {
 		name := fmt.Sprintf("file%d", i)
 		job := &Job{ID: name, Status: "downloading", URL: server.URL, Directory: dir, Target: filepath.Join(dir, name),
-			Connections: 12, SHA256: sum}
+			SHA256: sum}
 		if err := e.downloadWithRoutes(context.Background(), job, settings, routes); err != nil {
 			t.Fatal(err)
 		}

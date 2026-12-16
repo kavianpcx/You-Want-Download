@@ -40,8 +40,8 @@ func TestAutomaticRoutesResumeAfterAdapterAddressChanges(t *testing.T) {
 	defer server.Close()
 	dir := t.TempDir()
 	e := New(filepath.Join(dir, "state.json"), dir)
-	job := &Job{ID: "moving-ip", Status: "downloading", URL: server.URL, Target: filepath.Join(dir, "file"), Directory: dir, Connections: 1}
-	settings := Settings{NetworkMode: "combine"}
+	job := &Job{ID: "moving-ip", Status: "downloading", URL: server.URL, Target: filepath.Join(dir, "file"), Directory: dir}
+	settings := Settings{NetworkMode: "combine", Segments: 1}
 	calls := 0
 	discover := func() []NetworkLink {
 		address := "192.0.2.10"
@@ -89,7 +89,7 @@ func TestRouteRefreshDoesNotOverrideExplicitAdapterFilter(t *testing.T) {
 
 func TestRouteRefreshDoesNotRepeatHTTPFailure(t *testing.T) {
 	discovers, calls := 0, 0
-	err := retryChangedLinks(context.Background(), Settings{NetworkMode: "combine"}, func() []NetworkLink {
+	err := retryChangedLinks(context.Background(), Settings{NetworkMode: "combine", Segments: 1}, func() []NetworkLink {
 		discovers++
 		return []NetworkLink{{ID: "Wi-Fi", Index: 7, Address: "192.0.2.10"}}
 	}, func(links []NetworkLink) error { calls++; return transferHTTPError{status: 404} })

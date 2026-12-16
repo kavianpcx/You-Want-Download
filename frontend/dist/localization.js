@@ -89,7 +89,7 @@
   'Data received by route in this run':'دادهٔ دریافت‌شده از هر مسیر در این نوبت',
   'Days of the week':'روزهای هفته',
   'Decrease simultaneous downloads':'کاهش تعداد دانلودهای هم‌زمان',
-  'Default connections per file':'تعداد پیش‌فرض اتصال‌ها برای هر فایل',
+  'Connections per download':'تعداد اتصال برای هر دانلود',
   'Default download directory':'پوشهٔ پیش‌فرض دانلود',
   'Default download folder':'پوشهٔ پیش‌فرض دانلود',
   'Temporary parts and finished downloads go in the chosen folder.':'تکه‌های موقت و فایل نهایی در پوشهٔ انتخابی ذخیره می‌شوند.',
@@ -127,7 +127,7 @@
   'Failed':'ناموفق',
   'Failed downloads':'دانلودهای ناموفق',
   'File name':'نام فایل',
-  'File name, connections, SHA-256, schedule':'نام فایل، تعداد اتصال‌ها، SHA-256، زمان‌بندی',
+  'File name, SHA-256, schedule':'نام فایل، SHA-256، زمان‌بندی',
   'File type':'نوع فایل',
   'Files in the queue':'فایل‌های صف',
   'Find downloads':'یافتن دانلودها',
@@ -410,12 +410,9 @@
   'Could not prepare the update. Your current version was not changed.':'آماده‌سازی به‌روزرسانی ممکن نشد. نسخهٔ فعلی تغییر نکرد.',
   'Update verified. Closing the app to install.':'به‌روزرسانی تأیید شد. برنامه برای نصب بسته می‌شود.',
   'Downloading missing bytes from the alternate server and verifying the complete file.':'در حال دریافت بخش‌های باقی‌مانده از سرور جایگزین و بررسی صحت کل فایل.',
-  'All new downloads inherit this limit. More than 16 connections are used only for large files with verified byte ranges and no speed limit.':'دانلودهای جدید از این سقف استفاده می‌کنند. بیشتر از ۱۶ اتصال فقط برای فایل‌های بزرگ با پشتیبانی از درخواست بازه‌ای و بدون محدودیت سرعت استفاده می‌شود.',
+  'Applies when any download starts or resumes. If the server rejects parallel requests, the app checks whether one connection works.':'هنگام شروع یا ازسرگیری هر دانلود اعمال می‌شود. اگر سرور درخواست‌های موازی را رد کند، برنامه دانلود با یک اتصال را بررسی می‌کند.',
   'Spread downloads across up to 32 active IPv4 adapters, with up to 64 connections per file.':'دانلودها را بین حداکثر ۳۲ آداپتور فعال IPv4، با حداکثر ۶۴ اتصال برای هر فایل، توزیع کنید.',
-  'Try one connection?':'دانلود با یک اتصال؟',
-  'The server rejected multiple connections. Download this file from the beginning with one connection? Saved parts are kept until the new download finishes.':'سرور دانلود چنداتصالی را نپذیرفت. فایل از ابتدا با یک اتصال دانلود شود؟ بخش‌های ذخیره‌شده تا پایان دانلود جدید حفظ می‌شوند.',
   'Download with one connection':'دانلود با یک اتصال',
-  'Choose 1–64 connections. The server must support byte ranges to use more than one.':'بین ۱ تا ۶۴ اتصال انتخاب کنید. اتصال هم‌زمان به پشتیبانی سرور از بخش‌بندی فایل نیاز دارد.',
   'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.':'پس از شروع دانلود، تعداد اتصال‌ها قابل تغییر نیست. برای تغییر، لینک را دوباره با تنظیم جدید اضافه کنید.',
  }));
  // These fields can contain a user name, URL, path, adapter name or unstructured
@@ -440,7 +437,7 @@
  ]);
  const knownSelects = [
   '#file-type-filter','#settings-segments','#settings-network-mode','#settings-concurrency',
-  '#settings-retries','#add-connections','#detail-connections',
+  '#settings-retries',
   '#appearance-theme','#appearance-language','#app-theme','#app-language',
  ].join(',');
  function chooseLabels(node) {

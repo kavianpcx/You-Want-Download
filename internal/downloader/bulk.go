@@ -171,7 +171,7 @@ func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, e
 			if err != nil {
 				return rollback(err)
 			}
-			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: now, Connections: e.settings.Segments}
+			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: now}
 			e.jobs = append([]*Job{j}, e.jobs...)
 			ids = append(ids, j.ID)
 		}

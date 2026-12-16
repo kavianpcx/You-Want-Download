@@ -104,7 +104,7 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		}
 		if replaceParts {
 			j.ID = newID()
-			j.DirectRefresh, j.SingleConnectionOffer = false, false
+			j.DirectRefresh = false
 			j.PreviousParts = 0
 			j.QueueRetryAt, j.QueueRetryCount = "", 0
 			j.Parts, j.Routes, j.Total = nil, nil, nil

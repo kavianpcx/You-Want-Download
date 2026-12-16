@@ -202,7 +202,7 @@ func TestAssignQueuePersistsJobsAndEnforcesConfiguredConcurrency(t *testing.T) {
 	defer e.Close()
 	var ids []string
 	for _, name := range []string{"a", "b", "c", "d"} {
-		id, err := e.Add(AddRequest{URL: server.URL + "/" + name, Connections: 1, ScheduledAt: time.Now().Add(time.Hour).Format(time.RFC3339)})
+		id, err := e.Add(AddRequest{URL: server.URL + "/" + name, ScheduledAt: time.Now().Add(time.Hour).Format(time.RFC3339)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +240,7 @@ func TestAssignQueuePersistsJobsAndEnforcesConfiguredConcurrency(t *testing.T) {
 	if len(e.Snapshot().Items) != 4 {
 		t.Fatal("assignment created duplicate jobs")
 	}
-	if j, _ := e.Get(ids[0]); j.Target != existing.Target || j.ScheduledAt != "" || j.Connections != existing.Connections || !j.QueueHeld {
+	if j, _ := e.Get(ids[0]); j.Target != existing.Target || j.ScheduledAt != "" || !j.QueueHeld {
 		t.Fatalf("wrong held job: %+v", j)
 	}
 	if requestCount := requested.Load(); requestCount != 0 {

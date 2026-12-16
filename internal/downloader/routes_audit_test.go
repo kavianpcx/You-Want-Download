@@ -49,8 +49,8 @@ func TestCombineExcludesConflictingFileVersions(t *testing.T) {
 	}
 	dir := t.TempDir()
 	e := New(filepath.Join(dir, "state.json"), dir)
-	job := &Job{ID: "versions", Status: "downloading", URL: server.URL, Target: filepath.Join(dir, "data"), Directory: dir, Connections: 4}
-	if err := e.downloadWithRoutes(context.Background(), job, Settings{}, routes); err != nil {
+	job := &Job{ID: "versions", Status: "downloading", URL: server.URL, Target: filepath.Join(dir, "data"), Directory: dir}
+	if err := e.downloadWithRoutes(context.Background(), job, Settings{Segments: 4}, routes); err != nil {
 		t.Fatal(err)
 	}
 	f, err := os.Open(job.Target)

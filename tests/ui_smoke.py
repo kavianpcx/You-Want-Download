@@ -86,14 +86,14 @@ def main():
         assert page.locator('#settings-screen').is_visible()
         assert page.locator('[data-setting-group=connection]').is_visible()
         assert page.locator('#settings-segments').input_value() == '4'
-        choose_option(page, 'Default connections per file', '8')
+        choose_option(page, 'Connections per download', '8')
         choose_option(page, 'Network routing mode', 'Combine adapters')
         assert page.locator('#network-controls').is_visible()
         assert page.locator('#network-adapters .adapter-item').count() == 2
         page.locator('#network-adapters input').first.check()
         page.locator('#refresh-adapters').click()
         assert page.locator('#network-adapters input').first.is_checked()
-        connection_picker = page.get_by_role('combobox', name='Default connections per file')
+        connection_picker = page.get_by_role('combobox', name='Connections per download')
         connection_picker.click()
         popup = page.locator('#' + connection_picker.get_attribute('aria-controls'))
         assert popup.is_visible()
@@ -137,20 +137,13 @@ def main():
         page.locator('#add-url').fill('https://example.com/my-archive.zip')
         expect(page.locator('#paste-rows bdi')).to_have_text('https://example.com/my-archive.zip')
         page.locator('#add-advanced summary').click()
-        assert page.locator('#add-connections').input_value() == '10'
-        choose_option(page, 'Connections per file', '2 connections')
         page.locator('#add-checksum').evaluate('(field, value) => { field.value = value; }', 'a' * 64)
         page.get_by_role('button', name='Start selected now').click()
         assert page.locator('.download-row').count() == 5
         page.get_by_role('grid', name='Downloads').locator('.download-row').first.locator('.file-text').click()
         assert page.locator('#details').is_visible()
-        assert page.locator('#detail-connections').input_value() == '2'
         assert page.locator('#detail-name').text_content() == 'my-archive.zip'
         assert page.locator('#detail-checksum').text_content() == 'SHA-256 supplied'
-        choose_option(page, 'Connections for selected download', '4')
-        assert page.locator('#details').is_visible(), 'Escape should close only this dropdown'
-        page.locator('#save-connections').click()
-        assert page.locator('#detail-connections').input_value() == '4'
         page.locator('#action-pause').click()
         page.locator('#action-resume').click()
         page.locator('#search').evaluate("field => { field.value = 'Project-backup'; field.dispatchEvent(new Event('input', {bubbles:true})); }")

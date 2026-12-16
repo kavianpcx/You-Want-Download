@@ -92,7 +92,8 @@ func TestInterruptedDownloadKeepsPartialAndResumesOnlyWithRange(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			id, err := engine.Add(AddRequest{URL: server.URL + "/fixture.bin", Connections: 1, SHA256: digest})
+			testConnections(t, engine, 1)
+			id, err := engine.Add(AddRequest{URL: server.URL + "/fixture.bin", SHA256: digest})
 			if err != nil {
 				t.Fatal(err)
 			}

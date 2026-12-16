@@ -150,16 +150,7 @@ func (a *App) Resume(id string) error {
 	}
 	return a.engine.Resume(id)
 }
-func (a *App) RetrySingleConnection(id string) error {
-	a.updateMu.Lock()
-	defer a.updateMu.Unlock()
-	if a.updateReady {
-		return errors.New("the app is restarting to install an update")
-	}
-	return a.engine.RetrySingleConnection(id)
-}
 func (a *App) Remove(id string) error                     { return a.engine.Remove(id) }
-func (a *App) SetConnections(id string, n int) error      { return a.engine.SetConnections(id, n) }
 func (a *App) UpdateSettings(s downloader.Settings) error { return a.engine.UpdateSettings(s) }
 func (a *App) ChooseDirectory() (string, error) {
 	return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: "Choose download folder"})
