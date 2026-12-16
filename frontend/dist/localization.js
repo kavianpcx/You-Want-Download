@@ -478,8 +478,16 @@
   return false;
  }
  function languageCopy(raw,node,attr) {
-  const designCopy=window.ywdDesignV2LocaleCopy?.[language]?.get(raw);
-  if(designCopy&&(document.documentElement.dataset.interfaceDesign==='v2'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker')))return designCopy;
+  const designCatalog=window.ywdDesignV2LocaleCopy?.[language];
+  if(designCatalog&&(document.documentElement.dataset.interfaceDesign==='v2'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker'))){
+   const exact=designCatalog.get(raw);
+   if(exact)return exact;
+   const plural=raw.match(/^(\d+) parts$/);
+   const template=plural&&designCatalog.get('{n} parts');
+   if(template)return template.replace('{n}',new Intl.NumberFormat(language).format(Number(plural[1])));
+   const part=raw.match(/^Part (\d+)$/);
+   if(part)return (designCatalog.get('Part')||'Part')+' '+new Intl.NumberFormat(language).format(Number(part[1]));
+  }
   if(language!=='fa'){
    const catalog=window.ywdLocaleCopy?.[language];
    if(!catalog)return null;

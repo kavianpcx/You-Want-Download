@@ -103,7 +103,7 @@
   const nativeLanguages=by('appearance-language');
   const hidden=node('div');hidden.hidden=true;hidden.append(...nativeLanguages.querySelectorAll('label'));nativeLanguages.append(hidden);
   nativeLanguages.hidden=true;
-  const language=node('select');language.setAttribute('aria-label','App language');language.setAttribute('data-native-select','');
+  const language=node('select');language.id='v2-settings-language';language.setAttribute('aria-label','App language');language.setAttribute('data-native-select','');
   for(const field of hidden.querySelectorAll('input')){const opt=node('option',field.parentElement.querySelector('span').textContent);opt.value=field.value;opt.lang=field.value;language.append(opt)}
   language.value=root.lang;
   language.addEventListener('change',()=>{const field=[...hidden.querySelectorAll('input')].find(x=>x.value===language.value);if(field){field.checked=true;field.dispatchEvent(new Event('change',{bubbles:true}));void saveSettings();}});

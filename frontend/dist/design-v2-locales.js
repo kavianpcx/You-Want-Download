@@ -19,5 +19,34 @@
   if(values.length!==keys.length) throw new Error('Invalid V2 locale: '+language);
   catalogs[language]=new Map(keys.map((key,i)=>[key,values[i]]));
  }
+ const extras = [
+  "Filter downloads|فیلتر دانلودها|Filtrar descargas|İndirmeleri filtrele|تصفية التنزيلات|Filtrer les téléchargements|Downloads filtern|ダウンロードを絞り込む|다운로드 필터링|筛选下载",
+  "Unknown total size|اندازهٔ کل نامشخص|Tamaño total desconocido|Toplam boyut bilinmiyor|الحجم الإجمالي غير معروف|Taille totale inconnue|Gesamtgröße unbekannt|合計サイズ不明|총 크기 알 수 없음|总大小未知",
+  "Package|بسته|Paquete|Paket|حزمة|Paquet|Paket|パッケージ|묶음|下载包",
+  "Transfer byte ranges|بازه‌های بایتی انتقال|Rangos de bytes de la transferencia|Aktarım bayt aralıkları|نطاقات بايت النقل|Plages d’octets du transfert|Bytebereiche der Übertragung|転送バイト範囲|전송 바이트 범위|传输字节范围",
+  "No matching archive parts.|بخش دیگری برای این آرشیو پیدا نشد.|No hay partes del archivo que coincidan.|Eşleşen arşiv parçası yok.|لا توجد أجزاء أرشيف مطابقة.|Aucune partie d’archive correspondante.|Keine passenden Archivteile.|一致するアーカイブのパートがありません。|일치하는 압축 파일 분할본이 없습니다.|没有匹配的压缩分卷。",
+  "Could not copy to clipboard.|کپی در کلیپ‌بورد انجام نشد.|No se pudo copiar al portapapeles.|Panoya kopyalanamadı.|تعذّر النسخ إلى الحافظة.|Impossible de copier dans le presse-papiers.|Kopieren in die Zwischenablage fehlgeschlagen.|クリップボードにコピーできませんでした。|클립보드에 복사할 수 없습니다.|无法复制到剪贴板。",
+  "Connections|اتصال‌ها|Conexiones|Bağlantılar|الاتصالات|Connexions|Verbindungen|接続数|연결 수|连接数",
+  "Queue|صف|Cola|Kuyruk|قائمة الانتظار|File d’attente|Warteschlange|キュー|대기열|队列",
+  "Remaining|باقی‌مانده|Restante|Kalan|المتبقي|Restant|Verbleibend|残り|남은 용량|剩余",
+  "Started|زمان آغاز|Inicio|Başlangıç|وقت البدء|Début|Gestartet|開始時刻|시작 시간|开始时间",
+  "Part|بخش|Parte|Parça|الجزء|Partie|Teil|パート|분할 파일|分卷",
+  "{n} parts|{n} بخش|{n} partes|{n} parça|الأجزاء: {n}|{n} parties|{n} Teile|パート数: {n}|분할 파일 {n}개|{n} 个分卷",
+  "Copy link|کپی پیوند|Copiar enlace|Bağlantıyı kopyala|نسخ الرابط|Copier le lien|Link kopieren|リンクをコピー|링크 복사|复制链接",
+  "Open link|باز کردن پیوند|Abrir enlace|Bağlantıyı aç|فتح الرابط|Ouvrir le lien|Link öffnen|リンクを開く|링크 열기|打开链接",
+  "Retry|تلاش دوباره|Reintentar|Yeniden dene|إعادة المحاولة|Réessayer|Erneut versuchen|再試行|다시 시도|重试",
+  "Open file|باز کردن فایل|Abrir archivo|Dosyayı aç|فتح الملف|Ouvrir le fichier|Datei öffnen|ファイルを開く|파일 열기|打开文件",
+  "Change interface design?|طراحی رابط عوض شود؟|¿Cambiar el diseño de la interfaz?|Arayüz tasarımı değiştirilsin mi?|هل تريد تغيير تصميم الواجهة؟|Changer le style de l’interface ?|Oberflächendesign wechseln?|デザインを切り替えますか？|인터페이스 디자인을 바꾸시겠어요?|要切换界面设计吗？",
+  "Save or discard Settings changes before switching designs.|قبل از تغییر طراحی، تغییرات تنظیمات را ذخیره یا لغو کن.|Guarda o descarta los cambios de ajustes antes de cambiar de diseño.|Tasarımı değiştirmeden önce ayar değişikliklerini kaydet veya geri al.|احفظ تغييرات الإعدادات أو تجاهلها قبل تغيير التصميم.|Enregistrez ou annulez les modifications des paramètres avant de changer de style.|Einstellungsänderungen vor dem Designwechsel speichern oder verwerfen.|デザインを切り替える前に、設定の変更を保存または破棄してください。|디자인을 바꾸기 전에 설정 변경 사항을 저장하거나 취소하세요.|切换设计前，请保存或放弃设置更改。",
+  "Design switching requires the desktop app.|تغییر طراحی فقط در برنامهٔ دسکتاپ ممکن است.|Para cambiar el diseño necesitas la aplicación de escritorio.|Tasarımı değiştirmek için masaüstü uygulaması gerekir.|يتطلب تبديل التصميم تطبيق سطح المكتب.|Le changement de style nécessite l’application de bureau.|Für den Designwechsel ist die Desktop-App erforderlich.|デザインの切り替えにはデスクトップアプリが必要です。|디자인 변경에는 데스크톱 앱이 필요합니다.|切换设计需要桌面应用。",
+  "Enter an HTTP, HTTPS or SOCKS5 URL without credentials.|نشانی HTTP، HTTPS یا SOCKS5 را بدون نام کاربری یا رمز وارد کن.|Introduce una URL HTTP, HTTPS o SOCKS5 sin credenciales.|Kimlik bilgisi içermeyen bir HTTP, HTTPS veya SOCKS5 URL’si gir.|أدخل عنوان HTTP أو HTTPS أو SOCKS5 من دون بيانات اعتماد.|Saisissez une URL HTTP, HTTPS ou SOCKS5 sans identifiants.|Gib eine HTTP-, HTTPS- oder SOCKS5-URL ohne Anmeldedaten ein.|認証情報を含まない HTTP、HTTPS、SOCKS5 の URL を入力してください。|인증 정보가 없는 HTTP, HTTPS 또는 SOCKS5 URL을 입력하세요.|请输入不含凭据的 HTTP、HTTPS 或 SOCKS5 URL。",
+  "Set at least 64 KiB/s.|حداقل ۶۴ کیبی‌بایت بر ثانیه تنظیم کن.|Establece al menos 64 KiB/s.|En az 64 KiB/s olarak ayarla.|اضبط القيمة على 64 كِبيبايت في الثانية على الأقل.|Définissez au moins 64 Kio/s.|Stelle mindestens 64 KiB/s ein.|64 KiB/s 以上に設定してください。|64 KiB/s 이상으로 설정하세요.|请设置为至少 64 KiB/s。",
+  "Adding…|در حال افزودن…|Añadiendo…|Ekleniyor…|جارٍ الإضافة…|Ajout…|Wird hinzugefügt…|追加中…|추가 중…|正在添加…",
+  "Resume all|ادامهٔ همه|Reanudar todo|Tümünü sürdür|استئناف الكل|Tout reprendre|Alle fortsetzen|すべて再開|모두 다시 시작|全部继续"
+ ];
+ for(const row of extras){
+  const [key,...values]=row.split('|');
+  Object.values(catalogs).forEach((catalog,i)=>catalog.set(key,i?values[i-1]:key));
+ }
  window.ywdDesignV2LocaleCopy=Object.freeze(catalogs);
 })();

@@ -76,7 +76,7 @@ def run(base):
                 bounds=page.locator('#settings-form').evaluate('(form)=>({width:form.clientWidth, scroll:form.scrollWidth})')
                 assert bounds['scroll'] <= bounds['width']+1,(name,width,bounds)
         page.locator('[data-settings-tab="general"]').click()
-        language=page.locator('.setting-card select[aria-label]').last
+        language=page.locator('#v2-settings-language')
         for code in ('fa','ar','de','fr','es','tr','ja','ko','zh-Hans','en'):
             language.select_option(code)
             expect(page.locator('html')).to_have_attribute('lang',code)

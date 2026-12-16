@@ -18,7 +18,9 @@
  const hero=el('section','v2-transfer-hero');
  const chart=document.createElementNS('http://www.w3.org/2000/svg','svg');
  chart.setAttribute('viewBox','0 0 280 60');chart.setAttribute('preserveAspectRatio','none');chart.setAttribute('aria-hidden','true');
- const line=document.createElementNS(chart.namespaceURI,'polyline');chart.append(line);
+ const line=document.createElementNS(chart.namespaceURI,'polyline');
+ const point=document.createElementNS(chart.namespaceURI,'circle');point.setAttribute('r','3');point.setAttribute('visibility','hidden');
+ chart.append(line,point);
  const speed=el('strong','v2-transfer-speed','—'), summary=el('span','v2-transfer-size','—'), eta=el('span','v2-transfer-eta','—');
  const flux=el('div','v2-transfer-metric');flux.append(el('span','v2-transfer-label','Total speed'),speed,summary,eta);
  const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Overall progress');
@@ -180,7 +182,9 @@
    if(Date.now()-lastSample>=900){
     const value=a.speed;
     if(samples.length||value){samples=[...samples,value].slice(-60);const max=Math.max(1,...samples);
-    line.setAttribute('points',samples.map((v,i)=>[280*i/Math.max(1,samples.length-1),58-(v/max)*52].join(',')).join(' '));}
+    const dots=samples.map((v,i)=>[samples.length===1?8:280*i/(samples.length-1),58-(v/max)*52]);
+    line.setAttribute('points',dots.map(x=>x.join(',')).join(' '));
+    point.setAttribute('cx',String(dots.at(-1)[0]));point.setAttribute('cy',String(dots.at(-1)[1]));point.setAttribute('visibility','visible');}
     lastSample=Date.now();
    }
  };

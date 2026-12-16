@@ -108,3 +108,16 @@ html[data-interface-design="v2"] .v2-command-foot{padding-block-start:10px;borde
 }
 @media(max-height:650px){html[data-interface-design="v2"]{--chrome-height:48px}html[data-interface-design="v2"] .rail{padding-block:8px}html[data-interface-design="v2"] .toolbar:not([hidden]){min-height:46px}}
 @media(prefers-reduced-motion:reduce){html[data-interface-design="v2"]{--v2-motion:0ms}html[data-interface-design="v2"] *,html[data-interface-design="v2"] *::before,html[data-interface-design="v2"] *::after{scroll-behavior:auto!important;animation-duration:0ms!important}}
+/* Override Original's fixed count column and trim only rare multiline overflow. */
+html[data-interface-design="v2"] .rail #navigation .nav-btn:has(.nav-number){
+ display:grid;grid-template-columns:16px minmax(0,1fr) max-content;gap:8px;
+}
+html[data-interface-design="v2"] .rail #navigation .nav-btn:has(.nav-number)>span:nth-child(2){
+ min-width:0;white-space:normal;overflow-wrap:anywhere;overflow:visible;text-overflow:clip;
+}
+html[data-interface-design="v2"] .rail .rail-bottom{margin-block-start:8px;margin-block-end:0}
+html[data-interface-design="v2"] .rail .nav-btn{font-family:inherit;font-size:13px}
+@media(max-width:1023px){
+ html[data-interface-design="v2"] .rail #navigation .nav-btn:has(.nav-number){display:flex;justify-content:center;min-height:40px}
+ html[data-interface-design="v2"] .rail #navigation .nav-btn .nav-number{display:none}
+}

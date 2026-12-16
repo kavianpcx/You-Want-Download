@@ -71,3 +71,20 @@ html[data-interface-design="v2"] .v2-details-parts:not([hidden]){display:grid;ga
  html[data-interface-design="v2"] .v2-transfer-hero>svg{visibility:hidden;height:1px}
  html[data-interface-design="v2"] .v2-transfer-speed{font-size:24px}
 }
+/* At compact widths keep status words and controls readable; size and speed stay in Details. */
+@media(max-width:1023px){
+ html[data-interface-design="v2"] #downloads-screen :is(.table-header,.download-row){
+  grid-template-columns:minmax(0,1.9fr) minmax(88px,1fr) minmax(92px,.85fr) 64px;gap:8px;
+ }
+ html[data-interface-design="v2"] #downloads-screen :is(.col-size,.col-speed,.size-cell,.speed-cell,.v2-package-eta){display:none}
+ html[data-interface-design="v2"] #downloads-screen .status-chip{white-space:normal;overflow-wrap:anywhere;line-height:1.04}
+ html[data-interface-design="v2"] #downloads-screen .v2-package-row{padding-inline:10px}
+ html[data-interface-design="v2"] #downloads-screen .table-wrap{margin:0}
+}
+html[data-interface-design="v2"] #downloads-screen .status-chip{border-radius:8px;padding:2px 6px;background:var(--v2-hover)}
+html[data-interface-design="v2"] #downloads-screen .status-chip.downloading{background:color-mix(in srgb,var(--v2-accent) 10%,var(--v2-bg))}
+html[data-interface-design="v2"] #downloads-screen .status-chip.completed{background:color-mix(in srgb,var(--v2-success) 9%,var(--v2-bg))}
+html[data-interface-design="v2"] #downloads-screen .status-chip.error{background:color-mix(in srgb,var(--v2-error) 10%,var(--v2-bg))}
+html[data-interface-design="v2"] #downloads-screen .status-chip.paused{background:color-mix(in srgb,var(--v2-warning) 10%,var(--v2-bg))}
+
+html[data-interface-design="v2"] .v2-transfer-hero>svg circle{fill:var(--v2-graph)}

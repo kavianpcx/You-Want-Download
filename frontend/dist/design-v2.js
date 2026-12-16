@@ -57,7 +57,7 @@
    const actions=legacy.map(b=>{const label=b.querySelector('span')?.textContent||b.textContent.trim();return {label,group:b.closest('details')?.querySelector('summary span')?.textContent||'',run:()=>command(b.dataset.command)}});
    const extra=[['Open queues',()=>switchView('queues')],['Create queue',()=>window.ywdDesignV2Queues?.create()]];
    for(const [label,run] of extra)actions.push({label,run});
-   result=actions.filter(a=>!key||match(a.label)||match(a.group));
+   result=actions.filter(a=>!key||match(a.label)||match(strings(a.label))||match(a.group));
    if(key){const href=findURL(value.trim());if(href)result.unshift({label:'Open this link',detail:href,run:()=>openLink(href)});else result.push({label:'Match downloads',detail:value.trim(),run:()=>searchFiles(value.trim())});}
    at=0;list.replaceChildren();
    if(!result.length){list.append(ui('div','v2-no-commands','No matching commands'));return}
