@@ -18,7 +18,7 @@ from pywinauto import Desktop, mouse
 
 from windows_design_v2_qa import pick, click, wait
 
-VERSION = '0.5.33'
+BASELINE_VERSION = '0.5.33'
 EXE = 'You-Want-Download.exe'
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload'
 HOST = 'com.you_want_download.browser'
@@ -40,17 +40,18 @@ def readreg(key, value=''):
         return None
 
 
-def installed(path):
-    assert readreg(UNINSTALL, 'DisplayVersion') == VERSION, 'Installer changed the tested distribution version'
+def installed(path, expected_version):
+    actual=readreg(UNINSTALL, 'DisplayVersion')
+    assert actual==expected_version, f'Unexpected installer registry version: {actual!r}; expected {expected_version!r}'
     location = readreg(UNINSTALL, 'InstallLocation')
     assert location and Path(location).resolve() == path.resolve(), f'Unexpected install location: {location}'
     assert (path / EXE).is_file() and (path / 'Uninstall.exe').is_file(), 'Distribution payload missing'
 
 
-def run_setup(setup, path):
+def run_setup(setup, path, expected_version):
     # NSIS requires the last /D argument unquoted, including spaces in its value.
     subprocess.run(f'"{setup}" /S /D={path}', executable=str(setup), check=True, timeout=100)
-    installed(path)
+    installed(path, expected_version)
 
 
 def shutdown(path):
@@ -176,15 +177,28 @@ def assert_retained(path, expected, completed, original_hash):
     assert digest(completed)==original_hash,'Installer altered downloaded file contents'
 
 
-def public_update_check(window, exe, image_hash, env, out):
+def release_version(value):
+    """Match the updater's non-prerelease X.Y.Z release family."""
+    normalized=value.lstrip('v') if value.startswith('v') else value
+    if not re.fullmatch(r'(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)',normalized) or value not in (normalized,'v'+normalized):
+        raise ValueError(f'Unsupported release version: {value!r}')
+    return normalized
+
+
+def release_relation(candidate, public):
+    key=lambda value:tuple(map(int,release_version(value).split('.')))
+    left,right=key(candidate),key(public)
+    return 'candidate-ahead' if left>right else 'available-not-installed' if right>left else 'current'
+
+
+def public_update_check(window, exe, image_hash, env, out, candidate_version, expect_candidate_ahead=False):
     release_api='https://api.github.com/repos/kavianpcx/You-Want-Download/releases/latest'
     req=Request(release_api,headers={'Accept':'application/vnd.github+json','User-Agent':'YWD-Windows-Release-QA'})
     with urlopen(req,timeout=18) as response:
         tag=json.load(response)['tag_name']
-    def parse_version(value):
-        assert re.fullmatch(r'v?\d+\.\d+\.\d+',value),f'Unexpected official release tag: {value}'
-        return tuple(map(int,value.lstrip('v').split('.')))
-    has_newer=parse_version(tag)>parse_version(VERSION)
+    relation=release_relation(candidate_version,tag)
+    if expect_candidate_ahead:
+        assert relation=='candidate-ahead',f'Pre-publication check expected the candidate to be newer, but public latest is {tag} and candidate is {candidate_version}'
     cache=Path(env['LOCALAPPDATA'])/'YouWantDownload'/'updates'
     before={entry.name for entry in cache.glob('update-*')}
     pid=window.element_info.process_id
@@ -192,21 +206,28 @@ def public_update_check(window, exe, image_hash, env, out):
     control=pick(window,'Check for updates',('Button',),True,14)
     wait(control.is_enabled,'Update check button stayed busy before manual discovery',18)
     control.click_input()
-    expected=('A verified update is available','A newer version is available') if has_newer else (
-              'You have the latest published version.',)
+    expected={
+        'candidate-ahead':('This build is newer than the latest published release.',),
+        'current':('You have the latest published version.',),
+        'available-not-installed':('A verified update is available','A newer version is available'),
+    }[relation]
     def readable_update_result():
         for item in window.descendants():
             if item.element_info.control_type not in ('Text','Group','DataItem') or not item.is_visible():continue
             if (value:=item.window_text()).startswith(expected):return value
     text=wait(readable_update_result,'Installed app did not agree with official public release metadata',23)
-    wait(lambda:any(item.is_visible() and item.window_text().startswith(("You're using v"+VERSION,'v'+VERSION))
+    wait(lambda:any(item.is_visible() and item.window_text().startswith(("You're using v"+candidate_version,'v'+candidate_version))
                     for item in window.descendants() if item.element_info.control_type in ('Text','Group','DataItem')),
-         'Installed UI did not report current version v'+VERSION,10)
-    if has_newer:
+         'Installed UI did not report current version v'+candidate_version,10)
+    if relation=='available-not-installed':
         recorded_tag=tag.lstrip('v')
         wait(lambda:any(recorded_tag in item.window_text() and 'available' in item.window_text().lower()
                         for item in window.descendants() if item.is_visible()),
              'Installed app did not show the exact newer public release version',8)
+    else:
+        install_controllers=('Download and install','Update now')
+        assert not any(item.is_visible() and item.window_text().startswith(install_controllers)
+                       for item in window.descendants()), 'Public update install action was offered to a current or newer build'
     time.sleep(1.0)
     assert psutil.pid_exists(pid) and window.is_visible(),'App exited or restarted without update consent'
     assert digest(exe)==image_hash,'Installed executable changed during read-only public discovery'
@@ -215,7 +236,7 @@ def public_update_check(window, exe, image_hash, env, out):
     assert not any(item.is_visible() and item.window_text().startswith(active_labels)
                    for item in window.descendants()),'Update progress visible without consent'
     capture(window,out/'rc-public-updates-discovery.png')
-    return {'latest_release_tag':tag,'installed_version':VERSION,'result':'available-not-installed' if has_newer else 'current',
+    return {'latest_release_tag':tag,'installed_version':candidate_version,'result':relation,
             'displayed_message':text,'automatic_install_started':False}
 
 
@@ -273,6 +294,8 @@ def main():
     cli.add_argument('--candidate',type=Path,required=True)
     cli.add_argument('--baseline',type=Path,required=True)
     cli.add_argument('--baseline-sha256',required=True)
+    cli.add_argument('--candidate-version',default=BASELINE_VERSION,type=release_version,help='Version embedded in the exact candidate and its installer (default: %(default)s)')
+    cli.add_argument('--expect-candidate-ahead',action='store_true',help='Pre-publication gate: require public latest older than this candidate; no install action must be offered')
     cli.add_argument('--portable',type=Path)
     cli.add_argument('--expected-host-sha256')
     cli.add_argument('--out',type=Path,default=Path('qa-rc-install'))
@@ -285,7 +308,8 @@ def main():
     registration_keys=[fr'Software\{b}\NativeMessagingHosts\{HOST}' for b in BROWSERS]
     assert not any(readreg(k) for k in registration_keys),'Existing native host registration; refusing modification'
     out=args.out.resolve();out.mkdir(parents=True,exist_ok=True)
-    report={'baseline_setup_sha256':digest(baseline),'candidate_setup_sha256':digest(candidate),'checks':{}}
+    report={'baseline_version':BASELINE_VERSION,'candidate_version':args.candidate_version,
+            'baseline_setup_sha256':digest(baseline),'candidate_setup_sha256':digest(candidate),'checks':{}}
     def passed(name):
         report['checks'][name]='pass';print('PASS '+name,flush=True)
     desktop=Desktop(backend='uia')
@@ -305,7 +329,7 @@ def main():
                     assert readreg(UNINSTALL,'InstallLocation') is None,'Portable created installation registration'
                     passed('standalone-portable-launches-without-installation')
                 finally:shutdown(standalone)
-            run_setup(candidate,clean)
+            run_setup(candidate,clean,args.candidate_version)
             cfg,env=profile(t/'clean profile')
             image_hash=digest(clean/EXE)
             if expected_hash:assert image_hash==expected_hash,'Installed executable differs from candidate portable'
@@ -315,7 +339,7 @@ def main():
             assert not (cfg/'interface-design').exists() or (cfg/'interface-design').read_text().strip()=='original'
             capture(window,out/'rc-clean-installed-original.png');passed('real-nsis-clean-install-original-default')
             try:
-                report['public_update_discovery']=public_update_check(window,clean/EXE,image_hash,env,out)
+                report['public_update_discovery']=public_update_check(window,clean/EXE,image_hash,env,out,args.candidate_version,args.expect_candidate_ahead)
                 passed('public-update-channel-read-only-discovery')
             except Exception as exc:
                 report['public_update_discovery']={'failure':str(exc)}
@@ -324,7 +348,7 @@ def main():
             assert (cfg/'startup-choice-v1').is_file(), 'Uninstall deleted isolated user profile'
             passed('real-nsis-uninstall-keeps-profile')
 
-            run_setup(baseline,upgrade)
+            run_setup(baseline,upgrade,BASELINE_VERSION)
             baseline_app_hash=digest(upgrade/EXE)
             assert baseline_app_hash!=image_hash,'Official and candidate binaries are identical'
             p=t/'upgrade profile';cfg,env=profile(p)
@@ -337,7 +361,7 @@ def main():
             capture(window,out/'rc-official-baseline-before-upgrade.png');passed('official-0.5.33-launch-with-existing-profile')
             shutdown(upgrade/EXE)
 
-            run_setup(candidate,upgrade)
+            run_setup(candidate,upgrade,args.candidate_version)
             assert digest(upgrade/EXE)==image_hash,'In-place setup did not install the same candidate binary'
             assert_retained(settings,old,completed,file_hash)
             subprocess.Popen([str(upgrade/EXE)],env=env)
