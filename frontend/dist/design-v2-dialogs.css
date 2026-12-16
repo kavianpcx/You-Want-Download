@@ -270,3 +270,12 @@
 [data-interface-design=v2] .v2-queue-operating-state[data-status=active]{color:var(--v2-accent)}
 [data-interface-design=v2] .v2-queue-operating-state[data-status=scheduled]{color:var(--v2-warning)}
 [data-interface-design=v2] .v2-queue-operating-state svg{inline-size:15px;block-size:15px;stroke-width:1.55}
+/* A long translated or user-defined queue name gets two coherent lines.
+   The card, accessible name/hover and selected heading retain the whole value. */
+[data-interface-design=v2] .v2-queues-page .scheduler-queue-button .scheduler-queue-name{
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+ overflow:hidden;overflow-wrap:anywhere;white-space:normal;line-height:1.35;
+}
+[data-interface-design=v2] .v2-queues-page #queue-selected-name{
+ overflow-wrap:anywhere;min-inline-size:0;unicode-bidi:isolate;
+}

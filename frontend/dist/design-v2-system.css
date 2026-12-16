@@ -222,3 +222,7 @@ html[data-interface-design="v2"] .download-row .bar-fill{
 }
 html[data-interface-design="v2"] .details .detail-action-buttons{display:flex;align-items:flex-start;gap:4px;}
 html[data-interface-design="v2"] .details :is(#detail-properties,#close-details){inline-size:32px;block-size:32px;padding:0}
+html[data-interface-design="v2"] .v2-rail-shell .v2-queue-name{
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+ line-height:1.35;overflow-wrap:anywhere;unicode-bidi:isolate;
+}

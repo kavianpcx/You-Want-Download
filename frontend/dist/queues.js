@@ -93,7 +93,10 @@
      queueList.replaceChildren(...available.map(q=>{
        const item=el('li','scheduler-queue-row'), button=el('button','scheduler-queue-button');
        button.type='button';button.dataset.queue=q.id;button.title=q.name;
-       button.append(icon('folder'),el('span','scheduler-queue-name',q.name));
+       const modern=manager.classList.contains('v2-queues-page');
+       const queueLabel=el('span','scheduler-queue-name',q.name);
+       if(modern){queueLabel.dir='auto';queueLabel.setAttribute('data-no-translate','');button.setAttribute('aria-label',q.name);}
+       button.append(icon(modern?'layers':'folder'),queueLabel);
        button.onclick=()=>selectQueue(q.id);
        const rename=el('button','icon-btn scheduler-row-action'), del=el('button','icon-btn scheduler-row-action scheduler-row-delete');
        for(const [control,name,glyph] of [[rename,'Rename queue','queue-edit'],[del,'Delete queue','queue-trash']]){

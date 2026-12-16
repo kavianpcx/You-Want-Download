@@ -26,7 +26,7 @@
   tooltip.setAttribute('role','tooltip');tooltip.hidden=true;document.body.append(tooltip);
   let tooltipControl=null,tooltipTimer=0;
   function hideTip(){clearTimeout(tooltipTimer);tooltip.hidden=true;if(tooltipControl?.getAttribute('aria-describedby')===tooltip.id)tooltipControl.removeAttribute('aria-describedby');tooltipControl=null;}
-  const tooltipSelector='.v2-rail-shell button,.v2-window-actions button,.v2-command-close,.v2-queue-plus,.row-action,#detail-properties,#close-details,.v2-queue-card-action,.v2-queue-overflow summary,.v2-paste-group-expand';
+  const tooltipSelector='.v2-rail-shell button,.v2-window-actions button,.v2-command-close,.v2-queue-plus,.row-action,#detail-properties,#close-details,.v2-queue-card-action,.scheduler-queue-button,.v2-queue-overflow summary,.v2-paste-group-expand';
   function showTip(control,keyboard){
    const label=control.getAttribute('aria-label')||control.title;
    if(!label||control.disabled)return;hideTip();tooltipControl=control;

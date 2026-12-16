@@ -38,3 +38,7 @@ This pass follows the separately captured Final Visual Rebuild (Windows run 4987
 | Unusable empty or failed UI | All categories inherited one generic no-result presentation | Intentional status-specific empty text; visible recovery, technical details accessible separately. No fake loading delay |
 
 An app that passes visual checks is not automatically approved. Independent native 125%/150% DPI, Snap Layout/mixed monitors, exhaustive localized text and screen readers, idle CPU/GPU benchmarking and installation of an actual updater package should not be inferred from this review. A future scoring sheet must separate subjective judgment, measured evidence and not-verified items.
+
+## Controlled progress workload
+
+`tests/design_v2_progress_perf.py` compares the same Chromium app with the numeric patch disabled/enabled, 1,030 items, four active transfers and 30 measured synchronous update samples each after four warmups. In one cloud run, 19 rows stayed mounted in both cases; list-level child mutations went from 30 to zero. Median synchronous event work went from 33.10 ms to 3.25 ms, with a 45.3 ms → 4.2 ms sample p95. This is a local headless Chromium comparison, not a native Windows CPU/idle/resource/latency claim. The machine sample in the review ZIP gives the measured values.
