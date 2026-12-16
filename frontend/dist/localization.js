@@ -2,6 +2,18 @@
 (() => {
  'use strict';
  const fa = new Map(Object.entries({
+  'OK':'باشه',
+  'The download stopped. Open the file details for more information.':'دانلود متوقف شد. برای اطلاعات بیشتر، جزئیات فایل را باز کن.',
+  'The server or connection did not respond. You can try again.':'سرور یا اتصال پاسخ نداد. می‌توانی دوباره تلاش کنی.',
+  'The file could not be verified. No completed file was saved.':'فایل تأیید نشد و به‌عنوان دانلود کامل ذخیره نشد.',
+  'The app could not write to the download folder.':'برنامه نتوانست در پوشهٔ دانلود فایل ذخیره کند.',
+  'There is not enough space in the download folder.':'فضای پوشهٔ دانلود کافی نیست.',
+  'The file is no longer available from this link.':'فایل دیگر از این لینک در دسترس نیست.',
+  'A dropped single-connection download gets one recovery attempt even with extra retries off. Permanent errors such as 404 are not retried.':'اگر دانلود تک‌اتصالی قطع شود، حتی با خاموش بودن تلاش‌های اضافه یک بار بازیابی می‌شود. خطاهای دائمی مثل ۴۰۴ دوباره امتحان نمی‌شوند.',
+  'The server denied access. Check whether the link still works.':'سرور دسترسی نداد. بررسی کن که لینک هنوز کار می‌کند.',
+  'Show affected file':'نمایش فایل',
+  'Downloads need attention':'چند دانلود نیاز به بررسی دارند',
+  'A download needs attention':'یک دانلود نیاز به بررسی دارد',
   '(optional)':'(اختیاری)',
   '64 hexadecimal characters':'۶۴ نویسهٔ هگزادسیمال',
   'ACTIONS':'عملیات',

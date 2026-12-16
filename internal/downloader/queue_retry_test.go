@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -87,5 +89,83 @@ func TestQueueRetryIsBoundedAndDisablingCancelsPending(t *testing.T) {
 	}
 	if j.QueueRetryAt != "" || j.Status != "error" {
 		t.Fatal("pending automatic retry survived disabling it")
+	}
+}
+
+func TestUnattendedQueueRecoversSingleStreamAndContinuesPastRefusal(t *testing.T) {
+	var ordinary atomic.Int32
+	const recoverPath = "/retry.bin?token=queuelink"
+	data := strings.Repeat("exact queue data", 20000)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.RequestURI() {
+		case recoverPath:
+			if r.Header.Get("Range") != "" {
+				w.WriteHeader(416)
+				return
+			}
+			req := ordinary.Add(1)
+			if req > 2 {
+				w.WriteHeader(410)
+				return
+			}
+			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+			w.Header().Set("ETag", `"queue-file"`)
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.WriteHeader(200)
+			if req == 1 {
+				_, _ = fmt.Fprint(w, data[:25000])
+				return
+			}
+			_, _ = fmt.Fprint(w, data)
+		case "/refused.bin":
+			w.WriteHeader(http.StatusForbidden)
+		case "/next.bin":
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = fmt.Fprint(w, "next item")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	e := newEngine(t, t.TempDir())
+	settings := e.Snapshot().Settings
+	settings.Concurrency = 1
+	settings.Segments = 32
+	if err := e.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	queue, err := e.SaveBatch(BatchRequest{URLs: []string{server.URL + recoverPath, server.URL + "/refused.bin", server.URL + "/next.bin"}, QueueName: "Unattended"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.StartQueue(queue); err != nil {
+		t.Fatal(err)
+	}
+	var sawRetry, sawContinued bool
+	waitOnRestart(t, "mixed unattended queue", func() bool {
+		jobs := e.Snapshot().Items
+		byName := map[string]*Job{}
+		for _, j := range jobs {
+			byName[j.FileName] = j
+		}
+		retry, denied, next := byName["retry.bin"], byName["refused.bin"], byName["next.bin"]
+		if retry == nil || denied == nil || next == nil {
+			return false
+		}
+		sawRetry = sawRetry || (retry.Status == "queued" && retry.QueueRetryAt != "")
+		sawContinued = sawContinued || (next.Status == "completed" && retry.Status != "completed")
+		return retry.Status == "completed" && denied.Status == "error" && next.Status == "completed"
+	})
+	if !sawRetry || !sawContinued || ordinary.Load() != 2 || e.Snapshot().Settings.Segments != 32 {
+		t.Fatalf("unattended retry did not yield to other files: retry=%v continued=%v full=%d", sawRetry, sawContinued, ordinary.Load())
+	}
+	for _, j := range e.Snapshot().Items {
+		if j.FileName != "retry.bin" {
+			continue
+		}
+		output, err := os.ReadFile(j.Target)
+		if err != nil || string(output) != data {
+			t.Fatalf("queued output changed: %d bytes %v", len(output), err)
+		}
 	}
 }

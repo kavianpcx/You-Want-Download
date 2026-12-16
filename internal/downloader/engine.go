@@ -880,8 +880,11 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	allowPlainGET := len(j.Parts) == 0 && !j.DirectRefresh
 	one := plain != nil
 	canSwitch := !one && !j.DirectRefresh && j.MirrorURL == ""
-	explicitRetry := j.manualRetry && (settings.Segments > 1 || j.SingleConnection)
-	initialCanSwitch := canSwitch && (len(j.Parts) != 1 || j.Downloaded == 0 || explicitRetry)
+	queueDownload := j.QueueID != "" && !j.QueueHeld
+	// A named queue must not wait for Play after a verified non-range
+	// interruption. Its next scheduled attempt can check the same link.
+	recoverOld := queueDownload || (j.manualRetry && (settings.Segments > 1 || j.SingleConnection))
+	initialCanSwitch := canSwitch && (len(j.Parts) != 1 || j.Downloaded == 0 || recoverOld)
 	e.mu.Unlock()
 	for index, route := range routes {
 		go func() {
@@ -1019,7 +1022,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 		if !ranges || j.Total == nil || size == nil || j.Validator == "" || j.Validator != validator {
 			// A plain response to a range probe can mean this server changed its
 			// policy. Keep the saved multipart layout until a full retry succeeds.
-			canRestart := canSwitch && !ranges && (len(j.Parts) > 1 || explicitRetry)
+			canRestart := canSwitch && !ranges && (len(j.Parts) > 1 || recoverOld)
 			e.mu.Unlock()
 			if canRestart {
 				if retry := e.checkPlainRetry(ctx, primary.route, j.URL, previousSize, previousValidator); retry != nil {
@@ -1152,9 +1155,14 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	}
 	wg.Wait()
 	if transferErr != nil {
-		if canSwitch && ranges && ((len(parts) > 1 && parallelTransportFailed(transferErr)) || (explicitRetry && batchRejected(transferErr))) {
+		if canSwitch && ranges && ((len(parts) > 1 && parallelTransportFailed(transferErr)) || (recoverOld && batchRejected(transferErr))) {
 			if retry := e.checkPlainRetry(parentCtx, primary.route, j.URL, size, validator); retry != nil {
 				return retry
+			}
+		}
+		if queueDownload && !ranges {
+			if _, ok := queueRetryWait(transferErr, 0, time.Now()); ok {
+				return errors.Join(errQueueSingleStreamInterrupted, transferErr)
 			}
 		}
 		return transferErr

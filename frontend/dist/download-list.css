@@ -156,3 +156,16 @@
 #download-list.is-windowed{overflow-anchor:none}
 #download-list.is-windowed > .download-row{height:48px;box-sizing:border-box}
 .download-list-spacer{display:block;pointer-events:none}
+
+/* A status notice never takes focus or stops the download queue. */
+.download-failure-notice[hidden]{display:none}
+.download-failure-notice{
+ position:fixed;z-index:18;inset:auto 16px 48px auto;
+ inline-size:min(370px,calc(100vw - 32px));padding:12px;
+ border:1px solid var(--line);border-inline-start:3px solid var(--accent);
+ border-radius:12px;background:var(--panel);color:var(--text);box-shadow:0 12px 30px #0005;
+}
+.download-failure-notice strong{display:block}
+#download-failure-file:not([hidden]){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-block:4px}
+#download-failure-reason{color:var(--muted);margin:4px 0;overflow-wrap:anywhere}
+.download-failure-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-block-start:9px}

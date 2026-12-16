@@ -580,7 +580,8 @@ def refreshed_url_preserves_progress(page,base):
     assert page.evaluate('fixture.jobs[0].downloaded')==2048
     assert page.evaluate("fixture.calls.at(-1)") == ['resume','older']
     page.evaluate("Object.assign(fixture.jobs[0],{status:'error',error:'The alternate file failed its integrity check.'});fixture.emit()")
-    expect(page.locator('#toast')).to_have_text('Resume failed. Select the file to see the error.')
+    expect(page.locator('#download-failure-notice')).to_be_visible()
+    expect(page.locator('#download-failure-heading')).to_have_text('A download needs attention')
     row.get_by_text('Existing.zip',exact=True).click()
     expect(page.locator('#detail-error')).to_have_text('The alternate file failed its integrity check.')
 
@@ -672,12 +673,41 @@ def settings_owns_the_connection_limit(page, base):
     expect(page.get_by_role('dialog', name='Try one connection?')).not_to_be_visible()
 
 
+def final_download_failures_are_nonblocking(page, base):
+    page.goto(base+'?existing')
+    page.evaluate("window.ywdStartupReady")
+    notice=page.locator('#download-failure-notice')
+    expect(notice).to_be_hidden()  # legacy failure in initial snapshot
+    page.evaluate("""() => {
+      fixture.jobs.push({id:'retry',fileName:'Queue item.zip',url:'https://example.test/a?token=SECRET',
+       status:'queued',queueRetryAt:'2035-01-01',error:'HTTP 503',queueId:'queue'});
+      fixture.emit();
+    }""")
+    expect(notice).to_be_hidden()
+    page.evaluate("""() => {
+       const item=fixture.jobs.find(j=>j.id==='retry');
+       item.status='error';item.error='HTTP 403 https://example.test/a?token=SECRET';
+       delete item.queueRetryAt;
+       fixture.emit();
+    }""")
+    expect(notice).to_be_visible()
+    expect(notice).to_contain_text('The server denied access.')
+    expect(notice).not_to_contain_text('SECRET')
+    expect(page.get_by_role('dialog')).not_to_be_visible()
+    expect(page.get_by_text('Downloading',exact=True).last).to_be_visible()
+    notice.get_by_role('button',name='Show affected file').click()
+    expect(page.locator('#details-title')).to_have_text('Queue item.zip')
+    notice.get_by_role('button',name='OK').click()
+    page.evaluate("fixture.emit()")
+    expect(notice).to_be_hidden()
+
+
 def run(port):
     with sync_playwright() as pw:
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
+        for case in [final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

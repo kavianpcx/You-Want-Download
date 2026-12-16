@@ -944,6 +944,71 @@ function bindClicks(){
  $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all',()=>$('search').focus())};if(e.key==='Escape'&&!document.querySelector('dialog[open]')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
 }
+const downloadFailures = new Map();
+let previousDownloadStatuses = null;
+let visibleFailure = null;
+
+function downloadFailureReason(error){
+ const value=String(error||'');
+ if(/HTTP (?:401|403)\b|access refused|unauthorized/i.test(value))return 'The server denied access. Check whether the link still works.';
+ if(/HTTP (?:404|410)\b|no longer available/i.test(value))return 'The file is no longer available from this link.';
+ if(/no space|disk full|ENOSPC/i.test(value))return 'There is not enough space in the download folder.';
+ if(/permission denied|access is denied|read.only file system/i.test(value))return 'The app could not write to the download folder.';
+ if(/checksum|sha-256|validator changed|content.range|corrupt|byte.boundary|file changed/i.test(value))return 'The file could not be verified. No completed file was saved.';
+ if(/timed out|timeout|connection|network route|no such host|HTTP (?:408|429|500|502|503|504)\b/i.test(value))return 'The server or connection did not respond. You can try again.';
+ return 'The download stopped. Open the file details for more information.';
+}
+function renderDownloadFailure(){
+ const notice=$('download-failure-notice');
+ let job;
+ for(const failure of downloadFailures.values())job=failure;
+ if(!job){notice.hidden=true;visibleFailure=null;return;}
+ const title=downloadFailures.size>1?'Downloads need attention':'A download needs attention';
+ const reason=downloadFailureReason(job.error);
+ const name=String(job.fileName||'');
+ // Metadata may come from an untrusted source; do not display a URL,
+ // query string or a token accidentally supplied as the filename.
+ const safeName=/^[^\x00-\x1f\x7f:/\\?&#=]{1,100}$/.test(name)?name:'';
+ if(visibleFailure?.id!==job.id||visibleFailure?.title!==title||visibleFailure?.reason!==reason||visibleFailure?.name!==safeName){
+  $('download-failure-heading').textContent=title;
+  $('download-failure-reason').textContent=reason;
+  $('download-failure-file').textContent=safeName;
+  $('download-failure-file').hidden=!safeName;
+  $('download-failure-live').textContent=title;
+  visibleFailure={id:job.id,title,reason,name:safeName};
+ }
+ notice.hidden=false;
+}
+function watchDownloadFailures(items){
+ const next=new Map();
+ for(const job of items){
+  next.set(job.id,job.status);
+  const terminal=job.status==='error'&&!job.queueRetryAt&&!job.queueHeld;
+  if(!terminal){downloadFailures.delete(job.id);continue;}
+  if(previousDownloadStatuses&&previousDownloadStatuses.get(job.id)!=='error'){
+   downloadFailures.set(job.id,job);
+   if(downloadFailures.size>32)downloadFailures.delete(downloadFailures.keys().next().value);
+  }
+ }
+ for(const id of downloadFailures.keys())if(!next.has(id))downloadFailures.delete(id);
+ previousDownloadStatuses=next;
+ renderDownloadFailure();
+}
+$('download-failure-ack').addEventListener('click',()=>{downloadFailures.clear();renderDownloadFailure();});
+$('download-failure-details').addEventListener('click',()=>{
+ const id=visibleFailure?.id;
+ if(!id)return;
+ switchView('all',()=>{
+  if(!state.items.some(job=>job.id===id))return;
+  $('search').value='';query='';
+  const filter=$('file-type-filter');filter.value='all';syncCustomSelect(filter);
+  selectRow(id,{openDetails:true});renderList();
+  const row=[...$('download-list').children].find(item=>item.dataset.id===id);
+  row?.scrollIntoView({block:'nearest'});
+  row?.focus({preventScroll:true});
+ });
+});
+
 const resumedLinks=new Map();
 function watchResumedLinks(items){
  for(const [id,watch] of resumedLinks){
@@ -952,11 +1017,11 @@ function watchResumedLinks(items){
   if(job.status==='queued'||job.status==='downloading')watch.started=true;
   if(job.status==='error'&&(watch.started||job.error!==watch.previousError)){
    resumedLinks.delete(id);
-   report('Resume failed. Select the file to see the error.','error');
+   if(!downloadFailures.has(id))report('Resume failed. Select the file to see the error.','error');
   }
  }
 }
-async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{await window.ywdAppearance?.syncNative(api);const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;window.syncNamedQueueState?.(live);updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];watchResumedLinks(state.items);state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
+async function startup(){enhanceSelects();bindClicks();updateWindowControls(false);if(preview){state.items=samples.map(i=>({...i}));const tag=el('div','preview-tag','UI PREVIEW · SAMPLE DOWNLOADS');tag.style.cssText='position:fixed;bottom:8px;right:9px;font-size:9px;color:#c6d5ee;background:#27394b;padding:5px 9px;border:1px solid #3a546a;border-radius:4px;pointer-events:none;z-index:10';document.body.append(tag)}else if(api){try{await window.ywdAppearance?.syncNative(api);const live=await api.State();state={...state,...live,items:live.items||[]};$('app-version').textContent='v'+live.version;$('update-current').textContent='v'+live.version;window.syncNamedQueueState?.(live);watchDownloadFailures(state.items);updateController.startAuto(live.installedUpdateNotifications)}catch(e){report('Could not initialize: '+(e.message||e))}if(window.runtime?.EventsOn){window.runtime.EventsOn('downloads:changed',next=>{state.items=next.items||[];watchDownloadFailures(state.items);watchResumedLinks(state.items);state.settings=next.settings||state.settings;window.syncNamedQueueState?.(next);refresh()})}}else{report('Open the desktop app for working downloads. This browser view is static.')}
  refresh();hydrateSettings();showSettingsTab('general');switchView('all');if(api&&!preview)updateWindowControls(await task('WindowIsMaximised'))}
 const props=$('download-properties');
 const propFields=[$('properties-url'),$('properties-folder'),$('properties-name')];
