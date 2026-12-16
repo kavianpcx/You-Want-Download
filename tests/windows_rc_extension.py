@@ -322,7 +322,7 @@ def main():
                                  page.locator('#devMode, #developer-mode, #developerMode'))
 
         button=page.get_by_role('button',name='Load unpacked',exact=True).or_(
-            page.locator('#loadUnpacked, #load-unpacked')).or_(
+            page.locator('#loadUnpacked, #load-unpacked, [title="Load unpacked" i], [aria-label="Load unpacked" i]')).or_(
             page.get_by_text('Load unpacked',exact=True)).filter(visible=True).first
         pending_dialog=lambda:None
         try:
@@ -350,8 +350,16 @@ def main():
                     # toggle in the open native browser's sidebar, not a pref
                     # or policy. Verify that Load unpacked becomes available.
                     label=page.get_by_text('Developer mode',exact=True).filter(visible=True).first
-                    box=label.bounding_box(timeout=5000)
-                    assert box and 12<=box['x']<=54 and box['y']>=120, 'Edge developer mode is not visibly present in its sidebar'
+                    previous=None
+                    def settled_label():
+                        nonlocal previous
+                        rect=label.bounding_box(timeout=1500)
+                        stable=previous and rect and all(abs(previous[k]-rect[k])<1 for k in ('x','y','width','height'))
+                        previous=rect
+                        if stable and 12<=rect['x']<=54 and rect['y']>=120:return rect
+                    # Playwright considers the label visible during Edge's
+                    # slide-in, before its bounding box reaches the viewport.
+                    box=wait(settled_label,'Edge Developer mode drawer did not settle on the visible sidebar',8)
                     sidebar=None
                     dialogs=page.get_by_role('dialog').filter(visible=True)
                     for i in range(min(dialogs.count(),12)):
@@ -370,7 +378,14 @@ def main():
                             'Edge drawer geometry differs; leave browser settings untouched')
                         right=320
                     page.mouse.click(right-43,box['y']+box['height']/2)
-                    wait(button.is_visible,'Edge did not expose Load unpacked after the visible developer switch was clicked',8)
+                    developer=page.get_by_text('Developer options',exact=True).filter(visible=True).first
+                    developer.wait_for(state='visible',timeout=8000)
+                    # In the narrow Edge layout the just-used sidebar is
+                    # modal, and the background options are icon-only. Close
+                    # it and widen only this disposable QA browser viewport.
+                    page.keyboard.press('Escape')
+                    page.set_viewport_size({'width':1460,'height':840})
+                    wait(button.is_visible,'Edge did not expose labeled Load unpacked after enabling developer options',8)
                 else:
                     if not dev:dev=wait(dev_control,'Browser developer-mode switch not visible',10)
                     assert dev.is_enabled(),'The browser disabled developer mode; leave its policies untouched'
@@ -408,7 +423,7 @@ def main():
             confirm.click_input()
             wait(lambda:pending_dialog() is None,'Folder picker did not finish',12)
             progress(browser,'verify installed extension card')
-            assert_extension_card(page)
+            assert_extension_card(page,browser)
             page.screenshot(path=str(out/f'{browser}-extension-installed.png'),timeout=8000)
         except Exception:
             describe_browser_failure(page,browser,'browser-install-failure')
@@ -419,8 +434,13 @@ def main():
                 progress(browser,'dismiss unclosed browser folder chooser')
                 stuck.set_focus();send_keys('{ESC}',pause=.05)
 
-    def assert_extension_card(page):
-        card=page.locator(f'extensions-item[id="{EXT_ID}"]')
+    def assert_extension_card(page,browser):
+        if browser=='edge':
+            # Real Edge shows the ID as visible text in its custom list item,
+            # unlike Chrome's extensions-item host id.
+            card=page.get_by_role('listitem').filter(has_text='Send to You Want Download').filter(has_text=f'ID: {EXT_ID}')
+        else:
+            card=page.locator(f'extensions-item[id="{EXT_ID}"]')
         card.wait_for(state='visible',timeout=20000)
         assert card.count()==1,'Browser did not retain the app-owned extension ID'
 
@@ -500,7 +520,7 @@ def main():
                     progress(browser,'restart browser with the same profile')
                     with browser_context(pw,path,browser_profile,env,defaults[browser]) as context:
                         context.set_default_timeout(12000)
-                        page=context.pages[0];page.goto(extensions_url,timeout=15000);assert_extension_card(page)
+                        page=context.pages[0];page.goto(extensions_url,timeout=15000);assert_extension_card(page,browser)
                         batch_path,batch_count=('/batch-edge',200) if browser=='edge' else ('/batch',180)
                         entry['after_browser_restart']=handoff(context,page,host+batch_path,batch_count,browser,'browser-restart')
                         stop()

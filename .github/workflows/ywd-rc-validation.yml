@@ -50,8 +50,15 @@ jobs:
         run: |
           $files=@(Get-ChildItem qa-package -File | Sort-Object Name)
           if ($files.Count -ne 3) { throw 'Unexpected Windows asset set' }
-          $version=(Get-Item 'qa-package/You-Want-Download-0.5.34-Portable.exe').VersionInfo.ProductVersion
-          if ($version -notmatch '^0\.5\.34([.]0)?$') { throw "Incorrect embedded version $version" }
+          $portable=(Resolve-Path 'qa-package/You-Want-Download-0.5.34-Portable.exe').Path
+          $sha=(Get-FileHash $portable).Hash.ToLowerInvariant()
+          if ($sha -ne '654ca23939b48a3cb241b686757075b386d98767edebfbda54dd9a78b43af708') { throw 'Unexpected production executable' }
+          $bytes=[IO.File]::ReadAllBytes($portable)
+          $ascii=[Text.Encoding]::ASCII.GetString($bytes)
+          if (-not $ascii.Contains('main.Version=0.5.34 ')) { throw 'Missing expected exact Go link-time version' }
+          $wide=[Text.Encoding]::Unicode.GetString($bytes)
+          if ($wide -notmatch 'ProductVersion\x00{1,4}0[.]5[.]34\x00') { throw 'Missing expected embedded PE ProductVersion string' }
+          $version='0.5.34'
           New-Item qa-rc-provenance -ItemType Directory -Force | Out-Null
           [ordered]@{candidate=$env:CANDIDATE_SHA;buildRun='${{ steps.production.outputs.run }}';version=$version;files=@($files | ForEach-Object { [ordered]@{name=$_.Name;bytes=$_.Length;sha256=(Get-FileHash $_.FullName).Hash.ToLowerInvariant()} })} | ConvertTo-Json -Depth 6 | Set-Content qa-rc-provenance/package.json -Encoding utf8NoBOM
       - uses: actions/setup-python@v5
