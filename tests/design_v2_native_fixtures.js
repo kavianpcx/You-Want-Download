@@ -17,7 +17,7 @@
   api.HistoryPage=async (...args)=>{const batch=await pageHistory(...args);await new Promise(r=>setTimeout(r,4200));return batch;};
   if(addReviewed)api.AddReviewedDownloads=async (...args)=>{
    api.AddReviewedDownloads=addReviewed;
-   await new Promise(r=>setTimeout(r,2000));return addReviewed(...args);
+   await new Promise(r=>setTimeout(r,3600));return addReviewed(...args);
   };
   state.items=[];
   void loadV2History().finally(()=>{api.OpenHistory=openHistory;api.HistoryPage=pageHistory;});
@@ -74,6 +74,7 @@
  window.addEventListener('keydown',e=>{
   if(!e.ctrlKey||!e.altKey||e.code!=='F8')return;
   e.preventDefault();e.stopImmediatePropagation();
+  if(e.shiftKey){stagedFixture();return;}
   const selectors=['html','body','.window-chrome','.shell','#downloads-screen','#download-list',
    '.downloads-table','.v2-package-row','.v2-package-child','.v2-package-child[aria-selected="true"]','#details',
    '.v2-details-tabs','#settings-screen','#updates-screen','#queues-dialog','#add-dialog',
@@ -83,10 +84,6 @@
  },true);
  window.addEventListener('keydown',e=>{
   if(!e.ctrlKey||!e.altKey)return;
-  if(e.code==='F10'){
-   e.preventDefault();e.stopImmediatePropagation();
-   stagedFixture();return;
-  }
   const langs={F1:'en',F2:'fa',F3:'ar'};
   if(langs[e.code]){
    e.preventDefault();e.stopImmediatePropagation();
