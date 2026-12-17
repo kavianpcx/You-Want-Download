@@ -10,9 +10,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 12
     env:
-      CANDIDATE: de82b175c69654c69d023e0a053ea30e6eb8568c
-      BUILD_RUN: '50080393452'
-      EXPECTED_SHA: 1a33a2b922acc7a28e59766c319e790527dd5022baf6a4a847cbb9a5136653f4
+      CANDIDATE: 76548ec592fe1343a4bc9615857b1393ba8690ce
+      BUILD_RUN: '50082352233'
+      EXPECTED_SHA: 6b2082053edbe655812515badfe51edf77db6b2e5a6ca508c4c4213eedaa7a37
     steps:
       - name: Confirm exact source and immutable build artifact
         env:
@@ -21,7 +21,7 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
             jq -e --arg sha "$CANDIDATE" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .event=="push" and .path==".github/workflows/release.yml"'
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17130067239" |
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17129989756" |
             jq -e --arg sha "$CANDIDATE" --arg id "$BUILD_RUN" '.name=="you-want-download-linux-amd64" and (.expired|not) and .workflow_run.head_sha==$sha and (.workflow_run.id|tostring)==$id'
       - uses: actions/download-artifact@v4
         with:
