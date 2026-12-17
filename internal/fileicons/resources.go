@@ -15,9 +15,9 @@ const maxResourceEntries = 4096
 
 type choice struct{ size, bits int }
 
-func (c choice) score() int {
+func (c choice) score(target int) int {
 	// Prefer the nearest useful square bitmap at or above 32px, and retain alpha.
-	penalty := c.size - 32
+	penalty := c.size - target
 	if penalty < 0 {
 		penalty = -penalty + 128
 	}
@@ -73,7 +73,7 @@ func validIconBody(body []byte) bool {
 	return false
 }
 
-func icoData(r io.ReaderAt, length int64) []byte {
+func icoData(r io.ReaderAt, length int64, target int) []byte {
 	header, ok := exactAt(r, length, 0, 6)
 	if !ok || word(header) != 0 || word(header[2:]) != 1 {
 		return nil
@@ -91,7 +91,7 @@ func icoData(r io.ReaderAt, length int64) []byte {
 	for at := 0; at < len(table); at += 16 {
 		item := table[at : at+16]
 		c := choice{numericSize(item[0], item[1]), int(word(item[6:]))}
-		if c.score() >= best {
+		if c.score(target) >= best {
 			continue
 		}
 		offset, count := int64(dword(item[12:])), int(dword(item[8:]))
@@ -99,7 +99,7 @@ func icoData(r io.ReaderAt, length int64) []byte {
 			continue
 		}
 		if body, ok := exactAt(r, length, offset, count); ok && validIconBody(body) {
-			data, best = body, c.score()
+			data, best = body, c.score(target)
 		}
 	}
 	return data
@@ -177,7 +177,7 @@ func (s resourceSection) body(n resourceNode) []byte {
 	return nil
 }
 
-func peIconData(r io.ReaderAt, index int) []byte {
+func peIconData(r io.ReaderAt, index, target int) []byte {
 	file, err := pe.NewFile(r)
 	if err != nil {
 		return nil
@@ -255,7 +255,7 @@ func peIconData(r io.ReaderAt, index int) []byte {
 	for at := 6; at < 6+n*14; at += 14 {
 		variant := data[at : at+14]
 		c := choice{numericSize(variant[0], variant[1]), int(word(variant[6:]))}
-		if c.score() >= best {
+		if c.score(target) >= best {
 			continue
 		}
 		icon, ok := iconNodes[uint32(word(variant[12:]))]
@@ -263,7 +263,7 @@ func peIconData(r io.ReaderAt, index int) []byte {
 			continue
 		}
 		if body := section.body(icon); validIconBody(body) && uint32(len(body)) == dword(variant[8:]) {
-			result, best = body, c.score()
+			result, best = body, c.score(target)
 		}
 	}
 	return result

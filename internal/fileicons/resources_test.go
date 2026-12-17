@@ -17,23 +17,26 @@ func validPNGForIcon(t *testing.T, n int) []byte {
 	return b.Bytes()
 }
 func TestIconResourceSelectsNearestUsefulSize(t *testing.T) {
-	p16, p32, p256 := validPNGForIcon(t, 16), validPNGForIcon(t, 32), validPNGForIcon(t, 256)
+	p16, p32, p256 := validPNGForIcon(t, 16), validPNGForIcon(t, 32), validPNGForIcon(t, 64)
 	p := make([]byte, 6+3*16)
 	binary.LittleEndian.PutUint16(p[2:], 1)
 	binary.LittleEndian.PutUint16(p[4:], 3)
 	for i, x := range [][]byte{p16, p256, p32} {
 		d := p[6+i*16 : 6+(i+1)*16]
-		width := []byte{16, 0, 32}[i]
+		width := []byte{16, 64, 32}[i]
 		d[0], d[1] = width, width
 		binary.LittleEndian.PutUint16(d[6:], 32)
 		binary.LittleEndian.PutUint32(d[8:], uint32(len(x)))
 		binary.LittleEndian.PutUint32(d[12:], uint32(len(p)))
 		p = append(p, x...)
 	}
-	if got := icoData(bytes.NewReader(p), int64(len(p))); !bytes.Equal(got, p32) {
+	if got := icoData(bytes.NewReader(p), int64(len(p)), 32); !bytes.Equal(got, p32) {
 		t.Fatal("32px RGBA variant not selected")
 	}
-	if got := icoData(bytes.NewReader(p[:18]), 18); got != nil {
+	if got := icoData(bytes.NewReader(p), int64(len(p)), 64); !bytes.Equal(got, p256) {
+		t.Fatal("64px variant not selected")
+	}
+	if got := icoData(bytes.NewReader(p[:18]), 18, 32); got != nil {
 		t.Fatal("truncated directory accepted")
 	}
 	if validIconBody(validPNGForIcon(t, 257)) {

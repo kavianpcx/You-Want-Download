@@ -46,6 +46,15 @@ Remove from list?|¿Quitar de la lista?|Listeden kaldırılsın mı?|إزالة 
 Downloaded files will not be deleted.|No se borrarán los archivos descargados.|İndirilen dosyalar silinmez.|لن تُحذف الملفات المنزّلة.|Les fichiers téléchargés ne seront pas supprimés.|Heruntergeladene Dateien werden nicht gelöscht.|ダウンロード済みファイルは削除されません。|다운로드한 파일은 삭제되지 않습니다.|不会删除已下载的文件。
 Open folder|Abrir carpeta|Klasörü aç|افتح المجلد|Ouvrir le dossier|Ordner öffnen|フォルダーを開く|폴더 열기|打开文件夹
 Properties|Propiedades|Özellikler|الخصائص|Propriétés|Eigenschaften|プロパティ|속성|属性
+Copy link|Copiar enlace|Bağlantıyı kopyala|نسخ الرابط|Copier le lien|Link kopieren|リンクをコピー|링크 복사|复制链接
+Planned ranges|Rangos previstos|Planlanan aralıklar|النطاقات المخططة|Plages prévues|Geplante Bereiche|予定範囲|계획된 범위|计划范围
+Transfer mode|Modo de transferencia|Aktarım modu|وضع النقل|Mode de transfert|Übertragungsmodus|転送モード|전송 모드|传输模式
+Single stream|Flujo único|Tek akış|دفق واحد|Flux unique|Einzelner Datenstrom|単一ストリーム|단일 스트림|单流
+Live speed|Velocidad en directo|Anlık hız|السرعة الحالية|Vitesse en direct|Aktuelle Geschwindigkeit|現在の速度|실시간 속도|实时速度
+Remaining|Restante|Kalan|المتبقي|Restant|Verbleibend|残り|남은 용량|剩余
+Integrity check|Comprobación de integridad|Bütünlük denetimi|فحص السلامة|Contrôle d’intégrité|Integritätsprüfung|整合性チェック|무결성 검사|完整性检查
+SHA-256 supplied|SHA-256 proporcionado|SHA-256 sağlandı|تم توفير SHA-256|SHA-256 fourni|SHA-256 angegeben|SHA-256 が指定されています|SHA-256 제공됨|已提供 SHA-256
+SHA-256 verified|SHA-256 verificado|SHA-256 doğrulandı|تم التحقق من SHA-256|SHA-256 vérifié|SHA-256 verifiziert|SHA-256 検証済み|SHA-256 확인됨|SHA-256 已验证
 Configured default connections|Conexiones predeterminadas configuradas|Yapılandırılmış varsayılan bağlantılar|الاتصالات الافتراضية المضبوطة|Connexions par défaut configurées|Konfigurierte Standardverbindungen|既定の接続数の設定|기본 연결 수 설정|已配置的默认连接数
 Date added|Fecha de adición|Eklenme tarihi|تاريخ الإضافة|Date d’ajout|Hinzugefügt am|追加日|추가한 날짜|添加日期
 File path and checksum|Ruta del archivo y suma de verificación|Dosya yolu ve sağlama toplamı|مسار الملف والمجموع الاختباري|Chemin du fichier et somme de contrôle|Dateipfad und Prüfsumme|ファイルパスとチェックサム|파일 경로와 체크섬|文件路径和校验和

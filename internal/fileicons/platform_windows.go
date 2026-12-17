@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -54,11 +55,47 @@ func associationString(ext string, kind uintptr) string {
 	return windows.UTF16ToString(value[:])
 }
 
+var rootsOnce sync.Once
+var knownRoots []string
+var knownVariables map[string]string
+var systemRoot string
+
+func locations() {
+	rootsOnce.Do(func() {
+		fixed := func(id *windows.KNOWNFOLDERID) string {
+			v, err := windows.KnownFolderPath(id, windows.KF_FLAG_DEFAULT_PATH|windows.KF_FLAG_DONT_VERIFY)
+			if err != nil || !localFixedPath(v) {
+				return ""
+			}
+			return v
+		}
+		pf, pf86, pf64 := fixed(windows.FOLDERID_ProgramFiles), fixed(windows.FOLDERID_ProgramFilesX86), fixed(windows.FOLDERID_ProgramFilesX64)
+		for _, root := range []string{pf, pf86, pf64} {
+			if root != "" {
+				knownRoots = append(knownRoots, root)
+			}
+		}
+		systemRoot, _ = windows.GetWindowsDirectory()
+		if localFixedPath(systemRoot) {
+			for _, dir := range []string{"System32", "SysWOW64", "SystemResources", "WinSxS"} {
+				knownRoots = append(knownRoots, filepath.Join(systemRoot, dir))
+			}
+		}
+		knownVariables = map[string]string{"programfiles": pf, "programfiles(x86)": pf86, "programw6432": pf64, "systemroot": systemRoot, "windir": systemRoot, "systemdrive": filepath.VolumeName(systemRoot)}
+	})
+}
+
 var environmentVariable = regexp.MustCompile(`%[a-zA-Z0-9_()]+%`)
 
 func staticIconPath(name string) string {
-	name = environmentVariable.ReplaceAllStringFunc(name, func(v string) string { return os.Getenv(v[1 : len(v)-1]) })
-	// A bare module name can refer only to a system resource, never the current directory/PATH.
+	locations()
+	name = environmentVariable.ReplaceAllStringFunc(name, func(v string) string {
+		if x := knownVariables[strings.ToLower(v[1:len(v)-1])]; x != "" {
+			return x
+		}
+		return v
+	})
+	// Bare DLL names are eligible only in the actual system directory, never PATH.
 	if name == filepath.Base(name) && strings.EqualFold(filepath.Ext(name), ".dll") {
 		directory, err := windows.GetSystemDirectory()
 		if err != nil {
@@ -73,30 +110,21 @@ func staticIconPath(name string) string {
 	if !localFixedPath(name) {
 		return ""
 	}
-	roots := []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramW6432")}
-	if sys, err := windows.GetWindowsDirectory(); err == nil {
-		// Do not permit locations like Windows\Temp merely because they're under Windows.
-		for _, dir := range []string{"System32", "SysWOW64", "SystemResources", "WinSxS"} {
-			roots = append(roots, filepath.Join(sys, dir))
-		}
-		if strings.EqualFold(filepath.Dir(name), sys) {
-			roots = append(roots, sys)
-		} // direct Windows system resources only
+	allowed := func(path string) bool {
+		return insideRoots(path, knownRoots) || systemRoot != "" && strings.EqualFold(filepath.Dir(path), systemRoot)
 	}
-	// Validate before resolution so user-writable or network paths are not probed.
-	// Validate the resolved path as well, so a mounted volume or redirected resource can't escape.
-	if !insideRoots(name, roots) {
+	// Fence both before path resolution and after it: no unsafe original path,
+	// and no escaping a protected installation folder through a junction.
+	if !allowed(filepath.Clean(name)) {
 		return ""
 	}
 	resolved, err := filepath.EvalSymlinks(name)
-	if err != nil || !localFixedPath(resolved) || !insideRoots(resolved, roots) {
-		return ""
-	}
-	if sys, err := windows.GetWindowsDirectory(); err == nil && strings.EqualFold(filepath.Dir(name), sys) && !strings.EqualFold(filepath.Dir(resolved), sys) {
+	if err != nil || !localFixedPath(resolved) || !allowed(resolved) {
 		return ""
 	}
 	return resolved
 }
+
 func localFixedPath(name string) bool {
 	volume := filepath.VolumeName(name)
 	if !filepath.IsAbs(name) || len(volume) != 2 || volume[1] != ':' || strings.ContainsAny(name[2:], ":*?%") {
@@ -119,7 +147,7 @@ func insideRoots(name string, roots []string) bool {
 	return false
 }
 
-func readStaticIcon(location string) []byte {
+func readStaticIcon(location string, size int) []byte {
 	p, index, err := splitIconLocation(location)
 	if err != nil {
 		return nil
@@ -143,9 +171,9 @@ func readStaticIcon(location string) []byte {
 		if index != 0 {
 			return nil
 		}
-		return icoData(f, info.Size())
+		return icoData(f, info.Size(), size)
 	}
-	if data := peIconData(f, index); len(data) > 0 {
+	if data := peIconData(f, index, size); len(data) > 0 {
 		return data
 	}
 	// New Windows releases may keep the static icon groups in SystemResources
@@ -156,7 +184,7 @@ func readStaticIcon(location string) []byte {
 			if h, err := os.Open(alternate); err == nil {
 				defer h.Close()
 				if meta, err := h.Stat(); err == nil && meta.Mode().IsRegular() && meta.Size() <= 256<<20 {
-					return peIconData(h, index)
+					return peIconData(h, index, size)
 				}
 			}
 		}
@@ -164,14 +192,14 @@ func readStaticIcon(location string) []byte {
 	return nil
 }
 
-func associatedIcon(ext string) image.Image {
-	data := readStaticIcon(associationString(ext, 15)) // ASSOCSTR_DEFAULTICON
+func associatedIcon(ext string, size int) image.Image {
+	data := readStaticIcon(associationString(ext, 15), size) // ASSOCSTR_DEFAULTICON
 	if len(data) == 0 {
 		// Some safe installed handlers expose only their application icon. This is
 		// a registry lookup and a read-only resource parse, not a Shell open action.
 		app := strings.TrimSpace(associationString(ext, 2)) // ASSOCSTR_EXECUTABLE
 		if strings.EqualFold(filepath.Ext(strings.Trim(app, `"`)), ".exe") {
-			data = readStaticIcon(app)
+			data = readStaticIcon(app, size)
 		}
 	}
 	if !validIconBody(data) {
@@ -179,8 +207,7 @@ func associatedIcon(ext string) image.Image {
 	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	const size = 32
-	handle, _, _ := iconFromImage.Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 1, 0x00030000, size, size, 0)
+	handle, _, _ := iconFromImage.Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 1, 0x00030000, uintptr(size), uintptr(size), 0)
 	if handle == 0 {
 		return nil
 	}
@@ -191,7 +218,7 @@ func associatedIcon(ext string) image.Image {
 		return nil
 	}
 	defer deleteDC.Call(dc)
-	header := dibInfo{size: 40, width: size, height: -size, planes: 1, bits: 32}
+	header := dibInfo{size: 40, width: int32(size), height: -int32(size), planes: 1, bits: 32}
 	var pixels unsafe.Pointer
 	bitmap, _, _ := dibSection.Call(dc, uintptr(unsafe.Pointer(&header)), 0, uintptr(unsafe.Pointer(&pixels)), 0, 0)
 	if bitmap != 0 {
@@ -210,7 +237,7 @@ func associatedIcon(ext string) image.Image {
 		for at := 0; at < len(raster); at += 4 {
 			raster[at], raster[at+1], raster[at+2], raster[at+3] = fill, fill, fill, 255
 		}
-		ok, _, _ := drawIcon.Call(dc, 0, 0, handle, size, size, 0, 0, 3)
+		ok, _, _ := drawIcon.Call(dc, 0, 0, handle, uintptr(size), uintptr(size), 0, 0, 3)
 		if ok == 0 {
 			return nil
 		}

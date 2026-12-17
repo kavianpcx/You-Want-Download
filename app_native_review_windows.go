@@ -191,6 +191,9 @@ func (n *NativeReviewWindow) Review() (reviewInput, error) {
 func (n *NativeReviewWindow) FileTypeIcon(extension string) string {
 	return fileicons.DataURL(extension)
 }
+func (n *NativeReviewWindow) FileTypeIconAt(extension string, size int, refresh bool) string {
+	return fileicons.DataURLAt(extension, size, refresh)
+}
 func (n *NativeReviewWindow) ChooseFolder() (string, error) {
 	return wailsruntime.OpenDirectoryDialog(n.ctx, wailsruntime.OpenDialogOptions{Title: "Choose download folder", DefaultDirectory: n.input.Directory})
 }

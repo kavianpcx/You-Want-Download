@@ -43,6 +43,23 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         page.evaluate("finish.avi('data:image/png;base64,aW52YWxpZA==')")
         expect(page.locator('#d svg')).to_have_count(1)
         assert not page.locator('#d').get_attribute('data-native-file-icon')
+        hd=browser.new_page(viewport={'width':800,'height':560}, device_scale_factor=2)
+        hd.clock.install()
+        hd.route('**/file-icon-probe',lambda route:route.fulfill(content_type='text/html',body='<html><script defer src="/file-icons.js"></script><body><span id="icon"></span></body></html>'))
+        hd.add_init_script("""window.calls=[];window.finish={};window.go={main:{App:{
+          DownloadTypeIconAt(suffix,size,refresh){calls.push([suffix,size,refresh]);return new Promise(resolve=>finish[suffix]=resolve)}
+        }}};""")
+        hd.goto(f'http://127.0.0.1:{server.server_port}/file-icon-probe')
+        hd.evaluate("window.ywdFileIcons.render(document.getElementById('icon'),'archive.rar','archives')")
+        assert hd.evaluate('calls')==[['rar',64,False]]
+        hd.evaluate("png=>finish.rar(png)",png)
+        expect(hd.locator('#icon')).to_have_attribute('data-native-file-icon','rar')
+        hd.clock.fast_forward(4000)
+        hd.evaluate("dispatchEvent(new Event('focus'))")
+        expect(hd.locator('#icon img')).to_have_count(1)
+        assert hd.evaluate('calls')==[['rar',64,False],['rar',64,True]]
+        hd.evaluate("finish.rar('')")
+        expect(hd.locator('#icon svg')).to_have_count(1)
         browser.close()
     server.shutdown()
 print('PASS: shared file icons are bounded, asynchronous, state-safe, and fallback-only for untrusted/invalid responses')
