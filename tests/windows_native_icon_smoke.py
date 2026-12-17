@@ -173,6 +173,21 @@ def main(exe,out,source):
         proof['mainAfterRefocus']=icon(data,'Downloads','rar',target_hash=changed['hash'])
         proof['membersAfterRefocus']=members(data,changed['hash'])
         screen(w,out,'main-Downloads-new-icon-on-refocus')
+        # A separate native review with local inert link names. Do not select Download.
+        menu=['Manual.pdf','Toolkit.7z','Driver.exe','Training.mp4','Notes.docx','Archive.zip','Worksheet.xlsx','Startup.msi']
+        more=[host+'/fixture-archives.part01.rar',host+'/fixture-archives.part02.rar']+[host+'/'+name for name in menu]
+        draft=box/'.write';draft.write_text(json.dumps({'links':more,'created':datetime.now(timezone.utc).isoformat()}),encoding='utf-8');draft.replace(box/'review.json')
+        mixed=native_window(desktop,'You Want Download - Review browser downloads',lambda:{proc.pid,*[p.pid for p in psutil.Process(proc.pid).children(recursive=True)]},30)
+        def samples():
+            rows={e['name']:e for e in observation(data,'review').get('sampleRows',[])}
+            return rows if set(menu).issubset(rows) else None
+        wait(samples,'Mixed file sample did not populate in real native Review',18)
+        time.sleep(2.0) # allow asynchronous icon lookups to settle in this QA capture
+        proof['mixedNativeImportFiles']=samples()
+        assert all(e['raster'] or e['glyph'] for e in proof['mixedNativeImportFiles'].values()),'A native review row does not have a type icon or fallback'
+        screen(mixed,out,'native-Import-real-mixed-file-types')
+        pick(mixed,'Cancel',('Button',),True,10).click_input()
+        wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'mixed type native review did not dismiss',10)
       finally:
         proof['source']=source;proof['HTTPFixture']=flow();(out/'native-icon-evidence.json').write_text(json.dumps(proof,indent=2),encoding='utf-8')
         subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False);win32api.ChangeDisplaySettings(prior,0)
