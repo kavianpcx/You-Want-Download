@@ -53,7 +53,7 @@ func startupBackground(theme string, v2 bool) options.RGBA {
 		case "black":
 			rgb = 0
 		default:
-			rgb = 0x0e0f13
+			rgb = 0x0b101b // matches the V2 Classic canvas token
 		}
 	} else {
 		switch theme {

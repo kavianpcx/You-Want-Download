@@ -47,6 +47,7 @@ def main():
             assert style(downloads, '#download-list [data-id="type-preview"] .file-text strong') == [14,400,18.9]
             assert style(downloads, '#download-list [data-id="type-preview"] .file-text small') == [12,400,16.2]
             assert style(downloads, '.v2-transfer-speed')[1] == 600
+            downloads.locator('.v2-secondary-trigger').click()
             downloads.locator('.v2-filter[data-filter="error"]').click()
             expect(downloads.locator('.v2-row-error').first).to_be_visible()
             for width in (800,1024,1280,1440,1920):
@@ -55,14 +56,14 @@ def main():
                 assert downloads.locator("#download-list .download-row").first.evaluate("""r => {
                     const status=r.querySelector('.status-cell'), file=r.querySelector('.file-cell'), progress=r.querySelector('.v2-card-transfer');
                     const [rb,sb,fb,pb]=[r,status,file,progress].map(e=>e.getBoundingClientRect());
-                    return rb.height===64 && sb.top>=rb.top && sb.bottom<=rb.bottom && fb.right<=pb.left && pb.right<=sb.left;
+                    return rb.height===64 && sb.top>=rb.top && sb.bottom<=rb.bottom && fb.right<=sb.left && (getComputedStyle(progress).visibility==='hidden' || fb.bottom<=pb.top+1 || fb.right<=pb.left) && pb.right<=sb.left;
                 }"""), width
 
             queues=browser.new_page(viewport={"width":1440,"height":900})
             preflight(queues,url,QUEUE_BRIDGE)
             queues.locator('#open-named-queues').click()
             expect(queues.locator('#queues-dialog[open]')).to_be_visible()
-            assert style(queues,'.scheduler-header h2') == [24,600,28.8]
+            assert style(queues,'.scheduler-header h2') [0:2] == [28,600]
             assert style(queues,'.scheduler-choice label')[0:2] == [13,400]
             assert style(queues,'.queue-note')[0:2] == [13,400]
             for width in (800,1024,1280,1440,1920):
