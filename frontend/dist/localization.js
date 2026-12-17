@@ -471,7 +471,7 @@
   if(node.nodeType!==Node.ELEMENT_NODE)return true;
   if(node.closest(data)){
    const v2CatalogEligible=document.documentElement.dataset.interfaceDesign==='v2' &&
-      (node.matches('.v2-queue-card-data,#queue-list') || node.closest('.v2-queue-overflow') || (attr&&node.matches('.scheduler-row-action,.v2-queue-card-action')));
+      (node.matches('.v2-queue-card-data,#queue-list,.v2-row-error') || node.closest('.v2-queue-overflow') || (attr&&node.matches('.scheduler-row-action,.v2-queue-card-action')));
    if(!v2CatalogEligible)return true;
   }
   if(attr==='title'&&node.matches('.download-row'))return true;
