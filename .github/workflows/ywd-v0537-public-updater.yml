@@ -1,0 +1,92 @@
+name: Verify the public 0.5.37 updater from published 0.5.36
+on:
+  push:
+    branches: ['qa/ywd-0537-updater-public']
+permissions:
+  contents: read
+jobs:
+  public-updater:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Wait for the verified stable release to be visible
+        shell: pwsh
+        run: |
+          $ready=$false
+          for ($i=0; $i -lt 50; $i++) {
+            try {
+              $head=@{'User-Agent'='YWD-public-update-QA';'Cache-Control'='no-cache'}
+              $rel=Invoke-RestMethod 'https://api.github.com/repos/kavianpcx/You-Want-Download/releases/latest' -Headers $head -TimeoutSec 10
+              if ($rel.tag_name -eq 'v0.5.37' -and -not $rel.prerelease -and -not $rel.draft -and @($rel.assets | Where-Object name -eq 'You-Want-Download-0.5.37-x64-Setup.exe').Count -eq 1) {
+                $m=Invoke-RestMethod 'https://github.com/kavianpcx/You-Want-Download/releases/latest/download/update-manifest.json' -Headers $head -TimeoutSec 10
+                if ($m.tag_name -eq 'v0.5.37') { $ready=$true;break }
+              }
+              if ($rel.tag_name -notin @('v0.5.36','v0.5.37')) { throw 'Another stable version is now active' }
+            } catch {
+              if ($_.Exception.Message -like '*Another stable*') { throw }
+              Write-Host 'Stable manifest not ready yet.'
+            }
+            Start-Sleep 12
+          }
+          if (-not $ready) { throw 'Verified 0.5.37 is not yet available publicly' }
+      - name: Smoke test the exact publicly distributed Windows portable
+        shell: pwsh
+        run: |
+          $bin=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.37-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.37/You-Want-Download-0.5.37-Portable.exe' -OutFile $bin
+          if ((Get-FileHash $bin).Hash.ToLowerInvariant() -ne '610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941') { throw 'Official portable SHA mismatch' }
+          $version='0.5.37'
+          $pe=[IO.File]::ReadAllBytes($bin)
+          $resource=[Text.Encoding]::Unicode.GetString($pe)
+          if ($resource -cnotmatch 'ProductVersion\x00{1,4}0[.]5[.]37\x00' -or
+              [BitConverter]::ToUInt16($pe,([BitConverter]::ToInt32($pe,0x3c)+4)) -ne 0x8664) {
+            throw 'Official portable resource version or architecture mismatch'
+          }
+          $profile=Join-Path $env:RUNNER_TEMP 'ywd-public-portable-profile'
+          New-Item -ItemType Directory -Force "$profile/AppData/YouWantDownload", "$profile/Local" | Out-Null
+          'dismissed' | Set-Content -Encoding ascii "$profile/AppData/YouWantDownload/startup-choice-v1"
+          $env:APPDATA="$profile/AppData"
+          $env:LOCALAPPDATA="$profile/Local"
+          $env:USERPROFILE=$profile
+          $proc=Start-Process -FilePath $bin -PassThru
+          try {
+            for ($i=0; $i -lt 40; $i++) {
+              Start-Sleep -Milliseconds 500
+              $proc.Refresh()
+              if ($proc.HasExited) { throw 'Public portable exited on launch' }
+              if ($proc.MainWindowHandle -ne 0 -and $proc.MainWindowTitle -eq 'You Want Download') { break }
+            }
+            if ($proc.MainWindowHandle -eq 0 -or $proc.MainWindowTitle -ne 'You Want Download') { throw 'Public portable has no usable window' }
+            if (-not $proc.CloseMainWindow() -or -not $proc.WaitForExit(8000)) { throw 'Public portable did not cleanly close' }
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+          }
+          New-Item -ItemType Directory -Force qa-public-portable | Out-Null
+          [ordered]@{public_version=$version;sha256=(Get-FileHash $bin).Hash.ToLowerInvariant();clean_exit=$proc.ExitCode} | ConvertTo-Json | Set-Content -Encoding utf8NoBOM qa-public-portable/receipt.json
+      - name: Verify genuine public discovery, verified NSIS install, restart and byte-range recovery
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Required native test dependencies failed' }
+          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.36-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.36/You-Want-Download-0.5.36-x64-Setup.exe' -OutFile $base
+          if ((Get-FileHash $base).Hash.ToLowerInvariant() -ne 'be49f8e65080e5fcfbdb7fc69bf0184b1e7dc020371d189a160114af15c1858b') { throw 'Official baseline SHA mismatch' }
+          python -u tests/windows_rc_public_updater.py --baseline $base --candidate-version 0.5.37 --candidate-setup-sha256 43bbf4d0fe765c04aa5fe04fac0c8e90c213d80afa7096a90a5339ad584b52a6 --candidate-exe-sha256 610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941 --out qa-public-updater
+          if ($LASTEXITCODE -ne 0) { throw 'The real stable updater verification did not pass' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-0.5.37-public-updater
+          path: |
+            qa-public-updater/*
+            qa-public-portable/*
+          if-no-files-found: warn
+          retention-days: 10
