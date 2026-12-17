@@ -1,0 +1,59 @@
+name: Verify the exact 0.5.36 Linux package
+on:
+  push:
+    branches: ['qa/ywd-v0536-deb-native']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: 49956819096
+      BUILD_SHA: 3c4ee324f5b5db98003f4bfa978818fbe6e7c760
+      DEB_SHA: 2c30d53589c01614a09950c8602d9292d58c46116afef28e5627b593ab13e7ec
+    steps:
+      - name: Fetch and verify exact production DEB
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
+            jq -e --arg sha "$BUILD_SHA" '.head_sha==$sha and .path==".github/workflows/release.yml"' >/dev/null
+          mkdir artifact
+          gh run download "$BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name you-want-download-linux-amd64 --dir artifact
+          deb="$PWD/artifact/You-Want-Download-0.5.36-linux-amd64.deb"
+          printf '%s  %s\n' "$DEB_SHA" "$deb" | sha256sum --strict -c -
+          [[ "$(dpkg-deb -f "$deb" Version)" == 0.5.36 ]]
+          [[ "$(dpkg-deb -f "$deb" Architecture)" == amd64 ]]
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "$deb" xauth xvfb xdotool x11-utils dbus-x11 imagemagick
+          [[ "$(dpkg-query -W -f '${Version}' you-want-download)" == 0.5.36 ]]
+      - name: Observe the installed desktop application in a virtual display
+        shell: bash
+        run: |
+          set -euo pipefail
+          proof="$PWD/linux-proof"; mkdir -p "$proof"
+          export proof
+          export HOME="$RUNNER_TEMP/ywd-linux-profile"
+          export XDG_CONFIG_HOME="$HOME/.config"
+          export WEBKIT_DISABLE_COMPOSITING_MODE=1
+          mkdir -p "$XDG_CONFIG_HOME"
+          dbus-run-session -- xvfb-run -a -s '-screen 0 1280x800x24' bash -euo pipefail -c '
+            /usr/bin/you-want-download >"$proof/launch.log" 2>&1 &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            window=$(timeout 30 xdotool search --sync --onlyvisible --name "You Want Download" | head -1)
+            xwininfo -id "$window" > "$proof/x11-window.txt"
+            sleep 3
+            kill -0 "$app"
+            import -window "$window" "$proof/linux-deb-native.png"
+          '
+          printf '%s\n' "$BUILD_SHA" "$DEB_SHA" > "$proof/provenance.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-0536-linux-deb-native
+          path: linux-proof
+          if-no-files-found: warn
