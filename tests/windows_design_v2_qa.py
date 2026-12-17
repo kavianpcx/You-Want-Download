@@ -187,7 +187,7 @@ def main():
         queue_specs.append(('qa-long-queue',review_long_queue))
         settings=dict(concurrency=3,segments=1,downloadDirectory=str(downloads),networkMode='system',interfaces=[],retries=2,autoPaste=False)
         for i,name in enumerate(['Windows Workstation Recovery.iso','Studio Render Sources.rar']):
-            rows.append(dict(id=f'premium-live-{i}',url=f'{host}/premium-live/'+('workstation' if i==0 else 'render'),
+            rows.insert(i,dict(id=f'premium-live-{i}',url=f'{host}/premium-live/'+('workstation' if i==0 else 'render'),
                 fileName=name,directory=str(downloads),target=str(downloads/name),status='paused',total=len(FIXTURE),
                 downloaded=0,createdAt=f'2026-12-01T14:0{i}:00Z'))
         review_queues=[dict(id=qid,name=name,concurrency=2) for qid,name in queue_specs]
@@ -369,16 +369,22 @@ def main():
                 all_page()
                 pic(w,'01-downloads-classic')
             attempt('downloads',main_screen)
+            attempt('completed-list',lambda:(action(w,'Completed'),pic(w,'01-completed-transfers'),all_page()))
             def active_compared():
                 all_page()
+                search=pick(w,'Search downloads',('Edit',),True,8)
                 for name in ['Windows Workstation Recovery.iso','Studio Render Sources.rar']:
+                    search.click_input();send_keys('^a')
+                    clipboard(w,name);send_keys('^v')
                     click(w,'Resume '+name,('Button',),False,15)
+                search.click_input();send_keys('^a{BACKSPACE}')
                 wait(lambda:sum(any(n==f'/premium-live/{p}' and write for n,_,_,write in requests)
                     for p in ['workstation','render'])==2,'Both fixture transfers must hit the HTTP server',20)
                 time.sleep(3)
                 pic(w,'01-live-transfer')
                 pick(w,'Select Studio Render Sources.rar',('DataItem',),True,8).click_input(coords=(110,30))
                 pick(w,'Close details')
+                action(w,ARCHIVE)
                 pic(w,'02-live-transfer-and-details')
                 for width,height in [(1344,800),(1200,750),(1100,690),(1024,690),(900,600),(800,560),(1024,690),(1440,900)]:
                     if width<=desk_w and height<=desk_h:
@@ -387,6 +393,7 @@ def main():
                         assert abs(width-probe['viewport']['width'])<=3,(width,probe['viewport'])
                         pick(w,'Close details',('Button',),True,8)
                 action(w,'Close details')
+                action(w,ARCHIVE)
             attempt('active-fixture-and-resize',active_compared)
             def group():
                 all_page();action(w,ARCHIVE)
@@ -542,8 +549,23 @@ def main():
             for theme in ['Cinema','Light','Pink','Matrix','Pure Black','Classic']:
                 def palette(theme=theme):
                     action(w,'Settings');select(w,'Appearance')
-                    click(w,theme,('RadioButton','Text'),prefix=True)
-                    action(w,'Keep');time.sleep(.4);all_page()
+                    choice=pick(w,theme,('RadioButton',),True,10)
+                    choice.click_input()
+                    # Keep lives below the preview grid. A Settings scroller
+                    # must be used instead of assuming Keep is above the fold.
+                    rect=choice.rectangle()
+                    mouse.scroll(coords=(max(rect.left+10,rect.right-12),rect.top+8),wheel_dist=-9)
+                    try:
+                        click(w,'Keep',('Button',),False,8)
+                        pick(w,'Saved. Settings apply to new downloads.',('Text',),True,8)
+                    except Exception:
+                        # Keep a failing theme check from invalidating the rest
+                        # of the suite with an unrelated dirty-settings modal.
+                        action(w,'All downloads')
+                        click(w,'Leave without saving',('Button',),False,8)
+                        raise
+                    if theme=='Classic':pic(w,'settings-appearance-scrolled-to-theme-controls')
+                    all_page()
                     name='theme-'+theme.lower().replace(' ','-')
                     pic(w,name);sample_layout(w,name)
                 attempt('theme-'+theme.lower(),palette)
@@ -582,14 +604,14 @@ def main():
             attempt('settings-network-proxy-states',proxy_states)
             for width,height in [(800,560),(1024,690),(1280,720),(1280,800),(1366,768),(1440,900),(1920,1080),(2560,1440)]:
                 def responsive(width=width,height=height):
-                    if width>desk_w or height>desk_h:
-                        limitations['viewport-'+str(width)]=f'runner desktop {desk_w}x{desk_h} cannot contain requested frame'
-                        return
                     got=resize(w,width,height)
                     assert abs(got[0]-width)<=2 and abs(got[1]-height)<=2,got
                     all_page();pic(w,f'viewport-{width}x{height}')
                     sample_layout(w,f'viewport-{width}x{height}')
-                attempt('viewport-'+str(width),responsive)
+                if width>desk_w or height>desk_h:
+                    limitations[f'viewport-{width}x{height}']=f'runner desktop {desk_w}x{desk_h} cannot contain requested frame'
+                else:
+                    attempt(f'viewport-{width}x{height}',responsive)
             def responsive_surfaces():
                 for width,height in [(800,560),(1024,690),(1280,720),(1280,800),(1366,768),(1440,900),(1920,1080),(2560,1440)]:
                     if width>desk_w or height>desk_h:

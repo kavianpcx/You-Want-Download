@@ -379,7 +379,7 @@ html[data-interface-design="v2"] #details .v2-details-live-top{
  display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:var(--v2-caption);font-variant-numeric:tabular-nums;
 }
 html[data-interface-design="v2"] #details .v2-details-live svg{inline-size:100%;block-size:48px;overflow:visible}
-html[data-interface-design="v2"] #details .v2-details-live[data-idle=true] svg{display:none}
+html[data-interface-design="v2"] #details .v2-details-live[data-idle=true] :is(svg,.v2-chart-state){display:none}
 html[data-interface-design="v2"] #details .v2-inspector-progress{
  inline-size:100%;block-size:5px;appearance:none;border:0;border-radius:4px;overflow:hidden;
  background:var(--v2-border);accent-color:var(--v2-accent);

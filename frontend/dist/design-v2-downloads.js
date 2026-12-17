@@ -452,21 +452,23 @@
  progress.setAttribute('aria-label',t('Progress'));
 
  const controls=el('div','v2-details-actions');panel.append(controls);
- const live=el('section','v2-details-live'), liveTop=el('div','v2-details-live-top'), liveValue=el('strong','','—');
- liveTop.append(el('span','','Live speed'),liveValue);live.append(liveTop);
+ const live=el('section','v2-details-live'), liveTop=el('div','v2-details-live-top'), liveValue=el('strong','','—'), liveLabel=el('span','','Live speed');
+ liveTop.append(liveLabel,liveValue);live.append(liveTop);
  const inspectorChart=speedChart('v2-chart-inspector-fill');
  liveValue.dir='ltr';
  live.append(progress,inspectorChart.chart,inspectorChart.stateLabel);nav.after(live);fields.after(controls);
  function plotDetail(item){
-  live.hidden=mode!=='Details';
   const idle=item.status!=='downloading';
+  live.hidden=mode!=='Details'||item.status==='completed';
   if(live.dataset.idle!==String(idle))live.dataset.idle=String(idle);
   const next=Number(item.total)>0?Math.max(0,Math.min(100,(Number(item.downloaded)||0)/Number(item.total)*100)):null;
   if(next===null)progress.removeAttribute('value');
   else if(progress.getAttribute('value')!==String(next))progress.value=next;
   progress.hidden=idle&&next===null;
   // The heading and progress describe the selected transfer, not the group.
-  textValue(liveValue,formatSpeed(item.status==='downloading'?Math.max(0,Number(item.speed)||0):0));
+  textValue(liveLabel,t(idle?'Progress':'Live speed'));
+  refreshFormatters();
+  textValue(liveValue,idle?(next===null?'—':percentages.format(next/100)):formatSpeed(Math.max(0,Number(item.speed)||0)));
   inspectorChart.setRate(item.status==='downloading'?(Number(item.speed)||0):0,item.id);
  }
 
@@ -600,8 +602,10 @@
    originalRenderCounts();
    const waiting=typeof historyPending==='function'&&historyPending();
    const counts={all:state.items.length}, a=blankTotals();
+   let queued=0;
   for(const item of state.items){
    counts[item.status]=(counts[item.status]||0)+1;
+   if(item.status==='queued'||item.queueHeld)queued++;
    if(item.status!=='completed')accumulate(a,item);
   }
   for(const b of chips.children){
@@ -623,7 +627,7 @@
    textValue(workspaceSummary,waiting?t('Loading download history…'):[
      localNumber(state.items.length)+' '+t('Downloads'),
      localNumber(counts.downloading||0)+' '+t('active'),
-     localNumber(counts.queued||0)+' '+t('queued')
+     localNumber(queued)+' '+t('queued')
    ].join(' · '));
    const known=!waiting&&a.size&&!a.unknown;
    textValue(summary,waiting?'—':formatSize(a.bytes)+' / '+(a.unknown?'—':formatSize(a.size)));
