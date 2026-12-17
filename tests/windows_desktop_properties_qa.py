@@ -61,6 +61,7 @@ def run(exe, out, mode):
                 pwin=properties(name)
                 time.sleep(.45)
                 assert not any(b.is_visible() and b.window_text()=='Windows Properties…' for b in pwin.descendants(control_type='Button')),name+' incorrectly offered shell properties'
+                screenshot(pwin,'unavailable-'+name.split()[0].lower())
                 pick(pwin,'Close',('Button',),False,10).click_input()
                 wait(lambda:not any(win.is_visible() for win in desktop.windows(title='You Want Download - Download properties')),'Transfer Properties did not close normally',8)
             pwin=properties(actual)
@@ -69,7 +70,7 @@ def run(exe, out, mode):
             pick(pwin,'Configured default connections',('Text',),False,10)
             details=pick(pwin,'File path and checksum',('Button','Text','Group'),False,10)
             details.click_input()
-            pick(pwin,records[0]['sha256'],('Text','Group'),True,10)
+            pick(pwin,records[0]['sha256'],('Text','Group','Custom','Edit'),True,10)
             details.click_input()
             screenshot(pwin,'transfer-properties')
             btn.click_input()
