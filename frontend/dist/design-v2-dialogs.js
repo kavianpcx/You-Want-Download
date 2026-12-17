@@ -30,8 +30,15 @@
      const split=matchMedia('(min-width:1100px)').matches;
      const limit=manager.querySelector('.queue-limit-control');
      const actions=by('queue-schedule-actions');
-     if(split){by('queue-retry-settings').before(limit);schedulePane.append(actions);}
-     else{by('queue-files-settings').append(limit);by('queue-footer').insertBefore(actions,by('queue-stop').parentElement);}
+     // This initializer can precede queues.js. Do not insert placeholder text
+     // when the scheduler's live control has not been constructed yet.
+     if(split){
+       if(limit)by('queue-retry-settings').before(limit);
+       schedulePane.append(actions);
+     }else{
+       if(limit)by('queue-files-settings').append(limit);
+       by('queue-footer').insertBefore(actions,by('queue-stop').parentElement);
+     }
      for(const [pane,heading,tab] of [[schedulePane,'v2-queue-schedule-heading','queue-tab-schedule'],[filesPane,'v2-queue-files-heading','queue-tab-files']]){
        pane.setAttribute('role',split?'region':'tabpanel');
        pane.setAttribute('aria-labelledby',split?heading:tab);
@@ -53,6 +60,7 @@
        }
        queueLink?.setAttribute('aria-current','page');
        queueLink?.classList.add('selected');
+       reposition();
        const queued=window.openYwdQueuesInline?.(id);
        if(wantCreate){wantCreate=false;Promise.resolve(queued).then(()=>{if(manager.open)by('queue-new')?.click()});}
        return queued;
