@@ -68,6 +68,7 @@ def capture(exe,out,host,design):
                 screen(w,out,'00-original-selector')
                 return
             time.sleep(6)
+            pick(w,'v0.5.36',('Text',),False,10)
             click_button(w,PACKAGE)
             row=pick(w,'Select '+PACKAGE+'.part01.rar',('DataItem',),True,12)
             row.click_input(coords=(110,max(4,row.rectangle().height()//2)))
