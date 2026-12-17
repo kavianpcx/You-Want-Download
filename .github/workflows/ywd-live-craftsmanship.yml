@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: before
-            sha: 9439c8d7cebc61f1917377c7917c29451dc44535
+          - label: after
+            sha: 0cbf95527605d5945351d165b00e76ca4277872f
     env:
       PYTHONUTF8: '1'
     steps:
