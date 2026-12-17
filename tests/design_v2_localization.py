@@ -25,7 +25,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
    assert ('queued' in status) == (lang=='en'), (lang,status)
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.text_content()=='One.zip'
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.evaluate("e=>getComputedStyle(e).direction")=='ltr'
-   expect(p.locator('.v2-list-selection span')).to_have_text({'en':'Select all','fa':'انتخاب همه','ar':'تحديد الكل'}[lang])
+   expect(p.locator('.v2-list-selection input')).to_have_accessible_name({'en':'Select all visible downloads','fa':'انتخاب همهٔ دانلودهای قابل مشاهده','ar':'تحديد كل التنزيلات الظاهرة'}[lang])
    expect(p.locator('[data-id="missing-link"] .v2-row-error')).to_have_text({
      'en':'The file is no longer available from this link.',
      'fa':'فایل دیگر از این لینک در دسترس نیست.',
@@ -51,7 +51,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
   for lang in ['de','es','fr','ja','ko','tr','zh-Hans']:
    p.evaluate('l=>window.ywdSetLanguage(l)',lang)
    assert p.locator('html').get_attribute('lang')==lang
-   expect(p.locator('.v2-list-selection span')).not_to_have_text('Select all')
+   expect(p.locator('.v2-list-selection input')).not_to_have_accessible_name('Select all visible downloads')
    p.evaluate("report('Settings saved.','success')")
    expect(p.locator('#toast-copy')).not_to_have_text('Settings saved.')
   print('PASS: V2 10-language switch; detailed English, Persian and Arabic queue, toast and bidi checks')

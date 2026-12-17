@@ -20,6 +20,7 @@
   catalogs[language]=new Map(keys.map((key,i)=>[key,values[i]]));
  }
  const extras = [
+  "Select all visible downloads|انتخاب همهٔ دانلودهای قابل مشاهده|Seleccionar todas las descargas visibles|Görünen tüm indirmeleri seç|تحديد كل التنزيلات الظاهرة|Sélectionner tous les téléchargements visibles|Alle sichtbaren Downloads auswählen|表示中のダウンロードをすべて選択|표시된 다운로드 모두 선택|选择所有可见的下载",
   "Filter and sort|فیلتر و مرتب‌سازی|Filtrar y ordenar|Filtrele ve sırala|التصفية والفرز|Filtrer et trier|Filtern und sortieren|絞り込みと並べ替え|필터 및 정렬|筛选和排序",
   "Show {n} more parts|نمایش {n} بخش دیگر|Mostrar {n} partes más|{n} parça daha göster|عرض {n} أجزاء أخرى|Afficher {n} parties de plus|{n} weitere Teile anzeigen|残り {n} パートを表示|분할 파일 {n}개 더 보기|再显示 {n} 个分卷",
   "Show fewer parts|نمایش بخش‌های کمتر|Mostrar menos partes|Daha az parça göster|عرض أجزاء أقل|Afficher moins de parties|Weniger Teile anzeigen|表示するパートを減らす|분할 파일 간략히 보기|显示较少分卷",

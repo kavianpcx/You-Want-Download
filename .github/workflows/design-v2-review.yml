@@ -100,7 +100,7 @@ jobs:
     timeout-minutes: 23
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[craft-baseline]') && '{"design":["v2"],"group":["warm-public"]}' || contains(github.event.head_commit.message || '', '[craft-qa]') && '{"include":[{"design":"original","group":"small"},{"design":"original","group":"medium"},{"design":"original","group":"large"},{"design":"v2","group":"small"},{"design":"v2","group":"medium"},{"design":"v2","group":"large"},{"design":"v2","group":"warm-public"},{"design":"v2","group":"warm-prior"}]}' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '{"design":["v2"],"group":["small"]}' || '{"design":["original","v2"],"group":["small","medium","large"]}') }}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[craft-baseline]') && '{"design":["v2"],"group":["warm-public"]}' || contains(github.event.head_commit.message || '', '[craft-retest]') && '{"design":["v2"],"group":["warm-public","warm-prior"]}' || contains(github.event.head_commit.message || '', '[craft-qa]') && '{"include":[{"design":"original","group":"small"},{"design":"original","group":"medium"},{"design":"original","group":"large"},{"design":"v2","group":"small"},{"design":"v2","group":"medium"},{"design":"v2","group":"large"},{"design":"v2","group":"warm-public"},{"design":"v2","group":"warm-prior"}]}' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '{"design":["v2"],"group":["small"]}' || '{"design":["original","v2"],"group":["small","medium","large"]}') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
