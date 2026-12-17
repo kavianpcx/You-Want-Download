@@ -1,0 +1,176 @@
+name: v0.5.37 exact production Windows gallery (QA only)
+on:
+  push:
+    branches: ['qa/v0537-release-gallery']
+
+permissions:
+  contents: read
+  actions: read
+
+# Fill immutable artifact ID and independent digest before pushing.
+env:
+  VERSION: '0.5.37'
+  CANDIDATE: '76548ec592fe1343a4bc9615857b1393ba8690ce'
+  SOURCE_RUN: '50082352233'
+  WINDOWS_ARTIFACT: '17129192973'
+  EXPECTED_PORTABLE: '610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941'
+
+jobs:
+  native:
+    name: Exact production Windows ${{ matrix.lane }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [workspace, browser, properties, selector-queues, resize, archive, startup]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require this repository's successful exact production packaging run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CANDIDATE -cnotmatch '^[a-f0-9]{40}$' -or
+              $env:EXPECTED_PORTABLE -cnotmatch '^[a-f0-9]{64}$' -or
+              $env:SOURCE_RUN -notmatch '^[0-9]+$' -or
+              $env:WINDOWS_ARTIFACT -notmatch '^[0-9]+$') {
+            throw 'Supply exact commit, package run, Windows artifact ID and independent portable hash pins'
+          }
+          for ($attempt=0; $attempt -lt 24; $attempt++) {
+            $raw = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:SOURCE_RUN"
+            if ($LASTEXITCODE -ne 0) { throw 'No source run receipt' }
+            $run = $raw | ConvertFrom-Json
+            if ($run.head_sha -cne $env:CANDIDATE -or
+                $run.path -ne '.github/workflows/release.yml' -or $run.event -ne 'push' -or
+                $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or
+                $run.head_branch -notmatch '^feat/ywd-v[0-9]+-preview$') {
+              throw 'Source is not the preview build of this exact commit'
+            }
+            if ($run.status -eq 'completed') { break }
+            Start-Sleep -Seconds 8
+          }
+          if ($run.status -ne 'completed' -or $run.conclusion -ne 'success') {
+            throw "Pinned packaging run has not passed: $($run.status), $($run.conclusion)"
+          }
+          $raw = gh api "repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:WINDOWS_ARTIFACT"
+          if ($LASTEXITCODE -ne 0) { throw 'No artifact receipt' }
+          $artifact = $raw | ConvertFrom-Json
+          if ($artifact.name -ne 'you-want-download-windows-x64' -or $artifact.expired -or
+              [string]$artifact.workflow_run.id -ne $env:SOURCE_RUN -or
+              $artifact.workflow_run.head_sha -cne $env:CANDIDATE) {
+            throw 'Artifact does not belong to the pinned production build'
+          }
+          New-Item -ItemType Directory -Force capture | Out-Null
+          [ordered]@{
+            schema_version=1; source_commit=$env:CANDIDATE; review_harness_commit=$env:GITHUB_SHA;
+            source_run=[string]$run.id; artifact_id=[string]$artifact.id;
+            artifact_name=$artifact.name; version=$env:VERSION; portable_sha256=$env:EXPECTED_PORTABLE
+          } | ConvertTo-Json | Set-Content -Encoding utf8NoBOM capture/SOURCE-RECEIPT.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          run-id: ${{ env.SOURCE_RUN }}
+          github-token: ${{ github.token }}
+          path: production
+          merge-multiple: true
+      - name: Verify the original production portable, version, and receipt
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = "You-Want-Download-$env:VERSION-Portable.exe"
+          $exe = (Resolve-Path "production/$name").Path
+          $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -cne $env:EXPECTED_PORTABLE) { throw 'Portable SHA-256 pin mismatch' }
+          $product = (Get-Item $exe).VersionInfo.ProductVersion
+          if ($product -notin @($env:VERSION, "$env:VERSION.0")) { throw "Unexpected PE ProductVersion: $product" }
+          "$actual  $name" | Set-Content -Encoding ascii production/SHA256SUMS.txt
+          $env:CANDIDATE | Set-Content -Encoding ascii production/COMMIT.txt
+          Copy-Item production/COMMIT.txt, production/SHA256SUMS.txt capture
+          "PRODUCTION_PORTABLE=$exe" >> $env:GITHUB_ENV
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Set up disposable Windows visual test tools
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\\bin"
+          }
+      - name: Verify primary workspace, all six themes, RTL, and native client sizes
+        if: matrix.lane == 'workspace'
+        shell: pwsh
+        run: |
+          python tests/windows_premium_uia_gallery.py "$env:PRODUCTION_PORTABLE" --out capture/Workspace
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $report = Get-Content capture/Workspace/run-notes.json -Raw | ConvertFrom-Json -AsHashtable
+          if ($report.failures.Count -gt 0) { throw ($report.failures | ConvertTo-Json -Depth 8 -Compress) }
+          foreach ($size in @('800x560','1024x690','1440x900')) {
+            foreach ($view in @('downloads','settings-general','settings-appearance','settings-downloads','settings-files','settings-network','queues','updates','add')) {
+              if (-not (Test-Path "capture/Workspace/responsive-$view-$size.png")) { throw "Missing native $view $size evidence" }
+            }
+          }
+      - uses: actions/checkout@v4
+        if: matrix.lane == 'browser'
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: exact-source
+          persist-credentials: false
+      - name: Exercise the exact bundled extension and native host, with real Chromium handoff
+        if: matrix.lane == 'browser'
+        shell: pwsh
+        run: |
+          Expand-Archive -Path "production/You-Want-Download-$env:VERSION-browser-windows-x64.zip" -DestinationPath bundled-browser
+          # Preserve the script's exact-source receipt and verify it opens the
+          # same bits distributed in the immutable extension package.
+          $expected = (Resolve-Path exact-source/browser-extension).Path
+          $actual = (Resolve-Path bundled-browser/browser-extension).Path
+          function Get-TreeReceipt($root) {
+            (Get-ChildItem $root -File -Recurse | ForEach-Object {
+              $rel = $_.FullName.Substring($root.Length+1)
+              "$rel $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)"
+            } | Sort-Object) -join "`n"
+          }
+          if ((Get-TreeReceipt $expected) -cne (Get-TreeReceipt $actual)) {
+            throw 'Packaged extension files differ from the pinned candidate tree'
+          }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
+          python tests/windows_premium_native_handoff.py --exe "$env:PRODUCTION_PORTABLE" --source exact-source --native-helper bundled-browser/ywd-browser-host.exe --out capture/Browser
+      - name: Verify Download Properties and genuine Windows Shell Properties
+        if: matrix.lane == 'properties'
+        run: python tests/windows_desktop_properties_qa.py "$env:PRODUCTION_PORTABLE" --out capture/Properties
+      - name: Verify Original default, Appearance switching and relaunch
+        if: matrix.lane == 'selector-queues'
+        shell: pwsh
+        run: |
+          python tests/windows_premium_owner_portable.py "$env:PRODUCTION_PORTABLE"
+          $result = $LASTEXITCODE
+          if (Test-Path qa-design-v2/owner-portable) { Copy-Item -Recurse qa-design-v2/owner-portable capture/Owner-selector }
+          exit $result
+      - name: Verify compact queue Files and Schedule
+        if: ${{ !cancelled() && matrix.lane == 'selector-queues' && env.PRODUCTION_PORTABLE != '' }}
+        run: python tests/windows_premium_compact_queue.py "$env:PRODUCTION_PORTABLE" --out capture/Compact-Queues --commit "$env:CANDIDATE" --sha256 "$env:EXPECTED_PORTABLE"
+      - name: Record actual Windows resize with running downloads
+        if: matrix.lane == 'resize'
+        run: python tests/windows_premium_resize_video.py "$env:PRODUCTION_PORTABLE" --out capture/Resize
+      - name: Verify expanded archive and genuine Details tabs
+        if: matrix.lane == 'archive'
+        run: python tests/windows_premium_resize_video.py "$env:PRODUCTION_PORTABLE" --out capture/Archive-tabs --inspector-only
+      - name: Record ordinary native startup without staging or slowing history
+        if: matrix.lane == 'startup'
+        run: python tests/windows_premium_natural_startup.py --exe "$env:PRODUCTION_PORTABLE" --out capture/Natural-startup
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v0537-exact-production-windows-${{ matrix.lane }}
+          path: capture/
+          if-no-files-found: warn
+          retention-days: 7

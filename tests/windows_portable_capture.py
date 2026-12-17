@@ -17,8 +17,9 @@ from urllib.request import ProxyHandler, build_opener
 
 def require_receipt(executable):
     """Refuse instrumented/stale executables and require a matching build receipt."""
-    if executable.name != 'YWD-Premium-V2-Portable-QA.exe':
-        raise ValueError(f'Not the clean Owner portable: {executable.name}')
+    production_name=re.fullmatch(r'You-Want-Download-(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-Portable\.exe', executable.name)
+    if executable.name != 'YWD-Premium-V2-Portable-QA.exe' and not production_name:
+        raise ValueError(f'Not a clean Owner or production portable: {executable.name}')
     commit = executable.with_name('COMMIT.txt').read_text(encoding='ascii').strip()
     if not re.fullmatch('[a-f0-9]{40}', commit):
         raise ValueError('Missing exact full candidate commit')
