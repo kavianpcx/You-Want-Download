@@ -124,6 +124,42 @@
    '.v2-details-tabs','#settings-screen','#updates-screen','#queues-dialog','#add-dialog',
    '.v2-package-parts','#new-download','.v2-transfer-hero','.v2-transfer-speed','.v2-transfer-size','.download-row .file-text strong','.download-row .file-text small','.download-row .v2-state-pill','.download-row .bar-track','.v2-overview','.v2-command-bar','.v2-global-status','.rail','.download-row:not(.v2-package-row)','.multipart-prefix','.multipart-suffix','.v2-overview .v2-command','.setting-group:not([hidden])','.setting-group:not([hidden]) .setting-card','.setting-group:not([hidden]) .setting-card input','.setting-group:not([hidden]) .setting-card select','.settings-tab[aria-selected="true"]','#v2-proxy-draft','.v2-proxy-configured:not([hidden])','.scheduler-queue-button','.scheduler-queue-row.is-current','#queue-start-clock','#queue-end-clock','#queue-set','#updates-screen button','.v2-update-status','.v2-update-progress','#download-context:not([hidden])','.v2-name-tip:not([hidden])','.empty','[data-id="qa-long"] .file-text strong','[data-id="qa-long"] .multipart-prefix','[data-id="qa-long"] .multipart-suffix','#details .details-grid','#add-dialog button:disabled','#v2-command-palette'];
   const sample={reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,viewport:{width:innerWidth,height:innerHeight,dpr:devicePixelRatio,visualViewportScale:window.visualViewport?.scale,cssZoom:getComputedStyle(document.documentElement).zoom},queue:{name:document.getElementById('queue-selected-name')?.textContent,repeat:!!document.getElementById('queue-mode-repeat')?.checked,segments:document.querySelectorAll('.v2-timeline-track>span').length},records:Object.fromEntries(selectors.map(x=>[x,describe(x)]))};
+  const inViewport=node=>{
+   if(!node?.getClientRects().length)return false;
+   const box=node.getBoundingClientRect();
+   return box.width>0&&box.height>0&&box.left>=-1&&box.top>=-1&&box.right<=innerWidth+1&&box.bottom<=innerHeight+1;
+  };
+  const tip=document.querySelector('.v2-name-tip:not([hidden])');
+  const menu=document.querySelector('#download-context:not([hidden])');
+  const dropdown=[...document.querySelectorAll('.select-options:not([hidden])')].find(x=>x.getClientRects().length);
+  const target=document.querySelector('[data-id="qa-long"] .file-text strong');
+  const scroll=document.getElementById('settings-scroll');
+  const details=document.querySelector('#details:not([hidden])');
+  sample.longFile={
+   shownSuffix:target?.querySelector('.multipart-suffix')?.textContent,
+   fileName:target?.dataset.v2Tip,
+   fallbackName:target?.textContent,
+   isHovered:target?.matches(':hover')||false,
+   tooltip:tip?.textContent,
+   tooltipInViewport:inViewport(tip),
+   menuItems:menu?[...menu.querySelectorAll('[role=menuitem]')].filter(x=>x.getClientRects().length).map(x=>x.textContent.trim()):[],
+   menuInViewport:inViewport(menu),
+   detailName:details?.querySelector('#details-title')?.textContent,
+   technicalError:details?.querySelector('#detail-error')?.textContent,
+   emptyText:document.querySelector('#download-list .empty strong')?.textContent,
+   mountedLongRow:!!target
+  };
+  sample.dropdown=dropdown?{
+   label:dropdown.getAttribute('aria-label'),inViewport:inViewport(dropdown),
+   options:[...dropdown.querySelectorAll('[role=option]')].map(x=>({text:x.textContent,selected:x.getAttribute('aria-selected')==='true'}))
+  }:null;
+  const saveCue=document.getElementById('settings-saved-hint');
+  sample.settingsResult=saveCue?{state:saveCue.dataset.saveResult,text:saveCue.textContent}:null;
+  sample.settingsScroll=scroll?{
+   top:scroll.scrollTop,fullHeight:scroll.scrollHeight,viewportHeight:scroll.clientHeight,
+   rect:scroll.getBoundingClientRect().toJSON(),
+   keepInViewport:inViewport([...scroll.querySelectorAll('button')].find(x=>x.textContent.trim()==='Keep'))
+  }:null;
   runtime.ClipboardSetText('YWD-QA-LAYOUT:'+JSON.stringify(sample));
  },true);
  window.addEventListener('keydown',e=>{

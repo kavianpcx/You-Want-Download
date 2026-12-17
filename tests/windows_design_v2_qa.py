@@ -1,5 +1,6 @@
 """Isolated Windows QA: exact production webview, real Wails bindings and local files."""
 from hashlib import sha256
+from ctypes import wintypes
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -557,7 +558,12 @@ def main():
                     mouse.scroll(coords=(max(rect.left+10,rect.right-12),rect.top+8),wheel_dist=-9)
                     try:
                         click(w,'Keep',('Button',),False,8)
-                        pick(w,'Saved. Settings apply to new downloads.',('Text',),True,8)
+                        def saved_theme():
+                            snapshot=sample_layout(w,'theme-saved-'+theme.lower().replace(' ','-'))
+                            state=snapshot['settingsResult']
+                            return state if state and state.get('state')=='saved' and state['text'] in (
+                                'Saved. Settings apply to new downloads.','Settings saved.') else None
+                        wait(saved_theme,'Theme did not show successful persistence',10)
                     except Exception:
                         # Keep a failing theme check from invalidating the rest
                         # of the suite with an unrelated dirty-settings modal.
@@ -619,9 +625,9 @@ def main():
                         continue
                     resize(w,width,height)
                     def check(key):
-                        trace=sample_layout(w,f'responsive-{key}-{width}')
+                        trace=sample_layout(w,f'responsive-{key}-{width}x{height}')
                         assert trace['records']['html']['scrollWidth']<=trace['viewport']['width']+2, (key,width,'viewport scrolls horizontally')
-                        if width in (800,1024,1440):pic(w,f'responsive-{key}-{width}')
+                        if (width,height) in ((800,560),(1024,690),(1280,720),(1440,900)):pic(w,f'responsive-{key}-{width}x{height}')
                         return trace
                     action(w,'Settings')
                     for section in ['General','Appearance','Downloads','Files','Network']:
@@ -635,43 +641,110 @@ def main():
                         assert rect['right']<=trace['viewport']['width']+2 and rect['bottom']<=trace['viewport']['height']+2, ('Add URL exceeds viewport',width,rect)
                     finally:close_add()
             attempt('responsive-primary-surfaces',responsive_surfaces)
-            def hover_context_no_match():
-                resize(w,min(1440,desk_w),min(900,desk_h));action(w,'Failed')
-                row=pick(w,'Select '+long_name,('DataItem',),True,12)
-                r=row.rectangle()
-                trace=sample_layout(w,'premium-long-filename')
-                target=trace['records']['[data-id="qa-long"] .file-text strong']['rect']
-                dpr=trace['viewport']['dpr'];win=w.rectangle()
-                mouse.move(coords=(win.left+round(dpr*(target['x']+min(35,target['width']/2))),
-                                   win.top+round(dpr*(target['y']+target['height']/2))))
-                time.sleep(.65)
-                # Capture hover before the standard screenshot helper parks the cursor.
-                w.capture_as_image().save(out/'premium-hover-long-name.png')
-                hover=sample_layout(w,'premium-hover-long-name')
-                if not hover['records'].get('.v2-name-tip:not([hidden])'):
-                    limitations['hover-tooltip']='Pointer was moved onto the filename but the native probe did not see its tooltip.'
+            def prepare_long():
+                action(w,'Failed')
+                pick(w,'Select '+long_name,('DataItem',),True,10)
+            def file_point(records):
+                target=records['records']['[data-id="qa-long"] .file-text strong']['rect']
+                # CSS coordinates are relative to the actual WebView client area,
+                # not the outer window frame or its invisible Win32 borders.
+                origin=wintypes.POINT(0,0)
+                if not ctypes.windll.user32.ClientToScreen(ctypes.c_void_p(w.handle),ctypes.byref(origin)):
+                    raise ctypes.WinError()
+                dpr=records['viewport']['dpr']
+                return (origin.x+round(dpr*(target['x']+min(35,target['width']/2))),
+                        origin.y+round(dpr*(target['y']+target['height']/2)))
+            def scene_hover(label):
+                prepare_long()
+                trace=sample_layout(w,'premium-long-filename-'+label)
                 part=trace['records']['[data-id="qa-long"] .multipart-suffix']
-                assert part and part['displayed'] and not part['clipped'],'Long filename extension disappeared'
-                row.click_input(button='right',coords=(min(120,r.width()//3),r.height()//2))
+                assert part and part['displayed'] and not part['clipped'], ('Suffix disappeared or clipped',label,part)
+                assert trace['longFile']['shownSuffix'].endswith('.gz'), trace['longFile']
+                point=file_point(trace)
+                mouse.move(coords=(max(0,point[0]-75),max(0,point[1]-45)))
+                mouse.move(coords=point)
+                time.sleep(.35)
+                hover=sample_layout(w,'premium-long-filename-tooltip-'+label)['longFile']
+                assert hover.get('tooltip')==long_name and hover['isHovered'], ('Native full-name tooltip did not appear',label,hover)
+                assert hover['tooltipInViewport'],('Tooltip exceeded WebView client bounds',label,hover)
+                # The standard pic() parks the pointer, hiding the tooltip.
+                w.capture_as_image().save(out/f'premium-hover-long-name-{label}.png')
+            def scene_menu(label):
+                prepare_long()
+                point=file_point(sample_layout(w,'premium-context-menu-anchor-'+label))
+                mouse.click(button='right',coords=point)
                 try:
                     pick(w,'Download properties…',('MenuItem','Button'),False,8)
-                    pic(w,'premium-context-menu')
-                    sample_layout(w,'premium-context-menu')
-                finally:send_keys('{ESC}')
-                row=pick(w,'Select '+long_name,('DataItem',),True,12)
-                row.click_input(coords=(min(120,r.width()//3),r.height()//2))
-                pick(w,'Copy error details',('Button',),True,8)
-                pic(w,'premium-long-error-details');sample_layout(w,'premium-long-error-details')
-                click(w,'Close details')
+                    menu=sample_layout(w,'premium-context-menu-'+label)['longFile']
+                    assert menu['menuInViewport'] and 'Download properties…' in menu['menuItems'], menu
+                    w.capture_as_image().save(out/f'premium-context-menu-{label}.png')
+                finally:
+                    send_keys('{ESC}')
+            def scene_details(label):
+                prepare_long()
+                point=file_point(sample_layout(w,'premium-long-error-anchor-'+label))
+                mouse.click(coords=point)
+                try:
+                    pick(w,'Copy error details',('Button',),True,8)
+                    details=sample_layout(w,'premium-long-error-details-'+label)['longFile']
+                    assert details['detailName']==long_name and details['technicalError'].endswith(long_url), details
+                    pic(w,f'premium-long-error-details-{label}')
+                finally:
+                    click(w,'Close details',timeout=6)
+            def scene_no_results(label):
+                prepare_long()
                 search=pick(w,'Search downloads',('Edit',),True,8)
                 search.click_input();send_keys('^a')
                 clipboard(w,'qa no result unique 4729');send_keys('^v')
                 try:
                     pick(w,'No matching downloads',('Text','DataItem'),True,8)
-                    pic(w,'premium-no-results');sample_layout(w,'premium-no-results')
+                    empty=sample_layout(w,'premium-no-results-'+label)['longFile']
+                    assert empty['emptyText']=='No matching downloads' and not empty['mountedLongRow'], empty
+                    pic(w,f'premium-no-results-{label}')
                 finally:
                     search.click_input();send_keys('^a{BACKSPACE}')
-            attempt('premium-hover-context-and-no-results',hover_context_no_match)
+            def scene_dropdown(label):
+                prepare_long()
+                click(w,'Filter and sort')
+                try:
+                    click(w,'File type',('ComboBox','Button'),False,7)
+                    popup=sample_layout(w,'premium-file-type-dropdown-'+label)['dropdown']
+                    assert popup and popup['label']=='File type' and popup['inViewport'], popup
+                    assert any(x['selected'] and x['text']=='All types' for x in popup['options']), popup
+                    pic(w,f'premium-file-type-dropdown-{label}')
+                finally:
+                    send_keys('{ESC}{ESC}')
+            for width,height in [(800,560),(1024,690),(1280,720),(1440,900)]:
+                label=f'{width}x{height}'
+                if width>desk_w or height>desk_h:
+                    limitations['long-filename-scenes-'+label]='Hosted desktop too small'
+                    continue
+                resize(w,width,height)
+                for scene,run in [('tooltip',scene_hover),('context-menu',scene_menu),('error-details',scene_details),
+                                  ('no-results',scene_no_results),('file-type-dropdown',scene_dropdown)]:
+                    attempt(f'long-filename-{scene}-{label}',lambda run=run:run(label))
+            def compact_settings_end():
+                resize(w,800,560)
+                action(w,'Settings');select(w,'Appearance')
+                initial=sample_layout(w,'premium-settings-before-scroll-800x560')
+                scroller=initial['settingsScroll']
+                assert scroller and scroller['fullHeight']>scroller['viewportHeight'], scroller
+                origin=wintypes.POINT(0,0)
+                if not ctypes.windll.user32.ClientToScreen(ctypes.c_void_p(w.handle),ctypes.byref(origin)):
+                    raise ctypes.WinError()
+                r=scroller['rect'];dpr=initial['viewport']['dpr']
+                anchors=(origin.x+round(dpr*(r['x']+r['width']/2)),
+                         origin.y+round(dpr*(r['y']+r['height']/2)))
+                for _ in range(3):
+                    mouse.scroll(coords=anchors,wheel_dist=-12)
+                    time.sleep(.28)
+                end=sample_layout(w,'premium-settings-at-end-800x560')['settingsScroll']
+                assert end['keepInViewport'] and abs(end['fullHeight']-end['viewportHeight']-end['top'])<=2, end
+                for name in ['Revert','Keep']:pick(w,name,('Button',),False,6)
+                pic(w,'premium-settings-at-end-800x560')
+                all_page()
+            if desk_w>=800 and desk_h>=560:
+                attempt('compact-appearance-bottom-actions',compact_settings_end)
             def disabled_add():
                 all_page();action(w,'Add URL')
                 try:
