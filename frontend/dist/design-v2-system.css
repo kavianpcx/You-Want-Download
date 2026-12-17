@@ -139,15 +139,18 @@ html[data-interface-design="v2"] .v2-rail-shell .nav-btn:is(.selected,[aria-curr
 }
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn>svg{inline-size:var(--v2-icon);block-size:var(--v2-icon);stroke-width:1.55}
 html[data-interface-design="v2"] .v2-rail-shell :is(#navigation .nav-btn:has(.nav-number),.v2-saved-queue){
- display:grid;grid-template-columns:var(--v2-icon) minmax(0,1fr) minmax(3ch,max-content);
+ display:grid;grid-template-columns:var(--v2-icon) minmax(0,1fr) max-content;
 }
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn>span:not(.nav-number){
  min-inline-size:0;overflow-wrap:anywhere;white-space:normal;
 }
-html[data-interface-design="v2"] .v2-rail-shell .v2-queue-name{
- display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
- line-height:1.32;overflow-wrap:anywhere;unicode-bidi:isolate;
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>span.v2-queue-name{
+ display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35;
+ overflow-wrap:normal;unicode-bidi:isolate;
 }
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue{column-gap:8px;min-block-size:36px}
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>svg{opacity:.82}
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>.nav-number{min-inline-size:2ch}
 html[data-interface-design="v2"] .v2-rail-shell .nav-number{
  margin:0;color:var(--v2-secondary);background:transparent;text-align:end;white-space:nowrap;
  font:400 var(--v2-fine)/1.2 var(--v2-font);font-variant-numeric:tabular-nums;

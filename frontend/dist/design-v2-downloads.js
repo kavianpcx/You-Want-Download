@@ -235,7 +235,7 @@
   progressText.dir='ltr';progressText.append(el('span','',a.unknown?'—':Math.round(100*a.bytes/Math.max(1,a.size))+'%'),
    el('span','',formatSize(a.bytes)),el('span','v2-card-eta',eta));
   transfer.append(progress,progressText);
-  for(const cell of [name,transfer,status,stats,el('div','row-controls')]){
+  for(const cell of [name,stats,transfer,status,el('div','row-controls')]){
    cell.setAttribute('role','gridcell');row.append(cell);
   }
   row.addEventListener('keydown',e=>{
@@ -323,12 +323,14 @@
   pill.classList.add('v2-state-pill');
   pill.prepend(icon(statusGlyph[item.status]||'queue'));
   pill.removeAttribute('title');
-  node.replaceChildren(node.querySelector('.file-cell'),progress,node.querySelector('.status-cell'),stats,node.querySelector('.row-controls'));
+  node.replaceChildren(node.querySelector('.file-cell'),stats,progress,node.querySelector('.status-cell'),node.querySelector('.row-controls'));
   if(item.status==='error'){
    const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry');
       retry.replaceChildren(icon('v2-retry'),el('span','v2-retry-label','Retry'));}
-   const status=node.querySelector('.status-cell'), reason=downloadFailureReason(item.error||'');
-   const context=el('small','v2-row-error',reason);context.dataset.v2Tip=reason;status?.append(context);
+   const reason=downloadFailureReason(item.error||'');
+   const context=el('small','v2-row-error',reason);context.dataset.v2Tip=reason;
+   const source=file?.querySelector('small');
+   if(source){const metadata=el('div','v2-file-context');source.before(metadata);metadata.append(source,context);}
   }
   return node;
  };

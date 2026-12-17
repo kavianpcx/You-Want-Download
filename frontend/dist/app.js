@@ -1120,7 +1120,7 @@ function historyPlaceholder(list){
  const count=Math.max(2,Math.min(12,Math.ceil((list.clientHeight||464)/64)));
  for(let i=0;i<count;i++){
   const row=el('div','v2-history-skeleton-row');
-  for(const slot of ['identity','progress','status','stats','actions']){
+  for(const slot of ['identity','stats','progress','status','actions']){
    const group=el('span','v2-sk-slot v2-sk-'+slot);
    if(slot==='identity')group.append(el('i'),el('b'),el('small'));
    else if(slot==='progress'||slot==='stats')group.append(el('b'),el('small'));
