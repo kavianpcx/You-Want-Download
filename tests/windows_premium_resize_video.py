@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from threading import Lock, Thread
 import time
@@ -198,7 +199,20 @@ if __name__=='__main__':
     parser.add_argument('--out',required=True,type=lambda x:Path(x).resolve())
     args=parser.parse_args()
     desktop=screen_mode()
+    backdrop=None
     try:
+        # Put a blank, disposable surface behind the app. A continuous
+        # resizing recording must not expose unrelated runner consoles.
+        pythonw=Path(sys.executable).with_name('pythonw.exe')
+        backdrop=subprocess.Popen([str(pythonw),'-c',
+            "import tkinter as t; r=t.Tk(); r.title('YWD QA capture backdrop'); "
+            "r.configure(bg='#162135'); r.attributes('-fullscreen', True); r.mainloop()"])
+        qa_desktop=Desktop(backend='uia')
+        wait(lambda:any(w.is_visible() for w in qa_desktop.windows(title='YWD QA capture backdrop')),
+            'Disposable blank recording backdrop did not appear',12)
         capture(args.exe,args.out)
     finally:
+        if backdrop and backdrop.poll() is None:
+            backdrop.terminate()
+            backdrop.wait(5)
         if desktop:win32api.ChangeDisplaySettings(desktop,0)
