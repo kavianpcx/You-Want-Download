@@ -143,6 +143,16 @@
  const heading=el('header','v2-download-heading');
  const workspaceSummary=el('p','v2-download-summary','');
  workspaceSummary.setAttribute('aria-live','off');
+ // This is a complete localized phrase, not independently translated nouns
+ // around numbers. Refresh it on a language change even if no transfer ticks.
+ let headlineCounts={total:0,active:0,queued:0}, headlineLoading=false;
+ function renderWorkspaceSummary(){
+  const message=headlineLoading?t('Loading download history…'):
+   t('{total} downloads · {active} active · {queued} queued')
+    .replace(/\{(total|active|queued)\}/g,(_,key)=>localNumber(headlineCounts[key]));
+  textValue(workspaceSummary,message);
+ }
+ new MutationObserver(renderWorkspaceSummary).observe(root,{attributes:true,attributeFilter:['lang']});
  heading.append(el('h1','','Downloads'),workspaceSummary);
  const heroLane=el('div','v2-download-hero-lane');
  hero.append(speedMark,flux,chartBox,progressMetric);heroLane.append(hero,actions);
@@ -670,11 +680,9 @@
    direction.setAttribute('aria-label',dirText);
   }
    if(!$('downloads-screen').hidden)textValue(speed,waiting?'—':formatSpeed(a.speed));
-   textValue(workspaceSummary,waiting?t('Loading download history…'):[
-     localNumber(state.items.length)+' '+t('Downloads'),
-     localNumber(counts.downloading||0)+' '+t('active'),
-     localNumber(queued)+' '+t('queued')
-   ].join(' · '));
+   headlineCounts={total:state.items.length,active:counts.downloading||0,queued};
+   headlineLoading=waiting;
+   renderWorkspaceSummary();
    const known=!waiting&&a.size&&!a.unknown;
    hero.classList.toggle('v2-no-progress-total',!known);
    textValue(summary,waiting?'—':formatSize(a.bytes)+' / '+(a.unknown?'—':formatSize(a.size)));

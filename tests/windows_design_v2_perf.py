@@ -285,7 +285,7 @@ def main():
     targeted=group in ('warm-prior','warm-public')
     repeats=int(os.environ.get('YWD_PERF_REPEATS') or (8 if targeted else 3))
     if repeats not in range(1,11):raise ValueError('YWD_PERF_REPEATS must be between 1 and 10')
-    datasets={'warm-prior':[10000],'warm-public':[10000],'small':[0,10],'medium':[100,1000],'large':[5000,10000]}.get(group,[0,10,100,1000,5000,10000])
+    datasets={'patch-live':[],'fresh100':[100],'warm-prior':[10000],'warm-public':[10000],'small':[0,10],'medium':[100,1000],'large':[5000,10000]}.get(group,[0,10,100,1000,5000,10000])
     limits={'cold':'First launch with a new WebView user-data directory; OS disk cache is not flushed. Baseline/candidate alternate order.',
             'warm':'Second process launch with the same profile, still a new main process.',
             'sampling':f'{repeats} fresh-profile / warm pairs per design, edition, dataset; sample p95 is descriptive. Exact-marker per-pair deltas are also reported; no interpolation of missing baseline markers.',
@@ -297,7 +297,7 @@ def main():
             'native_window':'First UIA visibility observation includes probe overhead; not the usable shell milestone.'}
     def save():
         (OUT/'windows-performance.json').write_text(json.dumps(dict(host=platform.platform(),cpu_count=os.cpu_count(),physical_ram=psutil.virtual_memory().total,source=dict(baseline=os.environ.get('YWD_PERF_BASELINE_SHA'),candidate=os.environ.get('YWD_PERF_CANDIDATE_SHA')),limits=limits,scenarios=rows,summary=summary(rows),paired_startup=paired_startup(rows),transfer_soak=soaks,paired_throughput=paired_throughput(soaks)),indent=2))
-    for design in designs if group in ('','small') else []:
+    for design in designs if group in ('','small','patch-live') else []:
         for repeat in range(4):
             executions=list(zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])))
             if repeat%2:executions.reverse()

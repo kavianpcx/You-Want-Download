@@ -28,6 +28,22 @@ def require_receipt(executable):
     return commit, digest
 
 
+def require_expected_receipt(executable, legacy_pin):
+    """Cross-check a trusted CI source/binary pin against the artifact receipt."""
+    commit = os.getenv('CANDIDATE')
+    digest = os.getenv('EXPECTED_PORTABLE')
+    if commit is None and digest is None:
+        commit, digest = legacy_pin
+    if not commit or not digest:
+        raise ValueError('Provide both CANDIDATE and EXPECTED_PORTABLE')
+    if not re.fullmatch('[a-fA-F0-9]{40}', commit) or not re.fullmatch('[a-fA-F0-9]{64}', digest):
+        raise ValueError('Expected full Git commit and portable SHA-256 pins')
+    pin = (commit.lower(), digest.lower())
+    if require_receipt(executable) != pin:
+        raise ValueError('Owner portable receipt differs from the independently pinned candidate and SHA-256')
+    return pin
+
+
 def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')

@@ -39,6 +39,10 @@ def run(exe, out):
             cfg, _ = install_fixture(profile)
             prefs = cfg/'downloads.json'
             state = json.loads(prefs.read_text())
+            state['queues'].extend([
+                {'id':'import-reading','name':'Reading list','concurrency':2},
+                {'id':'import-desktop','name':'Desktop imports','concurrency':2},
+            ])
             target = profile/'Downloads'
             origin = f'http://127.0.0.1:{server.server_port}'
 
@@ -179,8 +183,14 @@ def run(exe, out):
 
                 def group():
                     nav('All downloads')
-                    nav(ARCHIVE)
-                    member=pick(w,'Select '+ARCHIVE+'.part01.rar',('DataItem',),True,8)
+                    find=pick(w,'Search downloads',('Edit',),True,5)
+                    find.click_input();send_keys('^a')
+                    clipboard(w,ARCHIVE);send_keys('^v')
+                    try:
+                        member=pick(w,'Select '+ARCHIVE+'.part01.rar',('DataItem',),True,2)
+                    except AssertionError:
+                        nav(ARCHIVE)
+                        member=pick(w,'Select '+ARCHIVE+'.part01.rar',('DataItem',),True,8)
                     member.click_input(coords=(110,max(4,member.rectangle().height()//2)))
                     pick(w,'Close details',('Button',),True,6)
                     try:
@@ -190,6 +200,7 @@ def run(exe, out):
                             shot('02-details-'+label.lower())
                     finally:
                         nav('Close details')
+                        find.click_input();send_keys('^a{BACKSPACE}')
                 def record(name, scene):
                     r=w.rectangle()
                     with record_region(out/(name+'.mp4'),(r.left,r.top,r.width(),r.height())):
@@ -202,6 +213,7 @@ def run(exe, out):
                     simple=[origin+'/sample.zip',origin+'/logo.png',origin+'/notes.pdf']
                     archive=[origin+'/course-assets.part%02d.rar'%i for i in range(1,14)]
                     chosen={'single':simple,'multipart':archive,'mixed-partial':simple+archive,
+                            'compact-dropdown':simple+archive,
                             '200':archive+[origin+'/sample-%03d.zip'%i for i in range(1,188)]}[mode]
                     scratch=inbox/'.write'
                     scratch.write_text(json.dumps({'links':chosen,'created':datetime.now(timezone.utc).isoformat()}),encoding='utf-8')
@@ -210,6 +222,24 @@ def run(exe, out):
                     view=wait(lambda:next((x for x in desk.windows(title=native) if x.is_visible()),None),
                               'Independent native import did not open',20)
                     try:
+                        if mode=='compact-dropdown':
+                            rect=w.rectangle()
+                            if not user32.SetWindowPos(ctypes.c_void_p(view.handle),0,rect.left+20,rect.top+16,580,450,0x04):
+                                raise ctypes.WinError()
+                            time.sleep(.45)
+                            click(view,'Filters',('Button',),False,8)
+                            click(view,'Select all visible',('CheckBox',),True,8)
+                            click(view,'Filters',('Button',),False,8)
+                            pick(view,'Start selected now',('Button',),True,8)
+                            shot('04-native-browser-import-compact',window=view)
+                            click(view,'Import settings',('Button',),False,8)
+                            click(view,'Add to queue',('CheckBox',),True,8)
+                            picker=pick(view,'Queue',('ComboBox',),True,8)
+                            picker.click_input()
+                            pick(view,'Desktop imports',('ListItem','Text','MenuItem','DataItem','TreeItem','Button'),True,8)
+                            shot('04-native-browser-import-compact-dropdown',park=False,window=view)
+                            send_keys('{ESC}')
+                            return
                         if mode=='200':
                             click(view,'Select all visible',('CheckBox',),True,10)
                             wait(lambda:any('200 selected' in x.window_text() for x in view.descendants(control_type='Text')),
@@ -223,7 +253,7 @@ def run(exe, out):
                     finally:
                         view.close()
                         wait(lambda:not any(x.is_visible() for x in desk.windows(title=native)),'Native import did not close',8)
-                for mode in ('single','multipart','mixed-partial','200'):
+                for mode in ('single','multipart','mixed-partial','200','compact-dropdown'):
                     attempt('browser-import-'+mode,lambda mode=mode:browser_import(mode))
 
                 def file_dropdown():

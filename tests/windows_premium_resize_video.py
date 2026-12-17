@@ -74,7 +74,7 @@ def sample_bytes():
         return stats.copy()
 
 
-def capture(exe, out):
+def capture(exe, out, *, inspector_only=False):
     out.mkdir(parents=True, exist_ok=True)
     manifest=NativeManifest(out/'CAPTURE-MANIFEST.json',exe) if exe.with_name('COMMIT.txt').exists() else None
     ffmpeg = shutil.which('ffmpeg')
@@ -177,6 +177,24 @@ def capture(exe, out):
             inspector()
             wait(lambda:all(sample_bytes().get(f'/live-{i}',0)>len(CHUNK) for i in range(len(NAMES))),'Both downloads did not start sending real loopback bytes',15)
             before=sample_bytes()
+            if inspector_only:
+                def shot(name):
+                    img=out/(name+'.png')
+                    w.set_focus();time.sleep(.28)
+                    w.capture_as_image().save(img)
+                    if manifest:manifest.add_window(img,w,name,'classic','en')
+                shot('02-expanded-package-and-details')
+                for tab,filename in [('Parts','02-details-parts'),('Advanced','02-details-advanced'),('Details','02-details-details')]:
+                    pick(w,tab,('Button',),True,9).click_input()
+                    inspector()
+                    if tab=='Advanced':
+                        pick(w,'Configured default connections',('Text','Group','DataItem'),False,8)
+                    shot(filename)
+                assert all(sample_bytes().get(k,0)>before[k] for k in before)
+                (out/'run-notes.json').write_text(json.dumps({'checks':{'expanded-archive':'pass','details-parts-and-advanced':'pass'},
+                    'archive_parts':13,'network_before':before,'network_after':sample_bytes(),
+                    'limits':'Exact native portable UI Automation and actual loopback traffic.'},indent=2))
+                return
             with (out/'ffmpeg.log').open('wb') as video_log:
                 recorder=subprocess.Popen([ffmpeg,'-y','-loglevel','error','-f','gdigrab','-framerate','30',
                     '-draw_mouse','1','-offset_x',str(ox),'-offset_y',str(oy),'-video_size',f'{large_w}x{large_h}',
@@ -241,6 +259,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser()
     parser.add_argument('exe',type=lambda x:Path(x).resolve(strict=True))
     parser.add_argument('--out',required=True,type=lambda x:Path(x).resolve())
+    parser.add_argument('--inspector-only',action='store_true')
     args=parser.parse_args()
     desktop=screen_mode()
     backdrop=None
@@ -254,7 +273,7 @@ if __name__=='__main__':
         qa_desktop=Desktop(backend='uia')
         wait(lambda:any(w.is_visible() for w in qa_desktop.windows(title='YWD QA capture backdrop')),
             'Disposable blank recording backdrop did not appear',12)
-        capture(args.exe,args.out)
+        capture(args.exe,args.out,inspector_only=args.inspector_only)
     finally:
         if backdrop and backdrop.poll() is None:
             backdrop.terminate()

@@ -3,7 +3,7 @@
  const api=window.go?.main?.App, runtime=window.runtime;
  if(!api?.QAPerfSample||!runtime)return;
  const entries=[], cap=16;
- for(const method of ['State','OpenHistory','HistoryPage','CloseHistory']){
+ for(const method of ['InterfaceDesign','State','OpenHistory','HistoryPage','CloseHistory']){
   const fn=api[method]?.bind(api);
   if(!fn)continue;
   api[method]=async(...args)=>{
@@ -13,6 +13,10 @@
   };
  }
  const once=(name)=>{if(!performance.getEntriesByName(name).length)performance.mark(name);};
+ window.addEventListener('ywd:design-v2',()=>once('qa-v2-activation-start'),{capture:true,once:true});
+ window.addEventListener('ywd:interface-ready',()=>once('qa-interface-assembled'),{capture:true,once:true});
+ const nav=()=>performance.getEntriesByType('navigation')[0]?.toJSON();
+ const resources=()=>performance.getEntriesByType('resource').map(e=>({file:e.name.split('/').at(-1).split('?')[0],initiator:e.initiatorType,start:e.startTime,end:e.responseEnd}));
  const root=document.documentElement;
  const watch=new MutationObserver(()=>{
   if(document.querySelector('.window-chrome')?.getClientRects().length)once('qa-shell-observed');
@@ -25,7 +29,7 @@
   marks:Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,e.startTime])),
   entries,ready:root.dataset.historyState||null,mounted:document.querySelectorAll('#download-list .download-row').length,
   nodes:document.querySelectorAll('*').length,design:root.dataset.interfaceDesign||'original',
-  version:navigator.userAgent
+  version:navigator.userAgent,navigation:nav(),resources:resources()
  });
  const emit=(label,data)=>api.QAPerfSample(label,JSON.stringify(data)).catch(()=>{});
  let startupTimer=setInterval(()=>{
@@ -39,8 +43,9 @@
  },150);
  // Bounded measurement of the actual number-only path; does not drive app state.
  const transfers=[];
- const v2=window.ywdV2Downloads;
- if(typeof v2?.patchWindow==='function'){
+ function measureTransferWindow(){
+  const v2=window.ywdV2Downloads;
+  if(typeof v2?.patchWindow!=='function')return;
   const patch=v2.patchWindow;
   v2.patchWindow=function(list,...args){
    const start=performance.now();
@@ -50,6 +55,10 @@
    return reused;
   };
  }
+ // The application exports the V2 window patcher during its activation listener,
+ // not while design-v2-downloads.js initially loads.
+ if(window.ywdV2Downloads)measureTransferWindow();
+ else window.addEventListener('ywd:design-v2',measureTransferWindow,{once:true});
  let running=false;
  setInterval(async()=>{
   if(running)return;

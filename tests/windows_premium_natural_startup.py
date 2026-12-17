@@ -24,9 +24,10 @@ from urllib.request import build_opener, ProxyHandler
 import win32gui, win32process
 from PIL import ImageGrab
 import websocket
+from windows_portable_capture import require_expected_receipt
 
-COMMIT='01fadbc7255514f2aad809b5f0268269c77c8b85'
-SHA='c1ed73f5b21ffb68f015ec48417dd5cfc0b615956fe9940f39dd3af234806e72'
+LEGACY_PIN=('01fadbc7255514f2aad809b5f0268269c77c8b85',
+            'c1ed73f5b21ffb68f015ec48417dd5cfc0b615956fe9940f39dd3af234806e72')
 NUM_ROWS=10_000
 TITLE='You Want Download'
 BACKDROP='YWD disposable blank startup capture'
@@ -87,11 +88,7 @@ def receiver(pipe, frames):
 def capture(exe,out):
     if os.name!='nt' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted':
         raise RuntimeError('Disposable hosted Windows environment only')
-    if (exe.name!='YWD-Premium-V2-Portable-QA.exe' or
-        exe.with_name('COMMIT.txt').read_text(encoding='ascii').strip()!=COMMIT or
-        exe.with_name('SHA256SUMS.txt').read_text(encoding='ascii').split()[0]!=SHA or
-        hashlib.sha256(exe.read_bytes()).hexdigest()!=SHA):
-        raise ValueError('Not the exact verified clean 01fadbc portable')
+    commit, digest=require_expected_receipt(exe,LEGACY_PIN)
     if win32gui.FindWindow(None,TITLE):
         raise RuntimeError('Another native app window exists; refusing to run over it')
     ffmpeg=shutil.which('ffmpeg')
@@ -108,7 +105,7 @@ def capture(exe,out):
     with socket.socket() as reserve:
         reserve.bind(('127.0.0.1',0))
         css_port=reserve.getsockname()[1]
-    result={'commit':COMMIT,'exe_sha256':SHA,'run_id':os.getenv('GITHUB_RUN_ID'),
+    result={'commit':commit,'exe_sha256':digest,'run_id':os.getenv('GITHUB_RUN_ID'),
       'environment':platform.platform(),'method':'Native Win32 hosted desktop recording, 30 fps requested; pre-roll blank backdrop. Read-only CDP observations, no artificial waiting in app.',
       'durable_records':NUM_ROWS,'native_work_area':[work.left,work.top,work.right,work.bottom],'capture_requested_fps':30,
       'skeleton_verified':False,'samples':[]}
@@ -228,7 +225,7 @@ def capture(exe,out):
             if result['skeleton_verified']:
                 proof=result['skeleton_capture']
                 g=proof['native_geometry']
-                write(out/'CAPTURE-MANIFEST.json', dict(schema_version=1,candidate_commit=COMMIT,portable_sha256=SHA,
+                write(out/'CAPTURE-MANIFEST.json', dict(schema_version=1,candidate_commit=commit,portable_sha256=digest,
                     environment=dict(os=result['environment'],runner_environment=os.getenv('RUNNER_ENVIRONMENT'),
                         run_id=os.getenv('GITHUB_RUN_ID'),job=os.getenv('GITHUB_JOB'),capture_source=result['method']),
                     screenshots=[dict(file=proof['file'],component='native-startup-skeleton',theme=proof['theme'],

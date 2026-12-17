@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 32
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[interaction-only]') && '{"lane":["native-browser","queue-motion"]}' || contains(github.event.head_commit.message || '', '[uia-only]') && '{"lane":["uia"]}' || contains(github.event.head_commit.message || '', '[debug-capture]') && '{"lane":["workspace","startup"]}' || contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[archive-only]') && '{"lane":["archive"]}' || contains(github.event.head_commit.message || '', '[interaction-only]') && '{"lane":["native-browser","queue-motion"]}' || contains(github.event.head_commit.message || '', '[uia-only]') && '{"lane":["uia"]}' || contains(github.event.head_commit.message || '', '[debug-capture]') && '{"lane":["workspace","startup"]}' || contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
     env:
       CANDIDATE: '01fadbc7255514f2aad809b5f0268269c77c8b85'
       YWD_EXACT_SOURCE_SHA: '01fadbc7255514f2aad809b5f0268269c77c8b85'
@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           paths=$(git diff --name-only "$CANDIDATE" HEAD)
-          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py|windows_portable_debug_probe\.py|windows_premium_natural_startup\.py|windows_premium_uia_gallery\.py|windows_premium_native_handoff\.py|windows_premium_compact_queue\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
+          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py|windows_portable_debug_probe\.py|windows_premium_natural_startup\.py|windows_premium_uia_gallery\.py|windows_premium_native_handoff\.py|windows_premium_compact_queue\.py|windows_premium_resize_video\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
             echo 'Unexpected difference from the pinned portable source'
             exit 1
           fi
@@ -113,6 +113,16 @@ jobs:
         with:
           name: final-clean-queue-motion
           path: supplemental/Compact-Queues/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Verify the expanded native archive and real Details tabs
+        if: matrix.lane == 'archive'
+        run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out archive-tabs --inspector-only
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.lane == 'archive' }}
+        with:
+          name: final-clean-archive-tabs
+          path: archive-tabs/
           if-no-files-found: warn
           retention-days: 7
       - name: Collect exact Windows gallery using native UI Automation and actual client bounds

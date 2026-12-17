@@ -19,10 +19,10 @@ from pywinauto import Desktop
 import win32api
 import win32con
 from windows_design_v2_qa import pick, screen_mode, wait
-from windows_portable_capture import NativeManifest, record_region, require_receipt, write_json
+from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
 
-CANDIDATE='01fadbc7255514f2aad809b5f0268269c77c8b85'
-OWNER_SHA='c1ed73f5b21ffb68f015ec48417dd5cfc0b615956fe9940f39dd3af234806e72'
+LEGACY_PIN=('01fadbc7255514f2aad809b5f0268269c77c8b85',
+            'c1ed73f5b21ffb68f015ec48417dd5cfc0b615956fe9940f39dd3af234806e72')
 ORIGIN='chrome-extension://bbgoclldighafaailfbnaobahnoagabm/'
 ATTR='data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm'
 TITLE='You Want Download'
@@ -84,9 +84,8 @@ def temporary_native_registration(path):
 def run(exe,helper,source,out):
     if os.name!='nt' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted':
         raise RuntimeError('Disposable hosted Windows CI only')
-    if require_receipt(exe)!=(CANDIDATE,OWNER_SHA):
-        raise ValueError('Not the expected exact clean 01fadbc Windows portable')
-    if subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()!=CANDIDATE:
+    commit, digest=require_expected_receipt(exe,LEGACY_PIN)
+    if subprocess.check_output(['git','-C',str(source),'rev-parse','HEAD'],text=True).strip()!=commit:
         raise ValueError('Extension source checkout must match the portable source SHA')
     subprocess.run(['git','-C',str(source),'diff','--quiet','HEAD','--','browser-extension','cmd/ywd-browser-host','internal/browserinbox','go.mod','go.sum'],check=True)
     extension=source/'browser-extension'
@@ -96,8 +95,8 @@ def run(exe,helper,source,out):
     desktop=Desktop(backend='uia')
     if any(x.is_visible() for x in desktop.windows(title=TITLE)):
         raise RuntimeError('An unrelated downloader window is already open; no overwrite')
-    report=dict(commit=CANDIDATE,exe_sha256=OWNER_SHA,native_helper_sha256=sha256(helper.read_bytes()).hexdigest(),
-        extension_source_commit=CANDIDATE,checks={},failures={},recordings=[],limits=[
+    report=dict(commit=commit,exe_sha256=digest,native_helper_sha256=sha256(helper.read_bytes()).hexdigest(),
+        extension_source_commit=commit,checks={},failures={},recordings=[],limits=[
         'Isolated headed Playwright Chromium and this exact portable only. Edge and physical DPI changes not claimed.',
         'Controlled selected URLs on loopback. Native import authentic; nothing submitted for download.'])
     orig=screen_mode()

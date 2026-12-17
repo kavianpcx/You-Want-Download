@@ -55,6 +55,7 @@
   "Resume all|ادامهٔ همه|Reanudar todo|Tümünü sürdür|استئناف الكل|Tout reprendre|Alle fortsetzen|すべて再開|모두 다시 시작|全部继续",
   "Ascending|صعودی|Ascendente|Artan|تصاعدي|Croissant|Aufsteigend|昇順|오름차순|升序",
   "Descending|نزولی|Descendente|Azalan|تنازلي|Décroissant|Absteigend|降順|내림차순|降序",
+  "{total} downloads · {active} active · {queued} queued|{total} دانلود · {active} فعال · {queued} در صف|Descargas: {total} · Activas: {active} · En cola: {queued}|{total} indirme · {active} etkin · {queued} kuyrukta|التنزيلات: {total} · النشطة: {active} · في الانتظار: {queued}|Téléchargements : {total} · Actifs : {active} · En attente : {queued}|Downloads: {total} · Aktiv: {active} · Wartend: {queued}|ダウンロード {total} 件 · 実行中 {active} 件 · 待機中 {queued} 件|다운로드 {total}개 · 진행 중 {active}개 · 대기 중 {queued}개|下载 {total} 项 · 进行中 {active} 项 · 排队中 {queued} 项",
   "active|فعال|activas|etkin|نشطة|actifs|aktiv|実行中|진행 중|进行中",
   "queued|در صف|en cola|kuyrukta|في الانتظار|en attente|wartend|待機中|대기 중|排队中",
   "Live speed|سرعت لحظه‌ای|Velocidad en directo|Anlık hız|السرعة الحالية|Vitesse en direct|Aktuelle Geschwindigkeit|現在の速度|실시간 속도|实时速度",
