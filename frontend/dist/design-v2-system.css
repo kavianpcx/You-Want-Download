@@ -2,6 +2,11 @@
    Keep the existing native input elements and application command listeners. */
 html[data-interface-design="v2"] {
  --v2-caption:13px;
+ /* Native WebView2 resolved both 500 and 600 to Segoe Semibold in the
+    Windows fixture. Use Regular for readable labels and reserve Semibold
+    for intentional headings. Do not rely on an intermediate font face. */
+ --v2-regular-weight:400;
+ --v2-heading-weight:600;
  --v2-chrome:52px;
  --v2-status-height:38px;
  --v2-interactive-line:color-mix(in srgb,var(--v2-secondary) 25%,var(--v2-surface));
@@ -13,11 +18,17 @@ html[data-interface-design="v2"] {
 html[data-interface-design="v2"]:is([lang="fa"],[lang="ar"]){
  --v2-font:"Segoe UI Variable","Segoe UI",Tahoma,"Noto Sans Arabic",Arial,"DejaVu Sans",system-ui,sans-serif;
 }
-html[data-interface-design="v2"]:is([lang="ja"],[lang="ko"],[lang="zh-Hans"]){
- --v2-font:"Segoe UI Variable","Segoe UI","Yu Gothic UI","Malgun Gothic","Microsoft YaHei UI",Arial,"DejaVu Sans",system-ui,sans-serif;
+html[data-interface-design="v2"][lang="ja"]{
+ --v2-font:"Segoe UI Variable","Segoe UI","Yu Gothic UI",Meiryo,system-ui,sans-serif;
+}
+html[data-interface-design="v2"][lang="ko"]{
+ --v2-font:"Segoe UI Variable","Segoe UI","Malgun Gothic",system-ui,sans-serif;
+}
+html[data-interface-design="v2"][lang="zh-Hans"]{
+ --v2-font:"Segoe UI Variable","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
 }
 html[data-interface-design="v2"] :is(.v2-button,.primary-btn,.secondary-btn,.v2-icon-button,.icon-btn,.v2-overflow,.v2-title-search,.v2-command-close,.v2-queue-plus){
- font-family:var(--v2-font);font-weight:500;line-height:1.35;letter-spacing:normal;
+ font-family:var(--v2-font);font-weight:var(--v2-regular-weight);line-height:1.35;letter-spacing:normal;
 }
 html[data-interface-design="v2"] :is(.v2-button,.primary-btn,.secondary-btn){
  min-block-size:var(--v2-control);height:auto;padding:7px 12px;font-size:var(--v2-caption);

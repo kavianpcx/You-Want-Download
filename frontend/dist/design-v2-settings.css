@@ -116,7 +116,7 @@ html[data-interface-design=v2] #settings-screen>.screen-heading p{display:none}
 .v2-settings-nav .settings-tab{
  display:flex;align-items:center;gap:9px;min-block-size:40px;padding-inline:10px;
  text-align:start;white-space:normal;overflow-wrap:anywhere;border-radius:8px;
- font:500 var(--v2-caption)/1.35 var(--v2-font);color:var(--v2-secondary);
+ font:var(--v2-regular-weight) var(--v2-caption)/1.35 var(--v2-font);color:var(--v2-secondary);
 }
 .v2-settings-nav .settings-tab[hidden]{display:none}
 .v2-settings-nav .settings-tab.selected{
@@ -148,7 +148,7 @@ html[data-interface-design=v2] :is(.setting-card,.network-controls){
  padding:12px 0;gap:12px;min-block-size:64px;min-inline-size:0;
 }
 html[data-interface-design=v2] #settings-screen .setting-card h2{
- font:550 var(--v2-body)/1.35 var(--v2-font);margin:0;
+ font:var(--v2-regular-weight) var(--v2-body)/1.35 var(--v2-font);margin:0;
 }
 html[data-interface-design=v2] #settings-screen :is(.setting-card p,.setting-foot){
  font:400 var(--v2-caption)/1.5 var(--v2-font);color:var(--v2-secondary);

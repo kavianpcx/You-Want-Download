@@ -69,7 +69,7 @@ html[data-interface-design=v2] .files-table :is(.file-size,.file-format){
  font:400 var(--v2-fine)/1.35 var(--v2-font);font-variant-numeric:tabular-nums;
  color:var(--v2-secondary);overflow:hidden;text-overflow:ellipsis;
 }
-html[data-interface-design=v2] .files-table .file-name{font:500 var(--v2-body)/1.35 var(--v2-font)}
+html[data-interface-design=v2] .files-table .file-name{font:var(--v2-regular-weight) var(--v2-body)/1.35 var(--v2-font)}
 html[data-interface-design=v2] .files-table .v2-review-member .file-name{font:400 var(--v2-caption)/1.35 var(--v2-font)}
 html[data-interface-design=v2] .files-table .source-cell .link{color:var(--v2-secondary);text-align:start}
 html[data-interface-design=v2] .type[data-kind=archive]{color:var(--v2-accent);background:var(--v2-selected)}
@@ -141,7 +141,7 @@ html[data-interface-design=v2] .v2-review-dock footer{
 }
 html[data-interface-design=v2] footer button{
  display:inline-flex;align-items:center;justify-content:center;gap:8px;inline-size:auto;min-block-size:36px;block-size:auto;
- padding:6px 12px;border-radius:8px;white-space:normal;font:500 var(--v2-caption)/1.35 var(--v2-font);
+ padding:6px 12px;border-radius:8px;white-space:normal;font:var(--v2-regular-weight) var(--v2-caption)/1.35 var(--v2-font);
 }
 html[data-interface-design=v2] footer button::after{display:none}
 html[data-interface-design=v2] footer button svg{inline-size:17px;block-size:17px}

@@ -44,7 +44,7 @@ def main():
                    url:'https://downloads.example.net/docs.pdf',status:'paused',total:400000,downloaded:100000});
             """)
             expect(downloads.locator('#download-list .v2-state-pill').first).to_be_visible()
-            assert style(downloads, '#download-list [data-id="type-preview"] .file-text strong') == [14,500,18.9]
+            assert style(downloads, '#download-list [data-id="type-preview"] .file-text strong') == [14,400,18.9]
             assert style(downloads, '#download-list [data-id="type-preview"] .file-text small') == [12,400,16.2]
             assert style(downloads, '.v2-transfer-speed')[1] == 600
             downloads.locator('.v2-filter[data-filter="error"]').click()
@@ -63,7 +63,7 @@ def main():
             queues.locator('#open-named-queues').click()
             expect(queues.locator('#queues-dialog[open]')).to_be_visible()
             assert style(queues,'.scheduler-header h2') == [24,600,28.8]
-            assert style(queues,'.scheduler-choice label')[0:2] == [13,500]
+            assert style(queues,'.scheduler-choice label')[0:2] == [13,400]
             assert style(queues,'.queue-note')[0:2] == [13,400]
             for width in (800,1024,1280,1440,1920):
                 queues.set_viewport_size({"width":width,"height":560 if width==800 else 900})

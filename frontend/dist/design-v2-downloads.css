@@ -103,7 +103,7 @@ html[data-interface-design="v2"] .v2-list-selection{
 html[data-interface-design="v2"] :is(.v2-download-action,.v2-filter){
  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-inline-size:0;
  min-block-size:var(--v2-control);padding:4px 10px;border:1px solid var(--v2-border);border-radius:var(--v2-radius);
- background:var(--v2-surface);color:var(--v2-text);font:500 var(--v2-caption)/1.35 var(--v2-font);
+ background:var(--v2-surface);color:var(--v2-text);font:var(--v2-regular-weight) var(--v2-caption)/1.35 var(--v2-font);
 }
 html[data-interface-design="v2"] :is(.v2-download-action,.v2-filter):hover:not(:disabled){background:var(--v2-hover)}
 html[data-interface-design="v2"] :is(.v2-filter,.v2-details-tabs button)[aria-pressed=true]{
@@ -153,9 +153,11 @@ html[data-interface-design="v2"] #downloads-screen .download-row .file-cell{gap:
 html[data-interface-design="v2"] #downloads-screen .download-row .file-icon{
  display:grid;place-items:center;inline-size:32px;block-size:32px;flex:0 0 32px;
 }
-html[data-interface-design="v2"] #downloads-screen .download-row .file-text strong,
+html[data-interface-design="v2"] #downloads-screen .download-row .file-text strong{
+ color:var(--v2-text);font:var(--v2-regular-weight) var(--v2-body)/1.35 var(--v2-font);
+}
 html[data-interface-design="v2"] #downloads-screen .v2-package-title button{
- color:var(--v2-text);font:500 var(--v2-body)/1.35 var(--v2-font);
+ color:var(--v2-text);font:var(--v2-heading-weight) var(--v2-body)/1.35 var(--v2-font);
 }
 html[data-interface-design="v2"] #downloads-screen .download-row .file-text small,
 html[data-interface-design="v2"] .v2-package-meta{
@@ -175,13 +177,13 @@ html[data-interface-design="v2"] .v2-row-stats{
 }
 html[data-interface-design="v2"][dir="rtl"] .v2-row-stats{text-align:left}
 html[data-interface-design="v2"] .v2-row-stats :is(strong,small){font-size:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-html[data-interface-design="v2"] .v2-row-stats strong{color:var(--v2-text);font-weight:500}
+html[data-interface-design="v2"] .v2-row-stats strong{color:var(--v2-text);font-weight:var(--v2-regular-weight)}
 html[data-interface-design="v2"] .v2-row-stats small{color:var(--v2-secondary);font-weight:400}
 html[data-interface-design="v2"] #downloads-screen .status-cell{min-inline-size:0}
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill{
  display:inline-flex;align-items:center;gap:5px;max-inline-size:100%;padding:3px 7px;
  border-radius:999px;background:var(--v2-hover);color:var(--v2-secondary);
- font:500 var(--v2-fine)/1.3 var(--v2-font);
+ font:var(--v2-regular-weight) var(--v2-fine)/1.3 var(--v2-font);
 }
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill::before{display:none}
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill>span{min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
