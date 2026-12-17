@@ -9,14 +9,25 @@ import (
 	"image/png"
 	"strings"
 	"sync"
+	"time"
 )
 
 var extensions = strings.Fields("zip rar 7z tar gz bz2 xz zst tgz tbz2 txz pdf txt doc docx xls xlsx ppt pptx csv rtf epub odt ods md jpg jpeg png gif webp svg avif bmp tif tiff ico heic mp3 wav flac m4a aac ogg opus wma exe msi msix appx mp4 m4v mkv avi mov webm wmv mpg mpeg ts html htm iso cab")
+
+// Keys are restricted to the finite extensions table before allocation.
 var cache sync.Map
+var workers = make(chan struct{}, 2)
+
+type iconKey struct {
+	ext  string
+	size int
+}
 
 type iconResult struct {
-	once sync.Once
-	data string
+	checked time.Time
+	mu      sync.Mutex
+	data    string
+	expires time.Time
 }
 
 func extension(raw string) string {
@@ -30,21 +41,42 @@ func extension(raw string) string {
 }
 
 // DataURL returns a PNG data URL or an empty string when unavailable.
-func DataURL(raw string) string {
+func DataURL(raw string) string { return DataURLAt(raw, 32, false) }
+
+// DataURLAt accepts only the 32/64px buckets. Foreground refresh is throttled
+// independently of the ordinary cache expiry.
+func DataURLAt(raw string, size int, refresh bool) string {
+	if size != 32 && size != 64 {
+		return ""
+	}
+
 	ext := extension(raw)
 	if ext == "" {
 		return ""
 	}
-	entry, _ := cache.LoadOrStore(ext, &iconResult{})
+	entry, _ := cache.LoadOrStore(iconKey{ext, size}, &iconResult{})
 	result := entry.(*iconResult)
-	result.once.Do(func() {
-		if icon := associatedIcon(ext); icon != nil {
-			var buffer bytes.Buffer
-			if png.Encode(&buffer, icon) == nil {
-				result.data = "data:image/png;base64," + base64.StdEncoding.EncodeToString(buffer.Bytes())
-			}
+	result.mu.Lock()
+	defer result.mu.Unlock()
+	if time.Now().Before(result.expires) && (!refresh || time.Since(result.checked) < 3*time.Second) {
+		return result.data
+	}
+	result.data = ""
+	workers <- struct{}{}
+	defer func() { <-workers }()
+	if icon := associatedIcon(ext, size); icon != nil {
+		var buffer bytes.Buffer
+		if png.Encode(&buffer, icon) == nil && buffer.Len() <= 20000 {
+			result.data = "data:image/png;base64," + base64.StdEncoding.EncodeToString(buffer.Bytes())
 		}
-	})
+	}
+	ttl := 15 * time.Second
+	if result.data != "" {
+		ttl = 75 * time.Second
+	}
+	result.checked = time.Now()
+	result.expires = result.checked.Add(ttl)
+
 	return result.data
 }
 

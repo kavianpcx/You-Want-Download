@@ -16,6 +16,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/kavianpcx/You-Want-Download/internal/fileicons"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -282,6 +283,12 @@ type QueueSchedulerWindow struct {
 }
 
 func (s *QueueSchedulerWindow) Init() schedulerOpen { return s.boot }
+func (s *QueueSchedulerWindow) DownloadTypeIcon(extension string) string {
+	return fileicons.DataURL(extension)
+}
+func (s *QueueSchedulerWindow) DownloadTypeIconAt(extension string, size int, refresh bool) string {
+	return fileicons.DataURLAt(extension, size, refresh)
+}
 func (s *QueueSchedulerWindow) ChoosePropertyDirectory() (string, error) {
 	if s.boot.PropertyID == "" {
 		return "", errors.New("directory picker unavailable")

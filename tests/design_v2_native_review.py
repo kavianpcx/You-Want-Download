@@ -12,7 +12,7 @@ class Handler(SimpleHTTPRequestHandler):
         pass
     def translate_path(self, path):
         if path in ('/theme-tokens.css','/pink-brand.svg','/pink-pointer.svg','/design-v2.css','/design-v2-system.css',
-                    '/locale-copy.js','/design-v2-locales.js','/localization.js'):
+                    '/locale-copy.js','/design-v2-locales.js','/localization.js','/file-icons.js'):
             return str(root/'frontend'/'dist'/path.lstrip('/'))
         return super().translate_path(path)
 

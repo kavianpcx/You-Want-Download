@@ -371,3 +371,19 @@
 [data-interface-design=v2] .v2-queues-page #queue-jobs .v2-queue-member-label{
  inline-size:calc(100% - 46px);gap:1px;
 }
+
+/* Keep the icon slot stable when an OS resource replaces the vector. */
+[data-interface-design=v2] :is(.v2-queues-page,.v2-queue-import) .v2-queue-file-icon{
+ display:inline-grid;place-items:center;inline-size:18px;block-size:18px;
+ flex:none;vertical-align:middle;margin-inline-end:5px;color:var(--v2-icon-ink,var(--v2-accent));
+}
+[data-interface-design=v2] .v2-queue-file-icon :is(svg,img){inline-size:17px;block-size:17px;object-fit:contain}
+[data-interface-design=v2] .queue-import-row .v2-queue-file-icon{margin-inline-end:0}
+
+[data-interface-design=v2] .v2-paste-add-identity{
+ display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:6px;min-inline-size:0;
+}
+[data-interface-design=v2] .v2-paste-add-identity .paste-file-icon{
+ display:grid;place-items:center;inline-size:20px;block-size:20px;color:var(--v2-secondary);
+}
+[data-interface-design=v2] .v2-paste-add-identity :is(svg,img){inline-size:16px;block-size:16px;object-fit:contain}

@@ -563,7 +563,11 @@
        const item=el('li'), label=el('label','queue-import-row');
        const check=el('input');check.type='checkbox';check.value=job.id;check.dataset.blocked=String(!!reason);
        check.setAttribute('aria-label',job.fileName);
-       const type=fileType(job.fileName), fileIcon=icon(type==='other'?'file':'file-'+type);
+       const type=fileType(job.fileName);
+       const fallback=()=>icon(type==='other'?'file':'file-'+type);
+       const modern=manager.classList.contains('v2-queues-page');
+       const fileIcon=modern?el('span','v2-queue-file-icon'):fallback();
+       if(modern){if(window.ywdFileIcons)window.ywdFileIcons.render(fileIcon,job.fileName,type,fallback);else fileIcon.append(fallback());}
        const name=filenameLabel('span','queue-import-name',job.fileName), status=el('small','queue-import-status',displayStatus(job));
        name.title=job.fileName;
        const detail=el('small','queue-import-reason',description);
@@ -707,7 +711,9 @@
        const eta=el('td'), actionCell=el('td'), actions=el('div','queue-member-actions');
        name.scope='row';const type=fileType(job.fileName);
        const modern=manager.classList.contains('v2-queues-page');
-       const glyph=icon(type==='other'?'file':'file-'+type),title=filenameLabel('span','',job.fileName);
+       const fallback=()=>icon(type==='other'?'file':'file-'+type);
+       const glyph=modern?el('span','v2-queue-file-icon'):fallback(),title=filenameLabel('span','',job.fileName);
+       if(modern){if(window.ywdFileIcons)window.ywdFileIcons.render(glyph,job.fileName,type,fallback);else glyph.append(fallback());}
        if(modern){
          const grip=el('span','v2-queue-grip');grip.append(icon('grip'));grip.setAttribute('aria-hidden','true');
          const info=el('span','v2-queue-member-label');info.append(title);
