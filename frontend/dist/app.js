@@ -1317,7 +1317,7 @@ async function startup(){
 const props=$('download-properties');
 const propFields=[$('properties-url'),$('properties-folder'),$('properties-name')];
 const propRestart=$('properties-restart'), propSave=$('properties-save'), propPause=$('properties-pause');
-let propID='', propInitial=[], propBusy=false, propNeedsRestart=false, propNativeKey='', propConfigured=0;
+let propID='', propInitial=[], propBusy=false, propNeedsRestart=false, propNativeKey='', propConfigured=0, propQueueName='';
 const propWindows=$('properties-windows'), propCopyPath=$('properties-copy-path'), propCopyLink=$('properties-copy-link'), propCopyName=$('properties-copy-name');
 const propJob=()=>state.items.find(i=>i.id===propID);
 function propertyEditPlan(item){
@@ -1364,10 +1364,14 @@ function propertiesUpdate(){
  const summary=$('properties-transfer');
  const added=item?.createdAt?new Date(item.createdAt):null;
  const configured=propertiesCompanion?propConfigured:state.settings?.segments;
+ const extension=item?.fileName?.match(/[^\s./\\]([.][a-z0-9]{1,12})$/i)?.[1]?.toUpperCase()||'';
+ const queueName=item?.queueId?(propertiesCompanion?propQueueName:state.queues?.find(q=>q.id===item.queueId)?.name)||'':'';
  const values=item?[
+  ['File type',extension||'Unknown type',!!extension],
+  ['Queue',queueName||'—',true],
   ...(added&&!isNaN(added)?[['Date added',added.toLocaleString(document.documentElement.lang||undefined)]]:[]),
   ['Downloaded',formatSize(item.downloaded)+' / '+formatSize(item.total)],
-  ...(item.total!=null&&item.status!=='completed'?[['Remaining',formatSize(Math.max(0,item.total-(item.downloaded||0)))]]:[]),
+  ...(item.total!=null?[['Remaining',formatSize(Math.max(0,item.total-(item.downloaded||0)))]]:[]),
   ...(item.status==='downloading'?[['Live speed',formatSpeed(item.speed)],['Time remaining',formatETA(item)]]:[]),
   ...(Number.isInteger(configured)&&configured>0?[['Configured default connections',String(configured)]]:[]),
   ...(item.singleConnection?[['Transfer mode','Single stream']]:item.parts?.length?[['Planned ranges',String(item.parts.length)]]:[]),
@@ -1381,11 +1385,15 @@ function propertiesUpdate(){
    const wrapper=el('div');wrapper.append(term,data);return wrapper;
   }));
  }
- values.forEach(([,value],index)=>{
+ values.forEach(([label,value,literalValue],index)=>{
   const data=summary.children[index].lastElementChild;
   const literal=/^[\d—]/u.test(value);
   if(literal)data.dir='ltr';else data.removeAttribute('dir');
-  data.toggleAttribute('data-no-translate',literal);
+  if(label==='Queue'&&queueName)data.dir='auto';
+  else if(literalValue)data.dir='ltr';
+  data.toggleAttribute('data-no-translate',literal||!!literalValue);
+  if(label==='Queue'&&queueName)data.title=queueName;
+  else data.removeAttribute('title');
   if(data.textContent!==value)data.textContent=value;
  });
  let help=editable?'Changing only the name keeps saved data. Paused downloads resume only when you choose to.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
@@ -1469,7 +1477,7 @@ props.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.s
  }
  async function propsRefresh(){
   const next=await api.State();
-  state.items=next.items||[];if(propertiesCompanion)propConfigured=next.configuredConnections||0;if(document.documentElement.dataset.interfaceDesign==='v2'&&Array.isArray(next.queues))state.queues=next.queues;window.syncNamedQueueState?.(next);refresh();
+  state.items=next.items||[];if(propertiesCompanion){propConfigured=next.configuredConnections||0;propQueueName=next.queueName||'';}if(document.documentElement.dataset.interfaceDesign==='v2'&&Array.isArray(next.queues))state.queues=next.queues;window.syncNamedQueueState?.(next);refresh();
  }
  propPause.onclick=()=>propsRun(async()=>{await api.Pause(propID);await propsRefresh();});
  $('properties-browse').onclick=()=>propsRun(async()=>{const folder=await api.ChooseDirectory();if(folder)propFields[1].value=folder;});
@@ -1527,6 +1535,7 @@ async function startupPropertiesWindow(){
   const {id,url}=await propertiesCompanion.startup();
   const next=await api.State();
   propConfigured=next.configuredConnections||0;
+  propQueueName=next.queueName||'';
   state.items=next.items||[];
   if(!state.items.length){propertiesCompanion.close();return}
   openDownloadProperties(id,url);
@@ -1534,7 +1543,7 @@ async function startupPropertiesWindow(){
   setInterval(async()=>{
    if(reading||propBusy||!props.open)return;
    reading=true;
-   try{const next=await api.State();state.items=next.items||[];propConfigured=next.configuredConnections||0;propertiesUpdate()}catch(_){}
+   try{const next=await api.State();state.items=next.items||[];propConfigured=next.configuredConnections||0;propQueueName=next.queueName||'';propertiesUpdate()}catch(_){}
    finally{reading=false}
   },650);
  } catch(_){propertiesCompanion.close()}

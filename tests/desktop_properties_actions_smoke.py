@@ -13,9 +13,11 @@ MORE=r"""
 const completed=fixture.jobs.find(j=>j.id==='complete');
 const folder=['C:', 'Downloads'].join(String.fromCharCode(92));
 const target=name=>[folder,name].join(String.fromCharCode(92));
-Object.assign(completed,{directory:folder,target:target('Complete.zip'),total:42,downloaded:42,sha256:'a'.repeat(64),createdAt:'2026-01-02T10:00:00Z'});
+Object.assign(completed,{directory:folder,target:target('Complete.zip'),total:42,downloaded:42,queueId:'type-queue',sha256:'a'.repeat(64),createdAt:'2026-01-02T10:00:00Z'});
 fixture.jobs.push({...completed,id:'missing',fileName:'Missing.zip',target:target('Missing.zip')});
 const app=window.go.main.App;
+const initialState=app.State;
+app.State=async(...args)=>({...await initialState(...args),queues:[{id:'type-queue',name:'Fixture queue گزارش'}]});
 app.InterfaceDesign=async()=>location.search.includes('native-v2')?'v2':'original';
 app.CompletedFileActions=async id=>{fixture.calls.push(['can-show',id]);return {fileExists:id==='complete',windowsProperties:id==='complete'}};
 app.OpenFile=async id=>{fixture.calls.push(['open-file',id]);return null};
@@ -48,6 +50,8 @@ def run(browser, url, v2):
     expect(prop.locator('#properties-identity-name')).to_have_text('Complete.zip')
     expect(prop.locator('#properties-transfer')).to_contain_text('42 B / 42 B')
     expect(prop.locator('#properties-transfer')).to_contain_text('Date added')
+    expect(prop.locator('#properties-transfer')).to_contain_text('.ZIP')
+    expect(prop.locator('#properties-transfer')).to_contain_text('Fixture queue گزارش')
     expect(prop.locator('#properties-transfer')).to_contain_text('Configured default connections')
     prop.get_by_text('File path and checksum',exact=True).click()
     expect(prop.locator('#properties-technical-path')).to_have_text(r'C:\Downloads\Complete.zip')

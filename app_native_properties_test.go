@@ -59,3 +59,39 @@ func TestPropertiesCompanionRestrictsOperationsToOneDownload(t *testing.T) {
 		t.Fatalf("Pause didn't reach job: %+v %v", j, err)
 	}
 }
+
+func TestPropertiesCompanionReadsOnlyTheCurrentQueueName(t *testing.T) {
+	dir := t.TempDir()
+	e := downloader.New(filepath.Join(dir, "state.json"), dir)
+	if err := e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	const name = "Work گزارش"
+	qid, err := e.SaveBatch(downloader.BatchRequest{URLs: []string{"https://example.test/one.zip"}, QueueName: name})
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs := e.QueueListState().Items
+	if len(jobs) != 1 || jobs[0].QueueID != qid {
+		t.Fatalf("fixture queue unexpected: %+v", jobs)
+	}
+	a := &App{engine: e}
+	get := func() string {
+		t.Helper()
+		s, err := a.propertiesCall(&propertiesSession{id: jobs[0].ID}, schedulerRequest{Method: "State"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s.(map[string]any)["queueName"].(string)
+	}
+	if got := get(); got != name {
+		t.Fatalf("queue = %q, want %q", got, name)
+	}
+	if err := e.RenameQueue(qid, "Renamed"); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(); got != "Renamed" {
+		t.Fatalf("the companion did not observe the new queue name: %q", got)
+	}
+}

@@ -27,6 +27,9 @@ Queues|Colas|Kuyruklar|قوائم الانتظار|Files d’attente|Warteschlan
 Named queues|Colas con nombre|Adlandırılmış kuyruklar|قوائم انتظار مسمّاة|Files nommées|Benannte Warteschlangen|名前付きキュー|이름 있는 대기열|命名队列
 New queue|Nueva cola|Yeni kuyruk|قائمة انتظار جديدة|Nouvelle file|Neue Warteschlange|新しいキュー|새 대기열|新建队列
 Add to queue|Añadir a la cola|Kuyruğa ekle|أضف إلى قائمة الانتظار|Ajouter à la file|Zur Warteschlange hinzufügen|キューに追加|대기열에 추가|加入队列
+File type|Tipo de archivo|Dosya türü|نوع الملف|Type de fichier|Dateityp|ファイルの種類|파일 형식|文件类型
+Unknown type|Tipo desconocido|Bilinmeyen tür|نوع غير معروف|Type inconnu|Unbekannter Typ|不明な形式|알 수 없는 형식|未知类型
+Queue|Cola|Kuyruk|قائمة الانتظار|File d’attente|Warteschlange|キュー|대기열|队列
 Queue settings|Ajustes de la cola|Kuyruk ayarları|إعدادات قائمة الانتظار|Paramètres de la file|Warteschlangeneinstellungen|キュー設定|대기열 설정|队列设置
 Add URL|Añadir URL|URL ekle|أضف رابطًا|Ajouter une URL|URL hinzufügen|URL を追加|URL 추가|添加网址
 Add URLs|Añadir URL|URL’ler ekle|أضف روابط|Ajouter des URL|URLs hinzufügen|URL を追加|URL 추가|添加多个网址

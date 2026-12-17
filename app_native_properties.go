@@ -27,7 +27,7 @@ func (a *App) propertiesCall(s *propertiesSession, req schedulerRequest) (any, e
 		if err != nil {
 			return map[string]any{"items": []*downloader.Job{}}, nil
 		}
-		return map[string]any{"items": []*downloader.Job{j}, "configuredConnections": a.engine.ConfiguredConnections()}, nil
+		return map[string]any{"items": []*downloader.Job{j}, "configuredConnections": a.engine.ConfiguredConnections(), "queueName": a.engine.QueueNameForProperties(j.QueueID)}, nil
 	}
 	if len(req.Args) == 0 {
 		return nil, bad
