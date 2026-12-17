@@ -35,7 +35,9 @@ def run(exe, out, mode):
                                 target=str(p),status=status,total=19,downloaded=19 if status=='completed' else 0,
                                 url='https://example.test/fixture-'+str(len(records)+1),createdAt='2026-01-02T10:00:00Z'))
         records[0]['sha256']=sha256((dst/actual).read_bytes()).hexdigest()
-        (cfg/'downloads.json').write_text(json.dumps(dict(items=records,settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst)))),encoding='utf-8')
+        records[0]['queueId']='qa-media'
+        queues=[dict(id='qa-media',name='QA media گزارش',concurrency=1)]
+        (cfg/'downloads.json').write_text(json.dumps(dict(items=records,queues=queues,settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst)))),encoding='utf-8')
         env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(home/'Local'),USERPROFILE=str(home),
                  WEBVIEW2_USER_DATA_FOLDER=str(home/'WebView2'))
         proc=subprocess.Popen([str(exe)],cwd=home,env=env)
@@ -68,6 +70,8 @@ def run(exe, out, mode):
             pwin=properties(actual)
             pick(pwin,'Windows Properties…',('Button',),False,12)
             pick(pwin,'Date added',('Text',),False,10)
+            pick(pwin,'.TXT',('Text',),True,10)
+            pick(pwin,'QA media گزارش',('Text',),True,10)
             pick(pwin,'Configured default connections',('Text',),False,10)
             screenshot(pwin,'transfer-properties')
             pick(pwin,'Windows Properties…',('Button',),False,12).click_input()
