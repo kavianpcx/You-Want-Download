@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pywinauto import Desktop, mouse
+from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import pick, wait
 from windows_typography_review import seed, native_window, click_button, PACKAGE
 from windows_rc_probe_details import U, REQUESTS, current, switch, metrics
@@ -167,6 +168,11 @@ def run(exe,out,label,host,flow,design='v2'):
                 pick(w,'Copy link',('Button',),True,12)
                 time.sleep(2)
                 capture(w,out,here+'-archive-and-open-details',actual,data,flow)
+                if request==(1440,900) and any(x.is_visible() and x.window_text()=='Show 7 more parts' for x in w.descendants(control_type='Button')):
+                    click_button(w,'Show 7 more parts')
+                    pick(w,'Select '+PACKAGE+'.part07.rar',('DataItem',),True,12)
+                    capture(w,out,here+'-all-archive-parts-expanded',actual,data,flow)
+                    (out/(here+'-archive-disclosure.json')).write_text(json.dumps({'keyboardAccessibleButton':'Show 7 more parts','firstRevealed':PACKAGE+'.part07.rar','visibleAfterInvoke':True}))
                 click_button(w,'Close details')
                 click_button(w,PACKAGE)
                 if request==(1440,900):
@@ -214,7 +220,13 @@ def run(exe,out,label,host,flow,design='v2'):
                 if locale=='ar':
                     click_button(w,'Settings');click_button(w,'General')
                 combo=pick(w,translated_picker,('ComboBox',),True,12)
-                combo.click_input();pick(w,lang,('ListItem','Text'),True,10).click_input()
+                combo.click_input()
+                if locale=='fa':
+                    # Use the actual keyboard order of the native HTML select in RTL.
+                    # Clicking an off-screen UI Automation list item can select its neighbor.
+                    send_keys('{HOME}{DOWN}{ENTER}')
+                else:
+                    pick(w,lang,('ListItem','Text'),True,10).click_input()
                 wait(lambda:render_observation(data).get('lang')==locale,'language did not commit '+locale,10)
                 if locale=='ar':
                     click_button(w,translated_downloads)

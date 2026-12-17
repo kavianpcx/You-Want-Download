@@ -30,6 +30,10 @@ payload="""(function () {
     result.inspectorPoints=document.querySelector('#details polyline')?.getAttribute('points')||'';
     result.detailVisible=!!visible(document.querySelector('#details'));
     result.parts=[...document.querySelectorAll('.v2-package-row progress')].length;
+    result.visibleArchiveChildren=[...document.querySelectorAll('.v2-package-child:not(.v2-package-more)')].filter(e=>e.getBoundingClientRect().top<document.querySelector('#download-list')?.getBoundingClientRect().bottom).length;
+    result.disclosure=document.querySelector('[data-part=package-more]')?.textContent?.trim()||'';
+    const listRect=document.querySelector('#download-list')?.getBoundingClientRect();
+    result.visibleActiveRows=[...document.querySelectorAll('#download-list .download-row')].filter(e=>listRect&&e.getBoundingClientRect().top>=listRect.top-1&&e.getBoundingClientRect().bottom<=listRect.bottom+1&&e.querySelector('.v2-state-pill.downloading')).map(e=>e.querySelector('.file-text strong,.v2-package-title button')?.textContent?.trim()||'').filter(Boolean);
 
     result.mode=document.documentElement.dataset.interfaceDesign||'original';
     const forms = [...document.querySelectorAll('button[data-settings-tab][aria-selected="true"]')];
