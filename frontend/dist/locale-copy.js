@@ -46,6 +46,18 @@ Remove from list?|¿Quitar de la lista?|Listeden kaldırılsın mı?|إزالة 
 Downloaded files will not be deleted.|No se borrarán los archivos descargados.|İndirilen dosyalar silinmez.|لن تُحذف الملفات المنزّلة.|Les fichiers téléchargés ne seront pas supprimés.|Heruntergeladene Dateien werden nicht gelöscht.|ダウンロード済みファイルは削除されません。|다운로드한 파일은 삭제되지 않습니다.|不会删除已下载的文件。
 Open folder|Abrir carpeta|Klasörü aç|افتح المجلد|Ouvrir le dossier|Ordner öffnen|フォルダーを開く|폴더 열기|打开文件夹
 Properties|Propiedades|Özellikler|الخصائص|Propriétés|Eigenschaften|プロパティ|속성|属性
+Configured default connections|Conexiones predeterminadas configuradas|Yapılandırılmış varsayılan bağlantılar|الاتصالات الافتراضية المضبوطة|Connexions par défaut configurées|Konfigurierte Standardverbindungen|既定の接続数の設定|기본 연결 수 설정|已配置的默认连接数
+Date added|Fecha de adición|Eklenme tarihi|تاريخ الإضافة|Date d’ajout|Hinzugefügt am|追加日|추가한 날짜|添加日期
+File path and checksum|Ruta del archivo y suma de verificación|Dosya yolu ve sağlama toplamı|مسار الملف والمجموع الاختباري|Chemin du fichier et somme de contrôle|Dateipfad und Prüfsumme|ファイルパスとチェックサム|파일 경로와 체크섬|文件路径和校验和
+Destination path|Ruta de destino|Hedef yolu|مسار الوجهة|Chemin de destination|Zielpfad|保存先のパス|대상 경로|目标路径
+Expected SHA-256|SHA-256 esperado|Beklenen SHA-256|قيمة SHA-256 المتوقعة|SHA-256 attendu|Erwarteter SHA-256|想定される SHA-256|예상 SHA-256|预期 SHA-256
+Copy file name|Copiar nombre del archivo|Dosya adını kopyala|نسخ اسم الملف|Copier le nom du fichier|Dateinamen kopieren|ファイル名をコピー|파일 이름 복사|复制文件名
+Download properties…|Propiedades de la descarga…|İndirme özellikleri…|خصائص التنزيل…|Propriétés du téléchargement…|Downloadeigenschaften…|ダウンロードのプロパティ…|다운로드 속성…|下载属性…
+Windows Properties…|Propiedades de Windows…|Windows Özellikleri…|خصائص Windows…|Propriétés Windows…|Windows-Eigenschaften…|Windows のプロパティ…|Windows 속성…|Windows 属性…
+Copy destination path|Copiar ruta de destino|Hedef yolu kopyala|نسخ مسار الوجهة|Copier le chemin de destination|Zielpfad kopieren|保存先のパスをコピー|대상 경로 복사|复制目标路径
+Last download error|Último error de descarga|Son indirme hatası|آخر خطأ في التنزيل|Dernière erreur de téléchargement|Letzter Downloadfehler|直近のダウンロードエラー|최근 다운로드 오류|最近的下载错误
+Windows Properties is only available for an existing completed file|Las propiedades de Windows solo están disponibles si el archivo descargado existe|Windows Özellikleri yalnızca diskte bulunan tamamlanmış bir dosya için kullanılabilir|خصائص Windows متاحة فقط لملف مكتمل موجود على القرص|Les propriétés Windows sont disponibles seulement si le fichier téléchargé existe|Windows-Eigenschaften sind nur für eine vorhandene, vollständig heruntergeladene Datei verfügbar|Windows のプロパティは、ダウンロードが完了して実在するファイルにのみ使用できます|Windows 속성은 완료되어 디스크에 있는 파일에만 사용할 수 있습니다|Windows 属性仅适用于已完成且实际存在的文件
+Windows could not open this file's Properties|Windows no pudo abrir las propiedades de este archivo|Windows bu dosyanın özelliklerini açamadı|تعذر على Windows فتح خصائص هذا الملف|Windows n’a pas pu ouvrir les propriétés de ce fichier|Windows konnte die Eigenschaften dieser Datei nicht öffnen|Windows でこのファイルのプロパティを開けませんでした|Windows에서 이 파일의 속성을 열 수 없습니다|Windows 无法打开此文件的属性
 Download properties|Propiedades de la descarga|İndirme özellikleri|خصائص التنزيل|Propriétés du téléchargement|Downloadeigenschaften|ダウンロードのプロパティ|다운로드 속성|下载属性
 Search|Buscar|Ara|بحث|Rechercher|Suchen|検索|검색|搜索
 Search downloads|Buscar descargas|İndirmelerde ara|ابحث في التنزيلات|Rechercher des téléchargements|Downloads suchen|ダウンロードを検索|다운로드 검색|搜索下载

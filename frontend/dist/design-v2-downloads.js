@@ -503,15 +503,22 @@
     if(!g)for(const [idx,p] of (item.parts||[]).entries())section.append(kv(t('Part')+' '+localNumber(idx+1),formatSize(p.start)+' – '+formatSize(p.end)));
    }
   }
-  const actionShape=JSON.stringify([item.id,item.status,item.error,item.url,item.mirrorUrl]);
+  const actionShape=JSON.stringify([item.id,item.status,item.error,item.url,item.mirrorUrl,item.target]);
   if(controls.dataset.shape===actionShape)return;
   controls.dataset.shape=actionShape;
   const more=[command('Copy link','link',()=>copy(item.mirrorUrl||item.url))];
   if(api?.OpenDownloadInBrowser)more.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
   if(item.status==='error')more.push(command('Retry','v2-retry',()=>runRows('Resume',[item])),command('Copy error details','clipboard',()=>copy(item.error)));
   if(item.status==='completed'&&api?.ShowFile)more.push(command('Open folder','folder',()=>task('ShowFile',item.id)));
-  if(item.status==='completed'&&api?.OpenFile)more.push(command('Open file','download',()=>task('OpenFile',item.id)));
+
+  if(item.target)more.push(command('Copy destination path','clipboard',()=>void copyPropertyValue(item.target)));
+  let windows,open;
+  if(item.status==='completed'&&api?.OpenFile){open=command('Open file','download',()=>task('OpenFile',item.id));more.push(open);}
+  if(item.status==='completed'&&api?.ShowWindowsProperties){
+   windows=command('Windows Properties…','file',()=>task('ShowWindowsProperties',item.id));more.push(windows);
+  }
   controls.replaceChildren(...more);
+  if(windows||open)enableCompletedFileActions({windows,open},item,()=>panel.isConnected&&controls.dataset.shape===actionShape);
  }
  const tip=el('div','v2-name-tip');tip.setAttribute('role','tooltip');tip.hidden=true;document.body.append(tip);
  let hoveredName=null;

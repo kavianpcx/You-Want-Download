@@ -489,6 +489,27 @@ $('remove-download-accept').addEventListener('click',()=>{
  const action=removeAction;removeAction=null;removeDialog.close();
  action?.();
 });
+async function copyPropertyValue(value){
+ if(!value)return;
+ try{
+  if(window.runtime?.ClipboardSetText){
+   if(await window.runtime.ClipboardSetText(value)===false)throw Error();
+  }else await navigator.clipboard.writeText(value);
+ }catch(_){report('Could not copy to clipboard.','error')}
+}
+function enableCompletedFileActions({windows,open},item,current,onShow){
+ for(const button of [windows,open])if(button){button.hidden=true;button.disabled=true;}
+ if(preview||item?.status!=='completed'||!api?.CompletedFileActions||(!windows&&!open))return;
+ Promise.resolve().then(()=>api.CompletedFileActions(item.id)).then(result=>{
+  if(!current())return;
+  let changed=false;
+  for(const [button,enabled] of [[windows,result?.windowsProperties],[open,result?.fileExists]]){
+   if(enabled!==true||!button?.isConnected)continue;
+   button.hidden=false;button.disabled=false;changed=true;
+  }
+  if(changed)onShow?.();
+ }).catch(()=>{});
+}
 function showDownloadMenu(i,x,y){
  if(!selectedIds.has(i.id))selectRow(i.id);
  const selectedNow=()=>selectedItems();
@@ -514,6 +535,7 @@ function showDownloadMenu(i,x,y){
    }
   });
   menu.append(b);
+  return b;
  };
  const suffix=group.length>1?' selected':'';
  add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
@@ -527,7 +549,17 @@ function showDownloadMenu(i,x,y){
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
    group.every(j=>!busyRows.has(j.id)&&j.status!=='completed'),
    'Choose a destination. Running files pause without losing progress.',true);
- add('Properties…','info',()=>openPropertiesSurface(i.id),true);
+ add(isV2()?'Download properties…':'Properties…','info',()=>openPropertiesSurface(i.id),true);
+ if(group.length===1){
+  const job=group[0];
+  if(job.target)add('Copy destination path','clipboard',jobs=>{if(jobs.length===1)void copyPropertyValue(jobs[0].target)});
+  if(job.status==='completed'){
+   const windows=api?.ShowWindowsProperties?add('Windows Properties…','info',jobs=>{if(jobs.length===1)void task('ShowWindowsProperties',jobs[0].id)},false):null;
+   const open=api?.OpenFile?add('Open file','download',jobs=>{if(jobs.length===1)void task('OpenFile',jobs[0].id)},false):null;
+   enableCompletedFileActions({windows,open},job,
+    ()=>!menu.hidden&&contextRow===i.id&&selectedNow().length===1&&selectedNow()[0].id===job.id,positionMenu);
+  }
+ }
  if(group.some(j=>j.queueId))add('Remove from queue','close',async jobs=>{
   const result=await task('RemoveFromQueue',jobs.map(j=>j.id));
   if(result!==undefined)report('Removed from the queue. Files and progress kept.');
@@ -539,9 +571,12 @@ function showDownloadMenu(i,x,y){
  };
  add('Remove'+suffix+'…','trash',remove,group.every(j=>!busyRows.has(j.id)));
  menu.hidden=false;
- const bounds=menu.getBoundingClientRect();
- menu.style.left=Math.max(4,Math.min(x,innerWidth-bounds.width-4))+'px';
- menu.style.top=Math.max(4,Math.min(y,innerHeight-bounds.height-4))+'px';
+ function positionMenu(){
+  const bounds=menu.getBoundingClientRect();
+  menu.style.left=Math.max(4,Math.min(x,innerWidth-bounds.width-4))+'px';
+  menu.style.top=Math.max(4,Math.min(y,innerHeight-bounds.height-4))+'px';
+ }
+ positionMenu();
  menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
 }
 const associatedIcons=new Map();
@@ -624,6 +659,7 @@ function row(i){
   if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();openFromButton(more);return}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selectVisible(true);return}
   if(e.target!==r)return;
+  if(e.altKey&&e.key==='Enter'){e.preventDefault();e.stopPropagation();openPropertiesSurface(i.id);return}
   if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRow(i.id,{toggle:e.key===' '||e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:e.key==='Enter'});return}
   if(r.dataset.listIndex!==undefined&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
    const current=Number(r.dataset.listIndex), last=listRows.length-1;
@@ -1301,7 +1337,8 @@ async function startup(){
 const props=$('download-properties');
 const propFields=[$('properties-url'),$('properties-folder'),$('properties-name')];
 const propRestart=$('properties-restart'), propSave=$('properties-save'), propPause=$('properties-pause');
-let propID='', propInitial=[], propBusy=false, propNeedsRestart=false;
+let propID='', propInitial=[], propBusy=false, propNeedsRestart=false, propNativeKey='', propConfigured=0;
+const propWindows=$('properties-windows'), propCopyPath=$('properties-copy-path'), propCopyLink=$('properties-copy-link'), propCopyName=$('properties-copy-name');
 const propJob=()=>state.items.find(i=>i.id===propID);
 function propertyEditPlan(item){
  const [url,folder,fileName]=propFields.map(f=>f.value.trim());
@@ -1327,7 +1364,50 @@ function propertiesUpdate(){
  $('properties-status').textContent=item?(item.queueHeld?'Held':(statuses[item.status]||item.status)):'Download no longer exists';
  const lastError=$('properties-last-error');
  lastError.hidden=!item?.error;
- lastError.textContent=item?.error?'Last download error: '+item.error:'';
+ const rawError=$('properties-error-text');
+ if(rawError.textContent!==(item?.error||''))rawError.textContent=item?.error||'';
+ propCopyPath.hidden=!item?.target;
+ propCopyName.hidden=!item?.fileName;
+ const technical=$('properties-technical');
+ technical.hidden=!(item?.target||item?.sha256);
+ for(const [key,value] of [['path',item?.target],['checksum',item?.sha256]]){
+  const node=$('properties-technical-'+key);
+  node.parentElement.hidden=!value;
+  if(node.textContent!==(value||''))node.textContent=value||'';
+ }
+ propCopyLink.hidden=!(item?.mirrorUrl||item?.url);
+ const availability=JSON.stringify([item?.id,item?.status,item?.target]);
+ if(availability!==propNativeKey){
+  propNativeKey=availability;
+  enableCompletedFileActions({windows:api?.ShowWindowsProperties?propWindows:null},item,()=>props.open&&availability===propNativeKey);
+ }
+ const summary=$('properties-transfer');
+ const added=item?.createdAt?new Date(item.createdAt):null;
+ const configured=propertiesCompanion?propConfigured:state.settings?.segments;
+ const values=item?[
+  ...(added&&!isNaN(added)?[['Date added',added.toLocaleString(document.documentElement.lang||undefined)]]:[]),
+  ['Downloaded',formatSize(item.downloaded)+' / '+formatSize(item.total)],
+  ...(item.total!=null&&item.status!=='completed'?[['Remaining',formatSize(Math.max(0,item.total-(item.downloaded||0)))]]:[]),
+  ...(item.status==='downloading'?[['Live speed',formatSpeed(item.speed)],['Time remaining',formatETA(item)]]:[]),
+  ...(Number.isInteger(configured)&&configured>0?[['Configured default connections',String(configured)]]:[]),
+  ...(item.singleConnection?[['Transfer mode','Single stream']]:item.parts?.length?[['Planned ranges',String(item.parts.length)]]:[]),
+  ['Integrity check',item.verified?'SHA-256 verified':item.sha256?'SHA-256 supplied':'—']
+ ]:[];
+ const summaryShape=JSON.stringify(values.map(([label])=>label));
+ if(summary.dataset.shape!==summaryShape){
+  summary.dataset.shape=summaryShape;summary.hidden=!values.length;
+  summary.replaceChildren(...values.map(([label])=>{
+   const term=el('dt','',label), data=el('dd');
+   const wrapper=el('div');wrapper.append(term,data);return wrapper;
+  }));
+ }
+ values.forEach(([,value],index)=>{
+  const data=summary.children[index].lastElementChild;
+  const literal=/^[\d—]/u.test(value);
+  if(literal)data.dir='ltr';else data.removeAttribute('dir');
+  data.toggleAttribute('data-no-translate',literal);
+  if(data.textContent!==value)data.textContent=value;
+ });
  let help=editable?'Changing only the name keeps saved data. Paused downloads resume only when you choose to.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
  if(editable&&item?.mirrorUrl)help='A replacement server is selected. Resume checks the finished file against the original SHA-256. Paste the original URL again to switch back.';
  if(keep){
@@ -1366,20 +1446,31 @@ function openDownloadProperties(id,replacementURL){
  if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
  const item=state.items.find(i=>i.id===id);
  if(!item)return;
- propID=id;propNeedsRestart=false;
+ propID=id;propNeedsRestart=false;propNativeKey='';propWindows.hidden=true;
+ $('properties-technical').open=false;
+ const identity=$('properties-identity-name'), source=$('properties-identity-source'), glyph=$('properties-file-icon');
+ identity.textContent=item.fileName||'—';identity.title=item.fileName||'';
+ try{source.textContent=new URL(item.mirrorUrl||item.url).hostname}catch(_){source.textContent=''}
+ if(window.ywdFileIcons?.render)window.ywdFileIcons.render(glyph,item.fileName,fileType(item.fileName));
+ else{glyph.replaceChildren(icon('file'))}
+
  propInitial=[item.mirrorUrl||item.url||'',item.directory||'',item.fileName||''];
  propFields.forEach((f,i)=>{f.value=propInitial[i]});
  if(replacementURL&&['paused','queued','error'].includes(item.status)&&!item.queueHeld)propFields[0].value=replacementURL;
  propRestart.checked=false;
  propFields[0].removeAttribute('aria-invalid');
  $('properties-feedback').textContent='';
- props.show();propertiesUpdate();propFields[0].focus();
+ props.show();propertiesUpdate();(propFields[0].readOnly?$('properties-cancel'):propFields[0]).focus();
 }
 const closePropertyView=()=>{props.close();if(propertiesCompanion)propertiesCompanion.close()};
 const propsClose=()=>{if(!propBusy)closePropertyView()};
 props.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();propsClose()}});
  $('properties-close').onclick=propsClose;
  $('properties-cancel').onclick=propsClose;
+ propCopyPath.onclick=()=>void copyPropertyValue(propJob()?.target);
+ propCopyName.onclick=()=>void copyPropertyValue(propJob()?.fileName);
+ propCopyLink.onclick=()=>void copyPropertyValue(propJob()?.mirrorUrl||propJob()?.url);
+ propWindows.onclick=()=>void propsRun(async()=>{await api.ShowWindowsProperties(propID)});
  props.addEventListener('cancel',e=>{if(propBusy)e.preventDefault()});
  props.addEventListener('close',()=>document.querySelector('#download-list .download-row[aria-selected="true"]')?.focus({preventScroll:true}));
  $('properties-form').addEventListener('input',()=>{
@@ -1398,7 +1489,7 @@ props.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.s
  }
  async function propsRefresh(){
   const next=await api.State();
-  state.items=next.items||[];if(document.documentElement.dataset.interfaceDesign==='v2'&&Array.isArray(next.queues))state.queues=next.queues;window.syncNamedQueueState?.(next);refresh();
+  state.items=next.items||[];if(propertiesCompanion)propConfigured=next.configuredConnections||0;if(document.documentElement.dataset.interfaceDesign==='v2'&&Array.isArray(next.queues))state.queues=next.queues;window.syncNamedQueueState?.(next);refresh();
  }
  propPause.onclick=()=>propsRun(async()=>{await api.Pause(propID);await propsRefresh();});
  $('properties-browse').onclick=()=>propsRun(async()=>{const folder=await api.ChooseDirectory();if(folder)propFields[1].value=folder;});
@@ -1455,6 +1546,7 @@ async function startupPropertiesWindow(){
  try {
   const {id,url}=await propertiesCompanion.startup();
   const next=await api.State();
+  propConfigured=next.configuredConnections||0;
   state.items=next.items||[];
   if(!state.items.length){propertiesCompanion.close();return}
   openDownloadProperties(id,url);
@@ -1462,7 +1554,7 @@ async function startupPropertiesWindow(){
   setInterval(async()=>{
    if(reading||propBusy||!props.open)return;
    reading=true;
-   try{state.items=(await api.State()).items||[];propertiesUpdate()}catch(_){}
+   try{const next=await api.State();state.items=next.items||[];propConfigured=next.configuredConnections||0;propertiesUpdate()}catch(_){}
    finally{reading=false}
   },650);
  } catch(_){propertiesCompanion.close()}
