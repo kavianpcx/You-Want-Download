@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 32
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[debug-capture]') && '{"lane":["workspace","startup"]}' || contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[uia-only]') && '{"lane":["uia"]}' || contains(github.event.head_commit.message || '', '[debug-capture]') && '{"lane":["workspace","startup"]}' || contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
     env:
       CANDIDATE: '01fadbc7255514f2aad809b5f0268269c77c8b85'
       YWD_EXACT_SOURCE_SHA: '01fadbc7255514f2aad809b5f0268269c77c8b85'
@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           paths=$(git diff --name-only "$CANDIDATE" HEAD)
-          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py|windows_portable_debug_probe\.py|windows_premium_natural_startup\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
+          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py|windows_portable_debug_probe\.py|windows_premium_natural_startup\.py|windows_premium_uia_gallery\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
             echo 'Unexpected difference from the pinned portable source'
             exit 1
           fi
@@ -48,7 +48,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/setup-go@v5
-        if: matrix.lane == 'workspace'
+        if: matrix.lane == 'workspace' || matrix.lane == 'uia'
         with:
           go-version: '1.24.x'
       - name: Prepare disposable native QA dependencies
@@ -63,7 +63,7 @@ jobs:
           }
       - name: Prepare actual Chromium and native host
         id: browser
-        if: matrix.lane == 'workspace'
+        if: matrix.lane == 'workspace' || matrix.lane == 'uia'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force build/bin | Out-Null
@@ -83,6 +83,19 @@ jobs:
       - name: Record actual Windows resize with live transfers
         if: ${{ !cancelled() && matrix.lane == 'secondary' && !contains(github.event.head_commit.message || '', '[properties-only]') }}
         run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
+      - name: Collect exact Windows gallery using native UI Automation and actual client bounds
+        if: ${{ !cancelled() && matrix.lane == 'uia' }}
+        env:
+          YWD_QA_NATIVE_BROWSER: ${{ steps.browser.conclusion == 'success' && '1' || '0' }}
+          YWD_QA_NATIVE_HELPER: build/bin/ywd-browser-host.exe
+        run: python tests/windows_premium_uia_gallery.py portable/YWD-Premium-V2-Portable-QA.exe --out final-uia-gallery
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.lane == 'uia' }}
+        with:
+          name: final-clean-uia-gallery
+          path: final-uia-gallery/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Record early native startup without delaying the software
         if: matrix.lane == 'startup'
         shell: pwsh
