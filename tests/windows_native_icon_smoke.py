@@ -14,7 +14,16 @@ from windows_rc_live_fixture import prepare,local_fixture
 
 CLASSES='Software\\Classes'
 def notify():
-    C.WinDLL('shell32').SHChangeNotify(0x08000000,0,None,None)
+    C.WinDLL('shell32').SHChangeNotify(0x08000000,0x1000,None,None) # SHCNF_FLUSH
+def os_default_icon(ext):
+    from ctypes import wintypes as W
+    get=C.WinDLL('shlwapi').AssocQueryStringW
+    get.argtypes=[W.DWORD,W.DWORD,W.LPCWSTR,W.LPCWSTR,W.LPWSTR,C.POINTER(W.DWORD)]
+    get.restype=C.c_long
+    value=C.create_unicode_buffer(1024)
+    count=W.DWORD(len(value))
+    hr=get(0x400,15,'.'+ext,None,value,C.byref(count))
+    return value.value if hr==0 else f'HRESULT {hr}'
 def set_default(path,value):
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,path) as k:winreg.SetValueEx(k,'',0,winreg.REG_SZ,value)
 def read_default(path):
@@ -35,14 +44,18 @@ def associated_fixture():
         assets={'rar':base/'RAR.ico','zip':base/'ZIP.ico','changed':base/'RAR-new.ico'}
         ico(assets['rar'],'#bb3a56','RAR');ico(assets['zip'],'#2d6d3b','ZIP');ico(assets['changed'],'#386fd3','NEW')
         tag='YouWantDownload.QA.'+base.name
-        saved={}
+        saved={}; created=[]
         def register(ext,key):
             suffix=CLASSES+'\\.'+ext
             if suffix not in saved:saved[suffix]=read_default(suffix)
-            name=tag+'.'+ext
+            name=tag+'.'+ext+'.'+key
+            created.append(CLASSES+'\\'+name)
             set_default(CLASSES+'\\'+name+'\\DefaultIcon',str(assets[key])+',0')
             set_default(suffix,name)
             notify()
+            os_value=wait(lambda:os_default_icon(ext) if assets[key].name.casefold() in os_default_icon(ext).casefold() else None,'Windows association query did not report '+key,12)
+            print('Windows actual default resource location for '+ext+': '+os_value,flush=True)
+            return os_value
         try:
             register('rar','rar');register('zip','zip')
             yield register
@@ -53,9 +66,8 @@ def associated_fixture():
                     else:
                         try:winreg.DeleteValue(k,'')
                         except FileNotFoundError:pass
-                ext=path.rsplit('.',1)[-1]
-                created=CLASSES+'\\'+tag+'.'+ext
-                try:winreg.DeleteKey(winreg.HKEY_CURRENT_USER,created+'\\DefaultIcon');winreg.DeleteKey(winreg.HKEY_CURRENT_USER,created)
+            for key in created:
+                try:winreg.DeleteKey(winreg.HKEY_CURRENT_USER,key+'\\DefaultIcon');winreg.DeleteKey(winreg.HKEY_CURRENT_USER,key)
                 except FileNotFoundError:pass
             notify()
 
@@ -122,7 +134,7 @@ def main(exe,out,source):
         send_keys('{ESC}')
         click_button(w,'All downloads')
         time.sleep(3.6)
-        register('rar','changed') # New real Windows association while original app remains open.
+        proof['newWindowsDefaultIcon']=register('rar','changed') # New registered ProgID in the same running app session.
         box=cfg/'browser-inbox';box.mkdir(exist_ok=True)
         links=[host+'/fixture-archives.part01.rar',host+'/fixture-archives.part02.rar',host+'/fixture-archive.zip',host+'/unregistered.uwdkind']
         draft=box/'.write';draft.write_text(json.dumps({'links':links,'created':datetime.now(timezone.utc).isoformat()}),encoding='utf-8');draft.replace(box/'review.json')
