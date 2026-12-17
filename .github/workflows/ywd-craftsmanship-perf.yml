@@ -1,0 +1,72 @@
+name: Compare the two V2 review candidates in native Windows
+on:
+  push:
+    branches: ['qa/ywd-craftsmanship-perf']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9439c8d7cebc61f1917377c7917c29451dc44535
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 26338409a6f90d98d99e8a4609df4b0beff28725
+          path: after
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: after/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build exact unmodified Windows packages and test the candidate
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Windows observation tooling unavailable' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails unavailable' }
+          foreach ($variant in @('before','after')) {
+            Push-Location $variant
+            go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+            if ($LASTEXITCODE -ne 0) { throw 'Browser host build failed' }
+            wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags '-X main.Version=0.5.35'
+            if ($LASTEXITCODE -ne 0) { throw 'Windows package build failed' }
+            Pop-Location
+          }
+          Push-Location after
+          go test -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed' }
+          node tests/browser_extension_test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Browser tests failed' }
+          Pop-Location
+      - name: Compare matched warm startup, visible rows, Settings and idle resource use
+        shell: pwsh
+        run: |
+          $base=(Resolve-Path 'before/build/bin/You-Want-Download.exe').Path
+          $candidate=(Resolve-Path 'after/build/bin/You-Want-Download.exe').Path
+          $baseHash=(Get-FileHash $base).Hash.ToLowerInvariant()
+          $candidateHash=(Get-FileHash $candidate).Hash.ToLowerInvariant()
+          New-Item 'audit-result' -ItemType Directory -Force | Out-Null
+          @{'before'='9439c8d7cebc61f1917377c7917c29451dc44535'; 'after'='26338409a6f90d98d99e8a4609df4b0beff28725'; 'before_sha256'=$baseHash; 'after_sha256'=$candidateHash} | ConvertTo-Json | Set-Content 'audit-result/source-build-pins.json'
+          python -u tests/windows_rc_startup_compare.py --baseline $base --candidate $candidate --baseline-sha256 $baseHash --candidate-sha256 $candidateHash --output audit-result/performance
+          if ($LASTEXITCODE -ne 0) { throw 'Ordinary startup comparison did not pass' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-craftsmanship-native-performance
+          path: audit-result/**
+          retention-days: 10
