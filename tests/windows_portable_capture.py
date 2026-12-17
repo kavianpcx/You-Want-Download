@@ -12,7 +12,7 @@ import shutil
 import socket
 import subprocess
 import time
-from urllib.request import urlopen
+from urllib.request import ProxyHandler, build_opener
 
 
 def require_receipt(executable):
@@ -92,16 +92,20 @@ class WebViewObserver:
         self.endpoint = 'http://127.0.0.1:'+str(self.port)
         self.trace_js = Path(__file__).with_name('design_v2_portable_observer.js').read_text()
         self.poll_version = None
+        # The hosted runner can inherit Windows/HTTP corporate proxy state.
+        # This endpoint is a private loopback socket, never an external request.
+        self.direct = build_opener(ProxyHandler({}))
+        if os.name == 'nt':
+            os.environ['NO_PROXY'] = ','.join(filter(None,[os.getenv('NO_PROXY'),'127.0.0.1','localhost','::1']))
 
     def env(self):
-        return dict(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=
-                    f'--remote-debugging-address=127.0.0.1 --remote-debugging-port={self.port}')
+        return dict(WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={self.port}')
 
     def observe(self, action):
         # The WebView process is replaced on interface restart. Do not retain
         # Page or Browser handles across process or profile boundaries.
         from playwright.sync_api import sync_playwright
-        with urlopen(self.endpoint+'/json/version', timeout=1) as response:
+        with self.direct.open(self.endpoint+'/json/version', timeout=1) as response:
             version = json.load(response)
         self.poll_version = version.get('Browser')
         with sync_playwright() as pw:

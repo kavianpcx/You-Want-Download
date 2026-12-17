@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 32
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[debug-capture]') && '{"lane":["workspace","startup"]}' || contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
     env:
       CANDIDATE: '01fadbc7255514f2aad809b5f0268269c77c8b85'
       YWD_EXACT_SOURCE_SHA: '01fadbc7255514f2aad809b5f0268269c77c8b85'
@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           paths=$(git diff --name-only "$CANDIDATE" HEAD)
-          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
+          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py|windows_portable_debug_probe\.py|windows_premium_natural_startup\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
             echo 'Unexpected difference from the pinned portable source'
             exit 1
           fi
@@ -83,8 +83,32 @@ jobs:
       - name: Record actual Windows resize with live transfers
         if: ${{ !cancelled() && matrix.lane == 'secondary' && !contains(github.event.head_commit.message || '', '[properties-only]') }}
         run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
-      - name: Verify and capture the primary application from the exact clean binary
+      - name: Record early native startup without delaying the software
+        if: matrix.lane == 'startup'
+        shell: pwsh
+        run: |
+          python -m pip install websocket-client
+          python tests/windows_premium_natural_startup.py --exe portable/YWD-Premium-V2-Portable-QA.exe --out natural-catch
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.lane == 'startup' }}
+        with:
+          name: final-clean-natural-startup
+          path: natural-catch/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Test direct loopback WebView2 observation on the exact portable
+        id: cdp
+        if: matrix.lane == 'workspace'
+        run: python tests/windows_portable_debug_probe.py portable/YWD-Premium-V2-Portable-QA.exe --out cdp-diagnostics
+      - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && matrix.lane == 'workspace' }}
+        with:
+          name: final-clean-cdp-diagnostics
+          path: cdp-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Verify and capture the primary application from the exact clean binary
+        if: ${{ !cancelled() && matrix.lane == 'workspace' && steps.cdp.conclusion == 'success' }}
         env:
           YWD_QA_NATIVE_BROWSER: ${{ steps.browser.conclusion == 'success' && '1' || '0' }}
         run: python tests/windows_final_portable_review.py portable/YWD-Premium-V2-Portable-QA.exe --out final-review --native-helper build/bin/ywd-browser-host.exe
