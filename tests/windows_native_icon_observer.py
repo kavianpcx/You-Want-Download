@@ -61,7 +61,7 @@ func ywdIconQAOnDOM(ctx context.Context) {
      }).catch(()=>{});
    }
    const images=[...document.querySelectorAll('img.windows-file-icon')].filter(e=>e.complete&&e.naturalWidth&&visible(e)).map(e=>({
-     surface:scope(e),ext:e.parentElement.dataset.nativeFileIcon,hash:fingerprint(e.currentSrc),size:e.naturalWidth,member:e.closest('.v2-package-child')?.querySelector('[data-v2-tip]')?.dataset.v2Tip||''
+     surface:scope(e),ext:e.parentElement.dataset.nativeFileIcon,hash:fingerprint(e.currentSrc),size:e.naturalWidth,member:e.closest('.v2-package-child')?.querySelector('.file-text strong[data-v2-tip]')?.dataset.v2Tip||''
    }));
    window.runtime.EventsEmit('ywd-native-icons-qa-observe',JSON.stringify({images,hi,dpr:devicePixelRatio,view:[innerWidth,innerHeight],foreground:document.hasFocus()}));
  },350);
