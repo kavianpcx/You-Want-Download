@@ -1,0 +1,106 @@
+name: Validate exact v0.5.36 Windows distribution (no publication)
+on:
+  push:
+    branches: ['qa/ywd-0536-distribution']
+permissions:
+  contents: read
+  actions: read
+env:
+  CANDIDATE_SHA: 5fea0f9e9b55160a3b5a690c2bd17cf27799cb8b
+  PRODUCTION_BRANCH: feat/ywd-v0536-preview
+  OLD_SETUP_SHA: 6a18f5ab00919b404bce4b66dcb9042b14076dae20902920b6d5ea5046bd4693
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [install, active-design, updater]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Locate normal production artifacts for the pinned commit
+        id: production
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $id='49956471886'
+          $meta=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" | ConvertFrom-Json
+          if ($meta.head_sha -ne $env:CANDIDATE_SHA -or $meta.head_branch -ne $env:PRODUCTION_BRANCH -or $meta.event -ne 'push') { throw 'Unexpected production run identity' }
+          for ($i=0; $i -lt 100; $i++) {
+            $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.name=="you-want-download-windows-x64" and .expired==false) | .id'
+            if ($artifact) { break }
+            $finished = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" --jq '.status'
+            if ($finished -eq 'completed') { throw 'Exact normal release workflow ended without Windows assets' }
+            Start-Sleep 12
+          }
+          if (-not $artifact) { throw 'Exact production package not available' }
+          "run=$id" >> $env:GITHUB_OUTPUT
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: candidate
+          run-id: ${{ steps.production.outputs.run }}
+          github-token: ${{ github.token }}
+      - name: Hash exact assets and verify the link and PE product versions
+        shell: pwsh
+        run: |
+          $files=@(Get-ChildItem candidate -File | Sort-Object Name)
+          if ($files.Count -ne 3) { throw 'Unexpected Windows asset set' }
+          $program=(Resolve-Path 'candidate/You-Want-Download-0.5.36-Portable.exe').Path
+          $bytes=[IO.File]::ReadAllBytes($program)
+          if (-not [Text.Encoding]::ASCII.GetString($bytes).Contains('main.Version=0.5.36 ')) { throw 'Go link version is not 0.5.36' }
+          if ([Text.Encoding]::Unicode.GetString($bytes) -notmatch 'ProductVersion\x00{1,4}0[.]5[.]36\x00') { throw 'Embedded product version is not 0.5.36' }
+          if ([BitConverter]::ToUInt16($bytes,([BitConverter]::ToInt32($bytes,0x3c)+4)) -ne 0x8664) { throw 'Portable is not Windows AMD64' }
+          New-Item qa-provenance -ItemType Directory -Force | Out-Null
+          [ordered]@{candidate=$env:CANDIDATE_SHA;buildRun='${{ steps.production.outputs.run }}';version='0.5.36';files=@($files | ForEach-Object { [ordered]@{name=$_.Name;bytes=$_.Length;sha256=(Get-FileHash $_.FullName).Hash.ToLowerInvariant()} })} | ConvertTo-Json -Depth 6 | Set-Content qa-provenance/package.json -Encoding utf8NoBOM
+      - uses: actions/setup-python@v5
+        if: matrix.scenario != 'updater'
+        with:
+          python-version: '3.12'
+      - name: Validate clean install, true v0.5.35 upgrade, and portable parity
+        if: matrix.scenario == 'install'
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Install harness dependencies failed' }
+          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-Public-0.5.35.exe'
+          Invoke-WebRequest -Uri 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.35/You-Want-Download-0.5.35-x64-Setup.exe' -OutFile $base
+          python -u tests/windows_rc_install.py --candidate 'candidate/You-Want-Download-0.5.36-x64-Setup.exe' --baseline $base --baseline-sha256 $env:OLD_SETUP_SHA --portable 'candidate/You-Want-Download-0.5.36-Portable.exe' --candidate-version 0.5.36 --expect-candidate-ahead --out qa-rc-install
+          if ($LASTEXITCODE -ne 0) { throw 'Install/existing-profile gate failed' }
+      - name: Switch Original to V2 and back during real partial transfers
+        if: matrix.scenario == 'active-design'
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Native workflow harness dependencies failed' }
+          python -u tests/windows_rc_active_design.py --setup 'candidate/You-Want-Download-0.5.36-x64-Setup.exe' --portable 'candidate/You-Want-Download-0.5.36-Portable.exe' --version 0.5.36 --out qa-rc-active
+          if ($LASTEXITCODE -ne 0) { throw 'Native active-design restart gate failed' }
+      - uses: actions/setup-go@v5
+        if: matrix.scenario == 'updater'
+        with:
+          go-version: '1.24.x'
+      - name: Reject tampering and install/relaunch the genuine candidate through isolated existing updater
+        if: matrix.scenario == 'updater'
+        shell: pwsh
+        run: |
+          New-Item qa-rc-updater -ItemType Directory -Force | Out-Null
+          $env:YWD_RC_UPDATER_INSTALLER=(Resolve-Path 'candidate/You-Want-Download-0.5.36-x64-Setup.exe').Path
+          $env:YWD_RC_UPDATER_EXE=(Resolve-Path 'candidate/You-Want-Download-0.5.36-Portable.exe').Path
+          $env:YWD_RC_UPDATER_VERSION='v0.5.36'
+          go test ./internal/updater -v -count=1 -timeout 4m 2>&1 | Tee-Object 'qa-rc-updater/updater-tests.log'
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated updater gate failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-0536-distribution-${{ matrix.scenario }}
+          path: |
+            qa-provenance/**
+            qa-rc-install/**
+            qa-rc-active/**
+            qa-rc-updater/**
+          if-no-files-found: warn
+          retention-days: 10

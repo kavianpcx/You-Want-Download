@@ -3,6 +3,7 @@
 package updater
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,13 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if used, err := rcUpdaterProcess(); used {
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		os.Exit(0)
+	}
 	if mode := os.Getenv("YWD_WINDOWS_TEST_PROCESS"); mode != "" {
 		if mode == "fail" {
 			os.Exit(9)
