@@ -1,0 +1,213 @@
+"""Restored HWND resize evidence; physical geometry and real live HTTP, not viewport simulation."""
+import argparse,ctypes as C,os,json,subprocess,tempfile,time,shutil
+from pathlib import Path
+from ctypes import wintypes as W
+from contextlib import contextmanager
+import win32api,win32con
+from pywinauto import Desktop,mouse
+from pywinauto.keyboard import send_keys
+from PIL import ImageGrab
+from windows_design_v2_qa import wait,pick
+from windows_typography_review import native_window,click_button,PACKAGE
+from windows_rc_probe_details import U,metrics,current,switch
+from windows_rc_live_fixture import prepare,local_fixture,ensure_live,render_observation,LIVE
+
+TARGETS=((800,560),(1024,690),(1280,720),(1280,800),(1366,768),(1440,900),(1920,1080),(2560,1440))
+U.GetClientRect.argtypes=[W.HWND,C.POINTER(W.RECT)]
+U.GetWindowRect.argtypes=[W.HWND,C.POINTER(W.RECT)]
+U.ClientToScreen.argtypes=[W.HWND,C.POINTER(W.POINT)]
+U.SetWindowPos.argtypes=[W.HWND,W.HWND,C.c_int,C.c_int,C.c_int,C.c_int,W.UINT]
+U.PostMessageW.argtypes=[W.HWND,W.UINT,W.WPARAM,W.LPARAM]
+U.GetForegroundWindow.restype=W.HWND
+U.SetProcessDpiAwarenessContext.argtypes=[C.c_void_p]
+
+def bounds(w):
+    c,o,p=W.RECT(),W.RECT(),W.POINT(0,0)
+    assert U.GetClientRect(w.handle,C.byref(c)) and U.GetWindowRect(w.handle,C.byref(o)) and U.ClientToScreen(w.handle,C.byref(p))
+    return (p.x,p.y,p.x+c.right,p.y+c.bottom),(o.left,o.top,o.right,o.bottom)
+def sz(box):return box[2]-box[0],box[3]-box[1]
+
+def fit(win,target,step=False):
+    if U.IsZoomed(win.handle):
+        U.ShowWindow(win.handle,9);time.sleep(.35)
+    r=current()[0];work=metrics(win,r,0,r)['work']
+    for i in range(5):
+        c,b=bounds(win)
+        if sz(c)==target and c[0]>=work[0] and c[1]>=work[1] and c[2]<=work[2] and c[3]<=work[3]:return sz(c)
+        raww=sz(b)[0]+target[0]-sz(c)[0]; rawh=sz(b)[1]+target[1]-sz(c)[1]
+        # Center requested client; frameless DWM border may extend a few pixels beyond it.
+        x=max(work[0],work[0]+((work[2]-work[0])-raww)//2)
+        y=max(work[1],work[1]+((work[3]-work[1])-rawh)//2)
+        if not U.SetWindowPos(win.handle,0,x,y,raww,rawh,0x04|0x10):raise C.WinError()
+        if step:return sz(bounds(win)[0])
+        time.sleep(.12)
+    return sz(bounds(win)[0])
+
+def choice_display(modes):
+    for d in modes:
+        result,actual=switch(d)
+        if actual==d:return actual
+    return current()[0]
+
+def pick_real(btn):
+    btn.click_input()
+def proof_ready(data,hwnd,target=None):
+    raw=render_observation(data)
+    if not raw:return None
+    dpr=raw.get('devicePixelRatio',1)
+    size=sz(bounds(hwnd)[0])
+    if target is not None and size!=target:return None
+    return raw if tuple(round(t*dpr) for t in raw.get('inner',[]))==size else None
+
+@contextmanager
+def record(out,name,enabled):
+    if not enabled:
+        yield None;return
+    ff=shutil.which("ffmpeg")
+    if not ff:raise RuntimeError('FFmpeg unavailable after provision')
+    w,h=current()[0]
+    target=out/(name+'.mp4')
+    log=out/(name+'-ffmpeg.log')
+    with log.open('wb') as l:
+        proc=subprocess.Popen([ff,'-hide_banner','-y','-loglevel','warning','-f','gdigrab','-framerate','30','-draw_mouse','1','-video_size',f'{w}x{h}','-i','desktop','-vf','scale=1920:-2:force_original_aspect_ratio=decrease','-c:v','libx264','-preset','ultrafast','-crf','20','-pix_fmt','yuv420p','-movflags','+faststart',str(target)],stdin=subprocess.PIPE,stdout=l,stderr=l)
+        try:
+            time.sleep(.8)
+            if proc.poll() is not None:raise RuntimeError('Screen recorder exited during startup')
+            yield target
+        finally:
+            if proc.poll() is None:
+                try:proc.communicate(b'q\n',timeout=15)
+                except subprocess.TimeoutExpired:proc.terminate();proc.communicate()
+    if not target.is_file() or target.stat().st_size<25000:raise RuntimeError('No valid resize recording')
+    probe=shutil.which('ffprobe')
+    if probe:
+        raw=subprocess.check_output([probe,'-v','error','-select_streams','v:0','-show_entries','stream=avg_frame_rate,r_frame_rate,nb_frames,width,height,duration','-of','json',str(target)],text=True)
+        (out/(name+'-video.json')).write_text(raw,encoding='utf-8')
+
+def snap(w,out,label,data,flow,events,failures,expected=None,stage=None,inspector=None):
+    display=current()[0]; native=metrics(w,display,0,display); client,_=bounds(w);size=sz(client)
+    if expected is not None and size!=expected:failures.append(label+': nonmatching native client '+str(size))
+    try:obs=wait(lambda:proof_ready(data,w,expected),f'Native WebView dimensions did not settle: {label}',5)
+    except AssertionError:obs=render_observation(data);failures.append(label+': WebView size not synchronized')
+    if stage and obs.get('stage')!=stage:
+        try:obs=wait(lambda:render_observation(data) if render_observation(data).get('stage')==stage else None,label+': wrong view',4)
+        except AssertionError:failures.append(label+': wrong view '+str(obs.get('stage')))
+    if inspector is not None and bool(obs.get('resizeInspectorVisible'))!=inspector:
+        failures.append(label+': Details visibility failed')
+    work=native['work']
+    if not(client[0]>=work[0] and client[1]>=work[1] and client[2]<=work[2] and client[3]<=work[3]):
+        failures.append(label+': native client clipped by work area')
+    # Exact visible client image, including a real title bar, not a rescaled desktop.
+    area=tuple(max(a,b) if i<2 else min(a,b) for i,(a,b) in enumerate(zip(client,work)))
+    shot=ImageGrab.grab(area,all_screens=True)
+    shot.save(out/(label+'.png'))
+    result={'label':label,'native':native,'clientScreenBounds':client,'imageSize':shot.size,'expectedClient':expected,'webview':obs,'http':flow()}
+    (out/(label+'.json')).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
+    events.append({'name':label,'window':size,'image':shot.size,'stage':obs.get('stage'),'inspector':obs.get('resizeInspectorPosition'),'events':obs.get('resizeEvents'),'httpBytes':{k:v['bytes'] for k,v in flow().items()}})
+    print(label,size,obs.get('resizeInspectorPosition'),obs.get('resizeEvents'),flush=True)
+    return result
+
+def transit(w,target,mode,events):
+    start=sz(bounds(w)[0]);series=[start];method='Win32 SetWindowPos series'
+    if mode=='pointer':
+        c,b=bounds(w)
+        # Native sizing loop, then actual mouse input. Never declare a pointer pass if the
+        # window ignores this or if it falls short of materially changing client size.
+        x,y=b[2]-2,b[3]-2
+        p=win32api.MAKELONG(x,y)
+        mouse.move(coords=(x,y))
+        try:
+            mouse.press(button='left',coords=(x,y))
+            U.PostMessageW(w.handle,0x00A1,17,p)
+            for i in range(1,29):
+                t=i/28;mouse.move(coords=(round(x+(target[0]-start[0])*t),round(y+(target[1]-start[1])*t)))
+                time.sleep(.055);series.append(sz(bounds(w)[0]))
+        finally:mouse.release(button='left')
+        if len(set(series))>=6 and abs(series[-1][0]-start[0])>=100:method='Native sizing loop + actual pointer input'
+    if method.startswith('Win32'):
+        start=sz(bounds(w)[0])
+        for i in range(1,22):
+            t=i/21; fit(w,(round(start[0]+(target[0]-start[0])*t),round(start[1]+(target[1]-start[1])*t)),True)
+            series.append(sz(bounds(w)[0]));time.sleep(.045)
+    actual=fit(w,target)
+    events.append({'transitionTo':target,'actual':actual,'method':method,'observedDistinctNativeSizes':len(set(series)),
+                   'samples':series})
+    print('Resize sequence',method,actual,len(set(series)),flush=True)
+
+def loop(exe,out,source,with_video):
+    assert os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
+    with tempfile.TemporaryDirectory(prefix='ywd-resize-',ignore_cleanup_errors=True) as tmp, local_fixture() as (host,flow):
+      home=Path(tmp);cfg=prepare(home,host);data=home/'probe';data.mkdir()
+      env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(home/'Local'),USERPROFILE=str(home),
+               WEBVIEW2_USER_DATA_FOLDER=str(home/'WebView2'),YWD_INDEPENDENT_VISUAL_DIR=str(data))
+      env.pop('YWD_QA_SCENARIO',None)
+      _,prior=current(); events=[]; failures=[]; unavailable=[]
+      proc=subprocess.Popen([str(exe)],cwd=home,env=env)
+      try:
+        display=choice_display([(1920,1080),(1440,900),(1280,800)])
+        w=native_window(Desktop(backend='uia'),'You Want Download',lambda:{proc.pid},50)
+        w.set_focus();U.ShowWindow(w.handle,3); time.sleep(.6)
+        ensure_live(data,flow)
+        with record(out,'01-downloads-live-resize',with_video):
+            snap(w,out,'start-maximized-downloads',data,flow,events,failures)
+            U.ShowWindow(w.handle,9); fit(w,(1440,900));time.sleep(.5)
+            click_button(w,PACKAGE)
+            item=pick(w,'Select '+PACKAGE+'.part01.rar',('DataItem',),True,12)
+            item.click_input(coords=(110,max(4,item.rectangle().height()//2)))
+            try:pick(w,'Copy link',('Button',),True,12)
+            except AssertionError:failures.append('No Details link after selection')
+            snap(w,out,'1440x900-restored-archive-and-Details',data,flow,events,failures,(1440,900),inspector=True)
+            transit(w,(800,560),'pointer',events)
+            snap(w,out,'800x560-restored-archive-and-Details',data,flow,events,failures,(800,560),inspector=True)
+            pr=pick(w,'Close details',('Button',),True,9);pick_real(pr)
+            snap(w,out,'800x560-restored-downloads',data,flow,events,failures,(800,560),inspector=False)
+            try:
+                send_keys('^n')
+                wait(lambda:render_observation(data).get('resizeOpenDialogs'),'Add URL not visible at 800×560',8)
+                snap(w,out,'800x560-restored-Add-URL',data,flow,events,failures,(800,560))
+                send_keys('{ESC}')
+                wait(lambda:not render_observation(data).get('resizeOpenDialogs'),'Add URL did not dismiss',5)
+            except AssertionError as e:failures.append(str(e));send_keys('{ESC}')
+            transit(w,(1440,900),'pointer',events)
+            U.ShowWindow(w.handle,3)
+            snap(w,out,'return-maximized-downloads',data,flow,events,failures)
+        with record(out,'02-settings-and-queues-live-resize',with_video):
+            fit(w,(1440,900));click_button(w,'Settings')
+            snap(w,out,'1440x900-restored-Settings',data,flow,events,failures,(1440,900),'settings-screen')
+            transit(w,(800,560),'win32',events)
+            snap(w,out,'800x560-restored-Settings',data,flow,events,failures,(800,560),'settings-screen')
+            try:click_button(w,'Queues');click_button(w,'Media production')
+            except AssertionError as e:failures.append(str(e));click_button(w,'Queues')
+            snap(w,out,'800x560-restored-Queues',data,flow,events,failures,(800,560))
+            transit(w,(1440,900),'win32',events)
+            snap(w,out,'1440x900-restored-Queues',data,flow,events,failures,(1440,900))
+            U.ShowWindow(w.handle,3);time.sleep(.6);click_button(w,'All downloads')
+            snap(w,out,'final-maximized-downloads',data,flow,events,failures)
+        # Higher modes are optional; record exact client dimensions only where whole client fits visible work.
+        choice_display([(3840,2160),(2560,1440),(1920,1080),(1440,900)])
+        U.ShowWindow(w.handle,9)
+        for target in TARGETS:
+            disp=current()[0];work=metrics(w,disp,0,disp)['work']
+            if target[0]>work[2]-work[0] or target[1]>work[3]-work[1]:
+                unavailable.append({'target':target,'display':disp,'work':work,'reason':'exact restored client does not fit physical work area'});continue
+            fit(w,target)
+            snap(w,out,f'{target[0]}x{target[1]}-restored-exact',data,flow,events,failures,target)
+        if events:
+            snapshots=[e for e in events if 'httpBytes' in e]
+            assert snapshots and all(snapshots[-1]['httpBytes'].get(k,0)>snapshots[0]['httpBytes'].get(k,0) for k in LIVE),'No continued fixture streaming observed'
+      finally:
+        (out/'native-resize-report.json').write_text(json.dumps(dict(source=source,events=events,failures=failures,unavailable=unavailable,fixture=flow(),
+                      note='Actual Windows HWND client dims; no viewport emulation. Recording cadence is not a measured UI FPS. Native Snap Layout, multi-monitor, and physical 125/150/200 DPI not asserted.'),ensure_ascii=False,indent=2),encoding='utf-8')
+        subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
+        win32api.ChangeDisplaySettings(prior,0)
+      if failures:raise AssertionError('\n'.join(failures))
+
+if __name__=='__main__':
+    U.SetProcessDpiAwarenessContext(C.c_void_p(-4))
+    p=argparse.ArgumentParser()
+    p.add_argument('exe',type=lambda x:Path(x).resolve(strict=True))
+    p.add_argument('--out',required=True,type=Path)
+    p.add_argument('--source',required=True)
+    p.add_argument('--record',action='store_true')
+    a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
+    loop(a.exe,a.out,a.source,a.record)
