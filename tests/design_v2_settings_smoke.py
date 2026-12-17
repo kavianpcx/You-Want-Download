@@ -8,6 +8,11 @@ from playwright.sync_api import sync_playwright, expect
 from everyday_ui_smoke import QuietHandler, BRIDGE
 
 
+def select_native_language_control(page, language):
+    page.locator('.select-control:has(#v2-settings-language) .select-trigger').click()
+    page.locator(f'.select-options:not([hidden]) [data-value="{language}"]').click()
+
+
 class Handler(QuietHandler):
     def do_GET(self):
         if self.path.split('?')[0] != '/':
@@ -118,9 +123,8 @@ def run(base):
                         geometry=row.evaluate("el=>{const r=el.getBoundingClientRect(), l=el.querySelector('.setting-info').getBoundingClientRect(), p=el.querySelector('.setting-path').getBoundingClientRect();return [r.height,p.top-l.bottom]}")
                         assert geometry[0]<180 and 8<=geometry[1]<=17,(name,width,geometry)
         page.locator('[data-settings-tab="general"]').click()
-        language=page.locator('#v2-settings-language')
         for code in ('fa','ar','de','fr','es','tr','ja','ko','zh-Hans','en'):
-            language.select_option(code)
+            select_native_language_control(page, code)
             expect(page.locator('html')).to_have_attribute('lang',code)
             expect(page.locator('html')).to_have_attribute('dir','rtl' if code in ('fa','ar') else 'ltr')
             page.locator('[data-settings-tab="appearance"]').click()
@@ -169,7 +173,7 @@ def run(base):
             shots.screenshot(path=str(out/'updates.png'),animations='disabled')
             shots.locator('[data-view="settings"]').first.click()
             shots.locator('[data-settings-tab="general"]').click()
-            shots.locator('#v2-settings-language').select_option('fa')
+            select_native_language_control(shots, 'fa')
             expect(shots.locator('html')).to_have_attribute('dir','rtl')
             shots.screenshot(path=str(out/'settings-general-rtl.png'),animations='disabled')
             shots.close()

@@ -6,7 +6,7 @@ from pathlib import Path
 from threading import Thread
 
 from playwright.sync_api import expect, sync_playwright
-from design_v2_settings_smoke import Handler, shell
+from design_v2_settings_smoke import Handler, shell, select_native_language_control
 
 
 def verify_geometry(card, width, locale):
@@ -85,7 +85,7 @@ def verify(base):
         page.set_viewport_size({'width':800,'height':650})
         for locale in ('fa','ar','de','fr','es','tr','ja','ko','zh-Hans'):
             page.locator('[data-settings-tab="general"]').click()
-            page.locator('#v2-settings-language').select_option(locale)
+            select_native_language_control(page, locale)
             expect(page.locator('html')).to_have_attribute('lang',locale)
             page.locator('[data-settings-tab="appearance"]').click()
             picker = page.locator('#v2-design-picker')

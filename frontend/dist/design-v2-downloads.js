@@ -168,7 +168,7 @@
  for(const [key,label] of filters){
   const b=el('button','v2-filter');b.type='button';b.dataset.filter=key;
   b.append(el('span','',label),el('span','v2-filter-count','0'));
-  b.addEventListener('click',()=>switchView(key));chips.append(b);
+  b.addEventListener('click',()=>{setFilterPanel(false,true);switchView(key);});chips.append(b);
  }
  const tools=el('div','v2-list-tools'), selectionTool=el('label','v2-list-selection');
  selectionTool.append($('select-visible'),el('span','','Select all'));
