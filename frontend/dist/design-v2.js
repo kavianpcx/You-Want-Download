@@ -26,9 +26,9 @@
   tooltip.setAttribute('role','tooltip');tooltip.hidden=true;document.body.append(tooltip);
   let tooltipControl=null,tooltipTimer=0;
   function hideTip(){clearTimeout(tooltipTimer);tooltip.hidden=true;if(tooltipControl?.getAttribute('aria-describedby')===tooltip.id)tooltipControl.removeAttribute('aria-describedby');tooltipControl=null;}
-  const tooltipSelector='.v2-rail-shell button,.v2-window-actions button,.v2-command-close,.v2-queue-plus,.row-action,#detail-properties,#close-details,.v2-queue-card-action,.scheduler-queue-button,.v2-queue-overflow summary,.v2-paste-group-expand';
+  const tooltipSelector='.v2-rail-shell button,.v2-window-actions button,.v2-command-close,.v2-queue-plus,.row-action,#detail-properties,#close-details,.v2-queue-card-action,.scheduler-queue-button,.v2-queue-overflow summary,.v2-paste-group-expand,.v2-overflow,.download-context button:is([title],[data-v2-native-title]),.select-trigger .select-value';
   function showTip(control,keyboard){
-   const label=control.getAttribute('aria-label')||control.title;
+   const label=control.matches('.select-value')?(control.scrollWidth>control.clientWidth?control.textContent:''):(control.title||control.dataset.v2NativeTitle||control.getAttribute('aria-label'));
    if(!label||control.disabled)return;hideTip();tooltipControl=control;
    if(control.title){control.dataset.v2NativeTitle=control.title;control.removeAttribute('title');}
    tooltipTimer=setTimeout(()=>{
@@ -52,6 +52,7 @@
   document.addEventListener('pointerdown',hideTip,{capture:true});
   document.addEventListener('keydown',e=>{if(e.key==='Escape')hideTip();},true);
   window.addEventListener('resize',hideTip);
+  document.addEventListener('scroll',hideTip,{capture:true,passive:true});
   const palette=ui('dialog','v2-palette');
   palette.id='v2-command-palette';
   palette.setAttribute('aria-labelledby','v2-commands-title');
@@ -79,10 +80,10 @@
   const addQueue=labeled(ui('button','v2-queue-plus'),'Create queue');addQueue.type='button';addQueue.append(icon('plus'));
   const queue=$('open-named-queues'), unit=ui('div','v2-queue-nav');queue.before(unit);unit.append(queue,addQueue);
   addQueue.addEventListener('click',()=>window.ywdDesignV2Queues?.create());
-  const brand=ui('span','v2-open-source','Free & Open Source');
+  const brand=$('app-version'); if(brand)brand.classList.add('v2-title-version');
   const resultsToolbar=document.querySelector('.toolbar-actions');
   if(resultsToolbar)$('downloads-screen').querySelector('.action-strip')?.append(resultsToolbar);
-  const identity=bar.querySelector('.window-title');identity?.classList.add('v2-window-identity');identity?.append(brand);
+  const identity=bar.querySelector('.window-title');identity?.classList.add('v2-window-identity');if(brand)identity?.append(brand);
   const knownQueues=ui('div','v2-sidebar-queues');
   knownQueues.setAttribute('role','group');knownQueues.setAttribute('aria-label','Queues');
   const queueRegion=ui('section','v2-queue-region');queueRegion.append(unit,knownQueues);
@@ -130,7 +131,7 @@
     knownQueues.replaceChildren(...queues.map(q=>{
      const item=labeled(ui('button','nav-btn v2-saved-queue'),q.name);item.type='button';item.setAttribute('data-no-translate','');
      const name=ui('span','v2-queue-name',q.name);name.dataset.noTranslate='true';name.dir='auto';
-     item.append(icon('layers'),name,ui('span','nav-number',String(counts.get(q.id)||0)));
+     item.append(icon('folder'),name,ui('span','nav-number',String(counts.get(q.id)||0)));
      item.addEventListener('click',()=>window.ywdDesignV2Queues?.open(q.id));
      return item;
     }));

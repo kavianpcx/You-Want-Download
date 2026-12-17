@@ -60,6 +60,30 @@ def run(browser, url, v2):
     assert page.evaluate("fixture.calls.filter(x=>x[0]==='copied').at(-1)[1]")=='Complete.zip'
     expect(shell(prop)).to_be_visible()
     page.keyboard.press('Escape')
+    if v2:
+        page.set_viewport_size({'width':800,'height':560})
+        row('Complete.zip').click()
+        inspector=page.locator('#details')
+        expect(inspector.get_by_role('heading',name='File information')).to_be_visible()
+        inspector.get_by_role('button',name='Parts',exact=True).click()
+        expect(inspector.locator('.v2-details-parts')).to_be_visible()
+        inspector.get_by_role('button',name='Advanced',exact=True).click()
+        expect(inspector.get_by_text('Configured default connections',exact=True)).to_be_visible()
+        expect(inspector.get_by_text('SHA-256 supplied',exact=True)).to_be_visible()
+        inspector.locator('#close-details').click()
+        row('Complete.zip').focus()
+        page.keyboard.press('Alt+Enter')
+        body=prop.locator('.properties-body')
+        expect(body).to_be_visible()
+        close=prop.locator('#properties-cancel')
+        before=close.bounding_box()
+        body.evaluate('body=>{body.scrollTop=body.scrollHeight}')
+        assert before==close.bounding_box(), 'Properties footer moved with the scrolling body'
+        assert before and before['y']+before['height']<=560
+        page.keyboard.press('Escape')
+        page.set_viewport_size({'width':1440,'height':900})
+    else:
+        expect(prop.locator('.properties-body')).to_have_count(0)
     for name in ['Missing.zip','Existing.zip']:
         row(name).click(button='right')
         expect(shell(menu)).not_to_be_visible()

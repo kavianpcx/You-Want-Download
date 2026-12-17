@@ -88,7 +88,7 @@ function syncCustomSelect(select) {
  if(trigger.disabled&&control.classList.contains('is-open'))closeSelect(control);
 }
 function enhanceSelects(root=document) {
- for(const select of root.querySelectorAll('select:not([data-native-select])')){
+ for(const select of root.querySelectorAll('select:not([data-native-select]),select[data-v2-enhanced-select]')){
    if(customSelects.has(select))continue;
    const control=document.createElement('div');
    control.className='select-control';
@@ -159,6 +159,28 @@ function enhanceSelects(root=document) {
      index=Math.max(0,Math.min(activeOptions.length-1,index+delta));
      activate(activeOptions[index]);
    };
+   const placeV2Popup=(rect,host,bounds)=>{
+     const gutter=8,gap=5;
+     const below=bounds.bottom-rect.bottom-gutter-gap;
+     const above=rect.top-bounds.top-gutter-gap;
+     const available=Math.max(above,below);
+     if(available<36){closeSelect(control);return false;}
+     if(popup.parentNode!==host)host.append(popup);
+     popup.hidden=false;
+     popup.style.position='fixed';
+     const width=Math.min(Math.max(160,rect.width),bounds.right-bounds.left-2*gutter);
+     const preferredLeft=getComputedStyle(control).direction==='rtl'?rect.right-width:rect.left;
+     popup.style.width=width+'px';
+     popup.style.left=Math.max(bounds.left+gutter,Math.min(preferredLeft,bounds.right-width-gutter))+'px';
+     const height=Math.min(300,available);
+     popup.style.maxHeight=height+'px';
+     const desired=Math.min(height,popup.scrollHeight+2);
+     const up=below<desired&&above>below;
+     popup.style.maxHeight=Math.min(height,up?above:below)+'px';
+     popup.classList.toggle('opens-up',up);
+     popup.style.top=(up?rect.top-popup.offsetHeight-gap:rect.bottom+gap)+'px';
+     return true;
+   };
    const placePopup=()=>{
      const rect=trigger.getBoundingClientRect();
      const host=control.closest('dialog')||document.body;
@@ -167,6 +189,7 @@ function enhanceSelects(root=document) {
        if(control.classList.contains('is-open'))closeSelect(control);
        return false;
      }
+     if(isV2())return placeV2Popup(rect,host,{top:Math.max(0,bounds.top),left:Math.max(0,bounds.left),right:Math.min(innerWidth,bounds.right),bottom:Math.min(innerHeight,bounds.bottom)});
      const maxHeight=Math.min(230,innerHeight*.45,bounds.bottom-bounds.top-12);
      const desiredHeight=Math.min(options.length*35+10,maxHeight);
      const spaceAbove=rect.top-bounds.top-6;
@@ -234,6 +257,7 @@ function enhanceSelects(root=document) {
        }
      }
    });
+   trigger.addEventListener('blur',()=>{if(isV2()&&control.classList.contains('is-open'))closeSelect(control);});
    popup.addEventListener('keydown',event=>{
      const activeOptions=enabledOptions();
      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
@@ -262,6 +286,10 @@ function enhanceSelects(root=document) {
  }
  if(customSelectDismissBound)return;
  customSelectDismissBound=true;
+ window.addEventListener('resize',()=>{
+   if(!isV2())return;
+   for(const control of customSelects.values())if(control.classList.contains('is-open'))control._placePopup();
+ },{passive:true});
  document.addEventListener('pointerdown',event=>{
    for(const control of customSelects.values()){
      if(control.classList.contains('is-open')&&!control.contains(event.target)&&!control._selectPopup.contains(event.target))closeSelect(control);
@@ -537,6 +565,10 @@ function showDownloadMenu(i,x,y){
   menu.append(b);
   return b;
  };
+ const section=()=>{
+  if(!isV2())return;
+  const line=el('div');line.setAttribute('role','separator');menu.append(line);
+ };
  const suffix=group.length>1?' selected':'';
  add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
  add('Resume'+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
@@ -544,6 +576,7 @@ function showDownloadMenu(i,x,y){
   if(api?.ResumePlain) add('Retry with one connection','play',jobs=>task('ResumePlain',jobs[0].id),canResume(group[0])&&!group[0].mirrorUrl&&!group[0].directRefresh);
   if(api?.OpenDownloadInBrowser) add('Open link in browser','link',jobs=>task('OpenDownloadInBrowser',jobs[0].id),true);
  }
+ section();
  add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
  add('Add to queue…','queue',(jobs,anchor,button)=>window.openYwdQueueAssignment?.(
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
@@ -569,10 +602,19 @@ function showDownloadMenu(i,x,y){
   const msg=jobs.length===1?`Remove "${jobs[0].fileName}" from the list?`:`Remove ${jobs.length} downloads from the list?`;
   confirmDownloadRemoval('Remove from list?',msg,'Remove',()=>runRows('Remove',jobs));
  };
+ section();
  add('Remove'+suffix+'…','trash',remove,group.every(j=>!busyRows.has(j.id)));
  menu.hidden=false;
  function positionMenu(){
   const bounds=menu.getBoundingClientRect();
+  if(isV2()){
+   const edge=8,rtl=getComputedStyle(menu).direction==='rtl';
+   const preferred=rtl?x-bounds.width:x;
+   const top=y+bounds.height+edge>innerHeight&&y-bounds.height>=edge?y-bounds.height:y;
+   menu.style.left=Math.max(edge,Math.min(preferred,innerWidth-bounds.width-edge))+'px';
+   menu.style.top=Math.max(edge,Math.min(top,innerHeight-bounds.height-edge))+'px';
+   return;
+  }
   menu.style.left=Math.max(4,Math.min(x,innerWidth-bounds.width-4))+'px';
   menu.style.top=Math.max(4,Math.min(y,innerHeight-bounds.height-4))+'px';
  }
@@ -1013,7 +1055,7 @@ function bindClicks(){
  $('download-context').addEventListener('keydown',e=>{
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDownloadMenu(true);return}
    if(e.key==='Tab'){closeDownloadMenu(true);return}
-   if(e.key==='ArrowRight'&&document.activeElement?.matches('button[aria-haspopup]')){e.preventDefault();document.activeElement.click();return}
+   if(e.key===(isV2()&&getComputedStyle(e.currentTarget).direction==='rtl'?'ArrowLeft':'ArrowRight')&&document.activeElement?.matches('button[aria-haspopup]')){e.preventDefault();document.activeElement.click();return}
    const buttons=[...$('download-context').querySelectorAll('button:not(:disabled)')];
    if(!buttons.length)return;
    const index=buttons.indexOf(document.activeElement);
@@ -1430,10 +1472,28 @@ async function openPropertiesSurface(id, url=''){
   openDownloadProperties(id,url);
  }finally{propertiesOpening=false}
 }
+// Keep Original markup/scroll behavior intact; only the V2 form separates
+// the editable body from the draggable title and the action footer.
+function prepareV2Properties() {
+ const root=document.documentElement;
+ if(root.dataset.interfaceDesign!=='v2'&&root.dataset.propertiesDesign!=='v2')return;
+ const form=$('properties-form');
+ if(form.querySelector('.properties-body'))return;
+ const head=form.querySelector('.dialog-head'), footer=form.querySelector('.properties-footer');
+ const body=el('div','properties-body'), fields=el('section','properties-fields');
+ const summary=el('section','properties-summary');
+ summary.append(el('h3','','Transfer'),$('properties-transfer'));
+ const identity=form.querySelector('.properties-identity');
+ body.append(identity,summary);
+ fields.append(el('h3','','Location and source'));
+ for(const node of [...form.children])if(node!==head&&node!==footer)fields.append(node);
+ body.append(fields);head.after(body);
+}
 function openDownloadProperties(id,replacementURL){
  if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
  const item=state.items.find(i=>i.id===id);
  if(!item)return;
+ prepareV2Properties();
  propID=id;propNeedsRestart=false;propNativeKey='';propWindows.hidden=true;
  $('properties-technical').open=false;
  const identity=$('properties-identity-name'), source=$('properties-identity-source'), glyph=$('properties-file-icon');

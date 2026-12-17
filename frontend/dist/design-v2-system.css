@@ -78,7 +78,7 @@ html[data-interface-design="v2"] .v2-segmented{display:inline-flex;align-items:c
  border:1px solid var(--v2-interactive-line);border-radius:var(--v2-radius);}
 html[data-interface-design="v2"] .v2-segmented>[aria-pressed],html[data-interface-design="v2"] .v2-segmented>[role="tab"]{
  border:1px solid transparent;border-radius:calc(var(--v2-radius) - 2px);background:transparent;color:var(--v2-secondary);
- padding:5px 11px;font-size:var(--v2-caption);font-weight:500;
+ padding:5px 11px;font-size:var(--v2-caption);font-weight:400;
 }
 html[data-interface-design="v2"] .v2-segmented>:is([aria-pressed="true"],[aria-selected="true"]){
  background:var(--v2-action);color:var(--v2-on-accent);
@@ -100,7 +100,8 @@ html[data-interface-design="v2"] :is(button,input,textarea,select):disabled{opac
 html[data-interface-design="v2"]{--chrome-height:var(--v2-chrome)}
 html[data-interface-design="v2"] .v2-window-bar{
  display:grid;grid-template-columns:minmax(0,1fr) min(46vw,660px) minmax(0,1fr);
- gap:12px;padding-inline:16px 0;align-items:center;height:var(--v2-chrome);z-index:8;
+ gap:12px;padding-inline:24px 0;align-items:center;height:var(--v2-chrome);z-index:8;
+ background:color-mix(in srgb,var(--v2-sidebar) 80%,var(--v2-bg));
  border-block-end:1px solid var(--v2-border);
 }
 html[data-interface-design="v2"] .v2-window-identity{font:600 16px/1.3 var(--v2-font);gap:10px;overflow:hidden}
@@ -114,14 +115,14 @@ html[data-interface-design="v2"] .v2-window-actions .v2-overflow{
 }
 html[data-interface-design="v2"] .v2-window-actions .window-controls{height:100%;display:flex;align-items:stretch}
 html[data-interface-design="v2"] .v2-window-actions [data-window]{height:100%;padding:0;inline-size:42px;min-inline-size:42px}
-html[data-interface-design="v2"] .v2-search-trigger{width:100%;min-height:var(--v2-control);border-color:var(--v2-interactive-line)}
+html[data-interface-design="v2"] .v2-search-trigger{width:100%;min-height:var(--v2-control);border-color:var(--v2-border);border-radius:999px;background:var(--v2-quiet-fill);padding-inline:16px}
 html[data-interface-design="v2"] .v2-search-trigger>svg{inline-size:19px;block-size:19px}
 /* Sidebar composition stays in one place. A fixed options column and a
    separately scrolling workspace prevent long queue names from moving Settings. */
 html[data-interface-design="v2"] .v2-rail-shell{
  display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;overflow:hidden;
  inline-size:var(--v2-rail);flex:0 0 var(--v2-rail);min-block-size:0;
- padding:14px 12px 10px;background:var(--v2-bg);border:0;border-inline-end:1px solid var(--v2-border);
+ padding:22px 12px 14px;background:var(--v2-sidebar);border:0;border-inline-end:1px solid var(--v2-border);
 }
 html[data-interface-design="v2"] .v2-rail-workspace{
  display:flex;flex-direction:column;gap:12px;min-block-size:0;min-inline-size:0;
@@ -139,14 +140,14 @@ html[data-interface-design="v2"] .v2-queue-plus:hover:not(:disabled){background:
 html[data-interface-design="v2"] .v2-queue-plus svg{inline-size:16px;block-size:16px}
 html[data-interface-design="v2"] .v2-sidebar-queues:not([hidden]){display:grid;gap:3px}
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn{
- display:flex;align-items:center;gap:8px;inline-size:100%;min-inline-size:0;min-block-size:38px;height:auto;
+ display:flex;align-items:center;gap:8px;inline-size:100%;min-inline-size:0;min-block-size:42px;height:auto;
  padding:6px 9px;border:1px solid transparent;border-radius:var(--v2-radius);background:transparent;
  color:var(--v2-text);text-align:start;font:400 var(--v2-body)/1.35 var(--v2-font);position:relative;
 }
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn:hover:not(:disabled){background:var(--v2-hover)}
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn:is(.selected,[aria-current="page"]){
- color:var(--v2-text);background:var(--v2-selected-strong);font-weight:500;
- border-color:color-mix(in srgb,var(--v2-action) 35%,var(--v2-bg));
+ color:var(--v2-text);background:var(--v2-selected);font-weight:400;
+ border-color:color-mix(in srgb,var(--v2-accent) 20%,transparent);
 }
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn>svg{inline-size:var(--v2-icon);block-size:var(--v2-icon);stroke-width:1.55}
 html[data-interface-design="v2"] .v2-rail-shell :is(#navigation .nav-btn:has(.nav-number),.v2-saved-queue){
@@ -159,7 +160,7 @@ html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>span.v2-queue-na
  display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35;
  overflow-wrap:normal;unicode-bidi:isolate;
 }
-html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue{column-gap:8px;min-block-size:36px}
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue{column-gap:8px;min-block-size:39px}
 html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>svg{opacity:.82}
 html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>.nav-number{min-inline-size:2ch}
 html[data-interface-design="v2"] .v2-rail-shell .nav-number{
@@ -178,8 +179,8 @@ html[data-interface-design="v2"] .v2-update-available::after{
 }
 html[data-interface-design="v2"] .v2-global-status{
  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;order:100;min-block-size:var(--v2-status-height);
- margin-block-start:8px;padding:6px 12px;background:var(--v2-surface);color:var(--v2-text);
- border:1px solid var(--v2-border);border-radius:var(--v2-card-radius);font-size:var(--v2-fine);font-variant-numeric:tabular-nums;
+ margin-block-start:4px;padding:6px 0;background:transparent;color:var(--v2-secondary);
+ border:0;border-block-start:1px solid var(--v2-border);border-radius:0;font-size:var(--v2-fine);font-variant-numeric:tabular-nums;
 }
 html[data-interface-design="v2"] .v2-global-counts{display:flex;align-items:center;gap:12px}
 html[data-interface-design="v2"] .v2-global-mark{display:grid;color:var(--v2-accent)}
@@ -187,7 +188,7 @@ html[data-interface-design="v2"] .v2-global-mark svg{width:16px;height:16px}
 html[data-interface-design="v2"] .v2-global-waiting{border-inline-start:1px solid var(--v2-border);padding-inline-start:12px}
 html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direction:ltr}
 @media(max-width:1099px){
- html[data-interface-design="v2"]{--v2-rail:64px}
+ html[data-interface-design="v2"]{--v2-rail:60px;--v2-gutter:16px}
  html[data-interface-design="v2"] .v2-window-bar{grid-template-columns:minmax(140px,1fr) min(46vw,520px) minmax(166px,1fr);padding-inline-start:12px}
  html[data-interface-design="v2"] .v2-window-identity{font-size:14px}
  html[data-interface-design="v2"] .v2-rail-shell{padding:10px 8px}
@@ -226,7 +227,7 @@ html[data-interface-design="v2"] .v2-shell-tooltip{
  position:fixed;z-index:101;pointer-events:none;max-inline-size:min(320px,calc(100vw - 16px));
  border:1px solid var(--v2-quiet-border);border-radius:8px;
  background:var(--v2-elevated);color:var(--v2-text);padding:6px 9px;
- font:500 12px/1.35 var(--v2-font);overflow-wrap:anywhere;box-shadow:none;
+ font:400 12px/1.35 var(--v2-font);overflow-wrap:anywhere;box-shadow:none;
 }
 html[data-interface-design="v2"] .v2-shell-tooltip[hidden]{display:none}
 html[data-interface-design="v2"] :is(.v2-shell-tooltip:not([hidden]),.select-popup:not([hidden]),.download-context:not([hidden])){
@@ -251,7 +252,7 @@ html[data-interface-design="v2"] :is(.select-popup,.download-context){
  padding:4px;box-shadow:none;
 }
 html[data-interface-design="v2"] :is(.download-context button,.select-option){
- min-block-size:32px;font-size:13px;font-weight:500;
+ min-block-size:32px;font-size:13px;font-weight:400;
  border-radius:6px;padding-block:5px;text-align:start;
 }
 html[data-interface-design="v2"] :is(.download-context button,.select-option):is(:hover,:focus-visible){
@@ -368,4 +369,14 @@ html[data-interface-design="v2"] #settings-screen :is(.v2-settings-section-subti
 }
 html[data-interface-design="v2"] :is(.v2-global-counts,.v2-global-speed) {
  font-variant-numeric:tabular-nums;line-height:1.4
+}
+
+/* Responsive surfaces use the same keyboard focus as the native inputs. */
+html[data-interface-design="v2"] .v2-title-version{
+ font:400 12px/1.35 var(--v2-font);color:var(--v2-secondary);
+ margin-inline-start:8px;flex:none
+}
+@media(max-width:1099px){html[data-interface-design="v2"] .v2-title-version{display:none}}
+html[data-interface-design="v2"] :is(input[type="checkbox"],input[type="radio"]){
+ inline-size:16px;block-size:16px;flex:none;margin:0;accent-color:var(--v2-action)
 }

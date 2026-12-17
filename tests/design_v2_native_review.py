@@ -49,7 +49,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 expect(page.locator('#primary')).to_have_text('Start selected now')
                 expect(page.locator('#cancel')).to_have_text('Cancel')
                 expect(page.locator('.v2-review-dock #queue-picker')).to_be_visible()
-                expect(page.locator('.v2-review-dock #primary')).to_be_visible()
+                expect(page.locator('footer #primary')).to_be_visible()
                 assert page.locator('.review-filters').bounding_box()["y"] < page.locator('.review-list').bounding_box()["y"]
                 expect(page.locator('.file-size').nth(1)).to_have_text('Unknown')
                 expect(page.locator('.source-cell .link').nth(1)).to_have_text('origin.test')
@@ -61,6 +61,15 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             page.get_by_role('button',name='Choose folder').click()
             page.get_by_role('button',name='Add selected to queue').click()
             assert page.evaluate('calls')==[dict(action='queue',picked=[1,2],directory='C:/Saved',queueId='one'),'closed']
+            page.goto(url)
+            page.get_by_role('checkbox', name='Select all visible').check()
+            page.locator('#review-search').fill('large-file')
+            expect(page.locator('#files tr:visible')).to_have_count(1)
+            expect(page.locator('.v2-review-subtotal')).to_have_text('2 selected · 2 unknown size')
+            page.locator('#review-search').fill('no match')
+            expect(page.locator('#review-empty')).to_be_visible()
+            page.get_by_role('button',name='Start selected now').click()
+            assert page.evaluate('calls')==[dict(action='start',picked=[1,2],directory='',queueId=''),'closed']
             page.goto(url+'/?many')
             expect(page.locator('#files tr:not(.v2-review-group)')).to_have_count(200)
             assert page.evaluate('v2MountSamples.length >= 2 && v2MountSamples[0].added < 200 && v2MountSamples.every(x=>!x.removed)')

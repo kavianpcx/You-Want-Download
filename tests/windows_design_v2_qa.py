@@ -369,6 +369,9 @@ def main():
                 pick(w,'Close details')
                 pic(w,'02-expanded-package-and-details')
                 sample_layout(w,'expanded-package-and-details')
+                for tab in ['Parts','Advanced','Details']:
+                    click(w,tab,('Button',),False)
+                    pic(w,'02-details-'+tab.lower())
                 action(w,'Close details')
             attempt('expanded-archive',lambda:did_record(w,'motion-expand-and-details',group))
             def close_add():
@@ -427,14 +430,15 @@ def main():
                 archive=[host+'/course-assets.part%02d.rar'%i for i in range(1,14)]
                 links={'unrelated':single,'multipart':archive,'mixed-partial':single+archive,
                        '180':archive+[host+'/sample-%03d.zip'%i for i in range(1,168)],
+                       '200':archive+[host+'/sample-%03d.zip'%i for i in range(1,188)],
                        'duplicate':[host+'/switch-proof.bin']}[mode]
                 payload=json.dumps({'links':links,'created':datetime.now(timezone.utc).isoformat()})
                 scratch=inbox/'.write';scratch.write_text(payload,encoding='utf-8');scratch.replace(inbox/'review.json')
                 r=window(title='You Want Download - Review browser downloads')
                 try:
-                    if mode=='180':
+                    if mode in ('180','200'):
                         click(r,'Select all visible',('CheckBox',),True,20)
-                        wait(lambda:any('180 selected' in x.window_text() for x in r.descendants(control_type='Text')),'180 distinct links did not become selected',15)
+                        wait(lambda:any((mode+' selected') in x.window_text() for x in r.descendants(control_type='Text')),mode+' distinct links did not become selected',15)
                     elif mode=='mixed-partial':
                         member=pick(r,'course-assets.part01.rar',('CheckBox',),True,15)
                         member.click_input()
@@ -455,7 +459,7 @@ def main():
                 time.sleep(.2)
                 sample_import_tree(mode,'closed+200ms')
             attempt('browser-import-3',review)
-            for mode in ['multipart','mixed-partial','180','duplicate']:
+            for mode in ['multipart','mixed-partial','180','200','duplicate']:
                 attempt('browser-import-'+mode,lambda mode=mode:review(mode))
             def queues():
                 action(w,'Queues');pick(w,'Workstation setup',('Button','Text'),True);pic(w,'05-queues')
@@ -549,7 +553,7 @@ def main():
                 finally:
                     if value()!=initial:set_proxy(initial)
             attempt('settings-network-proxy-states',proxy_states)
-            for width,height in [(800,560),(1024,690),(1280,800),(1440,900),(1920,1080)]:
+            for width,height in [(800,560),(1024,690),(1280,720),(1280,800),(1366,768),(1440,900),(1920,1080),(2560,1440)]:
                 def responsive(width=width,height=height):
                     if width>desk_w or height>desk_h:
                         limitations['viewport-'+str(width)]=f'runner desktop {desk_w}x{desk_h} cannot contain requested frame'
@@ -560,7 +564,7 @@ def main():
                     sample_layout(w,f'viewport-{width}x{height}')
                 attempt('viewport-'+str(width),responsive)
             def responsive_surfaces():
-                for width,height in [(800,560),(1024,690),(1280,800),(1440,900),(1920,1080)]:
+                for width,height in [(800,560),(1024,690),(1280,720),(1280,800),(1366,768),(1440,900),(1920,1080),(2560,1440)]:
                     if width>desk_w or height>desk_h:
                         limitations['responsive-surfaces-'+str(width)]='Hosted desktop too small'
                         continue
@@ -568,7 +572,7 @@ def main():
                     def check(key):
                         trace=sample_layout(w,f'responsive-{key}-{width}')
                         assert trace['records']['html']['scrollWidth']<=trace['viewport']['width']+2, (key,width,'viewport scrolls horizontally')
-                        if width==800:pic(w,f'responsive-{key}-{width}')
+                        if width in (800,1024,1440):pic(w,f'responsive-{key}-{width}')
                         return trace
                     action(w,'Settings')
                     for section in ['General','Appearance','Downloads','Files','Network']:

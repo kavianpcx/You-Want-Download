@@ -243,3 +243,37 @@ html[data-interface-design="v2"] #details :is(#detail-path,#detail-url){
 :root:is([data-interface-design="v2"],[data-properties-design="v2"]) #download-properties .properties-tools button{
  font-weight:400;min-block-size:34px;
 }
+
+/* V2 only: the native companion stays frameless, and the same composition
+   handles the main-window fallback without touching Original. */
+:root:is([data-interface-design="v2"],[data-properties-design="v2"]) #download-properties:has(.properties-body)[open]{
+ padding:0;overflow:hidden;background:var(--v2-surface,var(--panel));
+}
+:root:is([data-interface-design="v2"],[data-properties-design="v2"]) #properties-form:has(.properties-body){
+ display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:0;min-block-size:0;max-block-size:calc(100dvh - 22px);
+}
+:root.properties-companion-window[data-properties-design="v2"] #properties-form:has(.properties-body){
+ block-size:100%;max-block-size:100%;
+}
+.properties-body{overflow:auto;overscroll-behavior:contain;min-inline-size:0;padding:14px 20px 20px}
+#download-properties:has(.properties-body) .dialog-head{
+ margin:0;padding:12px 20px;border-block-end:1px solid var(--v2-border,var(--line));
+}
+#download-properties:has(.properties-body) .dialog-head h2{font-size:20px;font-weight:600;line-height:1.3}
+#download-properties:has(.properties-body) #properties-status{font-size:13px;font-weight:400}
+#download-properties .properties-body .properties-identity{
+ background:transparent;padding:0 0 12px;border:0;border-radius:0;grid-template-columns:44px minmax(0,1fr)
+}
+#download-properties .properties-body .properties-file-icon{inline-size:44px;block-size:44px}
+#download-properties .properties-body .properties-file-icon :is(svg,img){inline-size:32px;block-size:32px}
+#download-properties .properties-body .properties-identity strong{font-weight:400;font-size:15px}
+.properties-summary{
+ padding:10px 12px 4px;background:var(--v2-raised,var(--bg));border-radius:12px;margin-block-end:16px;
+}
+.properties-summary h3,.properties-fields h3{margin:0;font-size:15px;font-weight:600}
+.properties-fields{display:grid;gap:9px}
+.properties-fields label{font-size:13px;font-weight:400}
+.properties-fields #properties-feedback:empty{display:none}
+#download-properties:has(.properties-body) .properties-footer{
+ position:static;gap:8px;padding:10px 20px;background:var(--v2-surface,var(--panel));
+}

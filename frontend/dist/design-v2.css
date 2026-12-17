@@ -2,17 +2,18 @@
    Original never inherits these aliases. --v2-accent is the reference color;
    --v2-action is its contrast-safe fill for small white button copy. */
 html[data-interface-design="v2"] {
- --v2-bg:#0e0f13;--v2-surface:#16181e;--v2-elevated:#1e2129;
- --v2-text:#f4f5f7;--v2-secondary:#a3a9b6;--v2-muted:#737b8c;
- --v2-accent:#4c7dff;--v2-action:#315fdc;--v2-on-accent:#fff;
- --v2-border:rgba(255,255,255,.08);--v2-hover:#242936;--v2-selected:#202b48;
+ --v2-bg:#0b101b;--v2-surface:#111827;--v2-elevated:#171f30;
+ --v2-sidebar:var(--v2-surface);--v2-floating:var(--v2-elevated);
+ --v2-text:#f1f4f9;--v2-secondary:#a7b3c8;--v2-muted:#8795ad;
+ --v2-accent:#588eff;--v2-action:#2666db;--v2-on-accent:#fff;
+ --v2-border:rgba(255,255,255,.09);--v2-hover:#202c40;--v2-selected:#172b50;
  --v2-focus:#91abff;--v2-graph:var(--v2-accent);
- --v2-success:#34c98b;--v2-warning:#eab54a;--v2-error:#ef6464;--v2-error-bg:#542326;
- --v2-space:8px;--v2-space-compact:4px;--v2-gutter:16px;--v2-control:36px;
- --v2-rail:216px;--v2-settings-rail:200px;--v2-details-width:320px;--v2-gap:12px;
+ --v2-success:#43c77a;--v2-warning:#f2bb55;--v2-error:#ff818a;--v2-error-bg:#542326;
+ --v2-space:8px;--v2-space-compact:4px;--v2-gutter:24px;--v2-control:38px;
+ --v2-rail:232px;--v2-settings-rail:192px;--v2-details-width:clamp(320px,25vw,376px);--v2-gap:12px;
  --v2-radius:8px;--v2-card-radius:12px;--v2-dialog-radius:16px;--v2-motion:150ms;
- --v2-row:64px;--v2-child-row:38px;--v2-icon:19px;
- --v2-fine:12px;--v2-body:14px;--v2-section:17px;--v2-title:24px;--v2-live:32px;
+ --v2-row:64px;--v2-child-row:40px;--v2-icon:19px;
+ --v2-fine:12px;--v2-body:14px;--v2-section:16px;--v2-title:28px;--v2-live:32px;
  --v2-font:"Segoe UI Variable Text","Segoe UI","Noto Sans Arabic","Noto Sans CJK SC",Arial,"DejaVu Sans",system-ui,sans-serif;
  --v2-action-hover:color-mix(in srgb,var(--v2-action) 90%,var(--v2-text));
  --v2-tooltip:var(--v2-elevated);
@@ -29,6 +30,9 @@ html[data-interface-design="v2"][data-theme="light"]{--v2-bg:#f6f7f9;--v2-surfac
 html[data-interface-design="v2"][data-theme="cute"]{--v2-bg:#141016;--v2-surface:#1d1720;--v2-elevated:#29202b;--v2-text:#fbeff5;--v2-accent:#f391bd;--v2-action:#a5316d;--v2-secondary:#c7b1bd;--v2-hover:#312633;--v2-selected:#3b2540;--v2-focus:#f7a4cd}
 html[data-interface-design="v2"][data-theme="matrix"]{--v2-bg:#0b100e;--v2-surface:#141c17;--v2-elevated:#1c2720;--v2-text:#e3f2e7;--v2-accent:#62df92;--v2-action:#197743;--v2-secondary:#abc2b1;--v2-hover:#203025;--v2-selected:#203b29;--v2-focus:#86ffab}
 html[data-interface-design="v2"][data-theme="black"]{--v2-bg:#000;--v2-surface:#0d0d0d;--v2-elevated:#191919;--v2-text:#f5f5f5;--v2-accent:#d4d4d4;--v2-action:#383838;--v2-secondary:#b6b6b6;--v2-hover:#202020;--v2-selected:#292929;--v2-focus:#fff}
+html[data-interface-design="v2"]:is([data-theme="classic"],:not([data-theme])) {
+ --v2-sidebar:#0e1422;--v2-floating:#1b2435;
+}
 html[data-interface-design="v2"] body{background:var(--v2-bg);color:var(--v2-text);min-inline-size:0;font:inherit;}
 html[data-interface-design="v2"] :is(button,input,textarea,select){font:inherit}
 html[data-interface-design="v2"] :is(button,input,textarea,select,[tabindex]):focus-visible{outline:2px solid var(--v2-focus);outline-offset:2px}

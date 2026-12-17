@@ -23,10 +23,12 @@
  };
  const filter=()=>{
    let hidden=0;
+   const search=byId('review-search')?.value.trim().toLocaleLowerCase()||'';
    for(const e of entries){
      e.filtered=(hiding.checked&&e.kind==='page')||(navigation.checked&&e.kind==='nav')||(images.checked&&e.image);
+     e.filtered ||= Boolean(search&&!e.searchText.includes(search));
      e.row.hidden=e.filtered||Boolean(e.group?.collapsed);
-     if(e.filtered){e.box.checked=false;hidden++}
+     if(e.filtered){if(!sizeSummary)e.box.checked=false;hidden++}
    }
    byId('hidden-count').textContent=hidden?hidden+' link'+(hidden===1?'':'s')+' hidden':'';
    sync();
@@ -72,7 +74,9 @@
  }
  const sync=()=>{
    const toQueue=withQueue.checked;
-   const shown=visible(), picked=shown.filter(e=>e.box.checked).length;
+   const shown=visible(), visiblePicked=shown.filter(e=>e.box.checked).length;
+   const picked=sizeSummary?entries.filter(e=>e.box.checked).length:visiblePicked;
+   const empty=byId('review-empty');if(empty)empty.hidden=mounting||shown.length>0;
    byId('visible-count').textContent=shown.length+' links visible';
    if(sizeSummary) sizeSummary.textContent=picked?picked+' selected · '+picked+' unknown size':'';
    for(const {row,box,members} of modernGroups){
@@ -83,8 +87,8 @@
      box.indeterminate=selected>0&&selected<candidates.length;
      box.disabled=busy||!candidates.length;
    }
-   selectVisible.indeterminate=picked>0&&picked<shown.length;
-   selectVisible.checked=shown.length>0&&picked===shown.length;
+   selectVisible.indeterminate=visiblePicked>0&&visiblePicked<shown.length;
+   selectVisible.checked=shown.length>0&&visiblePicked===shown.length;
    selectVisible.disabled=busy||!shown.length;
    primary.disabled=mounting||busy||!picked||(toQueue&&!picker.value);
    const actionName=toQueue?'Add selected to queue':checks.length===1?'Start download':'Start selected now';
@@ -134,14 +138,18 @@
      const size=cell('file-size');size.textContent='—';size.title='Size is not requested before you confirm the download.';
      const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
      cell('source-cell').append(link);
-     if(modern){size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';}
-     fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture,url});
+     if(modern){
+       size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';
+       const identity=document.createElement('span');identity.className='v2-review-identity';
+       // Keep the source-cell node for Original; V2 displays source metadata with file identity.
+       const source=link.cloneNode(true);identity.append(file,source);label.append(identity);
+     }
+     fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture,url,searchText:(filename+' '+url).toLocaleLowerCase()});
      if(performance.now()-sliceStart>7&&i+1<model.links.length){await yieldForPaint();if(closed)return;sliceStart=performance.now();}
    }
    if(modern){
      groupRows(fragment);
-     sizeSummary=document.createElement('span');sizeSummary.className='v2-review-subtotal';byId('visible-count').parentElement.append(sizeSummary);
-
+     sizeSummary=document.querySelector('.v2-review-subtotal');
    }
    if(modern&&entries.length>40){
      // Preserve grouping and the original selection indexes before any rows are painted.
@@ -175,7 +183,7 @@
    byId('duplicate-keep').onclick=()=>submit('keep');
    primary.onclick=()=>submit('');
    async function submit(action){
-     const picked=entries.flatMap((e,i)=>e.box.checked&&!e.filtered?[i]:[]);
+     const picked=entries.flatMap((e,i)=>e.box.checked&&(sizeSummary||!e.filtered)?[i]:[]);
      if(busy||!picked.length)return;
      busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {
@@ -189,6 +197,7 @@
        if(!duplicate.hidden)byId('duplicate-cancel').focus();
      }
    };
+   if(modern)byId('review-search').addEventListener('input',filter);
    hiding.onchange=navigation.onchange=images.onchange=filter;
    selectVisible.onchange=()=>{for(const e of visible())e.box.checked=selectVisible.checked;sync();};
    filter();

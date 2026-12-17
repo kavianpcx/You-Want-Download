@@ -63,6 +63,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator('.v2-transfer-actions #new-download')).to_be_visible()
         assert page.locator('.v2-transfer-hero #new-download').count()==0
         assert page.locator('.v2-transfer-speed').inner_text() not in ('—', '0 B/s')
+        page.locator('.v2-secondary-trigger').click()
         page.locator('.v2-sort-tools select').evaluate("node => {node.value='name';node.dispatchEvent(new Event('change',{bubbles:true}));}")
         expect(page.locator('.v2-sort-tools button[data-direction="Ascending"]')).to_be_enabled()
         page.locator('.v2-sort-tools button[data-direction="Ascending"]').click()
@@ -95,6 +96,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         page.locator('.v2-details-tabs').get_by_role('button',name='Parts').click()
         expect(page.locator('.v2-details-parts button')).to_have_count(3)
         page.locator('#close-details').click()
+        page.locator('.v2-secondary-trigger').click()
         page.locator('.v2-filter[data-filter="error"]').click()
         expect(page.locator('[data-id="failed"]')).to_be_visible()
         page.locator('[data-id="failed"]').click()

@@ -1,7 +1,7 @@
 name: Design V2 review only
 on:
   push:
-    branches: ['qa/ywd-design-v2']
+    branches: ['qa/ywd-design-v2', 'qa/premium-v2-20261217']
   workflow_dispatch:
 permissions:
   contents: read
@@ -36,8 +36,31 @@ jobs:
           $anchor = '<script defer src="app.js"></script>'
           if (!$html.Contains($anchor)) { throw 'Review fixture insertion point is missing' }
           $html.Replace($anchor, '<script defer src="design-v2-native-fixtures.js"></script>' + $anchor) | Set-Content -Encoding utf8NoBOM $index
-          wails build -platform windows/amd64 -webview2 embed -o YWD-Design-V2-QA.exe -ldflags '-X main.Version=0.5.33'
+          wails build -platform windows/amd64 -webview2 embed -o YWD-Design-V2-QA.exe -ldflags '-X main.Version=0.5.36'
           if ($LASTEXITCODE -ne 0) { throw 'Review executable build failed' }
+      - name: Build uninstrumented Owner QA portable
+        if: github.ref_name == 'qa/premium-v2-20261217'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force review-portable | Out-Null
+          Remove-Item app_qa_measurement.go, frontend/dist/design-v2-native-fixtures.js
+          git restore -- frontend/dist/index.html
+          # The prior fixture executable has a different filename and remains for native evidence.
+          Move-Item build/bin/YWD-Design-V2-QA.exe review-portable/YWD-Design-V2-Instrumented.exe
+          wails build -platform windows/amd64 -webview2 embed -o YWD-Premium-V2-Portable-QA.exe -ldflags '-X main.Version=0.5.36'
+          if ($LASTEXITCODE -ne 0) { throw 'Uninstrumented QA build failed' }
+          Copy-Item build/bin/YWD-Premium-V2-Portable-QA.exe review-portable/
+          Move-Item review-portable/YWD-Design-V2-Instrumented.exe build/bin/YWD-Design-V2-QA.exe
+          $sum = (Get-FileHash review-portable/YWD-Premium-V2-Portable-QA.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii review-portable/SHA256SUMS.txt
+          git rev-parse HEAD | Set-Content -Encoding ascii review-portable/COMMIT.txt
+      - uses: actions/upload-artifact@v4
+        if: github.ref_name == 'qa/premium-v2-20261217'
+        with:
+          name: premium-v2-owner-portable
+          path: review-portable/
+          if-no-files-found: error
+          retention-days: 7
       - name: Prepare disposable Chromium and native host
         shell: pwsh
         run: |
@@ -75,7 +98,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ${{ contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'c8f5f2aa04b04e2c8733da3d7b88f4e37e62c128' }}
+          ref: ${{ contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'v0.5.36' }}
           path: benchmark-baseline
       - uses: actions/setup-go@v5
         with:
@@ -103,7 +126,7 @@ jobs:
               $anchor = '<script defer src="app.js"></script>'
               if (!$html.Contains($anchor)) { throw 'Performance instrumentation insertion point missing' }
               $html.Replace($anchor, '<script defer src="design-v2-perf-probe.js"></script>' + $anchor) | Set-Content -Encoding utf8NoBOM $page
-              wails build -platform windows/amd64 -webview2 embed -o $edition.Name -ldflags '-X main.Version=0.5.33'
+              wails build -platform windows/amd64 -webview2 embed -o $edition.Name -ldflags '-X main.Version=0.5.36'
               if ($LASTEXITCODE -ne 0) { throw ('Building ' + $edition.Name + ' failed') }
             } finally { Pop-Location }
           }

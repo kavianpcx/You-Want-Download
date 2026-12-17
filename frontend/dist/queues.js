@@ -943,6 +943,19 @@
    const rect=assignment.getBoundingClientRect();
    const sideBySide=space>=146;
    let bounds=assignAnchor;
+   if(isV2()&&sideBySide){
+     const current=parent?.getBoundingClientRect()||assignAnchor;
+     const preferLeft=getComputedStyle(assignment).direction==='rtl';
+     const leftRoom=current.left-gap-margin;
+     const rightRoom=innerWidth-current.right-gap-margin;
+     const left=preferLeft?leftRoom>=rect.width||rightRoom<rect.width:rightRoom<rect.width&&leftRoom>=rect.width;
+     if(leftRoom>=rect.width||rightRoom>=rect.width){
+       const trigger=assignTrigger?.getBoundingClientRect();
+       assignment.style.left=(left?current.left-gap-rect.width:current.right+gap)+'px';
+       assignment.style.top=Math.max(margin,Math.min(trigger?.top??current.top,innerHeight-rect.height-margin))+'px';
+       return;
+     }
+   }
    if(parent&&sideBySide){
      const x=Math.max(margin,Math.min(assignAnchor.left,innerWidth-parentWidth-gap-rect.width-margin));
      parent.style.left=x+'px';

@@ -4,6 +4,9 @@
  const by=id=>document.getElementById(id);
  // Extend the shared localization catalog only in this isolated companion.
  const copy=[
+   ['Search in links','جست‌وجو در پیوندها','Buscar enlaces','Bağlantılarda ara','البحث في الروابط','Rechercher des liens','Links durchsuchen','リンクを検索','링크 검색','搜索链接'],
+   ['Import settings','تنظیمات وارد کردن','Ajustes de importación','İçe aktarma ayarları','إعدادات الاستيراد','Paramètres d’importation','Importeinstellungen','インポート設定','가져오기 설정','导入设置'],
+   ['No matching links','پیوند مطابقی پیدا نشد','No hay coincidencias','Eşleşen bağlantı yok','لا توجد روابط مطابقة','Aucun lien correspondant','Keine passenden Links','一致するリンクなし','일치하는 링크 없음','没有匹配的链接'],
    ['Unknown','نامشخص','Desconocido','Bilinmiyor','غير معروف','Inconnue','Unbekannt','不明','알 수 없음','未知'],
    ['Import from browser','وارد کردن از مرورگر','Importar del navegador','Tarayıcıdan içe aktar','استيراد من المتصفح','Importer du navigateur','Aus Browser importieren','ブラウザーから取り込む','브라우저에서 가져오기','从浏览器导入'],
    ['Review browser downloads','بررسی دانلودهای مرورگر','Revisar descargas del navegador','Tarayıcı indirmelerini incele','مراجعة تنزيلات المتصفح','Vérifier les téléchargements du navigateur','Browser-Downloads prüfen','ブラウザーのダウンロードを確認','브라우저 다운로드 검토','查看浏览器下载'],
@@ -27,8 +30,6 @@
    const cancel=document.createElement('span');cancel.textContent='Cancel';by('cancel').append(cancel);
    label=document.createElement('span');by('primary').append(label);
    by('directory').dir='ltr';
-   // Keep one list scrollport; move filters above it and destination controls
-   // into a stationary workflow dock without rebinding any original action.
    const main=document.querySelector('main');
    main.querySelector('h1').textContent='Import from browser';
    const controls=document.querySelector('.review-options');
@@ -36,9 +37,19 @@
    const list=document.querySelector('.review-list');
    const footer=main.querySelector('footer');
    const dock=document.createElement('section');dock.className='v2-review-dock';
-   dock.setAttribute('aria-label','Download options');
-   main.insertBefore(dock,controls);
-   list.before(filters);dock.append(controls,by('feedback'),by('duplicate-actions'),footer);
+   const title=document.createElement('h2');title.textContent='Import settings';
+   dock.append(title,controls);
+   const toolbar=document.createElement('div');toolbar.className='v2-review-toolbar';
+   const query=document.createElement('input');query.type='search';query.id='review-search';
+   query.placeholder='Search in links';query.setAttribute('aria-label','Search in links');
+   toolbar.append(filters,query);
+   list.before(toolbar);
+   list.after(dock);
+   const feedback=document.createElement('div');feedback.className='v2-review-feedback';
+   feedback.append(by('feedback'),by('duplicate-actions'));footer.before(feedback);
+   const state=document.createElement('p');state.id='review-empty';state.hidden=true;
+   state.textContent='No matching links';list.querySelector('section').append(state);
+   const subtotal=document.createElement('span');subtotal.className='v2-review-subtotal';subtotal.setAttribute('aria-live','polite');footer.prepend(subtotal);
    const windowControls=document.createElement('button');windowControls.type='button';
    windowControls.className='v2-review-close';windowControls.title='Close';
    windowControls.setAttribute('aria-label','Close');
