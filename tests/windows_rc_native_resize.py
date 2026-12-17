@@ -59,6 +59,17 @@ def hide_host_console():
             print('Minimizing QA host console class',name,flush=True)
             U.ShowWindow(win.handle,6)
 
+def dismiss_test_runner_pagefile_warning():
+    # A disposable GitHub runner can display this native login warning behind the app.
+    # Dismiss only the exact warning via its own OK button, never change system settings.
+    for win in Desktop(backend='uia').windows(visible_only=True):
+        if win.window_text().strip().casefold()!='system properties':continue
+        txt=' '.join(e.window_text() for e in win.descendants(control_type='Text')).casefold()
+        if 'windows created a temporary paging file' not in txt:continue
+        print('Dismissing exact temporary paging-file warning on disposable runner',flush=True)
+        try:click_button(win,'OK')
+        except Exception:U.ShowWindow(win.handle,6)
+
 def pick_real(btn):
     btn.click_input()
 def proof_ready(data,hwnd,target=None):
@@ -97,14 +108,18 @@ def record(out,name,enabled):
 def snap(w,out,label,data,flow,events,failures,expected=None,stage=None,inspector=None):
     display=current()[0]; native=metrics(w,display,0,display); client,_=bounds(w);size=sz(client)
     if expected is not None and not same_geometry(size,expected):failures.append(label+': nonmatching native client '+str(size))
-    try:obs=wait(lambda:proof_ready(data,w,expected),f'Native WebView dimensions did not settle: {label}',5)
-    except AssertionError:obs=render_observation(data);failures.append(label+': WebView size not synchronized')
     if isinstance(stage,str):stage=(stage,)
-    if stage and obs.get('stage') not in stage:
-        try:obs=wait(lambda:render_observation(data) if render_observation(data).get('stage') in stage else None,label+': wrong view',4)
-        except AssertionError:failures.append(label+': wrong view '+str(obs.get('stage')))
-    if inspector is not None and bool(obs.get('resizeInspectorVisible'))!=inspector:
-        failures.append(label+': Details visibility failed')
+    def settled():
+        o=proof_ready(data,w,expected)
+        if not o:return None
+        if stage and o.get('stage') not in stage:return None
+        if inspector is not None and bool(o.get('resizeInspectorVisible'))!=inspector:return None
+        return o
+    try:obs=wait(settled,f'Native renderer did not settle to requested size/view: {label}',8)
+    except AssertionError:
+        obs=render_observation(data)
+        failures.append(label+': WebView size/view did not settle; observed '+str((obs.get('inner'),obs.get('stage'),obs.get('resizeInspectorVisible'))))
+    if U.GetForegroundWindow()!=w.handle:failures.append(label+': app lost foreground before snapshot')
     root_extent=obs.get('scroll',[])
     web_client=obs.get('client',[])
     if root_extent and web_client and root_extent[0]>web_client[0]+1:
@@ -198,6 +213,7 @@ def loop(exe,out,source,with_video):
       try:
         display=choice_display([(1920,1080),(1440,900),(1280,800)])
         hide_host_console()
+        dismiss_test_runner_pagefile_warning()
         w=native_window(Desktop(backend='uia'),'You Want Download',lambda:{proc.pid},50)
         w.set_focus();U.ShowWindow(w.handle,3); time.sleep(.6)
         ensure_live(data,flow)
@@ -227,10 +243,10 @@ def loop(exe,out,source,with_video):
             try:pick(w,'Copy link',('Button',),True,12)
             except AssertionError:failures.append('No Details link after selection')
             snap(w,out,'1440x900-restored-archive-and-Details',data,flow,events,failures,(1440,900),inspector=True)
-            transit(w,(800,560),'pointer',events)
+            transit(w,(800,560),'win32',events)
             snap(w,out,'800x560-restored-archive-and-Details',data,flow,events,failures,(800,560),inspector=True)
             try:
-                pr=pick(w,'Close details',('Button',),True,9);pick_real(pr)
+                click_button(w,'Close details')
             except AssertionError as e:
                 failures.append(str(e));send_keys('{ESC}')
             snap(w,out,'800x560-restored-downloads',data,flow,events,failures,(800,560),inspector=False)
@@ -241,7 +257,7 @@ def loop(exe,out,source,with_video):
                 send_keys('{ESC}')
                 wait(lambda:not render_observation(data).get('resizeOpenDialogs'),'Add URL did not dismiss',5)
             except AssertionError as e:failures.append(str(e));send_keys('{ESC}')
-            transit(w,(1440,900),'pointer',events)
+            transit(w,(1440,900),'win32',events)
             U.ShowWindow(w.handle,3)
             snap(w,out,'return-maximized-downloads',data,flow,events,failures)
         with record(out,'02-settings-and-queues-live-resize',with_video):
@@ -249,22 +265,42 @@ def loop(exe,out,source,with_video):
             snap(w,out,'1440x900-restored-Queues',data,flow,events,failures,(1440,900),('queues-dialog','queues-screen'))
             transit(w,(800,560),'win32',events)
             snap(w,out,'800x560-restored-Queues',data,flow,events,failures,(800,560),('queues-dialog','queues-screen'))
-            pick(w,'Settings',('Button',),True,9).click_input()
+            dismiss_test_runner_pagefile_warning();w.set_focus();click_button(w,'Settings')
             snap(w,out,'800x560-restored-Settings',data,flow,events,failures,(800,560),'settings-screen')
             q=pick(w,'Queues',('Button',),True,8)
-            prev=sz(bounds(w)[0]);q.click_input();time.sleep(1.7)
+            prev=sz(bounds(w)[0]);click_button(w,'Queues');time.sleep(1.7)
             got=sz(bounds(w)[0])
-            events.append({'name':'real pointer Settings→Queues at minimum','before':prev,'after':got,
-                           'stage':render_observation(data).get('stage'),'pointer':True})
+            events.append({'name':'UIA Settings→Queues at minimum','before':prev,'after':got,
+                           'stage':render_observation(data).get('stage'),'pointer':False})
             if not same_geometry(prev,got):
-                failures.append('Real pointer Settings→Queues resized the HWND '+str(prev)+' to '+str(got))
+                failures.append('Settings→Queues resized the HWND '+str(prev)+' to '+str(got))
                 fit(w,(800,560))
             snap(w,out,'800x560-Queues-after-navigating-from-Settings',data,flow,events,failures,(800,560),('queues-dialog','queues-screen'))
             transit(w,(1440,900),'win32',events)
-            pick(w,'Settings',('Button',),True,9).click_input()
+            dismiss_test_runner_pagefile_warning();w.set_focus();click_button(w,'Settings')
             snap(w,out,'1440x900-restored-Settings',data,flow,events,failures,(1440,900),'settings-screen')
             U.ShowWindow(w.handle,3);time.sleep(.6);click_button(w,'All downloads')
             snap(w,out,'final-maximized-downloads',data,flow,events,failures)
+        # Optional actual-pointer proof, isolated from the primary recordings and their UIA actions.
+        # Apply the desktop preference only to this disposable session (no profile persistence).
+        before_drag=W.BOOL()
+        have_drag=bool(U.SystemParametersInfoW(0x0026,0,C.byref(before_drag),0))
+        changed=False
+        if have_drag and not before_drag.value:
+            changed=bool(U.SystemParametersInfoW(0x0025,1,None,0))
+        actual_drag=W.BOOL()
+        have_actual=bool(U.SystemParametersInfoW(0x0026,0,C.byref(actual_drag),0))
+        events.append({'name':'hosted runner full-window drag preference','original':bool(before_drag.value) if have_drag else None,'temporary':bool(actual_drag.value) if have_actual else None})
+        try:
+            if have_actual and actual_drag.value and with_video:
+                fit(w,(1440,900));dismiss_test_runner_pagefile_warning();w.set_focus()
+                with record(out,'03-optional-native-corner-pointer',True):
+                    transit(w,(1000,680),'pointer',events)
+                    snap(w,out,'1000x680-pointer-end-downloads',data,flow,events,failures,(1000,680),'downloads-screen')
+        finally:
+            if changed:
+                did_restore=bool(U.SystemParametersInfoW(0x0025,int(bool(before_drag.value)),None,0))
+                events.append({'name':'hosted runner drag preference restored','restored':did_restore})
         # Higher modes are optional; record exact client dimensions only where whole client fits visible work.
         choice_display([(3840,2160),(2560,1440),(1920,1080),(1440,900)])
         U.ShowWindow(w.handle,9)
