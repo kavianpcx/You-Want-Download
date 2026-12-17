@@ -16,6 +16,47 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 Version 2 has a compact Downloads toolbar, an adaptive Details panel, and a queue workspace that keeps files and scheduling accessible at small window sizes. The optional browser extension opens the independent native **Import from browser** window directly.
 
+## Windows screenshots
+
+| Original interface (default) | Version 2 Downloads, active transfers and live speed |
+| --- | --- |
+| ![Original interface (default)](assets/v2-0.5.37/01-original.webp) | ![Version 2 Downloads, active transfers and live speed](assets/v2-0.5.37/02-downloads.webp) |
+
+<details>
+<summary>See more Windows screenshots</summary>
+
+| Expanded multipart archive and Details inspector | Queue files and schedule |
+| --- | --- |
+| ![Expanded multipart archive and Details inspector](assets/v2-0.5.37/03-details.webp) | ![Queue files and schedule](assets/v2-0.5.37/04-queues.webp) |
+
+| Interface selector and six theme previews | Updates and installed version |
+| --- | --- |
+| ![Interface selector and six theme previews](assets/v2-0.5.37/05-appearance.webp) | ![Updates and installed version](assets/v2-0.5.37/06-updates.webp) |
+
+| Independent browser import with partial archive selection | Installed Chromium extension toolbar |
+| --- | --- |
+| ![Independent browser import with partial archive selection](assets/v2-0.5.37/07-native-import.webp) | ![Installed Chromium extension toolbar](assets/v2-0.5.37/08-browser-toolbar.webp) |
+
+| Download Properties | Compact Downloads at 800×560 |
+| --- | --- |
+| ![Download Properties](assets/v2-0.5.37/09-file-properties.webp) | ![Compact Downloads at 800×560](assets/v2-0.5.37/10-compact.webp) |
+
+| Context menu near the window edge | General settings |
+| --- | --- |
+| ![Context menu near the window edge](assets/v2-0.5.37/11-context-menu.webp) | ![General settings](assets/v2-0.5.37/12-settings.webp) |
+
+| Compact queue scheduling |  |
+| --- | --- |
+| ![Compact queue scheduling](assets/v2-0.5.37/13-queue-schedule.webp) |  |
+
+These are Windows captures from the tested v0.5.37 portable build, using controlled links and the installed Chromium extension.
+
+</details>
+
+### Idle performance with a large history
+
+The downloader stops sending unchanged download-history snapshots when nothing is transferring. Progressive loading and virtualization are unchanged. In a [controlled pre-release Windows benchmark](https://github.com/kavianpcx/You-Want-Download/actions/runs/50071375972), median settled process-tree CPU with 10,000 paused downloads was **46.67% → 0.79% of one logical core**, comparing the clean public v0.5.36 with the approved candidate. Six valid paired runs used 30 seconds to settle and 60 seconds of sampling; results depend on the machine and workload.
+
 ## Download / install
 
 | Windows 10 / 11 x64 | File |
