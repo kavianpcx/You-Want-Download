@@ -194,7 +194,7 @@ html[data-interface-design="v2"] .v2-global-mark{display:grid;color:var(--v2-acc
 html[data-interface-design="v2"] .v2-global-mark svg{width:16px;height:16px}
 html[data-interface-design="v2"] .v2-global-waiting{border-inline-start:1px solid var(--v2-border);padding-inline-start:12px}
 html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direction:ltr;white-space:nowrap}
-html[data-interface-design="v2"] .main:has(#downloads-screen.active-screen) .v2-global-speed{display:none}
+html[data-interface-design="v2"]:not([data-v2-view="settings"],[data-v2-view="updates"],[data-v2-view="queues"]) .v2-global-speed{display:none}
 html[data-interface-design="v2"] .v2-history-indicator{margin-inline-start:auto;text-align:end}
 @media(max-width:1099px){
  html[data-interface-design="v2"]{--v2-rail:60px;--v2-gutter:16px;--v2-chrome:48px}
