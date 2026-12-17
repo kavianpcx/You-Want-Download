@@ -192,11 +192,18 @@ def run(port):
         }""")
         assert bubble.bounding_box()["width"] <= 160, bubble.bounding_box()
         page.evaluate("testShadows[0].adoptedStyleSheets=testShadows[0].adoptedStyleSheets.slice(0,1)")
+        page.wait_for_function("""() => {
+          const mark=testShadows[0]?.querySelector('.brand canvas');
+          if(!mark)return false;
+          const [r,g,b,a]=mark.getContext('2d').getImageData(22,64,1,1).data;
+          const corner=mark.getContext('2d').getImageData(0,0,1,1).data[3];
+          return a>245 && b>180 && g>105 && g<170 && r<100 && corner===0;
+        }""")
         assert page.evaluate("""() => {
           const [action, close]=testShadows[0].querySelectorAll('button');
           return action.getAttribute('aria-label')==='Review 1 selected download link in You Want Download' &&
             close.getAttribute('aria-label')==='Dismiss download review' &&
-            action.querySelector('svg') && action.querySelector('.count').textContent==='1' && !!close.querySelector('svg') && [action,close].every(by=>
+            action.querySelector('canvas') && action.querySelector('.count').textContent==='1' && !!close.querySelector('svg') && [action,close].every(by=>
               by.offsetWidth>=24 && by.offsetHeight>=24);
         }""")
         rect = bubble.bounding_box()
