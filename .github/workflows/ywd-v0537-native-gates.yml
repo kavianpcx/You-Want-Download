@@ -1,0 +1,95 @@
+name: Verify exact v0.5.37 Windows production behavior (no publication)
+on:
+  push:
+    branches: ['qa/ywd-v0537-native-gates']
+permissions:
+  contents: read
+  actions: read
+env:
+  BUILD_RUN: '50078653103'
+  CANDIDATE: 'c6ef97bc8fc019241c4ad3d19770baedd0e051ed'
+  VERSION: '0.5.37'
+jobs:
+  native:
+    name: Exact production ${{ matrix.lane }}
+    runs-on: windows-latest
+    timeout-minutes: 42
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [menus, transfer, idle-empty, idle-large]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Confirm only QA files differ from candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          paths=$(git diff --name-only "$CANDIDATE" HEAD)
+          if grep -Ev '^(tests/windows_(premium_native_interactions|settled_idle|release_transfer_gate)\.py|\.github/workflows/ywd-v0537-native-gates\.yml)$' <<< "$paths"; then
+            exit 1
+          fi
+      - name: Await canonical Windows production packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $run=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" | ConvertFrom-Json
+          if ($run.head_sha -ne $env:CANDIDATE -or $run.head_branch -ne 'feat/ywd-v0537-preview' -or $run.path -ne '.github/workflows/release.yml' -or $run.event -ne 'push') { throw 'Incorrect build run identity' }
+          for ($i=0; $i -lt 100; $i++) {
+            $found=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN/artifacts" --jq '.artifacts[] | select(.name=="you-want-download-windows-x64" and .expired==false) | .id'
+            if ($found) { return }
+            if ((gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN" --jq '.status') -eq 'completed') { throw 'Production run ended without Windows packages' }
+            Start-Sleep 12
+          }
+          throw 'Production Windows packages timed out'
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: candidate
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Record exact SHA-256 receipt and install isolated QA dependencies
+        shell: pwsh
+        run: |
+          $path="candidate/You-Want-Download-$env:VERSION-Portable.exe"
+          $hash=(Get-FileHash $path -Algorithm SHA256).Hash.ToLowerInvariant()
+          '${{ env.CANDIDATE }}' | Set-Content -Encoding ascii candidate/COMMIT.txt
+          "$hash  You-Want-Download-$env:VERSION-Portable.exe" | Set-Content -Encoding ascii candidate/SHA256SUMS.txt
+          "EXPECTED_PORTABLE=$hash" | Add-Content $env:GITHUB_ENV
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'Native QA dependencies failed' }
+      - name: Verify native menu, placement and keyboard handling, scroll and selection, and actual restart
+        if: matrix.lane == 'menus'
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            $env:PATH += ";$env:ChocolateyInstall\bin"
+          }
+          python -u tests/windows_premium_native_interactions.py "candidate/You-Want-Download-$env:VERSION-Portable.exe" --out qa-check/Interactions --commit $env:CANDIDATE
+      - name: Verify native successful bytes, pause/retry/recovery, queue scheduling and import
+        if: matrix.lane == 'transfer'
+        shell: pwsh
+        run: python -u tests/windows_release_transfer_gate.py --exe "candidate/You-Want-Download-$env:VERSION-Portable.exe" --sha256 $env:EXPECTED_PORTABLE --commit $env:CANDIDATE --out qa-check/Transfer
+      - name: Compare settled CPU and memory on the actual packaged portable
+        if: startsWith(matrix.lane, 'idle-')
+        shell: pwsh
+        env:
+          ROWS: ${{ matrix.lane == 'idle-empty' && '0' || '10000' }}
+        run: |
+          $base='candidate/You-Want-Download-0.5.36-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.36/You-Want-Download-0.5.36-Portable.exe' -OutFile $base
+          python -u tests/windows_settled_idle.py --baseline $base --candidate "candidate/You-Want-Download-$env:VERSION-Portable.exe" --candidate-commit $env:CANDIDATE --candidate-sha256 $env:EXPECTED_PORTABLE --dataset $env:ROWS --pairs 2 --settle-seconds 30 --sample-seconds 45 --out qa-check/Idle
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v0537-exact-${{ matrix.lane }}
+          path: qa-check/
+          if-no-files-found: warn
+          retention-days: 10
