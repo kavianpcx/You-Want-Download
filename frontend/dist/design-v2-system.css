@@ -257,8 +257,11 @@ html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):is(
  background:var(--v2-action);border-color:var(--v2-action);
 }
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):hover:not(:disabled){border-color:var(--v2-focus)}
+/* Shared V2 mark replaces both the legacy queue ::before and Settings ::after. */
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::before{content:none}
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::after{
- content:"";inline-size:12px;block-size:12px;background:currentColor;opacity:0;
+ content:"";position:static;inset:auto;inline-size:12px;block-size:12px;
+ border:0;transform:none;background:currentColor;opacity:0;
  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3 3 7-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
  transition:opacity var(--v2-fast) ease;
 }
