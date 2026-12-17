@@ -37,41 +37,28 @@ jobs:
             Start-Sleep 12
           }
           if (-not $ready) { throw 'Verified 0.5.37 is not yet available publicly' }
+      - name: Install disposable native UI verification dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Required native test dependencies failed' }
       - name: Smoke test the exact publicly distributed Windows portable
         shell: pwsh
         run: |
           $bin=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.37-Portable.exe'
           Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.37/You-Want-Download-0.5.37-Portable.exe' -OutFile $bin
-          if ((Get-FileHash $bin).Hash.ToLowerInvariant() -ne '610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941') { throw 'Official portable SHA mismatch' }
-          $version='0.5.37'
+          $expected='610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941'
+          if ((Get-FileHash $bin).Hash.ToLowerInvariant() -ne $expected) { throw 'Official portable SHA mismatch' }
           $pe=[IO.File]::ReadAllBytes($bin)
           $resource=[Text.Encoding]::Unicode.GetString($pe)
           if ($resource -cnotmatch 'ProductVersion\x00{1,4}0[.]5[.]37\x00' -or
               [BitConverter]::ToUInt16($pe,([BitConverter]::ToInt32($pe,0x3c)+4)) -ne 0x8664) {
             throw 'Official portable resource version or architecture mismatch'
           }
-          $profile=Join-Path $env:RUNNER_TEMP 'ywd-public-portable-profile'
-          New-Item -ItemType Directory -Force "$profile/AppData/YouWantDownload", "$profile/Local" | Out-Null
-          'dismissed' | Set-Content -Encoding ascii "$profile/AppData/YouWantDownload/startup-choice-v1"
-          $env:APPDATA="$profile/AppData"
-          $env:LOCALAPPDATA="$profile/Local"
-          $env:USERPROFILE=$profile
-          $proc=Start-Process -FilePath $bin -PassThru
-          try {
-            for ($i=0; $i -lt 40; $i++) {
-              Start-Sleep -Milliseconds 500
-              $proc.Refresh()
-              if ($proc.HasExited) { throw 'Public portable exited on launch' }
-              if ($proc.MainWindowHandle -ne 0 -and $proc.MainWindowTitle -eq 'You Want Download') { break }
-            }
-            if ($proc.MainWindowHandle -eq 0 -or $proc.MainWindowTitle -ne 'You Want Download') { throw 'Public portable has no usable window' }
-            if (-not $proc.CloseMainWindow() -or -not $proc.WaitForExit(8000)) { throw 'Public portable did not cleanly close' }
-          } finally {
-            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
-          }
-          New-Item -ItemType Directory -Force qa-public-portable | Out-Null
-          [ordered]@{public_version=$version;sha256=(Get-FileHash $bin).Hash.ToLowerInvariant();clean_exit=$proc.ExitCode} | ConvertTo-Json | Set-Content -Encoding utf8NoBOM qa-public-portable/receipt.json
+          python -u tests/windows_rc_public_portable.py --executable $bin --checksum $expected --out qa-public-portable
+          if ($LASTEXITCODE -ne 0) { throw 'The downloaded public portable did not pass native UI smoke' }
       - name: Verify genuine public discovery, verified NSIS install, restart and byte-range recovery
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
