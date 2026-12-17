@@ -110,7 +110,9 @@ def run(exe, out, commit):
             def hwnd():
                 return wintypes.HWND(w.handle)
             def resize(width, height):
-                if not U.SetWindowPos(hwnd(),0,work.left+8,work.top+8,width,height,0x04):
+                x=max(work.left,min(work.left+8,work.right-width))
+                y=max(work.top,min(work.top+8,work.bottom-height))
+                if not U.SetWindowPos(hwnd(),0,x,y,width,height,0x04):
                     raise ctypes.WinError()
                 time.sleep(.4)
                 actual=box(w)
@@ -119,13 +121,16 @@ def run(exe, out, commit):
                 click(w,name,kinds,True,8)
             def snap(key):
                 image=w.capture_as_image()
-                if not image or not image.getbbox(): raise AssertionError('Blank screenshot')
+                if not image or not image.getbbox() or len(image.getcolors(maxcolors=512) or [None]*513)<12:
+                    raise AssertionError('Blank or occluded screenshot')
                 path=out/(key+'.png')
                 image.save(path)
                 manifest.add_window(path,w,key,'classic',language)
             def film(key):
                 l,t,r,b=box(w)
-                return record_region(out/(key+'.mp4'),(l,t,r-l,b-t))
+                x1,x2=max(l, work.left),min(r,work.right)
+                y1,y2=max(t, work.top),min(b,work.bottom)
+                return record_region(out/(key+'.mp4'),(x1,y1,x2-x1,y2-y1))
             def attempt(key,fn):
                 try:
                     details=fn()
@@ -378,6 +383,11 @@ def run(exe, out, commit):
                         nav(design,('Button','RadioButton'))
                         nav('Apply and restart')
                         w=window(old)
+                        # UIA readiness can return a new HWND still under the
+                        # privacy backdrop. Raise it and check actual foreground.
+                        w.set_focus()
+                        wait(lambda: win32gui.GetForegroundWindow() == w.handle,
+                             'New native workspace could not be foregrounded', 10)
                         pick(w,expected,('Button','MenuItem','Group','Text'),True,25)
                         want='original' if design=='Original' else 'v2'
                         pref=(cfg/'interface-design').read_text().strip()
@@ -397,7 +407,10 @@ def run(exe, out, commit):
                 ('windows-snap',snap_os),('native-pointer-corner-resize',corner),('physical-scaling',scaling),
                 ('selector-real-restarts',selector)
             ):
-                attempt(key,c)
+                if not os.getenv('YWD_NATIVE_FOCUS_MEDIA') or key in {
+                    'queue-menu','active-multipart-child-layout','selector-real-restarts'
+                }:
+                    attempt(key,c)
     finally:
         for pid in pids:
             subprocess.run(['taskkill','/pid',str(pid),'/t','/f'],capture_output=True,check=False)

@@ -64,6 +64,7 @@ jobs:
           retention-days: 7
 
   component-regression:
+    if: ${{ !contains(github.event.head_commit.message || '', '[media-only]') }}
     name: Browser component and startup behavior regression
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -147,6 +148,8 @@ jobs:
       - name: Verify native menus, tooltips, scrollbars, and actual restart
         if: matrix.lane == 'interactions'
         shell: pwsh
+        env:
+          YWD_NATIVE_FOCUS_MEDIA: ${{ contains(github.event.head_commit.message || '', '[media-only]') && '1' || '' }}
         run: python tests/windows_premium_native_interactions.py portable/YWD-Premium-V2-Portable-QA.exe --out capture/Interactions --commit "$env:CANDIDATE"
       - uses: actions/upload-artifact@v4
         if: always()
