@@ -96,8 +96,13 @@ def icon(data,surface,ext,which='main',target_hash=None):
     def find():
         return next((e for e in observation(data,which).get('images',[]) if e['surface']==surface and e['ext']==ext and (target_hash is None or e['hash']==target_hash)),None)
     return wait(find,'No actual installed-association bitmap: '+surface+' '+ext,22)
+def members(data,target_hash):
+    def find():
+        rows=[e for e in observation(data,'main').get('images',[]) if e['surface']=='Downloads' and e['ext']=='rar' and e.get('member')]
+        return rows if len({r['member'] for r in rows})>=6 and all(r['hash']==target_hash for r in rows) else None
+    return wait(find,'At least six visible archive members must all have the expected registered icon '+target_hash,25)
 def screen(w,out,name):
-    w.set_focus();time.sleep(.32)
+    w.set_focus();win32api.SetCursorPos((1425,875));time.sleep(.45)
     rect=w.rectangle()
     if name.startswith('main'):
         display=current()[0];m=metrics(w,display,0,display);work,frame=m['work'],m['frame']
@@ -125,7 +130,7 @@ def main(exe,out,source):
         w=native_window(desktop,'You Want Download',lambda:{proc.pid},50)
         U.ShowWindow(w.handle,3); time.sleep(.8)
         click_button(w,PACKAGE)
-        before=icon(data,'Downloads','rar');proof['downloads']=before
+        before=icon(data,'Downloads','rar');proof['downloads']=before;proof['membersBefore']=members(data,before['hash'])
         hi=wait(lambda:observation(data,'main').get('hi')==64,'64px native raster unavailable',10)
         proof['native64PNG']=hi;proof['displayDPR']=observation(data,'main').get('dpr')
         item=pick(w,'Select '+PACKAGE+'.part01.rar',('DataItem',),True,12)
@@ -165,6 +170,7 @@ def main(exe,out,source):
         wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'native review did not dismiss',10)
         w.set_focus()
         proof['mainAfterRefocus']=icon(data,'Downloads','rar',target_hash=changed['hash'])
+        proof['membersAfterRefocus']=members(data,changed['hash'])
         screen(w,out,'main-Downloads-new-icon-on-refocus')
       finally:
         proof['source']=source;proof['HTTPFixture']=flow();(out/'native-icon-evidence.json').write_text(json.dumps(proof,indent=2),encoding='utf-8')
