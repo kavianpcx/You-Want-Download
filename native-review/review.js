@@ -6,35 +6,11 @@
  const picker=byId('queue-picker'), queueHint=byId('queue-hint'), cancel=byId('cancel'), feedback=byId('feedback');
  let directory='', busy=false,mounting=true,closed=false;
  window.addEventListener('pagehide',()=>{closed=true;},{once:true});
- const checks=[], entries=[], iconGroups=new Map();
+ const checks=[], entries=[];
  let modernGroups=[],sizeSummary=null;
  const list=files.closest('section'), loading=byId('review-loading');
  const finishLoading=()=>{mounting=false;loading.remove();list.setAttribute('aria-busy','false');};
  const yieldForPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
- const showType=(type,glyph,data)=>{
-   delete type.dataset.iconState;
-   if(!data){type.replaceChildren(glyph);return;}
-   const img=document.createElement('img');img.alt='';
-   img.addEventListener('error',()=>type.replaceChildren(glyph),{once:true});
-   img.src=data;type.replaceChildren(img);
- };
- async function resolveIcons(){
-   // One lookup per suffix, with at most three native calls outstanding.
-   const todo=[...iconGroups];
-   let next=0;
-   async function worker(){
-     for(let group;!closed&&(group=todo[next++]);){
-       const [ext,rows]=group;
-       let data='';
-       try {
-         const value=await api.FileTypeIcon(ext);
-         if(typeof value==='string'&&value.length<=30000&&/^data:image\/png;base64,[a-z0-9+/]+=*$/i.test(value))data=value;
-       } catch {}
-       if(!closed)for(const [type,glyph] of rows)showType(type,glyph,data);
-     }
-   }
-   await Promise.all(Array.from({length:Math.min(3,todo.length)},worker));
- }
  const hiding=byId('hide-pages'),navigation=byId('hide-nav'),images=byId('hide-images'),selectVisible=byId('select-visible');
  const visible=()=>entries.filter(e=>!e.filtered);
  const linkKind=raw=>{
@@ -148,12 +124,8 @@
      const path=document.createElementNS(glyph.namespaceURI,'path');
      path.setAttribute('d',archive?'M4 5h16v5H4zm1 5h14v10H5zm5 3h4m-2-8v5':executable?'M3 5h18v13H3zm0 4h18m-14-2h.01m9 6 2 2-2 2m-5-4-2 2 2 2':picture?'M4 4h16v16H4zm2 13 4-5 3 3 2-2 3 4m-5-8h.01':'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6');
      glyph.append(path);
-     if(ext&&typeof api.FileTypeIcon==='function'){
-       showType(type,glyph,'');
-       type.dataset.iconState='pending';
-       if(!iconGroups.has(ext))iconGroups.set(ext,[]);
-       iconGroups.get(ext).push([type,glyph]);
-     }else showType(type,glyph,'');
+     if(window.ywdFileIcons)window.ywdFileIcons.render(type,filename,archive?'archives':executable?'programs':picture?'images':'other',()=>glyph);
+     else type.append(glyph);
      const file=document.createElement('strong');
      file.className='file-name';file.textContent=filename;file.title=filename;
      label.className='filename-label';label.append(type,file);
@@ -221,6 +193,5 @@
    selectVisible.onchange=()=>{for(const e of visible())e.box.checked=selectVisible.checked;sync();};
    filter();
    window.ywdNativeReviewV2?.localize(model);
-   void resolveIcons();
  } catch(e) {finishLoading();feedback.textContent=String(e?.message||e);}
 })();

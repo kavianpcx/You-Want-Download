@@ -13,7 +13,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
  with sync_playwright() as pw:
   b=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
   p=b.new_page(viewport={'width':1440,'height':900})
-  p.add_init_script(fixture)
+  p.add_init_script(fixture+"""
+    test.items.push({id:'missing-link',fileName:'Missing.pdf',url:'https://fixture.example/missing.pdf',status:'error',error:'HTTP 404'});
+  """)
   p.goto(f'http://127.0.0.1:{server.server_port}/?existing')
   p.wait_for_function('window.designReady')
   for lang in ['fa','ar','en']:
@@ -24,6 +26,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.text_content()=='One.zip'
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.evaluate("e=>getComputedStyle(e).direction")=='ltr'
    expect(p.locator('.v2-list-selection span')).to_have_text({'en':'Select all','fa':'انتخاب همه','ar':'تحديد الكل'}[lang])
+   expect(p.locator('[data-id="missing-link"] .v2-row-error')).to_have_text({
+     'en':'The file is no longer available from this link.',
+     'fa':'فایل دیگر از این لینک در دسترس نیست.',
+     'ar':'لم يعد الملف متاحًا على هذا الرابط.'}[lang])
    p.evaluate("report('Settings saved.','success')")
    expect(p.locator('#toast-copy')).to_have_text({'en':'Settings saved.','fa':'تنظیمات ذخیره شد.','ar':'حُفظت الإعدادات.'}[lang])
    p.locator('#open-named-queues').click()

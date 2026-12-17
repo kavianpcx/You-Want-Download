@@ -4,4 +4,4 @@ package fileicons
 
 import "image"
 
-func associatedIcon(string) image.Image { return nil }
+func associatedIcon(string, int) image.Image { return nil }

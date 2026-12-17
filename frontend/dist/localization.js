@@ -126,6 +126,24 @@
   'Download it from the official release page.':'به‌روزرسانی را از صفحهٔ رسمی نسخه‌ها دانلود کنید.',
   'Download manager':'مدیریت دانلود',
   'Download no longer exists':'این دانلود دیگر وجود ندارد',
+  'Copy link':'کپی پیوند',
+  'Planned ranges':'بازه\u200cهای برنامه\u200cریزی\u200cشده',
+  'Transfer mode':'حالت انتقال',
+  'Single stream':'جریان تکی',
+  'Live speed':'سرعت لحظه\u200cای',
+  'Remaining':'باقی\u200cمانده',
+  'Configured default connections':'تعداد اتصال پیش‌فرض تنظیم‌شده',
+  'Date added':'تاریخ افزودن',
+  'File path and checksum':'مسیر فایل و مقدار بررسی صحت',
+  'Destination path':'مسیر مقصد',
+  'Expected SHA-256':'مقدار مورد انتظار SHA-256',
+  'Copy file name':'کپی نام فایل',
+  'Download properties…':'مشخصات دانلود…',
+  'Windows Properties…':'ویژگی‌های فایل در ویندوز…',
+  'Copy destination path':'کپی مسیر مقصد',
+  'Last download error':'آخرین خطای دانلود',
+  'Windows Properties is only available for an existing completed file':'ویژگی‌های ویندوز فقط برای فایل دانلودشده‌ای در دسترس است که روی دیسک وجود داشته باشد',
+  "Windows could not open this file's Properties":'ویندوز نتوانست ویژگی‌های این فایل را باز کند',
   'Download properties':'مشخصات دانلود',
   'Download toolbar':'نوار ابزار دانلود',
   'Download URL':'لینک دانلود',
@@ -471,7 +489,7 @@
   if(node.nodeType!==Node.ELEMENT_NODE)return true;
   if(node.closest(data)){
    const v2CatalogEligible=document.documentElement.dataset.interfaceDesign==='v2' &&
-      (node.matches('.v2-queue-card-data,#queue-list') || node.closest('.v2-queue-overflow') || (attr&&node.matches('.scheduler-row-action,.v2-queue-card-action')));
+      (node.matches('.v2-queue-card-data,#queue-list,.v2-row-error') || node.closest('.v2-queue-overflow') || (attr&&node.matches('.scheduler-row-action,.v2-queue-card-action')));
    if(!v2CatalogEligible)return true;
   }
   if(attr==='title'&&node.matches('.download-row'))return true;

@@ -16,6 +16,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/kavianpcx/You-Want-Download/internal/fileicons"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -101,7 +102,7 @@ func (a *App) OpenPropertiesWindow(id, suggestedURL, theme, language string) boo
 		return false
 	}
 	state := &propertiesSession{id: id}
-	return a.openCompanion(&propertiesProcess, schedulerOpen{PropertyID: id, SuggestedURL: suggestedURL, Theme: theme, Language: language}, propertiesTitle, func(req schedulerRequest) (any, error) { return a.propertiesCall(state, req) })
+	return a.openCompanion(&propertiesProcess, schedulerOpen{PropertyID: id, Design: a.InterfaceDesign(), SuggestedURL: suggestedURL, Theme: theme, Language: language}, propertiesTitle, func(req schedulerRequest) (any, error) { return a.propertiesCall(state, req) })
 }
 
 func (a *App) openCompanion(process *companionProcess, boot schedulerOpen, title string, call func(schedulerRequest) (any, error)) bool {
@@ -282,6 +283,12 @@ type QueueSchedulerWindow struct {
 }
 
 func (s *QueueSchedulerWindow) Init() schedulerOpen { return s.boot }
+func (s *QueueSchedulerWindow) DownloadTypeIcon(extension string) string {
+	return fileicons.DataURL(extension)
+}
+func (s *QueueSchedulerWindow) DownloadTypeIconAt(extension string, size int, refresh bool) string {
+	return fileicons.DataURLAt(extension, size, refresh)
+}
 func (s *QueueSchedulerWindow) ChoosePropertyDirectory() (string, error) {
 	if s.boot.PropertyID == "" {
 		return "", errors.New("directory picker unavailable")
@@ -371,6 +378,9 @@ func tryQueueSchedulerMode() bool {
 	title, dataDir := schedulerTitle, "SchedulerWebView"
 	if property {
 		width, height, minWidth, minHeight = 580, 520, 340, 350
+		if child.boot.Design == "v2" {
+			width, height = 640, 620
+		}
 		title, dataDir = propertiesTitle, "PropertiesWebView"
 	}
 	_ = wails.Run(&options.App{

@@ -246,7 +246,16 @@
      info.append(filename);
      badge=el('span','paste-file-kind',ext?`${ext} · ${labels[type]}`:labels[type]);badge.title=badge.textContent;
    }
-   info.append(url,row.detail);
+   if(!browserBatch&&designV2()){
+     let name='';
+     try{name=decodeURIComponent(new URL(row.url).pathname.split('/').pop()||'');}catch{}
+     name=name.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'');
+     if(name){
+       const identity=el('span','v2-paste-add-identity'),fileGlyph=el('span','paste-file-icon');
+       renderFileTypeIcon(fileGlyph,name,fileType(name));identity.append(fileGlyph,url);info.append(identity);
+     }else info.append(url);
+   }else info.append(url);
+   info.append(row.detail);
    row.chip=el('span','paste-status');
    row.check=el('button','secondary-btn paste-check-row','Check');row.check.type='button';
    row.check.setAttribute('aria-label',`Check link ${index+1}`);

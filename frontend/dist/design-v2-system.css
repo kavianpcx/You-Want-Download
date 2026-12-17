@@ -2,6 +2,11 @@
    Keep the existing native input elements and application command listeners. */
 html[data-interface-design="v2"] {
  --v2-caption:13px;
+ /* Native WebView2 resolved both 500 and 600 to Segoe Semibold in the
+    Windows fixture. Use Regular for readable labels and reserve Semibold
+    for intentional headings. Do not rely on an intermediate font face. */
+ --v2-regular-weight:400;
+ --v2-heading-weight:600;
  --v2-chrome:52px;
  --v2-status-height:38px;
  --v2-interactive-line:color-mix(in srgb,var(--v2-secondary) 25%,var(--v2-surface));
@@ -13,11 +18,17 @@ html[data-interface-design="v2"] {
 html[data-interface-design="v2"]:is([lang="fa"],[lang="ar"]){
  --v2-font:"Segoe UI Variable","Segoe UI",Tahoma,"Noto Sans Arabic",Arial,"DejaVu Sans",system-ui,sans-serif;
 }
-html[data-interface-design="v2"]:is([lang="ja"],[lang="ko"],[lang="zh-Hans"]){
- --v2-font:"Segoe UI Variable","Segoe UI","Yu Gothic UI","Malgun Gothic","Microsoft YaHei UI",Arial,"DejaVu Sans",system-ui,sans-serif;
+html[data-interface-design="v2"][lang="ja"]{
+ --v2-font:"Segoe UI Variable","Segoe UI","Yu Gothic UI",Meiryo,system-ui,sans-serif;
+}
+html[data-interface-design="v2"][lang="ko"]{
+ --v2-font:"Segoe UI Variable","Segoe UI","Malgun Gothic",system-ui,sans-serif;
+}
+html[data-interface-design="v2"][lang="zh-Hans"]{
+ --v2-font:"Segoe UI Variable","Segoe UI","Microsoft YaHei UI","Microsoft YaHei",system-ui,sans-serif;
 }
 html[data-interface-design="v2"] :is(.v2-button,.primary-btn,.secondary-btn,.v2-icon-button,.icon-btn,.v2-overflow,.v2-title-search,.v2-command-close,.v2-queue-plus){
- font-family:var(--v2-font);font-weight:500;line-height:1.35;letter-spacing:normal;
+ font-family:var(--v2-font);font-weight:var(--v2-regular-weight);line-height:1.35;letter-spacing:normal;
 }
 html[data-interface-design="v2"] :is(.v2-button,.primary-btn,.secondary-btn){
  min-block-size:var(--v2-control);height:auto;padding:7px 12px;font-size:var(--v2-caption);
@@ -105,31 +116,99 @@ html[data-interface-design="v2"] .v2-window-actions .window-controls{height:100%
 html[data-interface-design="v2"] .v2-window-actions [data-window]{height:100%;padding:0;inline-size:42px;min-inline-size:42px}
 html[data-interface-design="v2"] .v2-search-trigger{width:100%;min-height:var(--v2-control);border-color:var(--v2-interactive-line)}
 html[data-interface-design="v2"] .v2-search-trigger>svg{inline-size:19px;block-size:19px}
-html[data-interface-design="v2"] .v2-rail-shell{display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;overflow:hidden;padding:14px 12px 10px}
-html[data-interface-design="v2"] .v2-rail-workspace{display:flex;flex-direction:column;gap:14px;min-block-size:0;overflow:auto;scrollbar-width:thin}
-html[data-interface-design="v2"] .v2-rail-utilities{border-block-start:1px solid var(--v2-border);padding-block-start:8px}
-html[data-interface-design="v2"] .v2-rail-shell :is(nav,.v2-sidebar-queues){padding:0;margin:0;}
-html[data-interface-design="v2"] .v2-rail-shell .v2-queue-nav{margin:0;padding:0;border:0}
-html[data-interface-design="v2"] .v2-queue-region{border-block-start:1px solid var(--v2-border);padding-block-start:10px;min-width:0}
-html[data-interface-design="v2"] .v2-rail-shell .nav-btn{
- color:var(--v2-text);font:500 var(--v2-body)/1.4 var(--v2-font);min-height:40px;padding-inline:10px;
+/* Sidebar composition stays in one place. A fixed options column and a
+   separately scrolling workspace prevent long queue names from moving Settings. */
+html[data-interface-design="v2"] .v2-rail-shell{
+ display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;overflow:hidden;
+ inline-size:var(--v2-rail);flex:0 0 var(--v2-rail);min-block-size:0;
+ padding:14px 12px 10px;background:var(--v2-bg);border:0;border-inline-end:1px solid var(--v2-border);
 }
-html[data-interface-design="v2"] .v2-rail-shell .nav-btn.selected{font-weight:500}
-html[data-interface-design="v2"] .v2-rail-shell .nav-number{font:400 var(--v2-caption)/1.2 var(--v2-font);font-variant-numeric:tabular-nums;}
-html[data-interface-design="v2"] .v2-rail-shell .rail-bottom #app-version{color:var(--v2-secondary);margin:0;margin-inline-start:auto}
-html[data-interface-design="v2"] .v2-rail-shell .rail-bottom{margin:5px 0 0;padding:0 10px}
-html[data-interface-design="v2"] .v2-global-status{min-height:var(--v2-status-height);color:var(--v2-text);font-size:var(--v2-caption);justify-content:space-between}
+html[data-interface-design="v2"] .v2-rail-workspace{
+ display:flex;flex-direction:column;gap:12px;min-block-size:0;min-inline-size:0;
+ overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable;
+}
+html[data-interface-design="v2"] .v2-rail-utilities{border-block-start:1px solid var(--v2-border);padding-block-start:8px}
+html[data-interface-design="v2"] .v2-rail-shell nav{display:grid;gap:4px;padding:0;margin:0}
+html[data-interface-design="v2"] .v2-queue-region{border-block-start:1px solid var(--v2-border);padding-block-start:10px;min-inline-size:0}
+html[data-interface-design="v2"] .v2-queue-nav{display:flex;align-items:center;gap:4px;min-inline-size:0}
+html[data-interface-design="v2"] .v2-queue-plus{
+ display:grid;place-items:center;flex:none;inline-size:30px;block-size:30px;background:transparent;
+ color:var(--v2-secondary);border:1px solid transparent;border-radius:var(--v2-radius);
+}
+html[data-interface-design="v2"] .v2-queue-plus:hover:not(:disabled){background:var(--v2-hover);color:var(--v2-text);border-color:var(--v2-border)}
+html[data-interface-design="v2"] .v2-queue-plus svg{inline-size:16px;block-size:16px}
+html[data-interface-design="v2"] .v2-sidebar-queues:not([hidden]){display:grid;gap:3px}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn{
+ display:flex;align-items:center;gap:8px;inline-size:100%;min-inline-size:0;min-block-size:38px;height:auto;
+ padding:6px 9px;border:1px solid transparent;border-radius:var(--v2-radius);background:transparent;
+ color:var(--v2-text);text-align:start;font:400 var(--v2-body)/1.35 var(--v2-font);position:relative;
+}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn:hover:not(:disabled){background:var(--v2-hover)}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn:is(.selected,[aria-current="page"]){
+ color:var(--v2-text);background:var(--v2-selected-strong);font-weight:500;
+ border-color:color-mix(in srgb,var(--v2-action) 35%,var(--v2-bg));
+}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn>svg{inline-size:var(--v2-icon);block-size:var(--v2-icon);stroke-width:1.55}
+html[data-interface-design="v2"] .v2-rail-shell :is(#navigation .nav-btn:has(.nav-number),.v2-saved-queue){
+ display:grid;grid-template-columns:var(--v2-icon) minmax(0,1fr) max-content;
+}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn>span:not(.nav-number){
+ min-inline-size:0;overflow-wrap:anywhere;white-space:normal;
+}
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>span.v2-queue-name{
+ display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.35;
+ overflow-wrap:normal;unicode-bidi:isolate;
+}
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue{column-gap:8px;min-block-size:36px}
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>svg{opacity:.82}
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue>.nav-number{min-inline-size:2ch}
+html[data-interface-design="v2"] .v2-rail-shell .nav-number{
+ margin:0;color:var(--v2-secondary);background:transparent;text-align:end;white-space:nowrap;
+ font:400 var(--v2-fine)/1.2 var(--v2-font);font-variant-numeric:tabular-nums;
+}
+html[data-interface-design="v2"] .v2-rail-shell .rail-bottom{
+ display:flex;gap:6px;min-inline-size:0;margin:5px 0 0;padding:0 9px;border:0;
+ font-size:var(--v2-fine);color:var(--v2-secondary);
+}
+html[data-interface-design="v2"] .v2-rail-shell .rail-bottom :is(.online-indicator,span:not(#app-version)){display:none}
+html[data-interface-design="v2"] .v2-rail-shell .rail-bottom #app-version{color:inherit;margin:0;margin-inline-start:auto}
+html[data-interface-design="v2"] .v2-update-available::after{
+ content:'';position:absolute;inset-block-start:8px;inset-inline-end:8px;
+ inline-size:6px;block-size:6px;border-radius:50%;background:var(--v2-accent);
+}
+html[data-interface-design="v2"] .v2-global-status{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;order:100;min-block-size:var(--v2-status-height);
+ margin-block-start:8px;padding:6px 12px;background:var(--v2-surface);color:var(--v2-text);
+ border:1px solid var(--v2-border);border-radius:var(--v2-card-radius);font-size:var(--v2-fine);font-variant-numeric:tabular-nums;
+}
 html[data-interface-design="v2"] .v2-global-counts{display:flex;align-items:center;gap:12px}
-@media (max-width:1023px){
+html[data-interface-design="v2"] .v2-global-mark{display:grid;color:var(--v2-accent)}
+html[data-interface-design="v2"] .v2-global-mark svg{width:16px;height:16px}
+html[data-interface-design="v2"] .v2-global-waiting{border-inline-start:1px solid var(--v2-border);padding-inline-start:12px}
+html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direction:ltr}
+@media(max-width:1099px){
+ html[data-interface-design="v2"]{--v2-rail:64px}
  html[data-interface-design="v2"] .v2-window-bar{grid-template-columns:minmax(140px,1fr) min(46vw,520px) minmax(166px,1fr);padding-inline-start:12px}
  html[data-interface-design="v2"] .v2-window-identity{font-size:14px}
  html[data-interface-design="v2"] .v2-rail-shell{padding:10px 8px}
- html[data-interface-design="v2"] .v2-rail-shell .nav-btn{padding:0}
+ html[data-interface-design="v2"] .v2-rail-workspace{scrollbar-gutter:auto}
+ html[data-interface-design="v2"] .v2-rail-shell :is(.nav-btn,#navigation .nav-btn:has(.nav-number)){
+  display:flex;justify-content:center;padding:0;
+ }
+ html[data-interface-design="v2"] .v2-rail-shell .nav-btn>span,
+ html[data-interface-design="v2"] .v2-rail-shell #navigation .nav-number,
+ html[data-interface-design="v2"] .v2-sidebar-queues:not([hidden]){display:none}
+ html[data-interface-design="v2"] .v2-queue-nav{flex-direction:column;gap:2px}
+ html[data-interface-design="v2"] .v2-queue-plus{inline-size:100%;block-size:28px}
  html[data-interface-design="v2"] .v2-rail-shell .rail-bottom{padding:0;justify-content:center}
- html[data-interface-design="v2"] .v2-rail-shell .rail-bottom #app-version{margin:0;}
+ html[data-interface-design="v2"] .v2-rail-shell .rail-bottom #app-version{margin:0}
+ html[data-interface-design="v2"] .v2-global-status{margin-block-start:4px}
 }
-html[data-interface-design="v2"] .v2-rail-shell :is(.v2-rail-workspace,.v2-rail-utilities)>nav:last-of-type{
- margin-block-start:0;
+@media(max-height:650px){
+ html[data-interface-design="v2"] .v2-rail-workspace{gap:8px}
+ html[data-interface-design="v2"] .v2-rail-shell{padding-block:8px}
+ html[data-interface-design="v2"] .v2-rail-utilities{padding-block-start:5px}
+ html[data-interface-design="v2"] .v2-global-status{min-block-size:34px;margin-block-start:4px}
 }
 /* Premium interaction pass. All animations are bounded and enter on state
    change only. No animation/extra render loop for transfers or for idle chrome. */
@@ -141,8 +220,6 @@ html[data-interface-design="v2"]{
 html[data-interface-design="v2"] :is(button,.nav-btn,.select-trigger,.select-option,.scheduler-queue-row,.review-filters label){
  transition:color var(--v2-fast) ease,background-color var(--v2-fast) ease,border-color var(--v2-fast) ease,opacity var(--v2-fast) ease;
 }
-html[data-interface-design="v2"] .v2-rail-shell .nav-btn>svg{inline-size:20px;block-size:20px;stroke-width:1.7}
-html[data-interface-design="v2"] .v2-rail-shell #navigation .nav-btn:has(.nav-number){grid-template-columns:20px minmax(0,1fr) max-content}
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn:active:not(:disabled){background:var(--v2-selected)}
 html[data-interface-design="v2"] :is(.v2-window-actions,.v2-rail-shell,.v2-command-head) svg{stroke-linecap:round;stroke-linejoin:round;fill:none}
 html[data-interface-design="v2"] .v2-shell-tooltip{
@@ -197,12 +274,17 @@ html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):is(
  background:var(--v2-action);border-color:var(--v2-action);
 }
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):hover:not(:disabled){border-color:var(--v2-focus)}
+/* Shared V2 mark replaces both the legacy queue ::before and Settings ::after. */
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::before{content:none}
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::after{
- content:"";inline-size:12px;block-size:12px;background:currentColor;opacity:0;
+ content:"";position:static;inset:auto;inline-size:12px;block-size:12px;
+ border:0;transform:none;background:currentColor;opacity:0;
  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 8 3 3 7-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
  transition:opacity var(--v2-fast) ease;
 }
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):is(:checked,:indeterminate)::after{opacity:1}
+html[data-interface-design="v2"] #select-visible::after,
+html[data-interface-design="v2"] #download-list .row-select::after{content:""}
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):indeterminate::after{
  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
 }
@@ -222,10 +304,6 @@ html[data-interface-design="v2"] .download-row .bar-fill{
 }
 html[data-interface-design="v2"] .details .detail-action-buttons{display:flex;align-items:flex-start;gap:4px;}
 html[data-interface-design="v2"] .details :is(#detail-properties,#close-details){inline-size:32px;block-size:32px;padding:0}
-html[data-interface-design="v2"] .v2-rail-shell .v2-queue-name{
- display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
- line-height:1.35;overflow-wrap:anywhere;unicode-bidi:isolate;
-}
 /* Only the history region has placeholders; the shell remains interactive. */
 html[data-interface-design="v2"]{
  --v2-skeleton-base:color-mix(in srgb,var(--v2-secondary) 10%,var(--v2-surface));
@@ -239,11 +317,6 @@ html[data-interface-design="v2"] .v2-history-error{
 }
 html[data-interface-design="v2"] .v2-history-error>svg{color:var(--v2-error)}
 html[data-interface-design="v2"] .v2-history-rows{display:grid}
-html[data-interface-design="v2"] .v2-history-skeleton-row{
- display:grid;grid-template-columns:minmax(160px,1.8fr) minmax(100px,1fr) minmax(106px,.66fr) minmax(67px,.52fr) 64px;
- column-gap:12px;align-items:center;height:64px;padding-inline:12px;
- border:1px solid var(--v2-border);border-radius:10px;background:var(--v2-surface);
-}
 html[data-interface-design="v2"] .v2-sk-slot{display:grid;gap:7px;min-width:0}
 html[data-interface-design="v2"] .v2-sk-slot :is(b,small,i){display:block;background:var(--v2-skeleton-base);border-radius:4px;height:7px}
 html[data-interface-design="v2"] .v2-sk-slot small{width:63%;height:6px}
@@ -255,12 +328,6 @@ html[data-interface-design="v2"] .v2-sk-status b{width:78%;height:16px;border-ra
 html[data-interface-design="v2"] .v2-sk-actions b{width:26px;height:23px;margin-inline-start:auto}
 html[data-interface-design="v2"]:is([data-history-state="waiting"],[data-history-state="paging"]) :is(.v2-progress-heading span:last-child,.v2-transfer-figures,.v2-transfer-progress>progress,.v2-global-counts,.v2-global-speed){visibility:hidden}
 html[data-interface-design="v2"][data-history-state="waiting"] #settings-form .setting-savebar{display:none}
-@container(max-width:680px){
- html[data-interface-design="v2"] .v2-history-skeleton-row{
-  grid-template-columns:minmax(130px,1.55fr) minmax(92px,.9fr) minmax(98px,.66fr) 60px;column-gap:8px;
- }
- html[data-interface-design="v2"] .v2-sk-stats{display:none}
-}
 html[data-interface-design="v2"] .v2-add-request:not([hidden]){
  display:flex;align-items:center;gap:8px;flex-wrap:wrap;order:99;flex:none;
  margin-top:8px;padding:8px 12px;border:1px solid var(--v2-border);

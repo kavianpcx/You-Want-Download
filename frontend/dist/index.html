@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="locale-copy.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="design-v2-locales.js"></script><script defer src="design-v2.js"></script><script defer src="design-v2-downloads.js"></script><script defer src="design-v2-settings.js"></script><script defer src="design-v2-dialogs.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script><link rel="stylesheet" href="design-v2.css"><link rel="stylesheet" href="design-v2-system.css"><link rel="stylesheet" href="design-v2-downloads.css"><link rel="stylesheet" href="design-v2-settings.css"><link rel="stylesheet" href="design-v2-dialogs.css"></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="locale-copy.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="design-v2-locales.js"></script><script defer src="design-v2.js"></script><script defer src="design-v2-downloads.js"></script><script defer src="design-v2-settings.js"></script><script defer src="design-v2-dialogs.js"></script><script defer src="file-icons.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script><link rel="stylesheet" href="design-v2.css"><link rel="stylesheet" href="design-v2-system.css"><link rel="stylesheet" href="design-v2-downloads.css"><link rel="stylesheet" href="design-v2-settings.css"><link rel="stylesheet" href="design-v2-dialogs.css"><link rel="stylesheet" href="application-brand.css"></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
@@ -70,7 +70,7 @@
  <symbol id="i-update-check" viewBox="0 0 24 24"><path d="M20 5v5h-5m5 0A8 8 0 1 0 19 17"/><path d="m9 12 2 2 4-4"/></symbol>
 </svg>
 <header class="window-chrome" aria-label="Window title bar">
- <div class="window-title" aria-label="Move window"><span class="window-app-icon"><svg><use href="#i-download"/></svg></span><span>You Want Download</span></div>
+ <div class="window-title" aria-label="Move window"><span class="window-app-icon app-brand" aria-hidden="true"><img src="application-brand.png" alt="" width="512" height="512" draggable="false"></span><span>You Want Download</span></div>
  <div class="window-controls">
   <button type="button" data-window="minimize" aria-label="Minimize" title="Minimize"><svg><use href="#i-window-minimize"/></svg></button>
   <button type="button" data-window="maximize" aria-label="Maximize" title="Maximize"><svg><use href="#i-window-maximize"/></svg></button>
@@ -79,7 +79,7 @@
 </header>
 <div class="shell">
  <aside class="rail">
-  <div class="brand"><span class="brand-icon"><svg><use href="#i-download"/></svg></span><div><strong>You Want Download</strong><small>Download manager</small></div></div>
+  <div class="brand"><span class="brand-icon app-brand" aria-hidden="true"><img src="application-brand.png" alt="" width="512" height="512" draggable="false"></span><div><strong>You Want Download</strong><small>Download manager</small></div></div>
   <div class="nav-caption">LIBRARY</div>
   <nav aria-label="Main sections" id="navigation">
    <button class="nav-btn selected" data-view="all" aria-label="All downloads" title="All downloads" aria-current="page"><svg aria-hidden="true"><use href="#i-download-library"/></svg><span>All downloads</span><span class="nav-number" id="cnt-all">0</span></button>
@@ -135,7 +135,7 @@
     <div id="download-list" class="download-list" role="rowgroup" tabindex="-1"></div>
    </div>
    <div class="bottom-row"><div class="summary" id="summary">0 downloads</div><div>Tip: double-click a completed download to open its folder.</div></div>
-   <section id="details" class="details" hidden><div class="details-head"><strong id="details-title">Download details</strong><div class="detail-action-buttons"><button type="button" class="small-btn" id="detail-properties">Properties</button><button class="icon-btn" id="close-details" aria-label="Close details"><svg><use href="#i-close"/></svg></button></div></div><div class="details-grid"><div><label>File name</label><span id="detail-name"></span></div><div><label>Downloaded</label><span id="detail-size"></span></div><div><label>Save location</label><span id="detail-path"></span></div><div class="fullwidth"><label>Source URL</label><span id="detail-url"></span></div><div><label>Time remaining</label><span id="detail-eta"></span></div><div><label>Integrity check</label><span id="detail-checksum"></span></div><div id="detail-routes-row" class="fullwidth" hidden><label>Data received by route in this run</label><ul id="detail-routes" class="route-usage"></ul></div><div id="detail-error-row" class="fullwidth" hidden><label>Transfer error</label><span id="detail-error"></span></div></div></section>
+   <section id="details" class="details" hidden><div class="details-head"><strong id="details-title">Download details</strong><div class="detail-action-buttons"><button type="button" class="small-btn" id="detail-properties">Properties</button><button class="icon-btn" id="close-details" aria-label="Close details"><svg><use href="#i-close"/></svg></button></div></div><div class="details-grid"><div><label>File name</label><span id="detail-name"></span></div><div><label>Downloaded</label><span id="detail-size"></span></div><div><label>Save location</label><span id="detail-path" dir="ltr" data-no-translate></span></div><div class="fullwidth"><label>Source URL</label><span id="detail-url" dir="ltr" data-no-translate></span></div><div><label>Time remaining</label><span id="detail-eta"></span></div><div><label>Integrity check</label><span id="detail-checksum"></span></div><div id="detail-routes-row" class="fullwidth" hidden><label>Data received by route in this run</label><ul id="detail-routes" class="route-usage"></ul></div><div id="detail-error-row" class="fullwidth" hidden><label>Transfer error</label><span id="detail-error"></span></div></div></section>
   </section>
   <section id="settings-screen" class="screen settings-screen" hidden>
   <div class="screen-heading"><h1>Settings</h1><p>Your defaults are saved and reused for every new download.</p></div>
@@ -249,14 +249,34 @@
 <dialog id="download-properties" aria-labelledby="properties-title">
  <form id="properties-form" class="dialog-content">
   <div class="dialog-head"><div><h2 id="properties-title">Download properties</h2><p id="properties-status"></p></div><button id="properties-close" type="button" class="icon-btn" aria-label="Close download properties"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-  <label>Download URL<input id="properties-url" type="url" required maxlength="8192" spellcheck="false" aria-describedby="properties-feedback properties-help"></label>
+  <div class="properties-identity">
+   <span id="properties-file-icon" class="properties-file-icon" aria-hidden="true"></span>
+   <div><strong id="properties-identity-name" dir="auto" data-no-translate></strong><small id="properties-identity-source" dir="ltr" data-no-translate></small></div>
+  </div>
+  <dl id="properties-transfer" class="properties-transfer" hidden></dl>
+  <label>Download URL<input id="properties-url" dir="ltr" type="url" required maxlength="8192" spellcheck="false" aria-describedby="properties-feedback properties-help"></label>
   <p id="properties-feedback" class="queue-feedback" role="status"></p>
-  <div class="field-row"><label>Save to folder<input id="properties-folder" type="text" required spellcheck="false"></label><button id="properties-browse" type="button" class="secondary-btn browse-btn">Browse</button></div>
-  <label>File name<input id="properties-name" type="text" required maxlength="170"></label>
+  <div class="field-row"><label>Save to folder<input id="properties-folder" dir="ltr" type="text" required spellcheck="false"></label><button id="properties-browse" type="button" class="secondary-btn browse-btn">Browse</button></div>
+  <label>File name<input id="properties-name" dir="auto" type="text" required maxlength="170"></label>
   <p id="properties-help" class="queue-note"></p>
   <label id="properties-restart-row" class="properties-restart" hidden><input id="properties-restart" type="checkbox"> Discard partial data and restart from zero when resumed</label>
-  <p id="properties-last-error" class="queue-note" hidden></p>
-  <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause to edit</span></button><button id="properties-save" class="primary-btn" type="submit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save changes</span></button></div>
+  <div id="properties-last-error" class="queue-note" hidden><strong>Last download error</strong><span id="properties-error-text" dir="auto" data-no-translate></span></div>
+  <details id="properties-technical" class="properties-technical" hidden>
+   <summary>File path and checksum</summary>
+   <dl>
+    <div><dt>Destination path</dt><dd id="properties-technical-path" dir="ltr" data-no-translate tabindex="0"></dd></div>
+    <div><dt>Expected SHA-256</dt><dd id="properties-technical-checksum" dir="ltr" data-no-translate tabindex="0"></dd></div>
+   </dl>
+  </details>
+  <div class="properties-footer">
+   <div class="properties-tools">
+    <button id="properties-copy-link" class="secondary-btn" type="button" hidden>Copy link</button>
+    <button id="properties-copy-name" class="secondary-btn" type="button" hidden>Copy file name</button>
+    <button id="properties-copy-path" class="secondary-btn" type="button" hidden>Copy destination path</button>
+    <button id="properties-windows" class="secondary-btn" type="button" hidden>Windows Properties…</button>
+   </div>
+   <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause to edit</span></button><button id="properties-save" class="primary-btn" type="submit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save changes</span></button></div>
+  </div>
  </form>
 </dialog>
 <dialog id="add-dialog" aria-labelledby="dialog-heading">

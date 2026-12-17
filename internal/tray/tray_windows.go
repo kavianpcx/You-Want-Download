@@ -27,6 +27,7 @@ const (
 	nifInfo              = 0x10
 	niifInfo             = 1
 	niifWarning          = 2
+	niifUser             = 4
 	niifRespectQuietTime = 0x80
 )
 
@@ -132,14 +133,17 @@ func Start(show, exit, showFailures func()) (stop func(), updateNotice func(), f
 		name := utf16("KavianPCX.YouWantDownload.Tray")
 		instance, _, _ := getModuleHandle.Call(0)
 		recreated, _, _ := registerWindowMessage.Call(uintptr(unsafe.Pointer(utf16("TaskbarCreated"))))
-		var icon uintptr
+		var icon, brandedBalloon uintptr
 		if exe, err := os.Executable(); err == nil {
-			extractIcon.Call(uintptr(unsafe.Pointer(utf16(exe))), 0, 0, uintptr(unsafe.Pointer(&icon)), 1)
+			extractIcon.Call(uintptr(unsafe.Pointer(utf16(exe))), 0, uintptr(unsafe.Pointer(&brandedBalloon)), uintptr(unsafe.Pointer(&icon)), 1)
 		}
 		if icon != 0 {
 			defer destroyIcon.Call(icon)
 		} else {
 			icon, _, _ = loadIcon.Call(0, 32512)
+		}
+		if brandedBalloon != 0 {
+			defer destroyIcon.Call(brandedBalloon)
 		}
 		var data notification
 		data.size = uint32(unsafe.Sizeof(data))
@@ -164,6 +168,11 @@ func Start(show, exit, showFailures func()) (stop func(), updateNotice func(), f
 				flags = niifWarning | niifRespectQuietTime
 			}
 			balloon := notification{size: data.size, window: data.window, id: data.id, flags: nifInfo, infoFlags: flags}
+			// Updates are app-branded; download failures retain the distinct warning symbol.
+			if kind == noticeUpdate && brandedBalloon != 0 {
+				balloon.infoFlags = niifUser | niifRespectQuietTime
+				balloon.balloonIcon = brandedBalloon
+			}
 			copyNotice(balloon.infoTitle[:], title)
 			copyNotice(balloon.info[:], message)
 			ok, _, _ := shellIcon.Call(1, uintptr(unsafe.Pointer(&balloon)))

@@ -23,41 +23,66 @@
 [data-interface-design=v2] :is(.paste-status.invalid,.paste-status.unavailable,.paste-feedback.error){color:var(--v2-error,var(--v2-text))}
 [data-interface-design=v2] :is(.paste-status.duplicate,.paste-feedback:not(.error)){color:var(--v2-warning,var(--v2-muted))}
 [data-interface-design=v2] .paste-footer{position:sticky;bottom:0;background:var(--v2-surface);margin:16px -12px -12px;padding:12px;border-top:1px solid var(--v2-border);z-index:2}
+/* V2 queue workspace: its shell scrolls only the middle panel, not the actions. */
 [data-interface-design=v2] #queues-dialog.v2-queues-page[open]{
- position:relative;inset:auto;display:block;margin:0;padding:0;box-sizing:border-box;inline-size:100%;max-inline-size:none;min-inline-size:0;
- flex:1 1 auto;min-block-size:0;max-block-size:none;overflow-y:auto;overflow-x:hidden;
- color:var(--v2-text);background:var(--v2-bg);border:0;border-radius:0;box-shadow:none;
+ position:relative;inset:auto;display:block;margin:0;padding:0;box-sizing:border-box;
+ inline-size:100%;max-inline-size:none;min-inline-size:0;flex:1 1 auto;min-block-size:0;
+ max-block-size:none;overflow:hidden;color:var(--v2-text);background:var(--v2-bg);border:0;border-radius:0;box-shadow:none;
 }
 [data-interface-design=v2] #queues-dialog.v2-queues-page:not([open]){display:none}
-[data-interface-design=v2] .v2-queues-page .scheduler-shell{padding:20px 24px;min-width:0;max-width:none;box-sizing:border-box}
-[data-interface-design=v2] .v2-queues-page .scheduler-header{margin-bottom:20px}
-[data-interface-design=v2] .v2-queues-page .scheduler-header h2{margin-bottom:4px;font-size:32px;font-weight:650;letter-spacing:-.035em}
-[data-interface-design=v2] .v2-queues-page .scheduler-header p{margin:0;color:var(--v2-muted);font-size:13px}
-[data-interface-design=v2] .v2-queues-page .scheduler-grid{grid-template-columns:minmax(124px,190px) minmax(0,1fr);gap:16px}
-[data-interface-design=v2] .v2-queues-page.empty-queues .scheduler-grid{grid-template-columns:minmax(0,1fr)}
-[data-interface-design=v2] .v2-queues-page :is(.scheduler-sidebar,.scheduler-work){background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:12px}
-[data-interface-design=v2] .v2-queues-page .scheduler-work{min-width:0}
+[data-interface-design=v2] .v2-queues-page>.scheduler-shell{
+ display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
+ block-size:100%;min-block-size:0;min-inline-size:0;max-inline-size:none;
+ padding:16px 16px 4px;gap:8px;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-header{grid-row:1;margin:0 0 4px}
+[data-interface-design=v2] .v2-queues-page .scheduler-header h2{
+ margin-block:0 4px;font:600 var(--v2-title)/1.2 var(--v2-font);letter-spacing:-.018em;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-header p{margin:0}
+[data-interface-design=v2] .v2-queues-page .scheduler-grid{
+ display:block;grid-row:2;min-block-size:0;overflow:auto;scrollbar-width:thin;padding:0 2px 6px;
+}
+[data-interface-design=v2] .v2-queues-page #queue-create-form{grid-row:3}
+[data-interface-design=v2] .v2-queues-page #queue-footer{
+ grid-row:4;padding:8px 0 4px;border-block-start:1px solid var(--v2-border);
+}
+@media(max-height:650px){
+ [data-interface-design=v2] .v2-queues-page>.scheduler-shell{padding:9px 10px 0;gap:4px}
+ [data-interface-design=v2] .v2-queues-page .scheduler-header{margin-block-end:0}
+ [data-interface-design=v2] .v2-queues-page .scheduler-header p{margin-block-end:2px}
+ [data-interface-design=v2] .v2-queues-page .scheduler-sidebar{margin-block-end:6px}
+ [data-interface-design=v2] .v2-queues-page :is(.scheduler-queue-header,.scheduler-panel){padding:8px 10px}
+ [data-interface-design=v2] .v2-queues-page #queue-footer{padding-block:4px 2px}
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-work{
+ min-inline-size:0;background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:12px;
+}
 [data-interface-design=v2] .v2-queues-page :is(.scheduler-queue-header,.scheduler-panel){padding:12px 16px}
-[data-interface-design=v2] .v2-queues-page .scheduler-panel{max-height:none;overflow:visible}
-[data-interface-design=v2] .v2-queues-page .scheduler-queue-header h3{font-size:18px}
-[data-interface-design=v2] .v2-queues-page :is(.scheduler-sidebar>strong,.scheduler-tabs button,.scheduler-panel legend,.scheduler-date>label,.scheduler-fields>label){color:var(--v2-muted)}
-[data-interface-design=v2] .v2-queues-page :is(.scheduler-tabs,.scheduler-queue-header,.scheduler-choice label,.scheduler-weekdays label,.scheduler-window,.queue-retry-settings,.queue-limit-control){border-color:var(--v2-border)}
-[data-interface-design=v2] .v2-queues-page :is(.scheduler-choice label,.scheduler-weekdays label,.scheduler-window,.queue-retry-settings,.queue-limit-control){color:inherit;background:var(--v2-bg);border-radius:8px}
-[data-interface-design=v2] .v2-queues-page :is(.scheduler-tabs button[aria-selected=true],.scheduler-queue-button[aria-current=true],.scheduler-choice label:has(input:checked),.scheduler-weekdays label:has(input:checked)){background:var(--v2-hover);border-color:var(--v2-accent);color:var(--v2-text)}
+[data-interface-design=v2] .v2-queues-page .scheduler-panel{min-inline-size:0;max-height:none;overflow:visible}
+[data-interface-design=v2] .v2-queues-page .scheduler-queue-header{border-color:var(--v2-border)}
+[data-interface-design=v2] .v2-queues-page .scheduler-tabs{border-color:var(--v2-border);gap:4px;padding-block:4px}
+[data-interface-design=v2] .v2-queues-page .scheduler-tabs button{
+ min-block-size:32px;padding:5px 10px;border:1px solid transparent;border-radius:7px;
+ font:500 var(--v2-caption)/1.35 var(--v2-font);
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-tabs button[aria-selected=true]{
+ background:var(--v2-selected);border-color:var(--v2-interactive-line);color:var(--v2-text);
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-tabs button>svg{color:inherit}
 [data-interface-design=v2] .v2-queues-page :is(.scheduler-queue-button svg,.queue-feedback){color:var(--v2-accent)}
-[data-interface-design=v2] .v2-queues-page .queue-file-name{overflow:hidden}
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr[draggable=true]{cursor:grab}
 [data-interface-design=v2] .v2-queues-page .v2-drag-target{outline:1px solid var(--v2-accent);outline-offset:-1px}
-[data-interface-design=v2] .v2-queue-timeline{display:grid;gap:4px;margin:12px 0;direction:ltr}
-[data-interface-design=v2] .v2-timeline-track{position:relative;height:8px;border-radius:8px;background:var(--v2-hover);overflow:hidden}
-[data-interface-design=v2] .v2-timeline-track span{position:absolute;height:100%;background:var(--v2-accent)}
-[data-interface-design=v2] .v2-timeline-labels{display:flex;justify-content:space-between;color:var(--v2-muted);font-size:11px;font-variant-numeric:tabular-nums}
-@media (max-width:1023px){
- [data-interface-design=v2] .v2-queues-page .scheduler-shell{padding:16px}
- [data-interface-design=v2] .v2-queues-page .scheduler-grid{grid-template-columns:minmax(116px,145px) minmax(0,1fr);gap:12px}
+[data-interface-design=v2] .v2-queue-timeline{display:grid;gap:6px;margin:12px 0;direction:ltr}
+[data-interface-design=v2] .v2-queues-page .v2-timeline-track{
+ position:relative;height:12px;overflow:visible;margin-inline:4px;border-radius:8px;
+ background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--v2-border) calc(25% - 1px) 25%),var(--v2-elevated)
 }
+[data-interface-design=v2] .v2-queues-page .v2-timeline-track span{
+ position:absolute;inset-block:3px;height:6px;border-radius:4px;background:var(--v2-accent)
+}
+[data-interface-design=v2] .v2-timeline-labels{display:flex;justify-content:space-between}
 @media (max-width:680px){
- [data-interface-design=v2] .v2-queues-page .scheduler-grid{grid-template-columns:minmax(0,1fr)}
  [data-interface-design=v2] .browser-batch .paste-row{grid-template-columns:16px 24px minmax(0,1fr) max-content}
  [data-interface-design=v2] .browser-batch :is(.paste-check-row,.paste-file-kind){grid-column:auto}
 }
@@ -69,33 +94,43 @@
  [data-interface-design=v2] .browser-batch .paste-status{grid-column:3}
 }
 [data-interface-design=v2] .v2-limit-warning{color:var(--v2-warning,var(--v2-text));font-weight:600}
-[data-interface-design=v2] .v2-queues-page .scheduler-grid{display:block}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar{background:transparent;border:0;padding:0;gap:12px;display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:start;margin-block-end:16px}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar>strong{grid-column:1/-1;font-size:13px;font-weight:650}
+[data-interface-design=v2] .v2-queues-page .scheduler-sidebar{
+ background:transparent;border:0;padding:0;gap:10px;display:grid;
+ grid-template-columns:minmax(0,1fr) max-content;align-items:start;margin-block-end:12px;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-sidebar>strong{display:none}
 [data-interface-design=v2] .v2-queues-page .scheduler-sidebar ul{
- display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:10px;overflow:visible;min-height:0;max-height:none;min-width:0
+ display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;grid-column:1/-1;
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{
- margin:0;position:relative;display:grid;grid-template-columns:minmax(0,1fr) 26px 26px;gap:4px;
- padding:8px;border:1px solid var(--v2-border);border-radius:11px;background:var(--v2-surface);align-items:start
+ inline-size:min(184px,100%);min-inline-size:0;margin:0;position:relative;display:grid;
+ grid-template-columns:minmax(0,1fr) 24px 24px;grid-template-rows:minmax(48px,auto);gap:2px 4px;
+ padding:8px 8px 7px;border:1px solid var(--v2-border);border-radius:12px;background:var(--v2-surface);align-items:start;
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-sidebar li:has([aria-current=true]){
- background:var(--v2-selected);border-color:var(--v2-accent)
+ background:var(--v2-selected);border-color:var(--v2-accent);
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-queue-button{
- display:grid;grid-template-columns:19px minmax(0,1fr);align-content:start;align-items:center;gap:6px;min-height:58px;
- padding:6px 2px;color:var(--v2-text);border-color:transparent;background:none
+ display:grid;grid-template-columns:19px minmax(0,1fr);grid-column:1/-1;grid-row:1;
+ min-block-size:0;align-content:start;align-items:center;gap:6px;padding:4px 2px;
+ color:var(--v2-text);border-color:transparent;background:none;
 }
-[data-interface-design=v2] .v2-queues-page .scheduler-queue-name{font-weight:650;overflow-wrap:anywhere;white-space:normal}
+[data-interface-design=v2] .v2-queues-page .scheduler-queue-button .scheduler-queue-name{
+ min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:isolate;
+ font:var(--v2-regular-weight) var(--v2-body)/1.35 var(--v2-font);
+}
+/* Keep the count readable beside the two independent actions. Longer
+   translations wrap within the card, not underneath its hit targets. */
 [data-interface-design=v2] .v2-queues-page .v2-queue-card-data{
- grid-column:1/-1;line-height:1.35;color:var(--v2-muted);font-size:11px;font-variant-numeric:tabular-nums
+ grid-column:1/-1;min-inline-size:0;padding-inline:25px 52px;
+ white-space:normal;overflow-wrap:anywhere;line-height:1.35;
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-sidebar>button{width:auto;min-width:0}
 [data-interface-design=v2] .v2-queues-page.empty-queues .scheduler-sidebar{display:flex;align-items:flex-start}
-[data-interface-design=v2] .v2-queues-page .v2-queue-section-title{display:none;margin:0 0 12px;color:var(--v2-text);font-size:16px;font-weight:650}
+[data-interface-design=v2] .v2-queues-page .v2-queue-section-title{display:none;margin:0 0 12px}
 @media(min-width:1100px){
  [data-interface-design=v2] .v2-queues-page .scheduler-work:not([hidden]){
-  display:grid;grid-template-columns:minmax(0,1.42fr) minmax(300px,1fr);gap:16px;
+  display:grid;grid-template-columns:minmax(0,1.56fr) minmax(300px,1fr);gap:16px;
   align-items:start;background:none;border:0;border-radius:0
  }
  [data-interface-design=v2] .v2-queues-page #queue-tabs{display:none}
@@ -108,6 +143,7 @@
  [data-interface-design=v2] .v2-queues-page .v2-queue-section-title{display:block}
  [data-interface-design=v2] .v2-queues-page .queue-table-scroll{max-height:450px;overflow:auto;overflow-x:hidden}
  [data-interface-design=v2] .v2-queues-page .queue-file-table{table-layout:fixed;width:100%;min-width:0}
+ [data-interface-design=v2] .v2-queues-page .queue-file-table th:first-child{width:53%}
  [data-interface-design=v2] .v2-queues-page .queue-file-table th:nth-child(4),
  [data-interface-design=v2] .v2-queues-page .queue-file-table td:nth-child(4){display:none}
  [data-interface-design=v2] .v2-queues-page #queue-schedule-actions{justify-content:flex-end;margin-block-start:12px}
@@ -116,12 +152,7 @@
  margin-inline-start:auto;min-block-size:36px;background:var(--v2-action);border:1px solid var(--v2-action);color:var(--v2-on-accent)
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-header #queue-new:hover:not(:disabled){background:var(--v2-accent)}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar ul{grid-column:1/-1}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{
- grid-template-columns:minmax(0,1fr) 26px;grid-template-rows:minmax(48px,auto) auto;
-}
-[data-interface-design=v2] .v2-queues-page .scheduler-queue-button{grid-column:1;grid-row:1;min-height:44px}
-[data-interface-design=v2] .v2-queues-page .v2-queue-card-action{grid-column:2;grid-row:1;align-self:start;margin-top:3px}
+[data-interface-design=v2] .v2-queues-page .v2-queue-card-action{grid-column:2;grid-row:1;align-self:end;margin-top:0;z-index:1}
 [data-interface-design=v2] .v2-queues-page .scheduler-row-action{grid-row:2;grid-column:1;justify-self:start}
 [data-interface-design=v2] .v2-queues-page .scheduler-row-delete{grid-column:2}
 [data-interface-design=v2] .v2-queues-page .scheduler-sidebar li:not(:hover,:focus-within) .scheduler-row-action{opacity:.55}
@@ -145,8 +176,7 @@
 [data-interface-design=v2] .v2-paste-group>label{display:flex;align-items:center;gap:8px;margin:0;font-size:12px}
 [data-interface-design=v2] .v2-paste-group>label>span{min-width:0;overflow-wrap:anywhere;direction:ltr}
 [data-interface-design=v2] .v2-paste-group small,.v2-paste-subtotal{color:var(--v2-muted);font-size:11px}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{grid-template-columns:minmax(0,1fr) 24px 24px;grid-template-rows:minmax(48px,auto)}
-[data-interface-design=v2] .v2-queue-overflow{grid-column:3;grid-row:1;align-self:start;margin-block-start:3px;position:relative}
+[data-interface-design=v2] .v2-queue-overflow{grid-column:3;grid-row:1;align-self:end;margin-block-start:0;position:relative;z-index:2}
 [data-interface-design=v2] .v2-queue-overflow summary{display:grid;place-items:center;min-width:24px;width:24px;height:24px;cursor:pointer}
 [data-interface-design=v2] .v2-queue-overflow summary::-webkit-details-marker{display:none}
 [data-interface-design=v2] .v2-queue-overflow-pop{
@@ -183,26 +213,6 @@
 [data-interface-design=v2] .paste-destination .paste-folder-icon{display:none}
 [data-interface-design=v2] .paste-destination input{inline-size:100%}
 [data-interface-design=v2] #paste-duplicate{padding:10px 12px;border:1px solid var(--v2-border);border-radius:8px;background:var(--v2-bg)}
-/* Constrain queue cards by their content rhythm; one queue isn't a full-row banner. */
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar ul{
- display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start
-}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{
- inline-size:min(186px,100%);min-inline-size:0;padding:6px;grid-template-columns:minmax(0,1fr) 24px 24px;
- grid-template-rows:minmax(44px,auto);border-radius:var(--v2-card-radius,12px)
-}
-[data-interface-design=v2] .v2-queues-page .scheduler-queue-button{min-block-size:0;padding-block:4px}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar{margin-block-end:12px}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar>strong{display:none}
-[data-interface-design=v2] .v2-queues-page .scheduler-panel{min-inline-size:0}
-[data-interface-design=v2] .v2-queues-page .scheduler-window{padding:8px;border-color:var(--v2-border);background:transparent}
-[data-interface-design=v2] .v2-queues-page :is(.scheduler-event-group,.queue-limit-control,.queue-retry-settings){border-color:var(--v2-border)}
-[data-interface-design=v2] .v2-queues-page :is(.queue-limit-control,.queue-retry-settings){border-radius:0;background:transparent;padding-inline:0;border-inline:0}
-[data-interface-design=v2] .v2-queues-page .queue-file-table .queue-member-actions{gap:4px}
-@media(min-width:1100px){
- [data-interface-design=v2] .v2-queues-page .scheduler-work:not([hidden]){grid-template-columns:minmax(0,1.56fr) minmax(300px,1fr)}
- [data-interface-design=v2] .v2-queues-page .queue-file-table th:first-child{width:53%}
-}
 @media(min-width:1380px){
  [data-interface-design=v2] .v2-queues-page .queue-file-table th:nth-child(4),
  [data-interface-design=v2] .v2-queues-page .queue-file-table td:nth-child(4){display:table-cell}
@@ -215,33 +225,9 @@
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr :is(td,th){border-block:1px solid var(--v2-border)}
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr th:first-child{border-inline-start:1px solid var(--v2-border);border-start-start-radius:8px;border-end-start-radius:8px}
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr td:last-child{border-inline-end:1px solid var(--v2-border);border-start-end-radius:8px;border-end-end-radius:8px}
-/* Keep Start/Stop in view even when a schedule needs more vertical room. */
-[data-interface-design=v2] #queues-dialog.v2-queues-page[open]{overflow:hidden}
-[data-interface-design=v2] .v2-queues-page>.scheduler-shell{
- display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
- block-size:100%;min-block-size:0;padding:16px 16px 4px;gap:8px;
-}
-[data-interface-design=v2] .v2-queues-page .scheduler-header{grid-row:1;margin:0 0 4px}
-[data-interface-design=v2] .v2-queues-page .scheduler-header h2{font-size:24px;font-weight:600;letter-spacing:-.02em}
-[data-interface-design=v2] .v2-queues-page .scheduler-grid{
- grid-row:2;min-block-size:0;overflow:auto;scrollbar-width:thin;padding:0 2px 6px;
-}
-[data-interface-design=v2] .v2-queues-page #queue-create-form{grid-row:3}
-[data-interface-design=v2] .v2-queues-page #queue-footer{
- grid-row:4;padding:8px 0 4px;border-block-start:1px solid var(--v2-border);
-}
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{inline-size:min(176px,100%)}
-[data-interface-design=v2] .v2-queues-page .scheduler-queue-name{font-weight:500}
 [data-interface-design=v2] .v2-queues-page .v2-queue-grip svg{inline-size:16px;block-size:16px;vertical-align:middle;stroke-width:1.55}
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr[data-v2-drop=before]>:is(th,td){box-shadow:inset 0 2px var(--v2-accent)}
 [data-interface-design=v2] .v2-queues-page #queue-jobs tr[data-v2-drop=after]>:is(th,td){box-shadow:inset 0 -2px var(--v2-accent)}
-[data-interface-design=v2] .v2-queues-page .v2-timeline-track{
- height:12px;overflow:visible;margin-inline:4px;
- background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),var(--v2-border) calc(25% - 1px) 25%),var(--v2-elevated)
-}
-[data-interface-design=v2] .v2-queues-page .v2-timeline-track span{
- inset-block:3px;height:6px;border-radius:4px;background:var(--v2-accent)
-}
 [data-interface-design=v2] .v2-timeline-marker{
  position:absolute;z-index:1;inset-block-start:2px;inline-size:8px;block-size:8px;
  border:1px solid var(--v2-bg);border-radius:50%;background:var(--v2-text);transform:translateX(-50%);
@@ -251,13 +237,12 @@
  display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-weekdays label{
- display:grid;place-items:center;min-block-size:32px;padding:4px 1px;border-radius:6px;background:var(--v2-surface);cursor:pointer
+ display:grid;place-items:center;min-block-size:32px;padding:4px 1px;
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-weekdays input{
  position:absolute;opacity:0;inline-size:1px;block-size:1px;
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-weekdays label:has(input:focus-visible){outline:2px solid var(--v2-focus);outline-offset:1px}
-[data-interface-design=v2] .v2-queues-page .scheduler-weekdays label:has(input:checked){background:var(--v2-selected);border-color:var(--v2-accent)}
 [data-interface-design=v2] .v2-queues-page .scheduler-weekdays label:has(input:disabled){opacity:.55;cursor:not-allowed}
 [data-interface-design=v2] .v2-paste-group{background:var(--v2-surface);border-block:1px solid var(--v2-border)}
 [data-interface-design=v2] .v2-paste-group:hover{background:var(--v2-hover)}
@@ -270,21 +255,6 @@
 [data-interface-design=v2] .v2-queue-operating-state[data-status=active]{color:var(--v2-accent)}
 [data-interface-design=v2] .v2-queue-operating-state[data-status=scheduled]{color:var(--v2-warning)}
 [data-interface-design=v2] .v2-queue-operating-state svg{inline-size:15px;block-size:15px;stroke-width:1.55}
-/* A long translated or user-defined queue name gets two coherent lines.
-   The card, accessible name/hover and selected heading retain the whole value. */
-[data-interface-design=v2] .v2-queues-page .scheduler-queue-button .scheduler-queue-name{
- display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
- overflow:hidden;overflow-wrap:anywhere;white-space:normal;line-height:1.35;
-}
-[data-interface-design=v2] .v2-queues-page #queue-selected-name{
- overflow-wrap:anywhere;min-inline-size:0;unicode-bidi:isolate;
-}
-/* Queue cards keep whole words intact. The small action slots need not
-   split ordinary queue names in the center of a word. */
-[data-interface-design=v2] .v2-queues-page .scheduler-sidebar li{inline-size:min(184px,100%)}
-[data-interface-design=v2] .v2-queues-page .scheduler-queue-button .scheduler-queue-name{
- overflow-wrap:normal;word-break:normal;hyphens:none;
-}
 /* A single bounded strip keeps the selected queue's work area visible. */
 @media(max-width:1099px){
  [data-interface-design=v2] .v2-queues-page .scheduler-sidebar ul{
@@ -310,25 +280,58 @@
 [data-interface-design=v2] .v2-queues-page :is(.scheduler-queue-header h3,.v2-queue-section-title){
  color:var(--v2-text);font:600 var(--v2-section)/1.35 var(--v2-font);
 }
-[data-interface-design=v2] .v2-queues-page .scheduler-queue-button .scheduler-queue-name{
- font:500 var(--v2-body)/1.3 var(--v2-font);
-}
 [data-interface-design=v2] .v2-queues-page :is(.scheduler-panel legend,.scheduler-event-group .queue-toggle,.queue-retry-toggle,.queue-retry-row label,.scheduler-fields>label,.scheduler-date>label){
- color:var(--v2-text);font:500 var(--v2-caption)/1.4 var(--v2-font);
+ color:var(--v2-text);font:var(--v2-regular-weight) var(--v2-caption)/1.4 var(--v2-font);
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-panel legend{margin-block-end:8px}
 [data-interface-design=v2] .v2-queues-page .scheduler-panel .queue-note{margin-block:5px}
 [data-interface-design=v2] .v2-queues-page :is(.scheduler-tabs button,.scheduler-choice label,.scheduler-weekdays label){
- font:500 var(--v2-caption)/1.35 var(--v2-font);
+ font:var(--v2-regular-weight) var(--v2-caption)/1.35 var(--v2-font);
 }
 [data-interface-design=v2] .v2-queues-page .scheduler-tabs button:not([aria-selected=true]){color:var(--v2-secondary)}
-[data-interface-design=v2] .v2-queues-page :is(.scheduler-choice label,.scheduler-weekdays label){
- min-block-size:32px;gap:7px;padding:4px 8px;
+[data-interface-design=v2] .v2-queues-page .scheduler-choice{
+ display:grid;grid-template-columns:minmax(0,.72fr) minmax(0,1.28fr);
+ inline-size:100%;padding:3px;gap:3px;background:var(--v2-bg);
+ border:1px solid var(--v2-border);border-radius:10px;
 }
-[data-interface-design=v2] .v2-queues-page .scheduler-choice label>input{inline-size:15px;block-size:15px;flex:none}
+[data-interface-design=v2] .v2-queues-page .scheduler-choice label{
+ position:relative;justify-content:center;text-align:center;min-block-size:30px;gap:5px;padding:4px 6px;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-choice label>input{
+ position:absolute;opacity:0;inline-size:1px;block-size:1px;
+}
 [data-interface-design=v2] .v2-queues-page .scheduler-choice label:has(input:focus-visible){outline:2px solid var(--v2-focus);outline-offset:1px}
-[data-interface-design=v2] .v2-queues-page .scheduler-window{padding:8px 10px}
-[data-interface-design=v2] .v2-queues-page .scheduler-event-group{padding-block:7px}
+[data-interface-design=v2] .v2-queues-page .scheduler-window{
+ padding:0;border:0;border-radius:0;background:transparent;
+}
+[data-interface-design=v2] .v2-queues-page :is(.scheduler-event-group,.queue-limit-control,.queue-retry-settings){border-color:var(--v2-border)}
+[data-interface-design=v2] .v2-queues-page :is(.queue-limit-control,.queue-retry-settings){
+ border-radius:0;background:transparent;padding-inline:0;border-inline:0;
+}
+[data-interface-design=v2] .v2-queues-page .queue-file-table .queue-member-actions{gap:4px}
+[data-interface-design=v2] .v2-queues-page #queue-selected-name{
+ overflow-wrap:anywhere;min-inline-size:0;unicode-bidi:isolate;
+}
+[data-interface-design=v2] .v2-queues-page :is(.scheduler-choice label,.scheduler-weekdays label){
+ border:1px solid var(--v2-interactive-line);border-radius:7px;background:var(--v2-surface);color:var(--v2-secondary);cursor:pointer;
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-choice label:not(:has(input:checked)){border-color:transparent;background:transparent}
+[data-interface-design=v2] .v2-queues-page :is(.scheduler-choice,.scheduler-weekdays) label:has(input:checked){
+ background:var(--v2-selected);border-color:var(--v2-accent);color:var(--v2-text);
+}
+[data-interface-design=v2] .v2-queues-page :is(.scheduler-date input,.scheduler-date #queue-calendar-toggle){
+ min-block-size:var(--v2-control);font:500 var(--v2-caption)/1.35 var(--v2-font);
+ font-variant-numeric:tabular-nums;color:var(--v2-text);
+}
+[data-interface-design=v2] .v2-queues-page .scheduler-event-group{padding:5px 0}
+[data-interface-design=v2] .v2-queues-page .scheduler-current{
+ padding:5px 0;border:0;background:transparent;
+}
+[data-interface-design=v2] .v2-queues-page .queue-limit-fields>label{font:500 var(--v2-caption)/1.35 var(--v2-font)}
+[data-interface-design=v2] .v2-queues-page :is(.queue-limit-control,.queue-retry-settings){padding-block:8px}
+[data-interface-design=v2] .v2-queues-page #queue-set:not(:disabled){
+ border-color:var(--v2-interactive-line);color:var(--v2-text);background:var(--v2-selected)
+}
 [data-interface-design=v2] .v2-queues-page .scheduler-window-row{column-gap:12px}
 [data-interface-design=v2] .v2-queues-page .scheduler-window-row .queue-toggle{
  min-inline-size:0;gap:7px;
@@ -342,7 +345,7 @@
 [data-interface-design=v2] .v2-queues-page :is(.clock-selectors .select-trigger,#queue-limit,#queue-retry-count):focus-visible{
  outline:2px solid var(--v2-focus);outline-offset:2px;
 }
-[data-interface-design=v2] .v2-queues-page #queue-jobs .v2-queue-member-label>span{font:500 var(--v2-caption)/1.35 var(--v2-font)}
+[data-interface-design=v2] .v2-queues-page #queue-jobs .v2-queue-member-label>span{font:var(--v2-regular-weight) var(--v2-caption)/1.35 var(--v2-font)}
 [data-interface-design=v2] .v2-queues-page #queue-jobs .v2-queue-member-domain{
  color:var(--v2-secondary);font:400 var(--v2-fine)/1.3 var(--v2-font);
 }
@@ -373,3 +376,19 @@
 [data-interface-design=v2] .v2-queues-page #queue-jobs .v2-queue-member-label{
  inline-size:calc(100% - 46px);gap:1px;
 }
+
+/* Keep the icon slot stable when an OS resource replaces the vector. */
+[data-interface-design=v2] :is(.v2-queues-page,.v2-queue-import) .v2-queue-file-icon{
+ display:inline-grid;place-items:center;inline-size:18px;block-size:18px;
+ flex:none;vertical-align:middle;margin-inline-end:5px;color:var(--v2-icon-ink,var(--v2-accent));
+}
+[data-interface-design=v2] .v2-queue-file-icon :is(svg,img){inline-size:17px;block-size:17px;object-fit:contain}
+[data-interface-design=v2] .queue-import-row .v2-queue-file-icon{margin-inline-end:0}
+
+[data-interface-design=v2] .v2-paste-add-identity{
+ display:grid;grid-template-columns:20px minmax(0,1fr);align-items:center;gap:6px;min-inline-size:0;
+}
+[data-interface-design=v2] .v2-paste-add-identity .paste-file-icon{
+ display:grid;place-items:center;inline-size:20px;block-size:20px;color:var(--v2-secondary);
+}
+[data-interface-design=v2] .v2-paste-add-identity :is(svg,img){inline-size:16px;block-size:16px;object-fit:contain}

@@ -9,8 +9,8 @@ from playwright.sync_api import expect, sync_playwright
 ROOT=Path(__file__).resolve().parents[1]
 class ReviewHandler(SimpleHTTPRequestHandler):
     def translate_path(self,path):
-        if path in ('/theme-tokens.css','/pink-brand.svg','/pink-pointer.svg','/design-v2.css','/design-v2-system.css',
-                    '/locale-copy.js','/design-v2-locales.js','/localization.js'):
+        if path in ('/theme-tokens.css','/application-brand.css','/application-brand.png','/pink-brand.svg','/pink-pointer.svg','/design-v2.css','/design-v2-system.css',
+                    '/locale-copy.js','/design-v2-locales.js','/localization.js','/file-icons.js'):
             return str(ROOT/'frontend'/'dist'/path.lstrip('/'))
         return super().translate_path(path)
 
@@ -120,7 +120,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
                             (text.left + text.width / 2) - (field.left + field.width / 2)) <= 1;
                     }"""), (theme, width, 'selected queue text is not centered')
                 page.set_viewport_size({"width": 500, "height": 400})
-            for selector, size in (('header .review-mark svg:visible', 29),
+            for selector, size in (('header .review-mark img:visible', 40),
                                    ('#files .type[data-kind="archive"] svg', 22),
                                    ('#files .type[data-kind="program"] img', 25)):
                 art = page.locator(selector).first.bounding_box()

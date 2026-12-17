@@ -32,7 +32,7 @@ type reviewAssetFS struct{ fs.FS }
 
 func (r reviewAssetFS) Open(name string) (fs.File, error) {
 	switch name {
-	case "theme-tokens.css", "pink-brand.svg", "pink-pointer.svg", "design-v2.css", "design-v2-system.css", "locale-copy.js", "design-v2-locales.js", "localization.js":
+	case "theme-tokens.css", "application-brand.css", "application-brand.png", "pink-brand.svg", "pink-pointer.svg", "design-v2.css", "design-v2-system.css", "locale-copy.js", "design-v2-locales.js", "localization.js", "file-icons.js":
 		return assets.Open("frontend/dist/" + name)
 	default:
 		return r.FS.Open(name)
@@ -190,6 +190,9 @@ func (n *NativeReviewWindow) Review() (reviewInput, error) {
 
 func (n *NativeReviewWindow) FileTypeIcon(extension string) string {
 	return fileicons.DataURL(extension)
+}
+func (n *NativeReviewWindow) FileTypeIconAt(extension string, size int, refresh bool) string {
+	return fileicons.DataURLAt(extension, size, refresh)
 }
 func (n *NativeReviewWindow) ChooseFolder() (string, error) {
 	return wailsruntime.OpenDirectoryDialog(n.ctx, wailsruntime.OpenDialogOptions{Title: "Choose download folder", DefaultDirectory: n.input.Directory})

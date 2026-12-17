@@ -4,7 +4,8 @@
  const root=document.documentElement;
  if(window.ywdV2Downloads||root.dataset.interfaceDesign!=='v2'||!document.getElementById('downloads-screen'))return;
  const originalRenderCounts=renderCounts, originalRenderSelected=renderSelected, originalRow=row, originalFilename=filenameLabel;
- const expanded=new Set(), membership=new Map();
+ const expanded=new Set(), expandedAll=new Set(), membership=new Map();
+ const previewParts=6;
  const svgNS='http://www.w3.org/2000/svg';
  const paths={
   zip:['M5 3h10l4 4v14H5z','M14 3v5h5','M9 5h2m-2 2h2m-2 2h2m-2 2h2m-2 2h2m-2 2h2m0 0v3H9v-3z'],
@@ -38,9 +39,13 @@
  function putFileGlyph(node,kind){
   node.dataset.v2FileGlyph=kind;node.replaceChildren(icon('v2-file-'+kind));
  }
- renderFileTypeIcon=function(node,name,type){
-  node.dataset.fileType=type;node.setAttribute('aria-hidden','true');putFileGlyph(node,styleForFile(name,type));
- };
+ function renderV2FileGlyph(node,name,type=fileType(name)){
+  const kind=styleForFile(name,type);
+  node.dataset.fileType=type;node.dataset.v2FileGlyph=kind;node.setAttribute('aria-hidden','true');
+  if(window.ywdFileIcons)window.ywdFileIcons.render(node,name,type,()=>icon('v2-file-'+kind));
+  else putFileGlyph(node,kind);
+ }
+ renderFileTypeIcon=renderV2FileGlyph;
  let scopedGroups=new Map();
  const num=x=>Math.max(0,Number(x)||0), speedOf=i=>i.status==='downloading'?num(i.speed):0;
  const statusGlyph={downloading:'download',queued:'clock',held:'clock',paused:'pause',completed:'v2-done',error:'alert'};
@@ -161,8 +166,35 @@
  selectionTool.append($('select-visible'),el('span','','Select all'));
  const contextual=el('div','v2-contextual-list-actions');
  contextual.append(toolbar.querySelector('.transfer-actions'),$('selection-count'));
- tools.append(selectionTool,sortTools);
+ const filterPanel=el('div','v2-secondary-filters');filterPanel.id='v2-secondary-filters';
+ const filterToggle=command('Filter and sort','more',()=>setFilterPanel(filterToggle.getAttribute('aria-expanded')!=='true'));
+ filterToggle.classList.add('v2-secondary-trigger');
+ filterToggle.setAttribute('aria-controls',filterPanel.id);
+ filterToggle.setAttribute('aria-expanded','false');
+ const filterGroup=el('div','v2-secondary-tools');
+ const fileFilter=toolbar.querySelector('.file-type-control');
+ if(fileFilter)filterPanel.append(fileFilter);
+ filterPanel.append(sortTools);filterGroup.append(filterToggle,filterPanel);
+ tools.append(selectionTool,filterGroup);
  toolbar.prepend(chips);toolbar.append(tools,contextual);
+ function setFilterPanel(open,restoreFocus=false){
+  filterToggle.setAttribute('aria-expanded',String(open));
+  if(!open&&restoreFocus&&filterToggle.isConnected)filterToggle.focus();
+ }
+ document.addEventListener('pointerdown',event=>{
+  if(filterToggle.getAttribute('aria-expanded')==='true'&&!filterGroup.contains(event.target)&&
+     !event.target.closest('.select-options'))setFilterPanel(false);
+ },{capture:true});
+ const compactToolbar=matchMedia('(max-width:1099px)');
+ compactToolbar.addEventListener('change',()=>{
+   // When the containing panel becomes represented by a disclosure, don't
+   // lose focus from an already active filter or custom select.
+   setFilterPanel(compactToolbar.matches&&filterPanel.contains(document.activeElement));
+ });
+ filterGroup.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.key!=='Escape'||filterToggle.getAttribute('aria-expanded')!=='true')return;
+  event.preventDefault();event.stopPropagation();setFilterPanel(false,true);
+ });
  const listHeading=pane.querySelector('.table-header');
  listHeading.classList.add('v2-legacy-table-heading');
 
@@ -198,7 +230,13 @@
    done.add(g.key);
    const v2Signature=JSON.stringify([expanded.has(g.key),g.entries.map(({item:j})=>[j.id,j.status,j.speed,j.total,j.downloaded])]);
    out.push({id:'group:'+g.entries[0].item.id,v2Group:g,v2Signature});
-   if(expanded.has(g.key))out.push(...g.entries.map((e,idx)=>({...e.item,v2Child:true,v2LastChild:idx===g.entries.length-1})));
+   if(expanded.has(g.key)){
+    const more=g.entries.length>previewParts, full=expandedAll.has(g.key);
+    const shown=more&&!full?g.entries.slice(0,previewParts):g.entries;
+    out.push(...shown.map(e=>({...e.item,v2Child:true,v2LastChild:!more&&e===shown.at(-1)})));
+    if(more)out.push({id:'group-more:'+g.entries[0].item.id,v2GroupMore:g,v2Child:true,
+      v2Signature:JSON.stringify([full,g.entries.length,locale()])});
+   }
   }
   return out;
  }
@@ -206,7 +244,7 @@
   const items=g.entries.map(e=>e.item), a=totals(items), row=el('div','download-row v2-package-row');
   row.dataset.id=id;row.dataset.expanded=String(expanded.has(g.key));row.setAttribute('role','row');row.tabIndex=0;
   const toggle=command(g.name,'chevron',()=>{
-   expanded.has(g.key)?expanded.delete(g.key):expanded.add(g.key);
+   if(expanded.delete(g.key))expandedAll.delete(g.key);else expanded.add(g.key);
    renderList();
    [...$('download-list').children].find(r=>r.dataset.id===id)?.querySelector('button')?.focus({preventScroll:true});
   });
@@ -235,7 +273,7 @@
   progressText.dir='ltr';progressText.append(el('span','',a.unknown?'—':Math.round(100*a.bytes/Math.max(1,a.size))+'%'),
    el('span','',formatSize(a.bytes)),el('span','v2-card-eta',eta));
   transfer.append(progress,progressText);
-  for(const cell of [name,transfer,status,stats,el('div','row-controls')]){
+  for(const cell of [name,stats,transfer,status,el('div','row-controls')]){
    cell.setAttribute('role','gridcell');row.append(cell);
   }
   row.addEventListener('keydown',e=>{
@@ -248,7 +286,35 @@
   });
   return row;
  }
- const rowShape=i=>JSON.stringify(i.v2Group
+ function moreRow({id,v2GroupMore:g}){
+  const full=expandedAll.has(g.key);
+  const row=el('div','download-row v2-package-child v2-package-last-child v2-package-more');
+  row.dataset.id=id;row.setAttribute('role','row');row.tabIndex=0;
+  const cell=el('div');cell.setAttribute('role','gridcell');cell.setAttribute('aria-colspan','5');
+  const label=full?t('Show fewer parts'):t('Show {n} more parts').replace('{n}',localNumber(g.entries.length-previewParts));
+  const toggle=command(label,'chevron',()=>{
+   const revealed=g.entries[previewParts]?.item.id;
+   if(full)expandedAll.delete(g.key);else expandedAll.add(g.key);
+   renderList();
+   const target=full?id:revealed,index=listRows.findIndex(x=>x.id===target);
+   if(index>=0){
+    focusDownloadIndex(index);
+    const mounted=[...$('download-list').children].find(r=>r.dataset.id===target);
+    (full?mounted?.querySelector('button'):mounted)?.focus({preventScroll:true});
+   }
+  });
+  toggle.dataset.part='package-more';toggle.setAttribute('aria-expanded',String(full));
+  row.addEventListener('keydown',e=>{
+   if(e.target!==row)return;
+   if(['Enter',' '].includes(e.key)){e.preventDefault();toggle.click();}
+   else if(['ArrowDown','ArrowUp'].includes(e.key)){
+    const n=listRows.findIndex(x=>x.id===id)+(e.key==='ArrowDown'?1:-1);
+    if(n>=0&&n<listRows.length){e.preventDefault();focusDownloadIndex(n);}
+   }
+  });
+  cell.append(toggle);row.append(cell);return row;
+ }
+ const rowShape=i=>JSON.stringify(i.v2GroupMore?[i.id,i.v2Signature]:i.v2Group
   ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName,j.status])]
   :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.v2Child,i.v2LastChild,busyRows.has(i.id)]);
  function textValue(node,value){if(node&&node.textContent!==value)node.textContent=value;}
@@ -267,6 +333,7 @@
     node.setAttribute('aria-rowindex',String(first+index+2));
    }else{delete node.dataset.listIndex;node.removeAttribute('aria-rowindex');}
    const statistics=node.querySelector('.v2-row-stats');
+   if(i.v2GroupMore)continue;
    if(i.v2Group){
     const members=i.v2Group.entries.map(e=>e.item), a=totals(members);
     const segments=node.querySelector('.v2-package-parts');
@@ -293,7 +360,7 @@
   }
   return true;
  }
- window.ywdV2Downloads={group,groupRow,rowShape,patchWindow};
+ window.ywdV2Downloads={group,groupRow,moreRow,rowShape,patchWindow};
  filenameLabel=function(tag,classes,name){
   if(!name||name.length<20)return originalFilename(tag,classes,name);
   const old=originalFilename(tag,classes,name);
@@ -323,12 +390,14 @@
   pill.classList.add('v2-state-pill');
   pill.prepend(icon(statusGlyph[item.status]||'queue'));
   pill.removeAttribute('title');
-  node.replaceChildren(node.querySelector('.file-cell'),progress,node.querySelector('.status-cell'),stats,node.querySelector('.row-controls'));
+  node.replaceChildren(node.querySelector('.file-cell'),stats,progress,node.querySelector('.status-cell'),node.querySelector('.row-controls'));
   if(item.status==='error'){
    const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry');
       retry.replaceChildren(icon('v2-retry'),el('span','v2-retry-label','Retry'));}
-   const status=node.querySelector('.status-cell'), reason=downloadFailureReason(item.error||'');
-   const context=el('small','v2-row-error',reason);context.dataset.v2Tip=reason;status?.append(context);
+   const reason=downloadFailureReason(item.error||'');
+   const context=el('small','v2-row-error',reason);context.dataset.v2Tip=reason;
+   const source=file?.querySelector('small');
+   if(source){const metadata=el('div','v2-file-context');source.before(metadata);metadata.append(source,context);}
   }
   return node;
  };
@@ -365,6 +434,8 @@
    if(value.status==='downloading')rate+=Math.max(0,Number(value.speed)||0);
   }
   live.hidden=mode!=='Details';
+  const idle=!(g?g.entries.some(({item:x})=>x.status==='downloading'):item.status==='downloading');
+  if(live.dataset.idle!==String(idle))live.dataset.idle=String(idle);
   textValue(liveValue,formatSpeed(rate));
   inspectorChart.setRate(rate,g?.key||item.id);
  }
@@ -386,6 +457,7 @@
   const box=el('div'), value=el('span','',v);
   value.dir=k==='Queue'||k==='Transfer mode'||k==='Started'?'auto':'ltr';
   if(k==='Queue')value.setAttribute('data-no-translate','');
+  if(k==='Remaining')box.className='v2-metric-remaining';
   box.append(propertyLabel(el('label','',k)),value);return box;
  };
  function copy(str){
@@ -400,7 +472,7 @@
   const identityKey=item.id+'|'+item.fileName;
   if(detailsGlyph.dataset.identity!==identityKey){
    detailsGlyph.dataset.identity=identityKey;
-   putFileGlyph(detailsGlyph,styleForFile(item.fileName));
+   renderV2FileGlyph(detailsGlyph,item.fileName);
    $('details-title').title='';
   }
   const statusKey=item.queueHeld?'paused':item.status;
@@ -435,15 +507,22 @@
     if(!g)for(const [idx,p] of (item.parts||[]).entries())section.append(kv(t('Part')+' '+localNumber(idx+1),formatSize(p.start)+' – '+formatSize(p.end)));
    }
   }
-  const actionShape=JSON.stringify([item.id,item.status,item.error,item.url,item.mirrorUrl]);
+  const actionShape=JSON.stringify([item.id,item.status,item.error,item.url,item.mirrorUrl,item.target]);
   if(controls.dataset.shape===actionShape)return;
   controls.dataset.shape=actionShape;
   const more=[command('Copy link','link',()=>copy(item.mirrorUrl||item.url))];
   if(api?.OpenDownloadInBrowser)more.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
   if(item.status==='error')more.push(command('Retry','v2-retry',()=>runRows('Resume',[item])),command('Copy error details','clipboard',()=>copy(item.error)));
   if(item.status==='completed'&&api?.ShowFile)more.push(command('Open folder','folder',()=>task('ShowFile',item.id)));
-  if(item.status==='completed'&&api?.OpenFile)more.push(command('Open file','download',()=>task('OpenFile',item.id)));
+
+  if(item.target)more.push(command('Copy destination path','clipboard',()=>void copyPropertyValue(item.target)));
+  let windows,open;
+  if(item.status==='completed'&&api?.OpenFile){open=command('Open file','download',()=>task('OpenFile',item.id));more.push(open);}
+  if(item.status==='completed'&&api?.ShowWindowsProperties){
+   windows=command('Windows Properties…','file',()=>task('ShowWindowsProperties',item.id));more.push(windows);
+  }
   controls.replaceChildren(...more);
+  if(windows||open)enableCompletedFileActions({windows,open},item,()=>panel.isConnected&&controls.dataset.shape===actionShape);
  }
  const tip=el('div','v2-name-tip');tip.setAttribute('role','tooltip');tip.hidden=true;document.body.append(tip);
  let hoveredName=null;

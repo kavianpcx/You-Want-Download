@@ -1,0 +1,22 @@
+/* The original 512px Windows/extension artwork. Brand pixels are not theme
+   glyphs: never recolor, crop or surround the artwork with a second tile. */
+html[data-theme] :is(.window-app-icon,.brand-icon,.review-mark).app-brand,
+:is(.window-app-icon,.brand-icon,.review-mark).app-brand{
+ box-sizing:border-box;inline-size:var(--app-brand-size);block-size:var(--app-brand-size);
+ flex:0 0 var(--app-brand-size);aspect-ratio:1;align-self:center;
+ padding:0;border:0;border-radius:0;background:none;box-shadow:none;
+}
+.window-app-icon.app-brand{--app-brand-size:19px}
+.brand-icon.app-brand{--app-brand-size:32px}
+.review-mark.app-brand{--app-brand-size:40px}
+html[data-interface-design=v2] .window-app-icon.app-brand{--app-brand-size:28px}
+html[data-interface-design=v2] .review-mark.app-brand{--app-brand-size:40px}
+@media(max-height:460px){
+ html[data-interface-design=v2] .review-mark.app-brand{--app-brand-size:36px}
+}
+html[data-theme] :is(.window-app-icon,.brand-icon,.review-mark).app-brand::before,
+html[data-theme] :is(.window-app-icon,.brand-icon,.review-mark).app-brand::after{content:none}
+.app-brand>img{
+ display:block;inline-size:100%;block-size:100%;object-fit:contain;object-position:center;
+ pointer-events:none;user-select:none;
+}
