@@ -111,7 +111,10 @@ def render_observation(data):
     except (OSError,ValueError):return {}
 
 def capture(win,out,label,display,data,flow,sizes=True):
+    import ctypes
     win.set_focus()
+    U.GetForegroundWindow.restype=ctypes.c_void_p
+    wait(lambda:U.GetForegroundWindow()==win.handle,'capture HWND not foreground: '+label,6)
     m=metrics(win,display,0,display) if sizes else {}
     r=win.rectangle()
     if sizes:
@@ -179,17 +182,30 @@ def run(exe,out,label,host,flow,design='v2'):
                         capture(w,out,here+'-settings-'+expected,actual,data,flow)
                     click_button(w,'Updates');time.sleep(1.5)
                     capture(w,out,here+'-updates',actual,data,flow)
-                    inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)
-                    payload={'links':[host+f'/deployment-resource.part{i:02d}.rar' for i in range(1,14)]+[host+'/Artifact-review.pdf',host+'/Training-overview.mp4'],
-                             'created':datetime.now(timezone.utc).isoformat()}
-                    draft=inbox/'.write';draft.write_text(json.dumps(payload),encoding='utf-8');draft.replace(inbox/'review.json')
-                    review=native_window(desktop,'You Want Download - Review browser downloads',lambda:{proc.pid,*[p.pid for p in __import__('psutil').Process(proc.pid).children(recursive=True)]},30)
-                    item=pick(review,'deployment-resource.part01.rar',('CheckBox',),True,15)
-                    item.click_input()
-                    package=pick(review,'deployment-resource.rar',('CheckBox',),True,15)
-                    wait(lambda:package.get_toggle_state()==2,'native group selection should be indeterminate',8)
-                    capture(review,out,here+'-native-import',actual,data,flow,False)
-                    click_button(review,'Cancel')
+            _,actual=switch((1440,900)); U.ShowWindow(w.handle,9); U.ShowWindow(w.handle,3)
+            here=f'{label}-{actual[0]}x{actual[1]}'
+            inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)
+            payload={'links':[host+f'/deployment-resource.part{i:02d}.rar' for i in range(1,14)]+[host+'/Artifact-review.pdf',host+'/Training-overview.mp4'],
+                     'created':datetime.now(timezone.utc).isoformat()}
+            draft=inbox/'.write';draft.write_text(json.dumps(payload),encoding='utf-8');draft.replace(inbox/'review.json')
+            review=native_window(desktop,'You Want Download - Review browser downloads',lambda:{proc.pid,*[p.pid for p in __import__('psutil').Process(proc.pid).children(recursive=True)]},30)
+            item=pick(review,'deployment-resource.part01.rar',('CheckBox',),True,15)
+            item.click_input()
+            package=pick(review,'deployment-resource.rar',('CheckBox',),True,15)
+            wait(lambda:package.get_toggle_state()==2,'native group selection should be indeterminate',8)
+            capture(review,out,here+'-native-import',actual,data,flow,False)
+            click_button(review,'Cancel')
+            def review_gone():
+                return not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads'))
+            try:
+                wait(review_gone,'native review did not close after its actual Cancel action',6)
+            except AssertionError:
+                # Close the dedicated isolated test window explicitly so unrelated screens
+                # cannot be captured through it. Record any Cancel observation separately.
+                review.close()
+                wait(review_gone,'native review still above main window after close',8)
+                (out/(label+'-review-cancel-observation.json')).write_text(json.dumps({'cancelObserved':False,'closedViaWindow':True}))
+            w.set_focus()
             # Capture RTL with the same long mixed-script filenames. Change through the real UI.
             _,actual=switch((1440,900)); U.ShowWindow(w.handle,9);U.ShowWindow(w.handle,3)
             for lang,translated_picker,translated_downloads,locale in (
@@ -223,8 +239,8 @@ def main():
     p.add_argument('--out',type=Path,required=True)
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     (a.out/'build.json').write_text(json.dumps(dict(source=a.source_sha,design='V2 optional; Original tested independently',observationOnly=True,history='synthetic local fixtures',rates='actual throttled loopback HTTP transfers; no injected speed points'),indent=2))
+    with local_fixture() as (host,flow):run(a.exe,a.out,a.label,host,flow,'original')
     with local_fixture() as (host,flow):
         try:run(a.exe,a.out,a.label,host,flow,'v2')
         finally:(a.out/'http-evidence.json').write_text(json.dumps(flow(),indent=2))
-    with local_fixture() as (host,flow):run(a.exe,a.out,a.label,host,flow,'original')
 if __name__=='__main__':main()
