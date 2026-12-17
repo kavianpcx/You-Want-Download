@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: c5f2f98484b81f4a9476884e1c82add9bb33e65a
+          ref: dd736d137f531e51ee3abe53c1a316569b21818a
           path: after
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -61,7 +61,7 @@ jobs:
           $baseHash=(Get-FileHash $base).Hash.ToLowerInvariant()
           $candidateHash=(Get-FileHash $candidate).Hash.ToLowerInvariant()
           New-Item 'audit-result' -ItemType Directory -Force | Out-Null
-          @{'before'='9439c8d7cebc61f1917377c7917c29451dc44535'; 'after'='c5f2f98484b81f4a9476884e1c82add9bb33e65a'; 'before_sha256'=$baseHash; 'after_sha256'=$candidateHash} | ConvertTo-Json | Set-Content 'audit-result/source-build-pins.json'
+          @{'before'='9439c8d7cebc61f1917377c7917c29451dc44535'; 'after'='dd736d137f531e51ee3abe53c1a316569b21818a'; 'before_sha256'=$baseHash; 'after_sha256'=$candidateHash} | ConvertTo-Json | Set-Content 'audit-result/source-build-pins.json'
           python -u tests/windows_rc_startup_compare.py --baseline $base --candidate $candidate --baseline-sha256 $baseHash --candidate-sha256 $candidateHash --output audit-result/performance
           if ($LASTEXITCODE -ne 0) { throw 'Ordinary startup comparison did not pass' }
       - uses: actions/upload-artifact@v4
