@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           paths=$(git diff --name-only "$CANDIDATE" HEAD)
-          if grep -Ev '^(tests/windows_(premium_native_interactions|settled_idle|release_transfer_gate)\.py|\.github/workflows/ywd-v0537-native-gates\.yml)$' <<< "$paths"; then
+          if grep -Ev '^(tests/windows_(premium_native_interactions|settled_idle|release_transfer_gate|portable_capture)\.py|\.github/workflows/ywd-v0537-native-gates\.yml)$' <<< "$paths"; then
             exit 1
           fi
       - name: Await canonical Windows production packages
