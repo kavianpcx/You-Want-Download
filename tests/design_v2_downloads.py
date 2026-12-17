@@ -64,14 +64,15 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         assert page.locator('.v2-transfer-hero #new-download').count()==0
         assert page.locator('.v2-transfer-speed').inner_text() not in ('—', '0 B/s')
         page.locator('.v2-secondary-trigger').click()
-        page.locator('.v2-sort-tools select').evaluate("node => {node.value='name';node.dispatchEvent(new Event('change',{bubbles:true}));}")
+        page.locator('.v2-sort-tools [data-value=name]').click()
         expect(page.locator('.v2-sort-tools button[data-direction="Ascending"]')).to_be_enabled()
         page.locator('.v2-sort-tools button[data-direction="Ascending"]').click()
         expect(page.locator('.v2-sort-tools button[data-direction="Descending"]')).to_be_enabled()
-        page.locator('.v2-sort-tools select').evaluate("node => {node.value='';node.dispatchEvent(new Event('change',{bubbles:true}));}")
+        page.locator('.v2-sort-tools [data-value=""]').click()
+        page.locator('.v2-secondary-trigger').click()
 
         expect(page.locator('[data-id="linux-1"]')).to_have_count(0)
-        pack.get_by_role('button').click()
+        pack.get_by_role('button',name='Ubuntu Offline Image',exact=True).click()
         expect(page.locator('[data-id="linux-1"]')).to_be_visible()
         assert page.locator('[data-id="linux-1"]').evaluate('el => el.offsetHeight')==40
         assert page.locator('[data-id="older"]').evaluate('el => el.offsetHeight')==64
@@ -93,6 +94,14 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
           return points.length>=2 && new Set(points.map(p=>p.split(',')[1])).size===1;
         }""")
         assert page.evaluate("window.qaCopyControl===document.querySelector('.v2-details-actions button')")
+        # A single real terminal snapshot must make the overview idle, not rely on heartbeat events.
+        page.evaluate("""() => {
+            for(const job of fixture.jobs)if(job.status==="downloading"){job.status="completed";job.downloaded=job.total;job.speed=0;}
+            fixture.emit();
+        }""")
+        expect(page.locator(".v2-transfer-speed")).to_have_text("0 B/s")
+        expect(page.locator(".v2-hero-chart svg")).to_be_hidden()
+        expect(page.locator(".v2-hero-chart .v2-chart-state")).to_have_text("Waiting for an active download")
         page.locator('.v2-details-tabs').get_by_role('button',name='Parts').click()
         expect(page.locator('.v2-details-parts button')).to_have_count(3)
         page.locator('#close-details').click()
@@ -171,7 +180,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
             page.set_viewport_size({'width':1440,'height':900})
             page.locator('.v2-secondary-trigger').click()
             page.locator('.v2-filter[data-filter="all"]').click()
-            page.locator('.v2-package-row button').evaluate("el => {if(el.getAttribute('aria-expanded')==='false')el.click();}")
+            page.locator('.v2-package-row button[aria-expanded]').evaluate("el => {if(el.getAttribute('aria-expanded')==='false')el.click();}")
             page.locator('[data-id="linux-1"]').click()
             page.screenshot(path=screenshot)
         page.evaluate("""() => {
@@ -181,7 +190,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
           fixture.jobs.push({id:'unrelated',fileName:'Follow-on.iso',url:'https://fixture.example/follow.iso',status:'downloading',total:1000,downloaded:147,speed:30});
           fixture.emit();
         }""")
-        page.locator('.v2-package-row button').click()
+        page.locator('.v2-package-row button[aria-expanded]').click()
         expect(page.locator('.v2-package-row progress')).to_have_count(13)
         expect(page.locator('.v2-package-child:not(.v2-package-more)')).to_have_count(6)
         expect(page.locator('[data-id="unrelated"]')).to_be_visible()

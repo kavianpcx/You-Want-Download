@@ -577,9 +577,12 @@ function enableCompletedFileActions({windows,open},item,current,onShow){
   if(changed)onShow?.();
  }).catch(()=>{});
 }
-function showDownloadMenu(i,x,y,invoker=null){
- if(!selectedIds.has(i.id))selectRow(i.id);
- const selectedNow=()=>selectedItems();
+function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
+ const packageScope=isV2()&&packageIds?new Set(packageIds):null;
+ if(!packageScope&&!selectedIds.has(i.id))selectRow(i.id);
+ // A package is a presentation group, not a transfer. Resolve its real parts
+ // again when an action is chosen, without replacing the user's selection.
+ const selectedNow=()=>packageScope?state.items.filter(item=>packageScope.has(item.id)):selectedItems();
  const group=selectedNow();
  if(!group.length)return;
  const menu=$('download-context');
@@ -608,28 +611,30 @@ function showDownloadMenu(i,x,y,invoker=null){
   if(!isV2())return;
   const line=el('div');line.setAttribute('role','separator');menu.append(line);
  };
- const suffix=group.length>1?' selected':'';
+ const suffix=packageScope||group.length>1?' selected':'';
  add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
  add('Resume'+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
- if(group.length===1 && group[0].status==='error'){
+ if(!packageScope&&group.length===1&&group[0].status==='error'){
   if(api?.ResumePlain) add('Retry with one connection','play',jobs=>task('ResumePlain',jobs[0].id),canResume(group[0])&&!group[0].mirrorUrl&&!group[0].directRefresh);
   if(api?.OpenDownloadInBrowser) add('Open link in browser','link',jobs=>task('OpenDownloadInBrowser',jobs[0].id),true);
  }
  section();
- add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
+ if(!packageScope)add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
  add('Add to queue…','queue',(jobs,anchor,button)=>window.openYwdQueueAssignment?.(
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
    group.every(j=>!busyRows.has(j.id)&&j.status!=='completed'),
    'Choose a destination. Running files pause without losing progress.',true);
- const propertiesAction=add(isV2()?'Download properties…':'Properties…',isV2()?'file':'info',()=>openPropertiesSurface(i.id),true);
- if(isV2()&&group.length===1){
-  const key=el('kbd','v2-menu-shortcut','Alt+Enter');
-  key.setAttribute('aria-hidden','true');
-  key.dir='ltr';
-  propertiesAction.setAttribute('aria-keyshortcuts','Alt+Enter');
-  propertiesAction.append(key);
+ if(!packageScope){
+  const propertiesAction=add(isV2()?'Download properties…':'Properties…',isV2()?'file':'info',()=>openPropertiesSurface(i.id),true);
+  if(isV2()&&group.length===1){
+   const key=el('kbd','v2-menu-shortcut','Alt+Enter');
+   key.setAttribute('aria-hidden','true');
+   key.dir='ltr';
+   propertiesAction.setAttribute('aria-keyshortcuts','Alt+Enter');
+   propertiesAction.append(key);
+  }
  }
- if(group.length===1){
+ if(!packageScope&&group.length===1){
   const job=group[0];
   if(job.target)add('Copy destination path','clipboard',jobs=>{if(jobs.length===1)void copyPropertyValue(jobs[0].target)});
   if(job.status==='completed'){

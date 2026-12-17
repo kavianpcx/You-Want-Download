@@ -165,7 +165,8 @@
   const card=screen.querySelector('.update-card'), updateCopy=card?.querySelector('.update-copy');
   if(!updateCopy)return;
   const install=by('install-update'), check=by('check-update'), visit=by('visit-release');
-  const glyph=card.querySelector('.update-icon use');
+  const statusMark=card.querySelector('.update-icon');
+  const glyph=statusMark?.querySelector('use');
   const layout=node('div',null,'v2-updates-layout');
   const note=screen.querySelector('.update-hint');
   const release=node('section',null,'v2-update-releases'), releaseCopy=node('div');
@@ -180,14 +181,20 @@
   const appLogo=node('img');appLogo.src='application-brand.png';appLogo.alt='';appLogo.width=32;appLogo.height=32;appMark.append(appLogo);
   const project=node('div',null,'v2-update-project');project.append(node('strong','You Want Download'));
   if(installedTitle){const installedText=node('p');installedText.append(own(node('span','Current version:'),'Current version:'));const version=by('update-current');if(version){version.dir='ltr';installedText.append(version);}project.append(installedText);installedTitle.remove();}
-  installed.append(appMark,project);layout.prepend(installed);
+  installed.append(appMark,project);card.prepend(installed);
   const title=node('h2',null,'v2-update-state-title'), versionBadge=node('span',null,'v2-update-version-badge');
   const titleRow=node('div',null,'v2-update-state-line');titleRow.append(title,versionBadge);
   const actions=updateCopy.querySelector('.update-buttons'), progress=by('update-progress');
   const header=node('div',null,'v2-updates-summary');
-  if(message){message.before(header);header.append(titleRow,message);}
+  if(message){
+   message.before(header);
+   const description=node('div',null,'v2-update-description');
+   description.append(titleRow,message);
+   if(statusMark)header.append(statusMark);
+   header.append(description);
+   if(actions)header.append(actions);
+  }
   if(progress)updateCopy.append(progress);
-  if(actions)updateCopy.append(actions);
   if(note)updateCopy.append(note);
   release.append(visit);
   const captions={idle:'Update status',checking:'Checking for updates',current:'Up to date',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};

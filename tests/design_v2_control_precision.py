@@ -40,8 +40,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         assert rail.bounding_box()['width']==60
 
         filter_button=page.get_by_role('button',name='Filter and sort')
-        filter_button.click()
-        trigger=page.locator('#file-type-control .select-trigger')
+        panel=page.locator('#v2-secondary-filters')
+        expect(panel).to_be_hidden()
+        page.get_by_role('button',name='Settings',exact=True).click()
+        trigger=page.get_by_role('combobox',name='App language')
         trigger.press('ArrowDown')
         popup=page.locator('#'+trigger.get_attribute('aria-controls'))
         expect(popup).to_be_visible()
@@ -49,22 +51,42 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         assert 32<=popup.get_by_role('option').first.bounding_box()['height']<=36
         assert popup.evaluate("(p)=>getComputedStyle(p,'::-webkit-scrollbar').width")=='8px'
         assert popup.evaluate("(p)=>getComputedStyle(p).right") != '0px'
-
-        page.locator('html').evaluate("(html)=>html.dir='rtl'")
-        page.set_viewport_size({'width':1024,'height':690})
-        expect(popup).to_be_visible()
-        viewport_contains(popup.bounding_box(),1024,690)
-        assert abs((popup.bounding_box()['x']+popup.bounding_box()['width'])
-                 -(trigger.bounding_box()['x']+trigger.bounding_box()['width']))<=1
         trigger.press('Escape')
         expect(trigger).to_be_focused()
-        page.locator('html').evaluate("(html)=>html.dir='ltr'")
+        page.get_by_role('button',name='All downloads',exact=True).click()
 
+        for lang,direction in [('en','ltr'),('fa','rtl'),('ar','rtl')]:
+            page.evaluate("lang=>window.ywdSetLanguage(lang)",lang)
+            for width,height in [(800,560),(1024,690),(1440,900)]:
+                page.set_viewport_size({'width':width,'height':height})
+                button=page.locator('.v2-secondary-trigger')
+                button.press('ArrowDown')
+                expect(panel).to_be_visible()
+                viewport_contains(panel.bounding_box(),width,height)
+                assert panel.bounding_box()['height']<=218
+                expect(panel.get_by_role('button')).to_have_count(20)
+                labels={'en':('Documents','Progress'),'fa':('سندها','پیشرفت'),'ar':('المستندات','التقدّم')}
+                expect(panel.get_by_role('button',name=labels[lang][0],exact=True)).to_be_visible()
+                expect(panel.get_by_role('button',name=labels[lang][1],exact=True)).to_be_visible()
+                assert panel.evaluate("""p=>[...p.querySelectorAll('button')].every(b=>{
+                    const r=b.getBoundingClientRect(), parent=p.getBoundingClientRect();
+                    const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+                    return r.x>=parent.x && r.right<=parent.right && r.bottom<=parent.bottom && b.contains(hit);
+                  })""")
+                assert panel.evaluate("p=>getComputedStyle(p).direction")==direction
+                first=panel.locator('[data-filter=all]')
+                expect(first).to_be_focused()
+                first.press('Escape')
+                expect(button).to_be_focused()
+                expect(panel).to_be_hidden()
+
+        page.evaluate("window.ywdSetLanguage('en')")
+        page.set_viewport_size({'width':1024,'height':690})
         for theme in ['classic','cinema','light','cute','matrix','black']:
             page.locator('html').evaluate("(html,theme)=>html.dataset.theme=theme",theme)
-            trigger.press('ArrowDown')
-            expect(popup).to_be_visible()
-            assert popup.evaluate("""p=>{
+            filter_button.press('ArrowDown')
+            expect(panel).to_be_visible()
+            assert panel.evaluate("""p=>{
                     const reference=document.createElement('span');
                     reference.style.backgroundColor='var(--v2-floating,var(--v2-elevated))';
                     p.append(reference);
@@ -72,9 +94,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
                     reference.remove();
                     return same;
                 }"""),theme
-            trigger.press('Escape')
+            panel.locator('[data-filter=all]').press('Escape')
         page.locator('html').evaluate("(html)=>html.dataset.theme='classic'")
-        filter_button.click()
 
         row=page.locator('#download-list [data-id]').first
         row.dispatch_event('contextmenu',{'clientX':1021,'clientY':687,'button':2})

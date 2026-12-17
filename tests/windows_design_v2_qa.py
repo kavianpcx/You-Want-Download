@@ -932,13 +932,22 @@ def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
                 prepare_long()
                 click(w,'Filter and sort')
                 try:
-                    click(w,'File type',('ComboBox','Button'),False,7)
-                    popup=sample_layout(w,'premium-file-type-dropdown-'+label)['dropdown']
-                    assert popup and popup['label']=='File type' and popup['inViewport'], popup
-                    assert any(x['selected'] and x['text']=='All types' for x in popup['options']), popup
+                    pick(w,'All types',('Button',),True,7)
+                    panel=sample_layout(w,'premium-file-type-dropdown-'+label)['filterPanel']
+                    assert panel and panel['inViewport'] and not panel['nestedListbox'], panel
+                    assert panel['height']<=218, panel
+                    groups={group['key']:group['options'] for group in panel['groups']}
+                    assert set(groups)=={'status','type','sort'}, panel
+                    assert all(option['inViewport'] for options in groups.values() for option in options), panel
+                    assert any(x['selected'] and x['text']=='All types' for x in groups['type']), panel
                     pic(w,f'premium-file-type-dropdown-{label}')
+                    click(w,'Documents',('Button',),True)
+                    panel=sample_layout(w,'premium-type-choice-active-'+label)['filterPanel']
+                    active=next(group for group in panel['groups'] if group['key']=='type')
+                    assert any(x['selected'] and x['text']=='Documents' for x in active['options']), panel
+                    click(w,'All types',('Button',),True)
                 finally:
-                    send_keys('{ESC}{ESC}')
+                    send_keys('{ESC}')
             for width,height in [(800,560),(1024,690),(1280,720),(1440,900)]:
                 label=f'{width}x{height}'
                 if width>desk_w or height>desk_h:

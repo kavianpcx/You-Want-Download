@@ -261,12 +261,19 @@ def run(exe, out):
                     nav('All downloads')
                     nav('Filter and sort')
                     try:
-                        click(w,'File type',('ComboBox','Button'),False,6)
-                        # Screenshot only an actually open list, not the closed trigger.
-                        pick(w,'All types',('ListItem','Text'),True,6)
+                        # All three groups are directly actionable in one panel.
+                        bounds=w.rectangle()
+                        for label in ('All types','Documents','Default','Name'):
+                            control=pick(w,label,('Button',),True,6)
+                            box=control.rectangle()
+                            assert bounds.left<=box.left<box.right<=bounds.right, (label,box)
+                            assert bounds.top<=box.top<box.bottom<=bounds.bottom, (label,box)
                         shot('premium-file-type-dropdown-800x560',park=False)
+                        click(w,'Documents',('Button',),True,6)
+                        # Applying a type does not close the panel or open a nested menu.
+                        click(w,'All types',('Button',),True,6)
                     finally:
-                        send_keys('{ESC}{ESC}')
+                        send_keys('{ESC}')
                 attempt('long-filename-file-type-dropdown-800x560',lambda:record('motion-open-dropdown',file_dropdown))
 
 

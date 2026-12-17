@@ -43,7 +43,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
     unit={'ja':' 件','ko':'개','zh-Hans':' 项'}.get(lang,'')
     parts=[label+str(n)+unit for n,label in zip(digits,prefix)]
    overview=p.locator('.v2-download-summary')
-   expect(overview).to_have_text(' · '.join(parts))
+   expect(overview).to_have_text(parts[0])
    assert overview.evaluate('e=>getComputedStyle(e).direction')==('rtl' if lang in ('fa','ar') else 'ltr')
    if lang in ('fa','ar'):
     p.set_viewport_size({'width':800,'height':560})

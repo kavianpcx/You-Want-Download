@@ -193,6 +193,17 @@ def run(base):
         update_state('checking')
         update_page.evaluate("fixture.finishCheck({status:'current',message:'You are up to date.'})")
         update_state('current')
+        for w,h in ((800,560),(1024,690),(1440,900)):
+            update_page.set_viewport_size(dict(width=w,height=h))
+            button=screen.locator('#check-update')
+            assert button.evaluate('''b=>{
+              const r=b.getBoundingClientRect();
+              const app=b.closest('.update-card').querySelector('.v2-update-installed').getBoundingClientRect();
+              const description=b.closest('.v2-updates-summary').querySelector('.v2-update-description').getBoundingClientRect();
+              return [app.bottom<=r.top,r.right<=innerWidth,r.left>=0,r.bottom<=innerHeight,
+                r.top>=description.bottom || r.left>=description.right || r.right<=description.left,
+                b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))].every(Boolean)
+            }'''),(w,h)
         for fixture_name in ('failure','unsupported','available'):
             update_page.evaluate('status=>fixture.nextUpdate=status',fixture_name)
             update_page.locator('#check-update').click()

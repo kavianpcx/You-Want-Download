@@ -658,8 +658,14 @@ func (e *Engine) pump() {
 		e.wg.Add(1)
 		go e.execute(ctx, j)
 	}
+	active := len(e.active) != 0
 	e.mu.Unlock()
-	e.progressEvent()
+	// Scheduler ticks still run while idle, but there is no progress to publish.
+	// State mutations (including queue transitions and the final transfer result)
+	// already broadcast explicitly; a heartbeat here clones and sends the full history.
+	if active {
+		e.progressEvent()
+	}
 }
 func (e *Engine) execute(ctx context.Context, j *Job) {
 	defer e.wg.Done()

@@ -78,6 +78,19 @@
    label:dropdown.getAttribute('aria-label'),inViewport:inViewport(dropdown),
    options:[...dropdown.querySelectorAll('[role=option]')].map(x=>({text:x.textContent,selected:x.getAttribute('aria-selected')==='true'}))
   }:null;
+  const filterPanel=document.querySelector('#v2-secondary-filters:not([hidden])');
+  sample.filterPanel=filterPanel?{
+   inViewport:inViewport(filterPanel),
+   height:filterPanel.getBoundingClientRect().height,
+   nestedListbox:!!dropdown,
+   groups:[...filterPanel.querySelectorAll('[data-filter-section]')].map(section=>({
+    key:section.dataset.filterSection,
+    options:[...section.querySelectorAll('button')].map(button=>({
+     text:button.textContent,selected:button.getAttribute('aria-pressed')==='true',
+     inViewport:inViewport(button),enabled:!button.disabled
+    }))
+   }))
+  }:null;
   const saveCue=document.getElementById('settings-saved-hint');
   sample.settingsResult=saveCue?{state:saveCue.dataset.saveResult,text:saveCue.textContent}:null;
   const currentSettingsPanel=document.querySelector('#settings-scroll [data-setting-group]:not([hidden])');

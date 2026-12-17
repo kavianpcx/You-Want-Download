@@ -19,12 +19,23 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
   go.main.App.ConfirmInterfaceDesignReady=async()=>{};
   fixture.jobs.push({id:'selected-focus',fileName:'Long Persian نام پروژه — download.part02.rar',
     url:'https://example.test/qa/file',status:'downloading',total:100000,downloaded:25439,speed:6713});
+  fixture.jobs.push({id:'held-empty',fileName:'Held image.iso',url:'https://example.test/qa/held',
+    status:'paused',queueHeld:true,total:10_000_000_000,downloaded:0});
   for(let i=0;i<8;i++) fixture.jobs.push({id:'compact-row-'+i,fileName:'Current image '+i+'.iso',
     url:'https://example.test/qa/item'+i,status:'paused',total:204800,downloaded:12000});
   """)
   page.goto(f'http://127.0.0.1:{server.server_port}/?existing')
   page.wait_for_function('window.ywdV2Downloads && document.querySelector("[data-id=selected-focus]")')
   identified=page.locator('[data-id="selected-focus"]')
+  # A large held file must not affect the time estimate for running transfers.
+  expect(page.locator('.v2-transfer-remaining')).to_be_visible()
+  expect(page.locator('.v2-transfer-eta')).to_have_text('12 s')
+  held=page.locator('[data-id="held-empty"]')
+  expect(held.locator('.bar-track')).to_be_hidden()
+  page.evaluate("window.heldRowBefore=document.querySelector('[data-id=held-empty]'); fixture.jobs.find(j=>j.id==='held-empty').downloaded=5_000_000_000;fixture.emit()")
+  expect(held.locator('.bar-track')).to_be_visible()
+  assert page.evaluate("window.heldRowBefore===document.querySelector('[data-id=held-empty]')")
+  expect(page.locator('.v2-transfer-eta')).to_have_text('12 s')
   identified.click()
   expect(page.locator('#details')).to_be_visible()
   expect(page.locator('#details .v2-inspector-title')).to_have_text('Download details')
@@ -63,7 +74,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
   options.click()
   expect(page.locator('.v2-secondary-filters')).to_be_visible()
   assert page.locator('.v2-secondary-filters').evaluate('el => { const r=el.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth }')
-  sort=page.locator('.v2-sort-tools select');sort.focus();sort.press('Escape')
+  sort=page.locator('.v2-sort-tools [data-value=name]');sort.focus();sort.press('Escape')
   expect(options).to_be_focused()
   expect(page.locator('.v2-secondary-filters')).to_be_hidden()
   page.locator('button[data-view=settings]').click()
