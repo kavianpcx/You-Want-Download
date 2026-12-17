@@ -1,0 +1,56 @@
+name: Verify the public 0.5.36 updater from published 0.5.35
+on:
+  push:
+    branches: ['qa/ywd-0536-updater-public']
+permissions:
+  contents: read
+jobs:
+  public-updater:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Wait for the verified stable release to be visible
+        shell: pwsh
+        run: |
+          $ready=$false
+          for ($i=0; $i -lt 50; $i++) {
+            try {
+              $head=@{'User-Agent'='YWD-public-update-QA';'Cache-Control'='no-cache'}
+              $rel=Invoke-RestMethod 'https://api.github.com/repos/kavianpcx/You-Want-Download/releases/latest' -Headers $head -TimeoutSec 10
+              if ($rel.tag_name -eq 'v0.5.36' -and -not $rel.prerelease -and -not $rel.draft -and @($rel.assets | Where-Object name -eq 'You-Want-Download-0.5.36-x64-Setup.exe').Count -eq 1) {
+                $m=Invoke-RestMethod 'https://github.com/kavianpcx/You-Want-Download/releases/latest/download/update-manifest.json' -Headers $head -TimeoutSec 10
+                if ($m.tag_name -eq 'v0.5.36') { $ready=$true;break }
+              }
+              if ($rel.tag_name -notin @('v0.5.35','v0.5.36')) { throw 'Another stable version is now active' }
+            } catch {
+              if ($_.Exception.Message -like '*Another stable*') { throw }
+              Write-Host 'Stable manifest not ready yet.'
+            }
+            Start-Sleep 12
+          }
+          if (-not $ready) { throw 'Verified 0.5.36 is not yet available publicly' }
+      - name: Verify genuine public discovery, verified NSIS install, restart and byte-range recovery
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Required native test dependencies failed' }
+          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.35-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.35/You-Want-Download-0.5.35-x64-Setup.exe' -OutFile $base
+          if ((Get-FileHash $base).Hash.ToLowerInvariant() -ne '6a18f5ab00919b404bce4b66dcb9042b14076dae20902920b6d5ea5046bd4693') { throw 'Official baseline SHA mismatch' }
+          python -u tests/windows_rc_public_updater.py --baseline $base --candidate-version 0.5.36 --candidate-setup-sha256 be49f8e65080e5fcfbdb7fc69bf0184b1e7dc020371d189a160114af15c1858b --candidate-exe-sha256 4e06b1e6fc5659dd6124d28649dfb3e50225e8d81598c8ebb38e9a038f289dc9 --out qa-public-updater
+          if ($LASTEXITCODE -ne 0) { throw 'The real stable updater verification did not pass' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-0.5.36-public-updater
+          path: qa-public-updater/*
+          if-no-files-found: warn
+          retention-days: 10
