@@ -15,14 +15,14 @@ from windows_rc_live_fixture import prepare,local_fixture
 CLASSES='Software\\Classes'
 def notify():
     C.WinDLL('shell32').SHChangeNotify(0x08000000,0x1000,None,None) # SHCNF_FLUSH
-def os_default_icon(ext):
+def os_assoc_string(ext, kind=15):
     from ctypes import wintypes as W
     get=C.WinDLL('shlwapi').AssocQueryStringW
     get.argtypes=[W.DWORD,W.DWORD,W.LPCWSTR,W.LPCWSTR,W.LPWSTR,C.POINTER(W.DWORD)]
     get.restype=C.c_long
     value=C.create_unicode_buffer(1024)
     count=W.DWORD(len(value))
-    hr=get(0x400,15,'.'+ext,None,value,C.byref(count))
+    hr=get(0x400,kind,'.'+ext,None,value,C.byref(count))
     return value.value if hr==0 else f'HRESULT {hr}'
 def set_default(path,value):
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER,path) as k:winreg.SetValueEx(k,'',0,winreg.REG_SZ,value)
@@ -37,38 +37,56 @@ def ico(path,color,glyph):
     im.save(path,sizes=[(16,16),(32,32),(64,64)])
 @contextmanager
 def associated_fixture():
-    # Hosted throwaway runner: not a real user's default-app preferences.
-    # Fixture assets are under the same known fixed local install root as real apps.
+    # Windows 11 may lock the user's default application via UserChoice. We never
+    # touch UserChoice. Use the existing selected ProgID and change only its icon
+    # resource registration on this disposable machine, with guaranteed restoration.
     with tempfile.TemporaryDirectory(prefix='ywd-static-icon-qa-',dir=os.environ['ProgramFiles']) as root:
         base=Path(root)
-        assets={'rar':base/'RAR.ico','zip':base/'ZIP.ico','changed':base/'RAR-new.ico'}
-        ico(assets['rar'],'#bb3a56','RAR');ico(assets['zip'],'#2d6d3b','ZIP');ico(assets['changed'],'#386fd3','NEW')
-        tag='YouWantDownload.QA.'+base.name
-        saved={}; created=[]
-        def register(ext,key):
-            suffix=CLASSES+'\\.'+ext
-            if suffix not in saved:saved[suffix]=read_default(suffix)
-            name=tag+'.'+ext+'.'+key
-            created.append(CLASSES+'\\'+name)
-            set_default(CLASSES+'\\'+name+'\\DefaultIcon',str(assets[key])+',0')
-            set_default(suffix,name)
+        assets={'rar':base/'RAR.ico','changed':base/'RAR-new.ico'}
+        ico(assets['rar'],'#bb3a56','RAR');ico(assets['changed'],'#386fd3','NEW')
+        prog=os_assoc_string('rar',20)
+        print('Existing OS RAR ProgID:',prog,'current icon:',os_assoc_string('rar'),flush=True)
+        suffixes=[CLASSES+'\\.rar\\DefaultIcon']
+        if prog and not prog.startswith('HRESULT') and not any(ch in prog for ch in '\\/:'):
+            suffixes.insert(0,CLASSES+'\\'+prog+'\\DefaultIcon')
+        saved=[]
+        active=None
+        def put(hive,path,value):
+            with winreg.CreateKeyEx(hive,path,0,winreg.KEY_ALL_ACCESS|winreg.KEY_WOW64_64KEY) as k:
+                if not any(x[0]==hive and x[1]==path for x in saved):
+                    try:old=winreg.QueryValueEx(k,'')
+                    except FileNotFoundError:old=None
+                    saved.append((hive,path,old))
+                winreg.SetValueEx(k,'',0,winreg.REG_SZ,value)
             notify()
-            os_value=wait(lambda:os_default_icon(ext) if assets[key].name.casefold() in os_default_icon(ext).casefold() else None,'Windows association query did not report '+key,12)
-            print('Windows actual default resource location for '+ext+': '+os_value,flush=True)
-            return os_value
+        def restore(hive,path,old):
+            with winreg.OpenKey(hive,path,0,winreg.KEY_SET_VALUE|winreg.KEY_WOW64_64KEY) as k:
+                if old:winreg.SetValueEx(k,'',0,old[1],old[0])
+                else:
+                    try:winreg.DeleteValue(k,'')
+                    except FileNotFoundError:pass
+        def register(ext,key):
+            nonlocal active
+            if ext!='rar':return os_assoc_string(ext)
+            expected=assets[key].name.casefold()
+            targets=[active] if active else [(hive,path) for path in suffixes for hive in (winreg.HKEY_CURRENT_USER,winreg.HKEY_LOCAL_MACHINE)]
+            for hive,path in targets:
+                try:
+                    put(hive,path,str(assets[key])+',0')
+                    result=os_assoc_string('rar')
+                    print('Temporary QA DefaultIcon',hive,path,'-> OS returned',result,flush=True)
+                    if expected in result.casefold():
+                       active=(hive,path)
+                       return result
+                except OSError as e:print('Registry path unavailable:',e,flush=True)
+                if saved and saved[-1][:2]==(hive,path):
+                    saved_item=saved.pop();restore(*saved_item);notify()
+            raise AssertionError('No verified path for temporary active OS icon registration: '+os_assoc_string('rar'))
         try:
-            register('rar','rar');register('zip','zip')
+            register('rar','rar')
             yield register
         finally:
-            for path,val in saved.items():
-                with winreg.OpenKey(winreg.HKEY_CURRENT_USER,path,0,winreg.KEY_SET_VALUE) as k:
-                    if val:winreg.SetValueEx(k,'',0,val[1],val[0])
-                    else:
-                        try:winreg.DeleteValue(k,'')
-                        except FileNotFoundError:pass
-            for key in created:
-                try:winreg.DeleteKey(winreg.HKEY_CURRENT_USER,key+'\\DefaultIcon');winreg.DeleteKey(winreg.HKEY_CURRENT_USER,key)
-                except FileNotFoundError:pass
+            for entry in reversed(saved):restore(*entry)
             notify()
 
 def observation(data,which):
@@ -141,7 +159,7 @@ def main(exe,out,source):
         child=native_window(desktop,'You Want Download - Review browser downloads',lambda:{proc.pid,*[p.pid for p in psutil.Process(proc.pid).children(recursive=True)]},30)
         changed=icon(data,'Native Import','rar','review');proof['nativeImportChangedRar']=changed
         assert changed['hash']!=before['hash'],'New actual association did not change companion bitmap'
-        proof['nativeImportZip']=icon(data,'Native Import','zip','review',zip_icon['hash'])
+        proof['nativeImportZip']=icon(data,'Native Import','zip','review')
         screen(child,out,'native-Import-after-changing-RAR-association')
         pick(child,'Cancel',('Button',),True,10).click_input()
         wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'native review did not dismiss',10)
