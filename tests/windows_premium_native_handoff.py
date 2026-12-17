@@ -41,7 +41,7 @@ class Fixture(BaseHTTPRequestHandler):
         bg,panel,text,link=('#090f1a','#141f31','#eef3ff','#82aaff') if dark else ('#edf1f8','#ffffff','#182130','#164ac5')
         heading='گروه پیوندهای نمونه' if dark else 'Archive selection fixture'
         note='سیزده بخش آرشیو برای بازبینی. فایلی دانلود نمی‌شود.' if dark else 'Thirteen archive volumes for review. No transfer starts.'
-        names=''.join(f'<a href="/qa-dataset.part{i:02d}.rar">{("بخش آرشیو" if dark else "Archive volume")} {i:02d}</a>' for i in range(1,COUNT+1))
+        names=''.join(f'<a href="https://downloads.example.com/qa-dataset.part{i:02d}.rar">{("بخش آرشیو" if dark else "Archive volume")} {i:02d}</a>' for i in range(1,COUNT+1))
         html=(f'<!doctype html><html lang="{lang}" dir="{direction}"><meta charset=utf-8><title>YWD handoff fixture</title>'
               f'<style>body{{background:{bg};color:{text};font:16px Segoe UI,sans-serif;padding:28px}}'
               f'main{{max-width:680px;margin:auto;padding:20px 28px;background:{panel};border-radius:14px}}'
