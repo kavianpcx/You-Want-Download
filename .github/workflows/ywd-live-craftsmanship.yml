@@ -1,4 +1,4 @@
-name: RTL artifact: native visual review (QA only)
+name: "RTL artifact: native visual review (QA only)"
 on:
   push:
     branches: ['qa/ywd-live-rtl']
