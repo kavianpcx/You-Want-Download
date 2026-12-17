@@ -1,74 +1,88 @@
-name: Packaged Windows WebView2 visual and cascade audit
+name: Matched Windows work-area and rendered typography comparison
 on:
   push:
-    branches: ['qa/ywd-independent-visual']
+    branches: ['qa/ywd-independent-probe']
 permissions:
   contents: read
 jobs:
-  audit:
+  compare:
     runs-on: windows-latest
-    timeout-minutes: 18
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: before
+            sha: 5c4d33c02da8c7dadf4cb2dc82b19d5382ad2793
+          - label: after
+            sha: 9439c8d7cebc61f1917377c7917c29451dc44535
     env:
       PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install audit-only native and CDP client
-        shell: pwsh
-        run: |
-          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.55.0
-          if ($LASTEXITCODE -ne 0) { throw 'Audit dependencies failed' }
       - uses: actions/checkout@v4
         with:
-          ref: 9439c8d7cebc61f1917377c7917c29451dc44535
-          path: candidate-src
+          ref: ${{ matrix.sha }}
+          path: application
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
-          cache-dependency-path: candidate-src/go.sum
+          cache-dependency-path: application/go.sum
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Build and verify the actual reviewed native application
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision isolated audit tooling
         shell: pwsh
-        working-directory: candidate-src
         run: |
-          if ((git rev-parse HEAD).Trim() -ne '9439c8d7cebc61f1917377c7917c29451dc44535') { throw 'Incorrect candidate source' }
-          go test -count=1 ./...
-          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed' }
-          node tests/browser_extension_test.mjs
-          if ($LASTEXITCODE -ne 0) { throw 'Browser extension tests failed' }
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Windows observation tooling unavailable' }
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to provision Wails' }
-          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
-          if ($LASTEXITCODE -ne 0) { throw 'Native browser host failed' }
-          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags '-X main.Version=0.5.35'
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to compile the native app' }
-          New-Item ../audit-bin -ItemType Directory -Force | Out-Null
-          Copy-Item build/bin/You-Want-Download.exe '../audit-bin/You-Want-Download-0.5.35-Portable.exe'
-      - name: Inspect reviewed Windows pixels and WebView2 computed style
+          if ($LASTEXITCODE -ne 0) { throw 'Wails unavailable' }
+      - name: Build exact candidate and measure startup before adding any probe
+        if: matrix.label == 'after'
         shell: pwsh
         run: |
-          $app=(Resolve-Path 'audit-bin/You-Want-Download-0.5.35-Portable.exe').Path
-          $sha=(Get-FileHash $app).Hash.ToLowerInvariant()
-          python -u tests/windows_rc_visual_audit.py $app --sha256 $sha --out audit-result
-          if ($LASTEXITCODE -ne 0) { throw 'WebView2 observation did not finish' }
-      - name: Inspect the independent packaged Browser Import window and switch flow
+          Push-Location application
+          if ((git rev-parse HEAD).Trim() -ne '${{ matrix.sha }}') { throw 'Incorrect source' }
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags '-X main.Version=0.5.35'
+          if ($LASTEXITCODE -ne 0) { throw 'Ordinary Wails package failed' }
+          $exe=(Resolve-Path 'build/bin/You-Want-Download.exe').Path
+          Pop-Location
+          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.35-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.35/You-Want-Download-0.5.35-Portable.exe' -OutFile $base
+          $sha=(Get-FileHash $exe).Hash.ToLowerInvariant()
+          python -u tests/windows_rc_startup_compare.py --baseline $base --candidate $exe --baseline-sha256 '4c4b96b45a4d20391106112fd7ad73b28f06c7c50e0bd269e35a115293876f70' --candidate-sha256 $sha --output audit-result/performance
+          if ($LASTEXITCODE -ne 0) { throw 'Ordinary startup comparison did not pass' }
+      - name: Build a temporary renderer-observation package
         if: always()
         shell: pwsh
         run: |
-          if (!(Test-Path 'audit-bin/You-Want-Download-0.5.35-Portable.exe')) { exit 1 }
-          python -u tests/windows_typography_review.py 'audit-bin/You-Want-Download-0.5.35-Portable.exe' --out audit-result/native-functional
-          if ($LASTEXITCODE -ne 0) { throw 'Native screenshot/selector/Import workflow failed' }
+          python tests/windows_rc_install_visual_probe.py application
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to attach observation-only instrumentation' }
+          Push-Location application
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download-Probe.exe -ldflags '-X main.Version=0.5.35'
+          if ($LASTEXITCODE -ne 0) { throw 'Temporary native probe failed to build' }
+          Pop-Location
+      - name: Capture actual screen, scaling, and computed styles
+        if: always()
+        shell: pwsh
+        run: |
+          python -u tests/windows_rc_probe_driver.py 'application/build/bin/You-Want-Download-Probe.exe' --label ${{ matrix.label }} --source-sha ${{ matrix.sha }} --out audit-result/native-probe
+          if ($LASTEXITCODE -ne 0) { throw 'Native renderer audit did not finish' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ywd-independent-visual-candidate
+          name: ywd-native-observation-${{ matrix.label }}
           path: audit-result/**
           if-no-files-found: warn
           retention-days: 10
