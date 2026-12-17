@@ -4,7 +4,7 @@ Mocked native bridge is used only for the OS APIs and download data.
 from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 import os
-import re
+from urllib.parse import urlparse
 
 UI = Path(__file__).resolve().parents[1] / 'frontend' / 'dist' / 'index.html'
 
@@ -31,28 +31,23 @@ def choose_option(page, label, value):
 
 
 def main():
-    html = UI.read_text()
-    css = (UI.parent / 'styles.css').read_text()
-    list_css = (UI.parent / 'download-list.css').read_text()
-    js = (UI.parent / 'app.js').read_text().replace("const preview = params.has('preview');", 'const preview = true;')
-    updates_js = (UI.parent / 'updates.js').read_text()
-    paste_css = (UI.parent / 'paste.css').read_text()
-    paste_js = (UI.parent / 'paste.js').read_text()
-    html = re.sub(r'<meta http-equiv="Content-Security-Policy"[^>]+>', '', html)
-    html = html.replace('<link rel="stylesheet" href="styles.css">', '<style>' + css + '</style>')
-    html = html.replace('<link rel="stylesheet" href="download-list.css">', '<style>' + list_css + '</style>')
-    html = html.replace('<link rel="stylesheet" href="paste.css">', '<style>' + paste_css + '</style>')
-    for script in ('updates.js', 'app.js', 'paste.js'):
-        html = html.replace(f'<script defer src="{script}"></script>', '')
-    review_fixture = "mock.ReviewPastedLinks = async value => [{url: value.trim(), status: 'valid'}];"
-    html = html.replace('</body>', '<script>' + updates_js + '\n' + js + '\n' + review_fixture + '\n' + paste_js + '</script></body>')
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get('CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
         page = browser.new_page(viewport={'width': 1080, 'height': 720}, device_scale_factor=1)
         page.set_default_timeout(5500)
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
-        page.set_content(html, wait_until='load')
+        # Load the shipped asset graph rather than inlining a stale subset.
+        # The intercepted .test host never talks to the network.
+        def static_asset(route):
+            path = UI.parent / urlparse(route.request.url).path.lstrip('/')
+            if path.parent != UI.parent or not path.is_file():
+                route.abort()
+                return
+            route.fulfill(path=path)
+        page.route('https://ywd-ui.test/**', static_asset)
+        page.goto('https://ywd-ui.test/index.html?preview', wait_until='load')
+        page.evaluate("() => { mock.ReviewPastedLinks = async value => [{url: value.trim(), status: 'valid'}] }")
         assert page.locator('.download-row').count() == 4
         assert page.locator('.window-chrome').is_visible()
         page.get_by_role('button', name='Maximize').click()

@@ -6,7 +6,7 @@ permissions:
   contents: read
   actions: read
 env:
-  CANDIDATE_SHA: 5fea0f9e9b55160a3b5a690c2bd17cf27799cb8b
+  CANDIDATE_SHA: 3c4ee324f5b5db98003f4bfa978818fbe6e7c760
   PRODUCTION_BRANCH: feat/ywd-v0536-preview
   OLD_SETUP_SHA: 6a18f5ab00919b404bce4b66dcb9042b14076dae20902920b6d5ea5046bd4693
 jobs:
@@ -27,7 +27,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          $id='49956471886'
+          $id='49956819096'
           $meta=gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" | ConvertFrom-Json
           if ($meta.head_sha -ne $env:CANDIDATE_SHA -or $meta.head_branch -ne $env:PRODUCTION_BRANCH -or $meta.event -ne 'push') { throw 'Unexpected production run identity' }
           for ($i=0; $i -lt 100; $i++) {
