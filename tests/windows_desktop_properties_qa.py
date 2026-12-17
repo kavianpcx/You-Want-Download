@@ -92,7 +92,7 @@ def run(exe, out, mode):
             pick(real,'Cancel',('Button',),False,10).click_input()
             wait(lambda:shell() is None,'Native sheet did not close',8)
             assert (dst/actual).read_bytes()==b'local control data\n','Opening Properties changed the file'
-            (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True,propertiesFromContextMenu=True),ensure_ascii=False))
+            (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True,propertiesFromContextMenu=True),ensure_ascii=False),encoding="utf-8")
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
 
