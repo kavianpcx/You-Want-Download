@@ -26,11 +26,14 @@ const observeMount=new MutationObserver(records=>{
 observeMount.observe(document,{subtree:true,childList:true});
 
 const args=new URLSearchParams(location.search);
-const names=args.has('many')?Array.from({length:200},(_,i)=>'backup.part'+i+'.rar'):['path','a.pdf','large-file-with-a-very-long-title-and-part10.rar'];
+const names=args.has('many')?Array.from({length:200},(_,i)=>'backup.part'+i+'.rar'):
+args.has('mixed')?['Studio footage.mkv','Desktop assets.zip','Release notes.pdf','preview.png','Windows workstation.iso',
+                  ...Array.from({length:13},(_,i)=>'course-assets.part'+String(i+1).padStart(2,'0')+'.rar')]:
+['path','a.pdf','large-file-with-a-very-long-title-and-part10.rar'];
 window.go={main:{NativeReviewWindow:{
 Review:async()=>({design:'v2',language:args.get('language')||'en',theme:args.get('theme')||'classic',
 links:names.map(n=>'https://origin.test/'+(n==='path'?'path/':n)),
-previewNames:names,directory:'C:/Downloads',queues:[{id:'one',name:'Later'}]}),
+previewNames:names,directory:'C:/Downloads',queues:[{id:'one',name:'Later'},{id:'two',name:'Long multilingual queue — صف دانلود آرشیو و پرونده‌های تیم'}]}),
 ChooseFolder:async()=> 'C:/Saved',
 Confirm:async value=>calls.push(value),
 Close:async()=>calls.push('closed')
@@ -50,19 +53,25 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 expect(page.locator('#cancel')).to_have_text('Cancel')
                 expect(page.locator('.v2-review-dock #queue-picker')).to_be_visible()
                 expect(page.locator('footer #primary')).to_be_visible()
-                assert page.locator('.review-filters').bounding_box()["y"] < page.locator('.review-list').bounding_box()["y"]
+                assert page.locator('.v2-review-toolbar').bounding_box()['y'] < page.locator('.review-list').bounding_box()['y']
                 expect(page.locator('.file-size').nth(1)).to_have_text('Unknown')
                 expect(page.locator('.source-cell .link').nth(1)).to_have_text('origin.test')
                 assert page.locator('.review-list section').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), theme
                 assert page.locator('footer').evaluate('el=>el.getBoundingClientRect().bottom<=innerHeight+1'), theme
             page.goto(url)
+            page.get_by_role('button',name='Filters').click()
             page.get_by_role('checkbox',name='Select all visible').check()
+            page.keyboard.press('Escape')
+            expect(page.get_by_role('button',name='Filters')).to_be_focused()
+            expect(page.locator('.review-filters')).to_be_hidden()
             page.get_by_role('checkbox',name='Add to queue').check()
             page.get_by_role('button',name='Choose folder').click()
             page.get_by_role('button',name='Add selected to queue').click()
             assert page.evaluate('calls')==[dict(action='queue',picked=[1,2],directory='C:/Saved',queueId='one'),'closed']
             page.goto(url)
+            page.get_by_role('button',name='Filters').click()
             page.get_by_role('checkbox', name='Select all visible').check()
+            page.get_by_role('button',name='Filters').click()
             page.locator('#review-search').fill('large-file')
             expect(page.locator('#files tr:visible')).to_have_count(1)
             expect(page.locator('.v2-review-subtotal')).to_have_text('2 selected · 2 unknown size')
@@ -93,15 +102,59 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             expect(page.locator('.v2-review-subtotal')).to_have_text('2 selected · 2 unknown size')
             expect(page.locator('.file-size').first).to_have_text('Unknown')
             expect(page.locator('.file-size').nth(1)).to_have_text('Unknown')
+            # A hidden Source column must not leave a phantom track when a package header spans the visible columns.
+            for width,height in [(500,400),(580,450),(760,480),(800,560),(920,700),(1024,690),(1280,720)]:
+                page.set_viewport_size({'width':width,'height':height})
+                page.goto(url+'/?mixed')
+                group=page.locator('.v2-review-group')
+                expect(group).to_have_count(1)
+                regular=page.locator('#files tr:not(.v2-review-group):visible').first
+                assert regular.evaluate('row=>Math.abs(row.cells[3].getBoundingClientRect().right-row.getBoundingClientRect().right)<3'), (width,height)
+                assert group.evaluate('row=>Math.abs(row.cells[0].getBoundingClientRect().right-row.getBoundingClientRect().right)<3'), (width,height)
+                assert page.locator('.review-list section').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), (width,height)
+                assert page.locator('.review-list section').evaluate('el=>el.clientHeight>110'), (width,height)
+                assert page.locator('footer').evaluate('el=>el.getBoundingClientRect().bottom<=innerHeight+1'), (width,height)
+                search=page.get_by_role('searchbox',name='Search in links')
+                search.fill('course-assets.part13')
+                expect(page.locator('.v2-review-member:visible')).to_have_count(1)
+                page.locator('.v2-review-member:visible input').check()
+                search.fill('')
+                assert group.locator('input').evaluate('el=>el.indeterminate')
             page.goto(url+'/?language=fa&theme=light')
             expect(page.locator('html')).to_have_attribute('dir','rtl')
             expect(page.locator('.source-cell .link').nth(1)).to_have_attribute('dir','ltr')
             page.set_viewport_size({'width':800,'height':560})
             if out:=os.environ.get('YWD_V2_CAPTURE_DIR'):
                 path=Path(out);path.mkdir(parents=True,exist_ok=True)
-                page.goto(url)
-                expect(page.locator('#primary')).to_have_text('Start selected now')
-                page.screenshot(path=str(path/'v2-native-browser-review-assets-800.png'))
+                for width,height in [(500,400),(800,560),(920,700)]:
+                    page.set_viewport_size({'width':width,'height':height})
+                    page.goto(url+'/?mixed')
+                    expect(page.locator('#primary')).to_have_text('Start selected now')
+                    page.locator('#files tr:visible input').nth(1).check()
+                    page.locator('#files tr:visible input').nth(6).check()
+                    expect(page.get_by_role('button',name='Start selected now')).to_be_enabled()
+                    page.mouse.move(3,3)
+                    # Compare settled optical states, not the native V2 checkmark transition mid-frame.
+                    page.wait_for_function("""() => {
+                      const ordinary = document.querySelector('#files tr:not(.v2-review-member):not(.v2-review-group) input:checked');
+                      const member = document.querySelector('#files .v2-review-member input:checked');
+                      return ordinary && member && !ordinary.disabled && !member.disabled
+                        && getComputedStyle(ordinary).backgroundColor===getComputedStyle(member).backgroundColor
+                        && getComputedStyle(member,'::after').opacity==='1';
+                    }""")
+                    page.screenshot(path=str(path/f'v2-native-browser-review-assets-{width}.png'))
+                page.get_by_role('checkbox',name='Add to queue').check()
+                picker=page.get_by_role('combobox',name='Queue')
+                picker.press('Space')
+                if page.locator('#queue-picker:open').count():
+                    page.screenshot(path=str(path/'v2-native-browser-review-queue-open-920.png'))
+                picker.press('Escape')
+                page.goto(url+'/?mixed&language=fa')
+                expect(page.locator('html')).to_have_attribute('dir','rtl')
+                page.locator('#files tr:visible input').nth(1).check()
+                page.mouse.move(3,3)
+                page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                page.screenshot(path=str(path/'v2-native-browser-review-farsi-920.png'))
             browser.close()
     finally:
         server.shutdown()

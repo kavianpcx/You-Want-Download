@@ -11,12 +11,15 @@ from everyday_ui_smoke import QuietHandler, BRIDGE
 
 ROOT = Path(__file__).resolve().parents[1] / 'frontend' / 'dist'
 ERROR = 'Transfer error: ' + ('signedURL%2F' * 170)
-EXAMPLE = {'id':'fixture','fileName':'test.zip', 'directory':'/downloads',
-           'url':'https://example.test/test.zip','error':ERROR,'status':'error','downloaded':0}
+DIRECTORY='/downloads/'+('nested-workspace/'*7)+'بایگانی'
+SOURCE='https://example.test/'+('large-download/'*9)+'test.zip'
+EXAMPLE = {'id':'fixture','fileName':'test.zip', 'directory':DIRECTORY,
+           'target':DIRECTORY+'/test.zip','url':SOURCE,'error':ERROR,'status':'error','downloaded':0}
 BOOT = """
 const example = %s;
+window.runtime={ClipboardSetText:async text=>{window.copied=text;return true}};
 window.go={main:{QueueSchedulerWindow:{
-Init:async()=>({propertyId:'fixture',theme:'matrix',language:'en'}),
+Init:async()=>({propertyId:'fixture',theme:'matrix',language:'en',design:location.search.includes('v2')?'v2':'original'}),
 Ready:async()=>{},
 Call:async(method,args)=> {
  if(method==='State') return JSON.stringify({value:{items:[example]}});
@@ -55,33 +58,51 @@ def run(browser, url):
     assert not errors,errors
     page.close()
 
-    page = browser.new_page(viewport={'width':350,'height':450})
-    errors=[]
-    page.on('pageerror', lambda error:errors.append(str(error)))
-    page.add_init_script(BOOT)
-    header='<script src="appearance.js"></script>'
-    html=(ROOT/'index.html').read_text().replace(header,
-        '<link rel="stylesheet" href="properties-companion.css"><script src="properties-companion.js"></script>'+header,1)
-    for script in ('updates','browser-setup','paste','queues','startup-prompt'):
-        html=html.replace(f'<script defer src="{script}.js"></script>','')
-    page.route(url,lambda request:request.fulfill(body=html,content_type='text/html'))
-    page.goto(url)
-    window=page.locator('#download-properties')
-    expect(window).to_be_visible()
-    assert page.locator('html').get_attribute('data-theme')=='matrix'
-    fits(window)
-    fits(window.locator('#properties-last-error'))
-    expect(page.locator('.app-menu')).to_be_hidden()
-    css_drag=lambda element: element.evaluate("el=>getComputedStyle(el).getPropertyValue('--wails-draggable').trim()")
-    assert css_drag(page.locator('#properties-form .dialog-head'))=='drag'
-    assert css_drag(page.locator('#properties-close'))=='no-drag'
-    page.locator('#properties-browse').click()
-    expect(page.locator('#properties-folder')).to_have_value('/new-folder')
-    page.locator('#properties-name').fill('new-name.zip')
-    page.locator('#properties-save').click()
-    page.wait_for_function('window.didClose===true&&window.savedName==="new-name.zip"')
-    assert not errors,errors
-    page.close()
+    for design in ('original','v2'):
+        page = browser.new_page(viewport={'width':350,'height':450})
+        errors=[]
+        page.on('pageerror', lambda error:errors.append(str(error)))
+        page.add_init_script(BOOT)
+        header='<script src="appearance.js"></script>'
+        html=(ROOT/'index.html').read_text().replace(header,
+            '<link rel="stylesheet" href="properties-companion.css"><script src="properties-companion.js"></script>'+header,1)
+        for script in ('updates','browser-setup','paste','queues','startup-prompt'):
+            html=html.replace(f'<script defer src="{script}.js"></script>','')
+        page.route(url+'?'+design,lambda request:request.fulfill(body=html,content_type='text/html'))
+        page.goto(url+'?'+design)
+        window=page.locator('#download-properties')
+        expect(window).to_be_visible()
+        assert page.locator('html').get_attribute('data-theme')=='matrix'
+        fits(window)
+        fits(window.locator('#properties-last-error'))
+        expect(page.locator('.app-menu')).to_be_hidden()
+        if design=='v2':
+            body=page.locator('.properties-body')
+            expect(body).to_be_visible()
+            expect(page.locator('#properties-url')).to_have_value(SOURCE)
+            expect(page.locator('#properties-folder')).to_have_value(DIRECTORY)
+            close=page.locator('#properties-cancel')
+            before=close.bounding_box()
+            page.get_by_role('button',name='Copy link',exact=True).click()
+            assert page.evaluate('window.copied')==SOURCE
+            page.get_by_role('button',name='Copy destination path',exact=True).click()
+            assert page.evaluate('window.copied')==DIRECTORY+'/test.zip'
+            assert close.bounding_box()==before
+            assert before and before['y']+before['height']<=450
+            page.locator('#properties-technical summary').click()
+            path=page.locator('#properties-technical-path')
+            expect(path).to_have_text(DIRECTORY+'/test.zip')
+            fits(path)
+        css_drag=lambda element: element.evaluate("el=>getComputedStyle(el).getPropertyValue('--wails-draggable').trim()")
+        assert css_drag(page.locator('#properties-form .dialog-head'))=='drag'
+        assert css_drag(page.locator('#properties-close'))=='no-drag'
+        page.locator('#properties-browse').click()
+        expect(page.locator('#properties-folder')).to_have_value('/new-folder')
+        page.locator('#properties-name').fill('new-name.zip')
+        page.locator('#properties-save').click()
+        page.wait_for_function('window.didClose===true&&window.savedName==="new-name.zip"')
+        assert not errors,errors
+        page.close()
 
 if __name__=='__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT)) as server:

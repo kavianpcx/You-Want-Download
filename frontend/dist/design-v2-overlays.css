@@ -61,3 +61,45 @@ html[data-interface-design="v2"] .select-trigger:is(:focus-visible,[aria-expande
 }
 html[data-interface-design="v2"] .select-trigger:disabled {opacity:.55}
 html[data-interface-design="v2"] .select-trigger .select-arrow {color:var(--v2-secondary);margin-inline-start:auto}
+
+/* Context actions should look and behave like a menu, not a row of cards. */
+html[data-interface-design="v2"] .download-context{
+ inline-size:min(248px,calc(100vw - 16px));
+}
+html[data-interface-design="v2"] .download-context button{
+ display:grid;grid-template-columns:17px minmax(0,1fr);align-items:center;
+ gap:9px;min-block-size:33px;padding:6px 9px;
+ background:transparent;border:0;
+}
+html[data-interface-design="v2"] .download-context button[aria-haspopup]{
+ grid-template-columns:17px minmax(0,1fr) 13px;
+}
+html[data-interface-design="v2"] .download-context button>span{
+ min-inline-size:0;white-space:normal;overflow-wrap:anywhere;line-height:1.32;
+}
+html[data-interface-design="v2"] .download-context button[aria-haspopup]>svg:last-child{
+ inline-size:13px;block-size:13px;justify-self:end;
+}
+html[data-interface-design="v2"] .download-context:dir(rtl) button[aria-haspopup]>svg:last-child{transform:scaleX(-1)}
+html[data-interface-design="v2"] .download-context button:focus-visible{
+ background:var(--v2-hover);outline:1px solid var(--v2-focus);outline-offset:-1px;
+}
+html[data-interface-design="v2"] .download-context button:disabled{
+ opacity:1;color:var(--v2-muted);
+}
+html[data-interface-design="v2"] .download-context button:disabled>svg{opacity:.68}
+html[data-interface-design="v2"] .download-context [role="separator"]{margin:4px 5px}
+html[data-interface-design="v2"] .queue-context-assignment .dialog-content{padding:9px}
+html[data-interface-design="v2"] .queue-context-assignment .dialog-head{margin-block-end:6px;min-inline-size:0}
+html[data-interface-design="v2"] .queue-context-assignment #assignment-note{
+ font-size:12px;line-height:1.35;color:var(--v2-secondary);margin-block-end:8px;
+}
+html[data-interface-design="v2"] .queue-context-assignment #assignment-queues{
+ max-block-size:min(170px,42vh);overscroll-behavior:contain;
+}
+html[data-interface-design="v2"] .queue-context-assignment :is(#assignment-queues,#assignment-new) button{
+ font-size:13px;line-height:1.35;min-block-size:32px;white-space:normal;overflow-wrap:anywhere;
+}
+html[data-interface-design="v2"] .queue-context-assignment button:focus-visible{
+ outline:1px solid var(--v2-focus);outline-offset:-1px;
+}

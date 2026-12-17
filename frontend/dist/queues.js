@@ -991,7 +991,8 @@
  assignment.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  assignment.addEventListener('click',e=>{if(e.target===assignment&&!busy)assignment.close()});
  assignment.addEventListener('keydown',e=>{
-   if(e.key==='ArrowLeft'&&!e.target.matches('input')&&!busy){e.preventDefault();assignment.close()}
+   const back=isV2()&&getComputedStyle(assignment).direction==='rtl'?'ArrowRight':'ArrowLeft';
+   if(e.key===back&&!e.target.matches('input')&&!busy){e.preventDefault();assignment.close()}
  });
  assignment.addEventListener('close',()=>{
    const invoker=assignTrigger, closeParent=closeAssignmentParent;

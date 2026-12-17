@@ -44,7 +44,7 @@ def main():
                 assert not page.locator("#queues-dialog").evaluate("el=>el.matches(':modal')")
                 expect(page.locator("#queue-selected-name")).to_have_text("Night transfers")
                 assert page.locator("#queue-files-settings").evaluate("el=>![...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()==='null')")
-                expect(page.locator("#queue-files-settings .queue-limit-control")).to_have_count(1)
+                expect(page.locator("#queue-schedule-panel .queue-limit-control")).to_have_count(1)
                 page.locator("#queue-mode-repeat").check()
                 page.locator("#queue-start-enabled").check()
                 page.locator("#queue-end-enabled").check()
@@ -73,7 +73,7 @@ def main():
                 assert page.locator("#queue-files-settings").evaluate("el=>!el.textContent.trim()")
                 expect(page.locator(".v2-queue-card-data").first).to_have_text("3 downloads · 0 active")
                 assert page.locator(".v2-queue-card-data").first.evaluate(
-                    "el => getComputedStyle(el).whiteSpace==='normal' && el.scrollWidth <= el.clientWidth + 1"
+                    "el => getComputedStyle(el).whiteSpace==='nowrap' && el.scrollWidth <= el.clientWidth + 1"
                 )
 
                 page.evaluate("window.ywdDesignV2Queues.open('office')")

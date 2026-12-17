@@ -187,3 +187,53 @@ jobs:
           path: qa-installed-toolbar/
           if-no-files-found: warn
           retention-days: 7
+  final-portable-native-craft:
+    name: Exact clean portable Properties and continuous resize (no release)
+    needs: visual-windows
+    if: always() && github.ref_name == 'qa/premium-v2-20261217' && contains(github.event.head_commit.message || '', '[craft-qa]') && needs.visual-windows.result != 'cancelled'
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      CANDIDATE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: premium-v2-owner-portable
+          path: portable
+      - name: Verify the exact clean Owner portable
+        shell: pwsh
+        run: |
+          if ((Get-Content portable/COMMIT.txt -Raw).Trim() -ne $env:CANDIDATE) { throw 'Unexpected candidate' }
+          $exe = 'portable/YWD-Premium-V2-Portable-QA.exe'
+          $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = ((Get-Content portable/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          if ($actual -ne $expected) { throw 'SHA-256 mismatch' }
+          New-Item -ItemType Directory -Force supplemental | Out-Null
+          Copy-Item portable/COMMIT.txt, portable/SHA256SUMS.txt supplemental
+      - name: Install disposable QA dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Genuine Properties and separate Transfer Properties windows
+        id: properties
+        run: python tests/windows_desktop_properties_qa.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Properties
+      - name: Record actual Windows resize with live transfers
+        if: success() || (failure() && steps.properties.conclusion == 'failure')
+        run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: premium-craft-exact-portable-native-surfaces
+          path: supplemental/
+          if-no-files-found: warn
+          retention-days: 7

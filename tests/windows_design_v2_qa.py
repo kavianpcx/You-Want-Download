@@ -723,28 +723,34 @@ def main():
                 for scene,run in [('tooltip',scene_hover),('context-menu',scene_menu),('error-details',scene_details),
                                   ('no-results',scene_no_results),('file-type-dropdown',scene_dropdown)]:
                     attempt(f'long-filename-{scene}-{label}',lambda run=run:run(label))
-            def compact_settings_end():
+            def compact_settings_end(section):
                 resize(w,800,560)
-                action(w,'Settings');select(w,'Appearance')
-                initial=sample_layout(w,'premium-settings-before-scroll-800x560')
+                action(w,'Settings');select(w,section)
+                key=section.lower()
+                initial=sample_layout(w,'premium-settings-'+key+'-before-scroll-800x560')
                 scroller=initial['settingsScroll']
-                assert scroller and scroller['fullHeight']>scroller['viewportHeight'], scroller
+                assert scroller and scroller['viewportHeight']>0, scroller
                 origin=wintypes.POINT(0,0)
                 if not ctypes.windll.user32.ClientToScreen(ctypes.c_void_p(w.handle),ctypes.byref(origin)):
                     raise ctypes.WinError()
                 r=scroller['rect'];dpr=initial['viewport']['dpr']
-                anchors=(origin.x+round(dpr*(r['x']+r['width']/2)),
-                         origin.y+round(dpr*(r['y']+r['height']/2)))
-                for _ in range(3):
-                    mouse.scroll(coords=anchors,wheel_dist=-12)
-                    time.sleep(.28)
-                end=sample_layout(w,'premium-settings-at-end-800x560')['settingsScroll']
-                assert end['keepInViewport'] and abs(end['fullHeight']-end['viewportHeight']-end['top'])<=2, end
-                for name in ['Revert','Keep']:pick(w,name,('Button',),False,6)
-                pic(w,'premium-settings-at-end-800x560')
-                all_page()
+                anchor=(origin.x+round(dpr*(r['x']+r['width']/2)),
+                        origin.y+round(dpr*(r['y']+r['height']/2)))
+                if scroller['fullHeight']>scroller['viewportHeight']+2:
+                    for _ in range(3):
+                        mouse.scroll(coords=anchor,wheel_dist=-12)
+                        time.sleep(.28)
+                end=sample_layout(w,'premium-settings-'+key+'-at-end-800x560')['settingsScroll']
+                assert abs(max(0,end['fullHeight']-end['viewportHeight'])-end['top'])<=2, end
+                assert end['lastControlAtEnd'], (section,end)
+                if section=='Appearance':
+                    assert end['keepInViewport'], end
+                    for name in ['Revert','Keep']:pick(w,name,('Button',),False,6)
+                pic(w,'premium-settings-'+key+'-at-end-800x560')
             if desk_w>=800 and desk_h>=560:
-                attempt('compact-appearance-bottom-actions',compact_settings_end)
+                for section in ['General','Appearance','Downloads','Files','Network']:
+                    attempt('compact-settings-bottom-'+section.lower(),lambda section=section:compact_settings_end(section))
+                all_page()
             def disabled_add():
                 all_page();action(w,'Add URL')
                 try:

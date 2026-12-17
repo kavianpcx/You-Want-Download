@@ -38,43 +38,82 @@ html[data-interface-design=v2] .v2-review-expand[aria-expanded=false] svg{rotate
 html[data-interface-design=v2][dir=rtl] .v2-review-expand[aria-expanded=false] svg{rotate:90deg}
 
 
-html[data-interface-design=v2] .v2-review-toolbar{grid-area:tools;display:flex;align-items:center;gap:10px;min-inline-size:0}
-html[data-interface-design=v2] .review-filters{display:flex;flex:1;align-items:center;gap:4px 12px;flex-wrap:wrap;padding:6px 10px;background:var(--v2-surface)}
-html[data-interface-design=v2] .review-filters label{font:400 12px/1.4 var(--v2-font)}
-html[data-interface-design=v2] .v2-review-live{margin-inline-start:auto;align-items:center}
-html[data-interface-design=v2] #review-search{
- inline-size:min(28%,280px);min-inline-size:122px;min-block-size:38px;padding:6px 12px;
- border:1px solid var(--line);border-radius:8px;font:400 13px/1.4 var(--v2-font);
- background:var(--v2-elevated);color:inherit;
+html[data-interface-design=v2] .v2-review-toolbar{
+ grid-area:tools;display:grid;grid-template-columns:minmax(0,1fr) clamp(232px,27%,300px);
+ align-items:center;gap:12px;min-inline-size:0;
 }
+html[data-interface-design=v2] .v2-review-filter-toggle{display:none}
+html[data-interface-design=v2] .review-filters{
+ display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;padding:4px 10px 7px;
+ background:var(--v2-surface);border-color:var(--v2-border);
+}
+html[data-interface-design=v2] .review-filters label{font:400 12px/1.35 var(--v2-font);min-block-size:20px;cursor:pointer}
+html[data-interface-design=v2] .v2-review-live{margin-inline-start:auto;align-items:center;min-block-size:20px}
+html[data-interface-design=v2] .v2-review-search-wrap{
+ display:flex;align-items:center;gap:9px;min-inline-size:0;min-block-size:38px;padding-inline:11px;
+ border:1px solid var(--v2-border);border-radius:8px;
+ background:var(--v2-elevated);color:var(--v2-secondary);
+}
+html[data-interface-design=v2] .v2-review-search-wrap:focus-within{border-color:var(--v2-focus)}
+html[data-interface-design=v2] :is(.v2-review-search-wrap,.v2-review-dock-heading,.v2-review-summary)>svg{
+ inline-size:18px;block-size:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;
+ stroke-linecap:round;stroke-linejoin:round;
+}
+html[data-interface-design=v2] #review-search{
+ inline-size:100%;min-inline-size:0;padding:7px 0;border:0;border-radius:4px;
+ font:400 13px/1.4 var(--v2-font);background:transparent;color:var(--v2-text);
+}
+html[data-interface-design=v2] #review-search::placeholder{color:var(--v2-secondary)}
+
 html[data-interface-design=v2] .review-list{grid-area:files;min-inline-size:0;background:var(--v2-surface);border-radius:12px}
 html[data-interface-design=v2] .review-list>section{overflow-x:hidden;overscroll-behavior:contain}
-html[data-interface-design=v2] .files-table{min-inline-size:0}
-html[data-interface-design=v2] .files-table :is(td,th){border-inline-end:0;text-align:start;padding:7px 8px}
+html[data-interface-design=v2] .files-table{min-inline-size:0;inline-size:100%}
+html[data-interface-design=v2] .files-table :is(td,th){border-inline-end:0;text-align:start;padding:6px 9px}
 html[data-interface-design=v2] .files-table th{font:400 12px/1.35 var(--v2-font);padding-block:8px}
-html[data-interface-design=v2] .files-table td{height:56px}
+html[data-interface-design=v2] .files-table td{
+ height:53px;border-block-end:1px solid color-mix(in srgb,var(--v2-border) 68%,transparent);
+}
 html[data-interface-design=v2] .files-table tr:nth-child(even){background:transparent}
 html[data-interface-design=v2] .files-table tbody tr:not(:has(input:checked)):hover{background:var(--v2-hover)}
 html[data-interface-design=v2] .files-table tbody tr:not(.v2-review-group):has(input:checked){
- background:color-mix(in srgb,var(--v2-selected) 80%,var(--v2-surface));
+ background:color-mix(in srgb,var(--v2-selected) 87%,var(--v2-surface));
+}
+html[data-interface-design=v2] .files-table tbody tr:not(.v2-review-group) .check-col{
+ border-inline-start:2px solid transparent;
+}
+html[data-interface-design=v2] .files-table tbody tr:not(.v2-review-group):has(input:checked) .check-col{
+ border-inline-start-color:var(--v2-accent);
+}
+html[data-interface-design=v2] .files-table tbody tr:has(input:focus-visible) .filename-cell{
+ box-shadow:inset 0 -1px var(--v2-focus);
 }
 html[data-interface-design=v2] .files-table .check-col{text-align:center;width:39px}
 html[data-interface-design=v2] .files-table th:nth-child(2){width:auto}
-html[data-interface-design=v2] .files-table th:nth-child(3){width:60px}
-html[data-interface-design=v2] .files-table th:nth-child(4){width:73px}
+html[data-interface-design=v2] .files-table th:nth-child(3){width:66px}
+html[data-interface-design=v2] .files-table th:nth-child(4){width:78px}
 html[data-interface-design=v2] .files-table th:nth-child(5),html[data-interface-design=v2] .files-table .source-cell{display:none}
 html[data-interface-design=v2] .files-table :is(.file-size,.file-format){
  font:400 12px/1.35 var(--v2-font);font-variant-numeric:tabular-nums;
  color:var(--v2-secondary);overflow:hidden;text-overflow:ellipsis;
 }
-html[data-interface-design=v2] .files-table .file-format{color:var(--v2-accent)}
+html[data-interface-design=v2] .v2-review-format{
+ --format-ink:var(--v2-secondary);display:inline-block;max-inline-size:100%;vertical-align:middle;
+ padding:2px 6px;border-radius:5px;color:var(--format-ink);
+ background:color-mix(in srgb,var(--format-ink) 13%,var(--v2-surface));
+ font:600 10px/1.35 var(--v2-font);overflow:hidden;text-overflow:ellipsis;
+}
+html[data-interface-design=v2] .v2-review-format:is([data-kind=program],[data-kind=media]){--format-ink:var(--v2-accent)}
+html[data-interface-design=v2] .v2-review-format[data-kind=archive]{--format-ink:var(--v2-warning)}
+html[data-interface-design=v2] .v2-review-format[data-kind=image]{--format-ink:var(--v2-success)}
+html[data-interface-design=v2] .v2-review-format[data-kind=pdf]{--format-ink:var(--v2-error)}
 html[data-interface-design=v2] .files-table .file-name{font:400 14px/1.35 var(--v2-font)}
 html[data-interface-design=v2] .filename-label{gap:10px}
 html[data-interface-design=v2] .v2-review-identity{min-inline-size:0;display:grid;gap:2px}
 html[data-interface-design=v2] .v2-review-identity .link{color:var(--v2-secondary)}
-html[data-interface-design=v2] .files-table .type{inline-size:34px;block-size:34px;flex-basis:34px}
-html[data-interface-design=v2] .files-table .type img{inline-size:32px;block-size:32px;object-fit:contain}
-html[data-interface-design=v2] .files-table .v2-review-member td{height:43px}
+html[data-interface-design=v2] .files-table .type{inline-size:38px;block-size:38px;flex-basis:38px}
+html[data-interface-design=v2] .files-table .type img{inline-size:36px;block-size:36px;object-fit:contain}
+html[data-interface-design=v2] .files-table .v2-review-member td{height:42px}
+
 html[data-interface-design=v2] input{scroll-margin-block-start:38px}
 html[data-interface-design=v2] #review-empty{margin:12px;padding:12px;text-align:center}
 html[data-interface-design=v2] :is(#directory,.file-name,.link){direction:ltr;unicode-bidi:isolate;text-align:start}
@@ -93,7 +132,7 @@ html[data-interface-design=v2] .v2-review-group label{
 }
 html[data-interface-design=v2] .v2-review-group label>span:not(.v2-review-package){
  direction:ltr;unicode-bidi:isolate;min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
- font:550 var(--v2-body)/1.35 var(--v2-font);
+ font:600 var(--v2-body)/1.35 var(--v2-font);
 }
 html[data-interface-design=v2] .v2-review-group small{
  padding-inline:6px;border-radius:5px;background:var(--v2-quiet-fill);color:var(--v2-secondary);
@@ -106,10 +145,10 @@ html[data-interface-design=v2] .v2-review-package{
 html[data-interface-design=v2] .v2-review-package svg{
  inline-size:18px;block-size:18px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;
 }
-html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{padding-inline-start:24px}
+html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{padding-inline-start:20px}
 html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{border-inline-start:1px solid var(--v2-border)}
-html[data-interface-design=v2] .files-table .v2-review-member .type{inline-size:22px;block-size:22px;flex-basis:22px}
-html[data-interface-design=v2] .files-table .v2-review-member .type img{inline-size:19px;block-size:19px}
+html[data-interface-design=v2] .files-table .v2-review-member .type{inline-size:26px;block-size:26px;flex-basis:26px}
+html[data-interface-design=v2] .files-table .v2-review-member .type img{inline-size:24px;block-size:24px}
 html[data-interface-design=v2] input[type=checkbox]{flex:none;border-color:var(--v2-interactive-line)}
 html[data-interface-design=v2] input[type=checkbox]:is(:checked,:indeterminate){border-color:var(--v2-action)}
 /* Use the shared checkbox mark instead of Original's rotated borders. */
@@ -120,30 +159,56 @@ html[data-interface-design=v2] .v2-review-dock{
  grid-area:settings;min-inline-size:0;align-self:start;max-block-size:100%;overscroll-behavior:contain;
  padding:14px;background:var(--v2-surface);border:1px solid var(--line);border-radius:12px;
 }
-html[data-interface-design=v2] .v2-review-dock h2{margin:0 0 12px;font:600 16px/1.35 var(--v2-font)}
+html[data-interface-design=v2] .v2-review-dock-heading{display:flex;align-items:center;gap:8px;margin-block-end:16px}
+html[data-interface-design=v2] .v2-review-dock-heading>svg{color:var(--v2-accent)}
+html[data-interface-design=v2] .v2-review-dock h2{margin:0;font:600 16px/1.35 var(--v2-font)}
 html[data-interface-design=v2] .v2-review-dock .review-options{display:block}
-html[data-interface-design=v2] .review-destination{grid-template-columns:minmax(0,1fr);gap:10px}
+html[data-interface-design=v2] .review-destination{grid-template-columns:minmax(0,1fr);gap:14px}
 html[data-interface-design=v2] :is(.destination,.queue-field){background:transparent;border:0;padding:0;min-inline-size:0}
-html[data-interface-design=v2] .destination{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:4px}
-html[data-interface-design=v2] .destination>div{inline-size:100%}
-html[data-interface-design=v2] #folder{justify-self:end}
-html[data-interface-design=v2] .destination strong{display:block;font:400 14px/1.4 var(--v2-font)}
-html[data-interface-design=v2] #directory{margin-block:4px;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--v2-bg)}
+html[data-interface-design=v2] .destination{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+html[data-interface-design=v2] .v2-review-destination-line{
+ display:grid;grid-template-columns:minmax(0,1fr) 36px;align-items:center;gap:6px;min-inline-size:0;
+}
+html[data-interface-design=v2] .destination strong{display:block;font:400 13px/1.4 var(--v2-font)}
+html[data-interface-design=v2] #folder{inline-size:36px;padding:0;display:grid;place-items:center}
+html[data-interface-design=v2] #folder span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html[data-interface-design=v2] #directory{
+ padding:8px 9px;border:1px solid var(--v2-border);border-radius:8px;background:var(--v2-bg);
+}
 html[data-interface-design=v2] #directory:focus{overflow-wrap:anywhere;white-space:normal}
-html[data-interface-design=v2] .queue-field{display:flex;flex-direction:column;align-items:stretch;gap:6px;border-block-start:1px solid var(--line);padding-block-start:10px}
+html[data-interface-design=v2] .queue-field{
+ display:flex;flex-direction:column;align-items:stretch;gap:7px;border-block-start:1px solid var(--line);padding-block-start:12px;
+}
 html[data-interface-design=v2] .queue-field>.inline{font-weight:400}
-html[data-interface-design=v2] #queue-options{justify-content:space-between;font-size:12px}
-html[data-interface-design=v2] .queue-select::after{inset-inline: auto 11px}
-html[data-interface-design=v2] .v2-review-dock :is(select,#folder){min-block-size:34px;font:400 12px/1.35 var(--v2-font)}
+html[data-interface-design=v2] #queue-options{justify-content:stretch;justify-items:start;font-size:12px}
+html[data-interface-design=v2] .queue-select::after{inset-inline:auto 11px}
+html[data-interface-design=v2] #queue-picker,
+html[data-interface-design=v2] #queue-picker>button{text-align:start;text-align-last:start}
+html[data-interface-design=v2] #queue-picker{padding-inline:10px 26px}
+html[data-interface-design=v2] .v2-review-dock :is(select,#folder){min-block-size:36px;font:400 12px/1.35 var(--v2-font)}
+@supports (appearance:base-select){
+ html[data-interface-design=v2] #queue-picker::picker(select){
+  position-area:block-end span-inline-end;
+  position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;
+  border-color:var(--v2-border);border-radius:8px;
+ }
+}
+
 html[data-interface-design=v2] .v2-review-feedback{grid-area:feedback;min-inline-size:0;max-block-size:90px;overflow:auto}
 html[data-interface-design=v2] #feedback:empty{display:none}
 html[data-interface-design=v2] footer{
  grid-area:actions;align-items:center;margin-inline:-20px;padding:12px 20px;
  background:var(--v2-elevated);border-block-start:1px solid var(--line);
 }
-html[data-interface-design=v2] .v2-review-subtotal{
- margin-inline-end:auto;color:var(--v2-text);font:400 13px/1.35 var(--v2-font);font-variant-numeric:tabular-nums;
+html[data-interface-design=v2] .v2-review-summary{
+ margin-inline-end:auto;display:flex;align-items:center;gap:8px;min-inline-size:0;
+ color:var(--v2-secondary);
 }
+html[data-interface-design=v2] .v2-review-summary[data-selected=true]>svg{color:var(--v2-accent)}
+html[data-interface-design=v2] .v2-review-subtotal{
+ color:var(--v2-text);font:400 13px/1.35 var(--v2-font);font-variant-numeric:tabular-nums;
+}
+
 html[data-interface-design=v2] footer button{
  display:inline-flex;align-items:center;justify-content:center;gap:8px;inline-size:auto;min-block-size:36px;block-size:auto;
  padding:6px 12px;border-radius:8px;white-space:normal;font:400 13px/1.35 var(--v2-font);
@@ -160,18 +225,54 @@ html[data-interface-design=v2] footer button svg{inline-size:17px;block-size:17p
   grid-template-rows:auto auto minmax(54px,1fr) auto auto auto;
  }
  html[data-interface-design=v2] .v2-review-dock{padding:7px 9px;max-block-size:120px}
- html[data-interface-design=v2] .v2-review-dock h2{margin-block-end:5px;font-size:14px}
+ html[data-interface-design=v2] .v2-review-dock-heading{margin-block-end:6px}
+ html[data-interface-design=v2] .v2-review-dock h2{font-size:14px}
  html[data-interface-design=v2] .review-destination{grid-template-columns:repeat(2,minmax(0,1fr))}
- html[data-interface-design=v2] .destination{grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px}
- html[data-interface-design=v2] #folder{margin-block-end:4px}
- html[data-interface-design=v2] #folder span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ html[data-interface-design=v2] .destination{align-content:start;gap:4px}
+ html[data-interface-design=v2] .v2-review-toolbar{grid-template-columns:minmax(0,1fr) minmax(120px,24%);gap:8px}
  html[data-interface-design=v2] .queue-field{border:0;padding:0}
  html[data-interface-design=v2] footer{margin-inline:-12px;padding:8px 12px}
 }
 @media (max-width:540px){
  html[data-interface-design=v2] header{min-block-size:42px;padding-block-end:5px}
- html[data-interface-design=v2] .v2-review-toolbar{flex-wrap:wrap;gap:5px}
- html[data-interface-design=v2] .review-filters{flex-basis:100%}
- html[data-interface-design=v2] #review-search{inline-size:100%;min-block-size:32px}
+ html[data-interface-design=v2] .v2-review-toolbar{grid-template-columns:minmax(0,1fr) minmax(122px,27%);gap:5px}
+ html[data-interface-design=v2] .v2-review-search-wrap{min-block-size:30px}
+ html[data-interface-design=v2] .review-filters{gap:1px 9px;padding-block:2px 4px}
  html[data-interface-design=v2] .files-table td{height:45px}
+}
+/* Short companion work areas keep destination and queue controls in reach,
+   without reserving three descriptive lines above the fixed footer. */
+@media(max-width:760px) and (max-height:490px){
+ html[data-interface-design=v2] main{gap:6px}
+ html[data-interface-design=v2] .v2-review-dock-heading,
+ html[data-interface-design=v2] #queue-options>span:first-child{
+  position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+ }
+ html[data-interface-design=v2] .review-destination{gap:10px;align-items:start}
+ html[data-interface-design=v2] .v2-review-dock{padding:7px 9px}
+ html[data-interface-design=v2] .queue-field{gap:4px}
+ html[data-interface-design=v2] #queue-hint{margin:0}
+ html[data-interface-design=v2] .queue-field:not(:has(#queue:checked)) #queue-hint{display:none}
+ html[data-interface-design=v2] footer{padding-block:5px}
+}
+
+/* Only very small work areas collapse filters; the supported 580px native
+   minimum and desktop layouts always retain the direct checkbox strip. */
+@media(max-width:570px) and (max-height:500px){
+ html[data-interface-design=v2] .v2-review-toolbar{
+  position:relative;grid-template-columns:auto minmax(0,1fr);gap:8px;
+ }
+ html[data-interface-design=v2] .v2-review-filter-toggle{
+  display:inline-flex;align-items:center;gap:7px;min-block-size:32px;
+  padding:4px 10px;background:var(--v2-elevated);border-color:var(--v2-border);
+ }
+ html[data-interface-design=v2] .v2-review-filter-toggle svg{
+  inline-size:16px;block-size:16px;fill:none;stroke:currentColor;stroke-width:1.75;
+  stroke-linejoin:round;
+ }
+ html[data-interface-design=v2] .v2-review-toolbar:not([data-filters-open=true]) .review-filters{display:none}
+ html[data-interface-design=v2] .review-filters{
+  position:absolute;z-index:3;inset:auto 0 auto;inset-block-start:calc(100% + 4px);
+  padding:5px 10px;background:var(--v2-elevated);box-shadow:0 6px 16px #0005;
+ }
 }

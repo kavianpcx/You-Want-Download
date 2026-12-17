@@ -24,6 +24,7 @@
  'Back to Original design':['بازگشت به طراحی اصلی','Volver al diseño original','Orijinal tasarıma dön','العودة إلى التصميم الأصلي','Revenir au design original','Zum Originaldesign zurück','元のデザインに戻す','기존 디자인으로 돌아가기','恢复原版设计'],
  'Apply and restart':['اعمال و راه‌اندازی دوباره','Aplicar y reiniciar','Uygula ve yeniden başlat','تطبيق وإعادة التشغيل','Appliquer et redémarrer','Anwenden und neu starten','適用して再起動','적용 후 다시 시작','应用并重启'],
  'Search settings':['جستجوی تنظیمات','Buscar ajustes','Ayarlarda ara','البحث في الإعدادات','Rechercher un réglage','Einstellungen suchen','設定を検索','설정 검색','搜索设置'],
+ 'Settings saved.':['تنظیمات ذخیره شد.','Ajustes guardados.','Ayarlar kaydedildi.','حُفظت الإعدادات.','Paramètres enregistrés.','Einstellungen gespeichert.','設定を保存しました。','설정을 저장했습니다.','设置已保存。'],
  'Keep':['نگه‌داشتن','Conservar','Koru','احتفاظ','Conserver','Behalten','保持','유지','保留'],
  'Revert':['بازگردانی','Revertir','Geri al','تراجع','Annuler','Zurücksetzen','元に戻す','되돌리기','还原'],
  'No settings found':['تنظیمی پیدا نشد','No se encontraron ajustes','Ayar bulunamadı','لم يتم العثور على إعدادات','Aucun réglage trouvé','Keine Einstellungen gefunden','設定が見つかりません','검색 결과 없음','找不到设置'],
@@ -173,7 +174,7 @@
   const appLogo=node('img');appLogo.src='application-brand.png';appLogo.alt='';appLogo.width=32;appLogo.height=32;appMark.append(appLogo);
   const project=node('div',null,'v2-update-project');project.append(node('strong','You Want Download'));
   if(installedTitle){const installedText=node('p');installedText.append(own(node('span','Current version:'),'Current version:'));const version=by('update-current');if(version){version.dir='ltr';installedText.append(version);}project.append(installedText);installedTitle.remove();}
-  installed.append(appMark,project);layout.prepend(installed);
+  installed.append(appMark,project);screen.querySelector('.screen-heading').append(installed);
   const title=node('h2',null,'v2-update-state-title'), versionBadge=node('span',null,'v2-update-version-badge');
   const titleRow=node('div',null,'v2-update-state-line');titleRow.append(title,versionBadge);
   const actions=updateCopy.querySelector('.update-buttons'), progress=by('update-progress');
@@ -189,6 +190,8 @@
    title.textContent=local(captions[state]||captions.idle);
    versionBadge.textContent=screen.dataset.availableVersion||'';versionBadge.hidden=!versionBadge.textContent;
    titleRow.dataset.state=state;
+   // The safety reminder stays alongside the update, not an idle status.
+   if(note)note.hidden=!['downloading','verifying','ready'].includes(state)&&(state!=='available'||install.hidden);
    const busy=['checking','downloading','verifying','ready'].includes(state);
    check.setAttribute('aria-busy',String(state==='checking'));
    install.setAttribute('aria-busy',String(busy&&state!=='checking'));
@@ -263,7 +266,7 @@
    appearance:'',
    downloads:'',
    save:'',
-   proxy:'Proxy settings apply to future or resumed downloads, not transfers already in progress.'
+   proxy:''
   };
   let section='general';
   function paintSection(){for(const item of visibleTabs())item.tabIndex=item.dataset.settingsTab===section?0:-1;heading.textContent=tab(section)?.textContent||'Settings';subtitle.textContent=local(descriptions[section]||'');subtitle.hidden=!subtitle.textContent;}
@@ -281,7 +284,7 @@
   own(controls('browser-ext-setup').querySelector('.setting-info p'),'Send links from a supported Chromium browser.');
   controls('settings-concurrency').after(controls('settings-segments'));
   const repeatedProxyNote=group('proxy').querySelector('.setting-foot');
-  if(repeatedProxyNote)repeatedProxyNote.remove();
+  // Keep the scope of proxy changes directly with the proxy control.
   group('proxy').append(...group('connection').children);
   const advanced=node('details',null,'v2-settings-advanced');advanced.append(own(node('summary','Advanced'),'Advanced'),controls('settings-retries'));group('downloads').append(advanced);
   const nativeLanguages=by('appearance-language');
@@ -306,11 +309,25 @@
   installerSplit.addEventListener('change',syncInstaller);
   let saveTimer=0, automaticSave=Promise.resolve();
   const savedIndicator=by('settings-saved-hint'), persistSettings=saveSettings;
+  const priorDraftNotice=showSettingsDraft;
+  const reflectStatus=()=>{savedIndicator.parentElement.classList.toggle('v2-setting-savebar-idle',!savedIndicator.textContent.trim());};
+  showSettingsDraft=function(){
+   if(view!=='settings'||settingsSaving)return;
+   priorDraftNotice();
+   // This generic status bar must not say settings only apply to downloads
+   // when changing language, interface appearance, or Windows startup.
+   if(!hasSettingsDraft())savedIndicator.textContent='';
+   reflectStatus();
+  };
+  if(!hasSettingsDraft())savedIndicator.textContent='';
+  reflectStatus();
   saveSettings=async function(){
    if(settingsSaving)return false;
    savedIndicator.dataset.saveResult='saving';
    const ok=await persistSettings();
    savedIndicator.dataset.saveResult=ok?'saved':'error';
+   if(ok)savedIndicator.textContent=local('Settings saved.');
+   reflectStatus();
    return ok;
   };
   form.addEventListener('change',()=>{if(!settingsSaving)delete savedIndicator.dataset.saveResult;},true);
@@ -448,8 +465,8 @@
   cards('downloads','download','Transfer defaults',[controls('settings-concurrency'),controls('settings-segments'),controls('settings-speed-limit')]);
   cards('save','folder','Download location',[controls('settings-download-dir')]);
   cards('save','file-programs','Installer routing',[controls('settings-separate-programs'),controls('settings-programs-dir')]);
-  cards('proxy','shield','Proxy connection',[controls('v2-proxy-draft')]);
-  cards('proxy','wifi','Network routing',[controls('settings-network-mode'),by('network-controls'),group('proxy').querySelector('.setting-foot')].filter(Boolean));
+  cards('proxy','shield','Proxy connection',[controls('v2-proxy-draft'),repeatedProxyNote].filter(Boolean));
+  cards('proxy','wifi','Network routing',[controls('settings-network-mode'),by('network-controls')]);
   speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());labels();paintSection();
  }
  function modernQueueWorkspace(){
@@ -460,6 +477,9 @@
   const iconMark=node('span',null,'v2-queue-workspace-icon');iconMark.append(sharedIcon('layers','queue'));
   const identity=node('div',null,'v2-queue-workspace-identity');
   header.prepend(iconMark,identity);identity.append(queueTitle,by('queue-summary'));
+  // Keep the tabs and queue identity on one compact line. Both wide panels
+  // are still governed by the scheduler's original breakpoint and state.
+  header.append(by('queue-tabs'));
   const retry=by('queue-retry-count');
   if(retry){
    const wrap=node('div',null,'queue-stepper v2-queue-retry-stepper');

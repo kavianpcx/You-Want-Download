@@ -9,7 +9,7 @@ const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', 
 let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.5.36' };
 let view = 'all', query = '', selected = null;
 const selectedIds = new Set(), busyRows = new Set();
-let selectionAnchor = null, contextRow = null, contextScrollTop = 0;
+let selectionAnchor = null, contextRow = null, contextInvoker = null, contextScrollTop = 0;
 let detailsID = null, deferredDetailsFor = null, detailsTimer = 0;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
 const samples = [
@@ -496,9 +496,9 @@ function closeDownloadMenu(restore=false){
  menu.hidden=true;
  if(restore){
   const row=[...$('download-list').children].find(r=>r.dataset.id===contextRow);
-  (row||$('download-list')).focus({preventScroll:true});
+  ((contextInvoker?.isConnected&&contextInvoker)||row||$('download-list')).focus({preventScroll:true});
  }
- contextRow=null;
+ contextRow=null;contextInvoker=null;
 }
 const removeDialog=$('remove-download-dialog');
 let removeAction=null;
@@ -538,13 +538,13 @@ function enableCompletedFileActions({windows,open},item,current,onShow){
   if(changed)onShow?.();
  }).catch(()=>{});
 }
-function showDownloadMenu(i,x,y){
+function showDownloadMenu(i,x,y,invoker=null){
  if(!selectedIds.has(i.id))selectRow(i.id);
  const selectedNow=()=>selectedItems();
  const group=selectedNow();
  if(!group.length)return;
  const menu=$('download-context');
- contextRow=i.id;
+ contextRow=i.id;contextInvoker=isV2()?invoker:null;
  contextScrollTop=$('download-list').scrollTop;
  menu.replaceChildren();
  const add=(name,glyph,action,enabled=true,hint='',submenu=false)=>{
@@ -582,12 +582,12 @@ function showDownloadMenu(i,x,y){
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
    group.every(j=>!busyRows.has(j.id)&&j.status!=='completed'),
    'Choose a destination. Running files pause without losing progress.',true);
- add(isV2()?'Download properties…':'Properties…','info',()=>openPropertiesSurface(i.id),true);
+ add(isV2()?'Download properties…':'Properties…',isV2()?'file':'info',()=>openPropertiesSurface(i.id),true);
  if(group.length===1){
   const job=group[0];
   if(job.target)add('Copy destination path','clipboard',jobs=>{if(jobs.length===1)void copyPropertyValue(jobs[0].target)});
   if(job.status==='completed'){
-   const windows=api?.ShowWindowsProperties?add('Windows Properties…','info',jobs=>{if(jobs.length===1)void task('ShowWindowsProperties',jobs[0].id)},false):null;
+   const windows=api?.ShowWindowsProperties?add('Windows Properties…',isV2()?'windows':'info',jobs=>{if(jobs.length===1)void task('ShowWindowsProperties',jobs[0].id)},false):null;
    const open=api?.OpenFile?add('Open file','download',jobs=>{if(jobs.length===1)void task('OpenFile',jobs[0].id)},false):null;
    enableCompletedFileActions({windows,open},job,
     ()=>!menu.hidden&&contextRow===i.id&&selectedNow().length===1&&selectedNow()[0].id===job.id,positionMenu);
@@ -670,8 +670,8 @@ function row(i){
  toggle.addEventListener('click',e=>{e.stopPropagation();if(method)runRows(method,[i])});
  const more=el('button','row-action row-more');more.type='button';more.dataset.part='more';more.title='More actions';
  more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-label','More actions for '+i.fileName);more.append(icon('more'));
- const openFromButton=anchor=>{const b=anchor.getBoundingClientRect();showDownloadMenu(i,b.right-180,b.bottom+4)};
- more.addEventListener('click',e=>{e.stopPropagation();openFromButton(more)});
+ const openFromButton=(anchor,invoker)=>{const b=anchor.getBoundingClientRect();showDownloadMenu(i,b.right-180,b.bottom+4,invoker)};
+ more.addEventListener('click',e=>{e.stopPropagation();openFromButton(more,more)});
  controls.append(toggle,more);
  for(const cell of [file,size,progress,status,speed,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
  r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:true,detailsNow:i.status!=='completed'}));
@@ -1486,6 +1486,18 @@ function prepareV2Properties() {
  const identity=form.querySelector('.properties-identity');
  body.append(identity,summary);
  fields.append(el('h3','','Location and source'));
+ const bindCopy=(field,button)=>{
+  const label=button.textContent;
+  button.replaceChildren(icon('clipboard'),el('span','properties-copy-label',label));
+  button.title=label;
+  const control=el('div','properties-field-action');
+  const fieldLabel=field.closest('label');
+  fieldLabel.before(control);control.append(fieldLabel,button);
+ };
+ bindCopy($('properties-url'),propCopyLink);
+ bindCopy($('properties-folder'),propCopyPath);
+ bindCopy($('properties-name'),propCopyName);
+ propWindows.prepend(icon('windows'));
  for(const node of [...form.children])if(node!==head&&node!==footer)fields.append(node);
  body.append(fields);head.after(body);
 }

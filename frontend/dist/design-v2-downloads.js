@@ -87,7 +87,7 @@
   const gradient=svg('linearGradient');gradient.id=id;
   gradient.setAttribute('x1','0');gradient.setAttribute('x2','0');gradient.setAttribute('y1','0');gradient.setAttribute('y2','60');
   gradient.setAttribute('gradientUnits','userSpaceOnUse');
-  for(const [offset,opacity] of [['0','0.18'],['1','0']]){
+  for(const [offset,opacity] of [['0','0.28'],['1','0']]){
    const stop=svg('stop');stop.setAttribute('offset',offset);stop.setAttribute('stop-opacity',opacity);
    stop.setAttribute('stop-color','var(--v2-graph)');gradient.append(stop);
   }
@@ -112,7 +112,7 @@
    const status=loading?'Loading download history…':samples.length<2?(rate?'Collecting speed…':'Waiting for an active download'):'';
    if(stateLabel.dataset.source!==status){stateLabel.dataset.source=status;stateLabel.textContent=status;}
    chart.hidden=samples.length<2;
-   const max=Math.max(1,...samples.map(([,value])=>value))*1.12;
+   const max=Math.max(1,...samples.map(([,value])=>value))*1.16;
    const duration=Math.max(12000,samples.length?now-samples[0][0]:0);
    const points=samples.map(([time,value])=>[275-(now-time)/duration*270,56-value/max*46]);
    const coord=list=>list.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' ');
@@ -171,7 +171,12 @@
   b.addEventListener('click',()=>{setFilterPanel(false,true);switchView(key);});chips.append(b);
  }
  const tools=el('div','v2-list-tools'), selectionTool=el('label','v2-list-selection');
- selectionTool.append($('select-visible'),el('span','','Select all'));
+ const selectVisibleControl=$('select-visible');
+ selectionTool.append(selectVisibleControl);
+ // Keep the actual input discoverable through search and Ctrl+F. The shared
+ // command launcher (Ctrl+K) still handles navigation, commands, and URLs.
+ const searchBox=toolbar.querySelector('.searchbox');
+ searchBox?.classList.add('v2-quiet-search');
  const contextual=el('div','v2-contextual-list-actions');
  contextual.append(toolbar.querySelector('.transfer-actions'),$('selection-count'));
  const filterPanel=el('div','v2-secondary-filters');filterPanel.id='v2-secondary-filters';
@@ -433,7 +438,10 @@
    properties.className='v2-icon-button';
    properties.replaceChildren(icon('sliders'));
  }
- detailsName.append($('details-title'),detailsMeta);detailsIdentity.append(detailsGlyph,detailsName);detailsHead.prepend(detailsIdentity);
+ const nameActions=el('div','v2-details-actions v2-inline-actions');
+ const fileTitle=el('div','v2-inspector-file-title');
+ fileTitle.append($('details-title'),nameActions);
+ detailsName.append(fileTitle,detailsMeta);detailsIdentity.append(detailsGlyph,detailsName);detailsHead.prepend(detailsIdentity);
  detailsHead.after(nav);fields.after(section);
  const propertyGroup=(title,glyph)=>{
    const box=el('section','v2-inspector-group');
@@ -444,14 +452,23 @@
  const advanced=propertyGroup('Advanced','sliders');section.after(advanced);
  const metrics=el('div','v2-details-metrics'), diagnostics=el('div','v2-details-metrics');
  info.append($('detail-size').parentElement,$('detail-eta').parentElement,metrics);
- for(const id of ['detail-path','detail-url']){const field=$(id);field.tabIndex=0;location.append(field.parentElement);}
+ const sourceActions=el('div','v2-inline-actions'), folderActions=el('div','v2-inline-actions');
+ for(const [id,actions] of [['detail-path',folderActions],['detail-url',sourceActions]]){
+  const field=$(id), row=field.parentElement, line=el('div','v2-property-value');
+  field.tabIndex=0;
+  row.classList.add('v2-property-location');
+  row.append(line);line.append(field,actions);
+  location.append(row);
+ }
+ const errorActions=el('div','v2-inline-actions'), errorRow=$('detail-error-row');
+ errorRow.append(errorActions);
  advanced.append(diagnostics,$('detail-checksum').parentElement,$('detail-routes-row'));
  info.append($('detail-error-row'));
  fields.append(info,location);
  const progress=el('progress','v2-inspector-progress');progress.max=100;
  progress.setAttribute('aria-label',t('Progress'));
 
- const controls=el('div','v2-details-actions');panel.append(controls);
+ const controls=el('div','v2-inspector-extra');panel.append(controls);
  const live=el('section','v2-details-live'), liveTop=el('div','v2-details-live-top'), liveValue=el('strong','','—'), liveLabel=el('span','','Live speed');
  liveTop.append(liveLabel,liveValue);live.append(liveTop);
  const inspectorChart=speedChart('v2-chart-inspector-fill');
@@ -554,12 +571,20 @@
   const actionShape=JSON.stringify([item.id,item.fileName,item.status,item.error,item.url,item.mirrorUrl,item.target]);
   if(controls.dataset.shape===actionShape)return;
   controls.dataset.shape=actionShape;
-  const more=[command('Copy file name','clipboard',()=>void copyPropertyValue(item.fileName)),command('Copy link','link',()=>copy(item.mirrorUrl||item.url))];
-  if(api?.OpenDownloadInBrowser)more.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
-  if(item.status==='error')more.push(command('Retry','v2-retry',()=>runRows('Resume',[item])),command('Copy error details','clipboard',()=>copy(item.error)));
-  if(item.status==='completed'&&api?.ShowFile)more.push(command('Open folder','folder',()=>task('ShowFile',item.id)));
-
-  if(item.target)more.push(command('Copy destination path','clipboard',()=>void copyPropertyValue(item.target)));
+  nameActions.replaceChildren(command('Copy file name','clipboard',()=>void copyPropertyValue(item.fileName)));
+  const source=[];
+  if(item.mirrorUrl||item.url)source.push(command('Copy link','clipboard',()=>copy(item.mirrorUrl||item.url)));
+  if(api?.OpenDownloadInBrowser&&(item.url||item.mirrorUrl))source.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
+  sourceActions.replaceChildren(...source);
+  const folder=[];
+  if(item.target)folder.push(command('Copy destination path','clipboard',()=>void copyPropertyValue(item.target)));
+  if(item.status==='completed'&&api?.ShowFile)folder.push(command('Open folder','folder',()=>task('ShowFile',item.id)));
+  folderActions.replaceChildren(...folder);
+  errorActions.replaceChildren(...(item.status==='error'?[
+    command('Copy error details','clipboard',()=>copy(item.error)),
+    command('Retry','v2-retry',()=>runRows('Resume',[item]))
+  ]:[]));
+  const more=[];
   let windows,open;
   if(item.status==='completed'&&api?.OpenFile){open=command('Open file','download',()=>task('OpenFile',item.id));more.push(open);}
   if(item.status==='completed'&&api?.ShowWindowsProperties){
@@ -574,7 +599,7 @@
  const list=$('download-list');
  pane.addEventListener('pointerover',e=>{
    const target=e.target.closest('[data-v2-tip]');
-   if(!target||target===hoveredName)return;
+   if(!target||target===hoveredName||!$('download-context')?.hidden)return;
    const errorContext=target.classList.contains('v2-row-error');
    hoveredName=target;tip.toggleAttribute('data-no-translate',!errorContext);
    tip.textContent=target.dataset.v2Tip;
@@ -585,6 +610,10 @@
  });
  pane.addEventListener('pointerout',e=>{if(hoveredName&&!hoveredName.contains(e.relatedTarget))hideTip();});
  list.addEventListener('scroll',hideTip,{passive:true});
+ panel.addEventListener('scroll',hideTip,{passive:true});
+ // A long-name tooltip must never sit behind or over the file context menu.
+ pane.addEventListener('contextmenu',hideTip,true);
+ pane.addEventListener('pointerdown',hideTip,true);
  renderSelected=function(visible){
   originalRenderSelected(visible);
   const items=selectedItems(visible);

@@ -30,7 +30,9 @@
      e.row.hidden=e.filtered||Boolean(e.group?.collapsed);
      if(e.filtered){if(!sizeSummary)e.box.checked=false;hidden++}
    }
-   byId('hidden-count').textContent=hidden?hidden+' link'+(hidden===1?'':'s')+' hidden':'';
+   byId('hidden-count').textContent=hidden?(sizeSummary?
+     window.ywdNativeReviewV2.count(hidden===1?'{n} link hidden':'{n} links hidden',hidden):
+     hidden+' link'+(hidden===1?'':'s')+' hidden'):'';
    sync();
  };
  function groupRows(target){
@@ -47,7 +49,7 @@
    for(const [key,items] of buckets){
      if(items.length<2||new Set(items.map(x=>x.part)).size!==items.length)continue;
      const row=document.createElement('tr');row.className='v2-review-group';
-     const cell=row.insertCell();cell.colSpan=5;
+     const cell=row.insertCell();cell.colSpan=4;
      const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';
      const groupTitle=document.createElement('span');groupTitle.textContent=key.slice(key.lastIndexOf('/')+1);groupTitle.title=groupTitle.textContent;
      const packageIcon=document.createElement('span');packageIcon.className='v2-review-package';packageIcon.setAttribute('aria-hidden','true');
@@ -77,8 +79,11 @@
    const shown=visible(), visiblePicked=shown.filter(e=>e.box.checked).length;
    const picked=sizeSummary?entries.filter(e=>e.box.checked).length:visiblePicked;
    const empty=byId('review-empty');if(empty)empty.hidden=mounting||shown.length>0;
-   byId('visible-count').textContent=shown.length+' links visible';
-   if(sizeSummary) sizeSummary.textContent=picked?picked+' selected · '+picked+' unknown size':'';
+   byId('visible-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links visible',shown.length):shown.length+' links visible';
+   if(sizeSummary){
+     sizeSummary.textContent=picked?window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked):'No links selected';
+     sizeSummary.parentElement.dataset.selected=String(picked>0);
+   }
    for(const {row,box,members} of modernGroups){
      const candidates=members.filter(e=>!e.filtered);
      const selected=candidates.filter(e=>e.box.checked).length;
@@ -134,7 +139,12 @@
      file.className='file-name';file.textContent=filename;file.title=filename;
      label.className='filename-label';label.append(type,file);
      cell('filename-cell').append(label);
-     cell('file-format').textContent=ext.toUpperCase()||'FILE';
+     const format=cell('file-format');
+     if(modern){
+       const badge=document.createElement('span');badge.className='v2-review-format';
+       badge.dataset.kind=archive?'archive':executable?'program':picture?'image':/^(mp4|mkv|mov|avi|webm|mp3|wav|flac)$/.test(ext)?'media':ext==='pdf'?'pdf':'file';
+       badge.textContent=ext.toUpperCase()||'FILE';format.append(badge);
+     }else format.textContent=ext.toUpperCase()||'FILE';
      const size=cell('file-size');size.textContent='—';size.title='Size is not requested before you confirm the download.';
      const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
      cell('source-cell').append(link);

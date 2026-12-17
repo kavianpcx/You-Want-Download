@@ -120,8 +120,14 @@ def run(base):
                 assert bounds['scroll'] <= bounds['width']+1,(name,width,bounds)
                 if name in ('Files','Network'):
                     for row in page.locator('#settings-screen .path-card:visible').all():
-                        geometry=row.evaluate("el=>{const r=el.getBoundingClientRect(), l=el.querySelector('.setting-info').getBoundingClientRect(), p=el.querySelector('.setting-path').getBoundingClientRect();return [r.height,p.top-l.bottom]}")
-                        assert geometry[0]<180 and 8<=geometry[1]<=17,(name,width,geometry)
+                        geometry=row.evaluate("""el=>{
+                            const r=el.getBoundingClientRect(), l=el.querySelector('.setting-info').getBoundingClientRect(), p=el.querySelector('.setting-path').getBoundingClientRect();
+                            return {height:r.height,compactGap:p.top-l.bottom,inlineGap:getComputedStyle(el).direction==='rtl'?l.left-p.right:p.left-l.right,
+                                controlsFit:p.left>=r.left-1&&p.right<=r.right+1&&p.bottom<=r.bottom+1};
+                        }""")
+                        assert geometry['height']<150 and geometry['controlsFit'],(name,width,geometry)
+                        assert 8<=geometry['compactGap']<=17 or geometry['inlineGap']>=8,(name,width,geometry)
+
         page.locator('[data-settings-tab="general"]').click()
         for code in ('fa','ar','de','fr','es','tr','ja','ko','zh-Hans','en'):
             select_native_language_control(page, code)

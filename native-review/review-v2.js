@@ -6,6 +6,17 @@
  const copy=[
    ['Search in links','جست‌وجو در پیوندها','Buscar enlaces','Bağlantılarda ara','البحث في الروابط','Rechercher des liens','Links durchsuchen','リンクを検索','링크 검색','搜索链接'],
    ['Import settings','تنظیمات وارد کردن','Ajustes de importación','İçe aktarma ayarları','إعدادات الاستيراد','Paramètres d’importation','Importeinstellungen','インポート設定','가져오기 설정','导入设置'],
+   ['Filters','فیلترها','Filtros','Filtreler','عوامل التصفية','Filtres','Filter','フィルター','필터','筛选'],
+   ['Select all visible','انتخاب همهٔ موارد قابل مشاهده','Seleccionar todos los visibles','Görünenlerin tümünü seç','تحديد جميع الروابط الظاهرة','Sélectionner tous les liens visibles','Alle sichtbaren auswählen','表示中のリンクをすべて選択','표시된 링크 모두 선택','选择所有可见链接'],
+   ['Hide HTML and web pages','پنهان کردن صفحه‌های وب و HTML','Ocultar HTML y páginas web','HTML ve web sayfalarını gizle','إخفاء صفحات الويب وHTML','Masquer le HTML et les pages web','HTML und Webseiten ausblenden','HTML とウェブページを非表示','HTML과 웹 페이지 숨기기','隐藏 HTML 和网页'],
+   ['Hide folder and navigation links','پنهان کردن پیوندهای پوشه و پیمایش','Ocultar enlaces de navegación y carpetas','Klasör ve gezinme bağlantılarını gizle','إخفاء روابط المجلدات والتنقل','Masquer les liens de dossiers et de navigation','Ordner- und Navigationslinks ausblenden','フォルダー・ナビゲーションリンクを非表示','폴더와 탐색 링크 숨기기','隐藏文件夹和导航链接'],
+   ['Queued files wait until you start the queue.','فایل‌های صف تا زمان راه‌اندازی صف منتظر می‌مانند.','Los archivos esperan hasta que inicies la cola.','Dosyalar, kuyruğu başlatana kadar bekler.','تنتظر الملفات حتى تبدأ قائمة الانتظار.','Les fichiers attendent que vous démarriez la file.','Dateien warten, bis Sie die Warteschlange starten.','ファイルはキューを開始するまで待機します。','파일은 대기열을 시작할 때까지 기다립니다.','文件会等待您启动队列。'],
+   ['Type','نوع','Tipo','Tür','النوع','Type','Typ','種類','유형','类型'],
+   ['{n} links visible','{n} پیوند قابل مشاهده','{n} enlaces visibles','{n} bağlantı görünür','{n} روابط ظاهرة','{n} liens visibles','{n} sichtbare Links','{n} 件のリンクを表示','표시된 링크 {n}개','显示 {n} 个链接'],
+   ['{n} link hidden','{n} پیوند پنهان','{n} enlace oculto','{n} bağlantı gizli','{n} رابط مخفي','{n} lien masqué','{n} ausgeblendeter Link','{n} 件のリンクを非表示','숨겨진 링크 {n}개','隐藏 {n} 个链接'],
+   ['{n} links hidden','{n} پیوند پنهان','{n} enlaces ocultos','{n} bağlantı gizli','{n} روابط مخفية','{n} liens masqués','{n} ausgeblendete Links','{n} 件のリンクを非表示','숨겨진 링크 {n}개','隐藏 {n} 个链接'],
+   ['{n} selected · {n} unknown size','{n} انتخاب‌شده · اندازهٔ {n} مورد نامشخص','{n} seleccionados · {n} de tamaño desconocido','{n} seçili · {n} bilinmeyen boyut','{n} محددة · {n} مجهولة الحجم','{n} sélectionnés · taille inconnue pour {n}','{n} ausgewählt · {n} mit unbekannter Größe','{n} 件選択 · {n} 件のサイズ不明','{n}개 선택 · {n}개 크기 알 수 없음','已选择 {n} 项 · {n} 项大小未知'],
+   ['No links selected','پیوندی انتخاب نشده','Ningún enlace seleccionado','Bağlantı seçilmedi','لم يتم تحديد روابط','Aucun lien sélectionné','Keine Links ausgewählt','リンクが選択されていません','선택된 링크 없음','未选择链接'],
    ['No matching links','پیوند مطابقی پیدا نشد','No hay coincidencias','Eşleşen bağlantı yok','لا توجد روابط مطابقة','Aucun lien correspondant','Keine passenden Links','一致するリンクなし','일치하는 링크 없음','没有匹配的链接'],
    ['Unknown','نامشخص','Desconocido','Bilinmiyor','غير معروف','Inconnue','Unbekannt','不明','알 수 없음','未知'],
    ['Import from browser','وارد کردن از مرورگر','Importar del navegador','Tarayıcıdan içe aktar','استيراد من المتصفح','Importer du navigateur','Aus Browser importieren','ブラウザーから取り込む','브라우저에서 가져오기','从浏览器导入'],
@@ -23,9 +34,21 @@
  }
  window.ywdDesignV2LocaleCopy=catalog;
 
- let label;
+ const svgPath=(path)=>{
+   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');
+   const stroke=document.createElementNS(icon.namespaceURI,'path');stroke.setAttribute('d',path);icon.append(stroke);
+   return icon;
+ };
+ let label,reviewLanguage='en',numberFormat=new Intl.NumberFormat('en');
+ function count(key,n){
+   const pattern=catalog[reviewLanguage]?.get(key)||key;
+   return pattern.replaceAll('{n}',numberFormat.format(n));
+ }
  function setup(model){
    if(model.design!=='v2')return false;
+   reviewLanguage=catalog[model.language]?model.language:'en';
+   numberFormat=new Intl.NumberFormat(reviewLanguage);
    root.dataset.interfaceDesign='v2';
    const cancel=document.createElement('span');cancel.textContent='Cancel';by('cancel').append(cancel);
    label=document.createElement('span');by('primary').append(label);
@@ -38,18 +61,53 @@
    const footer=main.querySelector('footer');
    const dock=document.createElement('section');dock.className='v2-review-dock';
    const title=document.createElement('h2');title.textContent='Import settings';
-   dock.append(title,controls);
+   const dockHeading=document.createElement('div');dockHeading.className='v2-review-dock-heading';
+   dockHeading.append(svgPath('M4 7h16M4 17h16M8 4v6m8 4v6'),title);
+   dock.append(dockHeading,controls);
+   const destination=dock.querySelector('.destination');
+   const heading=destination.querySelector('strong');
+   const destinationLine=document.createElement('div');destinationLine.className='v2-review-destination-line';
+   destinationLine.append(destination.querySelector('#directory'),destination.querySelector('#folder'));
+   destination.replaceChildren(heading,destinationLine);
+   for(const cell of list.querySelectorAll('#review-loading td'))cell.colSpan=4;
    const toolbar=document.createElement('div');toolbar.className='v2-review-toolbar';
    const query=document.createElement('input');query.type='search';query.id='review-search';
    query.placeholder='Search in links';query.setAttribute('aria-label','Search in links');
-   toolbar.append(filters,query);
+   const search=document.createElement('div');search.className='v2-review-search-wrap';
+   search.append(svgPath('M21 21l-4.3-4.3M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z'),query);
+   const filterToggle=document.createElement('button');filterToggle.type='button';filterToggle.className='v2-review-filter-toggle';
+   filters.id='v2-review-filters';
+   const filterText=document.createElement('span');filterText.textContent='Filters';
+   filterToggle.append(svgPath('M4 5h16l-6 7v5l-4 2v-7z'),filterText);
+   filterToggle.setAttribute('aria-controls',filters.id);
+   filterToggle.setAttribute('aria-expanded','false');
+   const compact=matchMedia('(max-width:570px) and (max-height:500px)');
+   const setFilters=(open,restore=false)=>{
+     filterToggle.setAttribute('aria-expanded',String(open));
+     toolbar.dataset.filtersOpen=String(open);
+     if(restore)filterToggle.focus();
+   };
+   filterToggle.onclick=()=>setFilters(toolbar.dataset.filtersOpen!=='true');
+   compact.addEventListener('change',()=>setFilters(false));
+   document.addEventListener('pointerdown',event=>{
+     if(compact.matches&&toolbar.dataset.filtersOpen==='true'&&!toolbar.contains(event.target))setFilters(false);
+   },true);
+   document.addEventListener('keydown',event=>{
+     if(compact.matches&&toolbar.dataset.filtersOpen==='true'&&event.key==='Escape'){
+       event.preventDefault();event.stopImmediatePropagation();setFilters(false,true);
+     }
+   },true);
+   toolbar.append(filterToggle,filters,search);
    list.before(toolbar);
    list.after(dock);
    const feedback=document.createElement('div');feedback.className='v2-review-feedback';
    feedback.append(by('feedback'),by('duplicate-actions'));footer.before(feedback);
    const state=document.createElement('p');state.id='review-empty';state.hidden=true;
    state.textContent='No matching links';list.querySelector('section').append(state);
-   const subtotal=document.createElement('span');subtotal.className='v2-review-subtotal';subtotal.setAttribute('aria-live','polite');footer.prepend(subtotal);
+   const summary=document.createElement('div');summary.className='v2-review-summary';
+   const subtotal=document.createElement('span');subtotal.className='v2-review-subtotal';subtotal.setAttribute('aria-live','polite');
+   summary.append(svgPath('M8 12l2.5 2.5L16 9M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20Z'),subtotal);
+   footer.prepend(summary);
    const windowControls=document.createElement('button');windowControls.type='button';
    windowControls.className='v2-review-close';windowControls.title='Close';
    windowControls.setAttribute('aria-label','Close');
@@ -65,5 +123,5 @@
  function localize(model){
    if(model.design==='v2'&&model.language)window.ywdSetLanguage?.(model.language);
  }
- window.ywdNativeReviewV2={setup,primary,localize};
+ window.ywdNativeReviewV2={setup,primary,localize,count};
 })();
