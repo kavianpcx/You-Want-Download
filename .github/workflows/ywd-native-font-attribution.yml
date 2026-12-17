@@ -1,0 +1,66 @@
+name: Native WebView glyph and typography comparison (QA only)
+on:
+  push:
+    branches: ['qa/ywd-native-font-attribution']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9439c8d7cebc61f1917377c7917c29451dc44535
+          path: application
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: application/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision isolated audit tooling and pinned font
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force font-assets | Out-Null
+          curl.exe -fsSLo font-assets/InterVariable.woff2 https://raw.githubusercontent.com/rsms/inter/v4.1/docs/font-files/InterVariable.woff2
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned test font unavailable' }
+          curl.exe -fsSLo font-assets/Inter-OFL.txt https://raw.githubusercontent.com/rsms/inter/v4.1/LICENSE.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Inter license unavailable' }
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Windows observation tooling unavailable' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails unavailable' }
+      - name: Build temporary native glyph-attribution package
+        shell: pwsh
+        run: |
+          python tests/windows_font_attribution.py --install application --font font-assets/InterVariable.woff2
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated instrumentation installation failed' }
+          Push-Location application
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download-FontProbe.exe -ldflags '-X main.Version=0.5.35'
+          if ($LASTEXITCODE -ne 0) { throw 'Temporary native probe failed to build' }
+          Pop-Location
+      - name: Capture the actual Windows app and identify laid-out glyph fonts
+        shell: pwsh
+        run: |
+          python -u tests/windows_font_attribution.py --exe application/build/bin/You-Want-Download-FontProbe.exe --font font-assets/InterVariable.woff2 --license font-assets/Inter-OFL.txt --out audit-result
+          if ($LASTEXITCODE -ne 0) { throw 'Native glyph attribution did not finish' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-native-font-comparisons
+          path: audit-result/**
+          if-no-files-found: warn
+          retention-days: 10
