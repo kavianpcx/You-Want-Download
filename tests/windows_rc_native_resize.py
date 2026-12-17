@@ -254,6 +254,9 @@ def loop(exe,out,source,with_video):
                 send_keys('^n')
                 wait(lambda:render_observation(data).get('resizeOpenDialogs'),'Add URL not visible at 800×560',8)
                 snap(w,out,'800x560-restored-Add-URL',data,flow,events,failures,(800,560))
+                transit(w,(1024,690),'win32',events)
+                wait(lambda:render_observation(data).get('resizeOpenDialogs'),'Add URL closed unexpectedly during native resize',8)
+                snap(w,out,'1024x690-resized-with-Add-URL-open',data,flow,events,failures,(1024,690))
                 send_keys('{ESC}')
                 wait(lambda:not render_observation(data).get('resizeOpenDialogs'),'Add URL did not dismiss',5)
             except AssertionError as e:failures.append(str(e));send_keys('{ESC}')
@@ -281,6 +284,21 @@ def loop(exe,out,source,with_video):
             snap(w,out,'1440x900-restored-Settings',data,flow,events,failures,(1440,900),'settings-screen')
             U.ShowWindow(w.handle,3);time.sleep(.6);click_button(w,'All downloads')
             snap(w,out,'final-maximized-downloads',data,flow,events,failures)
+        # Resize the actual window with a context menu open. App deliberately
+        # dismisses a free context menu on resize; it must remain reopenable.
+        fit(w,(1440,900));dismiss_test_runner_pagefile_warning();w.set_focus()
+        first=pick(w,'Select '+PACKAGE+'.part01.rar',('DataItem',),True,12)
+        first.click_input(button='right',coords=(62,max(4,first.rectangle().height()//2)))
+        pick(w,'Download properties…',('Button','MenuItem'),True,8)
+        snap(w,out,'1440x900-native-transfer-context',data,flow,events,failures,(1440,900),'downloads-screen')
+        transit(w,(1000,680),'win32',events)
+        wait(lambda:not any(x.is_visible() and x.window_text()=='Download properties…' for x in w.descendants()),
+             'Context menu should dismiss when native window moves/resizes',10)
+        first=pick(w,'Select '+PACKAGE+'.part01.rar',('DataItem',),True,12)
+        first.click_input(button='right',coords=(62,max(4,first.rectangle().height()//2)))
+        pick(w,'Download properties…',('Button','MenuItem'),True,8)
+        snap(w,out,'1000x680-native-transfer-context-reopened',data,flow,events,failures,(1000,680),'downloads-screen')
+        send_keys('{ESC}')
         # Optional actual-pointer proof, isolated from the primary recordings and their UIA actions.
         # Apply the desktop preference only to this disposable session (no profile persistence).
         before_drag=W.BOOL()
