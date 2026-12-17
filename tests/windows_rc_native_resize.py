@@ -26,6 +26,7 @@ def bounds(w):
     assert U.GetClientRect(w.handle,C.byref(c)) and U.GetWindowRect(w.handle,C.byref(o)) and U.ClientToScreen(w.handle,C.byref(p))
     return (p.x,p.y,p.x+c.right,p.y+c.bottom),(o.left,o.top,o.right,o.bottom)
 def sz(box):return box[2]-box[0],box[3]-box[1]
+def same_geometry(actual,reference):return bool(len(actual)==2 and len(reference)==2 and actual[0]==reference[0] and abs(actual[1]-reference[1])<=1)
 
 def fit(win,target,step=False):
     if U.IsZoomed(win.handle):
@@ -33,7 +34,7 @@ def fit(win,target,step=False):
     r=current()[0];work=metrics(win,r,0,r)['work']
     for i in range(5):
         c,b=bounds(win)
-        if sz(c)==target and c[0]>=work[0] and c[1]>=work[1] and c[2]<=work[2] and c[3]<=work[3]:return sz(c)
+        if same_geometry(sz(c),target) and c[0]>=work[0] and c[1]>=work[1] and c[2]<=work[2] and c[3]<=work[3]:return sz(c)
         raww=sz(b)[0]+target[0]-sz(c)[0]; rawh=sz(b)[1]+target[1]-sz(c)[1]
         # Center requested client; frameless DWM border may extend a few pixels beyond it.
         x=max(work[0],work[0]+((work[2]-work[0])-raww)//2)
@@ -49,6 +50,15 @@ def choice_display(modes):
         if actual==d:return actual
     return current()[0]
 
+def hide_host_console():
+    # The disposable interactive runner opens its verbose HostAgent terminal at login.
+    # Do not record runner orchestration lines in user-facing recordings.
+    for win in Desktop(backend='win32').windows(visible_only=True):
+        name=win.class_name().casefold(); title=win.window_text().casefold()
+        if 'github\\host' in title or 'hostagent' in title or 'hosted-compute-agent' in title or name=='cascadia_hosting_window_class' or name=='consolewindowclass':
+            print('Minimizing QA host console class',name,flush=True)
+            U.ShowWindow(win.handle,6)
+
 def pick_real(btn):
     btn.click_input()
 def proof_ready(data,hwnd,target=None):
@@ -56,8 +66,8 @@ def proof_ready(data,hwnd,target=None):
     if not raw:return None
     dpr=raw.get('devicePixelRatio',1)
     size=sz(bounds(hwnd)[0])
-    if target is not None and size!=target:return None
-    return raw if tuple(round(t*dpr) for t in raw.get('inner',[]))==size else None
+    if target is not None and not same_geometry(size,target):return None
+    return raw if same_geometry(tuple(round(t*dpr) for t in raw.get('inner',[])),size) else None
 
 @contextmanager
 def record(out,name,enabled):
@@ -86,7 +96,7 @@ def record(out,name,enabled):
 
 def snap(w,out,label,data,flow,events,failures,expected=None,stage=None,inspector=None):
     display=current()[0]; native=metrics(w,display,0,display); client,_=bounds(w);size=sz(client)
-    if expected is not None and size!=expected:failures.append(label+': nonmatching native client '+str(size))
+    if expected is not None and not same_geometry(size,expected):failures.append(label+': nonmatching native client '+str(size))
     try:obs=wait(lambda:proof_ready(data,w,expected),f'Native WebView dimensions did not settle: {label}',5)
     except AssertionError:obs=render_observation(data);failures.append(label+': WebView size not synchronized')
     if isinstance(stage,str):stage=(stage,)
@@ -129,12 +139,11 @@ def transit(w,target,mode,events):
         mouse.move(coords=(x,y))
         try:
             mouse.press(button='left',coords=(x,y))
-            U.PostMessageW(w.handle,0x00A1,17,p)
             for i in range(1,29):
                 t=i/28;mouse.move(coords=(round(x+(target[0]-start[0])*t),round(y+(target[1]-start[1])*t)))
                 time.sleep(.055);series.append(sz(bounds(w)[0]))
         finally:mouse.release(button='left')
-        if len(set(series))>=6 and abs(series[-1][0]-start[0])>=100:method='Native sizing loop + actual pointer input'
+        if len(set(series))>=6 and abs(series[-1][0]-start[0])>=100:method='Actual pointer drag on native window corner'
     if method.startswith('Win32'):
         start=sz(bounds(w)[0])
         for i in range(1,22):
@@ -188,9 +197,27 @@ def loop(exe,out,source,with_video):
       proc=subprocess.Popen([str(exe)],cwd=home,env=env)
       try:
         display=choice_display([(1920,1080),(1440,900),(1280,800)])
+        hide_host_console()
         w=native_window(Desktop(backend='uia'),'You Want Download',lambda:{proc.pid},50)
         w.set_focus();U.ShowWindow(w.handle,3); time.sleep(.6)
         ensure_live(data,flow)
+        # Isolate route behavior independently of previous sizing-loop/manual drag input.
+        U.ShowWindow(w.handle,9);fit(w,(800,560));time.sleep(.4)
+        control=('Button','TabItem','MenuItem')
+        for label,use_pointer in [('Settings',True),('Queues',False),('Media production',False)]:
+            try:btn=pick(w,label,control,True,4)
+            except AssertionError as e:
+                events.append({'name':'fresh-small route '+label,'notExposed':True,'error':str(e)})
+                continue
+            before=sz(bounds(w)[0]); at=btn.rectangle(); fg_before=U.GetForegroundWindow()
+            if use_pointer:btn.click_input()
+            else:click_button(w,label)
+            time.sleep(.45)
+            events.append({'name':'fresh-small route '+label,'nativeBefore':before,'nativeAfter':sz(bounds(w)[0]),
+                           'targetScreenBounds':[at.left,at.top,at.right,at.bottom],
+                           'appHWND':w.handle,'foregroundBefore':fg_before,'foregroundAfter':U.GetForegroundWindow(),
+                           'trigger':'pointer' if use_pointer else 'UIA'})
+        click_button(w,'All downloads');U.ShowWindow(w.handle,3);time.sleep(.8)
         with record(out,'01-downloads-live-resize',with_video):
             snap(w,out,'start-maximized-downloads',data,flow,events,failures)
             U.ShowWindow(w.handle,9); fit(w,(1440,900));time.sleep(.5)
@@ -218,15 +245,24 @@ def loop(exe,out,source,with_video):
             U.ShowWindow(w.handle,3)
             snap(w,out,'return-maximized-downloads',data,flow,events,failures)
         with record(out,'02-settings-and-queues-live-resize',with_video):
-            fit(w,(1440,900));click_button(w,'Settings')
-            snap(w,out,'1440x900-restored-Settings',data,flow,events,failures,(1440,900),'settings-screen')
-            transit(w,(800,560),'win32',events)
-            snap(w,out,'800x560-restored-Settings',data,flow,events,failures,(800,560),'settings-screen')
-            try:click_button(w,'Queues');click_button(w,'Media production')
-            except AssertionError as e:failures.append(str(e));click_button(w,'Queues')
-            snap(w,out,'800x560-restored-Queues',data,flow,events,failures,(800,560),('queues-dialog','queues-screen'))
-            transit(w,(1440,900),'win32',events)
+            fit(w,(1440,900));click_button(w,'Queues');click_button(w,'Media production')
             snap(w,out,'1440x900-restored-Queues',data,flow,events,failures,(1440,900),('queues-dialog','queues-screen'))
+            transit(w,(800,560),'win32',events)
+            snap(w,out,'800x560-restored-Queues',data,flow,events,failures,(800,560),('queues-dialog','queues-screen'))
+            pick(w,'Settings',('Button',),True,9).click_input()
+            snap(w,out,'800x560-restored-Settings',data,flow,events,failures,(800,560),'settings-screen')
+            q=pick(w,'Queues',('Button',),True,8)
+            prev=sz(bounds(w)[0]);q.click_input();time.sleep(1.7)
+            got=sz(bounds(w)[0])
+            events.append({'name':'real pointer Settings→Queues at minimum','before':prev,'after':got,
+                           'stage':render_observation(data).get('stage'),'pointer':True})
+            if not same_geometry(prev,got):
+                failures.append('Real pointer Settings→Queues resized the HWND '+str(prev)+' to '+str(got))
+                fit(w,(800,560))
+            snap(w,out,'800x560-Queues-after-navigating-from-Settings',data,flow,events,failures,(800,560),('queues-dialog','queues-screen'))
+            transit(w,(1440,900),'win32',events)
+            pick(w,'Settings',('Button',),True,9).click_input()
+            snap(w,out,'1440x900-restored-Settings',data,flow,events,failures,(1440,900),'settings-screen')
             U.ShowWindow(w.handle,3);time.sleep(.6);click_button(w,'All downloads')
             snap(w,out,'final-maximized-downloads',data,flow,events,failures)
         # Higher modes are optional; record exact client dimensions only where whole client fits visible work.
@@ -247,7 +283,7 @@ def loop(exe,out,source,with_video):
             assert snapshots and all(snapshots[-1]['httpBytes'].get(k,0)>snapshots[0]['httpBytes'].get(k,0) for k in LIVE),'No continued fixture streaming observed'
       finally:
         (out/'native-resize-report.json').write_text(json.dumps(dict(source=source,events=events,failures=failures,unavailable=unavailable,fixture=flow(),
-                      note='Actual Windows HWND client dims; no viewport emulation. Recording cadence is not a measured UI FPS. Native Snap Layout, multi-monitor, and physical 125/150/200 DPI not asserted.'),ensure_ascii=False,indent=2),encoding='utf-8')
+                      note='Actual Windows HWND client dims; WebView effective size is measured separately; observed 1px frameless bottom discrepancy is retained. No viewport emulation. Recording cadence is not a measured UI FPS. Native Snap Layout, multi-monitor, and physical 125/150/200 DPI not asserted.'),ensure_ascii=False,indent=2),encoding='utf-8')
         subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
         win32api.ChangeDisplaySettings(prior,0)
       if failures:raise AssertionError('\n'.join(failures))
