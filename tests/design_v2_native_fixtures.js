@@ -162,11 +162,16 @@
   const saveCue=document.getElementById('settings-saved-hint');
   sample.settingsResult=saveCue?{state:saveCue.dataset.saveResult,text:saveCue.textContent}:null;
   const currentSettingsPanel=document.querySelector('#settings-scroll [data-setting-group]:not([hidden])');
-  const endControls=currentSettingsPanel?[...currentSettingsPanel.querySelectorAll('button,input,textarea,select,summary')].filter(n=>n.getClientRects().length):[];
+  const settingsAdvanced=currentSettingsPanel?.querySelector('details.v2-settings-advanced');
+  const endControls=currentSettingsPanel?[...currentSettingsPanel.querySelectorAll('button,input,textarea,select,summary')].filter(n=>{
+   const closed=n.closest('details:not([open])');
+   return n.getClientRects().length>0&&(!closed||closed.firstElementChild===n);
+  }):[];
   const endControl=endControls.at(-1), endRect=endControl?.getBoundingClientRect(), scrollRect=scroll?.getBoundingClientRect();
   sample.settingsScroll=scroll?{
    top:scroll.scrollTop,fullHeight:scroll.scrollHeight,viewportHeight:scroll.clientHeight,
    rect:scroll.getBoundingClientRect().toJSON(),
+   advancedOpen:settingsAdvanced?.open,advancedSummary:settingsAdvanced?.querySelector('summary')?.getBoundingClientRect().toJSON(),
    lastControl:endControl?.getAttribute('aria-label')||endControl?.textContent?.trim()||endControl?.id,
    lastControlAtEnd:!!(endRect&&scrollRect&&inViewport(endControl)&&endRect.bottom<=scrollRect.bottom+1&&endRect.top>=scrollRect.top-1),
    keepInViewport:inViewport([...scroll.querySelectorAll('button')].find(x=>x.textContent.trim()==='Keep'))

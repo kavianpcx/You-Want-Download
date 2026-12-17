@@ -765,11 +765,22 @@ def main():
                 r=scroller['rect'];dpr=initial['viewport']['dpr']
                 anchor=(origin.x+round(dpr*(r['x']+r['width']/2)),
                         origin.y+round(dpr*(r['y']+r['height']/2)))
-                if scroller['fullHeight']>scroller['viewportHeight']+2:
+                def scroll_end():
                     for _ in range(3):
                         mouse.scroll(coords=anchor,wheel_dist=-12)
                         time.sleep(.28)
+                if scroller['fullHeight']>scroller['viewportHeight']+2:scroll_end()
                 end=sample_layout(w,'premium-settings-'+key+'-at-end-800x560')['settingsScroll']
+                if section=='Downloads' and not end.get('advancedOpen'):
+                    # HTML details can report client rects for collapsed
+                    # children but they are not user-reachable until opened.
+                    summary=end.get('advancedSummary')
+                    assert summary and summary['height']>0, end
+                    mouse.click(coords=(origin.x+round(dpr*(summary['x']+summary['width']/2)),
+                                        origin.y+round(dpr*(summary['y']+summary['height']/2))))
+                    scroll_end()
+                    end=sample_layout(w,'premium-settings-'+key+'-advanced-at-end-800x560')['settingsScroll']
+                    assert end['advancedOpen'],end
                 assert abs(max(0,end['fullHeight']-end['viewportHeight'])-end['top'])<=2, end
                 assert end['lastControlAtEnd'], (section,end)
                 if section=='Appearance':
