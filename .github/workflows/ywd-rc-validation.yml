@@ -1,7 +1,7 @@
-name: Matched Windows work-area and rendered typography comparison
+name: Inspect actual WebView2 Font Fallback for V2
 on:
   push:
-    branches: ['qa/ywd-independent-probe']
+    branches: ['qa/ywd-independent-font-audit']
 permissions:
   contents: read
 jobs:
@@ -40,49 +40,29 @@ jobs:
       - name: Provision isolated audit tooling
         shell: pwsh
         run: |
-          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32 playwright==1.55.0
           if ($LASTEXITCODE -ne 0) { throw 'Windows observation tooling unavailable' }
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
           if ($LASTEXITCODE -ne 0) { throw 'Wails unavailable' }
-      - name: Build exact candidate and measure startup before adding any probe
-        if: matrix.label == 'after'
+      - name: Build Wails inspection package (desktop DevTools enabled for this job only)
         shell: pwsh
+        working-directory: application
         run: |
-          Push-Location application
-          if ((git rev-parse HEAD).Trim() -ne '${{ matrix.sha }}') { throw 'Incorrect source' }
           go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
-          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
-          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags '-X main.Version=0.5.35'
-          if ($LASTEXITCODE -ne 0) { throw 'Ordinary Wails package failed' }
-          $exe=(Resolve-Path 'build/bin/You-Want-Download.exe').Path
-          Pop-Location
-          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.35-Portable.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.35/You-Want-Download-0.5.35-Portable.exe' -OutFile $base
-          $sha=(Get-FileHash $exe).Hash.ToLowerInvariant()
-          python -u tests/windows_rc_startup_compare.py --baseline $base --candidate $exe --baseline-sha256 '4c4b96b45a4d20391106112fd7ad73b28f06c7c50e0bd269e35a115293876f70' --candidate-sha256 $sha --output audit-result/performance
-          if ($LASTEXITCODE -ne 0) { throw 'Ordinary startup comparison did not pass' }
-      - name: Build a temporary renderer-observation package
-        if: always()
+          if ($LASTEXITCODE -ne 0) { throw 'Browser helper failed to build' }
+          wails build -devtools -platform windows/amd64 -webview2 embed -o You-Want-Download-FontAudit.exe -ldflags '-X main.Version=0.5.35'
+          if ($LASTEXITCODE -ne 0) { throw 'Desktop inspection package failed to build' }
+      - name: Try to read the actual WebView2 platform font runs via isolated loopback
         shell: pwsh
         run: |
-          python tests/windows_rc_install_visual_probe.py application
-          if ($LASTEXITCODE -ne 0) { throw 'Unable to attach observation-only instrumentation' }
-          Push-Location application
-          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
-          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
-          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download-Probe.exe -ldflags '-X main.Version=0.5.35'
-          if ($LASTEXITCODE -ne 0) { throw 'Temporary native probe failed to build' }
-          Pop-Location
-      - name: Capture actual screen, scaling, and computed styles
-        if: always()
-        shell: pwsh
-        run: |
-          python -u tests/windows_rc_probe_driver.py 'application/build/bin/You-Want-Download-Probe.exe' --label ${{ matrix.label }} --source-sha ${{ matrix.sha }} --out audit-result/native-probe
-          if ($LASTEXITCODE -ne 0) { throw 'Native renderer audit did not finish' }
+          $p=(Resolve-Path 'application/build/bin/You-Want-Download-FontAudit.exe').Path
+          $sha=(Get-FileHash $p).Hash.ToLowerInvariant()
+          python -u tests/windows_rc_visual_audit.py $p --sha256 $sha --out audit-result
+          if ($LASTEXITCODE -ne 0) { throw 'Platform font DevTools observation unsupported on this runner' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ywd-native-observation-${{ matrix.label }}
+          name: ywd-platform-fonts-${{ matrix.label }}
           path: audit-result/**
           if-no-files-found: warn
           retention-days: 10
