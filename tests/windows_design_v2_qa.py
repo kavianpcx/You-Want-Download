@@ -654,7 +654,7 @@ def main():
                 assert part and part['displayed'] and not part['clipped'],'Long filename extension disappeared'
                 row.click_input(button='right',coords=(min(120,r.width()//3),r.height()//2))
                 try:
-                    pick(w,'Properties',('MenuItem','Button'),True,8)
+                    pick(w,'Download properties…',('MenuItem','Button'),False,8)
                     pic(w,'premium-context-menu')
                     sample_layout(w,'premium-context-menu')
                 finally:send_keys('{ESC}')

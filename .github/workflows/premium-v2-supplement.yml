@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/premium-v2-supplement.yml'
       - 'tests/windows_premium_resize_video.py'
+      - 'tests/windows_desktop_properties_qa.py'
 permissions:
   contents: read
   actions: read

@@ -64,7 +64,14 @@ def run(exe, out, mode):
                 screenshot(pwin,'unavailable-'+name.split()[0].lower())
                 pick(pwin,'Close',('Button',),False,10).click_input()
                 wait(lambda:not any(win.is_visible() for win in desktop.windows(title='You Want Download - Download properties')),'Transfer Properties did not close normally',8)
-            pwin=properties(actual)
+            done=row(actual)
+            done.click_input(button='right',coords=(110,max(4,done.rectangle().height()//2)))
+            menu_label='Download properties…' if mode=='v2' else 'Properties…'
+            menu=pick(w,menu_label,('MenuItem','Button'),False,10)
+            screenshot(w,'file-context-menu')
+            menu.click_input()
+            pwin=win('You Want Download - Download properties',timeout=15)
+            pick(pwin,actual,('Text','Edit'),True,12)
             btn=pick(pwin,'Windows Properties…',('Button',),False,12)
             pick(pwin,'Date added',('Text',),False,10)
             pick(pwin,'Configured default connections',('Text',),False,10)
@@ -85,7 +92,7 @@ def run(exe, out, mode):
             pick(real,'Cancel',('Button',),False,10).click_input()
             wait(lambda:shell() is None,'Native sheet did not close',8)
             assert (dst/actual).read_bytes()==b'local control data\n','Opening Properties changed the file'
-            (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True),ensure_ascii=False))
+            (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True,propertiesFromContextMenu=True),ensure_ascii=False))
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
 
