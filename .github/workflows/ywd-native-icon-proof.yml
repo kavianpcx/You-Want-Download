@@ -2,6 +2,7 @@ name: Native registered file icons and live reassociation (QA only)
 on:
   push:
     branches: ['qa/ywd-native-icon-proof']
+    paths: ['tests/windows_native_icon_smoke.py']
 permissions:
   contents: read
 jobs:
@@ -10,7 +11,7 @@ jobs:
     timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
-      CANDIDATE_SHA: ab584d373d4e7b44f5f3cb3d92ac70720142bc42
+      CANDIDATE_SHA: da04cd066d5f12f9b61b2f29e90153b6af0f739b
     steps:
       - uses: actions/checkout@v4
         with:
