@@ -1,0 +1,84 @@
+name: Final Owner repeat of fresh-profile startup only
+on:
+  push:
+    branches: ['qa/final-premium-owner-startup']
+permissions:
+  contents: read
+jobs:
+  performance-windows:
+    if: github.ref_name == 'qa/final-premium-owner-startup'
+    name: Comparative Windows startup and resource QA (${{ matrix.design }} / ${{ matrix.group }} / ${{ matrix.comparison || 'historical' }}, no release)
+    runs-on: windows-latest
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {design: v2, group: fresh100, comparison: public, repeats: '8'}
+          - {design: v2, group: fresh100, comparison: reviewed, repeats: '8'}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require only QA harness differences from the exact candidate
+        shell: bash
+        run: |
+          paths=$(git diff --name-only 9e45d7936b39b28e67d063555c2b42504fb9453b HEAD)
+          if grep -Ev '^(tests/(design_v2_qa_bridge\.go\.txt|design_v2_perf_probe\.js|windows_design_v2_perf\.py)|\.github/workflows/final-owner-startup-receipt\.yml)$' <<< "$paths"; then
+            echo "Production files differ from the pinned candidate."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.comparison == 'reviewed' && '1055af2f44cfe0c9cc5cb7d3bb2fedee4fd7a9aa' || matrix.group == 'warm-prior' && 'fc92a76a0621dde192615a7f2239900545dab54b' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'v0.5.36' }}
+          path: benchmark-baseline
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build exact baseline and candidate with the same QA timing probe
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Installing build tool failed' }
+          $probe = Resolve-Path tests/design_v2_perf_probe.js
+          $bridge = Resolve-Path tests/design_v2_qa_bridge.go.txt
+          foreach ($edition in @(@{Folder='benchmark-baseline'; Name='YWD-Perf-Baseline.exe'}, @{Folder='.'; Name='YWD-Perf-Candidate.exe'})) {
+            Push-Location $edition.Folder
+            try {
+              Copy-Item $probe frontend/dist/design-v2-perf-probe.js
+              Copy-Item $bridge app_qa_measurement.go
+              $page = 'frontend/dist/index.html'
+              $html = Get-Content -Raw -Encoding utf8 $page
+              $anchor = '<script defer src="app.js"></script>'
+              if (!$html.Contains($anchor)) { throw 'Performance instrumentation insertion point missing' }
+              $html.Replace($anchor, '<script defer src="design-v2-perf-probe.js"></script>' + $anchor) | Set-Content -Encoding utf8NoBOM $page
+              go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+              if ($LASTEXITCODE -ne 0) { throw ('Building browser helper for ' + $edition.Name + ' failed') }
+              wails build -platform windows/amd64 -webview2 embed -o $edition.Name -ldflags '-X main.Version=0.5.36'
+              if ($LASTEXITCODE -ne 0) { throw ('Building ' + $edition.Name + ' failed') }
+            } finally { Pop-Location }
+          }
+      - name: Run isolated repeated startup benchmark
+        timeout-minutes: 16
+        env:
+          YWD_PERF_DESIGN: ${{ matrix.design }}
+          YWD_PERF_GROUP: ${{ matrix.group }}
+          YWD_PERF_CANDIDATE_SHA: '9e45d7936b39b28e67d063555c2b42504fb9453b'
+          YWD_PERF_REPEATS: ${{ matrix.repeats }}
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          $env:YWD_PERF_BASELINE_SHA = (git -C benchmark-baseline rev-parse HEAD).Trim()
+          python tests/windows_design_v2_perf.py benchmark-baseline/build/bin/YWD-Perf-Baseline.exe build/bin/YWD-Perf-Candidate.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-repeat-startup-${{ matrix.design }}-${{ matrix.group }}-${{ matrix.comparison || 'historical' }}
+          path: qa-design-v2-perf/
+          if-no-files-found: warn
+          retention-days: 7
