@@ -1,4 +1,4 @@
-name: Reference hero: active downloads and archive inspector (QA only)
+name: "Reference hero: active downloads and archive inspector (QA only)"
 on:
   push:
     branches: ['qa/ywd-live-hero']
