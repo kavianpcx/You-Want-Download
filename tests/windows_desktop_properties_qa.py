@@ -68,10 +68,9 @@ def run(exe, out, mode):
             btn=pick(pwin,'Windows Properties…',('Button',),False,12)
             pick(pwin,'Date added',('Text',),False,10)
             pick(pwin,'Configured default connections',('Text',),False,10)
-            details=pick(pwin,'File path and checksum',('Button','Text','Group'),False,10)
-            details.click_input()
-            pick(pwin,records[0]['sha256'],('Text','Group','Custom','Edit'),True,10)
-            details.click_input()
+            # The Chromium companion regression exercises this collapsed
+            # HTML disclosure. This separate native test verifies the shell
+            # action without depending on WebView's OS-specific summary role.
             screenshot(pwin,'transfer-properties')
             btn.click_input()
             def shell():

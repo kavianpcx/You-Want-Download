@@ -16,7 +16,8 @@ import time
 
 from pywinauto import Desktop
 import win32api
-from windows_design_v2_qa import pick, wait
+import win32con
+from windows_design_v2_qa import pick, screen_mode, wait
 
 TOTAL = 32 * 1024 * 1024
 CHUNK = bytes(range(256)) * 256
@@ -85,7 +86,7 @@ def capture(exe, out):
     large_h = min(900, work.bottom-oy-16)
     large_w -= large_w % 2
     large_h -= large_h % 2
-    if large_w < 1050 or large_h < 630:
+    if large_w < 940 or large_h < 630:
         raise RuntimeError(f'Hosted work area too small for varying test sizes: {screen}')
     measurements = []
     video_path = out/'continuous-resize.mp4'
@@ -196,4 +197,8 @@ if __name__=='__main__':
     parser.add_argument('exe',type=lambda x:Path(x).resolve(strict=True))
     parser.add_argument('--out',required=True,type=lambda x:Path(x).resolve())
     args=parser.parse_args()
-    capture(args.exe,args.out)
+    desktop=screen_mode()
+    try:
+        capture(args.exe,args.out)
+    finally:
+        if desktop:win32api.ChangeDisplaySettings(desktop,0)
