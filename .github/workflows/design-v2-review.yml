@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   visual-windows:
-    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[toolbar-only]') && !contains(github.event.head_commit.message, '[premium-throughput]'))
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[craft-baseline]') && !contains(github.event.head_commit.message, '[toolbar-only]') && !contains(github.event.head_commit.message, '[premium-throughput]'))
     name: Native Windows design review (no release)
     runs-on: windows-latest
     timeout-minutes: 26
@@ -100,12 +100,12 @@ jobs:
     timeout-minutes: 23
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[premium-throughput]') && '{"design":["v2"],"group":["small"]}' || '{"design":["original","v2"],"group":["small","medium","large"]}') }}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[craft-baseline]') && '{"design":["v2"],"group":["warm-public"]}' || contains(github.event.head_commit.message || '', '[craft-qa]') && '{"include":[{"design":"original","group":"small"},{"design":"original","group":"medium"},{"design":"original","group":"large"},{"design":"v2","group":"small"},{"design":"v2","group":"medium"},{"design":"v2","group":"large"},{"design":"v2","group":"warm-public"},{"design":"v2","group":"warm-prior"}]}' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '{"design":["v2"],"group":["small"]}' || '{"design":["original","v2"],"group":["small","medium","large"]}') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ${{ contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'v0.5.36' }}
+          ref: ${{ matrix.group == 'warm-prior' && 'fc92a76a0621dde192615a7f2239900545dab54b' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'v0.5.36' }}
           path: benchmark-baseline
       - uses: actions/setup-go@v5
         with:
@@ -133,6 +133,8 @@ jobs:
               $anchor = '<script defer src="app.js"></script>'
               if (!$html.Contains($anchor)) { throw 'Performance instrumentation insertion point missing' }
               $html.Replace($anchor, '<script defer src="design-v2-perf-probe.js"></script>' + $anchor) | Set-Content -Encoding utf8NoBOM $page
+              go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+              if ($LASTEXITCODE -ne 0) { throw ('Building browser helper for ' + $edition.Name + ' failed') }
               wails build -platform windows/amd64 -webview2 embed -o $edition.Name -ldflags '-X main.Version=0.5.36'
               if ($LASTEXITCODE -ne 0) { throw ('Building ' + $edition.Name + ' failed') }
             } finally { Pop-Location }
@@ -142,8 +144,10 @@ jobs:
         env:
           YWD_PERF_DESIGN: ${{ matrix.design }}
           YWD_PERF_GROUP: ${{ matrix.group }}
+          YWD_PERF_CANDIDATE_SHA: ${{ github.sha }}
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          $env:YWD_PERF_BASELINE_SHA = (git -C benchmark-baseline rev-parse HEAD).Trim()
           python tests/windows_design_v2_perf.py benchmark-baseline/build/bin/YWD-Perf-Baseline.exe build/bin/YWD-Perf-Candidate.exe
       - uses: actions/upload-artifact@v4
         if: always()
@@ -153,7 +157,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   installed-toolbar:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[premium-throughput]')
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[premium-throughput]') && !contains(github.event.head_commit.message, '[craft-baseline]'))
     name: Installed browser toolbar review (no release)
     runs-on: ubuntu-24.04
     timeout-minutes: 12

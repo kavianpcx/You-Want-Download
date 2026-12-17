@@ -246,6 +246,31 @@ def paired_throughput(rows):
                 median_paired_delta=statistics.median(y-x for _,x,y in valid)))
     return out
 
+def paired_startup(rows):
+    """Match baseline and candidate from one repeat, on one runner, by exact startup marker."""
+    grouped={}
+    marks={'usable_shell':'ywd-shell-usable','first_rows':'ywd-history-first-window',
+           'full_hydration':'ywd-history-complete'}
+    for row in rows:
+        if row.get('error') or row['kind'] not in ('warm','fresh-profile'): continue
+        key=(row['dataset'],row['requested_design'],row['kind'],row['repeat'])
+        grouped.setdefault(key,{})[row['edition']]=row
+    output=[]
+    for n,design,kind in sorted({k[:3] for k in grouped}):
+        for label,marker in marks.items():
+            samples=[]
+            for (size,which,phase,i),pair in sorted(grouped.items()):
+                if (size,which,phase)!=(n,design,kind) or pair.keys()!={'baseline','candidate'}:continue
+                if any(marker not in r['marks'] for r in pair.values()):continue
+                before,after=(pair[k]['webview_time_origin_from_launch_ms']+pair[k]['marks'][marker] for k in ('baseline','candidate'))
+                samples.append({'repeat':i,'baseline_ms':round(before,2),'candidate_ms':round(after,2),'delta_ms':round(after-before,2)})
+            if samples:
+                deltas=[r['delta_ms'] for r in samples]
+                output.append(dict(dataset=n,design=design,kind=kind,metric=label,pairs=len(deltas),
+                    median_paired_delta_ms=statistics.median(deltas),delta_range_ms=[min(deltas),max(deltas)],
+                    candidate_slower_pairs=sum(x>0 for x in deltas),trials=samples))
+    return output
+
 def main():
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':raise RuntimeError('Disposable Windows GitHub runner only')
     OUT.mkdir(exist_ok=True)
@@ -253,10 +278,12 @@ def main():
     requested=os.environ.get('YWD_PERF_DESIGN','')
     group=os.environ.get('YWD_PERF_GROUP','')
     designs=[requested] if requested in ('original','v2') else ['original','v2']
-    datasets={'small':[0,10],'medium':[100,1000],'large':[5000,10000]}.get(group,[0,10,100,1000,5000,10000])
+    targeted=group in ('warm-prior','warm-public')
+    repeats=8 if targeted else 3
+    datasets={'warm-prior':[10000],'warm-public':[10000],'small':[0,10],'medium':[100,1000],'large':[5000,10000]}.get(group,[0,10,100,1000,5000,10000])
     limits={'cold':'First launch with a new WebView user-data directory; OS disk cache is not flushed. Baseline/candidate alternate order.',
             'warm':'Second process launch with the same profile, still a new main process.',
-            'sampling':'Three fresh-profile / warm pairs per design, edition, dataset; small sample p95 is descriptive.',
+            'sampling':f'{repeats} fresh-profile / warm pairs per design, edition, dataset; sample p95 is descriptive. Exact-marker per-pair deltas are also reported; no interpolation of missing baseline markers.',
             'memory':'Descendants visible to psutil only; no excluded/shared process attribution or lifetime peak claimed. Startup peak is sampled at 100ms before and after ready.',
             'pressure':'Optional bounded single-process CPU workload; no memory/storage pressure imposed on hosted Windows.',
             'missing':'No OS-exhaustion tests, Internet/maximum throughput claims, GPU benchmarks, or true system-cold result. Historical baseline lacks production hydration marks.',
@@ -264,7 +291,7 @@ def main():
             'transfer_soak':'Four paired trials per build/design, alternated order on the same runner, each with four overlapping 16-MiB loopback files and SHA-256 verification. Report first long request to final server write separately from durable client completion; server writes can be buffered. CPU covers living descendants only. First trial also performs 120 DOM navigation switches; not physical input or a long-duration leak test.',
             'native_window':'First UIA visibility observation includes probe overhead; not the usable shell milestone.'}
     def save():
-        (OUT/'windows-performance.json').write_text(json.dumps(dict(host=platform.platform(),cpu_count=os.cpu_count(),physical_ram=psutil.virtual_memory().total,limits=limits,scenarios=rows,summary=summary(rows),transfer_soak=soaks,paired_throughput=paired_throughput(soaks)),indent=2))
+        (OUT/'windows-performance.json').write_text(json.dumps(dict(host=platform.platform(),cpu_count=os.cpu_count(),physical_ram=psutil.virtual_memory().total,source=dict(baseline=os.environ.get('YWD_PERF_BASELINE_SHA'),candidate=os.environ.get('YWD_PERF_CANDIDATE_SHA')),limits=limits,scenarios=rows,summary=summary(rows),paired_startup=paired_startup(rows),transfer_soak=soaks,paired_throughput=paired_throughput(soaks)),indent=2))
     for design in designs if group in ('','small') else []:
         for repeat in range(4):
             executions=list(zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])))
@@ -276,7 +303,7 @@ def main():
                 print('transfer-soak',repeat,edition,design,result.get('error','ok'),flush=True)
     for n in datasets:
       for design in designs:
-       for repeat in range(3):
+       for repeat in range(repeats):
         executions=list(zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])))
         if repeat%2:executions.reverse()
         for edition,exe in executions:
