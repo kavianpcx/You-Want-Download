@@ -102,6 +102,13 @@ def main(exe,out,source):
         item.click_input(coords=(110,max(4,item.rectangle().height()//2)))
         proof['details']=icon(data,'Details','rar',target_hash=before['hash'])
         screen(w,out,'main-Downloads-active-archive-and-Details')
+        click_button(w,'Properties')
+        properties=native_window(desktop,'You Want Download - Download properties',lambda:{proc.pid,*[p.pid for p in psutil.Process(proc.pid).children(recursive=True)]},30)
+        proof['nativeProperties']=icon(data,'Properties','rar','companion',before['hash'])
+        screen(properties,out,'native-Download-Properties-associated-icon')
+        pick(properties,'Close download properties',('Button',),True,8).click_input()
+        wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Download properties')),'native Properties did not dismiss',10)
+        w.set_focus()
         click_button(w,'Close details')
         click_button(w,'Queues');click_button(w,'Workstation setup')
         zip_icon=icon(data,'Queues','zip');proof['queues']=zip_icon
