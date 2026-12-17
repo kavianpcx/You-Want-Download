@@ -253,11 +253,29 @@ def verify(args, out, report, temp):
         except Exception:pass
         raise
       finally:
+        # Keep the actual upgrade result distinct from disposal of the isolated
+        # CI install. Preserve failures and wait for the real helper to release
+        # the verified launch before starting the separately checked uninstall.
+        import sys
+        primary_error=sys.exc_info()[0] is not None
         if exe.is_file():
-            try:uninstall(app_dir)
-            except Exception:
+            try:
+                wait(lambda:not any((entry/'handoff.json').is_file() or (entry/'ready').is_file()
+                                    for entry in cache.glob('update-*')),
+                     'Updater did not finish releasing its private handoff',30)
                 shutdown(exe)
-                raise
+                # The downloader/WebView tree and Defender can briefly retain
+                # handles, even after the app process is gone.
+                time.sleep(2)
+                uninstall(app_dir)
+                report['cleanup']={'passed':True}
+            except Exception as cleanup_error:
+                report['cleanup']={'passed':False,'error':str(cleanup_error),
+                                   'app_path_exists':exe.exists(),
+                                   'uninstaller_exists':(app_dir/'Uninstall.exe').exists(),
+                                   'registry_location':readreg(UNINSTALL,'InstallLocation')}
+                shutdown(exe)
+                if not primary_error: raise
 
 
 def window_for_with_timeout(desktop,path,old_pid,timeout):
