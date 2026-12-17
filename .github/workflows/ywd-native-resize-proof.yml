@@ -2,6 +2,7 @@ name: Native Windows restored resize and live interaction (QA only)
 on:
   push:
     branches: ['qa/ywd-native-resize-proof']
+    paths: ['tests/windows_rc_native_resize.py']
 permissions:
   contents: read
 jobs:
@@ -10,7 +11,7 @@ jobs:
     timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
-      CANDIDATE_SHA: 7c8865d0aa20e358d640dae0778152836fbf3aa6
+      CANDIDATE_SHA: c5f2f98484b81f4a9476884e1c82add9bb33e65a
     steps:
       - uses: actions/checkout@v4
         with:
