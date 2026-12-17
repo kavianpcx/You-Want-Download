@@ -95,6 +95,16 @@ def snap(w,out,label,data,flow,events,failures,expected=None,stage=None,inspecto
         except AssertionError:failures.append(label+': wrong view '+str(obs.get('stage')))
     if inspector is not None and bool(obs.get('resizeInspectorVisible'))!=inspector:
         failures.append(label+': Details visibility failed')
+    root_extent=obs.get('scroll',[])
+    web_client=obs.get('client',[])
+    if root_extent and web_client and root_extent[0]>web_client[0]+1:
+        failures.append(label+': WebView horizontal overflow '+str(root_extent[0]-web_client[0]))
+    if inspector:
+        want_overlay=bool(expected and (expected[0]<1280 or expected[1]<740))
+        got_overlay=obs.get('resizeInspectorPosition') in ('absolute','fixed')
+        if want_overlay!=got_overlay:failures.append(label+': expected inspector overlay='+str(want_overlay))
+        identity=next((x.get('text','') for x in obs.get('roles',[]) if x.get('role')=='inspector'),'')
+        if PACKAGE not in identity:failures.append(label+': inspector selection identity not preserved '+repr(identity))
     work=native['work']
     if not(client[0]>=work[0] and client[1]>=work[1] and client[2]<=work[2] and client[3]<=work[3]):
         failures.append(label+': native client clipped by work area')
