@@ -228,6 +228,14 @@ html[data-interface-design="v2"] #downloads-screen .v2-package-child{
  margin-inline:0;inline-size:100%;block-size:40px;min-block-size:40px;border-radius:0;padding-inline-start:28px;
 }
 html[data-interface-design="v2"] #downloads-screen .v2-package-last-child{border-end-start-radius:var(--v2-radius);border-end-end-radius:var(--v2-radius)}
+html[data-interface-design="v2"] #downloads-screen .v2-package-more{
+ background:var(--v2-surface);align-items:center;
+}
+html[data-interface-design="v2"] #downloads-screen .v2-package-more>div{grid-column:1/-1;min-inline-size:0}
+html[data-interface-design="v2"] #downloads-screen .v2-package-more button{
+ min-block-size:28px;padding:2px 6px;max-inline-size:100%;border:0;background:transparent;
+}
+html[data-interface-design="v2"] #downloads-screen .v2-package-more button[aria-expanded=true] svg{rotate:-90deg}
 html[data-interface-design="v2"] #downloads-screen .v2-package-child .file-icon{inline-size:24px;block-size:24px;flex-basis:24px}
 html[data-interface-design="v2"] #downloads-screen .v2-package-child .file-text strong{font-size:var(--v2-caption)}
 html[data-interface-design="v2"] .v2-package-name{min-inline-size:0;display:flex;align-items:center;gap:8px}

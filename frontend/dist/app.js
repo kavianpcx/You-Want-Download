@@ -630,12 +630,12 @@ function row(i){
    const index=e.key==='Home'?0:e.key==='End'?last:current+(e.key==='ArrowDown'?1:-1);
    if(index>=0&&index<=last){
     e.preventDefault();
-    if(e.shiftKey&&!listRows[index].v2Group)selectRow(listRows[index].id,{range:true});
+    if(e.shiftKey&&!listRows[index].v2Group&&!listRows[index].v2GroupMore)selectRow(listRows[index].id,{range:true});
     focusDownloadIndex(index);
    }
   }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
    const next=e.key==='ArrowDown'?r.nextElementSibling:r.previousElementSibling;
-   if(next?.dataset.id){e.preventDefault();if(e.shiftKey)selectRow(next.dataset.id,{range:true});next.focus()}
+   if(next?.dataset.id){e.preventDefault();if(e.shiftKey&&!next.classList.contains('v2-package-more'))selectRow(next.dataset.id,{range:true});next.focus()}
   }
  });
  return r;
@@ -739,7 +739,7 @@ function paintDownloadWindow(){
    const cells=document.createDocumentFragment(), offset=list.scrollTop;
    if(first)cells.append(spacer(offsetForRow(first)));
    for(const [j,item] of show.entries()){
-    const entry=item.v2Group?window.ywdV2Downloads.groupRow(item):row(item);
+    const entry=item.v2Group?window.ywdV2Downloads.groupRow(item):item.v2GroupMore?window.ywdV2Downloads.moreRow(item):row(item);
     if(window.ywdV2Downloads?.rowShape)entry.dataset.v2RowShape=window.ywdV2Downloads.rowShape(item);
     if(windowed){
      entry.dataset.listIndex=String(first+j);

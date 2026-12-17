@@ -170,5 +170,25 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
             page.locator('.v2-package-row button').evaluate("el => {if(el.getAttribute('aria-expanded')==='false')el.click();}")
             page.locator('[data-id="linux-1"]').click()
             page.screenshot(path=screenshot)
-        print('PASS: V2 variable-size rows, dock/overlay, single-line actions and 800/1024/1280/1440/1920 widths.')
+        page.evaluate("""() => {
+          fixture.jobs=Array.from({length:13},(_,i)=>({id:'group-members-'+i,
+            fileName:'Thirteen part archive.part'+String(i+1).padStart(2,'0')+'.rar',
+            url:'https://fixture.example/thirteen/'+i, directory:'/downloads',status:'paused',total:1000,downloaded:147}));
+          fixture.jobs.push({id:'unrelated',fileName:'Follow-on.iso',url:'https://fixture.example/follow.iso',status:'downloading',total:1000,downloaded:147,speed:30});
+          fixture.emit();
+        }""")
+        page.locator('.v2-package-row button').click()
+        expect(page.locator('.v2-package-row progress')).to_have_count(13)
+        expect(page.locator('.v2-package-child:not(.v2-package-more)')).to_have_count(6)
+        expect(page.locator('[data-id="unrelated"]')).to_be_visible()
+        more=page.get_by_role('button',name='Show 7 more parts')
+        expect(more).to_have_attribute('aria-expanded','false')
+        assert more.locator('xpath=../..').evaluate('el => el.offsetHeight')==40
+        more.focus();more.press('Enter')
+        expect(page.locator('.v2-package-child:not(.v2-package-more)')).to_have_count(13)
+        expect(page.locator('[data-id="group-members-6"]')).to_be_focused()
+        page.get_by_role('button',name='Show fewer parts').click()
+        expect(more).to_be_focused()
+        expect(page.locator('.v2-package-child:not(.v2-package-more)')).to_have_count(6)
+        print('PASS: V2 multipart preview and keyboard disclosure, variable-size rows, dock/overlay, single-line actions and 800/1024/1280/1440/1920 widths.')
         browser.close()
