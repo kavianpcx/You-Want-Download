@@ -97,10 +97,11 @@ jobs:
           path: audit-result/**
           retention-days: 10
       - uses: actions/upload-artifact@v4
-        if: success()
+        if: always()
         with:
           name: ywd-native-desktop-windows-x64-owner-qa
           path: owner-portable/**
+          if-no-files-found: ignore
           retention-days: 10
   browser-regression:
     runs-on: ubuntu-24.04

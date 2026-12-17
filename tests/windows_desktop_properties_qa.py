@@ -66,10 +66,24 @@ def run(exe, out, mode):
                 pick(pwin,'Close',('Button',),False,10).click_input()
                 wait(lambda:not any(win.is_visible() for win in desktop.windows(title='You Want Download - Download properties')),'Transfer Properties did not close normally',8)
             pwin=properties(actual)
-            btn=pick(pwin,'Windows Properties…',('Button',),False,12)
+            pick(pwin,'Windows Properties…',('Button',),False,12)
             pick(pwin,'Date added',('Text',),False,10)
             pick(pwin,'Configured default connections',('Text',),False,10)
             screenshot(pwin,'transfer-properties')
+            pick(pwin,'Windows Properties…',('Button',),False,12).click_input()
+            def shell():
+                for x in desktop.windows():
+                    if not x.is_visible() or ('Verification sample' not in x.window_text()) or 'Properties' not in x.window_text():
+                        continue
+                    if x.class_name()=='#32770':return x
+            real=wait(shell,'No real Windows file Properties dialog',20)
+            pick(real,'General',('TabItem',),False,10)
+            pick(real,'Cancel',('Button',),False,10)
+            screenshot(real,'windows-properties')
+            pick(real,'Cancel',('Button',),False,10).click_input()
+            wait(lambda:shell() is None,'Native sheet did not close',8)
+            assert (dst/actual).read_bytes()==b'local control data\n','Opening Properties changed the file'
+            pwin.set_focus()
             exact=False
             elements=[]
             disclosure_error=''
@@ -113,21 +127,6 @@ def run(exe, out, mode):
             except Exception as e:
                 disclosure_error=str(e)
             (out/(mode+'-checksum-accessibility.json')).write_text(json.dumps({'exact':exact,'elements':elements,'error':disclosure_error},ensure_ascii=False,indent=2),encoding='utf-8')
-            # Keep genuine Windows proof independent from accessibility-tree
-            # layout issues; checksum evidence has its own explicit field.
-            btn.click_input()
-            def shell():
-                for x in desktop.windows():
-                    if not x.is_visible() or ('Verification sample' not in x.window_text()) or 'Properties' not in x.window_text():
-                        continue
-                    if x.class_name()=='#32770':return x
-            real=wait(shell,'No real Windows file Properties dialog',20)
-            pick(real,'General',('TabItem',),False,10)
-            pick(real,'Cancel',('Button',),False,10)
-            screenshot(real,'windows-properties')
-            pick(real,'Cancel',('Button',),False,10).click_input()
-            wait(lambda:shell() is None,'Native sheet did not close',8)
-            assert (dst/actual).read_bytes()==b'local control data\n','Opening Properties changed the file'
             (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True,checksumExact=exact),ensure_ascii=False))
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
