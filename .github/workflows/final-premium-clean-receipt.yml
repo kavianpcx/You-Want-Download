@@ -1,0 +1,107 @@
+name: Final Premium V2 exact binary evidence only
+on:
+  push:
+    branches: ['qa/final-premium-clean-receipt']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fresh-native:
+    name: Fresh Windows evidence from pinned clean portable
+    runs-on: windows-latest
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [workspace, secondary]
+    env:
+      CANDIDATE: '01fadbc7255514f2aad809b5f0268269c77c8b85'
+      YWD_EXACT_SOURCE_SHA: '01fadbc7255514f2aad809b5f0268269c77c8b85'
+      EXPECTED_PORTABLE: 'c1ed73f5b21ffb68f015ec48417dd5cfc0b615956fe9940f39dd3af234806e72'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Confirm no application code differs from the pinned source
+        shell: bash
+        run: |
+          paths=$(git diff --name-only "$CANDIDATE" HEAD)
+          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
+            echo 'Unexpected difference from the pinned portable source'
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17117202142'
+          path: portable
+          merge-multiple: true
+          run-id: '50055479307'
+          github-token: ${{ github.token }}
+      - name: Verify the exact clean binary and its receipt
+        shell: pwsh
+        run: |
+          if ((Get-Content portable/COMMIT.txt -Raw).Trim() -ne $env:CANDIDATE) { throw 'Unexpected candidate' }
+          $exe = 'portable/YWD-Premium-V2-Portable-QA.exe'
+          $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = ((Get-Content portable/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          if ($actual -ne $expected -or $actual -ne $env:EXPECTED_PORTABLE) { throw 'SHA-256 mismatch' }
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-go@v5
+        if: matrix.lane == 'workspace'
+        with:
+          go-version: '1.24.x'
+      - name: Prepare disposable native QA dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Prepare actual Chromium and native host
+        id: browser
+        if: matrix.lane == 'workspace'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/bin | Out-Null
+          go build -trimpath -o build/bin/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
+      - name: Demonstrate Original, V2, confirmation and actual restart
+        if: matrix.lane == 'secondary'
+        run: python tests/windows_premium_owner_portable.py portable/YWD-Premium-V2-Portable-QA.exe
+      - name: Demonstrate Transfer Properties and genuine Windows Shell Properties
+        if: ${{ !cancelled() && matrix.lane == 'secondary' }}
+        run: python tests/windows_desktop_properties_qa.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Properties
+      - name: Check both compact Queue views
+        if: ${{ !cancelled() && matrix.lane == 'secondary' }}
+        run: python tests/windows_premium_compact_queue.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Compact-Queues --commit ${{ env.CANDIDATE }} --sha256 ${{ env.EXPECTED_PORTABLE }}
+      - name: Record actual Windows resize with live transfers
+        if: ${{ !cancelled() && matrix.lane == 'secondary' }}
+        run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
+      - name: Verify and capture the primary application from the exact clean binary
+        if: ${{ !cancelled() && matrix.lane == 'workspace' }}
+        env:
+          YWD_QA_NATIVE_BROWSER: ${{ steps.browser.conclusion == 'success' && '1' || '0' }}
+        run: python tests/windows_final_portable_review.py portable/YWD-Premium-V2-Portable-QA.exe --out final-review --native-helper build/bin/ywd-browser-host.exe
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.lane == 'workspace' }}
+        with:
+          name: final-clean-workspace
+          path: final-review/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.lane == 'secondary' }}
+        with:
+          name: final-clean-secondary
+          path: |
+            supplemental/
+            qa-design-v2/owner-portable/
+          if-no-files-found: warn
+          retention-days: 7

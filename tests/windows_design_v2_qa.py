@@ -157,7 +157,8 @@ def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
     observer=WebViewObserver() if clean else None
     last_metadata={}
     if manifest:
-        if os.getenv('GITHUB_SHA') and os.environ['GITHUB_SHA']!=manifest.commit:
+        expected_source=os.getenv('YWD_EXACT_SOURCE_SHA') or os.getenv('GITHUB_SHA')
+        if expected_source and expected_source!=manifest.commit:
             raise ValueError('Portable receipt does not match the candidate under test')
         manifest.flush()
     current=screen_mode(prefer_large=clean)
@@ -541,9 +542,14 @@ def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
                         click(r,'Add to queue',('CheckBox',),True,10)
                         picker=pick(r,'Queue',('ComboBox',),True,10)
                         picker.click_input()
-                        # UI Automation exposes the WebView2 select's options only while the picker is open.
-                        pick(r,'Research library',('ListItem','Text','MenuItem','DataItem'),True,10)
-                        pic(r,'04-native-browser-import-compact-dropdown')
+                        # The overnight Research library is intentionally not an import destination.
+                        # Require a genuine non-default, unscheduled option while the picker is open.
+                        try:
+                            pick(r,'Shared downloads',('ListItem','Text','MenuItem','DataItem','TreeItem','Button'),True,10)
+                        except AssertionError:
+                            pic(r,'diagnostic-import-picker-unverified',hover=True)
+                            raise
+                        pic(r,'04-native-browser-import-compact-dropdown',hover=True)
                         send_keys('{ESC}')
                         pick(r,'Add to queue',('CheckBox',),True,10)
                         send_keys('{ESC}')
@@ -620,10 +626,10 @@ def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
                     assert (schedule.get('repeat'),schedule.get('segments'))==expected,(state,schedule)
                     pic(w,'05-queue-'+state)
                 named_queue('Shared downloads')
-                click(w,'Start queue: Shared downloads')
+                click(w,'Start queue',('Button',),True)
                 wait(lambda:any(n.startswith('/resource-6-') and wr for n,st,en,wr in requests),'queue did not transfer from loopback',15)
                 pic(w,'05-queue-active');sample_layout(w,'05-queue-active')
-                click(w,'Stop queue: Shared downloads')
+                click(w,'Stop queue',('Button',),True)
                 def held():
                     entries=json.loads((config/'downloads.json').read_text(encoding='utf-8-sig'))['items']
                     active=[e for e in entries if e.get('queueId')=='shared']
