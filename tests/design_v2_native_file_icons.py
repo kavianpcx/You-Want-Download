@@ -45,12 +45,15 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         assert not page.locator('#d').get_attribute('data-native-file-icon')
         hd=browser.new_page(viewport={'width':800,'height':560}, device_scale_factor=2)
         hd.clock.install()
-        hd.route('**/file-icon-probe',lambda route:route.fulfill(content_type='text/html',body='<html><script defer src="/file-icons.js"></script><body><span id="icon"></span></body></html>'))
+        hd.route('**/file-icon-probe',lambda route:route.fulfill(content_type='text/html',body='<html><script defer src="/file-icons.js"></script><body><span id="icon"></span><span id="second"></span></body></html>'))
         hd.add_init_script("""window.calls=[];window.finish={};window.go={main:{App:{
           DownloadTypeIconAt(suffix,size,refresh){calls.push([suffix,size,refresh]);return new Promise(resolve=>finish[suffix]=resolve)}
         }}};""")
         hd.goto(f'http://127.0.0.1:{server.server_port}/file-icon-probe')
-        hd.evaluate("window.ywdFileIcons.render(document.getElementById('icon'),'archive.rar','archives')")
+        hd.evaluate("""() => {
+            window.ywdFileIcons.render(document.getElementById('icon'),'archive.part01.rar','archives');
+            window.ywdFileIcons.render(document.getElementById('second'),'archive.part02.rar','archives');
+        }""")
         assert hd.evaluate('calls')==[['rar',64,False]]
         hd.evaluate("png=>finish.rar(png)",png)
         expect(hd.locator('#icon')).to_have_attribute('data-native-file-icon','rar')
@@ -60,6 +63,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(SimpleHTTPRequestHandler,direct
         assert hd.evaluate('calls')==[['rar',64,False],['rar',64,True]]
         hd.evaluate("finish.rar('')")
         expect(hd.locator('#icon svg')).to_have_count(1)
+        expect(hd.locator('#second svg')).to_have_count(1)
+        assert hd.evaluate('calls')==[['rar',64,False],['rar',64,True]]
         browser.close()
     server.shutdown()
 print('PASS: shared file icons are bounded, asynchronous, state-safe, and fallback-only for untrusted/invalid responses')
