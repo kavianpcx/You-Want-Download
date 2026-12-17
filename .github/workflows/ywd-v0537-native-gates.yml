@@ -6,8 +6,8 @@ permissions:
   contents: read
   actions: read
 env:
-  BUILD_RUN: '50080393452'
-  CANDIDATE: 'de82b175c69654c69d023e0a053ea30e6eb8568c'
+  BUILD_RUN: '50082352233'
+  CANDIDATE: '76548ec592fe1343a4bc9615857b1393ba8690ce'
   VERSION: '0.5.37'
 jobs:
   native:
