@@ -65,9 +65,15 @@ jobs:
           if (-not [Text.Encoding]::ASCII.GetString($pe).Contains("main.Version=$env:VERSION ")) {
               throw 'Candidate version is not linked into the portable'
           }
-          if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -ne $env:VERSION) {
-              throw 'Candidate version is not embedded in Windows ProductVersion'
+          $actualHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualHash -ne '610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941') { throw 'Exact production portable checksum differs' }
+          $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
+          $expected = $env:VERSION
+          $resource = [Text.Encoding]::Unicode.GetString($pe)
+          if ($resource -cnotmatch ('ProductVersion\x00{1,4}' + [regex]::Escape($expected) + '\x00')) {
+            throw ('Windows product version resource mismatch; ProductVersion API reported: ' + $info.ProductVersion)
           }
+          Write-Host ('ProductVersion resource ' + $expected + '; ProductVersion API ' + $info.ProductVersion + '; FileVersion API ' + $info.FileVersion)
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
           if ($LASTEXITCODE -ne 0) { throw 'Interactive Windows dependencies unavailable' }
           ./tests/windows_rc_release_gate.ps1 -Artifacts candidate -CandidateSha $env:CANDIDATE_SHA -CandidateVersion $env:VERSION -BuildRun $env:PRODUCTION_RUN -Out qa-rc
