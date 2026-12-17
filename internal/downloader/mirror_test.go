@@ -266,6 +266,7 @@ func TestVerifiedMirrorContinuesFromAnotherHTTPServer(t *testing.T) {
 	if err != nil || !bytes.Equal(got, data) || !originalContinued.Load() || !fallback.Verified || fallback.URL != originalURL {
 		t.Fatal("original fallback did not resume at the saved offset", fallback, err)
 	}
+	waitForCompletedCleanup(t, reopened, id)
 	if _, err := os.Stat(partial); !os.IsNotExist(err) {
 		t.Fatal("old part was not removed after verification")
 	}

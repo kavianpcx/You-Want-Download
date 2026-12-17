@@ -57,3 +57,24 @@ func TestTemporaryCleanupRetriesWindowsSharingViolation(t *testing.T) {
 	})
 	expectCleanupBytes(t, j.Target, []byte("published data"))
 }
+
+func TestTemporaryCleanupOpensDestinationWithExistingReadHandle(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Download destination with spaces")
+	if err := os.Mkdir(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	held, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	r := &temporaryCleanup{ID: newID(), Directory: dir, PublishedFile: "complete.bin", Parts: 1}
+	p := filepath.Join(dir, r.names()[0])
+	writeCleanupFile(t, p, []byte("complete segment"))
+	if err := cleanTemporaryReceipt(r); err != nil {
+		t.Fatalf("ordinary destination with another open read handle must support cleanup: %v", err)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatalf("verified temporary file not removed: %v", err)
+	}
+}
