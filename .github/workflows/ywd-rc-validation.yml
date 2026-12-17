@@ -1,7 +1,7 @@
-name: Matched Windows work-area and rendered typography comparison
+name: Matched Windows archive and Details evidence
 on:
   push:
-    branches: ['qa/ywd-independent-probe']
+    branches: ['qa/ywd-independent-details']
 permissions:
   contents: read
 jobs:
@@ -44,23 +44,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Windows observation tooling unavailable' }
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
           if ($LASTEXITCODE -ne 0) { throw 'Wails unavailable' }
-      - name: Build exact candidate and measure startup before adding any probe
-        if: matrix.label == 'after'
-        shell: pwsh
-        run: |
-          Push-Location application
-          if ((git rev-parse HEAD).Trim() -ne '${{ matrix.sha }}') { throw 'Incorrect source' }
-          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
-          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
-          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags '-X main.Version=0.5.35'
-          if ($LASTEXITCODE -ne 0) { throw 'Ordinary Wails package failed' }
-          $exe=(Resolve-Path 'build/bin/You-Want-Download.exe').Path
-          Pop-Location
-          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.35-Portable.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.35/You-Want-Download-0.5.35-Portable.exe' -OutFile $base
-          $sha=(Get-FileHash $exe).Hash.ToLowerInvariant()
-          python -u tests/windows_rc_startup_compare.py --baseline $base --candidate $exe --baseline-sha256 '4c4b96b45a4d20391106112fd7ad73b28f06c7c50e0bd269e35a115293876f70' --candidate-sha256 $sha --output audit-result/performance
-          if ($LASTEXITCODE -ne 0) { throw 'Ordinary startup comparison did not pass' }
       - name: Build a temporary renderer-observation package
         if: always()
         shell: pwsh
@@ -77,12 +60,12 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          python -u tests/windows_rc_probe_driver.py 'application/build/bin/You-Want-Download-Probe.exe' --label ${{ matrix.label }} --source-sha ${{ matrix.sha }} --out audit-result/native-probe
+          python -u tests/windows_rc_probe_details.py 'application/build/bin/You-Want-Download-Probe.exe' --label ${{ matrix.label }} --source-sha ${{ matrix.sha }} --out audit-result/native-probe
           if ($LASTEXITCODE -ne 0) { throw 'Native renderer audit did not finish' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ywd-native-observation-${{ matrix.label }}
+          name: ywd-native-details-${{ matrix.label }}
           path: audit-result/**
           if-no-files-found: warn
           retention-days: 10
