@@ -15,7 +15,7 @@ jobs:
           - label: before
             sha: 9439c8d7cebc61f1917377c7917c29451dc44535
           - label: after
-            sha: c5f2f98484b81f4a9476884e1c82add9bb33e65a
+            sha: dd736d137f531e51ee3abe53c1a316569b21818a
     env:
       PYTHONUTF8: '1'
     steps:

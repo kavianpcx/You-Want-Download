@@ -28,7 +28,14 @@ payload="""(function () {
     result.liveSpeed=document.querySelector('.v2-transfer-speed')?.textContent||'';
     result.chartPoints=document.querySelector('.v2-hero-chart polyline')?.getAttribute('points')||'';
     result.inspectorPoints=document.querySelector('#details polyline')?.getAttribute('points')||'';
-    result.detailVisible=!!visible(document.querySelector('#details'));
+    const details=document.querySelector('#details');
+    result.detailVisible=!!visible(details);
+    const box=e=>{const b=e?.getBoundingClientRect();return b?[b.x,b.y,b.width,b.height]:null};
+    result.detailsRect=box(details);
+    result.primaryActionRect=box(document.querySelector('.v2-transfer-actions'));
+    result.listRect=box(document.querySelector('#download-list'));
+    result.friendlyErrors=[...document.querySelectorAll('.v2-row-error')].filter(visible).map(e=>e.textContent?.trim());
+
     const checked=document.querySelector('#download-list input.row-select:checked');
     if(checked){const b=checked.getBoundingClientRect();result.selectionMarkRect=[b.x,b.y,b.width,b.height];}
     result.scheduleCheckRects=[...document.querySelectorAll('#queue-schedule-settings input[type=checkbox]:checked')].filter(visible).map(input=>{const b=input.getBoundingClientRect();return [input.id,b.x,b.y,b.width,b.height]});

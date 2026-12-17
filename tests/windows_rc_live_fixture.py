@@ -181,7 +181,15 @@ def run(exe,out,label,host,flow,design='v2'):
                 wait(lambda:render_observation(data).get('lang')==lc,'language not committed: '+lc,16)
                 click_button(w,downloads)
                 ensure_live(data,flow)
+                # The actual persistence toast has time to dismiss before review capture.
+                time.sleep(3.2)
                 capture(w,out,label+'-1440x900-rtl-'+lc,actual,data,flow)
+                click_button(w,'ناموفق' if lc=='fa' else 'فشل')
+                time.sleep(1.7)
+                capture(w,out,label+'-1440x900-rtl-'+lc+'-failed-long-name',actual,data,flow)
+                sample=render_observation(data).get('friendlyErrors',[])
+                if label=='after':
+                    assert sample and all('The file is no longer available from this link.' not in e for e in sample),('Friendly error was still English',lc,sample)
                 return
             for request in REQUESTS:
                 result,actual=switch(request)
