@@ -68,7 +68,7 @@ def capture(exe,out,host,design):
 out=Path('evidence');out.mkdir(exist_ok=True)
 exe=Path(os.environ['YWD_PACKAGE']).resolve(strict=True)
 _,prior=current()
-receipt={'source':'5fea0f9e9b55160a3b5a690c2bd17cf27799cb8b','productionRun':49956471886,'file':exe.name,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'capture':'Actual portable unmodified binary; native Windows, localized controlled data, no artifact rebuild or UI instrumentation. The browser toolbar capture is not part of this native desktop suite.'}
+receipt={'source':'3c4ee324f5b5db98003f4bfa978818fbe6e7c760','productionRun':49956819096,'file':exe.name,'sha256':hashlib.sha256(exe.read_bytes()).hexdigest(),'capture':'Actual portable unmodified binary; native Windows, localized controlled data, no artifact rebuild or UI instrumentation. The browser toolbar capture is not part of this native desktop suite.'}
 try:
     switch((1440,900))
     with local_fixture() as (host,flow):
