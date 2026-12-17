@@ -1,0 +1,51 @@
+name: Versioned Windows README gallery (QA only)
+on:
+  push:
+    branches: ['qa/ywd-native-icon-proof']
+    paths: ['tests/windows_v0536_readme_gallery.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify exact production Windows artifact
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          for ($i = 0; $i -lt 100; $i++) {
+            gh run download 49956471886 --repo "kavianpcx/You-Want-Download" --name you-want-download-windows-x64 --dir package
+            if ($LASTEXITCODE -eq 0) { break }
+            Start-Sleep -Seconds 8
+          }
+          $exe = Get-ChildItem package -Recurse -Filter 'You-Want-Download-0.5.36-Portable.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Versioned production portable artifact unavailable' }
+          Get-FileHash $exe.FullName
+          $exe.VersionInfo | Select-Object ProductVersion,FileVersion | Format-List
+          if ($exe.VersionInfo.ProductVersion -notmatch '^0\.5\.36(?:\.0)?$') { throw 'Unexpected production binary version' }
+          Add-Content $env:GITHUB_ENV "YWD_PACKAGE=$($exe.FullName)"
+      - name: Capture actual production binary from isolated profiles
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Windows observation tooling unavailable' }
+          python -u tests/windows_v0536_readme_gallery.py
+          if ($LASTEXITCODE -ne 0) { throw 'Versioned screenshot workflow incomplete' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v0536-readme-gallery
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 10
