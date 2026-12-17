@@ -278,7 +278,7 @@ html[data-interface-design="v2"] :is(.v2-package-icon,.v2-details-glyph){
 
 /* Details uses the same inspector markup and remains an overlay below 1280. */
 html[data-interface-design="v2"] #details:not([hidden]){
- position:absolute;z-index:5;inset-block:0;inset-inline-end:0;inline-size:min(344px,100%);max-block-size:none;min-inline-size:0;
+ position:absolute;grid-area:downloads;z-index:5;inset-block:0;inset-inline-end:0;inline-size:min(344px,100%);max-block-size:none;min-inline-size:0;
  background:var(--v2-surface);color:var(--v2-text);border:1px solid var(--v2-border);border-radius:var(--v2-card-radius);
  overflow:auto;padding:14px;display:block;
 }

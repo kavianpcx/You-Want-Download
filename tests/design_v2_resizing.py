@@ -31,6 +31,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
    expect(identified).to_have_class(__import__('re').compile('active'))
    expect(page.locator('#details')).to_be_visible()
    expect(page.locator('#new-download')).to_be_visible()
+   assert page.locator('#new-download').evaluate("""el => { const r=el.getBoundingClientRect();
+     return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)); }"""),(w,h)
    expect(page.locator('#close-details')).to_be_visible()
    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'),(w,h)
    assert page.locator('#download-list').evaluate('el => el.scrollWidth <= el.clientWidth + 2'), (w,h)
