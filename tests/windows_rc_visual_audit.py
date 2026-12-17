@@ -1,6 +1,7 @@
 """Audit packaged Wails/WebView2 in a disposable Windows session; never touches a real profile."""
 import argparse
 import ctypes as C
+from contextlib import contextmanager
 from ctypes import wintypes as W
 from hashlib import sha256
 import json
@@ -10,6 +11,8 @@ import socket
 import subprocess
 import tempfile
 import time
+import winreg
+import psutil
 from urllib.request import urlopen
 
 from PIL import ImageGrab
@@ -123,10 +126,37 @@ def capture_view(out,session,page,stage,size,mode,window=None):
     page.screenshot(path=str(out/(stage+'.png')),animations='disabled',timeout=20000)
     return report
 
-def ports():
-    with socket.socket() as s:
-        s.bind(('127.0.0.1',0))
-        return s.getsockname()[1]
+@contextmanager
+def local_webview_debugging(exe):
+    # Microsoft’s documented per-app WebView2 policy, limited to a clean hosted
+    # runner and this exact executable name. Restore any previous value.
+    path=r'Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments'
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER,path,0,winreg.KEY_QUERY_VALUE|winreg.KEY_SET_VALUE) as k:
+        try:old=winreg.QueryValueEx(k,exe.name)
+        except FileNotFoundError:old=None
+        winreg.SetValueEx(k,exe.name,0,winreg.REG_SZ,'--remote-debugging-port=0 --remote-debugging-address=127.0.0.1')
+        try:yield
+        finally:
+            if old:winreg.SetValueEx(k,exe.name,0,old[1],old[0])
+            else:winreg.DeleteValue(k,exe.name)
+
+
+def discover(home,proc):
+    for marker in home.rglob('DevToolsActivePort'):
+        try:
+            n=int(marker.read_text(encoding='ascii').splitlines()[0])
+            if 1024<=n<=65535 and any(t.get('type')=='page' for t in (get_targets(n) or [])):
+                return n
+        except (ValueError,OSError,IndexError):
+            continue
+    for p in psutil.Process(proc.pid).children(recursive=True):
+        try:
+            for c in p.net_connections(kind='tcp'):
+                if c.status=='LISTEN' and c.laddr.ip=='127.0.0.1':
+                    if any(t.get('type')=='page' for t in (get_targets(c.laddr.port) or [])):
+                        return c.laddr.port
+        except (psutil.Error,OSError):pass
+    return None
 
 def get_targets(port):
     try:
@@ -154,16 +184,23 @@ def mode_run(exe,mode,out,detailed):
     with tempfile.TemporaryDirectory(prefix='ywd-windows-cascade-',ignore_cleanup_errors=True) as tmp:
         home=Path(tmp);cfg=seed(home)
         if mode=='v2':(cfg/'interface-design').write_text('v2\n',encoding='utf-8')
-        port=ports()
         env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(home/'Local'),USERPROFILE=str(home),
                  WEBVIEW2_USER_DATA_FOLDER=str(home/'IsolatedWebView2'),
-                 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port} --remote-debugging-address=127.0.0.1')
+                 WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=0 --remote-debugging-address=127.0.0.1')
         for k in ('YWD_QA_SCENARIO','YWD_QA_RESULT_DIR'):env.pop(k,None)
         proc=subprocess.Popen([str(exe)],cwd=home,env=env)
         try:
             win=native_window(Desktop(backend='uia'),'You Want Download',lambda:{proc.pid},45)
             geo=grab_native(out,win)
-            wait(lambda:any(t.get('type')=='page' for t in (get_targets(port) or [])),'No isolated WebView2 CDP page target',20)
+            try:
+                port=wait(lambda:discover(home,proc),'No isolated WebView2 CDP page target',20)
+            except AssertionError:
+                diag=[]
+                for p in psutil.Process(proc.pid).children(recursive=True):
+                    try:diag.append({'exe':p.name(),'debugArgs':[a for a in p.cmdline() if 'debug' in a.lower()],'ports':[str(x.laddr) for x in p.net_connections('tcp') if x.status=='LISTEN']})
+                    except psutil.Error:pass
+                (out/'webview-debug-availability.json').write_text(json.dumps(diag,indent=2),encoding='utf-8')
+                raise
             with sync_playwright() as pw:
                 browser=pw.chromium.connect_over_cdp(f'http://127.0.0.1:{port}',timeout=15000)
                 assert len(browser.contexts)==1
@@ -209,6 +246,7 @@ def main():
     args.out.mkdir(parents=True,exist_ok=True)
     (args.out/'build.json').write_text(json.dumps(dict(sha256=digest,physicalDpiClaim=False,
        note='Physical maximized captures and CDP-controlled CSS viewport captures are distinct. Contrast estimates exclude gradients and antialiasing.'),indent=2))
-    mode_run(args.exe,'original',args.out/'Original',False)
-    mode_run(args.exe,'v2',args.out/'V2',True)
+    with local_webview_debugging(args.exe):
+        mode_run(args.exe,'original',args.out/'Original',False)
+        mode_run(args.exe,'v2',args.out/'V2',True)
 if __name__=='__main__':main()
