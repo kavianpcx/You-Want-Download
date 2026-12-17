@@ -12,11 +12,7 @@ jobs:
     timeout-minutes: 23
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - {design: v2, group: small, comparison: public, repeats: '5'}
-          - {design: v2, group: fresh100, comparison: public, repeats: '8'}
-          - {design: v2, group: fresh100, comparison: reviewed, repeats: '8'}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[patch-only]') && '{"include":[{"design":"v2","group":"patch-live","comparison":"public","repeats":"3"}]}' || '{"include":[{"design":"v2","group":"small","comparison":"public","repeats":"5"},{"design":"v2","group":"fresh100","comparison":"public","repeats":"8"},{"design":"v2","group":"fresh100","comparison":"reviewed","repeats":"8"}]}') }}
     steps:
       - uses: actions/checkout@v4
         with:

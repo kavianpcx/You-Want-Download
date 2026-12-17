@@ -43,8 +43,9 @@
  },150);
  // Bounded measurement of the actual number-only path; does not drive app state.
  const transfers=[];
- const v2=window.ywdV2Downloads;
- if(typeof v2?.patchWindow==='function'){
+ function measureTransferWindow(){
+  const v2=window.ywdV2Downloads;
+  if(typeof v2?.patchWindow!=='function')return;
   const patch=v2.patchWindow;
   v2.patchWindow=function(list,...args){
    const start=performance.now();
@@ -54,6 +55,10 @@
    return reused;
   };
  }
+ // The application exports the V2 window patcher during its activation listener,
+ // not while design-v2-downloads.js initially loads.
+ if(window.ywdV2Downloads)measureTransferWindow();
+ else window.addEventListener('ywd:design-v2',measureTransferWindow,{once:true});
  let running=false;
  setInterval(async()=>{
   if(running)return;
