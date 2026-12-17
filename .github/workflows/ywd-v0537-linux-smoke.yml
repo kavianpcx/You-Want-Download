@@ -1,0 +1,64 @@
+name: Test the exact v0.5.37 Linux package (no publication)
+on:
+  push:
+    branches: ['qa/ywd-v0537-linux-smoke']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    env:
+      CANDIDATE: c6ef97bc8fc019241c4ad3d19770baedd0e051ed
+      BUILD_RUN: '50078653103'
+      EXPECTED_SHA: a23d2da5cbae32c7f3774e2861eb33ad692c304849fba6b73923c3c86be8483a
+    steps:
+      - name: Confirm exact source and immutable build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
+            jq -e --arg sha "$CANDIDATE" --arg repo "$GITHUB_REPOSITORY" '.head_sha==$sha and .head_repository.full_name==$repo and .event=="push" and .path==".github/workflows/release.yml"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17128525685" |
+            jq -e --arg sha "$CANDIDATE" --arg id "$BUILD_RUN" '.name=="you-want-download-linux-amd64" and (.expired|not) and .workflow_run.head_sha==$sha and (.workflow_run.id|tostring)==$id'
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-linux-amd64
+          path: release
+          run-id: ${{ env.BUILD_RUN }}
+          github-token: ${{ github.token }}
+      - name: Install supported Debian package and launch actual GTK/WebKit window
+        shell: bash
+        run: |
+          set -euo pipefail
+          package=release/You-Want-Download-0.5.37-linux-amd64.deb
+          printf '%s  %s\n' "$EXPECTED_SHA" "$package" | sha256sum --strict -c -
+          [[ "$(dpkg-deb -f "$package" Version)" == "0.5.37" ]]
+          [[ "$(dpkg-deb -f "$package" Architecture)" == amd64 ]]
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "./$package" xvfb xauth xdotool
+          [[ "$(dpkg-query -W -f='${Version}' you-want-download)" == "0.5.37" ]]
+          export XDG_CONFIG_HOME="$(mktemp -d)"
+          for dir in "$XDG_CONFIG_HOME/YouWantDownload" "$XDG_CONFIG_HOME/you-want-download"; do
+            mkdir -p "$dir"
+            printf 'dismissed\n' > "$dir/startup-choice-v1"
+          done
+          mkdir -p verification
+          xvfb-run -a bash -euo pipefail -c '
+            you-want-download >verification/gtk.log 2>&1 &
+            pid=$!
+            trap "kill \"$pid\" 2>/dev/null || true" EXIT
+            window=$(timeout 30 xdotool search --sync --onlyvisible --name "^You Want Download$")
+            kill -0 "$pid"
+            printf "%s\n" "$window" >verification/window-id.txt
+            xdotool getwindowgeometry "$window" >verification/window-geometry.txt
+          '
+          printf '%s  %s\n' "$EXPECTED_SHA" "${package##*/}" >verification/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v0537-exact-linux-smoke
+          path: verification/
+          if-no-files-found: warn
