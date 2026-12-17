@@ -68,6 +68,11 @@ def associated_fixture():
         def register(ext,key):
             nonlocal active
             if ext!='rar':return os_assoc_string(ext)
+            if key is None:
+                while saved:restore(*saved.pop())
+                active=None
+                notify()
+                return os_assoc_string(ext)
             expected=assets[key].name.casefold()
             targets=[active] if active else [(hive,path) for path in suffixes for hive in (winreg.HKEY_CURRENT_USER,winreg.HKEY_LOCAL_MACHINE)]
             for hive,path in targets:
@@ -174,8 +179,10 @@ def main(exe,out,source):
         proof['membersAfterRefocus']=members(data,changed['hash'])
         screen(w,out,'main-Downloads-new-icon-on-refocus')
         # A separate native review with local inert link names. Do not select Download.
-        menu=['Manual.pdf','Toolkit.7z','Driver.exe','Training.mp4','Notes.docx','Archive.zip','Worksheet.xlsx','Startup.msi']
-        more=[host+'/fixture-archives.part01.rar',host+'/fixture-archives.part02.rar']+[host+'/'+name for name in menu]
+        proof['restoredWindowsDefaultIcon']=register('rar',None)
+        assert not any(name in proof['restoredWindowsDefaultIcon'].lower() for name in ('rar-new.ico','ywd-static-icon-qa-')),'QA icon was not restored'
+        menu=['Manual.pdf','Toolkit.7z','Driver.exe','Training.mp4','Notes.docx','Archive.zip','Sample.rar','Worksheet.xlsx','Startup.msi']
+        more=[host+'/'+name for name in menu]
         draft=box/'.write';draft.write_text(json.dumps({'links':more,'created':datetime.now(timezone.utc).isoformat()}),encoding='utf-8');draft.replace(box/'review.json')
         mixed=native_window(desktop,'You Want Download - Review browser downloads',lambda:{proc.pid,*[p.pid for p in psutil.Process(proc.pid).children(recursive=True)]},30)
         def samples():
