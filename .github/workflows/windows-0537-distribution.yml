@@ -1,0 +1,80 @@
+name: Verify exact v0.5.37 Windows distribution (never publish)
+on:
+  push:
+    branches: ['qa/ywd-0537-distribution']
+permissions:
+  contents: read
+  actions: read
+env:
+  CANDIDATE_SHA: c6ef97bc8fc019241c4ad3d19770baedd0e051ed
+  PRODUCTION_RUN: '50078653103'
+  VERSION: '0.5.37'
+jobs:
+  distribution:
+    runs-on: windows-latest
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Locate exact normal release package without writing public refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $uri = "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:PRODUCTION_RUN"
+          $run = gh api $uri | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -ne $env:CANDIDATE_SHA -or
+              $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or
+              $run.path -ne '.github/workflows/release.yml' -or
+              $run.head_branch -notmatch '^feat/ywd-v[0-9]+-preview$' -or $run.event -ne 'push') {
+              throw 'Wrong production candidate workflow identity'
+          }
+          $art = $null
+          for ($i=0; $i -lt 100; $i++) {
+            $art = gh api "$uri/artifacts" --jq '.artifacts[] | select(.name=="you-want-download-windows-x64" and .expired==false) | .id'
+            if ($LASTEXITCODE -ne 0) { throw 'Could not query production artifact' }
+            if ($art) { break }
+            $status = gh api $uri --jq '.status'
+            if ($status -eq 'completed') { throw 'Production workflow ended without its required Windows asset' }
+            Start-Sleep 12
+          }
+          if (-not $art) { throw 'Exact production package never became available' }
+          Write-Host "Verified production Windows artifact ID $art for source $env:CANDIDATE_SHA"
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: candidate
+          github-token: ${{ github.token }}
+          run-id: ${{ env.PRODUCTION_RUN }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the exact clean x64 release binary and run native distribution gates
+        shell: pwsh
+        run: |
+          $exe = (Resolve-Path "candidate/You-Want-Download-$env:VERSION-Portable.exe").Path
+          $pe = [IO.File]::ReadAllBytes($exe)
+          if ($pe[0] -ne 0x4D -or $pe[1] -ne 0x5A -or [BitConverter]::ToUInt16($pe,([BitConverter]::ToInt32($pe,0x3c)+4)) -ne 0x8664) {
+              throw 'Expected genuine Windows AMD64 PE'
+          }
+          if (-not [Text.Encoding]::ASCII.GetString($pe).Contains("main.Version=$env:VERSION ")) {
+              throw 'Candidate version is not linked into the portable'
+          }
+          if ([Diagnostics.FileVersionInfo]::GetVersionInfo($exe).ProductVersion -ne $env:VERSION) {
+              throw 'Candidate version is not embedded in Windows ProductVersion'
+          }
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Interactive Windows dependencies unavailable' }
+          ./tests/windows_rc_release_gate.ps1 -Artifacts candidate -CandidateSha $env:CANDIDATE_SHA -CandidateVersion $env:VERSION -BuildRun $env:PRODUCTION_RUN -Out qa-rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verified-windows-distribution-0537
+          path: qa-rc/
+          if-no-files-found: warn
+          retention-days: 10
