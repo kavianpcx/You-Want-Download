@@ -31,9 +31,11 @@ jobs:
           }
           $exe = Get-ChildItem package -Recurse -Filter 'You-Want-Download-0.5.36-Portable.exe' | Select-Object -First 1
           if (-not $exe) { throw 'Versioned production portable artifact unavailable' }
-          Get-FileHash $exe.FullName
+          $sha = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha -ne '4e06b1e6fc5659dd6124d28649dfb3e50225e8d81598c8ebb38e9a038f289dc9') { throw 'Unexpected production artifact SHA-256' }
+          Write-Host "Verified production portable SHA-256: $sha"
           $exe.VersionInfo | Select-Object ProductVersion,FileVersion | Format-List
-          if ($exe.VersionInfo.ProductVersion -notmatch '^0\.5\.36(?:\.0)?$') { throw 'Unexpected production binary version' }
+          if ($exe.VersionInfo.ProductVersion -and $exe.VersionInfo.ProductVersion -notmatch '^0\.5\.36(?:\.0)?$') { throw 'Unexpected production binary version' }
           Add-Content $env:GITHUB_ENV "YWD_PACKAGE=$($exe.FullName)"
       - name: Capture actual production binary from isolated profiles
         shell: pwsh
