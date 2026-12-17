@@ -1,7 +1,7 @@
-name: Equivalent-state Windows visual comparison (QA only)
+name: YWD acceptance native comparison (QA only)
 on:
   push:
-    branches: ['qa/ywd-live-craftsmanship']
+    branches: ['qa/ywd-live-acceptance']
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
           - label: before
             sha: 9439c8d7cebc61f1917377c7917c29451dc44535
           - label: after
-            sha: fdd3d5b822c0e308cc805a41a42cb21d46f53de3
+            sha: 7c8865d0aa20e358d640dae0778152836fbf3aa6
     env:
       PYTHONUTF8: '1'
     steps:
@@ -65,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ywd-live-craftsmanship-${{ matrix.label }}
+          name: ywd-live-acceptance-${{ matrix.label }}
           path: audit-result/**
           if-no-files-found: warn
           retention-days: 10

@@ -79,7 +79,7 @@ def local_fixture():
 def prepare(home, host, design='v2'):
     from urllib.parse import quote
     config=seed(home)
-    if design=='v2':(config/'interface-design').write_text('v2\n')
+    if design!='original':(config/'interface-design').write_text('v2\n')
     root=config/'downloads.json';state=json.loads(root.read_text(encoding='utf-8'))
     rows=state['items'];sink=home/'Downloads'
     # Hold the last members, but stream the first one from the application engine.
@@ -87,7 +87,7 @@ def prepare(home, host, design='v2'):
     first.update(status='queued',downloaded=0,total=next(iter(LIVE.values())),createdAt='2026-01-02T10:00:00Z')
     Path(first['target']).unlink()
     for i,(name,size) in enumerate(list(LIVE.items())[1:]):
-        rows.append(dict(id=f'native-active-{i}',fileName=name,directory=str(sink),target=str(sink/name),
+        rows.insert(1+i,dict(id=f'native-active-{i}',fileName=name,directory=str(sink),target=str(sink/name),
                            status='queued',total=size,downloaded=0,createdAt='2026-01-01T10:00:00Z'))
     name='Long archive - گزارش بازبینی پروژه - وثائق التدريب - multiple destinations and workstations - snapshot-2026.tar.gz'
     rows.append(dict(id='native-long-name',fileName=name,directory=str(sink),target=str(sink/name),
@@ -153,6 +153,20 @@ def run(exe,out,label,host,flow,design='v2'):
                 time.sleep(2)
                 capture(w,out,label+'-original-appearance',actual,data,flow)
                 return
+            if design.startswith('rtl-'):
+                _,actual=switch((1440,900)); U.ShowWindow(w.handle,9); U.ShowWindow(w.handle,3)
+                assert actual==(1440,900),actual
+                click_button(w,'Settings');click_button(w,'General')
+                combo=pick(w,'App language',('ComboBox',),True,12)
+                combo.click_input()
+                target=int(design.split('-')[-1])
+                send_keys('{HOME}'+('{DOWN %d}'%target)+'{ENTER}')
+                lc,downloads=('fa','همهٔ دانلودها') if target==1 else ('ar','كل التنزيلات')
+                wait(lambda:render_observation(data).get('lang')==lc,'language not committed: '+lc,16)
+                click_button(w,downloads)
+                ensure_live(data,flow)
+                capture(w,out,label+'-1440x900-rtl-'+lc,actual,data,flow)
+                return
             for request in REQUESTS:
                 result,actual=switch(request)
                 if actual!=request:raise AssertionError(f'Physical display unavailable: {request}, actual {actual} ({result})')
@@ -200,41 +214,19 @@ def run(exe,out,label,host,flow,design='v2'):
             package=pick(review,'deployment-resource.rar',('CheckBox',),True,15)
             wait(lambda:package.get_toggle_state()==2,'native group selection should be indeterminate',8)
             capture(review,out,here+'-native-import',actual,data,flow,False)
-            click_button(review,'Cancel')
-            def review_gone():
-                return not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads'))
+            import psutil
+            child_pid=review.element_info.process_id
+            close_started=time.monotonic()
+            cancel=pick(review,'Cancel',('Button',),False,12)
+            cancel.click_input()
+            close_report={'pointerClick':True}
             try:
-                wait(review_gone,'native review did not close after its actual Cancel action',6)
-            except AssertionError:
-                # Close the dedicated isolated test window explicitly so unrelated screens
-                # cannot be captured through it. Record any Cancel observation separately.
-                review.close()
-                wait(review_gone,'native review still above main window after close',8)
-                (out/(label+'-review-cancel-observation.json')).write_text(json.dumps({'cancelObserved':False,'closedViaWindow':True}))
-            w.set_focus()
-            # Capture RTL with the same long mixed-script filenames. Change through the real UI.
-            _,actual=switch((1440,900)); U.ShowWindow(w.handle,9);U.ShowWindow(w.handle,3)
-            for lang,translated_picker,translated_downloads,locale in (
-               ('العربية','App language','كل التنزيلات','ar'),
-               ('فارسی','لغة التطبيق','همهٔ دانلودها','fa')):
-                if locale=='ar':
-                    click_button(w,'Settings');click_button(w,'General')
-                combo=pick(w,translated_picker,('ComboBox',),True,12)
-                combo.click_input()
-                if locale=='fa':
-                    # Use the actual keyboard order of the native HTML select in RTL.
-                    # Clicking an off-screen UI Automation list item can select its neighbor.
-                    send_keys('{HOME}{DOWN}{ENTER}')
-                else:
-                    pick(w,lang,('ListItem','Text'),True,10).click_input()
-                wait(lambda:render_observation(data).get('lang')==locale,'language did not commit '+locale,10)
-                if locale=='ar':
-                    click_button(w,translated_downloads)
-                    capture(w,out,label+'-1440x900-rtl-'+locale,actual,data,flow)
-                    click_button(w,'الإعدادات');click_button(w,'عام')
-                else:
-                    click_button(w,translated_downloads)
-                    capture(w,out,label+'-1440x900-rtl-'+locale,actual,data,flow)
+                wait(lambda:not psutil.pid_exists(child_pid),'Review child still alive after actual physical Cancel click',10)
+                close_report.update({'closed':True,'elapsedMs':round((time.monotonic()-close_started)*1000)})
+            except AssertionError as issue:
+                close_report.update({'closed':False,'reason':str(issue),'visible':review.is_visible()})
+                raise
+            finally:(out/(label+'-cancel-pointer.json')).write_text(json.dumps(close_report,indent=2))
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
             try:
@@ -251,8 +243,15 @@ def main():
     p.add_argument('--out',type=Path,required=True)
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     (a.out/'build.json').write_text(json.dumps(dict(source=a.source_sha,design='V2 optional; Original tested independently',observationOnly=True,history='synthetic local fixtures',rates='actual throttled loopback HTTP transfers; no injected speed points'),indent=2))
-    with local_fixture() as (host,flow):run(a.exe,a.out,a.label,host,flow,'original')
-    with local_fixture() as (host,flow):
-        try:run(a.exe,a.out,a.label,host,flow,'v2')
-        finally:(a.out/'http-evidence.json').write_text(json.dumps(flow(),indent=2))
+    diagnostics={}
+    for mode in ('original','v2','rtl-1','rtl-7'):
+        with local_fixture() as (host,flow):
+            try:run(a.exe,a.out,a.label,host,flow,mode)
+            except Exception as e:
+                diagnostics[mode]=str(e)
+                (a.out/(mode+'-trace.txt')).write_text(__import__('traceback').format_exc(),encoding='utf-8')
+            finally:(a.out/(mode+'-http-evidence.json')).write_text(json.dumps(flow(),indent=2))
+    if diagnostics:
+        (a.out/'errors.json').write_text(json.dumps(diagnostics,indent=2,ensure_ascii=False),encoding='utf-8')
+        raise AssertionError(diagnostics)
 if __name__=='__main__':main()
