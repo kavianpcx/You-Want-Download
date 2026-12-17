@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 32
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[uia-only]') && '{"lane":["uia"]}' || contains(github.event.head_commit.message || '', '[debug-capture]') && '{"lane":["workspace","startup"]}' || contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[interaction-only]') && '{"lane":["native-browser","queue-motion"]}' || contains(github.event.head_commit.message || '', '[uia-only]') && '{"lane":["uia"]}' || contains(github.event.head_commit.message || '', '[debug-capture]') && '{"lane":["workspace","startup"]}' || contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
     env:
       CANDIDATE: '01fadbc7255514f2aad809b5f0268269c77c8b85'
       YWD_EXACT_SOURCE_SHA: '01fadbc7255514f2aad809b5f0268269c77c8b85'
@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           paths=$(git diff --name-only "$CANDIDATE" HEAD)
-          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py|windows_portable_debug_probe\.py|windows_premium_natural_startup\.py|windows_premium_uia_gallery\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
+          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py|windows_portable_debug_probe\.py|windows_premium_natural_startup\.py|windows_premium_uia_gallery\.py|windows_premium_native_handoff\.py|windows_premium_compact_queue\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
             echo 'Unexpected difference from the pinned portable source'
             exit 1
           fi
@@ -48,7 +48,7 @@ jobs:
         with:
           python-version: '3.12'
       - uses: actions/setup-go@v5
-        if: matrix.lane == 'workspace' || matrix.lane == 'uia'
+        if: matrix.lane == 'workspace' || matrix.lane == 'uia' || matrix.lane == 'native-browser'
         with:
           go-version: '1.24.x'
       - name: Prepare disposable native QA dependencies
@@ -78,11 +78,43 @@ jobs:
         if: ${{ !cancelled() && matrix.lane == 'secondary' }}
         run: python tests/windows_desktop_properties_qa.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Properties
       - name: Check both compact Queue views
-        if: ${{ !cancelled() && matrix.lane == 'secondary' && !contains(github.event.head_commit.message || '', '[properties-only]') }}
+        if: ${{ !cancelled() && (matrix.lane == 'queue-motion' || (matrix.lane == 'secondary' && !contains(github.event.head_commit.message || '', '[properties-only]'))) }}
         run: python tests/windows_premium_compact_queue.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Compact-Queues --commit ${{ env.CANDIDATE }} --sha256 ${{ env.EXPECTED_PORTABLE }}
       - name: Record actual Windows resize with live transfers
         if: ${{ !cancelled() && matrix.lane == 'secondary' && !contains(github.event.head_commit.message || '', '[properties-only]') }}
         run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
+      - uses: actions/checkout@v4
+        if: matrix.lane == 'native-browser'
+        with:
+          ref: 01fadbc7255514f2aad809b5f0268269c77c8b85
+          path: exact-source
+      - name: Build exact-source native host and run the actual installed browser handoff
+        if: matrix.lane == 'native-browser'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/bin | Out-Null
+          Push-Location exact-source
+          try {
+            go build -trimpath -o ../build/bin/ywd-browser-host.exe ./cmd/ywd-browser-host
+            if ($LASTEXITCODE -ne 0) { throw 'Exact-source native host build failed' }
+          } finally { Pop-Location }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
+          python tests/windows_premium_native_handoff.py --exe portable/YWD-Premium-V2-Portable-QA.exe --source exact-source --native-helper build/bin/ywd-browser-host.exe --out handoff
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.lane == 'native-browser' }}
+        with:
+          name: final-clean-native-browser
+          path: handoff/
+          if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && matrix.lane == 'queue-motion' }}
+        with:
+          name: final-clean-queue-motion
+          path: supplemental/Compact-Queues/
+          if-no-files-found: warn
+          retention-days: 7
       - name: Collect exact Windows gallery using native UI Automation and actual client bounds
         if: ${{ !cancelled() && matrix.lane == 'uia' }}
         env:

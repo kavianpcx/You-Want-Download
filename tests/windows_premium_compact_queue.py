@@ -1,6 +1,7 @@
 """QA only: inspect both compact Queue tabs with the exact native Owner portable."""
 import argparse
 import ctypes
+from contextlib import nullcontext
 from ctypes import wintypes
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -15,7 +16,7 @@ from pywinauto import Desktop
 import win32api
 import win32con
 from windows_design_v2_qa import pick, wait, screen_mode
-from windows_portable_capture import NativeManifest
+from windows_portable_capture import NativeManifest, record_region
 
 QUEUE='Weekly archive'
 QID='compact-files-proof'
@@ -130,8 +131,26 @@ def verify(exe,out,commit):
                         w.capture_as_image().save(path)
                         if manifest:manifest.add_window(path,w,'scheduled queue '+mode,'classic','en')
                         report['scenes'].append(info)
-                    tab('Files in the queue','files')
-                    tab('Schedule','schedule')
+                    movie=out/'motion-queue-schedules.mp4'
+                    compact=(width,height)==SIZES[0]
+                    region=(outer.left,outer.top,outer.width(),outer.height())
+                    with (record_region(movie,region) if compact else nullcontext()):
+                        tab('Files in the queue','files')
+                        if compact: time.sleep(.8)
+                        tab('Schedule','schedule')
+                        if compact:
+                            time.sleep(1.15)
+                            pick(w,'Files in the queue',('TabItem','Button'),False,8).click_input()
+                            pick(w,'Downloads in selected queue',('DataGrid','Table'),False,8)
+                            time.sleep(.75)
+                    if compact:
+                        if movie.is_file():
+                            report['recording']=dict(file=movie.name,sha256=sha256(movie.read_bytes()).hexdigest(),
+                                client_px=[client.right,client.bottom],window_dpi=report['host_window_dpi'],
+                                actions=['Files in the queue','Open enabled weekly Schedule','Return to Files in the queue'])
+                        else:
+                            report['limits'].append('Native FFmpeg recording unavailable or failed; still captures are independent')
+
                 except Exception as error:
                     report['failures'][size]={'error':str(error),'controls':visual_dump(w)}
                     w.capture_as_image().save(out/f'failure-{size}.png')
