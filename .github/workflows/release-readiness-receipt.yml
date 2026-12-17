@@ -7,6 +7,7 @@ permissions:
   actions: read
 jobs:
   settled-idle:
+    if: ${{ !contains(github.event.head_commit.message || '', '[native-only]') }}
     name: Clean Windows settled-idle comparison (${{ matrix.dataset }} records)
     runs-on: windows-latest
     timeout-minutes: 32
@@ -76,7 +77,7 @@ jobs:
           python-version: '3.12'
       - name: Run targeted component regressions
         run: |
-          python -m pip install --disable-pip-version-check playwright==1.51.0 pillow==11.3.0
+          python -m pip install --disable-pip-version-check playwright==1.62.0 pillow==11.3.0
           python -m playwright install --with-deps chromium
           node tests/browser_extension_test.mjs
           python tests/design_v2_startup_loading.py
@@ -87,3 +88,70 @@ jobs:
           python tests/design_v2_settings_smoke.py
           python tests/design_v2_localization.py
           python tests/updater_notice_ui_smoke.py
+
+  native-receipt:
+    if: ${{ contains(github.event.head_commit.message || '', '[native-only]') }}
+    name: Fresh exact Windows evidence (${{ matrix.lane }}, no release)
+    runs-on: windows-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [interactions]
+    env:
+      CANDIDATE: '0c0e47c62c4a9e7e60edbf8a427b7e19f4ef1a87'
+      YWD_EXACT_SOURCE_SHA: '0c0e47c62c4a9e7e60edbf8a427b7e19f4ef1a87'
+      PINNED_SHA: 'bfe49ebf72c5760916dfcfe80ed0b66a7f1e9e4913de9e31346462df84524ebb'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Confirm only QA files differ from pinned candidate
+        shell: bash
+        run: |
+          paths=$(git diff --name-only "$CANDIDATE" HEAD)
+          if grep -Ev '^(tests/windows_(settled_idle|premium_native_interactions|premium_natural_startup|premium_uia_gallery)\.py|\.github/workflows/release-readiness-receipt\.yml)$' <<< "$paths"; then
+            echo "Production files differ from the pinned candidate"
+            exit 1
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17123378645'
+          path: portable
+          merge-multiple: true
+          run-id: '50070392256'
+          github-token: ${{ github.token }}
+      - name: Verify the exact clean binary and its receipt
+        shell: pwsh
+        run: |
+          if ((Get-Content portable/COMMIT.txt -Raw).Trim() -ne $env:CANDIDATE) { throw 'Unexpected candidate' }
+          $exe = 'portable/YWD-Premium-V2-Portable-QA.exe'
+          $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = ((Get-Content portable/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          if ($actual -ne $expected -or $actual -ne $env:PINNED_SHA) { throw 'SHA-256 mismatch' }
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$actual"
+          New-Item -ItemType Directory -Force capture | Out-Null
+      - name: Prepare disposable native QA dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Verify native menus, tooltips, scrollbars, and actual restart
+        if: matrix.lane == 'interactions'
+        shell: pwsh
+        run: python tests/windows_premium_native_interactions.py portable/YWD-Premium-V2-Portable-QA.exe --out capture/Interactions --commit "$env:CANDIDATE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-native-${{ matrix.lane }}
+          path: capture/
+          if-no-files-found: warn
+          retention-days: 7

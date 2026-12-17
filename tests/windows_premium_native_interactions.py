@@ -1,5 +1,6 @@
 """QA-only exact portable Windows UIA, pointer, shell, and selector interactions."""
 import argparse
+from contextlib import contextmanager
 import ctypes
 from ctypes import wintypes
 from http.server import ThreadingHTTPServer
@@ -17,7 +18,7 @@ from pywinauto.keyboard import send_keys
 import win32api
 import win32con
 import win32gui
-from windows_design_v2_qa import pick, click, wait
+from windows_design_v2_qa import clipboard, pick, click, wait
 from windows_portable_capture import NativeManifest, write_json, record_region
 from windows_premium_compact_queue import install_fixture, QUEUE
 from windows_premium_resize_video import Serve, sample_bytes, TOTAL
@@ -71,7 +72,7 @@ def run(exe, out, commit):
                             status=status,total=length,downloaded=0,error=error,createdAt=age)
             state['items'].extend(fixture(f'row{i}', f'Scroll proof {i:03d}.zip', f'/missing-{i}',
                                           'error',error='HTTP 404') for i in range(normal_rows))
-            state['items'].append(fixture('long',LONG,'/missing','error',error='HTTP 404',age='2026-03-02T10:00:00Z'))
+            state['items'].insert(0, fixture('long',LONG,'/missing','error',error='HTTP 404',age='2026-03-02T10:00:00Z'))
             for i in range(1,14):
                 name = f'{ARCHIVE}.part{i:02d}.rar'
                 state['items'].append(fixture(f'part{i}', name, f'/live-{i-1}' if i <= 2 else f'/part-{i}',
@@ -158,9 +159,37 @@ def run(exe, out, commit):
                     snap('queue-context-menu')
                     return dict(command=reached.window_text(),bounds=box(reached))
                 finally: leave_menu()
-            def fail_row(name=LONG):
-                nav('Failed')
-                return pick(w,'Select '+name,('DataItem',),True,8)
+            def search(value):
+                edit=pick(w,'Search downloads',('Edit',),False,8)
+                edit.click_input()
+                send_keys('^a{BACKSPACE}')
+                if value:
+                    clipboard(w,value)
+                    send_keys('^v')
+                time.sleep(.25)
+            @contextmanager
+            def downloads_view(destination, query=''):
+                nav(destination)
+                search(query)
+                try:
+                    yield
+                finally:
+                    leave_menu()
+                    search('')
+            def full_row(element):
+                # WebView2 exposes both a gridcell and its containing DataItem
+                # with concatenated display text. Use the ancestor that spans
+                # the list rather than guessing which synthesized Name wins.
+                grid=pick(w,'Downloads',('DataGrid','Table'),False,8)
+                left,top,right,bottom=box(grid)
+                for _ in range(7):
+                    l,t,r,b=box(element)
+                    if element.element_info.control_type=='DataItem' and r-l>=max(180,(right-left)*.8) and t<bottom and b>top:
+                        return element
+                    element=element.parent()
+                raise AssertionError('Could not resolve a visible full-width download row from its UIA control')
+            def download_row(name):
+                return full_row(pick(w,'Select '+name,('CheckBox',),False,8))
             def right_edge(row):
                 l,t,r,b=box(row)
                 cl,ct,cr,cb=client(hwnd())
@@ -170,9 +199,8 @@ def run(exe, out, commit):
                 return [x,y]
             def near_edge():
                 resize(800,560)
-                row=fail_row()
-                with film('motion-native-context-and-queue-assignment'):
-                    point=right_edge(row)
+                with downloads_view('Failed',LONG), film('motion-native-context-and-queue-assignment'):
+                    point=right_edge(download_row(LONG))
                     try:
                         menus=menu_in_client(('Add to queue…','Download properties…','Remove…'))
                         snap('near-edge-file-context-menu')
@@ -188,18 +216,20 @@ def run(exe, out, commit):
                         return dict(point=point,items=menus,queue_assignment_choice=choice_bounds)
                     finally: leave_menu()
             def multi():
-                row=fail_row()
-                l,t,r,b=box(row)
-                mouse.click(coords=(l+100,(t+b)//2))
-                send_keys('^a')
-                right_edge(row)
-                try:
-                    positions=menu_in_client(('Remove selected…',))
-                    snap('context-menu-multiple-selection')
-                    return positions
-                finally: leave_menu()
+                with downloads_view('Failed'):
+                    select_all=pick(w,'Select all visible downloads',('CheckBox',),False,8)
+                    if select_all.get_toggle_state()!=1: select_all.click_input()
+                    assert select_all.get_toggle_state()==1, 'Visible failed files were not selected'
+                    right_edge(download_row('Scroll proof 000.zip'))
+                    try:
+                        positions=menu_in_client(('Remove selected…',))
+                        snap('context-menu-multiple-selection')
+                        return positions
+                    finally: leave_menu()
             def tooltip():
-                row=fail_row()
+                with downloads_view('Failed',LONG):
+                    return hover_tooltip(download_row(LONG))
+            def hover_tooltip(row):
                 l,t,r,b=box(row)
                 for x in (l+145,l+126,l+112,l+170,l+200):
                     for y in (t+16,t+20,t+24):
@@ -215,36 +245,45 @@ def run(exe, out, commit):
                             return dict(tooltip=tips[0].window_text(),bounds=b)
                 raise AssertionError('Matching full filename ToolTip not exposed through Windows UIA')
             def scrollbar():
-                row=fail_row()
-                bounds=client(hwnd())
-                # Looking up a virtual list is preferable to using hard-coded desktop positions.
-                container=row.parent()
-                for _ in range(5):
-                    a=box(container)
-                    if a[2]-a[0]>300 and a[3]-a[1]>220 and within(a,bounds):
-                        break
-                    container=container.parent()
-                else: raise AssertionError('Scrollable file-list UIA viewport unavailable')
-                l,t,r,b=a
-                before=box(row)
-                start=(r-4,t+21);end=(r-4,t+min(160,(b-t)//2))
-                with film('motion-native-scrollbar-drag'):
-                    mouse.move(coords=start);time.sleep(.35)
-                    mouse.press(coords=start)
-                    try:
-                        for i in range(1,31):
-                            mouse.move(coords=(end[0],start[1]+round((end[1]-start[1])*i/30)))
-                            time.sleep(.025)
-                    finally: mouse.release(coords=end)
-                    time.sleep(.4)
-                    try: after=box(row)
-                    except Exception: after=None
-                    assert after is None or before!=after,(start,end,a,before,after)
-                    snap('native-long-list-after-scrollbar-drag')
-                return dict(start=start,end=end,list_bounds=a,first_row_before=before,first_row_after=after)
+                with downloads_view('Failed'):
+                    grid=pick(w,'Downloads',('DataGrid','Table'),False,8)
+                    l,t,r,b=box(grid)
+                    row=download_row('Scroll proof 000.zip')
+                    before=box(row)
+                    start=(r-4,t+11);end=(r-4,t+min(160,(b-t)//2))
+                    def top_rows():
+                        return [x.window_text() for x in grid.descendants(control_type='CheckBox')
+                                if x.is_visible() and t<=x.rectangle().top<b-12]
+                    with film('motion-native-scrollbar-drag'):
+                        initial=top_rows()
+                        mouse.move(coords=start);time.sleep(.35)
+                        mouse.press(coords=start)
+                        try:
+                            clicked=top_rows()
+                            assert clicked==initial, ('Pointer missed the thumb and jumped by clicking the track',initial,clicked)
+                            for i in range(1,31):
+                                mouse.move(coords=(end[0],start[1]+round((end[1]-start[1])*i/30)))
+                                time.sleep(.025)
+                            moved=top_rows()
+                        finally: mouse.release(coords=end)
+                        assert moved and moved!=initial, (start,end,initial,moved)
+                        snap('native-long-list-after-scrollbar-drag')
+                return dict(start=start,end=end,list_bounds=[l,t,r,b],first_row_before=before,visible_before=initial,visible_after_drag=moved)
             def archive():
-                resize(1024,690);nav('All downloads')
-                nav(ARCHIVE)
+                resize(1024,690)
+                with downloads_view('All downloads',ARCHIVE):
+                    return archive_active()
+            def package_controls():
+                label=pick(w,ARCHIVE,('Button',),False,8)
+                return label, full_row(label)
+            def ensure_archive_open():
+                label,_=package_controls()
+                try: return download_row(ARCHIVE+'.part01.rar')
+                except AssertionError:
+                    label.click_input()
+                    return download_row(ARCHIVE+'.part01.rar')
+            def archive_active():
+                ensure_archive_open()
                 names=[f'{ARCHIVE}.part0{i}.rar' for i in (1,2)]
                 for name in names:
                     click(w,'Resume '+name,('Button',),True,8)
@@ -256,7 +295,7 @@ def run(exe, out, commit):
                     for width,height in ((1024,690),(800,560)):
                         resize(width,height)
                         for name in names:
-                            member=pick(w,'Select '+name,('DataItem',),True,8)
+                            member=download_row(name)
                             cells=[(x.window_text(),box(x)) for x in member.descendants() if x.is_visible()
                                    and x.element_info.control_type in ('ProgressBar','Text')]
                             covers.append(dict(size=[width,height],file=name,uia_visual_cells=cells))
@@ -266,20 +305,18 @@ def run(exe, out, commit):
                 assert all(after.get('/live-'+str(i),0)>before['/live-'+str(i)] for i in (0,1)),(before,after)
                 return dict(before=before,after=after,layout_evidence=covers,note='Pixels require human collision review; UIA cells are supporting evidence')
             def part_context(child):
-                if not any(x.window_text().startswith('Select '+ARCHIVE+'.part01.rar') for x in w.descendants(control_type='DataItem')):
-                    nav(ARCHIVE)
-                if child: row=pick(w,'Select '+ARCHIVE+'.part01.rar',('DataItem',),True,8)
-                else: row=pick(w,ARCHIVE,('Button',),True,8).parent()
-                right_edge(row)
-                try:
-                    result=menu_in_client(('Download properties…',) if child else ('Resume selected','Remove selected…'))
-                    if not child:
-                        leaked=[x for x in w.descendants(control_type='MenuItem')
-                                if x.is_visible() and x.window_text()=='Download properties…']
-                        assert not leaked,'Package context incorrectly offers one child’s Properties'
-                    snap('multipart-child-menu' if child else 'multipart-package-parent-menu')
-                    return result
-                finally: leave_menu()
+                with downloads_view('All downloads',ARCHIVE):
+                    row=ensure_archive_open() if child else package_controls()[1]
+                    right_edge(row)
+                    try:
+                        result=menu_in_client(('Download properties…',) if child else ('Resume selected','Remove selected…'))
+                        if not child:
+                            leaked=[x for x in w.descendants(control_type='MenuItem')
+                                    if x.is_visible() and x.window_text()=='Download properties…']
+                            assert not leaked,'Package context incorrectly offers one child’s Properties'
+                        snap('multipart-child-menu' if child else 'multipart-package-parent-menu')
+                        return result
+                    finally: leave_menu()
             def snap_os():
                 resize(1024,690)
                 before=box(w)
