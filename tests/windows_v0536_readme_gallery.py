@@ -2,7 +2,7 @@
 import hashlib, json, os, subprocess, tempfile, time
 from datetime import datetime, timezone
 from pathlib import Path
-import psutil, win32api
+import psutil, win32api, win32gui
 from PIL import ImageGrab
 from pywinauto import Desktop
 from windows_design_v2_qa import wait,pick
@@ -19,6 +19,37 @@ def screen(w,out,name,main=True):
         rect=w.rectangle();bounds=(rect.left,rect.top,rect.right,rect.bottom)
     ImageGrab.grab(bounds,all_screens=True).save(out/(name+'.png'))
     print(name,bounds,flush=True)
+
+def native_resize(w,out):
+    U.ShowWindow(w.handle,9)
+    results=[]
+    for width,height in [(800,560),(1024,690),(1280,760)]:
+        for i in range(5):
+            client=win32gui.GetClientRect(w.handle)
+            outer=win32gui.GetWindowRect(w.handle)
+            extra=(outer[2]-outer[0]-client[2],outer[3]-outer[1]-client[3])
+            win32gui.SetWindowPos(w.handle,0,45,38,width+extra[0],height+extra[1],0x0014)
+            time.sleep(.28)
+            client=win32gui.GetClientRect(w.handle)
+            if tuple(client[2:])==(width,height):
+                break
+        assert client[2]==width and abs(client[3]-height)<=1,(width,height,client)
+        click_button(w,'All downloads')
+        pick(w,'Add URL',('Button',),True,10)
+        before=win32gui.GetClientRect(w.handle)[2:]
+        screen(w,out,'resize-%dx%d-downloads'%(width,height))
+        click_button(w,'Settings')
+        click_button(w,'Appearance')
+        pick(w,'Interface design',('Text','Group','Header'),False,10)
+        after=win32gui.GetClientRect(w.handle)[2:]
+        assert before==after,('navigation changed native client dimensions',before,after)
+        screen(w,out,'resize-%dx%d-settings'%(width,height))
+        results.append({'requested':[width,height],'actualClient':list(after),'hwnd':w.handle,'downloadsAndSettingsReachable':True})
+    U.ShowWindow(w.handle,3);time.sleep(.8)
+    click_button(w,'All downloads')
+    pick(w,'Add URL',('Button',),True,10)
+    screen(w,out,'resize-final-maximized')
+    (out/'native-resize-receipt.json').write_text(json.dumps(results,indent=2),encoding='utf-8')
 
 def capture(exe,out,host,design):
     with tempfile.TemporaryDirectory(prefix='ywd-readme-v0536-',ignore_cleanup_errors=True) as tmp:
@@ -62,6 +93,9 @@ def capture(exe,out,host,design):
             pick(review,'Manual.pdf',('Text',),True,12)
             time.sleep(2.2);screen(review,out,'06-native-import',False)
             pick(review,'Cancel',('Button',),True,10).click_input()
+            wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'Import did not dismiss',10)
+            w.set_focus()
+            native_resize(w,out)
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
 
