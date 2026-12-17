@@ -367,6 +367,8 @@
    if(value.status==='downloading')rate+=Math.max(0,Number(value.speed)||0);
   }
   live.hidden=mode!=='Details';
+  const idle=!(g?g.entries.some(({item:x})=>x.status==='downloading'):item.status==='downloading');
+  if(live.dataset.idle!==String(idle))live.dataset.idle=String(idle);
   textValue(liveValue,formatSpeed(rate));
   inspectorChart.setRate(rate,g?.key||item.id);
  }
@@ -388,6 +390,7 @@
   const box=el('div'), value=el('span','',v);
   value.dir=k==='Queue'||k==='Transfer mode'||k==='Started'?'auto':'ltr';
   if(k==='Queue')value.setAttribute('data-no-translate','');
+  if(k==='Remaining')box.className='v2-metric-remaining';
   box.append(propertyLabel(el('label','',k)),value);return box;
  };
  function copy(str){

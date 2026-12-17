@@ -134,14 +134,14 @@ html[data-interface-design="v2"] #downloads-screen .table-wrap{
 html[data-interface-design="v2"] #downloads-screen .v2-legacy-table-heading{display:none}
 html[data-interface-design="v2"] #downloads-screen #download-list{min-block-size:0;max-block-size:none;overflow:auto;overflow-inline:hidden;background:transparent}
 html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
- display:grid;grid-template-columns:minmax(180px,1.6fr) minmax(68px,.38fr) minmax(120px,1.25fr) minmax(102px,.42fr) 64px;
+ display:grid;grid-template-columns:minmax(180px,1.6fr) minmax(68px,.38fr) minmax(120px,1.25fr) minmax(112px,.44fr) 64px;
  column-gap:10px;align-items:center;padding-inline:12px;
  block-size:64px;min-block-size:64px;box-sizing:border-box;font-variant-numeric:tabular-nums;
  border:1px solid var(--v2-border);border-radius:var(--v2-radius);background:var(--v2-surface);
 }
 @container downloads-list (max-width:680px){
  html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
-  grid-template-columns:minmax(125px,1.5fr) minmax(84px,1fr) minmax(80px,.40fr) 61px;column-gap:8px;
+  grid-template-columns:minmax(125px,1.5fr) minmax(84px,1fr) minmax(100px,.42fr) 61px;column-gap:8px;
  }
  html[data-interface-design="v2"] #downloads-screen :is(.v2-row-stats,.v2-sk-stats,.v2-card-eta){display:none}
 }
@@ -184,7 +184,7 @@ html[data-interface-design="v2"] #downloads-screen .v2-state-pill{
  font:500 var(--v2-fine)/1.3 var(--v2-font);
 }
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill::before{display:none}
-html[data-interface-design="v2"] #downloads-screen .v2-state-pill>span{min-inline-size:0;white-space:normal;overflow-wrap:anywhere}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill>span{min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill svg{width:14px;height:14px;stroke-width:1.7;flex:none}
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill.downloading{--v2-card-state:var(--v2-accent)}
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill.completed{--v2-card-state:var(--v2-success)}
@@ -282,16 +282,24 @@ html[data-interface-design="v2"] #details .v2-details-live:not([hidden]){
 html[data-interface-design="v2"] #details .v2-details-live-top{
  display:flex;justify-content:space-between;align-items:baseline;gap:6px;font-size:var(--v2-caption);font-variant-numeric:tabular-nums;
 }
-html[data-interface-design="v2"] #details .v2-details-live svg{inline-size:100%;block-size:44px;overflow:visible}
+html[data-interface-design="v2"] #details .v2-details-live svg{inline-size:100%;block-size:52px;overflow:visible}
+html[data-interface-design="v2"] #details .v2-details-live[data-idle=true] svg{display:none}
+html[data-interface-design="v2"] #details .v2-details-live[data-idle=true]{padding-block:6px;gap:3px}
+html[data-interface-design="v2"] #details .details-grid>div:has(>#detail-size){order:-3}
+html[data-interface-design="v2"] #details .details-grid>div:has(>#detail-eta){order:-1}
+html[data-interface-design="v2"] #details .v2-details-metrics>.v2-metric-remaining{order:-2}
+html[data-interface-design="v2"] #details .details-grid>div:has(>#detail-checksum){order:2}
+html[data-interface-design="v2"] #details :is(#detail-routes-row,#detail-error-row){order:3}
 html[data-interface-design="v2"] #details .v2-details-actions{display:flex;flex-wrap:wrap;gap:6px;padding-block-end:6px;border-block-end:1px solid var(--v2-border)}
 html[data-interface-design="v2"] #details :is(.v2-details-actions:empty,.v2-details-hidden){display:none}
-html[data-interface-design="v2"] #details :is(.details-grid:not(.v2-details-hidden),.v2-details-metrics){
+html[data-interface-design="v2"] #details .details-grid:not(.v2-details-hidden){
  display:grid;grid-template-columns:minmax(0,1fr);gap:0;min-inline-size:0;
 }
+html[data-interface-design="v2"] #details .v2-details-metrics{display:contents}
 html[data-interface-design="v2"] #details .details-grid>div:not(.v2-details-metrics,[hidden]),
 html[data-interface-design="v2"] #details .v2-details-metrics>div{
  display:grid;grid-template-columns:minmax(78px,.7fr) minmax(0,1fr);gap:8px;
- align-items:start;min-inline-size:0;padding-block:5px;border-block-end:1px solid var(--v2-border);
+ align-items:start;min-inline-size:0;padding-block:4px;border-block-end:1px solid var(--v2-border);
 }
 html[data-interface-design="v2"] #details .details-grid :is(span,label,ul){white-space:normal;overflow-wrap:anywhere;font-size:var(--v2-fine);line-height:1.4}
 html[data-interface-design="v2"] #details .details-grid label{color:var(--v2-secondary)}
