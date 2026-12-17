@@ -25,7 +25,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force package | Out-Null
           for ($i = 0; $i -lt 100; $i++) {
-            gh run download 49956471886 --repo "kavianpcx/You-Want-Download" --name you-want-download-windows-x64 --dir package
+            gh run download 49956819096 --repo "kavianpcx/You-Want-Download" --name you-want-download-windows-x64 --dir package
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep -Seconds 8
           }
