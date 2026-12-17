@@ -15,6 +15,7 @@ from pywinauto import Desktop
 import win32api
 import win32con
 from windows_design_v2_qa import pick, wait, screen_mode
+from windows_portable_capture import NativeManifest
 
 QUEUE='Weekly archive'
 QID='compact-files-proof'
@@ -54,6 +55,7 @@ def install_fixture(profile):
 
 def verify(exe,out,commit):
     out.mkdir(parents=True,exist_ok=True)
+    manifest=NativeManifest(out/'CAPTURE-MANIFEST.json',exe) if exe.with_name('COMMIT.txt').exists() else None
     original_mode=screen_mode()
     report={'candidate':commit,'exe_sha256':sha256(exe.read_bytes()).hexdigest(),
       'method':'Exact clean Owner portable; Win32 native window bounds, UI Automation and actual window captures',
@@ -94,8 +96,7 @@ def verify(exe,out,commit):
                     assert abs(outer.width()-width)<=2 and abs(outer.height()-height)<=2, rect_box(outer)
                     w.set_focus()
                     pick(w,'Queues',('Button',),False,12).click_input()
-                    pick(w,QUEUE,('Button',),True,8).click_input()
-                    pick(w,QUEUE,('Text','Heading','Header'),False,8)
+                    pick(w,'Select queue',('ComboBox','Button'),False,8)
                     def tab(name,mode):
                         pick(w,name,('TabItem','Button'),False,8).click_input()
                         # Wait for the accessibility tree, then save actual native window pixels.
@@ -118,14 +119,16 @@ def verify(exe,out,commit):
                                             and cell.bottom<=min(clip.bottom,outer.bottom-24)):
                                         visible.append(dict(name=filename,screen_rect=rect_box(cell)))
                                         break
-                            assert len(visible)>=3, ('Fewer than three fully visible file names',visual_dump(w),visible)
+                            assert len(visible)>=4, ('Fewer than four fully visible queue rows',visual_dump(w),visible)
                             info['unscrolled_visible_rows']=visible
                             info['scroll_clip_px']=rect_box(clip)
                         else:
                             pick(w,'Repeat on selected days',('RadioButton',),True,8)
                             pick(w,'Start downloads at',('CheckBox','Button'),True,8)
                             pick(w,'Stop downloads at',('CheckBox','Button'),True,8)
-                        w.capture_as_image().save(out/f'queue-{mode}-{size}.png')
+                        path=out/f'queue-{mode}-{size}.png'
+                        w.capture_as_image().save(path)
+                        if manifest:manifest.add_window(path,w,'scheduled queue '+mode,'classic','en')
                         report['scenes'].append(info)
                     tab('Files in the queue','files')
                     tab('Schedule','schedule')

@@ -1,0 +1,26 @@
+/* Native pointer hit-testing and wheel/keyboard scrolling; no fake overlay
+   bar or scroll handlers. The extra transparent edge is part of the track. */
+html[data-interface-design="v2"] :is(body,body *) {
+ /* Clear existing standards-based declarations so the WebView can
+    render this exact width. Without this reset Chromium ignores the
+    pseudo-element scrollbar, including its 8px interaction track. */
+ scrollbar-width:auto !important;scrollbar-color:auto !important;
+ --v2-scroll-thumb:color-mix(in srgb,var(--v2-secondary) 44%,transparent);
+ --v2-scroll-hover:color-mix(in srgb,var(--v2-secondary) 67%,transparent);
+}
+html[data-interface-design="v2"] :is(body,body *,#download-list,#paste-rows,#queue-existing-list)::-webkit-scrollbar {width:8px;height:8px}
+html[data-interface-design="v2"] ::-webkit-scrollbar-button {display:none}
+html[data-interface-design="v2"] :is(body,body *,#download-list,#paste-rows,#queue-existing-list)::-webkit-scrollbar-track,
+html[data-interface-design="v2"] :is(body,body *,#download-list,#paste-rows,#queue-existing-list)::-webkit-scrollbar-corner {background:transparent}
+html[data-interface-design="v2"] :is(body,body *,#download-list,#paste-rows,#queue-existing-list)::-webkit-scrollbar-thumb {
+ border:1px solid transparent;border-radius:8px;background:var(--v2-scroll-thumb);background-clip:padding-box;
+}
+html[data-interface-design="v2"] :is(body,body *,#download-list,#paste-rows,#queue-existing-list)::-webkit-scrollbar-thumb:hover {
+ background-color:var(--v2-scroll-hover);
+}
+html[data-interface-design="v2"] :is(.download-list,.review-list>section,.settings-scroll,.queue-table-scroll,#assignment-queues,.v2-rail-workspace) {
+ overscroll-behavior:contain;
+}
+@media (forced-colors:active) {
+ html[data-interface-design="v2"] :is(body,body *,#download-list,#paste-rows,#queue-existing-list)::-webkit-scrollbar-thumb {background:CanvasText}
+}

@@ -54,7 +54,7 @@
      const groupTitle=document.createElement('span');groupTitle.textContent=key.slice(key.lastIndexOf('/')+1);groupTitle.title=groupTitle.textContent;
      const packageIcon=document.createElement('span');packageIcon.className='v2-review-package';packageIcon.setAttribute('aria-hidden','true');
      packageIcon.innerHTML='<svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10M7.5 5l9 4"/></svg>';
-     const details=document.createElement('small');details.textContent=items.length+' parts';
+     const details=document.createElement('small');details.textContent=window.ywdNativeReviewV2.count('{n} parts',items.length);
      const groupHead=document.createElement('div');groupHead.className='v2-review-group-head';
      label.append(box,packageIcon,groupTitle,details);
      const expand=document.createElement('button');expand.type='button';expand.className='v2-review-expand';
@@ -132,6 +132,13 @@
      type.dataset.kind=archive?'archive':executable?'program':picture?'image':'file';
      const path=document.createElementNS(glyph.namespaceURI,'path');
      path.setAttribute('d',archive?'M4 5h16v5H4zm1 5h14v10H5zm5 3h4m-2-8v5':executable?'M3 5h18v13H3zm0 4h18m-14-2h.01m9 6 2 2-2 2m-5-4-2 2 2 2':picture?'M4 4h16v16H4zm2 13 4-5 3 3 2-2 3 4m-5-8h.01':'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6');
+     if(modern&&!archive&&!executable&&!picture){
+       const fallback=/^(mp4|mkv|mov|avi|webm|mpeg)$/.test(ext)?['video','M4 5h16v14H4zM10 8l6 4-6 4z']:
+         /^(mp3|wav|flac|ogg|m4a|aac)$/.test(ext)?['audio','M9 17V6l10-2v11M9 16c-4-1-6 3-3 4 2 .7 3-.8 3-3m10-3c-4-1-6 3-3 4 2 .7 3-.8 3-3']:
+         /^[di]so$|^img$/.test(ext)?['disc','M5 3h8l6 6v12H5zM13 3v6h6M16.5 14.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-4 0h.01']:
+         ext==='pdf'?['pdf','M5 3h8l6 6v12H5zM13 3v6h6M8 16c3-4 3-8 2-6-.6 2 3 6 6 6 2-1-4-3-8 0Z']:null;
+       if(fallback){type.dataset.kind=fallback[0];path.setAttribute('d',fallback[1]);}
+     }
      glyph.append(path);
      if(window.ywdFileIcons)window.ywdFileIcons.render(type,filename,archive?'archives':executable?'programs':picture?'images':'other',()=>glyph);
      else type.append(glyph);

@@ -333,3 +333,40 @@ html[data-interface-design="v2"] #details :is(#detail-path,#detail-url){
 @media (forced-colors:active){
  #download-properties .properties-body{scrollbar-color:auto}
 }
+
+/* V2 Properties information bands use the same label/value rhythm. The native
+   companion's header/footer stay outside its one scrolling content region. */
+#download-properties:has(.properties-body) #properties-form .properties-identity{
+ padding-block-end:14px;
+}
+#download-properties .properties-body .properties-identity strong{
+ font:400 16px/1.35 var(--v2-font,inherit);overflow-wrap:anywhere;user-select:text;
+}
+#download-properties .properties-body .properties-file-icon :is(svg,img){inline-size:42px;block-size:42px;object-fit:contain}
+#download-properties .properties-summary,
+#download-properties .properties-facts{
+ padding-block:11px 9px;margin:0;border-block-start:1px solid var(--v2-border,var(--line));
+}
+#download-properties .properties-body h3{margin:0;font:600 15px/1.35 var(--v2-font,inherit)}
+#download-properties .properties-body .properties-transfer{
+ grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 16px;padding:7px 0 0;
+}
+#download-properties .properties-body .properties-transfer>div{min-inline-size:0;padding:0}
+#download-properties .properties-body .properties-transfer dd{
+ line-height:1.35;font-variant-numeric:tabular-nums;user-select:text;
+}
+#properties-progress{
+ appearance:none;display:block;direction:ltr;inline-size:100%;block-size:5px;margin-block:8px 3px;border:0;
+ background:var(--v2-quiet-fill,var(--panel));color:var(--v2-accent,var(--accent));border-radius:8px;
+}
+#properties-progress::-webkit-progress-bar{background:var(--v2-quiet-fill,var(--panel));border-radius:8px}
+#properties-progress::-webkit-progress-value{background:currentColor;border-radius:8px}
+#download-properties .properties-fields #properties-technical{
+ margin-block-start:3px;padding-block:9px 0;border-block-start:1px solid var(--v2-border,var(--line));border-radius:0;
+}
+#download-properties .properties-fields #properties-diagnostics{margin-block:4px 10px}
+#download-properties .properties-fields #properties-technical dl+dl{border-block-start:1px solid var(--v2-border,var(--line));padding-block-start:6px}
+
+@media (max-width:380px){
+ #download-properties .properties-body .properties-transfer{grid-template-columns:minmax(0,1fr)}
+}

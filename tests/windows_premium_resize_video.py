@@ -19,6 +19,7 @@ from pywinauto import Desktop
 import win32api
 import win32con
 from windows_design_v2_qa import pick, screen_mode, wait
+from windows_portable_capture import NativeManifest
 
 TOTAL = 32 * 1024 * 1024
 CHUNK = bytes(range(256)) * 256
@@ -75,6 +76,7 @@ def sample_bytes():
 
 def capture(exe, out):
     out.mkdir(parents=True, exist_ok=True)
+    manifest=NativeManifest(out/'CAPTURE-MANIFEST.json',exe) if exe.with_name('COMMIT.txt').exists() else None
     ffmpeg = shutil.which('ffmpeg')
     if not ffmpeg:
         raise RuntimeError('FFmpeg is required for continuous video')
@@ -139,6 +141,39 @@ def capture(exe, out):
                     panel = panel.parent()
                 if not any((ARCHIVE+'.part01.rar') in x.window_text() for x in panel.descendants()):
                     raise AssertionError('The selected archive member is no longer the inspector subject')
+            def corner_drag(dx, dy, duration, direction):
+                # Query the real window's non-client corner before issuing
+                # native pointer input, rather than assuming border thickness.
+                initial=w.rectangle()
+                start=None
+                for inset in (1, 3, 5, 7, 9, 12):
+                    x,y=initial.right-inset,initial.bottom-inset
+                    answer=ctypes.c_size_t()
+                    spec=(x & 0xffff) | ((y & 0xffff) << 16)
+                    ok=user32.SendMessageTimeoutW(h,win32con.WM_NCHITTEST,0,spec,2,250,ctypes.byref(answer))
+                    if ok and answer.value==17: # HTBOTTOMRIGHT
+                        start=(x,y)
+                        break
+                if start is None:
+                    return {'leg':direction,'status':'unverified','reason':'No hittable bottom-right Win32 resize corner in this environment'}
+                x,y=start
+                win32api.SetCursorPos((x,y))
+                win32api.mouse_event(win32con.MOUSEEVENTF_LEFTDOWN,0,0,0,0)
+                try:
+                    time.sleep(.13)
+                    for step in range(1,33):
+                        win32api.SetCursorPos((x+round(dx*step/32),y+round(dy*step/32)))
+                        time.sleep(duration/32)
+                finally:
+                    win32api.mouse_event(win32con.MOUSEEVENTF_LEFTUP,0,0,0,0)
+                time.sleep(.2)
+                actual=w.rectangle()
+                width,height=actual.width()-initial.width(),actual.height()-initial.height()
+                verified=abs(width-dx)<=8 and abs(height-dy)<=8
+                if verified:inspector()
+                return {'leg':direction,'status':'passed' if verified else 'failed',
+                        'expected_delta':[dx,dy],'observed_delta':[width,height],
+                        'pointer_seconds':duration,'network_bytes':sample_bytes()}
             inspector()
             wait(lambda:all(sample_bytes().get(f'/live-{i}',0)>len(CHUNK) for i in range(len(NAMES))),'Both downloads did not start sending real loopback bytes',15)
             before=sample_bytes()
@@ -167,8 +202,17 @@ def capture(exe, out):
                             if i==80:
                                 assert abs(rect.width()-width)<=3 and abs(rect.height()-height)<=3, measurements[-1]
                     inspector()
-                    w.capture_as_image().save(out/(direction+'-endpoint.png'))
+                    frame=out/(direction+'-endpoint.png')
+                    w.capture_as_image().save(frame)
+                    if manifest:manifest.add_window(frame,w,'active Downloads and Details resize '+direction,'classic','en')
                     time.sleep(.35)
+                pointer_checks=[]
+                dx,dy=large_w-800,large_h-560
+                pointer_checks.append(corner_drag(-dx,-dy,1.8,'pointer-contract'))
+                if pointer_checks[-1]['status']=='passed':
+                    pointer_checks.append(corner_drag(dx,dy,.75,'pointer-expand'))
+                else:
+                    position(large_w,large_h)
                 select_archive_child()
                 after=sample_bytes()
                 assert all(after.get(k,0)>before[k] for k in before), (before,after)
@@ -182,7 +226,7 @@ def capture(exe, out):
                 screen_px=screen,windows_dpi=user32.GetDpiForWindow(h),capture_requested_fps=30,
                 native_resize='Win32 SetWindowPos sampled trajectory; not app frame pacing or physical DPI',
                 selected_archive='part01 selected via UI Automation; inspector stayed open at each endpoint',
-                before=before,after=after,trajectory=measurements),indent=2))
+                before=before,after=after,trajectory=measurements,corner_pointer_checks=pointer_checks),indent=2))
         finally:
             if recorder and recorder.poll() is None:
                 try: recorder.communicate(input=b'q\n',timeout=5)

@@ -108,33 +108,56 @@
   historyNote.hidden=true;historyNote.setAttribute('role','status');
   statusBar.append(activity,speed,historyNote);
   document.querySelector('.main').append(statusBar);
-  const number=n=>new Intl.NumberFormat(root.lang||'en').format(n);
+  let numberFormat=new Intl.NumberFormat(root.lang||'en'), numberLocale=root.lang;
+  const text=(node,value)=>{if(node.textContent!==value)node.textContent=value};
+  const knownButtons=new Map();
   let railState='';
   const updateChrome=()=>{
    const jobs=state.items||[], queues=state.queues||[];
    const showHistoryNote=root.dataset.historyState==='paging'&&jobs.length>0;
    historyNote.hidden=!showHistoryNote;
-   if(showHistoryNote){
-    const copy=strings('Loading more downloads…');
-    if(historyNote.textContent!==copy)historyNote.textContent=copy;
+   if(showHistoryNote)text(historyNote,strings('Loading more downloads…'));
+   if(root.lang!==numberLocale){
+    numberLocale=root.lang;
+    numberFormat=new Intl.NumberFormat(numberLocale||'en');
    }
-   const running=jobs.filter(j=>j.status==='downloading');
-   const started=jobs.filter(j=>j.status==='queued'||j.queueHeld).length;
-   active.textContent=number(running.length)+' '+strings('active');
-   waiting.textContent=number(started)+' '+strings('queued');
-   speed.textContent='↓ '+formatSpeed(running.reduce((n,j)=>n+Math.max(0,Number(j.speed)||0),0));
+   let running=0,started=0,bytesPerSecond=0;
    const counts=new Map();
-   for(const j of jobs)if(j.queueId)counts.set(j.queueId,(counts.get(j.queueId)||0)+1);
-   const signature=JSON.stringify(queues.map(q=>[q.id,q.name,counts.get(q.id)||0]));
+   for(const job of jobs){
+    if(job.status==='downloading'){running++;bytesPerSecond+=Math.max(0,Number(job.speed)||0);}
+    if(job.status==='queued'||job.queueHeld)started++;
+    if(job.queueId)counts.set(job.queueId,(counts.get(job.queueId)||0)+1);
+   }
+   text(active,numberFormat.format(running)+' '+strings('active'));
+   text(waiting,numberFormat.format(started)+' '+strings('queued'));
+   text(speed,'↓ '+formatSpeed(bytesPerSecond));
+   const signature=JSON.stringify([numberLocale,queues.map(q=>[q.id,q.name,counts.get(q.id)||0])]);
    if(signature!==railState){
     railState=signature;
-    knownQueues.replaceChildren(...queues.map(q=>{
-     const item=labeled(ui('button','nav-btn v2-saved-queue'),q.name);item.type='button';item.setAttribute('data-no-translate','');
-     const name=ui('span','v2-queue-name',q.name);name.dataset.noTranslate='true';name.dir='auto';
-     item.append(icon('folder'),name,ui('span','nav-number',String(counts.get(q.id)||0)));
-     item.addEventListener('click',()=>window.ywdDesignV2Queues?.open(q.id));
-     return item;
-    }));
+    const queueIDs=new Set();
+    for(const [index,q] of queues.entries()){
+     queueIDs.add(q.id);
+     let entry=knownButtons.get(q.id);
+     if(!entry){
+      const item=labeled(ui('button','nav-btn v2-saved-queue'),q.name);item.type='button';item.setAttribute('data-no-translate','');
+      const name=ui('span','v2-queue-name',q.name);name.dataset.noTranslate='true';name.dir='auto';
+      const count=ui('span','nav-number');
+      item.append(icon('folder'),name,count);
+      item.addEventListener('click',()=>window.ywdDesignV2Queues?.open(q.id));
+      entry={item,name,count};
+      knownButtons.set(q.id,entry);
+     }
+     if(entry.name.textContent!==q.name){
+      text(entry.name,q.name);
+      entry.item.setAttribute('aria-label',q.name);
+      if(entry.item.dataset.v2NativeTitle)entry.item.dataset.v2NativeTitle=q.name;
+      else entry.item.title=q.name;
+     }
+     text(entry.count,numberFormat.format(counts.get(q.id)||0));
+     const current=knownQueues.children[index];
+     if(current!==entry.item)knownQueues.insertBefore(entry.item,current||null);
+    }
+    for(const [id,entry] of knownButtons)if(!queueIDs.has(id)){entry.item.remove();knownButtons.delete(id);}
    }
    knownQueues.hidden=!queues.length;
   };

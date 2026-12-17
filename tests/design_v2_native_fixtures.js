@@ -146,7 +146,7 @@
    isHovered:target?.matches(':hover')||false,
    tooltip:tip?.textContent,
    tooltipInViewport:inViewport(tip),
-   menuItems:menu?[...menu.querySelectorAll('[role=menuitem]')].filter(x=>x.getClientRects().length).map(x=>x.textContent.trim()):[],
+   menuItems:menu?[...menu.querySelectorAll('[role=menuitem]')].filter(x=>x.getClientRects().length).map(x=>(x.querySelector(':scope > span')?.textContent||x.textContent).trim()):[],
    menuInViewport:inViewport(menu),
    detailName:details?.querySelector('#details-title')?.textContent,
    technicalError:details?.querySelector('#detail-error')?.textContent,

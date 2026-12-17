@@ -48,7 +48,7 @@ def qa_dir(env):
     directory=Path(env['USERPROFILE'])/'qa-webview-probe'
     directory.mkdir(exist_ok=True)
     env['YWD_QA_RESULT_DIR']=str(directory)
-    for name in ['startup.json','soak.json','scroll.json','command']:
+    for name in ['startup.json','soak.json','scroll.json','transfer-patch.json','command']:
         (directory/name).unlink(missing_ok=True)
     return directory
 
@@ -83,10 +83,11 @@ def measure(exe,env,n,label):
         if samples:data['startup_sampled_peak']=dict(interval_ms=100, samples=len(samples),working_set_bytes=max(x['working_set_bytes'] for x in samples),private_bytes=max(x['private_bytes'] for x in samples))
         data.update(native_window_ms=window, webview_time_origin_from_launch_ms=data['timeOrigin']-t0,
            idle_tree_before=before,idle_tree_after=after,idle_sample_seconds=interval,cpu_core_equivalent_pct=100*(after.get('cpu_seconds',0)-before.get('cpu_seconds',0))/interval)
-        if n>=1000 and label=='first':
-            (directory/'command').write_text('scroll')
-            try:data['scroll_probe']=trace(directory,'scroll',6)
-            except AssertionError as error:data['scroll_probe_error']=str(error)
+        if n>=100 and label=='first':
+            for command,key,timeout in [('scroll','scroll_probe',6),('soak','navigation_probe',12)]:
+                (directory/'command').write_text(command)
+                try:data[key]=trace(directory,command,timeout)
+                except AssertionError as error:data[key+'_error']=str(error)
         if n in [0,10000] and label=='first':
             OUT.mkdir(exist_ok=True);w.capture_as_image().save(OUT/f'{exe.stem}-{data["design"]}-{n}.png')
         return data
@@ -195,6 +196,9 @@ def transfer_soak(exe, edition, design, repeat=0):
             report['tail_to_observed_completion_s']=finished-server_end
             report['elapsed_s_to_observed_persisted_completion']=finished-tracking['started']
             report['aggregate_mib_s']=4*file_size/1048576/report['elapsed_s_to_observed_persisted_completion']
+            if design=='v2':
+                (directory/'command').write_text('transfer-patch')
+                report['incremental_patch']=trace(directory,'transfer-patch')
             report['navigation']=[]
             for _ in range(3 if repeat==0 else 0):
                 w.set_focus();before=tree(proc)
@@ -279,7 +283,8 @@ def main():
     group=os.environ.get('YWD_PERF_GROUP','')
     designs=[requested] if requested in ('original','v2') else ['original','v2']
     targeted=group in ('warm-prior','warm-public')
-    repeats=8 if targeted else 3
+    repeats=int(os.environ.get('YWD_PERF_REPEATS') or (8 if targeted else 3))
+    if repeats not in range(1,11):raise ValueError('YWD_PERF_REPEATS must be between 1 and 10')
     datasets={'warm-prior':[10000],'warm-public':[10000],'small':[0,10],'medium':[100,1000],'large':[5000,10000]}.get(group,[0,10,100,1000,5000,10000])
     limits={'cold':'First launch with a new WebView user-data directory; OS disk cache is not flushed. Baseline/candidate alternate order.',
             'warm':'Second process launch with the same profile, still a new main process.',

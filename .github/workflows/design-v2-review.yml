@@ -1,7 +1,7 @@
 name: Design V2 review only
 on:
   push:
-    branches: ['qa/ywd-design-v2', 'qa/premium-v2-20261217']
+    branches: ['qa/ywd-design-v2', 'qa/premium-v2-20261217', 'qa/final-premium-v2']
   workflow_dispatch:
 permissions:
   contents: read
@@ -39,7 +39,7 @@ jobs:
           wails build -platform windows/amd64 -webview2 embed -o YWD-Design-V2-QA.exe -ldflags '-X main.Version=0.5.36'
           if ($LASTEXITCODE -ne 0) { throw 'Review executable build failed' }
       - name: Build uninstrumented Owner QA portable
-        if: github.ref_name == 'qa/premium-v2-20261217'
+        if: github.ref_name == 'qa/premium-v2-20261217' || github.ref_name == 'qa/final-premium-v2'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force review-portable | Out-Null
@@ -57,7 +57,7 @@ jobs:
           "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii review-portable/SHA256SUMS.txt
           git rev-parse HEAD | Set-Content -Encoding ascii review-portable/COMMIT.txt
       - uses: actions/upload-artifact@v4
-        if: github.ref_name == 'qa/premium-v2-20261217'
+        if: github.ref_name == 'qa/premium-v2-20261217' || github.ref_name == 'qa/final-premium-v2'
         with:
           name: premium-v2-owner-portable
           path: review-portable/
@@ -79,7 +79,7 @@ jobs:
           }
       - name: Smoke-test the actual uninstrumented Owner QA executable
         id: owner_smoke
-        if: github.ref_name == 'qa/premium-v2-20261217'
+        if: github.ref_name == 'qa/premium-v2-20261217' || github.ref_name == 'qa/final-premium-v2'
         run: python tests/windows_premium_owner_portable.py review-portable/YWD-Premium-V2-Portable-QA.exe
       - name: Exercise active-download restart, installed browser handoff and Windows WebView
         if: success() || (failure() && steps.owner_smoke.conclusion == 'failure')
@@ -95,17 +95,17 @@ jobs:
           retention-days: 7
   performance-windows:
     if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[visual-only]') && !contains(github.event.head_commit.message, '[toolbar-only]'))
-    name: Comparative Windows startup and resource QA (${{ matrix.design }} / ${{ matrix.group }}, no release)
+    name: Comparative Windows startup and resource QA (${{ matrix.design }} / ${{ matrix.group }} / ${{ matrix.comparison || 'historical' }}, no release)
     runs-on: windows-latest
     timeout-minutes: 23
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[craft-baseline]') && '{"design":["v2"],"group":["warm-public"]}' || contains(github.event.head_commit.message || '', '[craft-retest]') && '{"design":["v2"],"group":["warm-public","warm-prior"]}' || contains(github.event.head_commit.message || '', '[craft-qa]') && '{"include":[{"design":"original","group":"small"},{"design":"original","group":"medium"},{"design":"original","group":"large"},{"design":"v2","group":"small"},{"design":"v2","group":"medium"},{"design":"v2","group":"large"},{"design":"v2","group":"warm-public"},{"design":"v2","group":"warm-prior"}]}' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '{"design":["v2"],"group":["small"]}' || '{"design":["original","v2"],"group":["small","medium","large"]}') }}
+      matrix: ${{ fromJSON(github.ref_name == 'qa/final-premium-v2' && '{"include":[{"design":"v2","group":"medium","comparison":"public"},{"design":"v2","group":"large","comparison":"public"},{"design":"v2","group":"medium","comparison":"reviewed"},{"design":"v2","group":"large","comparison":"reviewed"},{"design":"v2","group":"small","comparison":"public"}]}' || contains(github.event.head_commit.message || '', '[craft-baseline]') && '{"design":["v2"],"group":["warm-public"]}' || contains(github.event.head_commit.message || '', '[craft-retest]') && '{"design":["v2"],"group":["warm-public","warm-prior"]}' || contains(github.event.head_commit.message || '', '[craft-qa]') && '{"include":[{"design":"original","group":"small"},{"design":"original","group":"medium"},{"design":"original","group":"large"},{"design":"v2","group":"small"},{"design":"v2","group":"medium"},{"design":"v2","group":"large"},{"design":"v2","group":"warm-public"},{"design":"v2","group":"warm-prior"}]}' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '{"design":["v2"],"group":["small"]}' || '{"design":["original","v2"],"group":["small","medium","large"]}') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.group == 'warm-prior' && 'fc92a76a0621dde192615a7f2239900545dab54b' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'v0.5.36' }}
+          ref: ${{ matrix.comparison == 'reviewed' && '1055af2f44cfe0c9cc5cb7d3bb2fedee4fd7a9aa' || matrix.group == 'warm-prior' && 'fc92a76a0621dde192615a7f2239900545dab54b' || contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'v0.5.36' }}
           path: benchmark-baseline
       - uses: actions/setup-go@v5
         with:
@@ -145,6 +145,7 @@ jobs:
           YWD_PERF_DESIGN: ${{ matrix.design }}
           YWD_PERF_GROUP: ${{ matrix.group }}
           YWD_PERF_CANDIDATE_SHA: ${{ github.sha }}
+          YWD_PERF_REPEATS: ${{ github.ref_name == 'qa/final-premium-v2' && '5' || '' }}
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
           $env:YWD_PERF_BASELINE_SHA = (git -C benchmark-baseline rev-parse HEAD).Trim()
@@ -152,7 +153,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: design-v2-windows-performance-${{ matrix.design }}-${{ matrix.group }}
+          name: design-v2-windows-performance-${{ matrix.design }}-${{ matrix.group }}-${{ matrix.comparison || 'historical' }}
           path: qa-design-v2-perf/
           if-no-files-found: warn
           retention-days: 7
@@ -190,9 +191,9 @@ jobs:
   final-portable-native-craft:
     name: Exact clean portable Properties and continuous resize (no release)
     needs: visual-windows
-    if: always() && github.ref_name == 'qa/premium-v2-20261217' && contains(github.event.head_commit.message || '', '[craft-qa]') && needs.visual-windows.result != 'cancelled'
+    if: always() && (github.ref_name == 'qa/premium-v2-20261217' || github.ref_name == 'qa/final-premium-v2') && contains(github.event.head_commit.message || '', '[craft-qa]') && needs.visual-windows.result != 'cancelled'
     runs-on: windows-latest
-    timeout-minutes: 18
+    timeout-minutes: 38
     env:
       CANDIDATE: ${{ github.sha }}
     steps:
@@ -214,10 +215,14 @@ jobs:
           if ($actual -ne $expected) { throw 'SHA-256 mismatch' }
           New-Item -ItemType Directory -Force supplemental | Out-Null
           Copy-Item portable/COMMIT.txt, portable/SHA256SUMS.txt supplemental
+      - uses: actions/setup-go@v5
+        if: github.ref_name == 'qa/final-premium-v2'
+        with:
+          go-version: '1.24.x'
       - name: Install disposable QA dependencies
         shell: pwsh
         run: |
-          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0
           if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
           if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             choco install ffmpeg -y --no-progress
@@ -237,6 +242,28 @@ jobs:
       - name: Record actual Windows resize with live transfers
         if: success() || (failure() && (steps.properties.conclusion == 'failure' || steps.compact_queues.conclusion == 'failure'))
         run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
+      - name: Prepare disposable browser for exact portable review
+        if: ${{ !cancelled() && github.ref_name == 'qa/final-premium-v2' }}
+        id: final_browser
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/bin | Out-Null
+          go build -trimpath -o build/bin/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Building native messaging helper failed' }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Installing Chromium failed' }
+      - name: Execute the portable shipped to the owner and capture native evidence
+        if: ${{ !cancelled() && github.ref_name == 'qa/final-premium-v2' }}
+        env:
+          YWD_QA_NATIVE_BROWSER: ${{ steps.final_browser.conclusion == 'success' && '1' || '0' }}
+        run: python tests/windows_final_portable_review.py portable/YWD-Premium-V2-Portable-QA.exe --out final-review --native-helper build/bin/ywd-browser-host.exe
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && github.ref_name == 'qa/final-premium-v2' }}
+        with:
+          name: final-premium-exact-portable-review
+          path: final-review/
+          if-no-files-found: warn
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: always()
         with:

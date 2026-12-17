@@ -37,13 +37,28 @@
    clearInterval(startupTimer);watch.disconnect();
   }
  },150);
+ // Bounded measurement of the actual number-only path; does not drive app state.
+ const transfers=[];
+ const v2=window.ywdV2Downloads;
+ if(typeof v2?.patchWindow==='function'){
+  const patch=v2.patchWindow;
+  v2.patchWindow=function(list,...args){
+   const start=performance.now();
+   const reused=patch.call(this,list,...args);
+   if(reused&&transfers.length<160)
+    transfers.push({sync_ms:performance.now()-start,mounted_rows:list.querySelectorAll('.download-row[data-id]').length});
+   return reused;
+  };
+ }
  let running=false;
  setInterval(async()=>{
   if(running)return;
   running=true;
   const command=await api.QAPerfCommand().catch(()=>null);
   try{
-   if(command==='scroll'){
+   if(command==='transfer-patch'){
+    await emit(command,{samples:transfers,kind:'successful incremental window updates only'});
+   }else if(command==='scroll'){
     const list=document.getElementById('download-list');
     const frames=[], costs=[], old=list.scrollTop;
     let previous=await new Promise(requestAnimationFrame);

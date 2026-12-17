@@ -34,6 +34,9 @@
  'Proxy configured; connection not verified.':['پراکسی تنظیم شده؛ اتصال تأیید نشده است.','Proxy configurado; conexión sin verificar.','Proxy ayarlandı; bağlantı doğrulanmadı.','تم ضبط الوكيل؛ لم يُتحقق من الاتصال.','Proxy configuré ; connexion non vérifiée.','Proxy konfiguriert; Verbindung nicht geprüft.','プロキシ設定済み。接続は未確認です。','프록시 구성됨. 연결은 확인되지 않았습니다.','已配置代理，连接未验证。'],
  'Increase':['افزایش','Aumentar','Artır','زيادة','Augmenter','Erhöhen','増やす','늘리기','增加'],
  'Decrease':['کاهش','Reducir','Azalt','خفض','Diminuer','Verringern','減らす','줄이기','减少'],
+ 'Update status':['وضعیت به‌روزرسانی','Estado de actualización','Güncelleme durumu','حالة التحديث','État de la mise à jour','Aktualisierungsstatus','更新の状態','업데이트 상태','更新状态'],
+ 'Official releases':['انتشارهای رسمی','Versiones oficiales','Resmî sürümler','الإصدارات الرسمية','Versions officielles','Offizielle Releases','公式リリース','공식 릴리스','官方版本'],
+ 'Read release notes and find manual downloads on GitHub.':['یادداشت‌های انتشار و دانلودهای دستی را در گیت‌هاب ببینید.','Consulta las notas de la versión y las descargas manuales en GitHub.','Sürüm notlarına ve elle indirme seçeneklerine GitHub’dan ulaşın.','اطّلع على ملاحظات الإصدار والتنزيلات اليدوية على GitHub.','Consultez les notes de version et les téléchargements manuels sur GitHub.','Versionshinweise und manuelle Downloads gibt es auf GitHub.','リリースノートと手動ダウンロードは GitHub で確認できます。','릴리스 노트와 수동 다운로드는 GitHub에서 확인하세요.','在 GitHub 上查看发行说明和手动下载。'],
  'Current version:':['نسخهٔ فعلی:','Versión actual:','Mevcut sürüm:','الإصدار الحالي:','Version actuelle :','Aktuelle Version:','現在のバージョン:','현재 버전:','当前版本：'],
  'Checking for updates':['در حال بررسی به‌روزرسانی‌ها','Buscando actualizaciones','Güncellemeler denetleniyor','جارٍ التحقق من التحديثات','Recherche de mises à jour','Updates werden geprüft','更新を確認中','업데이트 확인 중','正在检查更新'],
  'Up to date':['به‌روز است','Al día','Güncel','محدّث','À jour','Aktuell','最新です','최신 상태','已是最新'],
@@ -55,7 +58,7 @@
  'Proxy connection':['اتصال پراکسی','Conexión por proxy','Proxy bağlantısı','اتصال الوكيل','Connexion proxy','Proxy-Verbindung','プロキシ接続','프록시 연결','代理连接'],
  'Preview a look, then save to keep it.':['ظاهر را پیش‌نمایش کنید و برای نگه‌داشتن آن ذخیره کنید.','Previsualiza un aspecto y guárdalo para conservarlo.','Görünümü önizleyin ve korumak için kaydedin.','عاين المظهر ثم احفظه للاحتفاظ به.','Prévisualisez un thème, puis enregistrez-le.','Vorschau ansehen, dann zum Beibehalten speichern.','外観をプレビューし、保存して適用します。','테마를 미리 보고 저장해 적용하세요.','预览外观，然后保存以保留。'],
  };
- function local(s){return window.ywdDesignV2LocaleCopy?.[root.lang]?.get(s)||newCopy[s]?.[languageOrder.indexOf(root.lang)]||s}
+ function local(s){return window.ywdDesignV2LocaleCopy?.[root.lang]?.get(s)||newCopy[s]?.[languageOrder.indexOf(root.lang)]||window.ywdLocaleCopy?.[root.lang]?.get(s)||s}
  function labels(){
   document.querySelectorAll('[data-v2-copy]').forEach(e=>{
    const text=local(e.dataset.v2Copy);
@@ -143,14 +146,15 @@
     b.append(designPreview(key),info);options.append(b);
   }
   choice.append(options);
-  if(v2)choice.append(own(button('Back to Original design',()=>showPicker('original',api)),'Back to Original design'));
   const appearance=by('appearance-settings');
   const heading=by('appearance-heading');
   if(heading?.parentNode===appearance)heading.after(choice);else appearance.prepend(choice);
-  const update=node('section',null,'update-card v2-update-design');const copy=node('div',null,'update-copy');
-  copy.append(own(node('h2',v2?'Interface design':'Try Design Version 2'),v2?'Interface design':'Try Design Version 2'));
-  copy.append(own(button(v2?'Back to Original design':'Try Design Version 2',()=>showPicker(v2?'original':'v2',api)),v2?'Back to Original design':'Try Design Version 2'));
-  update.append(copy);by('updates-screen').append(update);
+  if(!v2){
+   const update=node('section',null,'update-card v2-update-design'), copy=node('div',null,'update-copy');
+   copy.append(own(node('h2','Try Design Version 2'),'Try Design Version 2'));
+   copy.append(own(button('Try Design Version 2',()=>showPicker('v2',api)),'Try Design Version 2'));
+   update.append(copy);by('updates-screen').append(update);
+  }
   labels();new MutationObserver(labels).observe(root,{attributes:true,attributeFilter:['lang']});
   if(!v2){if(api?.InterfaceDesign)originalAppearance();return;}
   modernSettings();modernUpdates();modernQueueWorkspace();
@@ -163,18 +167,20 @@
   const install=by('install-update'), check=by('check-update'), visit=by('visit-release');
   const glyph=card.querySelector('.update-icon use');
   const layout=node('div',null,'v2-updates-layout');
-  const rail=node('aside',null,'v2-updates-aside');
-  const note=screen.querySelector('.update-hint'), preference=screen.querySelector('.v2-update-design');
-  card.before(layout);layout.append(card,rail);
-  if(note)rail.append(note);
-  if(preference)rail.append(preference);
+  const note=screen.querySelector('.update-hint');
+  const release=node('section',null,'v2-update-releases'), releaseCopy=node('div');
+  const releaseTitle=own(node('h2'),'Official releases');
+  releaseTitle.id='v2-update-releases-heading';release.setAttribute('aria-labelledby',releaseTitle.id);
+  release.append(sharedIcon('link'),releaseCopy);
+  releaseCopy.append(releaseTitle,own(node('p'),'Read release notes and find manual downloads on GitHub.'));
+  card.before(layout);layout.append(card,release);
   const installedTitle=updateCopy.querySelector('h2'), message=by('update-status');
   const installed=node('section',null,'v2-update-installed');
   const appMark=node('span',null,'v2-update-app-mark');
   const appLogo=node('img');appLogo.src='application-brand.png';appLogo.alt='';appLogo.width=32;appLogo.height=32;appMark.append(appLogo);
   const project=node('div',null,'v2-update-project');project.append(node('strong','You Want Download'));
   if(installedTitle){const installedText=node('p');installedText.append(own(node('span','Current version:'),'Current version:'));const version=by('update-current');if(version){version.dir='ltr';installedText.append(version);}project.append(installedText);installedTitle.remove();}
-  installed.append(appMark,project);screen.querySelector('.screen-heading').append(installed);
+  installed.append(appMark,project);layout.prepend(installed);
   const title=node('h2',null,'v2-update-state-title'), versionBadge=node('span',null,'v2-update-version-badge');
   const titleRow=node('div',null,'v2-update-state-line');titleRow.append(title,versionBadge);
   const actions=updateCopy.querySelector('.update-buttons'), progress=by('update-progress');
@@ -182,22 +188,25 @@
   if(message){message.before(header);header.append(titleRow,message);}
   if(progress)updateCopy.append(progress);
   if(actions)updateCopy.append(actions);
-  const captions={idle:'Check for updates',checking:'Checking for updates',current:'Up to date',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};
+  if(note)updateCopy.append(note);
+  release.append(visit);
+  const captions={idle:'Update status',checking:'Checking for updates',current:'Up to date',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};
   const glyphs={current:['v2-done','check'],available:['download','arrow-up'],unsupported:['info','alert'],failure:['alert','info'],ready:['v2-done','check'],verifying:['shield','clock'],downloading:['download','download'],checking:['refresh','update'],idle:['refresh','update']};
   const paint=()=>{
    const state=screen.dataset.updateState||'idle';
    // Keep the controller's actual buttons and steady announcement in place.
    title.textContent=local(captions[state]||captions.idle);
-   versionBadge.textContent=screen.dataset.availableVersion||'';versionBadge.hidden=!versionBadge.textContent;
+   versionBadge.textContent=state==='checking'?'':screen.dataset.availableVersion||'';versionBadge.hidden=!versionBadge.textContent;
    titleRow.dataset.state=state;
    // The safety reminder stays alongside the update, not an idle status.
    if(note)note.hidden=!['downloading','verifying','ready'].includes(state)&&(state!=='available'||install.hidden);
-   const busy=['checking','downloading','verifying','ready'].includes(state);
    check.setAttribute('aria-busy',String(state==='checking'));
-   install.setAttribute('aria-busy',String(busy&&state!=='checking'));
+   install.setAttribute('aria-busy',String(['downloading','verifying'].includes(state)));
    if(glyph){const [name,fallback]=glyphs[state]||glyphs.idle;glyph.setAttribute('href','#i-'+(by('i-'+name)?name:fallback));}
    visit.classList.toggle('v2-update-primary',state==='unsupported');
-   check.classList.toggle('v2-update-secondary',state==='unsupported'||(state==='available'&&!install.hidden));
+   check.classList.toggle('v2-update-secondary',state==='unsupported'||!install.hidden);
+   // 'ready' is already the verified handoff, not a second unverified install action.
+   install.querySelector('span').textContent=local(state==='failure'?'Retry':'Download and install');
   };
   new MutationObserver(paint).observe(screen,{attributes:true,attributeFilter:['data-update-state','data-available-version']});
   new MutationObserver(paint).observe(install,{attributes:true,attributeFilter:['hidden']});
@@ -245,12 +254,19 @@
    const key=item.dataset.settingsTab,panel=group(key);
    if(panel){item.id='v2-settings-tab-'+key;panel.id='v2-settings-panel-'+key;item.setAttribute('aria-controls',panel.id);panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',item.id);}
   }
+  // The compact tab strip is horizontal; wide Settings uses a vertical rail.
+  const horizontalTabs=window.matchMedia('(max-width:1000px), (max-height:650px)');
+  const orientTabs=()=>tabs.setAttribute('aria-orientation',horizontalTabs.matches?'horizontal':'vertical');
+  horizontalTabs.addEventListener('change',orientTabs);orientTabs();
   tabs.addEventListener('keydown',event=>{
-   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+   const horizontal=horizontalTabs.matches, rtl=root.dir==='rtl';
+   const nextKey=horizontal?(rtl?'ArrowLeft':'ArrowRight'):'ArrowDown';
+   const previousKey=horizontal?(rtl?'ArrowRight':'ArrowLeft'):'ArrowUp';
+   if(![nextKey,previousKey,'Home','End'].includes(event.key))return;
    const options=visibleTabs(), at=options.indexOf(document.activeElement);
    if(at<0)return;
    event.preventDefault();
-   const next=event.key==='Home'?0:event.key==='End'?options.length-1:(at+options.length+(event.key==='ArrowDown'?1:-1))%options.length;
+   const next=event.key==='Home'?0:event.key==='End'?options.length-1:(at+options.length+(event.key===nextKey?1:-1))%options.length;
    options[next].click();options[next].focus();
   });
   const initialShow=showSettingsTab;
@@ -477,9 +493,43 @@
   const iconMark=node('span',null,'v2-queue-workspace-icon');iconMark.append(sharedIcon('layers','queue'));
   const identity=node('div',null,'v2-queue-workspace-identity');
   header.prepend(iconMark,identity);identity.append(queueTitle,by('queue-summary'));
-  // Keep the tabs and queue identity on one compact line. Both wide panels
-  // are still governed by the scheduler's original breakpoint and state.
-  header.append(by('queue-tabs'));
+  queueTitle.tabIndex=-1;queueTitle.dir='auto';queueTitle.setAttribute('data-no-translate','');
+  const selector=node('div',null,'v2-queue-switcher-wrap');
+  const picker=node('select');picker.id='v2-queue-switcher';picker.setAttribute('aria-label','Select queue');
+  selector.append(picker);queueTitle.after(selector);
+
+  const controls=node('div',null,'v2-queue-header-actions');
+  controls.append(by('queue-stop'),by('queue-start'));
+  const overflow=node('details',null,'v2-queue-overflow');overflow.id='v2-selected-queue-menu';
+  const trigger=node('summary',null,'icon-btn');
+  trigger.title='Queue actions';trigger.setAttribute('aria-label','Queue actions');
+  trigger.append(sharedIcon('more'));
+  const popup=node('div',null,'v2-queue-overflow-pop');
+  for(const [verb,caption,glyph] of [['rename','Rename queue','queue-edit'],['delete','Delete queue','queue-trash']]){
+   const action=button(null,()=>{},'scheduler-row-action');
+   action.id='v2-queue-'+verb;action.dataset.label=caption;action.dataset.queueManage=verb;
+   action.append(sharedIcon(glyph),node('span',caption));
+   if(verb==='rename')action.setAttribute('aria-controls','queue-create-form');
+   else action.classList.add('scheduler-row-delete');
+   popup.append(action);
+  }
+  overflow.append(trigger,popup);controls.append(overflow);
+  header.append(controls);
+  header.after(by('queue-tabs'));
+
+  // Put the compact Files toolbar on the same row as the tabs.
+  const toolbar=node('div',null,'v2-queue-files-toolbar');
+  const tabs=by('queue-tabs');
+  tabs.after(toolbar);toolbar.append(tabs);
+  const files=by('queue-files-panel'), importButton=by('queue-show-existing');
+  const filesGroup=node('div',null,'v2-queue-files-group');
+  toolbar.before(filesGroup);filesGroup.append(toolbar,files);
+  if(importButton)toolbar.append(importButton);
+
+  // The chosen interval is easier to scan before repeat-day choices.
+  const days=by('queue-repeat-fields');
+  const timeline=manager.querySelector('.v2-queue-timeline');
+  if(timeline&&days)timeline.after(days);
   const retry=by('queue-retry-count');
   if(retry){
    const wrap=node('div',null,'queue-stepper v2-queue-retry-stepper');
@@ -509,7 +559,7 @@
    new MutationObserver(syncRetry).observe(root,{attributes:true,attributeFilter:['lang']});
    syncRetry();
   }
-  const list=by('queue-list');
+  const list=header;
   const dismissMenus=(except)=>list.querySelectorAll('.v2-queue-overflow[open]').forEach(menu=>{if(menu!==except)menu.open=false;});
   document.addEventListener('pointerdown',event=>{if(manager.open)dismissMenus(event.target.closest('.v2-queue-overflow'));});
   const position=(menu)=>{

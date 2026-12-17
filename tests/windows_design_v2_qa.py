@@ -21,6 +21,7 @@ from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
 from pywinauto import mouse
 from PIL import ImageGrab
+from windows_portable_capture import NativeManifest, WebViewObserver, record_region
 
 ARCHIVE = 'Debian workstation recovery'
 FIXTURE = bytes(range(256)) * 65536
@@ -44,7 +45,7 @@ class Handler(BaseHTTPRequestHandler):
             colors=('#090f1a','#eef3ff','#141f31','#82aaff') if dark else ('#edf1f8','#182130','#ffffff','#164ac5')
             title,copy=('آزمایش انتخاب پیوندها','سیزده فایل قابل انتخاب است؛ این آزمون دانلودی را شروع نمی‌کند.') if dark else (
                 'Archive selection fixture','Thirteen selectable files. Nothing is downloaded by this check.')
-            html=(f'<!doctype html><html dir="{"rtl" if dark else "ltr"}"><meta charset=utf-8><title>YWD installed toolbar test</title>'
+            html=(f'<!doctype html><html lang="{"fa" if dark else "en"}" dir="{"rtl" if dark else "ltr"}"><meta charset=utf-8><title>YWD installed toolbar test</title>'
                 f'<style>body{{background:{colors[0]};color:{colors[1]};font:16px Segoe UI,sans-serif;padding:42px}}'
                 f'main{{max-width:680px;margin:auto;padding:28px;background:{colors[2]};border-radius:14px}}'
                 f'a{{display:block;color:{colors[3]};padding:7px;line-height:20px}}</style>'
@@ -118,10 +119,11 @@ def read_size(window):
     r=window.rectangle()
     return r.width(),r.height()
 
-def screen_mode():
+def screen_mode(prefer_large=False):
     try:
         current=win32api.EnumDisplaySettings(None,win32con.ENUM_CURRENT_SETTINGS)
-        if current.PelsWidth>=1920 and current.PelsHeight>=1080:
+        min_width,min_height=(2560,1440) if prefer_large else (1920,1080)
+        if current.PelsWidth>=min_width and current.PelsHeight>=min_height:
             return current
         modes=[];i=0
         while True:
@@ -129,7 +131,15 @@ def screen_mode():
             except Exception: break
             if mode.PelsWidth>=1600 and mode.PelsHeight>=940 and mode.BitsPerPel==32:
                 modes.append(mode)
-        modes.sort(key=lambda m:(not(m.PelsWidth>=1920 and m.PelsHeight>=1080),abs(m.PelsWidth-1920)+abs(m.PelsHeight-1080)))
+        # Prefer the largest requested resolution on the clean visual lane;
+        # lower available modes never overwrite a larger working desktop.
+        if prefer_large:
+            modes=[m for m in modes if (m.PelsWidth,m.PelsHeight)>(current.PelsWidth,current.PelsHeight)]
+            modes.sort(key=lambda m:(not(m.PelsWidth>=2560 and m.PelsHeight>=1440),
+                not(m.PelsWidth>=1920 and m.PelsHeight>=1080),
+                abs(m.PelsWidth-2560)+abs(m.PelsHeight-1440)))
+        else:
+            modes.sort(key=lambda m:(not(m.PelsWidth>=1920 and m.PelsHeight>=1080),abs(m.PelsWidth-1920)+abs(m.PelsHeight-1080)))
         for mode in modes:
             if win32api.ChangeDisplaySettings(mode,0)==win32con.DISP_CHANGE_SUCCESSFUL:
                 return current
@@ -137,13 +147,20 @@ def screen_mode():
         print(f'Could not enlarge runner desktop: {error}',flush=True)
     return None
 
-def main():
+def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
     sys.stdout.reconfigure(encoding='utf-8',errors='backslashreplace')
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':
         raise RuntimeError('Native QA requires a disposable Windows GitHub runner.')
-    out=Path('qa-design-v2').resolve();out.mkdir(exist_ok=True)
-    exe=Path(sys.argv[1]).resolve(strict=True)
-    current=screen_mode()
+    out=Path(out_path or 'qa-design-v2').resolve();out.mkdir(exist_ok=True, parents=True)
+    exe=Path(exe_path or sys.argv[1]).resolve(strict=True)
+    manifest=NativeManifest(out/'CAPTURE-MANIFEST.json',exe) if clean else None
+    observer=WebViewObserver() if clean else None
+    last_metadata={}
+    if manifest:
+        if os.getenv('GITHUB_SHA') and os.environ['GITHUB_SHA']!=manifest.commit:
+            raise ValueError('Portable receipt does not match the candidate under test')
+        manifest.flush()
+    current=screen_mode(prefer_large=clean)
     taskbar=ctypes.windll.user32.FindWindowW('Shell_TrayWnd',None)
     taskbar_was_visible=bool(taskbar and ctypes.windll.user32.IsWindowVisible(taskbar))
     if taskbar_was_visible:ctypes.windll.user32.ShowWindow(taskbar,0)
@@ -202,6 +219,10 @@ def main():
             review_queues[index]['weeklySchedule']=dict(localTime=start,endLocalTime=end,weekdays=[int(future.strftime('%w'))],timeZone='UTC',nextAt=future.isoformat())
         (config/'downloads.json').write_text(json.dumps({'items':rows,'settings':settings,'queues':review_queues}),encoding='utf-8')
         env=dict(os.environ,APPDATA=str(config.parent),USERPROFILE=str(profile))
+        if observer:
+            env.update(observer.env())
+            env['WEBVIEW2_USER_DATA_FOLDER']=str(profile/'WebView2')
+            env['LOCALAPPDATA']=str(profile/'Local')
         desktop=Desktop(backend='uia')
         def launch(process_env=None):
             proc=subprocess.Popen([str(exe)],env=process_env or env,stdout=(out/'app.log').open('ab'),stderr=subprocess.STDOUT)
@@ -214,6 +235,10 @@ def main():
         layout_samples={}
         def sample_layout(w,name):
             w.set_focus()
+            if observer:
+                sample=wait(observer.layout,'Read-only WebView2 CDP geometry observer unavailable',12)
+                layout_samples[name]=sample
+                return sample
             def read_trace():
                 win32clipboard.OpenClipboard(w.handle)
                 try:
@@ -225,19 +250,50 @@ def main():
             data=wait(read_trace,'No native WebView computed-style response',8)
             layout_samples[name]=data
             return data
-        def pic(w,name):
-            w.set_focus()
-            r=w.rectangle()
-            mouse.move(coords=(max(0,r.left-6),max(0,r.top-6)))
-            time.sleep(.45)
+        def pic(w,name,*,hover=False):
+            reason=None
+            meta={}
+            is_main=w.window_text()=='You Want Download'
+            if observer:
+                try:
+                    meta=observer.chrome() if is_main else last_metadata.copy()
+                    if is_main:last_metadata.update(meta)
+                except Exception as error:
+                    reason=str(error)
+            if not hover:
+                w.set_focus()
+                r=w.rectangle()
+                mouse.move(coords=(max(0,r.left-6),max(0,r.top-6)))
+                time.sleep(.35)
             img=w.capture_as_image()
             if not img or not img.getbbox():raise AssertionError('window screenshot is blank')
-            img.save(out/(name+'.png'))
+            path=out/(name+'.png')
+            img.save(path)
+            if manifest:
+                # The secondary window inherits the theme/language but has
+                # independent Win32 client dimensions and DPI measurement.
+                css=({k:meta.get(k) for k in ('width','height','dpr')} if is_main and meta else None)
+                manifest.add_window(path,w,name,meta.get('theme') or None,meta.get('language') or None,css=css)
+                if reason:limitations['capture-metadata-'+name]=reason
             print(f'CAPTURE {name} {img.width}x{img.height}',flush=True)
             return sha256(img.tobytes()).hexdigest()
+        def browser_pic(page,name):
+            path=out/(name+'.png');page.screenshot(path=str(path))
+            if manifest:
+                css=page.evaluate('() => ({width:innerWidth,height:innerHeight,dpr:devicePixelRatio,lang:document.documentElement.lang})')
+                dpi=ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(ctypes.windll.user32.GetForegroundWindow()))
+                manifest.add(path,name,'dark' if 'dark' in name else 'light',css['lang'],
+                    client_px=[round(css['width']*css['dpr']),round(css['height']*css['dpr'])],
+                    window_dpi=dpi or None, scaling_percent=round(dpi/96*100) if dpi else None, webview_css=css,
+                    capture_source='Windows Chromium, actual installed extension')
         def did_record(w,name,action):
             # Capture only the active application bounds, not unrelated desktop content.
             r=w.rectangle()
+            if clean:
+                path=out/(name+'.mp4')
+                with record_region(path,(r.left,r.top,r.width(),r.height())): action()
+                if not path.is_file(): limitations[name]='Native FFmpeg recording unavailable; no substitute supplied.'
+                return
             box=(r.left,r.top,r.right,r.bottom)
             buffer=[];errors=[];stop=Event()
             def frames():
@@ -302,7 +358,7 @@ def main():
                 if design=='v2':
                     action(w,'Version 2')
                 else:
-                    action(w,'Back to Original design')
+                    action(w,'Original')
             pid=w.element_info.process_id
             action(w,'Apply and restart')
             after=window(pid)
@@ -464,6 +520,8 @@ def main():
                 single=[host+'/sample.zip',host+'/logo.png',host+'/notes.pdf']
                 archive=[host+'/course-assets.part%02d.rar'%i for i in range(1,14)]
                 links={'unrelated':single,'multipart':archive,'mixed-partial':single+archive,
+                       '1':[single[0]],'50':archive+[host+'/sample-%03d.zip'%i for i in range(1,38)],
+                       'compact-dropdown':single+archive,
                        '180':archive+[host+'/sample-%03d.zip'%i for i in range(1,168)],
                        '200':archive+[host+'/sample-%03d.zip'%i for i in range(1,188)],
                        'duplicate':[host+'/switch-proof.bin']}[mode]
@@ -471,7 +529,27 @@ def main():
                 scratch=inbox/'.write';scratch.write_text(payload,encoding='utf-8');scratch.replace(inbox/'review.json')
                 r=window(title='You Want Download - Review browser downloads')
                 try:
-                    if mode in ('180','200'):
+                    if mode=='compact-dropdown':
+                        size=resize(r,580,450)
+                        assert size[0]<=610 and size[1]<=480, f'Native companion could not enter compact layout: {size}'
+                        click(r,'Filters',('Button',),False,15)
+                        click(r,'Select all visible',('CheckBox',),True,15)
+                        click(r,'Filters',('Button',),False,10)
+                        pick(r,'Start selected now',('Button',),True,10)
+                        pic(r,'04-native-browser-import-compact')
+                        click(r,'Import settings',('Button',),False,15)
+                        click(r,'Add to queue',('CheckBox',),True,10)
+                        picker=pick(r,'Queue',('ComboBox',),True,10)
+                        picker.click_input()
+                        # UI Automation exposes the WebView2 select's options only while the picker is open.
+                        pick(r,'Research library',('ListItem','Text','MenuItem','DataItem'),True,10)
+                        pic(r,'04-native-browser-import-compact-dropdown')
+                        send_keys('{ESC}')
+                        pick(r,'Add to queue',('CheckBox',),True,10)
+                        send_keys('{ESC}')
+                        pick(r,'Import settings',('Button',),False,10)
+                        pick(r,'Add selected to queue',('Button',),True,10)
+                    elif mode in ('50','180','200'):
                         click(r,'Select all visible',('CheckBox',),True,20)
                         wait(lambda:any((mode+' selected') in x.window_text() for x in r.descendants(control_type='Text')),mode+' distinct links did not become selected',15)
                     elif mode=='mixed-partial':
@@ -482,6 +560,9 @@ def main():
                     elif mode=='duplicate':
                         click(r,'Start download',('Button',),True,15)
                         pick(r,'A selected link or filename already exists.',('Text',),True,15)
+                    elif mode=='1':
+                        pick(r,'sample.zip',('CheckBox','Text','DataItem'),True,15)
+                        pick(r,'Start download',('Button',),True,10)
                     elif mode=='multipart':
                         pick(r,'course-assets.rar',('CheckBox','Text','DataItem'),True,15)
                     else:
@@ -494,20 +575,51 @@ def main():
                 time.sleep(.2)
                 sample_import_tree(mode,'closed+200ms')
             attempt('browser-import-3',review)
-            for mode in ['multipart','mixed-partial','180','200','duplicate']:
+            for mode in ['1','multipart','mixed-partial','50','180','200','duplicate','compact-dropdown']:
                 attempt('browser-import-'+mode,lambda mode=mode:review(mode))
+            def named_queue(name):
+                if observer:
+                    # Use exact queue destinations, not hidden duplicated cards.
+                    def choose(ctx,page):
+                        control=page.locator('.v2-saved-queue').filter(has_text=name).first
+                        if control.count() and control.is_visible():
+                            control.click(timeout=4500)
+                        else:
+                            switch=page.get_by_role('combobox',name='Select queue',exact=True)
+                            if switch.count() and switch.is_visible():
+                                switch.click(timeout=3500)
+                                page.get_by_role('option',name=name,exact=True).click(timeout=4000)
+                            else:
+                                page.get_by_role('button',name=name,exact=True).first.click(timeout=4000)
+                    observer.observe(choose)
+                else:
+                    try:
+                        pick(w,'Select queue',('ComboBox','Button'),False,2).click_input()
+                        click(w,name,('ListItem','Text'),False,8)
+                    except AssertionError:click(w,name,('Button','TabItem'),True)
+                pick(w,name,('Text','Header','Heading'),False,10)
+            def queue_tab(label):
+                # The split desktop already presents both sections, while
+                # compact files-first queues require explicit Schedule.
+                try:
+                    select(w,label)
+                except AssertionError:
+                    if label=='Schedule' and not observer:raise
+                    if label=='Schedule' and observer and not observer.observe(lambda ctx,page:page.locator('#queue-schedule-panel').is_visible()):raise
             def queues():
-                action(w,'Queues');pick(w,'Workstation setup',('Button','Text'),True);pic(w,'05-queues')
+                action(w,'Queues');named_queue('Workstation setup');pic(w,'05-queues')
                 for queue,state in [('Workstation setup','disabled'),('Training resources','once'),('Media production','weekly'),('Research library','overnight')]:
-                    click(w,queue,('Button','TabItem'),True)
-                    pick(w,queue,('Text','Header','Heading'),False,10)
+                    named_queue(queue)
+                    if observer:
+                        loc=observer.observe(lambda ctx,page:page.locator('#queue-tab-schedule').is_visible())
+                        if loc:queue_tab('Schedule')
                     snapshot=sample_layout(w,'05-queue-'+state)
                     schedule=snapshot.get('queue',{})
                     assert schedule.get('name')==queue,('wrong selected queue',schedule)
                     expected={'disabled':(False,0),'once':(False,1),'weekly':(True,1),'overnight':(True,2)}[state]
                     assert (schedule.get('repeat'),schedule.get('segments'))==expected,(state,schedule)
                     pic(w,'05-queue-'+state)
-                click(w,'Shared downloads',('Button','TabItem'),True)
+                named_queue('Shared downloads')
                 click(w,'Start queue: Shared downloads')
                 wait(lambda:any(n.startswith('/resource-6-') and wr for n,st,en,wr in requests),'queue did not transfer from loopback',15)
                 pic(w,'05-queue-active');sample_layout(w,'05-queue-active')
@@ -518,7 +630,7 @@ def main():
                     return active and all(x['status'] in ['held','completed'] for x in active) and any(x['status']=='held' for x in active)
                 wait(held,'stopping queue did not return unfinished files to hold',12)
                 pic(w,'05-queue-stopped');sample_layout(w,'05-queue-stopped')
-            attempt('queues',queues)
+            attempt('queues',lambda:did_record(w,'motion-queue-schedules',queues) if clean else queues())
             for name in ['General','Appearance','Downloads','Files','Network']:
                 def settings_page(name=name):
                     action(w,'Settings');select(w,name);shot='settings-'+name.lower();pic(w,shot);sample_layout(w,shot)
@@ -546,7 +658,10 @@ def main():
                     else:
                         time.sleep(4.5 if state in ['checking','downloading','verifying'] else .1)
                 w.set_focus();send_keys('^%0');pick(w,'Search or paste a link',('Button',),True,10)
-            attempt('controlled-updater-states',updater_fixtures)
+            if not clean:
+                attempt('controlled-updater-states',updater_fixtures)
+            else:
+                limitations['controlled-updater-states']='Not executed against the clean binary: existing instrumented regression tests these states separately.'
             for theme in ['Cinema','Light','Pink','Matrix','Pure Black','Classic']:
                 def palette(theme=theme):
                     action(w,'Settings');select(w,'Appearance')
@@ -574,7 +689,8 @@ def main():
                     all_page()
                     name='theme-'+theme.lower().replace(' ','-')
                     pic(w,name);sample_layout(w,name)
-                attempt('theme-'+theme.lower(),palette)
+                attempt('theme-'+theme.lower(),lambda palette=palette,theme=theme:
+                    did_record(w,'motion-settings-theme',palette) if clean and theme=='Light' else palette())
             def failed_and_retry():
                 action(w,'Failed')
                 pick(w,'Select Missing report.pdf',('CheckBox','DataItem'),True,15)
@@ -627,6 +743,13 @@ def main():
                     def check(key):
                         trace=sample_layout(w,f'responsive-{key}-{width}x{height}')
                         assert trace['records']['html']['scrollWidth']<=trace['viewport']['width']+2, (key,width,'viewport scrolls horizontally')
+                        if observer:
+                            client=wintypes.RECT()
+                            if not ctypes.windll.user32.GetClientRect(ctypes.c_void_p(w.handle),ctypes.byref(client)):
+                                raise ctypes.WinError()
+                            viewport=trace['viewport']; dpr=viewport['dpr']
+                            assert abs(viewport['width']*dpr-client.right)<=3 and abs(viewport['height']*dpr-client.bottom)<=3, (
+                                key,'WebView CSS/client bounds mismatch',(client.right,client.bottom),viewport)
                         if (width,height) in ((800,560),(1024,690),(1280,720),(1440,900)):pic(w,f'responsive-{key}-{width}x{height}')
                         return trace
                     action(w,'Settings')
@@ -634,13 +757,72 @@ def main():
                         select(w,section);check('settings-'+section.lower())
                     for key,label in [('queues','Queues'),('updates','Updates')]:
                         action(w,label);check(key)
-                    all_page();action(w,'Add URL')
+                    all_page()
+                    check('downloads')
+                    action(w,'Add URL')
                     try:
                         trace=check('add')
                         rect=trace['records']['#add-dialog']['rect']
                         assert rect['right']<=trace['viewport']['width']+2 and rect['bottom']<=trace['viewport']['height']+2, ('Add URL exceeds viewport',width,rect)
                     finally:close_add()
             attempt('responsive-primary-surfaces',responsive_surfaces)
+            def additional_real_menus():
+                resize(w,800,560)
+                action(w,'Failed')
+                def visible_inside(page,selector):
+                    overlay=page.locator(selector)
+                    box=overlay.bounding_box()
+                    assert box, f'No visible overlay: {selector}'
+                    view=page.evaluate('() => ({w:innerWidth,h:innerHeight})')
+                    assert box['x']>=-1 and box['y']>=-1 and box['x']+box['width']<=view['w']+1 and box['y']+box['height']<=view['h']+1, (selector,box,view)
+                def open_right(ctx,page):
+                    row=page.locator('[data-id="qa-long"]')
+                    row.click(button='right',position={'x':row.bounding_box()['width']-12,'y':20},timeout=5500)
+                    visible_inside(page,'#download-context')
+                observer.observe(open_right)
+                pic(w,'near-edge-file-context-menu',hover=True)
+                def assign(ctx,page):
+                    page.locator('#download-context').get_by_role('menuitem',name='Add to queue…').click(timeout=5000)
+                    visible_inside(page,'.queue-context-assignment[open]')
+                observer.observe(assign)
+                pic(w,'queue-assignment-submenu',hover=True)
+                click(w,'Close queue assignment',('Button',),False)
+                observer.observe(open_right)
+                def remove_confirmation(ctx,page):
+                    page.locator('#download-context').get_by_role('menuitem',name='Remove…').click(timeout=5000)
+                    visible_inside(page,'#remove-download-dialog')
+                observer.observe(remove_confirmation)
+                pic(w,'remove-confirmation',hover=True)
+                click(w,'Cancel',('Button',),False)
+                # Select all in the actual focused file list; do not activate any
+                # destructive item. Preserve semantics of the multi-item menu.
+                def multiselect(ctx,page):
+                    row=page.locator('[data-id="qa-long"]')
+                    row.click(position={'x':70,'y':20},timeout=5000)
+                    page.keyboard.press('Control+a')
+                    row.click(button='right',position={'x':70,'y':20},timeout=5000)
+                    assert page.locator('#download-context').get_by_role('menuitem',name='Remove selected…').is_visible(), 'No multiple selected downloads'
+                    visible_inside(page,'#download-context')
+                observer.observe(multiselect)
+                pic(w,'context-menu-multiple-selection',hover=True)
+                send_keys('{ESC}')
+                if 'responsive-primary-surfaces' not in failures:
+                    action(w,'Queues');named_queue('Media production')
+                    def selected_queue_menu(ctx,page):
+                        page.locator('#v2-selected-queue-menu summary').click(timeout=5000)
+                        visible_inside(page,'#v2-selected-queue-menu .v2-queue-overflow-pop')
+                    observer.observe(selected_queue_menu)
+                    pic(w,'selected-queue-context-menu',hover=True)
+                    send_keys('{ESC}')
+                all_page()
+            if observer:
+                def menus_with_cleanup():
+                    try:
+                        did_record(w,'motion-windows-context-controls',additional_real_menus)
+                    finally:
+                        w.set_focus();send_keys('{ESC}{ESC}')
+                        all_page()
+                attempt('native-near-edge-and-destructive-confirmation',menus_with_cleanup)
             def prepare_long():
                 action(w,'Failed')
                 pick(w,'Select '+long_name,('DataItem',),True,10)
@@ -668,7 +850,7 @@ def main():
                 assert hover.get('tooltip')==long_name and hover['isHovered'], ('Native full-name tooltip did not appear',label,hover)
                 assert hover['tooltipInViewport'],('Tooltip exceeded WebView client bounds',label,hover)
                 # The standard pic() parks the pointer, hiding the tooltip.
-                w.capture_as_image().save(out/f'premium-hover-long-name-{label}.png')
+                pic(w,f'premium-hover-long-name-{label}',hover=True)
             def scene_menu(label):
                 prepare_long()
                 point=file_point(sample_layout(w,'premium-context-menu-anchor-'+label))
@@ -677,7 +859,7 @@ def main():
                     pick(w,'Download properties…',('MenuItem','Button'),False,8)
                     menu=sample_layout(w,'premium-context-menu-'+label)['longFile']
                     assert menu['menuInViewport'] and 'Download properties…' in menu['menuItems'], menu
-                    w.capture_as_image().save(out/f'premium-context-menu-{label}.png')
+                    pic(w,f'premium-context-menu-{label}',hover=True)
                 finally:
                     send_keys('{ESC}')
             def scene_details(label):
@@ -759,7 +941,9 @@ def main():
                 resize(w,width,height)
                 for scene,run in [('tooltip',scene_hover),('context-menu',scene_menu),('error-details',scene_details),
                                   ('no-results',scene_no_results),('file-type-dropdown',scene_dropdown)]:
-                    attempt(f'long-filename-{scene}-{label}',lambda run=run:run(label))
+                    attempt(f'long-filename-{scene}-{label}',lambda run=run,scene=scene:
+                        did_record(w,'motion-open-dropdown',lambda:run(label))
+                        if clean and label=='800x560' and scene=='file-type-dropdown' else run(label))
             def compact_settings_end(section):
                 resize(w,800,560)
                 action(w,'Settings');select(w,section)
@@ -795,6 +979,18 @@ def main():
                     assert end['keepInViewport'], end
                     for name in ['Revert','Keep']:pick(w,name,('Button',),False,6)
                 pic(w,'premium-settings-'+key+'-at-end-800x560')
+                if observer and key=='appearance' and end['fullHeight']>end['viewportHeight']+2:
+                    def scrollbar_interaction():
+                        mouse.scroll(coords=anchor,wheel_dist=12)
+                        time.sleep(.25)
+                        scroll_end()
+                        trace=sample_layout(w,'native-scrollbar-at-end')['settingsScroll']
+                        assert trace['fullHeight']>trace['viewportHeight'] and trace['top']>0, trace
+                        rect=trace['rect']
+                        mouse.move(coords=(origin.x+round(dpr*(rect['x']+rect['width']-4)),
+                                           origin.y+round(dpr*(rect['y']+rect['height']*.75))))
+                        pic(w,'long-content-scrollbar',hover=True)
+                    did_record(w,'motion-settings-scrollbar',scrollbar_interaction)
             if desk_w>=800 and desk_h>=560:
                 for section in ['General','Appearance','Downloads','Files','Network']:
                     attempt('compact-settings-bottom-'+section.lower(),lambda section=section:compact_settings_end(section))
@@ -836,10 +1032,16 @@ def main():
                 click(w,'العربية',('ListItem','Text'),True)
                 click(w,'كل التنزيلات',('Button',),True,15)
                 pic(w,'rtl-arabic')
-                w.set_focus();send_keys('^%{F2}')
+                if observer:
+                    # The app's public language renderer is only called from
+                    # the isolated harness after observing actual Arabic UI.
+                    observer.observe(lambda ctx,page:page.evaluate("() => window.ywdSetLanguage('fa')"))
+                else:w.set_focus();send_keys('^%{F2}')
                 click(w,'همهٔ دانلودها',('Button',),True,15)
                 pic(w,'rtl-persian')
-                w.set_focus();send_keys('^%{F1}')
+                if observer:
+                    observer.observe(lambda ctx,page:page.evaluate("() => window.ywdSetLanguage('en')"))
+                else:w.set_focus();send_keys('^%{F1}')
             w=window()
             attempt('rtl',rtl)
             captured_dpi=ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(w.handle))
@@ -853,7 +1055,10 @@ def main():
                 original=window(old_pid=bad.pid)
                 assert original.element_info.process_id!=bad.pid
                 print('PASS: failed V2 confirmation restored and relaunched Original.',flush=True)
-            attempt('native-interface-fallback',failed_v2_falls_back)
+            if not clean:
+                attempt('native-interface-fallback',failed_v2_falls_back)
+            else:
+                limitations['native-interface-fallback']='Instrumented fallback arming is not used for clean-binary evidence.'
             def empty_profile():
                 subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)
                 empty=profile/'empty-profile'; empty.mkdir()
@@ -1000,11 +1205,72 @@ def main():
                             limitations['startup-motion']='FFmpeg capture was unavailable; retained timestamped desktop fallback.'
                     else:
                         limitations['startup-motion']='Native desktop capture requested at 30 fps; capture rate is not app frame pacing.'
-            attempt('native-staged-history-and-add',staged_startup)
+            if not clean:
+                attempt('native-staged-history-and-add',staged_startup)
+            else:
+                limitations['native-staged-history-and-add']='No staged bridge delay in the clean portable; startup coverage uses natural hydration only.'
+                def natural_startup():
+                    subprocess.run(['taskkill','/IM',exe.name,'/F'],capture_output=True,check=False)
+                    stage=profile/'natural-history'; stage.mkdir()
+                    stage_appdata=stage/'AppData';cfg=stage_appdata/'YouWantDownload';cfg.mkdir(parents=True)
+                    target=stage/'Downloads';target.mkdir()
+                    (cfg/'interface-design').write_text('v2\n')
+                    (cfg/'startup-choice-v1').write_text('dismissed\n')
+                    local_rows=[dict(id=f'natural-{i}',url=f'{host}/startup-item-{i}.zip',
+                      fileName=f'Startup item {i}.zip',directory=str(target),
+                      target=str(target/f'Startup item {i}.zip'),status='paused',total=1024,downloaded=0,
+                      createdAt='2026-12-01T10:00:00Z') for i in range(10_000)]
+                    (cfg/'downloads.json').write_text(json.dumps({'items':local_rows,
+                        'settings':dict(settings,downloadDirectory=str(target))}),encoding='utf-8')
+                    native_start=time.monotonic()
+                    proc=launch(dict(env,APPDATA=str(stage_appdata),USERPROFILE=str(stage),
+                                     WEBVIEW2_USER_DATA_FOLDER=str(stage/'WebView2')))
+                    # Loop faster than the regular UIA search without changing
+                    # the app's built-in timing; only observe the clean startup.
+                    while time.monotonic()-native_start<30:
+                        hwnd=ctypes.windll.user32.FindWindowW(None,'You Want Download')
+                        if hwnd and ctypes.windll.user32.IsWindowVisible(hwnd):break
+                        time.sleep(.025)
+                    else:raise AssertionError('Fresh profile native window not visible')
+                    view=desktop.window(handle=hwnd).wrapper_object()
+                    r=view.rectangle()
+                    result={'records':len(local_rows),'nativeWindowVisibleAtMs':round((time.monotonic()-native_start)*1000),
+                            'method':'Natural uninstrumented V2 process launch. No staged response or delay.'}
+                    started=out/'motion-native-startup.mp4'
+                    with record_region(started,(r.left,r.top,r.width(),r.height()),minimum_seconds=1.5):
+                        def present():
+                            return observer.observe(lambda ctx,page:page.evaluate(
+                                '''() => ({state:document.documentElement.dataset.historyState || null,
+                                   skeleton:!!document.querySelector('.v2-history-skeleton-row')?.getClientRects().length,
+                                   rows:document.querySelectorAll('#download-list .download-row[data-id]').length})'''))
+                        first=wait(present,'No app WebView target during natural startup',18)
+                        result['firstObservedAtMs']=round((time.monotonic()-native_start)*1000)
+                        result['firstObserved']=first
+                        if first['skeleton']:
+                            pic(view,'native-startup-skeleton',hover=True)
+                            if not present()['skeleton']:
+                                # Never label a raced frame showing actual data
+                                # as a skeleton or keep a dangling manifest entry.
+                                path=out/'native-startup-skeleton.png';path.unlink(missing_ok=True)
+                                manifest.entries.pop(path.name,None);manifest.flush()
+                                limitations['natural-skeleton']='Observed but gone before a verified still could be taken.'
+                        else:limitations['natural-skeleton']='Not seen before CDP attached; no staged or substitute image.'
+                        wait(lambda:present()['rows']>0,'No visible rows after real history hydration',30)
+                        result['visibleRowsByMs']=round((time.monotonic()-native_start)*1000)
+                        pic(view,'native-startup-loaded')
+                    result['recording']=started.name if started.is_file() else None
+                    (out/'native-startup.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+                    # The installed browser fixture below uses the empty
+                    # profile. Relaunch the exactly same binary in that profile.
+                    subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
+                    empty=profile/'empty-profile'
+                    launch(dict(env,APPDATA=str(empty/'AppData'),USERPROFILE=str(empty)))
+                    window()
+                attempt('native-natural-history-startup',natural_startup)
             def installed_browser_handoff():
                 import winreg
                 from playwright.sync_api import sync_playwright
-                helper=exe.with_name('ywd-browser-host.exe')
+                helper=Path(helper_path).resolve(strict=True) if helper_path else exe.with_name('ywd-browser-host.exe')
                 assert helper.is_file(),'Disposable native messaging helper missing'
                 assert not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads'))
                 manifest=profile/'qa-native-host-manifest.json'
@@ -1016,7 +1282,7 @@ def main():
                        for family in ('Chromium',r'Google\Chrome')]
                 old=[]
                 profiles=profile/'installed-browser-handoff';profiles.mkdir()
-                stage=profile/'staged-history-profile'
+                stage=profile/('empty-profile' if clean else 'staged-history-profile')
                 browser_env=dict(env,APPDATA=str(stage/'AppData'),USERPROFILE=str(stage))
                 recorder=None
                 recording=out/'installed-extension-to-native-import.mp4'
@@ -1049,7 +1315,7 @@ def main():
                             page.keyboard.press('Control+a')
                             bar=page.locator(marker)
                             bar.wait_for(state='visible',timeout=8000)
-                            page.screenshot(path=str(out/'installed-windows-chromium-toolbar.png'))
+                            browser_pic(page,'installed-windows-chromium-toolbar')
                             bounds=bar.bounding_box()
                             assert bounds and bounds['width']>80,'Native handoff toolbar not placed'
                             selection_before=page.evaluate('getSelection().toString()')
@@ -1063,7 +1329,7 @@ def main():
                             assert moved and abs(moved['x']-bounds['x'])>35,'Trusted grip drag did not move toolbar'
                             assert page.evaluate('getSelection().toString()')==selection_before,'Drag lost the selected links'
                             assert not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'Drag triggered import'
-                            page.screenshot(path=str(out/'installed-windows-chromium-dragged.png'))
+                            browser_pic(page,'installed-windows-chromium-dragged')
                             page.mouse.click(moved['x']+16,moved['y']+20)
                             imported=window(title='You Want Download - Review browser downloads')
                             try:
@@ -1080,7 +1346,7 @@ def main():
                             page.locator('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm-controller="on"]').wait_for(state='attached',timeout=8000)
                             page.keyboard.press('Control+a');bar.wait_for(state='visible',timeout=8000)
                             assert page.locator('html').get_attribute('dir')=='rtl','RTL fixture did not load'
-                            page.screenshot(path=str(out/'installed-windows-chromium-dark-rtl-toolbar.png'))
+                            browser_pic(page,'installed-windows-chromium-dark-rtl-toolbar')
                         finally:browser.close()
                 finally:
                     if recorder and recorder.poll() is None:
@@ -1116,6 +1382,12 @@ def main():
                 'proxy':'The configured proxy screenshot uses a local-only setting and verifies persistence/revert, not a proxied connection.',
                 'native-rendering':'The computed-layout file comes from the real Wails WebView. CSS font-family reports its stack, not the glyph fallback font. Fresh empty profiles are verified via native UI Automation and capture rather than the clipboard measurement hook.',
             })
+            if manifest:
+                manifest.environment.update(webview=observer.poll_version)
+                manifest.flush()
+                limitations['startup-fixture']='Clean binary only, without synthetic updater replies or delayed history bridge.'
+                limitations['updater']='Ordinary Updates page captured; controlled test states and installs are not pictured.'
+                limitations['native-rendering']='Computed CSS and CDP platform font records are separate. Missing platform font data is marked unavailable.'
             (out/'computed-layout.json').write_text(json.dumps(layout_samples,indent=2),encoding='utf-8')
             (out/'run-notes.json').write_text(json.dumps({'engine':'Native Windows Wails + real loopback download','dpi':captured_dpi,'screen':[desk_w,desk_h],'checks':results,'failures':failures,'functionalChecks':{k:v for k,v in results.items() if k in ['active-download-switch','failed-and-retry','native-interface-fallback','queues','browser-import-mixed-partial','browser-import-duplicate']},'visualChecks':{k:v for k,v in results.items() if k not in ['active-download-switch','failed-and-retry','native-interface-fallback']},'limitations':limitations,'images':[p.name for p in out.glob('*.png')],'recordings':[p.name for p in out.iterdir() if p.suffix in ('.gif','.mp4')]},indent=2))
             assert not failures,failures

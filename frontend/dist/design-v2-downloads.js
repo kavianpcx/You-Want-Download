@@ -98,7 +98,7 @@
   chart.append(defs,guides,area,line,dot);
   const stateLabel=el('span','v2-chart-state');
   let samples=[], last=0, wasActive=false;
-  function setRate(rate,key,loading=false){
+  function setRate(rate,key,loading=false,collecting=rate>0){
    const now=performance.now();
    if(key!==setRate.key){setRate.key=key;samples=[];last=-Infinity;}
    const active=rate>0;
@@ -109,8 +109,8 @@
     samples=samples.filter(([time])=>now-time<=48000);
     if(!samples.some(([,value])=>value>0))samples=[];
    }
-   const status=loading?'Loading download history…':samples.length<2?(rate?'Collecting speed…':'Waiting for an active download'):'';
-   if(stateLabel.dataset.source!==status){stateLabel.dataset.source=status;stateLabel.textContent=status;}
+   const status=loading?'Loading download history…':samples.length<2?(collecting?'Collecting speed…':'Waiting for an active download'):'';
+   if(stateLabel.dataset.source!==status){stateLabel.dataset.source=status;textValue(stateLabel,t(status));}
    chart.hidden=samples.length<2;
    const max=Math.max(1,...samples.map(([,value])=>value))*1.16;
    const duration=Math.max(12000,samples.length?now-samples[0][0]:0);
@@ -415,7 +415,12 @@
    const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry');
       retry.replaceChildren(icon('v2-retry'),el('span','v2-retry-label','Retry'));}
    const reason=downloadFailureReason(item.error||'');
-   const context=el('small','v2-row-error',reason);context.dataset.v2Tip=item.error||reason;
+   // The explanation belongs to Details or its tooltip; the fixed row
+   // gets a complete localized sentence without redundant recovery advice.
+   const message=t(reason);
+   const compact=message.match(/^.+?[.!?؟。！？](?=\s|$|[^\x00-\xff])/u)?.[0]||message;
+   const context=el('small','v2-row-error',compact);context.dataset.v2Tip=item.error||message;
+   context.setAttribute('data-no-translate','');
    if(sourceMeta)metadata.append(context);
   }
   return node;
@@ -428,6 +433,8 @@
  }));
  const detailsHead=panel.querySelector('.details-head');
  const detailsIdentity=el('div','v2-details-identity'), detailsGlyph=el('span','v2-details-glyph');
+ const inspectorTitle=el('h2','v2-inspector-title','Download details');
+ detailsHead.prepend(inspectorTitle);
  const detailsName=el('div','v2-inspector-name'),detailsMeta=el('div','v2-inspector-meta');
  detailsHead.classList.add('v2-inspector-heading');
  const properties=$('detail-properties');
@@ -441,7 +448,7 @@
  const nameActions=el('div','v2-details-actions v2-inline-actions');
  const fileTitle=el('div','v2-inspector-file-title');
  fileTitle.append($('details-title'),nameActions);
- detailsName.append(fileTitle,detailsMeta);detailsIdentity.append(detailsGlyph,detailsName);detailsHead.prepend(detailsIdentity);
+ detailsName.append(fileTitle,detailsMeta);detailsIdentity.append(detailsGlyph,detailsName);detailsHead.append(detailsIdentity);
  detailsHead.after(nav);fields.after(section);
  const propertyGroup=(title,glyph)=>{
    const box=el('section','v2-inspector-group');
@@ -470,10 +477,13 @@
 
  const controls=el('div','v2-inspector-extra');panel.append(controls);
  const live=el('section','v2-details-live'), liveTop=el('div','v2-details-live-top'), liveValue=el('strong','','—'), liveLabel=el('span','','Live speed');
- liveTop.append(liveLabel,liveValue);live.append(liveTop);
+ const liveMetric=el('div','v2-details-speed-metric'), liveProgress=el('div','v2-inspector-progress-row'), livePercent=el('span','v2-inspector-live-percent');
+ liveMetric.append(liveLabel,liveValue);liveTop.append(liveMetric);live.append(liveTop);
  const inspectorChart=speedChart('v2-chart-inspector-fill');
  liveValue.dir='ltr';
- live.append(progress,inspectorChart.chart,inspectorChart.stateLabel);nav.after(live);fields.after(controls);
+ livePercent.dir='ltr';
+ liveProgress.append(progress,livePercent);
+ live.append(inspectorChart.chart,inspectorChart.stateLabel,liveProgress);nav.after(live);fields.after(controls);
  function plotDetail(item){
   const idle=item.status!=='downloading';
   live.hidden=mode!=='Details'||item.status==='completed';
@@ -486,7 +496,8 @@
   textValue(liveLabel,t(idle?'Progress':'Live speed'));
   refreshFormatters();
   textValue(liveValue,idle?(next===null?'—':percentages.format(next/100)):formatSpeed(Math.max(0,Number(item.speed)||0)));
-  inspectorChart.setRate(item.status==='downloading'?(Number(item.speed)||0):0,item.id);
+  textValue(livePercent,idle||next===null?'':percentages.format(next/100));
+  inspectorChart.setRate(item.status==='downloading'?(Number(item.speed)||0):0,item.id,false,!idle);
  }
 
  const propertyIcons={
@@ -519,6 +530,9 @@
   const item=selectedItems()[0];if(!item)return;
   const g=membership.get(item.id);
   const key=g?.key||'';
+  const hasParts=Boolean(g||item.parts?.length);
+  if(mode==='Parts'&&!hasParts)mode='Details';
+  nav.children[1].hidden=!hasParts;
   if(item.id!==previousInspectorItem){
    if(!key||key!==previousInspectorGroup||item.status==='error')mode='Details';
    previousInspectorItem=item.id;previousInspectorGroup=key;
@@ -535,7 +549,10 @@
    detailsMeta.dataset.status=statusText;detailsMeta.replaceChildren(statusBadge(statusKey,statusText));
   }
   plotDetail(item);
-  for(const [idx,b] of [...nav.children].entries())b.setAttribute('aria-pressed',String(modes[idx]===mode));
+  for(const [idx,b] of [...nav.children].entries()){
+   const pressed=String(modes[idx]===mode);
+   if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
+  }
   fields.classList.toggle('v2-details-hidden',mode!=='Details');section.hidden=mode!=='Parts';advanced.hidden=mode!=='Advanced';controls.hidden=mode!=='Details';
   const values=[
    ['Queue',state.queues?.find(q=>q.id===item.queueId)?.name||'—'],
@@ -659,8 +676,11 @@
      localNumber(queued)+' '+t('queued')
    ].join(' · '));
    const known=!waiting&&a.size&&!a.unknown;
+   hero.classList.toggle('v2-no-progress-total',!known);
    textValue(summary,waiting?'—':formatSize(a.bytes)+' / '+(a.unknown?'—':formatSize(a.size)));
-   textValue(eta,known&&a.speed?formatETA({status:'downloading',total:a.size,downloaded:a.bytes,speed:a.speed}):'—');
+   const remaining=known&&a.speed?formatETA({status:'downloading',total:a.size,downloaded:a.bytes,speed:a.speed}):'—';
+   if(eta.hidden!==(remaining==='—'))eta.hidden=remaining==='—';
+   textValue(eta,remaining);
    if(known){
     const percent=Math.min(100,a.bytes/a.size*100);
     if(bar.value!==percent||!bar.hasAttribute('value'))bar.value=percent;
@@ -669,7 +689,7 @@
    }else if(bar.value!==0||!bar.hasAttribute('value'))bar.value=0;
    refreshFormatters();
    textValue(progressText,known?percentages.format(bar.value/100):'—');
-   overallChart.setRate(waiting?0:a.speed,waiting?'loading':'overall',waiting);
+   overallChart.setRate(waiting?0:a.speed,waiting?'loading':'overall',waiting,(counts.downloading||0)>0);
  };
  }
  window.addEventListener('ywd:design-v2',activate,{once:true});

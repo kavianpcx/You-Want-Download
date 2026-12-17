@@ -11,6 +11,7 @@
    ['Hide HTML and web pages','پنهان کردن صفحه‌های وب و HTML','Ocultar HTML y páginas web','HTML ve web sayfalarını gizle','إخفاء صفحات الويب وHTML','Masquer le HTML et les pages web','HTML und Webseiten ausblenden','HTML とウェブページを非表示','HTML과 웹 페이지 숨기기','隐藏 HTML 和网页'],
    ['Hide folder and navigation links','پنهان کردن پیوندهای پوشه و پیمایش','Ocultar enlaces de navegación y carpetas','Klasör ve gezinme bağlantılarını gizle','إخفاء روابط المجلدات والتنقل','Masquer les liens de dossiers et de navigation','Ordner- und Navigationslinks ausblenden','フォルダー・ナビゲーションリンクを非表示','폴더와 탐색 링크 숨기기','隐藏文件夹和导航链接'],
    ['Queued files wait until you start the queue.','فایل‌های صف تا زمان راه‌اندازی صف منتظر می‌مانند.','Los archivos esperan hasta que inicies la cola.','Dosyalar, kuyruğu başlatana kadar bekler.','تنتظر الملفات حتى تبدأ قائمة الانتظار.','Les fichiers attendent que vous démarriez la file.','Dateien warten, bis Sie die Warteschlange starten.','ファイルはキューを開始するまで待機します。','파일은 대기열을 시작할 때까지 기다립니다.','文件会等待您启动队列。'],
+   ['{n} parts','{n} بخش','{n} partes','{n} parça','{n} أجزاء','{n} parties','{n} Teile','{n} パーツ','{n}개 파트','{n} 个分卷'],
    ['Type','نوع','Tipo','Tür','النوع','Type','Typ','種類','유형','类型'],
    ['{n} links visible','{n} پیوند قابل مشاهده','{n} enlaces visibles','{n} bağlantı görünür','{n} روابط ظاهرة','{n} liens visibles','{n} sichtbare Links','{n} 件のリンクを表示','표시된 링크 {n}개','显示 {n} 个链接'],
    ['{n} link hidden','{n} پیوند پنهان','{n} enlace oculto','{n} bağlantı gizli','{n} رابط مخفي','{n} lien masqué','{n} ausgeblendeter Link','{n} 件のリンクを非表示','숨겨진 링크 {n}개','隐藏 {n} 个链接'],
@@ -81,23 +82,61 @@
    filterToggle.append(svgPath('M4 5h16l-6 7v5l-4 2v-7z'),filterText);
    filterToggle.setAttribute('aria-controls',filters.id);
    filterToggle.setAttribute('aria-expanded','false');
-   const compact=matchMedia('(max-width:570px) and (max-height:500px)');
-   const setFilters=(open,restore=false)=>{
-     filterToggle.setAttribute('aria-expanded',String(open));
-     toolbar.dataset.filtersOpen=String(open);
-     if(restore)filterToggle.focus();
+   const compact=matchMedia('(max-width:760px)');
+   dock.id='v2-review-dock';
+   const dockToggle=document.createElement('button');dockToggle.type='button';dockToggle.className='v2-review-settings-toggle';
+   const dockText=document.createElement('span');dockText.textContent='Import settings';
+   dockToggle.append(svgPath('M4 7h16M4 17h16M8 4v6m8 4v6'),dockText);
+   dockToggle.setAttribute('aria-controls',dock.id);dockToggle.setAttribute('aria-expanded','false');
+   const setPanel=(name,restore=false)=>{
+     const was=toolbar.dataset.panel;
+     toolbar.dataset.panel=name;
+     main.dataset.reviewPanel=name;
+     filterToggle.setAttribute('aria-expanded',String(name==='filters'));
+     dockToggle.setAttribute('aria-expanded',String(name==='settings'));
+     if(restore)(was==='filters'?filterToggle:dockToggle).focus();
    };
-   filterToggle.onclick=()=>setFilters(toolbar.dataset.filtersOpen!=='true');
-   compact.addEventListener('change',()=>setFilters(false));
+   const toggle=(name,element)=>{
+     const open=toolbar.dataset.panel!==name;
+     setPanel(open?name:'');
+     if(open)element.querySelector('input:not(:disabled),button:not(:disabled)')?.focus({preventScroll:true});
+   };
+   filterToggle.onclick=()=>toggle('filters',filters);
+   dockToggle.onclick=()=>toggle('settings',dock);
+   compact.addEventListener('change',()=>{
+     const focusLost=compact.matches&&(dock.contains(document.activeElement)||filters.contains(document.activeElement));
+     if(focusLost){
+       const trigger=dock.contains(document.activeElement)?dockToggle:filterToggle;
+       setPanel(trigger===dockToggle?'settings':'filters');
+     }else {
+       const trigger=document.activeElement;
+       setPanel('');
+       if(!compact.matches&&trigger===dockToggle)(dock.querySelector('button:not(:disabled)')||query).focus();
+       if(!compact.matches&&trigger===filterToggle)(filters.querySelector('input:not(:disabled)')||query).focus();
+     }
+   });
    document.addEventListener('pointerdown',event=>{
-     if(compact.matches&&toolbar.dataset.filtersOpen==='true'&&!toolbar.contains(event.target))setFilters(false);
+     if(!compact.matches||!toolbar.dataset.panel)return;
+     // Pointer events originating in a customizable select picker are retargeted to its select.
+     if(!toolbar.contains(event.target)&&!dock.contains(event.target))setPanel('');
    },true);
+   document.addEventListener('focusin',event=>{
+     if(!compact.matches||!toolbar.dataset.panel)return;
+     const panel=toolbar.dataset.panel==='settings'?dock:filters;
+     const trigger=panel===dock?dockToggle:filterToggle;
+     if(!panel.contains(event.target)&&event.target!==trigger)setPanel('');
+   });
    document.addEventListener('keydown',event=>{
-     if(compact.matches&&toolbar.dataset.filtersOpen==='true'&&event.key==='Escape'){
-       event.preventDefault();event.stopImmediatePropagation();setFilters(false,true);
+     if(event.key!=='Escape')return;
+     // Escape should dismiss the native picker before it can cancel the import.
+     if(CSS.supports('selector(:open)')&&by('queue-picker').matches(':open')){
+       event.stopImmediatePropagation();return;
+     }
+     if(compact.matches&&toolbar.dataset.panel){
+       event.preventDefault();event.stopImmediatePropagation();setPanel('',true);
      }
    },true);
-   toolbar.append(filterToggle,filters,search);
+   toolbar.append(filterToggle,filters,search,dockToggle);
    list.before(toolbar);
    list.after(dock);
    const feedback=document.createElement('div');feedback.className='v2-review-feedback';

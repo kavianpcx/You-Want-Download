@@ -45,6 +45,7 @@ def main():
                 expect(page.locator("#queue-selected-name")).to_have_text("Night transfers")
                 assert page.locator("#queue-files-settings").evaluate("el=>![...el.childNodes].some(n=>n.nodeType===3&&n.textContent.trim()==='null')")
                 expect(page.locator("#queue-schedule-panel .queue-limit-control")).to_have_count(1)
+                page.locator("#queue-tab-schedule").click()
                 page.locator("#queue-mode-repeat").check()
                 page.locator("#queue-start-enabled").check()
                 page.locator("#queue-end-enabled").check()
@@ -71,19 +72,14 @@ def main():
                 expect(page.locator("#queue-schedule-panel")).to_be_visible()
                 expect(page.locator("#queue-schedule-panel .queue-limit-control")).to_have_count(1)
                 assert page.locator("#queue-files-settings").evaluate("el=>!el.textContent.trim()")
-                expect(page.locator(".v2-queue-card-data").first).to_have_text("3 downloads · 0 active")
-                assert page.locator(".v2-queue-card-data").first.evaluate(
-                    "el => getComputedStyle(el).whiteSpace==='nowrap' && el.scrollWidth <= el.clientWidth + 1"
-                )
-
-                page.evaluate("window.ywdDesignV2Queues.open('office')")
-                expect(page.locator("#queue-selected-name")).to_have_text("Office assets — نسخهٔ فارسی و English — 週次バックアップ distribution queue with many sections")
-                expect(page.locator("#queue-selected-name")).to_contain_text("نسخهٔ فارسی")
-                assert page.locator("#queue-list li").nth(1).bounding_box()["height"]<105
-                expect(page.locator("#queue-list li").nth(1).get_by_role("button",name="Office assets — نسخهٔ فارسی و English — 週次バックアップ distribution queue with many sections",exact=True)).to_be_visible()
-                page.evaluate("window.ywdDesignV2Queues.open('q')")
+                expect(page.locator("#queue-list")).to_be_hidden()
+                expect(page.locator("#queue-summary")).to_contain_text("3 total")
+                name = "Office assets — نسخهٔ فارسی و English — 週次バックアップ distribution queue with many sections"
+                page.locator(".v2-saved-queue").get_by_text(name, exact=True).click()
+                expect(page.locator("#queue-selected-name")).to_have_text(name)
+                expect(page.locator("#queue-selected-name")).to_have_attribute("title", name)
+                page.locator(".v2-saved-queue").get_by_text("Night transfers",exact=True).click()
                 expect(page.locator("#queue-selected-name")).to_have_text("Night transfers")
-                assert page.locator("#queue-list li").first.bounding_box()["width"] <= 188
                 assert page.locator("#queue-files-panel").bounding_box()["x"] < page.locator("#queue-schedule-panel").bounding_box()["x"]
                 assert page.locator("#queues-dialog").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
                 if directory := os.environ.get("YWD_V2_CAPTURE_DIR"):
@@ -91,8 +87,15 @@ def main():
                     page.screenshot(path=str(Path(directory) / "v2-queues-1440.png"))
                 page.set_viewport_size({"width":800,"height":560})
                 expect(page.locator("#queue-files-panel")).to_be_hidden()
-                assert page.locator("#queue-list").evaluate("el=>el.scrollWidth>el.clientWidth && el.clientHeight<=120"), "Queue cards must fit a single scrollable strip"
-
+                expect(page.locator("#queue-list")).to_be_hidden()
+                chooser = page.locator(".v2-queue-switcher-wrap [role=combobox]")
+                expect(chooser).to_be_visible()
+                chooser.click()
+                page.get_by_role("option", name="Fixture queue 0", exact=True).click()
+                expect(page.locator("#queue-selected-name")).to_have_text("Fixture queue 0")
+                chooser.click()
+                page.get_by_role("option", name="Night transfers", exact=True).click()
+                expect(page.locator("#queue-selected-name")).to_have_text("Night transfers")
 
                 captures = os.environ.get("YWD_V2_CAPTURE_DIR")
                 if captures:

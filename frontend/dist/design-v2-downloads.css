@@ -214,7 +214,9 @@ html[data-interface-design="v2"] #downloads-screen .row-controls{
 html[data-interface-design="v2"] #downloads-screen .row-controls button{inline-size:32px;min-inline-size:32px}
 html[data-interface-design="v2"] #downloads-screen .row-controls button[hidden]{display:none}
 html[data-interface-design="v2"] #downloads-screen .download-row:hover{background:var(--v2-hover);border-radius:var(--v2-radius)}
-html[data-interface-design="v2"] #downloads-screen .download-row.active{border-color:color-mix(in srgb,var(--v2-accent) 48%,var(--v2-border));background:color-mix(in srgb,var(--v2-selected) 72%,var(--v2-bg));box-shadow:none;border-radius:var(--v2-radius)}
+html[data-interface-design="v2"] #downloads-screen .download-row.active{
+ border-color:transparent;border-block-end-color:var(--v2-border);background:var(--v2-selected);border-radius:var(--v2-radius);box-shadow:none
+}
 html[data-interface-design="v2"] #downloads-screen .v2-unknown-progress .bar-fill{
  width:28%;margin-inline-start:35%;opacity:.65
 }
@@ -291,7 +293,11 @@ html[data-interface-design="v2"] .v2-file-context>small::before{content:'·';mar
 html[data-interface-design="v2"] #downloads-screen .v2-file-context>small.v2-row-error{
  display:block;color:var(--v2-error);flex:1 1 auto
 }
-html[data-interface-design="v2"] #downloads-screen .v2-file-context:has(.v2-row-error)>small:first-of-type{flex:0 1 auto;max-inline-size:27%}
+html[data-interface-design="v2"] #downloads-screen .v2-file-context:has(.v2-row-error)>small:not(.v2-row-error){display:none}
+html[data-interface-design="v2"] #downloads-screen .v2-transfer-eta[hidden]{display:none}
+html[data-interface-design="v2"] #downloads-screen #download-list .download-row:focus-visible{
+ outline:2px solid var(--v2-accent);outline-offset:-2px;border-radius:var(--v2-radius)
+}
 html[data-interface-design="v2"] .v2-retry-label{display:none}
 @container downloads-list (min-width:650px){
  html[data-interface-design="v2"] #downloads-screen [data-transfer-state=error] .row-transfer{padding-inline:6px;inline-size:auto;gap:4px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1}
@@ -345,7 +351,7 @@ html[data-interface-design="v2"] :is(.v2-package-icon,.v2-details-glyph){
 html[data-interface-design="v2"] #details:not([hidden]){
  position:absolute;grid-area:downloads;z-index:5;inset-block:0;inset-inline-end:0;inline-size:min(344px,100%);max-block-size:none;min-inline-size:0;
  background:var(--v2-surface);color:var(--v2-text);border:1px solid var(--v2-border);border-radius:var(--v2-card-radius);
- overflow:auto;padding:14px;display:block;
+ overflow:auto;padding:16px;display:block;
 }
 @media(min-width:1280px) and (min-height:740px){
  html[data-interface-design="v2"] #downloads-screen #details:not([hidden]){
@@ -354,13 +360,13 @@ html[data-interface-design="v2"] #details:not([hidden]){
 }
 html[data-interface-design="v2"] #details :is(.details-head,.details-grid,.v2-details-tabs,.v2-details-actions){margin-block-end:8px}
 html[data-interface-design="v2"] #details .v2-inspector-heading{
- display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:start;
+ display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:4px 8px;align-items:center;
  padding-block-end:10px;border-block-end:1px solid var(--v2-border);
 }
 @media(max-width:1279px),(max-height:739px){
- html[data-interface-design="v2"] #details:not([hidden]){scroll-padding-block-start:96px}
+ html[data-interface-design="v2"] #details:not([hidden]){scroll-padding-block-start:110px}
  html[data-interface-design="v2"] #details .v2-inspector-heading{
-  position:sticky;inset-block-start:-14px;z-index:2;background:var(--v2-surface);padding-block-start:8px
+  position:sticky;inset-block-start:-16px;z-index:2;background:var(--v2-surface);padding-block-start:8px
  }
  /* A long filename must not turn the sticky identity into an overlay
     over every scrolled action. The full title remains in the tooltip,
@@ -372,24 +378,27 @@ html[data-interface-design="v2"] #details .v2-inspector-heading{
 }
 html[data-interface-design="v2"] #details .v2-inspector-heading .detail-action-buttons{grid-row:1;grid-column:2;justify-self:end}
 html[data-interface-design="v2"] #details .v2-details-identity{
- display:grid;grid-template-columns:41px minmax(0,1fr);grid-row:1;grid-column:1;align-items:center;gap:9px;min-inline-size:0;
+ display:grid;grid-template-columns:41px minmax(0,1fr);grid-row:2;grid-column:1/-1;align-items:center;gap:10px;min-inline-size:0;
 }
 html[data-interface-design="v2"] #details .v2-details-glyph{inline-size:41px;block-size:41px}
 html[data-interface-design="v2"] #details .v2-inspector-name{min-inline-size:0;display:grid;gap:2px}
 html[data-interface-design="v2"] #details .v2-inspector-file-title{min-inline-size:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:4px}
 html[data-interface-design="v2"] #details #details-title{
  min-inline-size:0;white-space:normal;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate;
- font:600 var(--v2-section)/1.28 var(--v2-font);align-self:center;text-align:start;
+ font:400 var(--v2-body)/1.35 var(--v2-font);align-self:center;text-align:start;
 }
 html[data-interface-design="v2"] #details .v2-inspector-heading #detail-properties{font-size:var(--v2-fine);padding-inline:5px}
 html[data-interface-design="v2"] #details .v2-details-tabs{
- padding:1px 0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;
+ padding:1px 0;display:flex;gap:4px;
  border-block-end:1px solid var(--v2-border);
 }
 html[data-interface-design="v2"] #details .v2-details-tabs button{
- min-block-size:32px;min-inline-size:0;border:0;background:transparent;padding-inline:4px;white-space:normal;
+ min-block-size:32px;min-inline-size:0;flex:1;border:0;background:transparent;padding-inline:4px;white-space:normal;
 }
-html[data-interface-design="v2"] #details .v2-details-tabs svg{display:none}
+html[data-interface-design="v2"] #details .v2-details-tabs :is(svg,button[hidden]){display:none}
+html[data-interface-design="v2"] #details .v2-inspector-title{
+ margin:0;color:var(--v2-text);font:600 18px/1.35 var(--v2-font)
+}
 html[data-interface-design="v2"] #details .v2-details-live:not([hidden]){
  display:grid;gap:9px;margin-block-end:8px;padding:12px;background:var(--v2-raised,var(--v2-bg));
  border-radius:var(--v2-radius);color:var(--v2-text);
@@ -397,11 +406,18 @@ html[data-interface-design="v2"] #details .v2-details-live:not([hidden]){
 html[data-interface-design="v2"] #details .v2-details-live-top{
  display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:var(--v2-caption);font-variant-numeric:tabular-nums;
 }
-html[data-interface-design="v2"] #details .v2-details-live svg{inline-size:100%;block-size:58px;overflow:visible}
+html[data-interface-design="v2"] #details .v2-details-speed-metric{display:grid;gap:2px;color:var(--v2-secondary)}
+html[data-interface-design="v2"] #details .v2-details-speed-metric strong{
+ color:var(--v2-text);font:600 22px/1.2 var(--v2-font);font-variant-numeric:tabular-nums
+}
+html[data-interface-design="v2"] #details .v2-inspector-progress-row{display:flex;align-items:center;gap:8px}
+html[data-interface-design="v2"] #details .v2-inspector-live-percent{font-size:var(--v2-fine);font-variant-numeric:tabular-nums}
+html[data-interface-design="v2"] #details .v2-inspector-live-percent:empty{display:none}
+html[data-interface-design="v2"] #details .v2-details-live svg{inline-size:100%;block-size:78px;overflow:visible}
 @media(max-height:650px){
  html[data-interface-design="v2"] #details .v2-inspector-heading{padding-block-end:6px}
  html[data-interface-design="v2"] #details .v2-details-live:not([hidden]){padding:9px;gap:6px}
- html[data-interface-design="v2"] #details .v2-details-live svg{block-size:34px}
+ html[data-interface-design="v2"] #details .v2-details-live svg{block-size:46px}
 }
 html[data-interface-design="v2"] #details .v2-details-live[data-idle=true] :is(svg,.v2-chart-state){display:none}
 html[data-interface-design="v2"] #details .v2-inspector-progress{
@@ -465,6 +481,35 @@ html[data-interface-design="v2"] #details .v2-inspector-group :is(#detail-path,#
 html[data-interface-design="v2"] #details .v2-inspector-group :is(#detail-path,#detail-url):focus{white-space:normal;overflow-wrap:anywhere}
 html[data-interface-design="v2"] #details .v2-inspector-group :is(#detail-size,#detail-eta){unicode-bidi:isolate;direction:ltr}
 html[data-interface-design="v2"] #details .details-grid>div:has(>#detail-name){display:none}
+/* Short desktop clients trade the long progress lane for a two-line
+   readout beside the title and commands. The list's 64/40px contract
+   does not change, even while transfers start or stop. */
+@media(max-height:650px){
+ html[data-interface-design="v2"] .v2-download-top{
+  grid-template-columns:minmax(0,1fr) max-content;
+  align-items:center;column-gap:12px;padding-block-end:6px;border-block-end:1px solid var(--v2-border)
+ }
+ html[data-interface-design="v2"] .v2-download-heading{
+  grid-column:1;grid-row:1;min-inline-size:0;display:flex;flex-wrap:wrap;gap:2px 8px
+ }
+ html[data-interface-design="v2"] .v2-download-hero-lane{display:contents}
+ html[data-interface-design="v2"] .v2-transfer-actions{grid-column:2;grid-row:1/3;align-self:start;gap:6px}
+ html[data-interface-design="v2"] .v2-transfer-hero{
+  grid-column:1;grid-row:2;display:flex;gap:12px;min-block-size:23px
+ }
+ html[data-interface-design="v2"] .v2-transfer-metric{display:flex;align-items:baseline;gap:6px;flex:none}
+ html[data-interface-design="v2"] .v2-transfer-speed{font-size:21px}
+ html[data-interface-design="v2"] .v2-transfer-progress{display:flex;align-items:baseline;gap:0;min-inline-size:0}
+ html[data-interface-design="v2"] .v2-progress-heading{flex:none;padding-inline-end:6px;border-inline-end:1px solid var(--v2-border);margin-inline-end:6px}
+ html[data-interface-design="v2"] .v2-no-progress-total .v2-progress-heading{display:none}
+ html[data-interface-design="v2"] .v2-progress-heading span{position:absolute;clip-path:inset(50%);inline-size:1px;block-size:1px;overflow:hidden}
+ html[data-interface-design="v2"] .v2-transfer-progress progress{
+  position:absolute;clip-path:inset(50%);inline-size:1px;block-size:1px
+ }
+ html[data-interface-design="v2"] .v2-transfer-figures{min-inline-size:0;justify-content:start;flex-wrap:wrap;gap:2px 6px}
+ html[data-interface-design="v2"] .v2-transfer-figures :is(.v2-transfer-size,.v2-transfer-eta){white-space:nowrap}
+ html[data-interface-design="v2"] #downloads-screen .action-strip{padding-block-end:0;min-block-size:36px}
+}
 html[data-interface-design="v2"] .v2-details-parts:not([hidden]){display:grid;gap:6px;margin-block-end:8px}
 html[data-interface-design="v2"] .v2-details-note{color:var(--v2-secondary);font-size:var(--v2-fine)}
 

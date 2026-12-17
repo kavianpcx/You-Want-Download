@@ -33,27 +33,41 @@ def run(base):
         expect(settings.get_by_role('region', name='Startup & behavior')).to_be_visible()
         settings.close()
         queue = browser.new_page(viewport=dict(width=800, height=560))
-        queue.add_init_script(fixture)
+        queue.add_init_script(fixture + '''
+          test.items.push(...Array.from({length:3},(_,index)=>({...test.items[0],
+            id:'queue-fixture-'+index,
+            fileName:'Additional package part '+(index+4)+'.zip',
+            queueId:'q',queuePosition:index+4,queueHeld:true,status:'held'
+          })));
+        ''')
         queue.goto(base)
         queue.locator('#open-named-queues').click()
         expect(queue.locator('#queues-dialog[open]')).to_be_visible()
-        assert queue.locator('#queue-list').bounding_box()['height']<=70
+        expect(queue.locator('#queue-list')).to_be_hidden()
         expect(queue.locator('#queue-schedule-panel #queue-schedule-actions')).to_have_count(1)
-        assert queue.locator('#queue-footer').bounding_box()['height']<=52
-        queue.locator('#queue-list li').first.locator('summary').press('ArrowDown')
-        expect(queue.locator('#queue-list li').first.get_by_role('button', name='Rename queue: Night transfers')).to_be_focused()
+        expect(queue.locator('#queue-footer')).to_be_hidden()
+        queue.locator('#v2-selected-queue-menu summary').press('ArrowDown')
+        expect(queue.get_by_role('button', name='Rename queue: Night transfers')).to_be_focused()
         menu = queue.locator('.v2-queue-overflow[open] .v2-queue-overflow-pop')
         assert menu.evaluate('el=>{const r=el.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight}')
         queue.keyboard.press('Escape')
         expect(queue.locator('.v2-queue-overflow[open]')).to_have_count(0)
-        expect(queue.locator('#queue-list li').first.locator('summary')).to_be_focused()
+        expect(queue.locator('#v2-selected-queue-menu summary')).to_be_focused()
         queue.locator('#queue-tab-files').click()
         expect(queue.locator('#queue-files-panel')).to_be_visible()
         expect(queue.locator('#queue-files-panel .queue-limit-control')).to_have_count(0)
         expect(queue.locator('#queue-schedule-panel .queue-limit-control')).to_have_count(1)
         assert queue.locator('.queue-table-scroll').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
-        for index in (0,1,2):
-            expect(queue.locator('#queue-jobs tr').nth(index)).to_be_in_viewport(ratio=.9)
+        scroll = queue.locator('.queue-table-scroll')
+        assert scroll.evaluate('''clip => {
+          const a=clip.getBoundingClientRect(), footer=document.querySelector('.v2-global-status').getBoundingClientRect();
+          return [...clip.querySelectorAll('#queue-jobs tr')].filter(row=>{
+           const r=row.getBoundingClientRect();
+           return r.height>=52&&r.height<=60&&r.top>=a.top&&r.bottom<=Math.min(a.bottom,footer.top);
+          }).length>=5;
+        }'''), 'Expected five full queue rows before scrolling at 800×560'
+        scroll.evaluate('el=>el.scrollTop=el.scrollHeight')
+        expect(queue.locator('#queue-jobs tr').last).to_be_in_viewport(ratio=.95)
 
         queue.locator('#queue-tab-schedule').click()
         expect(queue.locator('#queue-schedule-panel')).to_be_visible()

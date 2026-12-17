@@ -9,6 +9,7 @@ import tempfile
 
 from pywinauto import Desktop
 from windows_design_v2_qa import click, pick, wait
+from windows_portable_capture import NativeManifest, record_region
 
 
 def main():
@@ -19,6 +20,7 @@ def main():
     assert file_hash == exe.with_name('SHA256SUMS.txt').read_text().split()[0]
     out = Path('qa-design-v2/owner-portable')
     out.mkdir(exist_ok=True, parents=True)
+    manifest=NativeManifest(out/'CAPTURE-MANIFEST.json',exe)
     results = {'sha256': file_hash, 'commit': exe.with_name('COMMIT.txt').read_text().strip(), 'checks': {}}
     with tempfile.TemporaryDirectory(prefix='ywd-premium-owner-', ignore_cleanup_errors=True) as temp:
         profile = Path(temp)
@@ -34,13 +36,25 @@ def main():
                 if w.is_visible() and w.element_info.process_id != previous), None),
                 'Native app window did not appear', 40)
         def screenshot(w, name):
-            w.capture_as_image().save(out / (name + '.png'))
+            png=out/(name+'.png')
+            w.capture_as_image().save(png)
+            manifest.add_window(png,w,name,'classic','en')
         def choose(w, design):
             w.set_focus()
             click(w, 'Settings', ('Button',), True)
             click(w, 'Appearance', ('Button', 'TabItem'), True)
             screenshot(w, 'selector-before-' + design)
-            click(w, 'Version 2' if design == 'v2' else 'Back to Original design', ('Button',), True)
+            # Record the real chooser and confirmation while the native
+            # application owns the foreground; don't include unrelated
+            # desktop pixels during the process replacement.
+            r=w.rectangle()
+            clip=out/('motion-interface-picker-'+design+'.mp4')
+            if design=='v2':
+                with record_region(clip,(r.left,r.top,r.width(),r.height())):
+                    click(w, 'Version 2', ('Button',), True)
+                    pick(w,'Apply and restart',('Button',),True,8)
+                    screenshot(w,'interface-switch-confirmation')
+            else:click(w,'Original',('Button',),True)
             click(w, 'Apply and restart', ('Button',), True)
             window = new_window(w.element_info.process_id)
             wait(lambda: pref.read_text().strip() == design, 'Design preference not persisted')
@@ -63,6 +77,7 @@ def main():
             results['checks']['returnToOriginal'] = 'pass'
         finally:
             subprocess.run(['taskkill', '/IM', exe.name, '/F'], capture_output=True, check=False)
+            results['recordings']=[v.name for v in out.glob('motion-interface-picker-*.mp4')]
             (out / 'unmodified-portable.json').write_text(json.dumps(results, indent=2))
     print('PASS: exact owner binary, SHA-256, native startup and both design transitions.')
 

@@ -8,7 +8,7 @@ html[data-interface-design="v2"] {
  --v2-regular-weight:400;
  --v2-heading-weight:600;
  --v2-chrome:52px;
- --v2-status-height:38px;
+ --v2-status-height:30px;
  --v2-interactive-line:color-mix(in srgb,var(--v2-secondary) 25%,var(--v2-surface));
  --v2-button-hover:color-mix(in srgb,var(--v2-action) 86%,var(--v2-text));
  --v2-quiet-fill:color-mix(in srgb,var(--v2-elevated) 64%,var(--v2-surface));
@@ -122,32 +122,39 @@ html[data-interface-design="v2"] .v2-search-trigger>svg{inline-size:19px;block-s
 html[data-interface-design="v2"] .v2-rail-shell{
  display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px;overflow:hidden;
  inline-size:var(--v2-rail);flex:0 0 var(--v2-rail);min-block-size:0;
- padding:22px 12px 14px;background:var(--v2-sidebar);border:0;border-inline-end:1px solid var(--v2-border);
+ padding:20px 10px 12px;background:var(--v2-sidebar);border:0;border-inline-end:1px solid var(--v2-border);
 }
 html[data-interface-design="v2"] .v2-rail-workspace{
  display:flex;flex-direction:column;gap:12px;min-block-size:0;min-inline-size:0;
- overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable;
+ overflow:auto;
 }
 html[data-interface-design="v2"] .v2-rail-utilities{border-block-start:1px solid var(--v2-border);padding-block-start:8px}
 html[data-interface-design="v2"] .v2-rail-shell nav{display:grid;gap:4px;padding:0;margin:0}
-html[data-interface-design="v2"] .v2-queue-region{border-block-start:1px solid var(--v2-border);padding-block-start:10px;min-inline-size:0}
-html[data-interface-design="v2"] .v2-queue-nav{display:flex;align-items:center;gap:4px;min-inline-size:0}
+html[data-interface-design="v2"] .v2-queue-region{
+ display:flex;flex-direction:column;min-block-size:0;min-inline-size:0;
+ border-block-start:1px solid var(--v2-border);padding-block-start:8px;
+}
+html[data-interface-design="v2"] .v2-queue-nav{display:flex;align-items:center;gap:4px;min-inline-size:0;flex:none}
 html[data-interface-design="v2"] .v2-queue-plus{
  display:grid;place-items:center;flex:none;inline-size:30px;block-size:30px;background:transparent;
  color:var(--v2-secondary);border:1px solid transparent;border-radius:var(--v2-radius);
 }
 html[data-interface-design="v2"] .v2-queue-plus:hover:not(:disabled){background:var(--v2-hover);color:var(--v2-text);border-color:var(--v2-border)}
 html[data-interface-design="v2"] .v2-queue-plus svg{inline-size:16px;block-size:16px}
-html[data-interface-design="v2"] .v2-sidebar-queues:not([hidden]){display:grid;gap:3px}
+html[data-interface-design="v2"] .v2-sidebar-queues:not([hidden]){
+ display:grid;align-content:start;gap:3px;min-block-size:0;
+ overflow:auto;scrollbar-gutter:stable;overscroll-behavior:contain;
+}
+html[data-interface-design="v2"] .v2-rail-workspace>nav{flex:none}
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn{
- display:flex;align-items:center;gap:8px;inline-size:100%;min-inline-size:0;min-block-size:42px;height:auto;
- padding:6px 9px;border:1px solid transparent;border-radius:var(--v2-radius);background:transparent;
+ display:flex;align-items:center;gap:8px;inline-size:100%;min-inline-size:0;min-block-size:40px;height:auto;
+ padding:6px 8px;border:1px solid transparent;border-radius:var(--v2-radius);background:transparent;
  color:var(--v2-text);text-align:start;font:400 var(--v2-body)/1.35 var(--v2-font);position:relative;
 }
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn:hover:not(:disabled){background:var(--v2-hover)}
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn:is(.selected,[aria-current="page"]){
  color:var(--v2-text);background:var(--v2-selected);font-weight:400;
- border-color:color-mix(in srgb,var(--v2-accent) 20%,transparent);
+ border-color:transparent;
 }
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn>svg{inline-size:var(--v2-icon);block-size:var(--v2-icon);stroke-width:1.55}
 html[data-interface-design="v2"] .v2-rail-shell :is(#navigation .nav-btn:has(.nav-number),.v2-saved-queue){
@@ -179,16 +186,18 @@ html[data-interface-design="v2"] .v2-update-available::after{
 }
 html[data-interface-design="v2"] .v2-global-status{
  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;order:100;min-block-size:var(--v2-status-height);
- margin-block-start:4px;padding:6px 0;background:transparent;color:var(--v2-secondary);
+ margin-block-start:2px;padding:4px 0;background:transparent;color:var(--v2-secondary);
  border:0;border-block-start:1px solid var(--v2-border);border-radius:0;font-size:var(--v2-fine);font-variant-numeric:tabular-nums;
 }
 html[data-interface-design="v2"] .v2-global-counts{display:flex;align-items:center;gap:12px}
 html[data-interface-design="v2"] .v2-global-mark{display:grid;color:var(--v2-accent)}
 html[data-interface-design="v2"] .v2-global-mark svg{width:16px;height:16px}
 html[data-interface-design="v2"] .v2-global-waiting{border-inline-start:1px solid var(--v2-border);padding-inline-start:12px}
-html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direction:ltr}
+html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direction:ltr;white-space:nowrap}
+html[data-interface-design="v2"] .main:has(#downloads-screen.active-screen) .v2-global-speed{display:none}
+html[data-interface-design="v2"] .v2-history-indicator{margin-inline-start:auto;text-align:end}
 @media(max-width:1099px){
- html[data-interface-design="v2"]{--v2-rail:60px;--v2-gutter:16px}
+ html[data-interface-design="v2"]{--v2-rail:60px;--v2-gutter:16px;--v2-chrome:48px}
  html[data-interface-design="v2"] .v2-window-bar{grid-template-columns:minmax(140px,1fr) min(46vw,520px) minmax(166px,1fr);padding-inline-start:12px}
  html[data-interface-design="v2"] .v2-window-identity{font-size:14px}
  html[data-interface-design="v2"] .v2-rail-shell{padding:10px 8px}
@@ -203,13 +212,11 @@ html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direc
  html[data-interface-design="v2"] .v2-queue-plus{inline-size:100%;block-size:28px}
  html[data-interface-design="v2"] .v2-rail-shell .rail-bottom{padding:0;justify-content:center}
  html[data-interface-design="v2"] .v2-rail-shell .rail-bottom #app-version{margin:0}
- html[data-interface-design="v2"] .v2-global-status{margin-block-start:4px}
 }
 @media(max-height:650px){
  html[data-interface-design="v2"] .v2-rail-workspace{gap:8px}
  html[data-interface-design="v2"] .v2-rail-shell{padding-block:8px}
  html[data-interface-design="v2"] .v2-rail-utilities{padding-block-start:5px}
- html[data-interface-design="v2"] .v2-global-status{min-block-size:34px;margin-block-start:4px}
 }
 /* Premium interaction pass. All animations are bounded and enter on state
    change only. No animation/extra render loop for transfers or for idle chrome. */

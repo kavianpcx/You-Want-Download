@@ -11,7 +11,7 @@ class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
     def translate_path(self, path):
-        if path in ('/theme-tokens.css','/application-brand.css','/application-brand.png','/pink-brand.svg','/pink-pointer.svg','/design-v2.css','/design-v2-system.css',
+        if path in ('/theme-tokens.css','/application-brand.css','/application-brand.png','/pink-brand.svg','/pink-pointer.svg','/design-v2.css','/design-v2-system.css','/design-v2-scrollbars.css',
                     '/locale-copy.js','/design-v2-locales.js','/localization.js','/file-icons.js'):
             return str(root/'frontend'/'dist'/path.lstrip('/'))
         return super().translate_path(path)
@@ -26,7 +26,7 @@ const observeMount=new MutationObserver(records=>{
 observeMount.observe(document,{subtree:true,childList:true});
 
 const args=new URLSearchParams(location.search);
-const names=args.has('many')?Array.from({length:200},(_,i)=>'backup.part'+i+'.rar'):
+const names=args.has('quantity')?Array.from({length:Number(args.get('quantity'))},(_,i)=>'library-'+i+'.pdf'):args.has('many')?Array.from({length:200},(_,i)=>'backup.part'+i+'.rar'):
 args.has('mixed')?['Studio footage.mkv','Desktop assets.zip','Release notes.pdf','preview.png','Windows workstation.iso',
                   ...Array.from({length:13},(_,i)=>'course-assets.part'+String(i+1).padStart(2,'0')+'.rar')]:
 ['path','a.pdf','large-file-with-a-very-long-title-and-part10.rar'];
@@ -51,7 +51,16 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 page.goto(url+'/?theme='+theme)
                 expect(page.locator('#primary')).to_have_text('Start selected now')
                 expect(page.locator('#cancel')).to_have_text('Cancel')
+                settings=page.get_by_role('button',name='Import settings')
+                expect(page.locator('.v2-review-dock #queue-picker')).to_be_hidden()
+                files_box=page.locator('.review-list').bounding_box()
+                settings.click()
                 expect(page.locator('.v2-review-dock #queue-picker')).to_be_visible()
+                assert page.locator('.review-list').bounding_box()==files_box, theme
+                page.keyboard.press('Escape')
+                expect(settings).to_be_focused()
+                expect(page.locator('.v2-review-dock')).to_be_hidden()
+                expect(page.locator('footer')).to_be_visible()
                 expect(page.locator('footer #primary')).to_be_visible()
                 assert page.locator('.v2-review-toolbar').bounding_box()['y'] < page.locator('.review-list').bounding_box()['y']
                 expect(page.locator('.file-size').nth(1)).to_have_text('Unknown')
@@ -64,6 +73,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             page.keyboard.press('Escape')
             expect(page.get_by_role('button',name='Filters')).to_be_focused()
             expect(page.locator('.review-filters')).to_be_hidden()
+            settings=page.get_by_role('button',name='Import settings')
+            if settings.is_visible():
+                settings.click()
             page.get_by_role('checkbox',name='Add to queue').check()
             page.get_by_role('button',name='Choose folder').click()
             page.get_by_role('button',name='Add selected to queue').click()
@@ -79,6 +91,12 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             expect(page.locator('#review-empty')).to_be_visible()
             page.get_by_role('button',name='Start selected now').click()
             assert page.evaluate('calls')==[dict(action='start',picked=[1,2],directory='',queueId=''),'closed']
+            for n in (1,13,50,180,200):
+                page.goto(url+f'/?quantity={n}')
+                expect(page.locator('#files tr:not(.v2-review-group)')).to_have_count(n)
+                assert page.locator('.review-list section').evaluate('el=>el.clientHeight>=190'), (n,page.locator('.review-list section').bounding_box())
+                if n>40:
+                    assert page.evaluate('v2MountSamples[0].added<v2MountSamples.reduce((s,x)=>s+x.added,0)'), n
             page.goto(url+'/?many')
             expect(page.locator('#files tr:not(.v2-review-group)')).to_have_count(200)
             assert page.evaluate('v2MountSamples.length >= 2 && v2MountSamples[0].added < 200 && v2MountSamples.every(x=>!x.removed)')
@@ -120,6 +138,31 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 page.locator('.v2-review-member:visible input').check()
                 search.fill('')
                 assert group.locator('input').evaluate('el=>el.indeterminate')
+            page.set_viewport_size({'width':580,'height':450})
+            page.goto(url+'/?mixed')
+            member=page.locator('.v2-review-member input').first
+            member.check()
+            current_count=page.locator('.v2-review-subtotal').text_content()
+            settings=page.get_by_role('button',name='Import settings')
+            settings.press('Enter')
+            expect(page.locator('.v2-review-dock')).to_be_visible()
+            page.get_by_role('checkbox',name='Add to queue').check()
+            picker=page.get_by_role('combobox',name='Queue')
+            if picker.evaluate("el=>CSS.supports('appearance:base-select')&&CSS.supports('selector(:open)')"):
+                picker.press('Space')
+                expect(page.locator('#queue-picker:open')).to_have_count(1)
+                picker.press('Escape')
+                expect(page.locator('#queue-picker:open')).to_have_count(0)
+                expect(page.locator('.v2-review-dock')).to_be_visible()
+                assert page.evaluate('calls')==[], 'Escape from queue options closed the import'
+            page.keyboard.press('Escape')
+            expect(settings).to_be_focused()
+            expect(page.locator('.v2-review-dock')).to_be_hidden()
+            page.set_viewport_size({'width':920,'height':700})
+            expect(picker).to_be_visible()
+            expect(member).to_be_checked()
+            expect(page.locator('.v2-review-subtotal')).to_have_text(current_count)
+            expect(page.locator('.v2-review-group input')).to_have_js_property('indeterminate',True)
             page.goto(url+'/?language=fa&theme=light')
             expect(page.locator('html')).to_have_attribute('dir','rtl')
             expect(page.locator('.source-cell .link').nth(1)).to_have_attribute('dir','ltr')

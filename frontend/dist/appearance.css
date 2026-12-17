@@ -8,8 +8,10 @@ html:is([data-theme="cinema"],[data-theme="light"],[data-theme="cute"],[data-the
   .network-controls,.startup-offer
 ) { background:var(--theme-header); color:var(--text); border-color:var(--line); }
 html:is([data-theme="cinema"],[data-theme="light"],[data-theme="cute"],[data-theme="black"],[data-theme="matrix"]) :is(
-  dialog,.menu-pop,.select-options,.download-context,#queue-calendar,.queue-import-dialog #queue-existing-list
+  dialog,.menu-pop,#queue-calendar,.queue-import-dialog #queue-existing-list
 ) { background:var(--panel); color:var(--text); border-color:var(--line); }
+html:not([data-interface-design="v2"]):is([data-theme="cinema"],[data-theme="light"],[data-theme="cute"],[data-theme="black"],[data-theme="matrix"])
+:is(.select-options,.download-context) { background:var(--panel); color:var(--text); border-color:var(--line); }
 html:is([data-theme="cinema"],[data-theme="light"],[data-theme="cute"],[data-theme="black"],[data-theme="matrix"]) :is(
   .window-title,.window-controls button,.menu>summary,.menu-pop button,.select-option,.scheduler-tabs button,
   .scheduler-queue-button,.dialog-content label,.bottom-row .summary,.scheduler-panel legend,
