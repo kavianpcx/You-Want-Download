@@ -242,7 +242,7 @@ def inspect(exe, out, font, license_file):
             css=protocol.js(script)
             assert css["actualLanguage"]==locale, css
             win.set_focus()
-            m=metrics(win,(1440,900),None,outcome,actual)
+            m=metrics(win,(1440,900),outcome,actual)
             work,frame=m["work"],m["frame"]
             rect=(max(work[0],frame[0]),max(work[1],frame[1]),min(work[2],frame[2]),min(work[3],frame[3]))
             stem=f"{locale}-{label}"
