@@ -88,7 +88,7 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          python -u after/tests/windows_desktop_properties_qa.py 'after/build/bin/You-Want-Download.exe' --out audit-result/file-properties
+          python -u tests/windows_desktop_properties_qa.py 'after/build/bin/You-Want-Download.exe' --out audit-result/file-properties
           if ($LASTEXITCODE -ne 0) { throw 'Actual native Windows property sheet did not pass' }
       - uses: actions/upload-artifact@v4
         if: always()
