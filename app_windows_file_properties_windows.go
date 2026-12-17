@@ -13,8 +13,8 @@ import (
 const windowsFilePropertiesSupported = true
 
 var (
-	filePropertyShell = windows.NewLazySystemDLL("shell32.dll").NewProc("SHObjectProperties")
-	filePropertyOLE = windows.NewLazySystemDLL("ole32.dll")
+	filePropertyShell   = windows.NewLazySystemDLL("shell32.dll").NewProc("SHObjectProperties")
+	filePropertyOLE     = windows.NewLazySystemDLL("ole32.dll")
 	filePropertyCOMInit = filePropertyOLE.NewProc("CoInitializeEx")
 	filePropertyCOMDone = filePropertyOLE.NewProc("CoUninitialize")
 )

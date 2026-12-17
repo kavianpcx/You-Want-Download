@@ -43,8 +43,13 @@ func completedPropertiesTarget(j *downloader.Job) (string, error) {
 	return clean, nil
 }
 
-func (a *App) windowsPropertiesTarget(id string) (string, error) {
-	if !windowsFilePropertiesSupported || !validPropertiesID(id) || a.waitForEngine() != nil {
+type CompletedFileActionState struct {
+	FileExists        bool `json:"fileExists"`
+	WindowsProperties bool `json:"windowsProperties"`
+}
+
+func (a *App) completedFileForDesktop(id string) (string, error) {
+	if !validPropertiesID(id) || a.forceQuit.Load() || a.waitForEngine() != nil {
 		return "", errFilePropertiesUnavailable
 	}
 	j, err := a.engine.Get(id)
@@ -54,15 +59,19 @@ func (a *App) windowsPropertiesTarget(id string) (string, error) {
 	return completedPropertiesTarget(j)
 }
 
-// CanShowWindowsProperties checks a single id for a contextual action. It is
-// not called for every displayed row or used as authority at action time.
-func (a *App) CanShowWindowsProperties(id string) bool {
-	_, err := a.windowsPropertiesTarget(id)
-	return err == nil
+// CompletedFileActions authorizes one contextual display. It must still be
+// rechecked by the native action. No history/list request is involved.
+func (a *App) CompletedFileActions(id string) CompletedFileActionState {
+	_, err := a.completedFileForDesktop(id)
+	exists := err == nil
+	return CompletedFileActionState{FileExists: exists, WindowsProperties: exists && windowsFilePropertiesSupported}
 }
 
 func (a *App) ShowWindowsProperties(id string) error {
-	path, err := a.windowsPropertiesTarget(id)
+	if !windowsFilePropertiesSupported {
+		return errFilePropertiesUnavailable
+	}
+	path, err := a.completedFileForDesktop(id)
 	if err != nil {
 		return err
 	}

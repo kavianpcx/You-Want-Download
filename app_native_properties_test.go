@@ -31,7 +31,7 @@ func TestPropertiesCompanionRestrictsOperationsToOneDownload(t *testing.T) {
 		{Method: "Pause", Args: []json.RawMessage{arg(other)}},
 		{Method: "State", Args: []json.RawMessage{arg(other)}},
 		{Method: "ShowWindowsProperties", Args: []json.RawMessage{arg(other)}},
-		{Method: "CanShowWindowsProperties", Args: []json.RawMessage{arg(other)}},
+		{Method: "CompletedFileActions", Args: []json.RawMessage{arg(other)}},
 		{Method: "ShowWindowsProperties", Args: []json.RawMessage{arg(id), arg("/arbitrary/path")}},
 		{Method: "Remove", Args: []json.RawMessage{arg(id)}},
 		{Method: "UpdateSettings", Args: []json.RawMessage{arg(id)}},
@@ -43,6 +43,9 @@ func TestPropertiesCompanionRestrictsOperationsToOneDownload(t *testing.T) {
 	state, err := a.propertiesCall(s, schedulerRequest{Method: "State"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if n, ok := state.(map[string]any)["configuredConnections"].(int); !ok || n <= 0 {
+		t.Fatalf("read-only configured connection default not exposed: %v", state)
 	}
 	items := state.(map[string]any)["items"].([]*downloader.Job)
 	if len(items) != 1 || items[0].ID != id {

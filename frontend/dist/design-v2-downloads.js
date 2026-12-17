@@ -510,14 +510,15 @@
   if(api?.OpenDownloadInBrowser)more.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
   if(item.status==='error')more.push(command('Retry','v2-retry',()=>runRows('Resume',[item])),command('Copy error details','clipboard',()=>copy(item.error)));
   if(item.status==='completed'&&api?.ShowFile)more.push(command('Open folder','folder',()=>task('ShowFile',item.id)));
-  if(item.status==='completed'&&api?.OpenFile)more.push(command('Open file','download',()=>task('OpenFile',item.id)));
+
   if(item.target)more.push(command('Copy destination path','clipboard',()=>void copyPropertyValue(item.target)));
-  let windows;
+  let windows,open;
+  if(item.status==='completed'&&api?.OpenFile){open=command('Open file','download',()=>task('OpenFile',item.id));more.push(open);}
   if(item.status==='completed'&&api?.ShowWindowsProperties){
    windows=command('Windows Properties…','file',()=>task('ShowWindowsProperties',item.id));more.push(windows);
   }
   controls.replaceChildren(...more);
-  if(windows)enableWindowsProperties(windows,item,()=>panel.isConnected&&controls.dataset.shape===actionShape);
+  if(windows||open)enableCompletedFileActions({windows,open},item,()=>panel.isConnected&&controls.dataset.shape===actionShape);
  }
  const tip=el('div','v2-name-tip');tip.setAttribute('role','tooltip');tip.hidden=true;document.body.append(tip);
  let hoveredName=null;

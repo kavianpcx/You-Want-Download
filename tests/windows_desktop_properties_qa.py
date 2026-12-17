@@ -1,5 +1,6 @@
 """Verifies the actual Windows shell property sheet, not a web preview."""
 import argparse
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -32,6 +33,7 @@ def run(exe, out, mode):
             records.append(dict(id=f'windows-properties-{len(records)+1}',fileName=name,directory=str(dst),
                                 target=str(p),status=status,total=19,downloaded=19 if status=='completed' else 0,
                                 url='https://example.test/fixture-'+str(len(records)+1),createdAt='2026-01-02T10:00:00Z'))
+        records[0]['sha256']=sha256((dst/actual).read_bytes()).hexdigest()
         (cfg/'downloads.json').write_text(json.dumps(dict(items=records,settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst)))),encoding='utf-8')
         env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(home/'Local'),USERPROFILE=str(home),
                  WEBVIEW2_USER_DATA_FOLDER=str(home/'WebView2'))
@@ -63,6 +65,12 @@ def run(exe, out, mode):
                 wait(lambda:not any(win.is_visible() for win in desktop.windows(title='You Want Download - Download properties')),'Transfer Properties did not close normally',8)
             pwin=properties(actual)
             btn=pick(pwin,'Windows Properties…',('Button',),False,12)
+            pick(pwin,'Date added',('Text',),False,10)
+            pick(pwin,'Configured default connections',('Text',),False,10)
+            details=pick(pwin,'File path and checksum',('Button','Text','Group'),False,10)
+            details.click_input()
+            pick(pwin,records[0]['sha256'],('Text','Group'),True,10)
+            details.click_input()
             screenshot(pwin,'transfer-properties')
             btn.click_input()
             def shell():

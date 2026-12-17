@@ -3,7 +3,7 @@
  const root=document.documentElement;
  root.classList.add('properties-companion-window');
  const bridge=()=>window.go?.main?.QueueSchedulerWindow;
- const operations=['State','Pause','Resume','ResumeOriginalLink','EditDownload','CanShowWindowsProperties','ShowWindowsProperties'];
+ const operations=['State','Pause','Resume','ResumeOriginalLink','EditDownload','CompletedFileActions','ShowWindowsProperties'];
  const api=Object.fromEntries(operations.map(method=>[method, async (...args)=>{
    const response=JSON.parse(await bridge().Call(method,JSON.stringify(args)));
    if(response.error) throw new Error(response.error);

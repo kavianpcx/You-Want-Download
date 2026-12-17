@@ -225,7 +225,21 @@ html:not(.properties-companion-window) #download-properties[open]:not(:modal){
 html[data-interface-design="v2"] #details :is(#detail-path,#detail-url){
  display:block;overflow-wrap:anywhere;unicode-bidi:isolate;max-inline-size:100%;text-align:start;
 }
-:root:is([data-interface-design="v2"],[data-properties-design="v2"]) #download-properties .dialog-buttons{
- position:sticky;bottom:0;background:var(--panel);border-block-start:1px solid var(--line);padding-block:8px;
+:root:is([data-interface-design="v2"],[data-properties-design="v2"]) #download-properties .properties-footer{
+ position:sticky;bottom:0;background:var(--panel);border-block-start:1px solid var(--line);
+ padding-block:8px;display:grid;gap:8px;
 }
 #download-context [hidden],.v2-details-actions [hidden],#download-properties .properties-tools [hidden]{display:none!important}
+#download-properties .properties-technical{padding-block:5px;border-block-start:1px solid var(--line);min-inline-size:0}
+#download-properties .properties-technical summary{color:var(--text);cursor:pointer}
+#download-properties .properties-technical dl{display:grid;gap:6px;margin:6px 0 0}
+#download-properties .properties-technical dl div[hidden],#download-properties .properties-technical[hidden]{display:none}
+#download-properties .properties-technical dt{font-size:12px;color:var(--muted)}
+#download-properties .properties-technical dd{
+ margin:1px 0 0;max-inline-size:100%;overflow-wrap:anywhere;white-space:pre-wrap;
+ color:var(--text);text-align:start;unicode-bidi:isolate;user-select:text;
+}
+#download-properties .properties-footer .dialog-buttons{margin:0}
+:root:is([data-interface-design="v2"],[data-properties-design="v2"]) #download-properties .properties-tools button{
+ font-weight:400;min-block-size:34px;
+}

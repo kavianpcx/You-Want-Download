@@ -261,12 +261,22 @@
   <p id="properties-help" class="queue-note"></p>
   <label id="properties-restart-row" class="properties-restart" hidden><input id="properties-restart" type="checkbox"> Discard partial data and restart from zero when resumed</label>
   <div id="properties-last-error" class="queue-note" hidden><strong>Last download error</strong><span id="properties-error-text" dir="auto" data-no-translate></span></div>
-  <div class="properties-tools">
-   <button id="properties-copy-link" class="secondary-btn" type="button" hidden>Copy link</button>
-   <button id="properties-copy-path" class="secondary-btn" type="button" hidden>Copy destination path</button>
-   <button id="properties-windows" class="secondary-btn" type="button" hidden>Windows Properties…</button>
+  <details id="properties-technical" class="properties-technical" hidden>
+   <summary>File path and checksum</summary>
+   <dl>
+    <div><dt>Destination path</dt><dd id="properties-technical-path" dir="ltr" data-no-translate tabindex="0"></dd></div>
+    <div><dt>Expected SHA-256</dt><dd id="properties-technical-checksum" dir="ltr" data-no-translate tabindex="0"></dd></div>
+   </dl>
+  </details>
+  <div class="properties-footer">
+   <div class="properties-tools">
+    <button id="properties-copy-link" class="secondary-btn" type="button" hidden>Copy link</button>
+    <button id="properties-copy-name" class="secondary-btn" type="button" hidden>Copy file name</button>
+    <button id="properties-copy-path" class="secondary-btn" type="button" hidden>Copy destination path</button>
+    <button id="properties-windows" class="secondary-btn" type="button" hidden>Windows Properties…</button>
+   </div>
+   <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause to edit</span></button><button id="properties-save" class="primary-btn" type="submit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save changes</span></button></div>
   </div>
-  <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause to edit</span></button><button id="properties-save" class="primary-btn" type="submit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save changes</span></button></div>
  </form>
 </dialog>
 <dialog id="add-dialog" aria-labelledby="dialog-heading">

@@ -27,7 +27,7 @@ func (a *App) propertiesCall(s *propertiesSession, req schedulerRequest) (any, e
 		if err != nil {
 			return map[string]any{"items": []*downloader.Job{}}, nil
 		}
-		return map[string]any{"items": []*downloader.Job{j}}, nil
+		return map[string]any{"items": []*downloader.Job{j}, "configuredConnections": a.engine.ConfiguredConnections()}, nil
 	}
 	if len(req.Args) == 0 {
 		return nil, bad
@@ -37,9 +37,9 @@ func (a *App) propertiesCall(s *propertiesSession, req schedulerRequest) (any, e
 		return nil, bad
 	}
 	switch req.Method {
-	case "CanShowWindowsProperties":
+	case "CompletedFileActions":
 		if len(req.Args) == 1 {
-			return a.CanShowWindowsProperties(id), nil
+			return a.CompletedFileActions(id), nil
 		}
 	case "ShowWindowsProperties":
 		if len(req.Args) == 1 {
