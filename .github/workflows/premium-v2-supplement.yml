@@ -6,6 +6,7 @@ on:
       - '.github/workflows/premium-v2-supplement.yml'
       - 'tests/windows_premium_resize_video.py'
       - 'tests/windows_desktop_properties_qa.py'
+      - 'tests/windows_premium_compact_queue.py'
 permissions:
   contents: read
   actions: read
@@ -14,8 +15,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 18
     env:
-      CANDIDATE: fc92a76a0621dde192615a7f2239900545dab54b
-      SOURCE_RUN: '49973317836'
+      CANDIDATE: c227517777947616eba9ab2f8557a8b7fed05462
+      SOURCE_RUN: '49978528884'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,10 +24,10 @@ jobs:
           python-version: '3.12'
       - uses: actions/download-artifact@v4
         with:
-          artifact-ids: '17079508251'
+          artifact-ids: '17080619937'
           path: portable
           merge-multiple: true
-          run-id: '49973317836'
+          run-id: '49978528884'
           github-token: ${{ github.token }}
       - name: Verify the exact clean Owner portable
         shell: pwsh
@@ -35,7 +36,7 @@ jobs:
           $exe = 'portable/YWD-Premium-V2-Portable-QA.exe'
           $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           $expected = ((Get-Content portable/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
-          if ($actual -ne $expected -or $actual -ne '95e0294c589d103e37be794fba4ec09b9aea7735a36eb306b9ee6e1765eef413') { throw 'SHA-256 mismatch' }
+          if ($actual -ne $expected -or $actual -ne '2e61e69c8cff25effd6294ecbb84514d6430c45ed42f6bf7a1fb3c2b4c70dfda') { throw 'SHA-256 mismatch' }
           New-Item -ItemType Directory -Force supplemental | Out-Null
           Copy-Item portable/COMMIT.txt, portable/SHA256SUMS.txt supplemental
       - name: Install disposable QA dependencies
@@ -51,8 +52,12 @@ jobs:
       - name: Genuine Properties and separate Transfer Properties windows
         id: properties
         run: python tests/windows_desktop_properties_qa.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Properties
-      - name: Record actual Windows resize with live transfers
+      - name: Verify the compact Queue Files and Schedule views
+        id: compact_queues
         if: success() || (failure() && steps.properties.conclusion == 'failure')
+        run: python tests/windows_premium_compact_queue.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Compact-Queues --commit ${{ env.CANDIDATE }} --sha256 2e61e69c8cff25effd6294ecbb84514d6430c45ed42f6bf7a1fb3c2b4c70dfda
+      - name: Record actual Windows resize with live transfers
+        if: success() || (failure() && (steps.properties.conclusion == 'failure' || steps.compact_queues.conclusion == 'failure'))
         run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
       - uses: actions/upload-artifact@v4
         if: always()
