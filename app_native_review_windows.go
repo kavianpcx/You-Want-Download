@@ -32,7 +32,7 @@ type reviewAssetFS struct{ fs.FS }
 
 func (r reviewAssetFS) Open(name string) (fs.File, error) {
 	switch name {
-	case "theme-tokens.css", "pink-brand.svg", "pink-pointer.svg":
+	case "theme-tokens.css", "pink-brand.svg", "pink-pointer.svg", "design-v2.css", "design-v2-system.css", "locale-copy.js", "design-v2-locales.js", "localization.js":
 		return assets.Open("frontend/dist/" + name)
 	default:
 		return r.FS.Open(name)
@@ -95,6 +95,8 @@ func (a *App) openNativeBrowserReview(links []string) bool {
 	defer nativeReviewRunning.Store(false)
 	input, err := prepareNativeReview(links, a.engine.Snapshot())
 	input.Theme = a.companionTheme()
+	input.Design = a.InterfaceDesign()
+	input.Language = a.companionLanguage()
 	if err != nil {
 		return false
 	}
@@ -185,6 +187,7 @@ func (n *NativeReviewWindow) Review() (reviewInput, error) {
 	}
 	return n.input, nil
 }
+
 func (n *NativeReviewWindow) FileTypeIcon(extension string) string {
 	return fileicons.DataURL(extension)
 }
@@ -263,8 +266,13 @@ func tryNativeReviewMode() bool {
 		titleTheme = winopts.Light
 	}
 	child := &NativeReviewWindow{input: model, reply: reply, disconnected: gone}
+	width, height, minWidth, minHeight := 810, 550, 500, 400
+	if model.Design == "v2" {
+		width, height, minWidth, minHeight = 920, 700, 580, 450
+	}
+
 	_ = wails.Run(&options.App{
-		Title: "You Want Download - Review browser downloads", Width: 810, Height: 550, MinWidth: 500, MinHeight: 400,
+		Title: "You Want Download - Review browser downloads", Width: width, Height: height, MinWidth: minWidth, MinHeight: minHeight,
 		// Browser-initiated reviews must surface even when the main window is in the tray.
 		// Temporarily raise only this window; don't permanently pin it above other apps.
 		AlwaysOnTop:      true,
@@ -284,6 +292,22 @@ func tryNativeReviewMode() bool {
 			}()
 		},
 		OnDomReady: func(ctx context.Context) {
+			if model.Design == "v2" {
+				// Wails reports per-monitor logical pixels. Allow room for taskbar
+				// and system borders before centering on smaller/high-DPI displays.
+				if screens, err := wailsruntime.ScreenGetAll(ctx); err == nil {
+					for _, screen := range screens {
+						if screen.IsCurrent && screen.Size.Width > 0 && screen.Size.Height > 0 {
+							fitWidth := min(width, max(1, screen.Size.Width-24))
+							fitHeight := min(height, max(1, screen.Size.Height-56))
+							wailsruntime.WindowSetMinSize(ctx, min(minWidth, fitWidth), min(minHeight, fitHeight))
+							wailsruntime.WindowSetSize(ctx, fitWidth, fitHeight)
+							wailsruntime.WindowCenter(ctx)
+							break
+						}
+					}
+				}
+			}
 			wailsruntime.WindowShow(ctx)
 			go func() {
 				timer := time.NewTimer(3 * time.Second)

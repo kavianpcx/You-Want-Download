@@ -25,6 +25,8 @@ type reviewQueue struct {
 	Name string `json:"name"`
 }
 type reviewInput struct {
+	Design       string        `json:"design,omitempty"`
+	Language     string        `json:"language,omitempty"`
 	Theme        string        `json:"theme,omitempty"`
 	Links        []string      `json:"links"`
 	PreviewNames []string      `json:"previewNames"`
@@ -47,6 +49,7 @@ type reviewReply struct {
 func (a *App) SetCompanionTheme(theme string) {
 	theme = (schedulerOpen{Theme: theme}).normalized().Theme
 	a.reviewTheme.Store(&theme)
+	a.persistStartupTheme(theme)
 }
 
 func (a *App) companionTheme() string {
@@ -169,4 +172,22 @@ func (a *App) applyNativeReview(input reviewInput, choice reviewChoice) error {
 		_, err = a.AddReviewedDownloads(downloader.ReviewedDownloadsRequest{URLs: links, Directory: choice.Directory, DuplicateAction: choice.DuplicateAction})
 	}
 	return err
+}
+
+// SetCompanionLanguage mirrors the user’s active interface language to future
+// native browser-review windows; the main window retains preference ownership.
+func (a *App) SetCompanionLanguage(language string) {
+	switch language {
+	case "en", "fa", "es", "tr", "ar", "fr", "de", "ja", "ko", "zh-Hans":
+		a.reviewLanguage.Store(&language)
+	default:
+		a.reviewLanguage.Store(nil)
+	}
+}
+
+func (a *App) companionLanguage() string {
+	if language := a.reviewLanguage.Load(); language != nil {
+		return *language
+	}
+	return "en"
 }

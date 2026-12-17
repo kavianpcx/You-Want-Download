@@ -94,7 +94,7 @@ func (a *App) OpenQueueScheduler(id, theme, language string) bool {
 }
 
 func (a *App) OpenPropertiesWindow(id, suggestedURL, theme, language string) bool {
-	if a.engine == nil || !validPropertiesID(id) {
+	if !validPropertiesID(id) || a.waitForEngine() != nil {
 		return false
 	}
 	if _, err := a.engine.Get(id); err != nil {
@@ -105,7 +105,7 @@ func (a *App) OpenPropertiesWindow(id, suggestedURL, theme, language string) boo
 }
 
 func (a *App) openCompanion(process *companionProcess, boot schedulerOpen, title string, call func(schedulerRequest) (any, error)) bool {
-	if a.ctx == nil || a.engine == nil || a.forceQuit.Load() {
+	if a.ctx == nil || a.forceQuit.Load() || a.waitForEngine() != nil {
 		return false
 	}
 	if boot.PropertyID == "" {

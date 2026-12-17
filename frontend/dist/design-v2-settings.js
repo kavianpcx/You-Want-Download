@@ -1,0 +1,422 @@
+'use strict';
+(() => {
+ const root=document.documentElement;
+ const by=id=>document.getElementById(id);
+ const sharedIcon=(name,fallback='settings')=>icon(by('i-'+name)?name:fallback);
+
+ const node=(tag,text,classes)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(classes)e.className=classes;return e};
+ const button=(copy,fn,classes='secondary-btn')=>{const b=node('button',copy,classes);b.type='button';b.addEventListener('click',fn);return b};
+ const languageOrder=['fa','es','tr','ar','fr','de','ja','ko','zh-Hans'];
+ const newCopy={
+ "Read links from clipboard":["خواندن لینک‌ها از کلیپ‌بورد", "Leer enlaces del portapapeles", "Panodan bağlantıları oku", "قراءة الروابط من الحافظة", "Lire les liens du presse-papiers", "Links aus der Zwischenablage lesen", "クリップボードからリンクを読む", "클립보드에서 링크 읽기", "读取剪贴板中的链接"],
+ "Reads copied links only when Add URL opens.":["لینک‌های کپی‌شده فقط هنگام باز کردن «افزودن لینک» خوانده می‌شوند.", "Lee los enlaces copiados solo al abrir Añadir URL.", "Kopyalanan bağlantıları yalnızca URL Ekle açıldığında okur.", "يقرأ الروابط المنسوخة فقط عند فتح «إضافة رابط».", "Lit les liens copiés uniquement à l’ouverture d’Ajouter une URL.", "Liest kopierte Links nur beim Öffnen von „URL hinzufügen“.", "「URL を追加」を開いたときだけコピー済みリンクを読みます。", "URL 추가를 열 때만 복사한 링크를 읽습니다.", "仅在打开“添加链接”时读取已复制的链接。"],
+ "Send links from a supported Chromium browser.":["از مرورگرهای سازگار با کرومیوم لینک بفرستید.", "Envía enlaces desde un navegador Chromium compatible.", "Desteklenen bir Chromium tarayıcıdan bağlantı gönderin.", "أرسل الروابط من متصفح Chromium مدعوم.", "Envoyez des liens depuis un navigateur Chromium compatible.", "Links aus einem unterstützten Chromium-Browser senden.", "対応する Chromium ブラウザーからリンクを送信します。", "지원되는 Chromium 브라우저에서 링크를 보냅니다.", "从受支持的 Chromium 浏览器发送链接。"],
+ 'Interface design':['طراحی رابط','Diseño de interfaz','Arayüz tasarımı','تصميم الواجهة','Interface','Oberfläche','画面デザイン','인터페이스 디자인','界面设计'],
+ 'Original':['اصلی','Original','Orijinal','الأصلي','Original','Original','オリジナル','기존 디자인','原版'],
+ 'Version 2':['نسخهٔ ۲','Versión 2','Sürüm 2','الإصدار ٢','Version 2','Version 2','バージョン 2','버전 2','版本 2'],
+ 'Choose the layout you prefer.':['چیدمان دلخواهتان را انتخاب کنید.','Elige la distribución que prefieras.','Tercih ettiğin düzeni seç.','اختر التخطيط الذي تفضّله.','Choisissez la disposition qui vous convient.','Wähle die passende Anordnung.','お好みのレイアウトを選択します。','원하는 레이아웃을 선택하세요.','选择你喜欢的布局。'],
+ 'Classic layout with a menu bar and a compact download list.':['چیدمان کلاسیک با نوار منو و فهرست فشردهٔ دانلودها.','Diseño clásico con barra de menús y lista compacta.','Menü çubuğu ve kompakt liste içeren klasik düzen.','تخطيط كلاسيكي بشريط قوائم وقائمة تنزيلات مدمجة.','Interface classique avec barre de menus et liste compacte.','Klassische Ansicht mit Menüleiste und kompakter Downloadliste.','メニューバーとコンパクトな一覧を備えたクラシックな画面。','메뉴 막대와 간결한 다운로드 목록을 갖춘 클래식 화면.','带菜单栏和紧凑下载列表的经典布局。'],
+ 'New sidebar, grouped downloads, and a details panel.':['نوار کناری تازه، دانلودهای گروه‌بندی‌شده و پنل جزئیات.','Nueva barra lateral, descargas agrupadas y panel de detalles.','Yeni kenar çubuğu, gruplu indirmeler ve ayrıntı bölmesi.','شريط جانبي جديد وتنزيلات مجمّعة ولوحة تفاصيل.','Nouvelle barre latérale, téléchargements groupés et panneau de détails.','Neue Seitenleiste, gruppierte Downloads und Detailbereich.','新しいサイドバー、グループ表示、詳細パネル。','새 사이드바, 그룹화된 다운로드, 상세 정보 패널.','新增侧栏、分组下载列表和详细信息面板。'],
+ 'Default design':['طراحی پیش‌فرض','Diseño predeterminado','Varsayılan tasarım','التصميم الافتراضي','Interface par défaut','Standarddesign','既定のデザイン','기본 디자인','默认设计'],
+ 'In use':['در حال استفاده','En uso','Kullanımda','قيد الاستخدام','Actif','Aktiv','使用中','사용 중','使用中'],
+ 'The app will restart to apply this design.':['برنامه برای اعمال این طراحی دوباره راه‌اندازی می‌شود.','La aplicación se reiniciará para aplicar este diseño.','Bu tasarımı uygulamak için uygulama yeniden başlatılacak.','سيُعاد تشغيل التطبيق لتطبيق هذا التصميم.','L’application redémarrera pour appliquer cette interface.','Die App wird neu gestartet, um das Design anzuwenden.','適用するにはアプリが再起動します。','이 디자인을 적용하려면 앱이 다시 시작됩니다.','应用此设计时，程序将重新启动。'],
+ 'Try Design Version 2':['امتحان طراحی نسخهٔ ۲','Probar diseño versión 2','Tasarım Sürüm 2’yi dene','جرّب تصميم الإصدار ٢','Essayer le design Version 2','Design Version 2 testen','デザイン バージョン 2 を試す','디자인 버전 2 사용해 보기','试用第二版设计'],
+ 'Back to Original design':['بازگشت به طراحی اصلی','Volver al diseño original','Orijinal tasarıma dön','العودة إلى التصميم الأصلي','Revenir au design original','Zum Originaldesign zurück','元のデザインに戻す','기존 디자인으로 돌아가기','恢复原版设计'],
+ 'Apply and restart':['اعمال و راه‌اندازی دوباره','Aplicar y reiniciar','Uygula ve yeniden başlat','تطبيق وإعادة التشغيل','Appliquer et redémarrer','Anwenden und neu starten','適用して再起動','적용 후 다시 시작','应用并重启'],
+ 'Search settings':['جستجوی تنظیمات','Buscar ajustes','Ayarlarda ara','البحث في الإعدادات','Rechercher un réglage','Einstellungen suchen','設定を検索','설정 검색','搜索设置'],
+ 'Keep':['نگه‌داشتن','Conservar','Koru','احتفاظ','Conserver','Behalten','保持','유지','保留'],
+ 'Revert':['بازگردانی','Revertir','Geri al','تراجع','Annuler','Zurücksetzen','元に戻す','되돌리기','还原'],
+ 'No settings found':['تنظیمی پیدا نشد','No se encontraron ajustes','Ayar bulunamadı','لم يتم العثور على إعدادات','Aucun réglage trouvé','Keine Einstellungen gefunden','設定が見つかりません','검색 결과 없음','找不到设置'],
+ 'Change interface design?':['طراحی رابط تغییر کند؟','¿Cambiar el diseño?','Arayüz tasarımı değişsin mi?','هل تريد تغيير تصميم الواجهة؟','Changer le design ?','Oberfläche wechseln?','画面デザインを変更しますか？','디자인을 바꾸시겠어요?','更换界面设计？'],
+ 'Manage startup, clipboard, browser and language preferences.':['تنظیم راه‌اندازی، کلیپ‌بورد، مرورگر و زبان.','Configura el inicio, el portapapeles, el navegador y el idioma.','Başlangıç, pano, tarayıcı ve dil ayarlarını yönet.','اضبط بدء التشغيل والحافظة والمتصفح واللغة.','Gérez le démarrage, le presse-papiers, le navigateur et la langue.','Start, Zwischenablage, Browser und Sprache einstellen.','起動、クリップボード、ブラウザー、言語を設定します。','시작, 클립보드, 브라우저 및 언어를 설정합니다.','管理启动、剪贴板、浏览器和语言设置。'],
+ 'Used only when Separate software installers is enabled.':['فقط با فعال بودن جداسازی نصب‌کننده‌ها استفاده می‌شود.','Solo se usa si separas los instaladores.','Yalnızca yükleyicileri ayırma açıkken kullanılır.','يُستخدم فقط عند تفعيل فصل ملفات التثبيت.','Utilisé uniquement si les installateurs sont séparés.','Wird nur bei separaten Installationsdateien verwendet.','インストーラーの分離が有効な場合のみ使用します。','설치 프로그램 분리가 켜졌을 때만 사용합니다.','仅在启用安装程序分离时使用。'],
+ 'Proxy configured; connection not verified.':['پراکسی تنظیم شده؛ اتصال تأیید نشده است.','Proxy configurado; conexión sin verificar.','Proxy ayarlandı; bağlantı doğrulanmadı.','تم ضبط الوكيل؛ لم يُتحقق من الاتصال.','Proxy configuré ; connexion non vérifiée.','Proxy konfiguriert; Verbindung nicht geprüft.','プロキシ設定済み。接続は未確認です。','프록시 구성됨. 연결은 확인되지 않았습니다.','已配置代理，连接未验证。'],
+ 'Increase':['افزایش','Aumentar','Artır','زيادة','Augmenter','Erhöhen','増やす','늘리기','增加'],
+ 'Decrease':['کاهش','Reducir','Azalt','خفض','Diminuer','Verringern','減らす','줄이기','减少'],
+ 'Current version:':['نسخهٔ فعلی:','Versión actual:','Mevcut sürüm:','الإصدار الحالي:','Version actuelle :','Aktuelle Version:','現在のバージョン:','현재 버전:','当前版本：'],
+ 'Checking for updates':['در حال بررسی به‌روزرسانی‌ها','Buscando actualizaciones','Güncellemeler denetleniyor','جارٍ التحقق من التحديثات','Recherche de mises à jour','Updates werden geprüft','更新を確認中','업데이트 확인 중','正在检查更新'],
+ 'Up to date':['به‌روز است','Al día','Güncel','محدّث','À jour','Aktuell','最新です','최신 상태','已是最新'],
+ 'Update available':['به‌روزرسانی موجود است','Actualización disponible','Güncelleme mevcut','تحديث متاح','Mise à jour disponible','Update verfügbar','更新があります','업데이트 가능','有可用更新'],
+ 'Downloading update':['در حال دانلود به‌روزرسانی','Descargando actualización','Güncelleme indiriliyor','جارٍ تنزيل التحديث','Téléchargement de la mise à jour','Update wird geladen','更新をダウンロード中','업데이트 다운로드 중','正在下载更新'],
+ 'Verifying update':['در حال بررسی صحت به‌روزرسانی','Verificando actualización','Güncelleme doğrulanıyor','جارٍ التحقق من التحديث','Vérification de la mise à jour','Update wird verifiziert','更新を検証中','업데이트 확인 중','正在验证更新'],
+ 'Update verified':['به‌روزرسانی تأیید شد','Actualización verificada','Güncelleme doğrulandı','تم التحقق من التحديث','Mise à jour vérifiée','Update verifiziert','更新を検証済み','업데이트 검증 완료','更新已验证'],
+ 'Update failed':['به‌روزرسانی ناموفق بود','Error de actualización','Güncelleme başarısız','فشل التحديث','Échec de la mise à jour','Update fehlgeschlagen','更新に失敗しました','업데이트 실패','更新失败'],
+ 'Advanced':['پیشرفته','Avanzado','Gelişmiş','متقدم','Avancé','Erweitert','詳細','고급','高级'],
+ 'Files':['فایل‌ها','Archivos','Dosyalar','الملفات','Fichiers','Dateien','ファイル','파일','文件'],
+ 'Network':['شبکه','Red','Ağ','الشبكة','Réseau','Netzwerk','ネットワーク','네트워크','网络'],
+ };
+ function local(s){return window.ywdDesignV2LocaleCopy?.[root.lang]?.get(s)||newCopy[s]?.[languageOrder.indexOf(root.lang)]||s}
+ function labels(){
+  document.querySelectorAll('[data-v2-copy]').forEach(e=>{
+   const text=local(e.dataset.v2Copy);
+   if(e instanceof HTMLInputElement){e.placeholder=text;e.setAttribute('aria-label',text)} else if(e.textContent!==text)e.textContent=text;
+  });
+ }
+ function own(e,s){e.dataset.v2Copy=s;return e}
+ function showPicker(target,api) {
+   const d=node('dialog',null,'v2-switch-dialog');
+   d.setAttribute('aria-labelledby','v2-switch-title');
+   const title=own(node('h2','Change interface design?'),'Change interface design?');title.id='v2-switch-title';
+   const next=node('div',null,'v2-switch-target');
+   const choice=own(node('strong'),target==='v2'?'Version 2':'Original');
+   const copy=own(node('span',null,'v2-switch-note'),'The app will restart to apply this design.');
+   const message=node('p',null,'v2-switch-error');
+   copy.id='v2-switch-note';d.setAttribute('aria-describedby',copy.id);
+   next.append(designPreview(target),choice);message.setAttribute('role','alert');
+   const foot=node('div',null,'v2-switch-actions');
+   const cancel=button('Cancel',()=>d.close());
+   const apply=own(button('Apply and restart',async()=>{
+    cancel.disabled=apply.disabled=true;message.textContent='';
+    try{if(typeof hasSettingsDraft==='function'&&hasSettingsDraft())throw new Error('Save or discard Settings changes before switching designs.');
+      if(!api?.ApplyInterfaceDesign)throw new Error('Design switching requires the desktop app.');
+      await api.ApplyInterfaceDesign(target);
+    }catch(error){message.textContent=error?.message||String(error);cancel.disabled=apply.disabled=false;}
+   },'primary-btn'),'Apply and restart');
+   d.addEventListener('cancel',e=>{if(apply.disabled)e.preventDefault()});
+   d.addEventListener('close',()=>d.remove(),{once:true});
+   foot.append(cancel,apply);d.append(title,next,copy,message,foot);document.body.append(d);labels();d.showModal();cancel.focus();
+ }
+ function swatchWindow(){
+  const shell=node('span',null,'v2-mini-window');shell.setAttribute('aria-hidden','true');
+  const top=node('span',null,'v2-mini-title');top.append(node('i'),node('i'),node('i'));
+  const rail=node('span',null,'v2-mini-rail');rail.append(node('i'),node('i'),node('i'));
+  const content=node('span',null,'v2-mini-content');
+  const control=node('i',null,'v2-mini-control'), row=node('span',null,'v2-mini-row');
+  row.append(node('i'),node('i'));content.append(control,row,row.cloneNode(true),row.cloneNode(true));
+  shell.append(top,rail,content);return shell;
+ }
+ function designPreview(key){
+  const art=node('span',null,'v2-design-art v2-design-art-'+key);art.setAttribute('aria-hidden','true');
+  const scene=node('span',null,'v2-design-scene');
+  const title=node('span',null,'v2-design-scene-title');
+  title.append(node('i',null,'v2-design-scene-logo'),node('i',null,'v2-design-scene-search'),node('i',null,'v2-design-scene-controls'));
+  const rail=node('span',null,'v2-design-scene-rail');
+  for(let i=0;i<4;i++)rail.append(node('i'));
+  const work=node('span',null,'v2-design-scene-work');
+  const toolbar=node('span',null,'v2-design-scene-toolbar');toolbar.append(node('i'),node('i'),node('i'));
+  const row=node('span',null,'v2-design-scene-row');
+  row.append(node('i'),node('i'),node('i'),node('i'));work.append(toolbar,row,row.cloneNode(true),row.cloneNode(true));
+  scene.append(title,rail,work);
+  if(key==='v2'){
+   const inspector=node('span',null,'v2-design-scene-inspector');inspector.append(node('i'),node('i'),node('i'));scene.append(inspector);
+  }
+  art.append(scene);return art;
+ }
+ function install(){
+  if(!by('appearance-settings')||window.ywdQueueCompanion||window.ywdPropertiesCompanion)return;
+  const existing=by('v2-design-picker'); if(existing){if(root.dataset.interfaceDesign!=='v2'||document.querySelector('.v2-settings-nav'))return; existing.remove();document.querySelector('.v2-update-design')?.remove();}
+  const api=window.go?.main?.App, v2=root.dataset.interfaceDesign==='v2';
+  for(let i=0;i<languageOrder.length;i++){const map=window.ywdDesignV2LocaleCopy?.[languageOrder[i]]||window.ywdLocaleCopy?.[languageOrder[i]];if(map)for(const [key,names] of Object.entries(newCopy))if(!map.has(key))map.set(key,names[i])}
+  const choice=node('fieldset',null,'appearance-field');choice.id='v2-design-picker';
+  choice.append(own(node('legend','Interface design'),'Interface design'));
+  choice.append(own(node('p',null,'v2-design-intro'),'Choose the layout you prefer.'));
+  const options=node('div',null,'v2-interface-options');
+  for(const [key,caption,description] of [
+   ['original','Original','Classic layout with a menu bar and a compact download list.'],
+   ['v2','Version 2','New sidebar, grouped downloads, and a details panel.']
+  ]){
+    const b=button('',()=>showPicker(key,api),'secondary-btn v2-design-option');
+    const current=(v2?'v2':'original')===key;
+    const info=node('span',null,'v2-design-info'), heading=node('span',null,'v2-design-option-heading');
+    const title=own(node('strong',caption),caption), help=own(node('span',null,'v2-design-help'),description);
+    title.id='v2-design-name-'+key;help.id='v2-design-help-'+key;
+    const marker=node('span',null,'v2-design-marker');marker.setAttribute('aria-hidden','true');
+    const badges=node('span',null,'v2-design-badges'), descriptions=[help.id];
+    const addBadge=(copy,classes)=>{
+     const badge=own(node('span',null,classes),copy);badge.id='v2-design-'+key+'-'+classes;badges.append(badge);descriptions.push(badge.id);
+    };
+    if(key==='original')addBadge('Default design','v2-design-default');
+    if(current)addBadge('In use','v2-design-active');
+    b.setAttribute('aria-labelledby',title.id);b.setAttribute('aria-describedby',descriptions.join(' '));
+    b.setAttribute('aria-pressed',String(current));if(current)b.disabled=true;
+    heading.append(title,marker);info.append(heading,help);if(badges.children.length)info.append(badges);
+    b.append(designPreview(key),info);options.append(b);
+  }
+  choice.append(options);
+  if(v2)choice.append(own(button('Back to Original design',()=>showPicker('original',api)),'Back to Original design'));
+  const appearance=by('appearance-settings');
+  const heading=by('appearance-heading');
+  if(heading?.parentNode===appearance)heading.after(choice);else appearance.prepend(choice);
+  const update=node('section',null,'update-card v2-update-design');const copy=node('div',null,'update-copy');
+  copy.append(own(node('h2',v2?'Interface design':'Try Design Version 2'),v2?'Interface design':'Try Design Version 2'));
+  copy.append(own(button(v2?'Back to Original design':'Try Design Version 2',()=>showPicker(v2?'original':'v2',api)),v2?'Back to Original design':'Try Design Version 2'));
+  update.append(copy);by('updates-screen').append(update);
+  labels();new MutationObserver(labels).observe(root,{attributes:true,attributeFilter:['lang']});
+  if(!v2){if(api?.InterfaceDesign)originalAppearance();return;}
+  modernSettings();modernUpdates();
+ }
+ function modernUpdates(){
+  const screen=by('updates-screen');
+  if(!screen)return;
+  const card=screen.querySelector('.update-card'), updateCopy=card?.querySelector('.update-copy');
+  if(!updateCopy)return;
+  const install=by('install-update'), check=by('check-update'), visit=by('visit-release');
+  const status=by('update-status');
+  const glyph=card.querySelector('.update-icon use');
+  const layout=node('div',null,'v2-updates-layout');
+  const rail=node('aside',null,'v2-updates-aside');
+  const note=screen.querySelector('.update-hint'), preference=screen.querySelector('.v2-update-design');
+  card.before(layout);layout.append(card,rail);
+  if(note)rail.append(note);
+  if(preference)rail.append(preference);
+  const installedTitle=updateCopy.querySelector('h2'), message=by('update-status');
+  const installed=node('section',null,'v2-update-installed');
+  const appMark=node('span',null,'v2-update-app-mark');appMark.setAttribute('aria-hidden','true');appMark.append(sharedIcon('download'));
+  const project=node('div',null,'v2-update-project');project.append(node('strong','You Want Download'));
+  if(installedTitle){const installedText=node('p','Current version: ');const version=by('update-current');if(version)installedText.append(version);project.append(installedText);installedTitle.remove();}
+  installed.append(appMark,project);layout.prepend(installed);
+  const title=node('h2',null,'v2-update-state-title'), versionBadge=node('span',null,'v2-update-version-badge');
+  const titleRow=node('div',null,'v2-update-state-line');titleRow.append(title,versionBadge);
+  const actions=updateCopy.querySelector('.update-buttons'), progress=by('update-progress');
+  const header=node('div',null,'v2-updates-summary');
+  if(message){message.before(header);header.append(titleRow,message);}
+  if(progress)updateCopy.append(progress);
+  if(actions)updateCopy.append(actions);
+  const captions={idle:'Check for updates',checking:'Checking for updates',current:'Up to date',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};
+  const glyphs={current:['v2-done','check'],available:['download','arrow-up'],unsupported:['info','alert'],failure:['alert','info'],ready:['v2-done','check'],verifying:['shield','clock'],downloading:['download','download'],checking:['refresh','update'],idle:['refresh','update']};
+  const paint=()=>{
+   const state=screen.dataset.updateState||'idle';
+   // Keep the controller's actual buttons and steady announcement in place.
+   title.textContent=local(captions[state]||captions.idle);
+   versionBadge.textContent=screen.dataset.availableVersion||'';versionBadge.hidden=!versionBadge.textContent;
+   const busy=['checking','downloading','verifying','ready'].includes(state);
+   check.setAttribute('aria-busy',String(state==='checking'));
+   install.setAttribute('aria-busy',String(busy&&state!=='checking'));
+   if(glyph){const [name,fallback]=glyphs[state]||glyphs.idle;glyph.setAttribute('href','#i-'+(by('i-'+name)?name:fallback));}
+   visit.classList.toggle('v2-update-primary',state==='unsupported');
+   check.classList.toggle('v2-update-secondary',state==='unsupported'||(state==='available'&&!install.hidden));
+   status.classList.toggle('v2-update-status-pip',state!=='idle');
+  };
+  new MutationObserver(paint).observe(screen,{attributes:true,attributeFilter:['data-update-state','data-available-version']});
+  new MutationObserver(paint).observe(install,{attributes:true,attributeFilter:['hidden']});
+  paint();
+ }
+ function originalAppearance(){
+  const tabs=document.querySelector('.setting-tabs'), container=by('settings-scroll'), panel=by('appearance-settings');
+  if(!tabs||!container||!panel||tabs.querySelector('[data-settings-tab="appearance"]'))return;
+  const section=node('div',null,'setting-group');section.dataset.settingGroup='appearance';section.hidden=true;
+  const tab=own(node('button','Appearance','settings-tab'),'Appearance');
+  tab.type='button';tab.dataset.settingsTab='appearance';tab.setAttribute('role','tab');tab.setAttribute('aria-selected','false');
+  tabs.querySelector('[data-settings-tab="general"]').after(tab);
+  if(document.readyState!=='loading'&&typeof window.ywdStartupReady!=='undefined')tab.addEventListener('click',()=>showSettingsTab('appearance'));
+  section.append(panel);container.append(section);labels();
+ }
+ function modernSettings(){
+  const tabs=document.querySelector('.setting-tabs'), container=by('settings-scroll'), form=by('settings-form');
+  const group=k=>container.querySelector('[data-setting-group="'+k+'"]');
+  const tab=k=>tabs.querySelector('[data-settings-tab="'+k+'"]');
+  const styleSettings=by('appearance-settings');
+  const currentAppearance=tab('appearance');
+  const a=group('appearance')||node('div',null,'setting-group');a.dataset.settingGroup='appearance';a.hidden=true;container.append(a);a.append(styleSettings);
+  const nav=node('div',null,'v2-settings-nav');tabs.before(nav);nav.append(tabs);
+  const search=own(node('input'),'Search settings');search.type='search';nav.prepend(search);
+  const missing=own(node('p','No settings found','v2-settings-no-results'),'No settings found');missing.hidden=true;container.append(missing);
+  if(!currentAppearance){
+   const appearance=own(node('button','Appearance','settings-tab'),'Appearance');
+   appearance.type='button';appearance.dataset.settingsTab='appearance';appearance.setAttribute('role','tab');appearance.setAttribute('aria-selected','false');
+   tab('general').after(appearance);
+  }
+  tab('appearance').after(tab('downloads'),tab('save'),tab('proxy'));
+  own(tab('save'),'Files');own(tab('proxy'),'Network');
+  for(const [key,name,fallback] of [['general','settings'],['appearance','palette','eye'],['downloads','download'],['save','folder'],['proxy','globe','link']]){
+   const item=tab(key), label=node('span',item.textContent);
+   if(item.dataset.v2Copy){own(label,item.dataset.v2Copy);delete item.dataset.v2Copy;}
+   item.replaceChildren(sharedIcon(name,fallback),label);
+  }
+  tab('connection').hidden=true;
+  const visibleTabs=()=>Array.from(tabs.querySelectorAll('[data-settings-tab]:not([hidden])'));
+  for(const item of visibleTabs()){
+   const key=item.dataset.settingsTab,panel=group(key);
+   if(panel){item.id='v2-settings-tab-'+key;panel.id='v2-settings-panel-'+key;item.setAttribute('aria-controls',panel.id);panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',item.id);}
+  }
+  tabs.addEventListener('keydown',event=>{
+   if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+   const options=visibleTabs(), at=options.indexOf(document.activeElement);
+   if(at<0)return;
+   event.preventDefault();
+   const next=event.key==='Home'?0:event.key==='End'?options.length-1:(at+options.length+(event.key==='ArrowDown'?1:-1))%options.length;
+   options[next].click();options[next].focus();
+  });
+  const initialShow=showSettingsTab;
+  const heading=node('h2',null,'v2-settings-section-title'), subtitle=node('p',null,'v2-settings-section-subtitle');
+  const sectionHeader=node('header',null,'v2-settings-section-header');sectionHeader.append(heading,subtitle);
+  container.before(sectionHeader);
+  const descriptions={
+   general:'Manage startup, clipboard, browser and language preferences.',
+   appearance:'',
+   downloads:'',
+   save:'',
+   proxy:'Proxy settings apply to future or resumed downloads, not transfers already in progress.'
+  };
+  let section='general';
+  function paintSection(){heading.textContent=tab(section)?.textContent||'Settings';subtitle.textContent=local(descriptions[section]||'');subtitle.hidden=!subtitle.textContent;}
+  showSettingsTab=function(name){section=name==='connection'?'proxy':name;const result=initialShow(section);paintSection();return result};
+  new MutationObserver(paintSection).observe(root,{attributes:true,attributeFilter:['lang']});
+  paintSection();
+  const controls=id=>{const item=by(id);return item.closest('.setting-card')};
+  const clipboardFoot=group('general').querySelector('.setting-foot');
+  if(clipboardFoot){
+   const info=controls('settings-autopaste').querySelector('.setting-info');
+   own(info.querySelector('h2'),'Read links from clipboard');
+   own(info.querySelector('p'),'Reads copied links only when Add URL opens.');
+   clipboardFoot.remove();
+  }
+  own(controls('browser-ext-setup').querySelector('.setting-info p'),'Send links from a supported Chromium browser.');
+  controls('settings-concurrency').after(controls('settings-segments'));
+  const repeatedProxyNote=group('proxy').querySelector('.setting-foot');
+  if(repeatedProxyNote)repeatedProxyNote.remove();
+  group('proxy').append(...group('connection').children);
+  const advanced=node('details',null,'v2-settings-advanced');advanced.append(own(node('summary','Advanced'),'Advanced'),controls('settings-retries'));group('downloads').append(advanced);
+  const nativeLanguages=by('appearance-language');
+  const hidden=node('div');hidden.hidden=true;hidden.append(...nativeLanguages.querySelectorAll('label'));nativeLanguages.append(hidden);
+  nativeLanguages.hidden=true;
+  const language=node('select');language.id='v2-settings-language';language.setAttribute('aria-label','App language');language.setAttribute('data-native-select','');
+  for(const field of hidden.querySelectorAll('input')){const opt=node('option',field.parentElement.querySelector('span').textContent);opt.value=field.value;opt.lang=field.value;language.append(opt)}
+  language.value=root.lang;
+  language.addEventListener('change',()=>{const field=[...hidden.querySelectorAll('input')].find(x=>x.value===language.value);if(field){field.checked=true;field.dispatchEvent(new Event('change',{bubbles:true}));void saveSettings();}});
+  const languageRow=node('div',null,'setting-card');const instructions=node('div',null,'setting-info');instructions.append(node('h2','App language'),node('p','Change the interface language.'));languageRow.append(instructions,language);group('general').append(languageRow);
+  new MutationObserver(()=>{language.value=root.lang}).observe(root,{attributes:true,attributeFilter:['lang']});
+  const themeActions=node('div',null,'v2-switch-actions');themeActions.append(own(button('Revert',()=>{window.ywdAppearance?.discard();showSettingsDraft()}),'Revert'),own(button('Keep',()=>void saveSettings(),'primary-btn'),'Keep'));
+  styleSettings.querySelector('fieldset.appearance-field:not(#v2-design-picker)').append(themeActions);
+  for(const swatch of styleSettings.querySelectorAll('.appearance-swatch'))swatch.replaceChildren(swatchWindow());
+  const installerInfo=controls('settings-programs-dir').querySelector('.setting-info p');
+  if(installerInfo)own(installerInfo,'Used only when Separate software installers is enabled.');
+  const installerSplit=by('settings-separate-programs'), installerBrowse=by('choose-programs-dir'), installerPath=by('settings-programs-dir');
+  if(installerInfo)installerInfo.id='v2-installer-folder-note';
+  installerBrowse.setAttribute('aria-describedby','v2-installer-folder-note');
+  installerPath.setAttribute('aria-describedby','v2-installer-folder-note');
+  function syncInstaller(){installerBrowse.disabled=installerPath.disabled=!installerSplit.checked;}
+  installerSplit.addEventListener('change',syncInstaller);
+  let saveTimer=0, automaticSave=Promise.resolve();
+  const savedIndicator=by('settings-saved-hint'), persistSettings=saveSettings;
+  saveSettings=async function(){
+   if(settingsSaving)return false;
+   savedIndicator.dataset.saveResult='saving';
+   const ok=await persistSettings();
+   savedIndicator.dataset.saveResult=ok?'saved':'error';
+   return ok;
+  };
+  form.addEventListener('change',()=>{if(!settingsSaving)delete savedIndicator.dataset.saveResult;},true);
+
+  const proxy=by('settings-proxy'), proxyDraft=proxy.cloneNode();proxyDraft.id='v2-proxy-draft';proxyDraft.dir='ltr';
+  proxy.hidden=true;proxy.after(proxyDraft);proxyDraft.value=proxy.value;
+  const mode=by('settings-network-mode');
+  const proxyState=own(node('p',null,'v2-proxy-configured'),'Proxy configured; connection not verified.');
+  controls('v2-proxy-draft').append(proxyState);
+  let proxyDirty=false;
+  const refreshProxy=()=>{if(!proxyDirty&&document.activeElement!==proxyDraft)proxyDraft.value=proxy.value;
+   proxyState.hidden=!proxy.value.trim();
+   const opt=mode.querySelector('[value=combine]');if(opt){opt.disabled=Boolean(proxy.value.trim());mode.dispatchEvent(new Event('ywd:select-refresh'));}
+  };
+  proxyDraft.after(button('Apply',async ()=>{
+   proxyDraft.setCustomValidity('');const value=proxyDraft.value.trim();
+   if(value){
+    try{const u=new URL(value);if(!['http:','https:','socks5:'].includes(u.protocol)||!u.hostname||u.username||u.password)throw Error();}
+    catch{proxyDraft.setCustomValidity('Enter an HTTP, HTTPS or SOCKS5 URL without credentials.');proxyDraft.reportValidity();proxyDraft.setCustomValidity('');return;}
+   }
+   clearTimeout(saveTimer);
+   await automaticSave;
+   const old=proxy.value, oldMode=mode.value;proxy.value=value;
+   if(value&&mode.value==='combine')mode.value='system';
+   if(!(await saveSettings())){proxy.value=old;mode.value=oldMode;}
+   else proxyDirty=false;
+   refreshProxy();
+  },'primary-btn'));
+  proxyDraft.addEventListener('input',()=>{proxyDirty=true;proxyDraft.setCustomValidity('')});
+  const speed=by('settings-speed-limit'), speedControl=node('div',null,'v2-speed-control'), speedToggle=node('input');speedToggle.type='checkbox';speedToggle.setAttribute('aria-label','Speed limit per file');
+  const speedLabel=node('label','KiB/s','v2-speed-label');speedLabel.prepend(speedToggle);
+  speed.before(speedControl);speedControl.append(speed,speedLabel);
+  let speedPrevious=64;
+  const speedSync=()=>{speedToggle.checked=Number(speed.value)>0;speed.disabled=!speedToggle.checked;};
+  speedToggle.addEventListener('change',()=>{
+   if(!speedToggle.checked&&Number(speed.value)>=64)speedPrevious=Number(speed.value);
+   speed.value=String(speedToggle.checked?speedPrevious:0);speedSync();
+  });
+  speed.addEventListener('change',()=>{speed.setCustomValidity(Number(speed.value)!==0&&Number(speed.value)<64?'Set at least 64 KiB/s.':'');if(!speed.checkValidity())speed.reportValidity();speedSync()});
+  speed.addEventListener('input',()=>speed.setCustomValidity(''));
+  const choiceSteppers=[];
+  function makeChoiceStepper(id) {
+   const select=by(id), wrapper=node('div',null,'v2-number-stepper');
+   const title=select.getAttribute('aria-label')||select.closest('.setting-card').querySelector('h2').textContent;
+   const fieldLabel=node('output',null,'v2-stepper-value');
+   fieldLabel.setAttribute('aria-live','polite');
+   function change(delta){
+    const target=select.selectedIndex+delta;
+    if(target<0||target>=select.options.length)return;
+    select.selectedIndex=target;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+    sync();
+   }
+   const less=button('−',()=>change(-1),'secondary-btn'), more=button('+',()=>change(1),'secondary-btn');
+   function sync(){
+    const index=select.selectedIndex;
+    less.disabled=select.disabled||index<=0;
+    more.disabled=select.disabled||index>=select.options.length-1;
+    fieldLabel.value=select.value||'—';
+    less.setAttribute('aria-label',local('Decrease')+' · '+title);
+    more.setAttribute('aria-label',local('Increase')+' · '+title);
+   }
+   wrapper.setAttribute('role','group');wrapper.setAttribute('aria-label',title);
+   select.dataset.nativeSelect='';select.hidden=true;select.tabIndex=-1;
+   select.after(wrapper);wrapper.append(less,fieldLabel,more);
+   select.addEventListener('change',sync);
+   select.addEventListener('ywd:select-refresh',sync);
+   choiceSteppers.push(sync);sync();
+  }
+  for(const id of ['settings-concurrency','settings-segments','settings-retries'])makeChoiceStepper(id);
+  new MutationObserver(()=>choiceSteppers.forEach(sync=>sync())).observe(root,{attributes:true,attributeFilter:['lang']});
+  const filter=()=>{
+    const query=search.value.trim().toLocaleLowerCase();
+    sectionHeader.hidden=Boolean(query);
+    let any=false;
+    for(const panel of container.querySelectorAll('[data-setting-group]')){
+     const label=tab(panel.dataset.settingGroup)?.textContent||'';
+     if(query&&panel.dataset.settingGroup==='downloads'&&((advanced.textContent+' '+label).toLocaleLowerCase().includes(query)))advanced.open=true;
+     if(query){panel.hidden=panel.dataset.settingGroup==='connection';}
+     for(const row of panel.querySelectorAll('.setting-card,.appearance-field,.setting-foot')){
+      const hidden=!!query&&!((row.textContent+' '+label).toLocaleLowerCase().includes(query));
+      row.classList.toggle('v2-settings-search-hide',hidden);
+      if(!hidden&&!row.hidden&&!panel.hidden)any=true;
+     }
+    }
+    missing.hidden=!query||any;
+    if(!query){const selected=tabs.querySelector('.selected');initialShow(selected?.dataset.settingsTab||'general')}
+  };
+  search.addEventListener('input',filter);
+  tabs.addEventListener('click',e=>{if(e.target.closest('[data-settings-tab]')&&search.value){search.value='';filter();}});
+  const deferSave=()=>{
+    clearTimeout(saveTimer);
+    saveTimer=setTimeout(()=>{
+     automaticSave=automaticSave.then(()=>{
+      if(!form.matches(':invalid')&&typeof hasSettingsDraft==='function'&&hasSettingsDraft()&&!window.ywdAppearance?.dirty())return saveSettings();
+     });
+    },180);
+  };
+  form.addEventListener('change',e=>{if(e.target!==proxyDraft&&!e.target.matches('[name=app-theme], [name=app-language]'))deferSave()});
+  for(const id of ['choose-download-dir','choose-programs-dir','auto-adapters'])by(id)?.addEventListener('click',()=>{const watchId=id==='choose-download-dir'?'settings-download-dir':'settings-programs-dir';if(id==='auto-adapters'){deferSave();return;}const before=by(watchId).value;const since=Date.now();const task=setInterval(()=>{if(by(watchId).value!==before){clearInterval(task);deferSave()}else if(Date.now()-since>60000)clearInterval(task)},200)});
+  const screen=by('settings-screen');new MutationObserver(()=>{if(!screen.hidden){speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());}}).observe(screen,{attributes:true,attributeFilter:['hidden']});
+  for(const [id,glyph,fallback] of [
+   ['start-on-sign-in','windows','window-maximize'],['settings-autopaste','clipboard'],['browser-ext-setup','puzzle','link'],
+   ['v2-settings-language','languages','globe'],['settings-segments','network','sliders'],['settings-concurrency','queue'],
+   ['settings-retries','refresh','update'],['settings-speed-limit','gauge','active'],['settings-download-dir','folder'],
+   ['settings-separate-programs','file-programs','file'],['settings-programs-dir','folder'],
+   ['v2-proxy-draft','shield','link'],['settings-network-mode','wifi','sliders']
+  ]){
+   const control=by(id), row=control?.closest('.setting-card');
+   if(!row)continue;
+   const graphic=sharedIcon(glyph,fallback);graphic.classList.add('v2-setting-row-icon');row.prepend(graphic);
+   const toggled=row.querySelector('input[type="checkbox"]');
+   if(toggled){
+    row.classList.add('v2-setting-toggle-row');toggled.setAttribute('role','switch');
+    const heading=row.querySelector('h2');
+    if(heading){if(!heading.id)heading.id='v2-setting-label-'+id;toggled.setAttribute('aria-labelledby',heading.id);}
+   }
+  }
+  speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());labels();paintSection();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});
+ else install();
+ window.addEventListener('ywd:design-v2',install);
+ window.addEventListener('ywd:interface-ready',install);
+ window.ywdInstallDesignV2Settings=install;
+})();

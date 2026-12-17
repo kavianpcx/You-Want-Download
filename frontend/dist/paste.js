@@ -8,7 +8,75 @@
  // Keep this aligned with maxPastedBytes in the native review parser.
  const pasteBytes=new TextEncoder();
  let savedFolder="", separateInstallerFolder=false, folderOverride="";
+ const designV2=()=>document.documentElement.dataset.interfaceDesign==='v2';
+ const canQueue=()=>browserReview||Boolean(designV2()&&api?.SaveBatch);
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false, browserBatch=false;
+ // The draft lives outside state.items and outside the virtualized viewport.
+ // Only the backend may create a download or update counts/queue membership.
+ let pendingPanel=null, pendingSlot=null, pendingRequest=null, pendingSerial=0;
+ function positionPendingFeedback(){
+   if(!pendingPanel||pendingPanel.hidden)return;
+   const inline=view==='all'&&!query&&$('file-type-filter').value==='all';
+   const destination=inline?pendingSlot:document.querySelector('.main');
+   if(!destination)return;
+   if(pendingPanel.parentNode!==destination)destination.append(pendingPanel);
+   pendingSlot.parentElement.hidden=!inline;
+   pendingPanel.classList.toggle('is-inline',inline);
+ }
+ window.ywdPositionPendingFeedback=positionPendingFeedback;
+ function pendingFeedback(message,failed=false){
+   if(!pendingPanel){
+     pendingPanel=el('div','v2-add-request');
+     const row=el('div','v2-add-draft-row');
+     row.setAttribute('role','row');
+     pendingSlot=el('div');pendingSlot.setAttribute('role','gridcell');pendingSlot.setAttribute('aria-colspan','7');
+     row.append(pendingSlot);$('download-list').before(row);
+   }
+   pendingPanel.hidden=false;
+   pendingPanel.dataset.requestId=String(pendingRequest.id);
+   pendingPanel.classList.toggle('has-error',failed);
+   const identity=el('div','v2-add-draft-copy');
+   const name=el('bdi','v2-add-draft-name',pendingRequest.name||'Download request');
+   if(pendingRequest.name)name.title=pendingRequest.name;
+   const status=el('span','v2-add-draft-status',message);
+   status.setAttribute('role','status');
+   identity.append(name,status);
+   pendingPanel.replaceChildren(icon(failed?'alert':'clock'),identity);
+   if(!failed){
+     const placeholder=el('span','v2-add-draft-skeleton');
+     placeholder.setAttribute('aria-hidden','true');
+     pendingPanel.append(placeholder);
+   }else{
+     const retry=el('button','secondary-btn','Review request');
+     const dismiss=el('button','secondary-btn','Dismiss');
+     retry.type=dismiss.type='button';
+     retry.onclick=()=>{
+       if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
+       clearPendingFeedback();dialog.showModal();
+       if(!$('paste-duplicate').hidden)$('paste-duplicate-cancel').focus();
+       else $('paste-start').focus();
+     };
+     dismiss.onclick=clearPendingFeedback;
+     pendingPanel.append(retry,dismiss);
+   }
+   positionPendingFeedback();
+ }
+ function clearPendingFeedback(){
+   pendingRequest=null;
+   if(!pendingPanel)return;
+   pendingPanel.hidden=true;
+   pendingPanel.removeAttribute('data-request-id');
+   pendingSlot.parentElement.hidden=true;
+ }
+ function pendingName(picked,customName){
+   if(picked.length!==1)return '';
+   if(customName)return customName;
+   try{
+     const raw=new URL(picked[0].url).pathname.split('/').pop();
+     return decodeURIComponent(raw||'').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,255);
+   }catch{return '';}
+ }
+
  const views={
    valid:['Not checked','link',''],
    invalid:['Invalid link','alert','This text is not an addable HTTP(S) link.'],
@@ -23,10 +91,46 @@
    $('paste-feedback').textContent=message;
    $('paste-feedback').classList.toggle('error',error);
  };
+ let groups=[];
+ function groupMultipart(){
+   groups=[];
+   if(!designV2()||!browserBatch)return;
+   const byKey=new Map();
+   for(const row of rows){
+     if(!addable(row))continue;
+     try{
+       const u=new URL(row.url),match=decodeURIComponent(u.pathname).match(/^(.*?)[._ -]part[._ -]?(\d{1,6})\.(rar|zip|7z)$/i);
+       if(!match)continue;
+       const key=u.origin+match[1]+'.'+match[3].toLowerCase();
+       const members=byKey.get(key)||[];
+       members.push({row,part:Number(match[2])});byKey.set(key,members);
+     }catch{}
+   }
+   for(const [key,items] of byKey){
+     if(items.length<2||new Set(items.map(item=>item.part)).size!==items.length)continue;
+     const heading=el('li','v2-paste-group'),label=el('label'),check=el('input');check.type='checkbox';
+     const name=key.slice(key.lastIndexOf('/')+1);
+     label.append(check,el('span','',name),el('small','',items.length+' parts'));
+     const expand=el('button','icon-btn v2-paste-group-expand');expand.type='button';
+     expand.append(icon('arrow-down'));expand.title='Collapse multipart group';
+     expand.setAttribute('aria-label',expand.title);expand.setAttribute('aria-expanded','true');
+     heading.append(label,expand);rowsUI.append(heading);for(const {row} of items)rowsUI.append(row.element);
+     const members=items.map(x=>x.row),group={heading,check,members,collapsed:false};
+     members.forEach(row=>row.group=group);
+     check.onchange=()=>{for(const r of members.filter(x=>addable(x)&&x.status!=='unavailable'))r.selected=check.checked;sync()};
+     expand.onclick=()=>{
+       group.collapsed=!group.collapsed;
+       expand.title=group.collapsed?'Expand multipart group':'Collapse multipart group';
+       expand.setAttribute('aria-label',expand.title);expand.setAttribute('aria-expanded',String(!group.collapsed));sync();
+     };
+     groups.push(group);
+   }
+ }
  function applyResults(row,result){
    if(!result||!Object.hasOwn(views,result.status)||result.status==='checking')return;
    row.status=result.status;
    row.reason=result.reason||'';
+   row.size=Number.isSafeInteger(result.sizeBytes)&&result.sizeBytes>=0?result.sizeBytes:null;
    row.checked=true;
    if(!addable(row)||row.status==='unavailable')row.selected=false;
    syncRow(row);
@@ -47,6 +151,7 @@
    row.mark.disabled=lockAll()||!addable(row);
    row.check.hidden=!addable(row);
    row.check.disabled=lockAll()||!addable(row);
+   if(row.sizeNode)row.sizeNode.textContent=row.size==null?'Unknown':formatSize(row.size);
  }
  function advancedEligible(){return !browserBatch&&rows.length===1&&addable(rows[0]);}
  function remainingChecks(){return rows.filter(r=>addable(r)&&!r.checked);}
@@ -57,8 +162,16 @@
        (hideHTML.checked&&row.fileKind==='pages')||
        (hideNav.checked&&row.navigation)||
        (hideImages.checked&&row.fileKind==='images'));
-     row.element.hidden=Boolean(row.filtered);
+     row.element.hidden=Boolean(row.filtered||row.group?.collapsed);
      if(row.filtered){row.selected=false;hiddenCount++;}
+   }
+   for(const {heading,check,members} of groups){
+     heading.hidden=members.every(r=>r.filtered);
+     const active=members.filter(r=>addable(r)&&r.status!=='unavailable');
+     const selected=active.filter(r=>r.selected).length;
+     check.checked=Boolean(active.length)&&selected===active.length;
+     check.indeterminate=selected>0&&selected<active.length;
+     check.disabled=lockAll()||!active.length;
    }
    const selectedRows=rows.filter(r=>r.selected&&addable(r));
    const defaultRows=rows.filter(r=>addable(r)&&r.status!=='unavailable');
@@ -68,7 +181,7 @@
    input.readOnly=locked;
    filters.hidden=!browserBatch;filters.disabled=locked;
    review.hidden=rows.length===0;
-   const savingQueue=browserReview&&queueChoice.checked;
+   const savingQueue=canQueue()&&queueChoice.checked;
    advanced.hidden=!advancedEligible()||savingQueue;
    if(advanced.hidden)advanced.open=false;
    for(const field of advanced.querySelectorAll('input,select'))field.disabled=locked||advanced.hidden;
@@ -77,8 +190,8 @@
    selectAll.checked=marked>0&&marked===defaultRows.length;
    selectAll.indeterminate=marked>0&&marked<defaultRows.length;
    const noQueue=!queuePicker.value;
-   $('paste-queue-fields').hidden=!browserReview||noQueue;
-   $('paste-no-queues').hidden=!browserReview||!noQueue;
+   $('paste-queue-fields').hidden=!canQueue()||noQueue;
+   $('paste-no-queues').hidden=!canQueue()||!noQueue;
    queuePicker.disabled=!savingQueue||locked||noQueue;
    $('paste-now').disabled=locked;
    queueChoice.disabled=locked||!api?.SaveBatch||noQueue;
@@ -92,11 +205,18 @@
    $('paste-reset-folder').disabled=locked;
    for(const b of dialog.querySelectorAll('[data-paste-dismiss]'))b.disabled=submitting||choosing;
    for(const row of rows)syncRow(row);
+   if(designV2()){
+     const known=selectedRows.filter(r=>r.size!=null);
+     const unknown=selectedRows.length-known.length;
+     let subtotal=$('v2-paste-subtotal');
+     if(!subtotal){subtotal=el('div','v2-paste-subtotal');subtotal.id='v2-paste-subtotal';$('paste-summary').after(subtotal);}
+     subtotal.textContent=[known.length?'Known size: '+formatSize(known.reduce((n,r)=>n+r.size,0)):'',unknown?unknown+' unknown size':''].filter(Boolean).join(' · ');
+   }
    if(currentCheck){
      const n=currentCheck.checked.size;
      $('paste-summary').textContent=`Checking ${n} of ${currentCheck.rows.length}…`;
    }else{
-     $('paste-summary').textContent=[`${selectedRows.length} selected` ,hiddenCount?hiddenCount+' hidden':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
+     $('paste-summary').textContent=[`${selectedRows.length} selected` ,designV2()&&browserBatch?(rows.length-hiddenCount)+' visible':null,hiddenCount?hiddenCount+' hidden':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
    }
  }
  function rowUI(value,index){
@@ -131,7 +251,16 @@
    row.check=el('button','secondary-btn paste-check-row','Check');row.check.type='button';
    row.check.setAttribute('aria-label',`Check link ${index+1}`);
    row.check.addEventListener('click',()=>void check([row]));
-   item.append(row.mark);if(glyph)item.append(glyph);item.append(info);if(badge)item.append(badge);item.append(row.chip,row.check);
+   item.append(row.mark);if(glyph)item.append(glyph);item.append(info);if(badge)item.append(badge);
+   if(browserBatch&&designV2()){
+     const source=el('span','v2-paste-source');
+     try{source.textContent=new URL(row.url).hostname}catch{source.textContent='—'}
+     source.title=source.textContent;
+     const size=el('span','v2-paste-size','Unknown');row.sizeNode=size;
+     size.title='Size';
+     item.append(source,size);
+   }
+   item.append(row.chip,row.check);
    rowsUI.append(item);
    return row;
  }
@@ -212,7 +341,9 @@
  const close=()=>{if(!submitting&&!choosing)dialog.close();};
  async function open(forceClipboard=false,browserUrl='',browserRows=null){
    if(dialog.open){if(!browserUrl&&!lockAll())input.focus();return false;}
-   if(document.querySelector('dialog[open]'))return false;
+   if(submitting)return false;
+   if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
+   clearPendingFeedback();
    browserBatch=Array.isArray(browserRows);
    browserReview=Boolean(browserUrl||browserRows);
    dialog.classList.toggle('browser-batch',browserBatch);
@@ -220,9 +351,9 @@
    $('dialog-heading').textContent=browserBatch?'Review browser downloads':'Add URLs';
    $('paste-heading-description').textContent=browserBatch?'Choose the files you want to download or save to a queue.':'Paste links to review them and start the ones you choose.';
    dialog.querySelector('.paste-heading [data-paste-dismiss]').setAttribute('aria-label',browserBatch?'Close browser download review':'Close Add URLs');
-   batchMode.hidden=!browserReview;
-   form.reset();folderOverride='';rows=[];rowsUI.replaceChildren();
-   if(browserReview){
+   batchMode.hidden=!canQueue();
+   form.reset();folderOverride='';rows=[];groups=[];rowsUI.replaceChildren();
+   if(canQueue()){
      queuePicker.replaceChildren();
      for(const q of state.queues||[]){
        const timed=Boolean(q.scheduledAt||q.weeklySchedule||q.stopAt);
@@ -231,7 +362,7 @@
      const first=[...queuePicker.options].find(o=>!o.disabled);
      queuePicker.value=first?.value||'';
    }
-   savedFolder=String(state.settings.downloadDirectory||'');
+   savedFolder=String(designV2()&&!preview&&!historyBoot.settingsReady?'':state.settings.downloadDirectory||'');
    separateInstallerFolder=Boolean(state.settings.separatePrograms&&state.settings.programsDirectory);
    renderDestination();
    currentCheck=null;submitting=choosing=false;
@@ -241,7 +372,7 @@
    if(browserRows){
      input.value=browserRows.map(row=>row.url).join('\n');
      rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=false;return row});
-     sync();
+     groupMultipart();sync();
      $('paste-select-all').focus();
      return true;
    }
@@ -254,7 +385,7 @@
      sync();
      return true;
    }
-   if(!forceClipboard&&state.settings.autoPaste===false)return true;
+   if(!forceClipboard&&(state.settings.autoPaste===false||(designV2()&&!preview&&!historyBoot.settingsReady)))return true;
    try {
      const copied=await call('Clipboard');
      if(dialog.open&&generation===token&&!input.value&&typeof copied==='string'&&(forceClipboard||/https?:\/\//i.test(copied))){
@@ -269,6 +400,12 @@
    return true;
  }
  window.openPastedDownloads=open;
+ window.addEventListener('ywd:startup-settings',()=>{
+   if(!dialog.open)return;
+   savedFolder=String(state.settings.downloadDirectory||'');
+   separateInstallerFolder=Boolean(state.settings.separatePrograms&&state.settings.programsDirectory);
+   renderDestination();sync();
+ });
  const editing=target=>target instanceof Element&&(
    target.isContentEditable||Boolean(target.closest('textarea,select,[role="textbox"],[role="combobox"]'))||
    (target instanceof HTMLInputElement&&!['button','checkbox','radio','range','reset','submit','image','color','file','hidden'].includes(target.type))
@@ -278,7 +415,7 @@
  document.addEventListener('keydown',event=>{
    if(event.defaultPrevented||event.isComposing||event.repeat||event.altKey||event.shiftKey||
       !(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='v'||
-      document.querySelector('dialog[open]')||event.composedPath().some(editing)||editing(document.activeElement))return;
+      document.querySelector('dialog[open]:not(.v2-queues-page)')||event.composedPath().some(editing)||editing(document.activeElement))return;
    event.preventDefault();
    void open(true);
  });
@@ -338,7 +475,7 @@
  const duplicateBox=$('paste-duplicate');
  let duplicateAction='',duplicateID='',duplicateURL='',renameFrom=null;
  const hideDuplicate=()=>{duplicateBox.hidden=true;duplicateID='';duplicateURL='';};
- dialog.addEventListener('close',()=>{duplicateAction='';renameFrom=null;hideDuplicate();});
+ dialog.addEventListener('close',()=>{if(submitting||dialog.open)return;duplicateAction='';renameFrom=null;hideDuplicate();});
  form.addEventListener('input',hideDuplicate);
  $('paste-duplicate-cancel').onclick=()=>{hideDuplicate();$('paste-start').focus();};
  $('paste-duplicate-keep').onclick=()=>{duplicateAction='keep';form.requestSubmit();duplicateAction='';};
@@ -358,7 +495,7 @@
    const picked=rows.filter(r=>r.selected&&addable(r));
    if(lockAll()||parsing||!picked.length)return;
    if(!form.reportValidity())return;
-   const single=advancedEligible()&&!(browserReview&&queueChoice.checked);
+   const single=advancedEligible()&&!(canQueue()&&queueChoice.checked);
    const schedule=$('add-schedule'), startAt=single?schedule.value:'';
    let scheduledAt='';
    if(startAt){
@@ -379,34 +516,46 @@
    const choice=action?{duplicateAction:action}:{};
    const data={...choice,url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folderOverride,scheduledAt,sha256:$('add-checksum').value.trim()};
    const customized=single&&(data.fileName||data.scheduledAt||data.sha256);
+   const background=designV2()&&!preview, submittedView=view;
    submitting=true;feedback('');sync();
+   if(background){
+     dialog.close('pending');
+     pendingRequest={id:++pendingSerial,name:pendingName(picked,single?data.fileName:'')};
+     pendingFeedback('Waiting for confirmation…');
+   }
    try{
-     if(browserReview&&queueChoice.checked){
+     if(canQueue()&&queueChoice.checked){
        const queueId=queuePicker.value;
        if(!queueId)throw new Error('Create a queue in Queues first.');
        const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:folderOverride,queueId,queueName:'',manualOnly:true,...choice});
        if(!saved)throw new Error('No downloads were added to the queue.');
-       dialog.close();
+       if(dialog.open)dialog.close();
+       clearPendingFeedback();
        report(`${picked.length} download${picked.length===1?'':'s'} saved to queue. Open Queues to start.`);
        return;
      }
      const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:folderOverride,...choice});
      if(!Array.isArray(ids)||ids.length===0)throw new Error('No downloads were added.');
-     dialog.close();
-     selectOnly(ids.length===1?ids[0]:null);
-     switchView('all');
+     if(dialog.open)dialog.close();
+     clearPendingFeedback();
+     if(!background||view===submittedView){
+       const confirmed=ids.length===1&&state.items.some(item=>item.id===ids[0]);
+       selectOnly(ids.length===1&&(!background||confirmed)?ids[0]:null);
+       switchView('all');
+     }
      report(data.scheduledAt&&customized?'Download scheduled.':`${ids.length} download${ids.length===1?'':'s'} added. Downloads start as slots become available.`);
    }catch(error){
      const message=error?.message||String(error);
      const duplicate=/^YWD_DUPLICATE:([0-9a-f]{32}|-)$/.exec(message);
-     if(!duplicate){feedback(message,true);return;}
+     if(!duplicate){feedback(message,true);if(background)pendingFeedback('Download request failed.',true);return;}
      duplicateURL=picked.length===1?picked[0].url:'';
      const item=state.items.find(i=>i.id===duplicate[1]);
      duplicateID=duplicateURL&&item&&item.url!==duplicateURL&&['queued','paused','error'].includes(item.status)&&!item.queueHeld?item.id:'';
      $('paste-duplicate-relink').hidden=!duplicateID;
      $('paste-duplicate-rename').hidden=!single;
      duplicateBox.hidden=false;
-     $('paste-duplicate-cancel').focus();
+     if(background)pendingFeedback('A download already exists.',true);
+     else $('paste-duplicate-cancel').focus();
    }
    finally{submitting=false;sync();}
  });

@@ -54,6 +54,8 @@
  });
  let queueListKey='', scheduleKey='', calendarDate=null, calendarTopLayer=false;
  const currentQueue=()=>available.find(x=>x.id===managerPicker.value);
+ const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&matchMedia('(min-width:1100px)').matches;
+ let currentTab=0;
  const scheduleTimeZone=()=>scheduleMode.checked?(currentQueue()?.weeklySchedule?.timeZone||scheduleZone):scheduleZone;
 
  const pad=n=>String(n).padStart(2,'0');
@@ -62,12 +64,14 @@
  const dateLong=new Intl.DateTimeFormat(undefined,{dateStyle:'full'});
  const monthLong=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'long'});
  function showTab(index,focus=false){
+   currentTab=index;
+   const split=twoColumnQueue();
    queueTabs.forEach((tab,i)=>{
      tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=i===index?0:-1;
-     byId(tab.getAttribute('aria-controls')).hidden=i!==index;
+     byId(tab.getAttribute('aria-controls')).hidden=!split&&i!==index;
    });
-   byId('queue-schedule-actions').hidden=index!==0;
-   if(index!==0)toggleCalendar(false);
+   byId('queue-schedule-actions').hidden=!split&&index!==0;
+   if(!split&&index!==0)toggleCalendar(false);
    if(focus)queueTabs[index].focus();
  }
  queueTabs.forEach((tab,i)=>{
@@ -78,6 +82,7 @@
      showTab(event.key==='Home'?0:event.key==='End'?1:1-i,true);
    };
  });
+ matchMedia('(min-width:1100px)').addEventListener('change',()=>{if(manager.classList.contains('v2-queues-page'))showTab(currentTab)});
  const queueRows=new Map();
  function selectedQueueButton(){return queueRows.get(managerPicker.value)?.button||newQueue}
  function renderQueueList(){
@@ -88,7 +93,10 @@
      queueList.replaceChildren(...available.map(q=>{
        const item=el('li','scheduler-queue-row'), button=el('button','scheduler-queue-button');
        button.type='button';button.dataset.queue=q.id;button.title=q.name;
-       button.append(icon('folder'),el('span','scheduler-queue-name',q.name));
+       const modern=manager.classList.contains('v2-queues-page');
+       const queueLabel=el('span','scheduler-queue-name',q.name);
+       if(modern){queueLabel.dir='auto';queueLabel.setAttribute('data-no-translate','');button.setAttribute('aria-label',q.name);}
+       button.append(icon(modern?'layers':'folder'),queueLabel);
        button.onclick=()=>selectQueue(q.id);
        const rename=el('button','icon-btn scheduler-row-action'), del=el('button','icon-btn scheduler-row-action scheduler-row-delete');
        for(const [control,name,glyph] of [[rename,'Rename queue','queue-edit'],[del,'Delete queue','queue-trash']]){
@@ -108,11 +116,62 @@
          if(managerPicker.value!==q.id)selectQueue(q.id);
          toggleCreate(false);promptDelete(q);
        };
-       item.append(button,rename,del);queueRows.set(q.id,{button,rename,del,item});
+       const details=el('span','v2-queue-card-data');details.hidden=true;button.append(details);
+       const transfer=el('button','icon-btn v2-queue-card-action');transfer.type='button';transfer.hidden=true;
+       transfer.onclick=()=>{
+         if(busy)return;
+         if(managerPicker.value!==q.id)selectQueue(q.id);
+         byId(transfer.dataset.action==='stop'?'queue-stop':'queue-start').click();
+       };
+       item.append(button,transfer,rename,del);queueRows.set(q.id,{button,rename,del,item,details,transfer});
        return item;
      }));
    }
+   const modern=manager.classList.contains('v2-queues-page');
+   const tallies=new Map();
+   if(modern)for(const job of jobs){
+      if(!job.queueId)continue;
+      const stats=tallies.get(job.queueId)||{total:0,active:0,inFlight:0,eligible:0};
+      stats.total++;if(!job.queueHeld&&['downloading','queued'].includes(job.status))stats.inFlight++;
+      if(job.status==='downloading')stats.active++;
+      if(job.queueHeld||['paused','error'].includes(job.status))stats.eligible++;
+      tallies.set(job.queueId,stats);
+   }
    for(const [id,row] of queueRows){
+     row.details.hidden=!modern;row.transfer.hidden=!modern;
+     if(modern){
+       if(!row.overflow){
+         const overflow=el('details','v2-queue-overflow'),toggle=el('summary','icon-btn');
+         toggle.title='Queue actions';toggle.setAttribute('aria-label','Queue actions: '+row.button.title);
+         toggle.append(icon('more'));
+         const menu=el('div','v2-queue-overflow-pop');
+         for(const action of [row.rename,row.del]){
+           menu.append(action);action.append(el('span','',action.title));
+           action.addEventListener('click',()=>overflow.open=false);
+         }
+         overflow.append(toggle,menu);row.item.append(overflow);row.overflow=overflow;
+         overflow.addEventListener('toggle',()=>{
+           if(!overflow.open)return;
+           for(const other of queueList.querySelectorAll('.v2-queue-overflow[open]'))if(other!==overflow)other.open=false;
+         });
+         overflow.addEventListener('keydown',event=>{
+           if(event.key==='Escape'&&overflow.open){event.preventDefault();event.stopPropagation();overflow.open=false;toggle.focus()}
+         });
+       }
+       const {total=0,active=0,inFlight=0,eligible=0}=tallies.get(id)||{};
+       const selected=available.find(q=>q.id===id);
+       const stop=Boolean(inFlight||selected?.scheduledAt||selected?.weeklySchedule||selected?.stopAt);
+       const action=stop?'stop':'start';
+       if(row.transfer.dataset.action!==action){
+         row.transfer.dataset.action=action;
+         row.transfer.replaceChildren(icon(stop?'pause':'play'));
+       }
+       const label=stop?'Stop queue':'Start queue';
+       row.transfer.title=label;row.transfer.setAttribute('aria-label',label+': '+selected.name);
+       row.transfer.disabled=busy||!(stop?(typeof api?.StopQueue==='function'):(eligible&&typeof api?.StartQueue==='function'));
+       const tally=`${total} ${total===1?'download':'downloads'} · ${active} active`;
+       if(row.details.dataset.tally!==tally){row.details.dataset.tally=tally;row.details.textContent=tally}
+     }
      const selected=id===managerPicker.value, first=queueRows.values().next().value===row;
      row.item.classList.toggle('is-current',selected);
      if(selected)row.button.setAttribute('aria-current','true');else row.button.removeAttribute('aria-current');
@@ -646,8 +705,19 @@
      memberRows=downloads.map((job,i)=>{
        const row=el('tr'), name=el('th','queue-file-name'), size=el('td'), status=el('td','queue-file-status');
        const eta=el('td'), actionCell=el('td'), actions=el('div','queue-member-actions');
-       name.scope='row';const type=fileType(job.fileName);name.append(icon(type==='other'?'file':'file-'+type),filenameLabel('span','',job.fileName));
+       name.scope='row';const type=fileType(job.fileName);
+       const modern=manager.classList.contains('v2-queues-page');
+       const glyph=icon(type==='other'?'file':'file-'+type),title=filenameLabel('span','',job.fileName);
+       if(modern){
+         const grip=el('span','v2-queue-grip');grip.append(icon('grip'));grip.setAttribute('aria-hidden','true');
+         const info=el('span','v2-queue-member-label');info.append(title);
+         const source=el('small','v2-queue-member-domain');
+         try{source.textContent=new URL(job.url).hostname}catch{}
+         source.dir='ltr';if(source.textContent)info.append(source);
+         name.append(grip,glyph,info);
+       }else name.append(glyph,title);
        const controls=[];
+       row.dataset.queueMember=job.id;
        for(const [delta,direction,atEnd] of [[-1,'up',i===0],[1,'down',i===downloads.length-1]]){
          const button=el('button','secondary-btn');button.type='button';button.append(icon(delta<0?'arrow-up':'arrow-down'));
          button.dataset.job=job.id;button.dataset.move=String(delta);button.dataset.end=String(atEnd);
@@ -673,6 +743,7 @@
    }
    for(const [i,job] of downloads.entries()){
      const row=memberRows[i];
+     row.row.draggable=manager.classList.contains('v2-queues-page')&&!busy&&downloads.length>1&&typeof api?.MoveQueueJob==='function';
      const progress=job.status==='downloading'&&job.total>0?` · ${percent(job)}%`:'';
      const eta=job.status==='queued'&&job.queueRetryAt&&!job.queueHeld?'in '+formatDelay(job.queueRetryAt):formatETA(job);
      const text=[formatSize(job.total),displayStatus(job)+progress,eta];
@@ -680,6 +751,7 @@
      for(const button of row.controls)button.disabled=busy||button.dataset.end==='true'||!api?.MoveQueueJob;
      row.remove.disabled=busy||job.status==='downloading'||!api?.RemoveFromQueue;
      row.status.title=job.error||'';
+     if(manager.classList.contains('v2-queues-page'))row.status.dataset.status=job.queueHeld?'held':job.status;
    }
    if(refocus)focusMember(...refocus);
  }
@@ -695,6 +767,23 @@
    });
    focusMember(jobID,delta);
  }
+ manager.addEventListener('ywd:reorder-queue',event=>{
+   if(!manager.classList.contains('v2-queues-page')||busy||!api?.MoveQueueJob)return;
+   const q=currentQueue(), {source,target,side}=event.detail||{};
+   if(!q||!source||!target||source===target)return;
+   const ordered=[...members.querySelectorAll('[data-queue-member]')].map(row=>row.dataset.queueMember);
+   const from=ordered.indexOf(source),anchor=ordered.indexOf(target);
+   if(from<0||anchor<0||!['before','after'].includes(side))return;
+   const to=anchor-(from<anchor?1:0)+(side==='after'?1:0);
+   if(to===from)return;
+   void run(manager,async()=>{
+     try{
+       const delta=Math.sign(to-from);
+       for(let n=0;n<Math.abs(to-from);n++)await call('MoveQueueJob',q.id,source,delta);
+       setFeedback(manager,'Queue order saved. Active downloads continue.');
+     }finally{await refreshFromBackend()}
+   });
+ });
  importButton.onclick=()=>{
    const q=currentQueue();
    if(!q||q.scheduledAt||busy||importPanel.open)return;
@@ -759,7 +848,11 @@
    limitSave.disabled=busy||!q||!dirtyLimit||!valid;
    limitDown.disabled=busy||!q||(valid&&picked<=1);
    limitUp.disabled=busy||!q||(valid&&picked>=8);
-   byId('queue-global-limit').textContent=`App-wide limit: ${state.settings.concurrency||3} simultaneous downloads.`;
+   const appLimit=state.settings.concurrency||3;
+   const limitHelp=byId('queue-global-limit');
+   const limited=manager.classList.contains('v2-queues-page')&&valid&&picked>appLimit;
+   limitHelp.textContent=`App-wide limit: ${appLimit} simultaneous downloads.`+(limited?' The app-wide limit caps this queue.':'');
+   limitHelp.classList.toggle('v2-limit-warning',limited);
 
    renderQueueList();
    work.hidden=!q;byId('queue-footer').hidden=!q;
@@ -772,6 +865,23 @@
    if(companionHasState)queueCompanion?.syncCompact(empty);
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
    byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
+   if(manager.classList.contains('v2-queues-page')){
+     let indicator=byId('v2-queue-operating-state');
+     if(!indicator){
+       indicator=el('span','v2-queue-operating-state');
+       indicator.id='v2-queue-operating-state';
+       byId('queue-summary').after(indicator);
+     }
+     const active=downloads.some(job=>job.status==='downloading');
+     const scheduled=!!(q?.scheduledAt||q?.weeklySchedule||q?.stopAt);
+     indicator.hidden=!q||!(active||scheduled);
+     indicator.dataset.status=active?'active':'scheduled';
+     const label=active?'Downloading':'Scheduled';
+     if(indicator.dataset.label!==label){
+       indicator.dataset.label=label;
+       indicator.replaceChildren(icon(active?'active':'calendar-clock'),el('span','',label));
+     }
+   }
    renderMembers(q,downloads);
    renderImport(q);
    hydrateSchedule(q);renderRetry(q);
@@ -846,7 +956,7 @@
    assignName.required=true;positionAssignment();assignName.focus();
  };
  window.openYwdQueueAssignment = (ids, invoker, anchor, closeParent) => {
-   if (busy||document.querySelector('dialog[open]')||!Array.isArray(ids)||!ids.length) return;
+   if (busy||document.querySelector('dialog[open]:not(.v2-queues-page)')||!Array.isArray(ids)||!ids.length) return;
    if (!api?.AssignQueue) {report('Queue assignment is available in the installed desktop app.');return;}
    assignIDs=[...new Set(ids)];assignTrigger=invoker;assignAnchor=anchor;closeAssignmentParent=closeParent;
    assignTrigger?.setAttribute('aria-expanded','true');
@@ -927,7 +1037,12 @@
    sync(next);
  }
  async function openManager(id='') {
-   if(manager.open||busy||document.querySelector('dialog[open]'))return;
+   if(busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
+   if(manager.open){
+     // The always-visible V2 queue rail must switch the current page in place.
+     if(id&&manager.classList.contains('v2-queues-page')&&available.some(q=>q.id===id))selectQueue(id);
+     return;
+   }
    selectedQueue=id||selectedQueue;
    toggleCreate(false);
    closeImports();
@@ -977,20 +1092,20 @@
  // Native inbox integrations may only open review, never select or submit rows.
  window.reviewDownloadLinks = async urls => {
    if(!Array.isArray(urls)||!urls.length||urls.length>200||!urls.every(u=>typeof u==='string'&&u.length<=8192&&!/[\r\n]/.test(u))) return false;
-   if(busy||document.querySelector('dialog[open]'))return false;
+   if(busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
    if(urls.length===1&&typeof window.openYwdSingleLink==='function'&&await window.openYwdSingleLink(urls[0])!==false)return true;
-   if(busy||document.querySelector('dialog[open]'))return false;
+   if(busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
    return typeof window.openYwdBrowserBatch==='function'&&await window.openYwdBrowserBatch(urls);
  };
  window.runtime?.EventsOn?.('downloads:review-links',window.reviewDownloadLinks);
  async function takeBrowserLinks() {
-   if(taking||busy||document.querySelector('dialog[open]')||!api?.TakeBrowserLinks)return;
+   if(taking||busy||document.querySelector('dialog[open]:not(.v2-queues-page)')||!api?.TakeBrowserLinks)return;
    taking=true;
    try {
      if (!pendingBrowserLinks.length) pendingBrowserLinks=(await api.TakeBrowserLinks())||[];
      // A regular dialog might have opened while awaiting the native inbox.
      // Keep the dequeued item in memory rather than dropping it in that race.
-     if(pendingBrowserLinks.length&&!busy&&!document.querySelector('dialog[open]')){
+     if(pendingBrowserLinks.length&&!busy&&!document.querySelector('dialog[open]:not(.v2-queues-page)')){
        const incoming=pendingBrowserLinks;
        if(await window.reviewDownloadLinks(incoming)) {
          pendingBrowserLinks=[];
@@ -1009,6 +1124,7 @@
  }
  let openingWindow=false;
  async function openScheduler(id=''){
+   if(!queueCompanion&&window.ywdDesignV2Queues)return window.ywdDesignV2Queues.open(typeof id==='string'?id:'');
    if(!queueCompanion&&api?.OpenQueueScheduler){
      if(openingWindow)return;
      openingWindow=true;
@@ -1020,6 +1136,7 @@
    await openManager(id);
  }
  window.openYwdQueues=openScheduler;
+ window.openYwdQueuesInline=openManager;
  byId('open-named-queues').onclick=()=>openScheduler();
  manager.querySelectorAll('[data-queue-dismiss]').forEach(button=>button.onclick=()=>{if(!busy)manager.close()});
  manager.addEventListener('cancel',e=>{if(busy)e.preventDefault()});

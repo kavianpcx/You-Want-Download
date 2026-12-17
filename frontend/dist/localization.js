@@ -458,7 +458,7 @@
  ]);
  const knownSelects = [
   '#file-type-filter','#settings-segments','#settings-network-mode','#settings-concurrency',
-  '#settings-retries',
+  '#settings-retries','.v2-sort-tools select',
   '#appearance-theme','#appearance-language','#app-theme','#app-language',
  ].join(',');
  function chooseLabels(node) {
@@ -469,7 +469,11 @@
  }
  function blocked(node, attr='') {
   if(node.nodeType!==Node.ELEMENT_NODE)return true;
-  if(node.closest(data))return true;
+  if(node.closest(data)){
+   const v2CatalogEligible=document.documentElement.dataset.interfaceDesign==='v2' &&
+      (node.matches('.v2-queue-card-data,#queue-list') || node.closest('.v2-queue-overflow') || (attr&&node.matches('.scheduler-row-action,.v2-queue-card-action')));
+   if(!v2CatalogEligible)return true;
+  }
   if(attr==='title'&&node.matches('.download-row'))return true;
   if(attr==='title'&&node.matches('.status-chip'))return true;
   if(node.closest('.select-option,.select-value')&&!chooseLabels(node))return true;
@@ -478,6 +482,53 @@
   return false;
  }
  function languageCopy(raw,node,attr) {
+  const designCatalog=window.ywdDesignV2LocaleCopy?.[language];
+  if(designCatalog&&(document.documentElement.dataset.interfaceDesign==='v2'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker'))){
+   const asciiDigits=raw.replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c)%10));
+   const format=n=>new Intl.NumberFormat(language).format(Number(n));
+   const translateNums=(regex,key)=>{const m=asciiDigits.match(regex),t=m&&designCatalog.get(key);return t?.replace('{n}',()=>format(m[1])).replace('{m}',()=>format(m[2]));};
+   if(node.matches('#selection-count,#paste-summary,#queue-import-count,.v2-list-selection')){
+    const count=translateNums(/^(\d+) selected$/,'{n} selected');
+    if(count)return count;
+   }
+   if(node.matches('.v2-global-active,.v2-global-waiting')){
+    const count=translateNums(/^(\d+) active$/,'{n} active')||translateNums(/^(\d+) queued$/,'{n} queued');
+    if(count)return count;
+   }
+   if(node.matches('.v2-queue-card-data')){
+    const count=translateNums(/^(\d+) downloads? · (\d+) active$/,'{n} downloads · {m} active');
+    if(count)return count;
+   }
+   if(node.id==='queue-summary'){
+    const count=translateNums(/^(\d+) held · (\d+) total$/,'{n} held · {m} total');
+    if(count)return count;
+   }
+   if(node.id==='queue-global-limit'){
+    const count=translateNums(/^App-wide limit: (\d+) simultaneous downloads\.$/,'App-wide limit: {n} simultaneous downloads.');
+    if(count)return count;
+   }
+   if(attr==='aria-label'){
+    const arc=raw.match(/^(Start queue|Stop queue|Rename queue|Delete queue|Queue actions): (.+)$/s);
+    if(arc&&node.matches('.scheduler-row-action,.v2-queue-card-action,.v2-queue-overflow summary')&&designCatalog.has(arc[1]))return designCatalog.get(arc[1])+': '+isolate(arc[2]);
+    const file=raw.match(/^(Select|More actions for|Pause|Resume|Retry) (.+)$/s);
+    if(file&&node.matches('.row-select,.row-action,.row-transfer')){
+     const t=designCatalog.get(file[1]+' {name}');
+     if(t)return t.replace('{name}',()=>isolate(file[2]));
+    }
+    const move=raw.match(/^Move (.+) (up|down)$/s),remove=raw.match(/^Remove (.+) from queue$/s);
+    if((move||remove)&&node.matches('[data-move]')){
+     const t=designCatalog.get(move?'{name} '+move[2]:'Remove {name} from queue');
+     if(t)return t.replace('{name}',()=>isolate((move||remove)[1]));
+    }
+   }
+   const exact=designCatalog.get(raw);
+   if(exact)return exact;
+   const plural=raw.match(/^(\d+) parts$/);
+   const template=plural&&designCatalog.get('{n} parts');
+   if(template)return template.replace('{n}',new Intl.NumberFormat(language).format(Number(plural[1])));
+   const part=raw.match(/^Part (\d+)$/);
+   if(part)return (designCatalog.get('Part')||'Part')+' '+new Intl.NumberFormat(language).format(Number(part[1]));
+  }
   if(language!=='fa'){
    const catalog=window.ywdLocaleCopy?.[language];
    if(!catalog)return null;
@@ -609,7 +660,7 @@
   }
   language=next;
   document.documentElement.lang=language;
-  document.documentElement.dir='ltr';
+  document.documentElement.dir=document.documentElement.dataset.interfaceDesign==='v2'&&['fa','ar'].includes(language)?'rtl':'ltr';
   visit(document.body);
   if(language!=='en')observer.observe(document.body,{
    subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:uiAttrs

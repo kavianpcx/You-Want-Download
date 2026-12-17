@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -29,8 +28,8 @@ func (a *App) CheckPastedLinks(links []string) ([]downloader.PastedLinkRow, erro
 }
 
 func (a *App) AddReviewedDownloads(arg downloader.ReviewedDownloadsRequest) ([]string, error) {
-	if a.engine == nil {
-		return nil, errors.New("engine not ready")
+	if err := a.waitForEngine(); err != nil {
+		return nil, err
 	}
 	return a.engine.AddReviewedDownloads(arg)
 }

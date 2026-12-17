@@ -3,6 +3,9 @@
 window.createUpdateControls = ({api, preview, task, getVersion}) => {
  const byId = id => document.getElementById(id);
  const status = byId('update-status'), current = byId('update-current');
+ const updateScreen=byId('updates-screen');
+ const visualState = state => {if(updateScreen)updateScreen.dataset.updateState=state};
+ visualState('idle');
  const check = byId('check-update'), install = byId('install-update');
  const card = byId('update-notice'), title = byId('update-notice-title');
  const message = byId('update-notice-message'), live = byId('update-notice-live');
@@ -24,7 +27,12 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
  };
  const describe = info => {
   const available = info?.status === 'available';
-  current.textContent = 'v' + getVersion() + (available ? ' · available ' + info.version : '');
+  visualState(available ? (info.canInstall ? 'available' : 'unsupported') : info?.status === 'current' ? 'current' : 'failure');
+  if(updateScreen){
+   if(available)updateScreen.dataset.availableVersion=info.version;
+   else delete updateScreen.dataset.availableVersion;
+  }
+  current.textContent = 'v' + getVersion() + (available && document.documentElement.dataset.interfaceDesign!=='v2' ? ' · available ' + info.version : '');
   status.textContent = info?.message || 'Could not check for updates. Try again.';
   if (available && !info.canInstall) status.textContent += (info.message ? ' ' : '') + 'Use Open releases for this installation.';
  };
@@ -51,6 +59,7 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
   if (busy || closing || (!manual && !card.hidden)) return;
   busy = true;
   if (manual) {
+   visualState('checking');
    hide();
    choice = null;
    status.textContent = 'Checking for releases…';
@@ -71,6 +80,7 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
   const hasTotal = Number.isSafeInteger(total) && total > 0;
   const bytes = hasTotal && Number.isSafeInteger(downloaded) ? Math.min(total, Math.max(0, downloaded)) : 0;
   const percent = hasTotal ? Math.floor(bytes / total * 100) : null;
+  visualState(phase === 'verifying' ? 'verifying' : 'downloading');
   const text = phase === 'verifying' ? 'Download complete. Verifying package…'
    : percent == null ? 'Starting update download…' : 'Downloading update · ' + percent + '%';
   for (const {root, bar, label} of meters) {
@@ -98,11 +108,15 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
    const info = await task('InstallUpdate');
    setStatus(info?.message || 'Could not prepare the update. Your current version was not changed.');
    if (info?.status === 'ready') {
+    visualState('ready');
     closing = true;
     choice = null;
     setStatus(info.message || 'Update verified. Closing the app to install.');
     await task('WindowClose');
-   } else if (info?.status === 'expired') choice = null;
+   } else {
+    visualState('failure');
+    if (info?.status === 'expired') choice = null;
+   }
   } finally {
    installing = false;
    for (const {root} of meters) root.hidden = true;

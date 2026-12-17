@@ -10,8 +10,32 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
-<p align="center"><img src="assets/app-preview-v0.5.19.webp" alt="You Want Download v0.5.18: download table, search, progress, and transfer controls"></p>
-<p align="center"><em>Download list in v0.5.19, captured in Chromium with sample transfers.</em></p>
+## Two interfaces, one download manager
+
+**Original is the default.** To try Version 2, open **Settings > Appearance > Version 2 > Apply and restart**. To return to Original, choose **Back to Original design** in the same section. Both interfaces use the same download history, queues, and settings.
+
+| Original (default) | Version 2 |
+| --- | --- |
+| ![Original download list on Windows](assets/v2-release/01-original.webp) | ![Version 2 Downloads on Windows](assets/v2-release/02-v2-downloads.webp) |
+
+<details>
+<summary>See more Windows screenshots</summary>
+
+![Original Appearance settings with two design previews and the active default indicator](assets/v2-release/00-original-selector.webp)
+
+| Appearance settings | Queues |
+| --- | --- |
+| ![Version 2 Appearance settings and design previews](assets/v2-release/03-settings-appearance.webp) | ![Version 2 queue and schedule workspace](assets/v2-release/04-queues.webp) |
+
+| Updates | Import from browser |
+| --- | --- |
+| ![Version 2 Updates page](assets/v2-release/05-updates.webp) | ![Native browser import with an archive selected](assets/v2-release/06-native-import.webp) |
+
+![Browser selection toolbar with selected-link count, close button and drag handle](assets/v2-release/07-browser-toolbar.webp)
+
+Screenshots show the app and packaged browser extension running on Windows with controlled sample downloads. They are not mockups.
+
+</details>
 
 ## Download / install
 
@@ -20,7 +44,7 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 | Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-X.Y.Z-x64-Setup.exe` |
 | Standalone portable program, no installation | `You-Want-Download-X.Y.Z-Portable.exe` |
 
-Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
+Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Version 2 is included in stable releases beginning with 0.5.35, but remains off by default. Compare each download against the `SHA256SUMS.txt` on its release page. Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
 **Updating from v0.4.3 or older:** quit the app and install or replace it with the current release once. Starting with v0.5.0, compatible Windows Setup and Portable copies can use **Updates → Check for updates → Download and install**. Starting with v0.5.3, the Windows installation can also offer an available update in a bottom-corner prompt. Choose **Update** to proceed or **Not now** to dismiss it. Pause or finish open downloads before restarting. The app verifies the official GitHub package before closing; old history/settings share the same profile. Linux and unsupported Windows layouts retain the release-page option.
 
@@ -70,10 +94,7 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 
 **Windows startup and updates:** Enable **Start with Windows** in **Settings → General** to launch the app at sign-in. If the app is minimized or in the tray when an update is found, Windows can show a small notification. Clicking it shows the confirmation card without switching to Updates. Nothing installs unless you choose **Update now**.
 
-**Appearance and language:** In **Settings → General → Appearance**, pick Classic, Cinema (black and red), Light, Pink, Matrix, or Pure Black. Cinema and Pink have their own icons; Light keeps the original set. Choose English, فارسی, Español, Türkçe, العربية, Français, Deutsch, 日本語, 한국어, or 简体中文. Common screens are translated without mirroring the desktop layout; some secondary messages remain in English. Use **Save settings** to keep changes on this device. If you leave Settings with unsaved edits, the app asks whether to save, discard, or keep editing. Download names, URLs, and paths are unchanged.
-
-<p align="center"><img src="assets/settings-appearance-preview-v0.5.19.webp" alt="Appearance settings showing six theme cards, English and Persian options, and the Save settings button"></p>
-<p align="center"><em>Appearance settings in v0.5.19, captured in Chromium.</em></p>
+**Appearance and language:** Both interfaces support Classic, Cinema, Light, Pink, Matrix, and Pure Black and ten languages: English, فارسی, Español, Türkçe, العربية, Français, Deutsch, 日本語, 한국어, and 简体中文. V2 mirrors its interface for Persian and Arabic while preserving readable filenames, paths, and URLs. Original keeps its existing layout and save flow.
 
 **Windows file icons:** The download list uses the icons registered in Windows for extensions like RAR, ZIP, HTML, and EXE. The exact icon depends on your installed file associations. The app does not open downloads or fetch logos from websites. If the system icon is unavailable, the built-in type icon stays visible.
 

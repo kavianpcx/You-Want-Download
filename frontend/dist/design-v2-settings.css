@@ -1,0 +1,373 @@
+/* Shared design selector. The theme swatches below retain their own styling. */
+#v2-design-picker{
+ --pick-text:var(--v2-text,var(--text));--pick-subtle:color-mix(in srgb,var(--v2-muted,var(--muted)) 83%,var(--pick-text));
+ --pick-surface:var(--v2-surface,var(--panel2));--pick-line:var(--v2-border,var(--line));
+ --pick-accent:var(--v2-accent,var(--accent));--pick-selected:color-mix(in srgb,var(--pick-accent) 9%,var(--pick-surface));
+ min-inline-size:0
+}
+#v2-design-picker legend{font-size:15px;line-height:1.35;font-weight:600;letter-spacing:0}
+#v2-design-picker .v2-design-intro{margin:4px 0 12px;color:var(--pick-subtle);font-size:13px;font-weight:400;line-height:1.45}
+.v2-interface-options{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));
+ gap:12px;max-inline-size:600px;margin-block:0 12px
+}
+#v2-design-picker .v2-design-option{
+ display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;align-items:start;justify-items:stretch;gap:12px;
+ inline-size:100%;block-size:auto;min-inline-size:0;padding:10px;text-align:start;white-space:normal;
+ border:1px solid var(--pick-line);border-radius:11px;background:var(--pick-surface);color:var(--pick-text);
+ transition:border-color 150ms ease,background-color 150ms ease
+}
+#v2-design-picker .v2-design-option:not(:disabled):hover{
+ border-color:color-mix(in srgb,var(--pick-accent) 68%,var(--pick-line));background:var(--pick-selected)
+}
+#v2-design-picker .v2-design-option[aria-pressed=true]{
+ border-color:var(--pick-accent);background:var(--pick-selected);opacity:1;cursor:default
+}
+#v2-design-picker .v2-design-option:focus-visible{outline:2px solid var(--pick-accent);outline-offset:3px}
+.v2-design-info{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;min-inline-size:0;gap:5px;padding:0 2px 2px}
+.v2-design-option-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-inline-size:0}
+.v2-design-option-heading strong{font-size:15px;font-weight:600;line-height:1.3;letter-spacing:0;overflow-wrap:anywhere}
+.v2-design-help{font-size:12px;font-weight:400;line-height:1.45;color:var(--pick-subtle);overflow-wrap:anywhere}
+.v2-design-badges{display:flex;flex-wrap:wrap;gap:5px;margin-block-start:2px;min-inline-size:0}
+.v2-design-badges>span{
+ padding:2px 7px;border-radius:20px;line-height:1.4;font-size:11px;font-weight:500;
+ color:var(--pick-subtle);border:1px solid var(--pick-line);overflow-wrap:anywhere
+}
+.v2-design-badges .v2-design-active{
+ color:var(--pick-text);background:color-mix(in srgb,var(--pick-accent) 17%,var(--pick-surface));
+ border-color:color-mix(in srgb,var(--pick-accent) 42%,var(--pick-line))
+}
+.v2-design-marker{
+ inline-size:16px;block-size:16px;flex:none;display:grid;place-items:center;
+ border:1px solid var(--pick-subtle);border-radius:50%
+}
+.v2-design-option[aria-pressed=true] .v2-design-marker{border-color:var(--pick-accent)}
+.v2-design-option[aria-pressed=true] .v2-design-marker::after{
+ content:"";inline-size:8px;block-size:8px;border-radius:50%;background:var(--pick-accent)
+}
+.v2-design-art{
+ --scene-bg:var(--v2-bg,var(--bg));--scene-panel:var(--v2-surface,var(--panel));--scene-accent:var(--v2-accent,var(--accent));
+ --scene-line:color-mix(in srgb,var(--scene-accent) 26%,var(--scene-bg));
+ --scene-ink:color-mix(in srgb,var(--v2-muted,var(--muted)) 63%,var(--scene-bg));
+ display:block;position:relative;min-inline-size:0;block-size:clamp(64px,8.5vw,92px);border:1px solid var(--scene-line);
+ border-radius:7px;background:var(--scene-bg);overflow:hidden
+}
+.v2-design-scene{
+ display:grid;block-size:100%;grid-template-columns:minmax(0,23%) minmax(0,1fr);
+ grid-template-rows:16px minmax(0,1fr);direction:ltr
+}
+.v2-design-art-v2 .v2-design-scene{grid-template-columns:minmax(0,19%) minmax(0,1fr) minmax(0,19%)}
+.v2-design-scene-title{
+ display:grid;grid-column:1/-1;align-items:center;grid-template-columns:auto minmax(0,1fr) auto;gap:5px;
+ padding-inline:5px;border-block-end:1px solid var(--scene-line);background:var(--scene-panel)
+}
+.v2-design-scene-title i{display:block}
+.v2-design-scene-logo{inline-size:7px;block-size:7px;border-radius:2px;background:var(--scene-accent)}
+.v2-design-scene-search{inline-size:42%;block-size:4px;border-radius:3px;background:var(--scene-ink)}
+.v2-design-art-v2 .v2-design-scene-search{justify-self:center;inline-size:52%;block-size:6px;border:1px solid var(--scene-line);background:var(--scene-bg)}
+.v2-design-scene-controls{inline-size:3px;block-size:3px;margin-inline:8px 0;background:var(--scene-ink);box-shadow:-4px 0 var(--scene-ink),-8px 0 var(--scene-ink)}
+.v2-design-scene-rail{
+ display:grid;align-content:start;gap:5px;padding:6px 4px;min-inline-size:0;
+ border-inline-end:1px solid var(--scene-line);background:var(--scene-panel)
+}
+.v2-design-scene-rail i{min-inline-size:0;block-size:4px;border-radius:2px;background:var(--scene-ink)}
+.v2-design-scene-rail i:first-child{background:var(--scene-accent)}
+.v2-design-scene-work{display:grid;align-content:start;gap:4px;min-inline-size:0;padding:5px}
+.v2-design-scene-toolbar{display:grid;grid-template-columns:29% 18% 22%;gap:3px;align-items:center}
+.v2-design-scene-toolbar i{block-size:3px;border-radius:2px;background:var(--scene-ink)}
+.v2-design-scene-toolbar i:first-child{block-size:6px;background:var(--scene-accent)}
+.v2-design-scene-row{
+ display:grid;grid-template-columns:9% minmax(0,1fr) 23% 12%;
+ align-items:center;gap:4px;padding-block:2px;border-block-end:1px solid var(--scene-line)
+}
+.v2-design-scene-row i{block-size:3px;border-radius:2px;background:var(--scene-ink)}
+.v2-design-scene-row i:first-child{block-size:5px;background:var(--scene-line)}
+.v2-design-scene-row i:nth-child(3){background:var(--scene-accent)}
+.v2-design-art-v2 .v2-design-scene-row{border:1px solid var(--scene-line);border-radius:3px;padding:2px 3px;background:var(--scene-panel)}
+.v2-design-scene-inspector{display:grid;align-content:start;gap:4px;border-inline-start:1px solid var(--scene-line);background:var(--scene-panel);padding:6px 3px}
+.v2-design-scene-inspector i{display:block;block-size:3px;border-radius:2px;background:var(--scene-ink)}
+.v2-design-scene-inspector i:first-child{block-size:7px;background:var(--scene-line)}
+.v2-design-scene-inspector i:last-child{inline-size:68%}
+.v2-switch-dialog{inline-size:min(460px,calc(100vw - 32px));max-block-size:calc(100dvh - 32px);padding:24px;color:var(--v2-text,var(--text));background:var(--v2-surface,var(--panel));border:1px solid var(--v2-border,var(--line));border-radius:16px;overflow:auto}
+.v2-switch-dialog h2{margin-block:0 12px;font-size:19px;line-height:1.3;font-weight:600}
+.v2-switch-dialog p{margin-block:8px;overflow-wrap:anywhere}
+.v2-switch-target{display:flex;align-items:center;gap:12px;min-inline-size:0;margin-block:0 10px}
+.v2-switch-target .v2-design-art{inline-size:107px;block-size:60px;flex:none}
+.v2-switch-target strong{font-size:15px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.v2-switch-note{display:block;color:var(--v2-muted,var(--muted));font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.v2-switch-dialog::backdrop{background:color-mix(in srgb,var(--v2-bg,var(--bg)) 70%,transparent)}
+.v2-switch-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-block-start:18px}
+.v2-switch-error:empty{display:none}.v2-switch-error{color:var(--v2-error,var(--text))}
+@media(prefers-reduced-motion:reduce){#v2-design-picker .v2-design-option{transition:none}}
+.v2-update-design{margin-block:16px}
+html[data-interface-design=v2] #settings-screen.active-screen{display:grid;grid-template-columns:minmax(131px,184px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:16px 24px;min-inline-size:0}
+html[data-interface-design=v2] #settings-screen>.screen-heading{grid-column:1/-1;margin:0}
+html[data-interface-design=v2] #settings-screen>.screen-heading p{display:none}
+.v2-settings-nav{min-inline-size:0;display:grid;align-content:start;gap:8px;overflow:auto}
+.v2-settings-nav>input,.v2-settings-nav .setting-tabs{width:100%;margin:0;min-inline-size:0}
+.v2-settings-nav .setting-tabs{display:grid;align-content:start;gap:4px;border:0;padding:0;max-inline-size:none;overflow:visible}
+.v2-settings-nav .settings-tab{min-block-size:40px;text-align:start;white-space:normal;overflow-wrap:anywhere;border-radius:8px;padding-inline:12px}
+.v2-settings-nav .settings-tab.selected{background:var(--v2-hover,var(--panel));border:1px solid var(--v2-border,var(--line));color:var(--v2-text,var(--text))}
+html[data-interface-design=v2] #settings-form{margin:0;min-inline-size:0;inline-size:100%;max-inline-size:720px;justify-self:center}
+html[data-interface-design=v2] .settings-scroll{padding-block-end:16px}
+html[data-interface-design=v2] .setting-group{gap:0;min-inline-size:0}
+html[data-interface-design=v2] :is(.setting-card,.network-controls){background:none;border:0;border-bottom:1px solid var(--v2-border,var(--line));border-radius:0;padding:12px 0;gap:12px;min-block-size:64px;min-inline-size:0}
+html[data-interface-design=v2] .setting-card h2{font-size:14px;margin:0}
+html[data-interface-design=v2] :is(.setting-card p,.setting-foot){font-size:12px;color:var(--v2-muted,var(--muted));margin-block:4px 0;line-height:1.45;overflow-wrap:anywhere}
+html[data-interface-design=v2] .setting-card :is(.setting-info,.setting-path){min-inline-size:0}
+html[data-interface-design=v2] .setting-card .setting-info{flex:1}
+html[data-interface-design=v2] .setting-card.path-card{display:flex;flex-wrap:wrap}
+html[data-interface-design=v2] .setting-card.path-card .setting-path{flex:1 1 270px;display:flex;flex-wrap:wrap}
+html[data-interface-design=v2] .setting-path input{min-inline-size:0;flex:1 1 130px;direction:ltr}
+html[data-interface-design=v2] #settings-form .save-settings{display:none}
+html[data-interface-design=v2] #settings-form .setting-savebar{min-block-size:32px;padding:4px 0;border:0;background:none;color:var(--v2-muted,var(--muted));justify-content:flex-end}
+html[data-interface-design=v2] .appearance-settings{margin:0;padding:0;border:0;background:none;min-inline-size:0}
+html[data-interface-design=v2] .appearance-settings>h2{display:none}
+html[data-interface-design=v2] .appearance-field{padding:10px 0 16px;margin-block:8px 16px;border:0;border-block-end:1px solid var(--v2-border,var(--line));border-radius:0;min-inline-size:0}
+html[data-interface-design=v2] .appearance-choices{grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr))}
+html[data-interface-design=v2] .appearance-choice{min-inline-size:0}
+.v2-settings-search-hide{display:none!important}.v2-settings-no-results{padding:24px 0}
+.v2-settings-advanced{margin-block-start:16px}.v2-settings-advanced summary{padding:8px 0;cursor:pointer}
+.v2-speed-control,.v2-speed-label{display:flex;align-items:center;gap:8px}.v2-speed-control input[type=number]{inline-size:min(100px,17vw);font-variant-numeric:tabular-nums}
+html[data-interface-design=v2] #updates-screen .update-card{display:flex;align-items:flex-start;max-inline-size:720px;border-radius:12px;padding:16px;background:var(--v2-surface,var(--panel));border:1px solid var(--v2-border,var(--line))}
+html[data-interface-design=v2] .update-card .update-copy{min-inline-size:0}
+html[data-interface-design=v2] #updates-screen .update-hint{background:none;border:0;padding-inline:0;color:var(--v2-muted,var(--muted));max-inline-size:720px}
+html[data-interface-design=v2] #updates-screen .update-buttons{gap:8px;flex-wrap:wrap}
+@media (max-width:1050px){html[data-interface-design=v2] #settings-screen.active-screen{grid-template-columns:minmax(112px,139px) minmax(0,1fr);gap:12px}}
+.v2-settings-nav .settings-tab{display:flex;align-items:center;gap:8px;line-height:1.35}
+.v2-settings-nav .settings-tab[hidden]{display:none}
+.v2-settings-nav .settings-tab>svg{inline-size:16px;block-size:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6}
+.v2-settings-nav .settings-tab>span{min-inline-size:0}
+html[data-interface-design=v2] :is(#settings-screen,#updates-screen) button:focus-visible{outline-offset:3px}
+html[data-interface-design=v2] .v2-settings-nav>input{
+ appearance:none;block-size:36px;border:1px solid var(--v2-border);border-radius:8px;
+ color:var(--v2-text);background:var(--v2-surface);padding-inline:10px;font:inherit
+}
+html[data-interface-design=v2] .v2-settings-nav>input::placeholder{color:var(--v2-muted)}
+html[data-interface-design=v2] .appearance-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:900px){html[data-interface-design=v2] .appearance-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
+html[data-interface-design=v2] #settings-screen.active-screen{
+ gap:16px 32px;
+ grid-template-columns:minmax(0,208px) minmax(0,1fr);
+}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav{
+ border-inline-end:1px solid var(--v2-border);
+ padding-inline-end:16px;
+ min-block-size:0;
+}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav .settings-tab.selected{
+ background:linear-gradient(90deg,var(--v2-selected),color-mix(in srgb,var(--v2-selected) 62%,var(--v2-bg)));
+ color:var(--v2-text);border-color:color-mix(in srgb,var(--v2-accent) 24%,var(--v2-border));
+}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav .settings-tab.selected svg{
+ color:var(--v2-accent);
+}
+html[data-interface-design=v2] #settings-form{max-inline-size:min(760px,100%);justify-self:start}
+.v2-settings-section-header{padding-block:5px 16px;border-block-end:1px solid var(--v2-border);margin-block-end:5px}
+.v2-settings-section-title{font-size:24px;line-height:1.2;margin:0;font-weight:650}
+.v2-settings-section-subtitle{font-size:13px;color:var(--v2-muted);margin:7px 0 0;line-height:1.45}
+html[data-interface-design=v2] .setting-card .v2-setting-row-icon{
+ inline-size:18px;block-size:18px;flex:none;color:var(--v2-muted);
+ fill:none;stroke:currentColor;stroke-width:1.5;align-self:center
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{
+ appearance:none;position:relative;inline-size:36px;block-size:20px;flex:none;
+ border-radius:999px;border:1px solid var(--v2-border);background:var(--v2-surface);cursor:pointer
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked{
+ background:var(--v2-action,var(--v2-accent));border-color:var(--v2-accent)
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{
+ content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;
+ inline-size:12px;block-size:12px;border:0;border-radius:50%;background:var(--v2-muted);transform:none;
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked::after{
+ inset-inline-start:19px;background:var(--v2-on-accent)
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:disabled{cursor:default}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:hover:not(:disabled){border-color:var(--v2-accent)}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row .switch-label{font-size:0;gap:0;min-inline-size:0}
+@media(max-width:1050px){
+ html[data-interface-design=v2] #settings-screen.active-screen{grid-template-columns:minmax(122px,153px) minmax(0,1fr);gap:12px 20px}
+ html[data-interface-design=v2] #settings-screen .v2-settings-nav{padding-inline-end:10px}
+}
+/* Replace Original's column flex on folder/proxy rows. Explicit tracks keep
+   field groups compact even when a setting section fills a tall viewport. */
+html[data-interface-design=v2] #settings-screen .setting-card.path-card{
+ display:grid;grid-template-columns:18px minmax(0,1fr) minmax(215px,.85fr);
+ column-gap:12px;row-gap:8px;align-items:center;align-content:center;
+}
+html[data-interface-design=v2] #settings-screen .path-card>.setting-path{
+ width:100%;margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
+}
+html[data-interface-design=v2] #settings-screen .path-card>.setting-path :is(input,button){min-inline-size:0;}
+html[data-interface-design=v2] #settings-screen .path-card>.setting-path input[hidden]{display:none}
+html[data-interface-design=v2] #settings-screen .setting-path>button{white-space:nowrap;max-inline-size:100%}
+html[data-interface-design=v2] #settings-screen .setting-card.path-card .v2-setting-row-icon{grid-column:1}
+html[data-interface-design=v2] #settings-screen .setting-card.path-card .setting-info{grid-column:2}
+@media(max-width:1210px){
+ html[data-interface-design=v2] #settings-screen .setting-card.path-card{grid-template-columns:18px minmax(0,1fr)}
+ html[data-interface-design=v2] #settings-screen .path-card>.setting-path{grid-column:2;max-inline-size:100%}
+}
+/* Paths and proxy use the same compact two-line form row on every width. */
+html[data-interface-design=v2] #settings-screen .setting-card.path-card{
+ grid-template-columns:18px minmax(0,1fr);
+ grid-template-rows:auto auto;
+ row-gap:12px;
+}
+html[data-interface-design=v2] #settings-screen .path-card>.setting-path{grid-column:2}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{inline-size:40px;block-size:22px}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{inline-size:14px;block-size:14px}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked::after{inset-inline-start:21px}
+html[data-interface-design=v2] #settings-form{max-inline-size:min(720px,100%);justify-self:center}
+html[data-interface-design=v2] #updates-screen .update-card{--update-state-tone:var(--v2-accent);padding:24px;gap:14px}
+html[data-interface-design=v2] #updates-screen[data-update-state=current]>.update-card,
+html[data-interface-design=v2] #updates-screen[data-update-state=ready]>.update-card{--update-state-tone:var(--v2-success)}
+html[data-interface-design=v2] #updates-screen[data-update-state=failure]>.update-card{--update-state-tone:var(--v2-error)}
+html[data-interface-design=v2] #updates-screen[data-update-state=unsupported]>.update-card{--update-state-tone:var(--v2-warning)}
+html[data-interface-design=v2] #updates-screen .update-icon{color:var(--update-state-tone);background:var(--v2-selected)}
+html[data-interface-design=v2] #update-status.v2-update-status-pip::before{
+ content:"";display:inline-block;margin-inline-end:7px;vertical-align:1px;
+ inline-size:6px;block-size:6px;border-radius:50%;background:var(--update-state-tone)
+}
+html[data-interface-design=v2] #updates-screen .v2-update-primary{
+ background:var(--v2-action);color:var(--v2-on-accent)
+}
+html[data-interface-design=v2] #updates-screen .v2-update-secondary{
+ background:var(--v2-surface);color:var(--v2-text);border-color:var(--v2-border)
+}
+html[data-interface-design=v2] #updates-screen .update-progress progress{accent-color:var(--v2-action);width:100%}
+html[data-interface-design=v2] #settings-screen .path-card>.v2-proxy-configured{grid-column:2;margin:0;color:var(--v2-muted)}
+html[data-interface-design=v2] #settings-screen .v2-number-stepper{
+ display:grid;grid-template-columns:34px minmax(36px,auto) 34px;gap:0;align-items:center;
+ block-size:36px;border:1px solid var(--v2-border);border-radius:8px;
+ background:var(--v2-surface);overflow:visible;flex:none;
+}
+html[data-interface-design=v2] #settings-screen .v2-number-stepper button{
+ inline-size:34px;min-inline-size:0;min-block-size:0;block-size:34px;
+ padding:0;border:0;border-radius:7px;justify-content:center;text-align:center;
+ font-size:17px;font-weight:450;background:transparent;
+}
+html[data-interface-design=v2] #settings-screen .v2-number-stepper button:hover:not(:disabled){background:var(--v2-hover)}
+html[data-interface-design=v2] #settings-screen .v2-stepper-value{
+ display:block;min-inline-size:34px;text-align:center;
+ font-size:13px;font-variant-numeric:tabular-nums;line-height:34px
+}
+html[data-interface-design=v2] #updates-screen .v2-updates-layout{
+ display:grid;grid-template-columns:minmax(0,1.8fr) minmax(200px,1fr);
+ align-items:start;gap:16px;max-inline-size:min(100%,1120px);
+}
+html[data-interface-design=v2] #updates-screen .v2-updates-layout>.update-card{
+ min-inline-size:0;max-inline-size:none;margin:0;
+}
+html[data-interface-design=v2] #updates-screen .v2-updates-aside{display:grid;align-content:start;gap:12px;min-inline-size:0}
+html[data-interface-design=v2] #updates-screen .v2-updates-aside>.update-card,
+html[data-interface-design=v2] #updates-screen .v2-updates-aside>.update-hint{
+ margin:0;padding:16px;max-inline-size:none;min-inline-size:0
+}
+html[data-interface-design=v2] #updates-screen .v2-updates-aside>.update-hint{
+ border:1px solid var(--v2-border);border-radius:12px;
+}
+html[data-interface-design=v2] .v2-updates-summary h2{font-size:20px;line-height:1.35;margin-block:0 6px}
+html[data-interface-design=v2] .v2-updates-summary #update-status{margin-block:0;overflow-wrap:anywhere}
+@media(max-width:1050px){
+ html[data-interface-design=v2] #updates-screen .v2-updates-layout{grid-template-columns:1fr}
+ html[data-interface-design=v2] #updates-screen .v2-updates-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+html[data-interface-design=v2] #settings-screen .appearance-choice{
+ display:grid;grid-template-areas:"swatch swatch" "caption check";gap:8px;
+ padding:8px 8px 10px;border-radius:10px;background:var(--v2-surface);align-items:start;
+}
+html[data-interface-design=v2] #settings-screen .appearance-choice>input{margin:2px 2px 0}
+html[data-interface-design=v2] #settings-screen .appearance-choice-caption strong{font-weight:500;font-size:14px;line-height:1.35}
+html[data-interface-design=v2] #settings-screen .appearance-choice-caption small{font-size:12px;line-height:1.35}
+html[data-interface-design=v2] #settings-screen .appearance-swatch{
+ display:block;position:relative;width:100%;height:auto;block-size:64px;
+ border:1px solid var(--v2-border);border-radius:7px;overflow:hidden;
+ background:var(--swatch-bg,var(--v2-bg));
+}
+.v2-mini-window{
+ --mini-accent:var(--swatch-accent,var(--v2-action));--mini-neutral:color-mix(in srgb,var(--mini-accent) 28%,var(--swatch-bg,var(--v2-bg)));
+ display:grid;width:100%;height:100%;
+ grid-template-columns:var(--mini-rail-width,21%) minmax(0,1fr);
+ grid-template-rows:10px minmax(0,1fr);
+}
+.v2-mini-title{display:flex;align-items:center;justify-content:flex-end;gap:3px;padding-inline:5px;grid-column:1/-1;border-block-end:1px solid var(--mini-neutral)}
+.v2-mini-title i{inline-size:3px;block-size:3px;border-radius:1px;background:var(--mini-accent)}
+.v2-mini-rail{display:grid;align-content:start;gap:4px;padding:5px 3px;border-inline-end:1px solid var(--mini-neutral)}
+.v2-mini-rail i{display:block;min-inline-size:0;block-size:4px;border-radius:2px;background:var(--mini-neutral)}
+.v2-mini-rail i:first-child{background:var(--mini-accent)}
+.v2-mini-content{display:grid;align-content:start;gap:5px;padding:5px;min-inline-size:0}
+.v2-mini-control{display:block;width:28%;height:5px;border-radius:2px;background:var(--mini-accent)}
+.v2-mini-row{display:flex;align-items:center;justify-content:space-between;gap:4px;border-block-end:1px solid var(--mini-neutral);padding-block-end:2px}
+.v2-mini-row i{width:26%;height:3px;border-radius:4px;background:var(--mini-accent)}
+.v2-mini-row i:first-child{width:44%;background:var(--mini-neutral)}
+html[data-interface-design=v2] #settings-screen .setting-card h2{font-size:15px;font-weight:550;line-height:1.35}
+html[data-interface-design=v2] #settings-screen .setting-card p{font-size:13px;font-weight:400}
+html[data-interface-design=v2] #updates-screen .v2-updates-layout{
+ grid-template-columns:minmax(0,1fr);max-inline-size:min(100%,1120px);
+}
+html[data-interface-design=v2] #updates-screen .v2-updates-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
+html[data-interface-design=v2] #updates-screen .v2-update-installed{
+ display:flex;align-items:center;gap:12px;padding:14px 18px;min-inline-size:0;
+ background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:12px;
+}
+.v2-update-app-mark{
+ display:grid;place-items:center;inline-size:42px;block-size:42px;flex:none;
+ border-radius:10px;background:var(--v2-action);color:var(--v2-on-accent);font-size:22px;font-weight:650
+}
+.v2-update-project strong{font-size:16px;font-weight:600;line-height:1.35}
+.v2-update-project p{font-size:13px;color:var(--v2-muted);margin:2px 0 0}
+.v2-update-state-line{display:flex;align-items:start;gap:12px;justify-content:space-between}
+.v2-update-version-badge{
+ border:1px solid var(--v2-border);color:var(--v2-accent);background:var(--v2-selected);
+ padding:4px 8px;border-radius:8px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr
+}
+html[data-interface-design=v2] #updates-screen .v2-updates-layout>.update-card>.update-copy{flex:1}
+html[data-interface-design=v2] #updates-screen[data-update-state=available] .v2-updates-layout>.update-card{
+ background:color-mix(in srgb,var(--v2-selected) 55%,var(--v2-surface));border-color:var(--v2-accent)
+}
+@media(max-width:880px){html[data-interface-design=v2] #updates-screen .v2-updates-aside{grid-template-columns:1fr}}
+/* Shared sprite, physically consistent 20px icons. */
+html[data-interface-design=v2] #settings-screen .v2-settings-nav .settings-tab>svg,
+html[data-interface-design=v2] #settings-screen .setting-card .v2-setting-row-icon,
+html[data-interface-design=v2] #updates-screen .v2-update-app-mark>svg{
+ inline-size:20px;block-size:20px;min-inline-size:20px;flex:none;
+}
+html[data-interface-design=v2] #settings-screen .setting-card.path-card{grid-template-columns:20px minmax(0,1fr)}
+html[data-interface-design=v2] #settings-screen .setting-card h2{font-weight:500}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{
+ transition:border-color var(--v2-motion) ease,background-color var(--v2-motion) ease;
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{
+ transition:inset-inline-start var(--v2-motion) ease,background-color var(--v2-motion) ease;
+}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:disabled{opacity:.55}
+@media(prefers-reduced-motion:reduce){
+ html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch],
+ html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{transition:none!important}
+}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result]{display:inline-flex;align-items:center;gap:6px}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result]::before{
+ content:"";inline-size:6px;block-size:6px;border-radius:50%;background:currentColor;flex:none;
+}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=saved]{color:var(--v2-success)}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=saving]{color:var(--v2-accent)}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=error]{color:var(--v2-error)}
+
+/* Draw settings content toward its own navigation and keep the labels and
+   controls visually connected, independent of the width of the shell. */
+html[data-interface-design=v2] #settings-screen.active-screen{column-gap:20px}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav{padding-inline-end:12px}
+html[data-interface-design=v2] #settings-screen .v2-settings-nav .settings-tab.selected{background:var(--v2-selected)}
+html[data-interface-design=v2] #settings-screen .v2-settings-section-title{font-weight:600}
+html[data-interface-design=v2] #settings-screen :is(.v2-settings-section-subtitle,.setting-card p,.setting-card .v2-setting-row-icon){color:var(--v2-secondary)}
+html[data-interface-design=v2] #settings-screen .setting-card .v2-setting-row-icon{stroke-width:1.75}
+html[data-interface-design=v2] #settings-screen .setting-card p{overflow-wrap:break-word}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{inline-size:40px;block-size:22px}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{inline-size:14px;block-size:14px}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked::after{inset-inline-start:21px}
+@media(max-width:1050px){
+ html[data-interface-design=v2] #settings-screen.active-screen{column-gap:14px}
+ html[data-interface-design=v2] #settings-screen .v2-settings-nav{padding-inline-end:8px}
+}

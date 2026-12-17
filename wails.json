@@ -7,6 +7,13 @@
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "",
   "frontend:dev:serverUrl": "",
-  "author": {"name": "You Want Download contributors"},
-  "info": {"companyName":"Open Source Contributors","productName":"You Want Download","productVersion":"0.5.33","copyright":"MIT License"}
+  "author": {
+    "name": "You Want Download contributors"
+  },
+  "info": {
+    "companyName": "Open Source Contributors",
+    "productName": "You Want Download",
+    "productVersion": "0.5.35",
+    "copyright": "MIT License"
+  }
 }

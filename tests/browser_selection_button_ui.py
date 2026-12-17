@@ -182,21 +182,21 @@ def run(port):
         drag(page, "#direct")
         expect(bubble).to_be_visible()
         assert page.evaluate("sentMessages") == []
-        assert bubble.bounding_box()["height"] <= 30
-        assert bubble.bounding_box()["width"] <= 66
+        assert 40 <= bubble.bounding_box()["height"] <= 44
+        assert bubble.bounding_box()["width"] <= 160
         # Oversized system glyphs must not enlarge the on-page control.
         page.evaluate("""() => {
           const shadow=testShadows[0], oversized=new CSSStyleSheet();
           oversized.replaceSync('button:first-child span { font-size: 30px; }');
           shadow.adoptedStyleSheets=[...shadow.adoptedStyleSheets, oversized];
         }""")
-        assert bubble.bounding_box()["width"] <= 66, bubble.bounding_box()
+        assert bubble.bounding_box()["width"] <= 160, bubble.bounding_box()
         page.evaluate("testShadows[0].adoptedStyleSheets=testShadows[0].adoptedStyleSheets.slice(0,1)")
         assert page.evaluate("""() => {
           const [action, close]=testShadows[0].querySelectorAll('button');
-          return action.getAttribute('aria-label')==='Review link in You Want Download' &&
+          return action.getAttribute('aria-label')==='Review 1 selected download link in You Want Download' &&
             close.getAttribute('aria-label')==='Dismiss download review' &&
-            action.querySelector('svg') && action.textContent==='' && close.textContent==='×' && [action,close].every(by=>
+            action.querySelector('svg') && action.querySelector('.count').textContent==='1' && !!close.querySelector('svg') && [action,close].every(by=>
               by.offsetWidth>=24 && by.offsetHeight>=24);
         }""")
         rect = bubble.bounding_box()
@@ -208,6 +208,7 @@ def run(port):
         assert abs(endpoint["x"] - rect["x"]) <= 2
         assert 4 <= rect["y"] - endpoint["bottom"] <= 6
         page.mouse.click(rect["x"]+13, rect["y"]+rect["height"]/2)
+        page.wait_for_function("() => sentMessages.length >= 1")
         assert page.evaluate("sentMessages[0]") == {
             "type":"ywd-inline-review","links":["https://files.example.org/book.zip?sig=a+b%2B!"]}
         expect(bubble).to_be_hidden()
@@ -216,6 +217,7 @@ def run(port):
         expect(bubble).to_be_visible()
         rect = bubble.bounding_box()
         page.mouse.click(rect["x"]+13, rect["y"]+rect["height"]/2)
+        page.wait_for_function("() => sentMessages.length >= 2")
         assert page.evaluate("sentMessages[1].links") == [
             "https://files.example.org/book.zip?sig=a+b%2B!", "https://cdn.example.org/picture.png"]
         page.evaluate("getSelection().removeAllRanges()")
@@ -298,8 +300,8 @@ def run(port):
         expect(bubble).to_be_visible()
         page.wait_for_function("""testShadows.at(-1).querySelector('p[role=status]')
             ?.textContent.includes('Open You Want Download')""")
-        assert page.evaluate("testShadows.at(-1).querySelector('button').textContent")==""
-        assert page.evaluate("testShadows.at(-1).querySelector('button').getAttribute('aria-label')")=="Retry review in You Want Download"
+        assert page.evaluate("testShadows.at(-1).querySelector('button').textContent")=="2"
+        assert page.evaluate("testShadows.at(-1).querySelector('button').getAttribute('aria-label')")=="Retry download review"
         assert page.evaluate("sentMessages.length")==count+1
         assert len(page.context.pages)==1
         page.evaluate("window.bridgeOK=true")

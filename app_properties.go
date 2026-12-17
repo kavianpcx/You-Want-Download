@@ -7,15 +7,15 @@ import (
 )
 
 func (a *App) EditDownload(id string, edit downloader.DownloadEdit) (string, error) {
-	if a.engine == nil {
-		return "", errors.New("engine not ready")
+	if err := a.waitForEngine(); err != nil {
+		return "", err
 	}
 	return a.engine.EditDownload(id, edit)
 }
 
 func (a *App) ResumeOriginalLink(id, original, mirror string) error {
-	if a.engine == nil {
-		return errors.New("engine not ready")
+	if err := a.waitForEngine(); err != nil {
+		return err
 	}
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()

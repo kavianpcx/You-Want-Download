@@ -1,0 +1,155 @@
+name: Design V2 review only
+on:
+  push:
+    branches: ['qa/ywd-design-v2']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  visual-windows:
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[toolbar-only]') && !contains(github.event.head_commit.message, '[premium-throughput]'))
+    name: Native Windows design review (no release)
+    runs-on: windows-latest
+    timeout-minutes: 26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Native and engine tests
+        run: go test ./... 
+      - name: Build a review executable
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Installing build tool failed' }
+          Copy-Item tests/design_v2_qa_bridge.go.txt app_qa_measurement.go
+          Copy-Item tests/design_v2_native_fixtures.js frontend/dist/design-v2-native-fixtures.js
+          $index = 'frontend/dist/index.html'
+          $html = Get-Content -Raw -Encoding utf8 $index
+          $anchor = '<script defer src="app.js"></script>'
+          if (!$html.Contains($anchor)) { throw 'Review fixture insertion point is missing' }
+          $html.Replace($anchor, '<script defer src="design-v2-native-fixtures.js"></script>' + $anchor) | Set-Content -Encoding utf8NoBOM $index
+          wails build -platform windows/amd64 -webview2 embed -o YWD-Design-V2-QA.exe -ldflags '-X main.Version=0.5.33'
+          if ($LASTEXITCODE -ne 0) { throw 'Review executable build failed' }
+      - name: Prepare disposable Chromium and native host
+        shell: pwsh
+        run: |
+          go build -o build/bin/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native messaging fixture build failed' }
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0
+          if ($LASTEXITCODE -ne 0) { throw 'Visual test dependencies failed' }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -and (Get-Command choco -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { Write-Warning 'FFmpeg unavailable; native capture will use a sampled fallback where possible.'; $global:LASTEXITCODE = 0 }
+            elseif ($env:ChocolateyInstall) { Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin" }
+          }
+      - name: Exercise active-download restart, installed browser handoff and Windows WebView
+        env:
+          YWD_QA_NATIVE_BROWSER: '1'
+        run: python tests/windows_design_v2_qa.py build/bin/YWD-Design-V2-QA.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-v2-windows-review
+          path: qa-design-v2/
+          if-no-files-found: warn
+          retention-days: 7
+  performance-windows:
+    if: github.event_name != 'push' || (!contains(github.event.head_commit.message, '[visual-only]') && !contains(github.event.head_commit.message, '[toolbar-only]'))
+    name: Comparative Windows startup and resource QA (${{ matrix.design }} / ${{ matrix.group }}, no release)
+    runs-on: windows-latest
+    timeout-minutes: 23
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[premium-throughput]') && '{"design":["v2"],"group":["small"]}' || '{"design":["original","v2"],"group":["small","medium","large"]}') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ contains(github.event.head_commit.message || '', '[premium-throughput]') && '49dd1b9e4e5785a40779e6af8e9a69cb5e0d5b75' || 'c8f5f2aa04b04e2c8733da3d7b88f4e37e62c128' }}
+          path: benchmark-baseline
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build exact baseline and candidate with the same QA timing probe
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Installing build tool failed' }
+          $probe = Resolve-Path tests/design_v2_perf_probe.js
+          $bridge = Resolve-Path tests/design_v2_qa_bridge.go.txt
+          foreach ($edition in @(@{Folder='benchmark-baseline'; Name='YWD-Perf-Baseline.exe'}, @{Folder='.'; Name='YWD-Perf-Candidate.exe'})) {
+            Push-Location $edition.Folder
+            try {
+              Copy-Item $probe frontend/dist/design-v2-perf-probe.js
+              Copy-Item $bridge app_qa_measurement.go
+              $page = 'frontend/dist/index.html'
+              $html = Get-Content -Raw -Encoding utf8 $page
+              $anchor = '<script defer src="app.js"></script>'
+              if (!$html.Contains($anchor)) { throw 'Performance instrumentation insertion point missing' }
+              $html.Replace($anchor, '<script defer src="design-v2-perf-probe.js"></script>' + $anchor) | Set-Content -Encoding utf8NoBOM $page
+              wails build -platform windows/amd64 -webview2 embed -o $edition.Name -ldflags '-X main.Version=0.5.33'
+              if ($LASTEXITCODE -ne 0) { throw ('Building ' + $edition.Name + ' failed') }
+            } finally { Pop-Location }
+          }
+      - name: Run isolated repeated startup benchmark
+        timeout-minutes: 16
+        env:
+          YWD_PERF_DESIGN: ${{ matrix.design }}
+          YWD_PERF_GROUP: ${{ matrix.group }}
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
+          python tests/windows_design_v2_perf.py benchmark-baseline/build/bin/YWD-Perf-Baseline.exe build/bin/YWD-Perf-Candidate.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-v2-windows-performance-${{ matrix.design }}-${{ matrix.group }}
+          path: qa-design-v2-perf/
+          if-no-files-found: warn
+          retention-days: 7
+  installed-toolbar:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[premium-throughput]')
+    name: Installed browser toolbar review (no release)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify unchanged browser messaging protocol
+        run: node tests/browser_extension_test.mjs
+      - name: Install Chromium and record the actual extension
+        env:
+          YWD_TOOLBAR_OUT: qa-installed-toolbar
+          YWD_TOOLBAR_RECORD: '1'
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          export YWD_TOOLBAR_CHROME="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          python tests/browser_toolbar_installed_qa.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-v2-installed-toolbar
+          path: qa-installed-toolbar/
+          if-no-files-found: warn
+          retention-days: 7
