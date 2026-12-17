@@ -1,0 +1,69 @@
+name: Equivalent-state Windows visual comparison (QA only)
+on:
+  push:
+    branches: ['qa/ywd-live-craftsmanship']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: before
+            sha: 9439c8d7cebc61f1917377c7917c29451dc44535
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          path: application
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: application/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision isolated audit tooling
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Windows observation tooling unavailable' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails unavailable' }
+      - name: Build a temporary renderer-observation package
+        if: always()
+        shell: pwsh
+        run: |
+          python tests/windows_rc_install_visual_probe.py application
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to attach observation-only instrumentation' }
+          Push-Location application
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download-Probe.exe -ldflags '-X main.Version=0.5.35'
+          if ($LASTEXITCODE -ne 0) { throw 'Temporary native probe failed to build' }
+          Pop-Location
+      - name: Capture actual screen, scaling, and computed styles
+        if: always()
+        shell: pwsh
+        run: |
+          python -u tests/windows_rc_live_fixture.py 'application/build/bin/You-Want-Download-Probe.exe' --label ${{ matrix.label }} --source-sha ${{ matrix.sha }} --out audit-result/native-probe
+          if ($LASTEXITCODE -ne 0) { throw 'Native renderer audit did not finish' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-live-craftsmanship-${{ matrix.label }}
+          path: audit-result/**
+          if-no-files-found: warn
+          retention-days: 10
