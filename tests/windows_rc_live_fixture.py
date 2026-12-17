@@ -189,7 +189,11 @@ def run(exe,out,label,host,flow,design='v2'):
                         capture(w,out,here+'-settings-'+expected,actual,data,flow)
                     click_button(w,'Updates');time.sleep(1.5)
                     capture(w,out,here+'-updates',actual,data,flow)
-            if HERO_ONLY:return
+            if HERO_ONLY:
+                click_button(w,'Queues');click_button(w,'Media production')
+                pick(w,'Media production',('Text','Header','Heading'),False,10)
+                capture(w,out,here+'-weekly-queues',actual,data,flow)
+                return
             _,actual=switch((1440,900)); U.ShowWindow(w.handle,9); U.ShowWindow(w.handle,3)
             here=f'{label}-{actual[0]}x{actual[1]}'
             inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)

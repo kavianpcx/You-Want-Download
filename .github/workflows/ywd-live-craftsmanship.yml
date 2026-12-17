@@ -15,7 +15,7 @@ jobs:
           - label: before
             sha: 9439c8d7cebc61f1917377c7917c29451dc44535
           - label: after
-            sha: fdd3d5b822c0e308cc805a41a42cb21d46f53de3
+            sha: e026281024e21fecf7726836da471ceb7968f518
     env:
       PYTHONUTF8: '1'
       YWD_VISUAL_HERO_ONLY: '1'
