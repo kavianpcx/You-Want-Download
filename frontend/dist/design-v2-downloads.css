@@ -372,3 +372,10 @@ html[data-interface-design="v2"] .v2-name-tip{
 }
 html[data-interface-design="v2"] .v2-name-tip[hidden]{display:none}
 html[data-interface-design="v2"] .v2-name-tip[dir="rtl"]{direction:rtl}
+
+html[data-interface-design="v2"] #downloads-screen :is(.file-icon,.v2-details-glyph)[data-native-file-icon]{
+ background:transparent;
+}
+html[data-interface-design="v2"] #downloads-screen .v2-package-child .file-icon .windows-file-icon{
+ inline-size:19px;block-size:19px;
+}

@@ -39,9 +39,13 @@
  function putFileGlyph(node,kind){
   node.dataset.v2FileGlyph=kind;node.replaceChildren(icon('v2-file-'+kind));
  }
- renderFileTypeIcon=function(node,name,type){
-  node.dataset.fileType=type;node.setAttribute('aria-hidden','true');putFileGlyph(node,styleForFile(name,type));
- };
+ function renderV2FileGlyph(node,name,type=fileType(name)){
+  const kind=styleForFile(name,type);
+  node.dataset.fileType=type;node.dataset.v2FileGlyph=kind;node.setAttribute('aria-hidden','true');
+  if(window.ywdFileIcons)window.ywdFileIcons.render(node,name,type,()=>icon('v2-file-'+kind));
+  else putFileGlyph(node,kind);
+ }
+ renderFileTypeIcon=renderV2FileGlyph;
  let scopedGroups=new Map();
  const num=x=>Math.max(0,Number(x)||0), speedOf=i=>i.status==='downloading'?num(i.speed):0;
  const statusGlyph={downloading:'download',queued:'clock',held:'clock',paused:'pause',completed:'v2-done',error:'alert'};
@@ -468,7 +472,7 @@
   const identityKey=item.id+'|'+item.fileName;
   if(detailsGlyph.dataset.identity!==identityKey){
    detailsGlyph.dataset.identity=identityKey;
-   putFileGlyph(detailsGlyph,styleForFile(item.fileName));
+   renderV2FileGlyph(detailsGlyph,item.fileName);
    $('details-title').title='';
   }
   const statusKey=item.queueHeld?'paused':item.status;

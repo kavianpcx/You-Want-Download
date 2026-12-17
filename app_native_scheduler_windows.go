@@ -16,6 +16,7 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/kavianpcx/You-Want-Download/internal/fileicons"
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/logger"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -282,6 +283,9 @@ type QueueSchedulerWindow struct {
 }
 
 func (s *QueueSchedulerWindow) Init() schedulerOpen { return s.boot }
+func (s *QueueSchedulerWindow) DownloadTypeIcon(extension string) string {
+	return fileicons.DataURL(extension)
+}
 func (s *QueueSchedulerWindow) ChoosePropertyDirectory() (string, error) {
 	if s.boot.PropertyID == "" {
 		return "", errors.New("directory picker unavailable")
@@ -371,6 +375,9 @@ func tryQueueSchedulerMode() bool {
 	title, dataDir := schedulerTitle, "SchedulerWebView"
 	if property {
 		width, height, minWidth, minHeight = 580, 520, 340, 350
+		if child.boot.Design == "v2" {
+			width, height = 640, 620
+		}
 		title, dataDir = propertiesTitle, "PropertiesWebView"
 	}
 	_ = wails.Run(&options.App{

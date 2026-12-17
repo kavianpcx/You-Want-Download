@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="locale-copy.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="design-v2-locales.js"></script><script defer src="design-v2.js"></script><script defer src="design-v2-downloads.js"></script><script defer src="design-v2-settings.js"></script><script defer src="design-v2-dialogs.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script><link rel="stylesheet" href="design-v2.css"><link rel="stylesheet" href="design-v2-system.css"><link rel="stylesheet" href="design-v2-downloads.css"><link rel="stylesheet" href="design-v2-settings.css"><link rel="stylesheet" href="design-v2-dialogs.css"><link rel="stylesheet" href="application-brand.css"></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="locale-copy.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="design-v2-locales.js"></script><script defer src="design-v2.js"></script><script defer src="design-v2-downloads.js"></script><script defer src="design-v2-settings.js"></script><script defer src="design-v2-dialogs.js"></script><script defer src="file-icons.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script><link rel="stylesheet" href="design-v2.css"><link rel="stylesheet" href="design-v2-system.css"><link rel="stylesheet" href="design-v2-downloads.css"><link rel="stylesheet" href="design-v2-settings.css"><link rel="stylesheet" href="design-v2-dialogs.css"><link rel="stylesheet" href="application-brand.css"></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
@@ -268,13 +268,15 @@
     <div><dt>Expected SHA-256</dt><dd id="properties-technical-checksum" dir="ltr" data-no-translate tabindex="0"></dd></div>
    </dl>
   </details>
-  <div class="properties-tools">
-   <button id="properties-copy-link" class="secondary-btn" type="button" hidden>Copy link</button>
-   <button id="properties-copy-name" class="secondary-btn" type="button" hidden>Copy file name</button>
-   <button id="properties-copy-path" class="secondary-btn" type="button" hidden>Copy destination path</button>
-   <button id="properties-windows" class="secondary-btn" type="button" hidden>Windows Properties…</button>
+  <div class="properties-footer">
+   <div class="properties-tools">
+    <button id="properties-copy-link" class="secondary-btn" type="button" hidden>Copy link</button>
+    <button id="properties-copy-name" class="secondary-btn" type="button" hidden>Copy file name</button>
+    <button id="properties-copy-path" class="secondary-btn" type="button" hidden>Copy destination path</button>
+    <button id="properties-windows" class="secondary-btn" type="button" hidden>Windows Properties…</button>
+   </div>
+   <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause to edit</span></button><button id="properties-save" class="primary-btn" type="submit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save changes</span></button></div>
   </div>
-  <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause to edit</span></button><button id="properties-save" class="primary-btn" type="submit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save changes</span></button></div>
  </form>
 </dialog>
 <dialog id="add-dialog" aria-labelledby="dialog-heading">

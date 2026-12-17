@@ -579,33 +579,13 @@ function showDownloadMenu(i,x,y){
  positionMenu();
  menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
 }
-const associatedIcons=new Map();
-let associatedIconQueue=Promise.resolve();
 function renderFileTypeIcon(node,name,type){
  node.dataset.fileType=type;
  node.setAttribute('aria-hidden','true');
- const ext=String(name||'').trim().match(/\.([a-z0-9]{1,10})$/i)?.[1]?.toLowerCase();
- const generic=()=>node.replaceChildren(icon(type==='other'?'file':type==='pages'?'file-documents':'file-'+type));
- const real=data=>{
-   if(!data)return;
-   const picture=el('img','windows-file-icon');picture.alt='';picture.src=data;
-   picture.addEventListener('error',generic,{once:true});
-   node.replaceChildren(picture);
- };
- if(preview||!api?.DownloadTypeIcon||!ext||(type==='other'&&!['html','htm','iso','cab'].includes(ext)))return generic();
- let entry=associatedIcons.get(ext);
- if(!entry){
-   if(associatedIcons.size>=96)return generic();
-   entry={data:''};
-   associatedIcons.set(ext,entry);
-   entry.ready=associatedIconQueue.then(()=>api.DownloadTypeIcon(ext)).then(data=>{
-     if(typeof data==='string'&&data.length<=30000&&/^data:image\/png;base64,[a-z0-9+/]+=*$/i.test(data))entry.data=data;
-   }).catch(()=>{});
-   associatedIconQueue=entry.ready;
- }
- if(entry.data)return real(entry.data);
- generic();
- entry.ready.then(()=>{if(node.isConnected)real(entry.data);});
+ const fallback=()=>icon(type==='other'?'file':type==='pages'?'file-documents':'file-'+type);
+ const known=type!=='other'||/\.(?:html?|iso|cab)$/i.test(String(name||'').trim());
+ if(window.ywdFileIcons&&known)window.ywdFileIcons.render(node,name,type,fallback);
+ else node.replaceChildren(fallback());
 }
 // Keep the differentiating volume number visible when the common prefix
 // is clipped. This is purely presentational: textContent remains the exact name.

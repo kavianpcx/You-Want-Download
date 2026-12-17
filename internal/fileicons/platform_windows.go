@@ -4,7 +4,9 @@ package fileicons
 
 import (
 	"image"
+	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"unsafe"
@@ -13,33 +15,20 @@ import (
 )
 
 var (
-	shell       = windows.NewLazySystemDLL("shell32.dll")
-	shlwapi     = windows.NewLazySystemDLL("shlwapi.dll")
-	gdi         = windows.NewLazySystemDLL("gdi32.dll")
-	user        = windows.NewLazySystemDLL("user32.dll")
-	ole32       = windows.NewLazySystemDLL("ole32.dll")
-	shellIcon   = shell.NewProc("SHGetFileInfoW")
-	extractIcon = shell.NewProc("SHDefExtractIconW")
-	assocString = shlwapi.NewProc("AssocQueryStringW")
-	compatDC    = gdi.NewProc("CreateCompatibleDC")
-	dibSection  = gdi.NewProc("CreateDIBSection")
-	selectObj   = gdi.NewProc("SelectObject")
-	deleteObj   = gdi.NewProc("DeleteObject")
-	deleteDC    = gdi.NewProc("DeleteDC")
-	flushGDI    = gdi.NewProc("GdiFlush")
-	drawIcon    = user.NewProc("DrawIconEx")
-	destroyIcon = user.NewProc("DestroyIcon")
-	initCOM     = ole32.NewProc("CoInitializeEx")
-	doneCOM     = ole32.NewProc("CoUninitialize")
+	shlwapi       = windows.NewLazySystemDLL("shlwapi.dll")
+	gdi           = windows.NewLazySystemDLL("gdi32.dll")
+	user          = windows.NewLazySystemDLL("user32.dll")
+	assocString   = shlwapi.NewProc("AssocQueryStringW")
+	iconFromImage = user.NewProc("CreateIconFromResourceEx")
+	compatDC      = gdi.NewProc("CreateCompatibleDC")
+	dibSection    = gdi.NewProc("CreateDIBSection")
+	selectObj     = gdi.NewProc("SelectObject")
+	deleteObj     = gdi.NewProc("DeleteObject")
+	deleteDC      = gdi.NewProc("DeleteDC")
+	flushGDI      = gdi.NewProc("GdiFlush")
+	drawIcon      = user.NewProc("DrawIconEx")
+	destroyIcon   = user.NewProc("DestroyIcon")
 )
-
-type shellFileInfo struct {
-	icon  uintptr
-	index int32
-	attr  uint32
-	name  [260]uint16
-	kind  [80]uint16
-}
 
 type dibInfo struct {
 	size               uint32
@@ -50,94 +39,153 @@ type dibInfo struct {
 	used, important    uint32
 }
 
-// SHGetFileInfoW alone can succeed with the generic system icon for an
-// unregistered type. Keep the product's type-specific fallback in that case.
 func associationString(ext string, kind uintptr) string {
-	extension, err := windows.UTF16PtrFromString("." + ext)
+	suffix, err := windows.UTF16PtrFromString("." + ext)
 	if err != nil {
 		return ""
 	}
 	var value [1024]uint16
 	size := uint32(len(value))
-	const ignoreUnknown = 0x400 // ASSOCF_INIT_IGNOREUNKNOWN
-	status, _, _ := assocString.Call(ignoreUnknown, kind, uintptr(unsafe.Pointer(extension)), 0,
-		uintptr(unsafe.Pointer(&value[0])), uintptr(unsafe.Pointer(&size)))
-	if int32(status) != 0 || size == 0 {
+	const ignoreUnknown = 0x400 // ASSOCF_INIT_IGNOREUNKNOWN: don't substitute Unknown's shell association.
+	status, _, _ := assocString.Call(ignoreUnknown, kind, uintptr(unsafe.Pointer(suffix)), 0, uintptr(unsafe.Pointer(&value[0])), uintptr(unsafe.Pointer(&size)))
+	if int32(status) != 0 || size == 0 || size > uint32(len(value)) {
 		return ""
 	}
 	return windows.UTF16ToString(value[:])
 }
 
-func hasRegisteredIcon(ext string) bool {
-	const defaultIcon = 15 // ASSOCSTR_DEFAULTICON
-	location := associationString(ext, defaultIcon)
-	// %1 refers to bytes in the selected file. We never open a download.
-	return location != "" && !strings.Contains(location, "%1")
-}
+var environmentVariable = regexp.MustCompile(`%[a-zA-Z0-9_()]+%`)
 
-func defaultApplicationIcon(ext string) uintptr {
-	const executable = 2 // ASSOCSTR_EXECUTABLE
-	name := strings.Trim(associationString(ext, executable), `"`)
+func staticIconPath(name string) string {
+	name = environmentVariable.ReplaceAllStringFunc(name, func(v string) string { return os.Getenv(v[1 : len(v)-1]) })
+	// A bare module name can refer only to a system resource, never the current directory/PATH.
+	if name == filepath.Base(name) && strings.EqualFold(filepath.Ext(name), ".dll") {
+		directory, err := windows.GetSystemDirectory()
+		if err != nil {
+			return ""
+		}
+		name = filepath.Join(directory, name)
+	}
+	suffix := strings.ToLower(filepath.Ext(name))
+	if suffix != ".exe" && suffix != ".dll" && suffix != ".ico" && suffix != ".icl" && suffix != ".mun" {
+		return ""
+	}
+	if !localFixedPath(name) {
+		return ""
+	}
+	roots := []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramW6432")}
+	if sys, err := windows.GetWindowsDirectory(); err == nil {
+		// Do not permit locations like Windows\Temp merely because they're under Windows.
+		for _, dir := range []string{"System32", "SysWOW64", "SystemResources", "WinSxS"} {
+			roots = append(roots, filepath.Join(sys, dir))
+		}
+		if strings.EqualFold(filepath.Dir(name), sys) {
+			roots = append(roots, sys)
+		} // direct Windows system resources only
+	}
+	// Validate before resolution so user-writable or network paths are not probed.
+	// Validate the resolved path as well, so a mounted volume or redirected resource can't escape.
+	if !insideRoots(name, roots) {
+		return ""
+	}
+	resolved, err := filepath.EvalSymlinks(name)
+	if err != nil || !localFixedPath(resolved) || !insideRoots(resolved, roots) {
+		return ""
+	}
+	if sys, err := windows.GetWindowsDirectory(); err == nil && strings.EqualFold(filepath.Dir(name), sys) && !strings.EqualFold(filepath.Dir(resolved), sys) {
+		return ""
+	}
+	return resolved
+}
+func localFixedPath(name string) bool {
 	volume := filepath.VolumeName(name)
-	// Only OS-reported applications on local fixed drives. No URL or user-file
-	// path enters this function; relative, UNC, and device paths are rejected.
-	if !filepath.IsAbs(name) || len(volume) != 2 || volume[1] != ':' ||
-		strings.ContainsAny(name[2:], ":*?") || !strings.EqualFold(filepath.Ext(name), ".exe") {
-		return 0
+	if !filepath.IsAbs(name) || len(volume) != 2 || volume[1] != ':' || strings.ContainsAny(name[2:], ":*?%") {
+		return false
 	}
 	root, err := windows.UTF16PtrFromString(volume + `\`)
-	if err != nil || windows.GetDriveType(root) != windows.DRIVE_FIXED {
-		return 0
+	return err == nil && windows.GetDriveType(root) == windows.DRIVE_FIXED
+}
+func insideRoots(name string, roots []string) bool {
+	lower := strings.ToLower(filepath.Clean(name))
+	for _, r := range roots {
+		if r == "" || !filepath.IsAbs(r) {
+			continue
+		}
+		root := strings.TrimRight(strings.ToLower(filepath.Clean(r)), `\/ `)
+		if len(root) > 2 && strings.HasPrefix(lower, root+`\`) {
+			return true
+		}
 	}
-	module, err := windows.UTF16PtrFromString(name)
+	return false
+}
+
+func readStaticIcon(location string) []byte {
+	p, index, err := splitIconLocation(location)
 	if err != nil {
-		return 0
+		return nil
 	}
-	var icon uintptr
-	status, _, _ := extractIcon.Call(uintptr(unsafe.Pointer(module)), 0, 0,
-		uintptr(unsafe.Pointer(&icon)), 0, 32)
-	if int32(status) != 0 && icon != 0 {
-		destroyIcon.Call(icon)
-		return 0
+	local := staticIconPath(p)
+	if local == "" {
+		return nil
 	}
-	return icon
+	f, err := os.Open(local)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Size() < 6 || info.Size() > 256<<20 {
+		return nil
+	}
+	// PE/ICO bytes are inspected without mapping or loading the .exe/.dll,
+	// creating a Shell Item, invoking an icon handler, or starting a program.
+	if strings.EqualFold(filepath.Ext(local), ".ico") {
+		if index != 0 {
+			return nil
+		}
+		return icoData(f, info.Size())
+	}
+	if data := peIconData(f, index); len(data) > 0 {
+		return data
+	}
+	// New Windows releases may keep the static icon groups in SystemResources
+	// companion files. Only look there for a verified system-module source.
+	if sys, err := windows.GetWindowsDirectory(); err == nil && insideRoots(local, []string{filepath.Join(sys, "System32"), filepath.Join(sys, "SysWOW64")}) {
+		alternate := staticIconPath(filepath.Join(sys, "SystemResources", filepath.Base(local)+".mun"))
+		if alternate != "" {
+			if h, err := os.Open(alternate); err == nil {
+				defer h.Close()
+				if meta, err := h.Stat(); err == nil && meta.Mode().IsRegular() && meta.Size() <= 256<<20 {
+					return peIconData(h, index)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func associatedIcon(ext string) image.Image {
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	hresult, _, _ := initCOM.Call(0, 2) // COINIT_APARTMENTTHREADED
-	if int32(hresult) < 0 {
-		return nil
-	}
-	defer doneCOM.Call()
-
-	// No pathname or URL from a download reaches the Shell. FILE_ATTRIBUTE_NORMAL
-	// with SHGFI_USEFILEATTRIBUTES asks for the registered extension icon only.
-	extension, err := windows.UTF16PtrFromString("placeholder." + ext)
-	if err != nil {
-		return nil
-	}
-	var icon uintptr
-	if hasRegisteredIcon(ext) {
-		var info shellFileInfo
-		const iconWithAttributes = 0x100 | 0x10 // SHGFI_ICON | SHGFI_USEFILEATTRIBUTES
-		ok, _, _ := shellIcon.Call(uintptr(unsafe.Pointer(extension)), 0x80, uintptr(unsafe.Pointer(&info)), unsafe.Sizeof(info), iconWithAttributes)
-		if ok != 0 {
-			icon = info.icon
-		} else if info.icon != 0 {
-			destroyIcon.Call(info.icon)
+	data := readStaticIcon(associationString(ext, 15)) // ASSOCSTR_DEFAULTICON
+	if len(data) == 0 {
+		// Some safe installed handlers expose only their application icon. This is
+		// a registry lookup and a read-only resource parse, not a Shell open action.
+		app := strings.TrimSpace(associationString(ext, 2)) // ASSOCSTR_EXECUTABLE
+		if strings.EqualFold(filepath.Ext(strings.Trim(app, `"`)), ".exe") {
+			data = readStaticIcon(app)
 		}
 	}
-	if icon == 0 {
-		icon = defaultApplicationIcon(ext)
-	}
-	if icon == 0 {
+	if !validIconBody(data) {
 		return nil
 	}
-	defer destroyIcon.Call(icon)
-
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	const size = 32
+	handle, _, _ := iconFromImage.Call(uintptr(unsafe.Pointer(&data[0])), uintptr(len(data)), 1, 0x00030000, size, size, 0)
+	if handle == 0 {
+		return nil
+	}
+	defer destroyIcon.Call(handle)
+
 	dc, _, _ := compatDC.Call(0)
 	if dc == 0 {
 		return nil
@@ -162,7 +210,7 @@ func associatedIcon(ext string) image.Image {
 		for at := 0; at < len(raster); at += 4 {
 			raster[at], raster[at+1], raster[at+2], raster[at+3] = fill, fill, fill, 255
 		}
-		ok, _, _ := drawIcon.Call(dc, 0, 0, icon, size, size, 0, 0, 3) // DI_NORMAL
+		ok, _, _ := drawIcon.Call(dc, 0, 0, handle, size, size, 0, 0, 3)
 		if ok == 0 {
 			return nil
 		}
