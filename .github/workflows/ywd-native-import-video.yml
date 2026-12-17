@@ -1,0 +1,80 @@
+name: Native Browser Import on small Windows display (QA only)
+on:
+  push:
+    branches: ['qa/ywd-native-import-video']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+      CANDIDATE_SHA: dd736d137f531e51ee3abe53c1a316569b21818a
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE_SHA }}
+          path: application
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: application/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision isolated audit tooling
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'Windows observation tooling unavailable' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails unavailable' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Screen recorder unavailable' }
+            Add-Content -Path $env:GITHUB_PATH -Value 'C:\ProgramData\chocolatey\bin'
+          }
+      - name: Build temporary exact-source observation package
+        shell: pwsh
+        run: |
+          python tests/windows_rc_install_visual_probe.py application
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to attach observation-only instrumentation' }
+          python tests/windows_rc_install_resize_observer.py application
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to attach resize counters' }
+          Push-Location application
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download-Probe.exe -ldflags '-X main.Version=0.5.35'
+          if ($LASTEXITCODE -ne 0) { throw 'Temporary native probe failed to build' }
+          Pop-Location
+      - name: Record native Browser Import opening and pointer Cancel at 1024×768
+        shell: pwsh
+        run: |
+          python -u tests/windows_rc_native_import_video.py application/build/bin/You-Want-Download-Probe.exe --source $env:CANDIDATE_SHA --out evidence --record
+          if ($LASTEXITCODE -ne 0) { throw 'Native resize evidence contains failures; see uploaded evidence' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-small-display-import-stills-and-report
+          path: |
+            evidence/*.png
+            evidence/*.json
+          if-no-files-found: warn
+          retention-days: 10
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-small-display-import-recording
+          path: |
+            evidence/*.mp4
+            evidence/*-ffmpeg.log
+          if-no-files-found: warn
+          retention-days: 10
