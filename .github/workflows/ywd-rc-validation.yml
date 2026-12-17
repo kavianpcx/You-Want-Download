@@ -22,22 +22,53 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.55.0
           if ($LASTEXITCODE -ne 0) { throw 'Audit dependencies failed' }
-      - name: Obtain exact public baseline
+      - uses: actions/checkout@v4
+        with:
+          ref: 9439c8d7cebc61f1917377c7917c29451dc44535
+          path: candidate-src
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: candidate-src/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and verify the actual reviewed native application
+        shell: pwsh
+        working-directory: candidate-src
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne '9439c8d7cebc61f1917377c7917c29451dc44535') { throw 'Incorrect candidate source' }
+          go test -count=1 ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed' }
+          node tests/browser_extension_test.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Browser extension tests failed' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to provision Wails' }
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native browser host failed' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags '-X main.Version=0.5.35'
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to compile the native app' }
+          New-Item ../audit-bin -ItemType Directory -Force | Out-Null
+          Copy-Item build/bin/You-Want-Download.exe '../audit-bin/You-Want-Download-0.5.35-Portable.exe'
+      - name: Inspect reviewed Windows pixels and WebView2 computed style
         shell: pwsh
         run: |
-          New-Item audit-bin -ItemType Directory -Force | Out-Null
-          $app='audit-bin/You-Want-Download-0.5.35-Portable.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.35/You-Want-Download-0.5.35-Portable.exe' -OutFile $app
-          if ((Get-FileHash $app).Hash.ToLowerInvariant() -ne '4c4b96b45a4d20391106112fd7ad73b28f06c7c50e0bd269e35a115293876f70') { throw 'Unexpected baseline bytes' }
-      - name: Inspect real Windows pixels and WebView2 computed style
-        shell: pwsh
-        run: |
-          python -u tests/windows_rc_visual_audit.py 'audit-bin/You-Want-Download-0.5.35-Portable.exe' --sha256 4c4b96b45a4d20391106112fd7ad73b28f06c7c50e0bd269e35a115293876f70 --out audit-result
+          $app=(Resolve-Path 'audit-bin/You-Want-Download-0.5.35-Portable.exe').Path
+          $sha=(Get-FileHash $app).Hash.ToLowerInvariant()
+          python -u tests/windows_rc_visual_audit.py $app --sha256 $sha --out audit-result
           if ($LASTEXITCODE -ne 0) { throw 'WebView2 observation did not finish' }
+      - name: Inspect the independent packaged Browser Import window and switch flow
+        if: always()
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'audit-bin/You-Want-Download-0.5.35-Portable.exe')) { exit 1 }
+          python -u tests/windows_typography_review.py 'audit-bin/You-Want-Download-0.5.35-Portable.exe' --out audit-result/native-functional
+          if ($LASTEXITCODE -ne 0) { throw 'Native screenshot/selector/Import workflow failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ywd-independent-visual-audit
+          name: ywd-independent-visual-candidate
           path: audit-result/**
           if-no-files-found: warn
           retention-days: 10
