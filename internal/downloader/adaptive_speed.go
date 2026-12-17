@@ -40,10 +40,33 @@ type adaptivePacer struct {
 	probeRate                 float64
 	nextProbe                 time.Time
 	fullSince                 time.Time
+	fixed                     bool
+	holdUntil                 time.Time
 }
 
 func newAdaptivePacer(maximum int) *adaptivePacer {
 	return &adaptivePacer{changed: make(chan struct{}), limit: min(16, maximum), max: maximum}
+}
+
+// Numeric limits still start with their configured worker allocation. A
+// measured server throttle can reduce this run's effective admission without
+// changing the stored preference or moving partially downloaded ranges.
+func newFixedPacer(maximum int) *adaptivePacer {
+	p := newAdaptivePacer(maximum)
+	p.fixed = true
+	p.limit = maximum
+	return p
+}
+func (p *adaptivePacer) holdGrowth(until time.Time) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if until.After(p.holdUntil) {
+		p.holdUntil = until
+	}
+	p.clean = 0
 }
 
 // Opt-in Auto uses the user's numeric setting as a ceiling. It learns from
@@ -140,11 +163,14 @@ func (p *adaptivePacer) acquire(ctx context.Context) error {
 // Increase capacity after successfully validated response headers, not only
 // after complete parts. Otherwise a 64-part transfer cannot reach 64 streams.
 func (p *adaptivePacer) accepted() {
-	if p == nil || p.automatic {
+	if p == nil || p.automatic || p.fixed {
 		return
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if time.Now().Before(p.holdUntil) {
+		return
+	}
 	p.clean++
 	if p.clean >= 4 && p.limit < p.max {
 		p.limit = min(p.max, p.limit+8)
@@ -160,7 +186,7 @@ func (p *adaptivePacer) release(ok, _ bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.active--
-	if !ok {
+	if !ok && (!p.fixed || time.Now().Before(p.holdUntil)) {
 		p.limit = max(1, p.limit/2)
 		p.clean = 0
 		if p.automatic {

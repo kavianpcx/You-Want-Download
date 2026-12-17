@@ -80,3 +80,28 @@ func TestNovaAutoPreferenceSurvivesRestart(t *testing.T) {
 		t.Fatalf("wrong persisted settings: %+v", got)
 	}
 }
+
+func TestNovaManualKeepsCapUntilRealThrottle(t *testing.T) {
+	p := newFixedPacer(16)
+	for i := 0; i < 16; i++ {
+		if err := p.acquire(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.release(false, true)
+	if p.limit != 16 {
+		t.Fatal("normal errors must not change the manual effective cap")
+	}
+	p.holdGrowth(time.Now().Add(time.Second))
+	p.release(false, true)
+	if p.limit != 8 || p.active != 14 {
+		t.Fatalf("throttle should reduce admission, not cancel active work: limit=%d active=%d", p.limit, p.active)
+	}
+	for i := 0; i < 14; i++ {
+		p.release(true, true)
+		p.accepted()
+	}
+	if p.limit != 8 || p.active != 0 {
+		t.Fatal("manual mode reopened a throttled burst")
+	}
+}

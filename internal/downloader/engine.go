@@ -1252,6 +1252,8 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	}
 	if automatic && workers > 1 {
 		pacing = newAutomaticPacer(workers)
+	} else if pacing == nil && workers > 1 {
+		pacing = newFixedPacer(workers)
 	}
 	// Reuse the existing speed sampling cadence for Auto. Start with the actual
 	// recovered bytes, so a resumed file cannot inflate the first speed sample.
@@ -1424,7 +1426,9 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 		backoff, rateLimited := rangeRetryAfter(err, time.Now())
 		// Record the deadline before waking other requests blocked by pacing.
 		if rateLimited {
-			coordinator.deferUntil(time.Now().Add(min(backoff, maxInTransferBackoff+time.Second)))
+			until := time.Now().Add(min(backoff, maxInTransferBackoff+time.Second))
+			coordinator.deferUntil(until)
+			pacing.holdGrowth(until.Add(2 * time.Second))
 		}
 		pacing.release(err == nil, attempt == 0)
 		if err == nil {
