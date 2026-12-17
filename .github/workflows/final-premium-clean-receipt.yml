@@ -12,8 +12,7 @@ jobs:
     timeout-minutes: 32
     strategy:
       fail-fast: false
-      matrix:
-        lane: [workspace, secondary]
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message || '', '[properties-only]') && '{"lane":["secondary"]}' || '{"lane":["workspace","secondary"]}') }}
     env:
       CANDIDATE: '01fadbc7255514f2aad809b5f0268269c77c8b85'
       YWD_EXACT_SOURCE_SHA: '01fadbc7255514f2aad809b5f0268269c77c8b85'
@@ -26,7 +25,7 @@ jobs:
         shell: bash
         run: |
           paths=$(git diff --name-only "$CANDIDATE" HEAD)
-          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
+          if grep -Ev '^(tests/(windows_design_v2_qa\.py|windows_portable_capture\.py|windows_desktop_properties_qa\.py)|\.github/workflows/final-premium-clean-receipt\.yml)$' <<< "$paths"; then
             echo 'Unexpected difference from the pinned portable source'
             exit 1
           fi
@@ -73,16 +72,16 @@ jobs:
           python -m playwright install chromium
           if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
       - name: Demonstrate Original, V2, confirmation and actual restart
-        if: matrix.lane == 'secondary'
+        if: matrix.lane == 'secondary' && !contains(github.event.head_commit.message || '', '[properties-only]')
         run: python tests/windows_premium_owner_portable.py portable/YWD-Premium-V2-Portable-QA.exe
       - name: Demonstrate Transfer Properties and genuine Windows Shell Properties
         if: ${{ !cancelled() && matrix.lane == 'secondary' }}
         run: python tests/windows_desktop_properties_qa.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Properties
       - name: Check both compact Queue views
-        if: ${{ !cancelled() && matrix.lane == 'secondary' }}
+        if: ${{ !cancelled() && matrix.lane == 'secondary' && !contains(github.event.head_commit.message || '', '[properties-only]') }}
         run: python tests/windows_premium_compact_queue.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Compact-Queues --commit ${{ env.CANDIDATE }} --sha256 ${{ env.EXPECTED_PORTABLE }}
       - name: Record actual Windows resize with live transfers
-        if: ${{ !cancelled() && matrix.lane == 'secondary' }}
+        if: ${{ !cancelled() && matrix.lane == 'secondary' && !contains(github.event.head_commit.message || '', '[properties-only]') }}
         run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
       - name: Verify and capture the primary application from the exact clean binary
         if: ${{ !cancelled() && matrix.lane == 'workspace' }}

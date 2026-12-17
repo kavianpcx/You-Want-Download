@@ -78,11 +78,16 @@ def run(exe, out, mode, manifest=None):
                 pick(pwin,actual,('Text','Edit'),True,12)
                 btn=pick(pwin,'Windows Properties…',('Button',),False,12)
                 pick(pwin,'Date added',('Text',),False,10)
-                pick(pwin,'Configured default connections',('Text',),False,10)
-                # The Chromium companion regression exercises this collapsed
-                # HTML disclosure. This separate native test verifies the shell
-                # action without depending on WebView's OS-specific summary role.
                 screenshot(pwin,'transfer-properties')
+                if mode=='v2':
+                    # The verified candidate moved diagnostics into Advanced.
+                    # Activate it through the real WebView2 accessibility control.
+                    advanced=pick(pwin,'Advanced',('Button','Group','Text','Custom','Hyperlink'),True,10)
+                    advanced.click_input()
+                    pick(pwin,'Configured default connections',('Text','Group','DataItem'),False,10)
+                    screenshot(pwin,'transfer-properties-advanced')
+                else:
+                    pick(pwin,'Configured default connections',('Text',),False,10)
                 btn.click_input()
                 def shell():
                     for x in desktop.windows():
