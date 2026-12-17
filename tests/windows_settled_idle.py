@@ -115,6 +115,9 @@ def report_benchmark(args):
     u32.GetForegroundWindow.restype = wintypes.HWND
     u32.IsIconic.argtypes = [wintypes.HWND]
     u32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    u32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                               ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    u32.SetWindowPos.restype = wintypes.BOOL
 
     class LastInput(ctypes.Structure):
         _fields_ = [("cbSize", wintypes.UINT), ("dwTime", wintypes.DWORD)]
@@ -174,7 +177,10 @@ def report_benchmark(args):
                         raise InvalidSample("Cannot measure the Windows work area.")
                     width = min(1280, work.right - work.left)
                     height = min(760, work.bottom - work.top)
-                    window.move_window(work.left, work.top, width, height, repaint=True)
+                    # UIAWrapper only describes accessibility elements; position
+                    # the real top-level HWND through Win32 instead.
+                    if not u32.SetWindowPos(window.handle, None, work.left, work.top, width, height, 0x0004):
+                        raise InvalidSample("Cannot set equivalent native window geometry.")
                     positioned = True
                     time.sleep(.25)
                 try:
