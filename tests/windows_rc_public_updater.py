@@ -174,7 +174,7 @@ def verify(args, out, report, temp):
         check=pick(old,'Check for updates',('Button',),True,14)
         wait(check.is_enabled,'Update check button stayed busy',20)
         check.click_input()
-        shown=wait(lambda:text_match(old,'available v'+args.candidate_version),
+        shown=wait(lambda:(text_match(old,'Update available') and text_match(old,'v'+args.candidate_version)),
                    'Old app did not show the exact new public stable version',28)
         pick(old,'Download and install',('Button',),True,12)
         assert psutil.pid_exists(old_pid) and digest(exe)==BASELINE_EXE_SHA
