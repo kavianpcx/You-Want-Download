@@ -227,8 +227,15 @@ jobs:
       - name: Genuine Properties and separate Transfer Properties windows
         id: properties
         run: python tests/windows_desktop_properties_qa.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Properties
-      - name: Record actual Windows resize with live transfers
+      - name: Verify the compact Queue Files and Schedule views
+        id: compact_queues
         if: success() || (failure() && steps.properties.conclusion == 'failure')
+        shell: pwsh
+        run: |
+          $sum = ((Get-Content portable/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          python tests/windows_premium_compact_queue.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Compact-Queues --commit $env:CANDIDATE --sha256 $sum
+      - name: Record actual Windows resize with live transfers
+        if: success() || (failure() && (steps.properties.conclusion == 'failure' || steps.compact_queues.conclusion == 'failure'))
         run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
       - uses: actions/upload-artifact@v4
         if: always()

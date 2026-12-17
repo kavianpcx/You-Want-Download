@@ -111,7 +111,7 @@ def verify(exe,out,commit):
                             clip=region.rectangle()
                             assert clip.height()>=100, rect_box(clip)
                             for filename in names:
-                                entries=[x for x in table.descendants() if x.window_text()==filename and x.is_visible()]
+                                entries=[x for x in table.descendants() if x.element_info.control_type=='DataItem' and x.window_text().startswith(filename+' ') and x.is_visible()]
                                 for entry in entries:
                                     cell=entry.rectangle()
                                     if (cell.width()>0 and cell.height()>0 and cell.top>=max(clip.top,bounds.top,outer.top)

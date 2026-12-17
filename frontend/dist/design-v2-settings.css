@@ -581,6 +581,11 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace>.scheduler-shell{gap:4px}
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-header p{margin-block:0}
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-header{border-block-end:1px solid var(--v2-border)}
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-summary{display:inline;margin:0}
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #v2-queue-operating-state{
+  margin-inline-start:6px;padding:1px 5px;line-height:1.2;font-size:11px;font-weight:400;vertical-align:baseline
+ }
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #v2-queue-operating-state svg{inline-size:12px;block-size:12px}
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-footer{padding-block:4px 2px;gap:3px}
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-footer .queue-feedback:empty{display:none}
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-footer button{min-block-size:32px;padding-block:3px}

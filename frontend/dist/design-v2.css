@@ -125,8 +125,10 @@ html[data-interface-design="v2"] :is(button,input,textarea,select){min-inline-si
 html[data-interface-design="v2"] :is(.primary-btn,.secondary-btn,.v2-title-search,.v2-overflow,.v2-command-input){min-block-size:var(--v2-control)}
 html[data-interface-design="v2"] :is(.primary-btn,.secondary-btn) svg{stroke-width:1.55}
 html[data-interface-design="v2"] .primary-btn svg{color:inherit}
-html[data-interface-design="v2"] .toast{inset-inline-end:var(--v2-gutter);inset-block-end:calc(44px + var(--v2-gap));max-inline-size:min(320px,80vw);pointer-events:none}
-@media(max-height:650px){html[data-interface-design="v2"] .toast:not([hidden]){inset-block-end:48px;max-inline-size:240px}}
+/* Reserve the footer on the fixed container, not the non-positioned toast child. */
+html[data-interface-design="v2"] .notice-stack{inset:auto;inset-inline-end:var(--v2-gutter);inset-block-end:calc(var(--v2-status-height, 36px) + 18px)}
+html[data-interface-design="v2"] .toast{max-inline-size:min(320px,80vw);pointer-events:none}
+@media(max-height:650px){html[data-interface-design="v2"] .toast:not([hidden]){max-inline-size:240px}}
 /* Avoid legacy whole-window tint/texture and preserve the same shell in each palette. */
 html[data-interface-design="v2"]:is([data-theme="cute"],[data-theme="matrix"],[data-theme="cinema"]) :is(.window-chrome,.rail,.main,.table-wrap,.table-header,.download-list,.v2-global-status){background-image:none;}
 html[data-interface-design="v2"][data-theme="cute"]{--v2-bg:#121016;--v2-surface:#1a171e;--v2-elevated:#24212a;}
