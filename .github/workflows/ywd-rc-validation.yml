@@ -1,152 +1,56 @@
-name: Validate 0.5.35 Windows hotfix distribution (no publication)
+name: Verify the public 0.5.35 updater from published 0.5.33
 on:
   push:
-    branches: ['qa/ywd-hotfix-validation']
+    branches: ['qa/ywd-hotfix-public-updater']
 permissions:
   contents: read
-  actions: read
-env:
-  CANDIDATE_SHA: 241c20b259cc59d380c384a46418ef11695371a0
-  YWD_PUBLIC_SETUP_SHA256: 1f691f5da20c0f15d3cfa7cd3040d6cd10ee531161c2273c39103fee7b51f21e
 jobs:
-  distribution:
-    name: Validate exact RC install, packaged browser, and isolated updater
+  public-updater:
     runs-on: windows-latest
-    timeout-minutes: 32
-    strategy:
-      fail-fast: false
-      matrix:
-        scenario: [performance]
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: '1'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Find the normal Windows release package for the exact versioned source
-        id: production
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Wait for the verified stable release to be visible
         shell: pwsh
         run: |
-          for ($i=0; $i -lt 100; $i++) {
-            $id = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/release.yml/runs?head_sha=$env:CANDIDATE_SHA&event=push" --jq '.workflow_runs[] | select(.head_branch=="feat/ywd-v0535-preview") | .id' | Select-Object -First 1
-            if ($id) {
-              $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.name=="you-want-download-windows-x64" and .expired==false) | .id'
-              if ($artifact) { break }
-              $finished = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$id" --jq '.status'
-              if ($finished -eq 'completed') { throw 'Normal release workflow stopped before building Windows assets' }
+          $ready=$false
+          for ($i=0; $i -lt 50; $i++) {
+            try {
+              $head=@{'User-Agent'='YWD-public-update-QA';'Cache-Control'='no-cache'}
+              $rel=Invoke-RestMethod 'https://api.github.com/repos/kavianpcx/You-Want-Download/releases/latest' -Headers $head -TimeoutSec 10
+              if ($rel.tag_name -eq 'v0.5.35' -and -not $rel.prerelease -and -not $rel.draft -and $rel.assets.Count -eq 6) {
+                $m=Invoke-RestMethod 'https://github.com/kavianpcx/You-Want-Download/releases/latest/download/update-manifest.json' -Headers $head -TimeoutSec 10
+                if ($m.tag_name -eq 'v0.5.35') { $ready=$true;break }
+              }
+              if ($rel.tag_name -notin @('v0.5.33','v0.5.35')) { throw 'Another stable version is now active' }
+            } catch {
+              if ($_.Exception.Message -like '*Another stable*') { throw }
+              Write-Host 'Stable manifest not ready yet.'
             }
             Start-Sleep 12
           }
-          if (-not $artifact) { throw 'Exact production package was not available' }
-          "run=$id" >> $env:GITHUB_OUTPUT
-      - uses: actions/download-artifact@v4
-        with:
-          name: you-want-download-windows-x64
-          path: qa-package
-          run-id: ${{ steps.production.outputs.run }}
-          github-token: ${{ github.token }}
-      - name: Record exact Windows hashes and package version
-        shell: pwsh
-        run: |
-          $files=@(Get-ChildItem qa-package -File | Sort-Object Name)
-          if ($files.Count -ne 3) { throw 'Unexpected Windows asset set' }
-          $portable=(Resolve-Path 'qa-package/You-Want-Download-0.5.35-Portable.exe').Path
-          $sha=(Get-FileHash $portable).Hash.ToLowerInvariant()
-          $bytes=[IO.File]::ReadAllBytes($portable)
-          $ascii=[Text.Encoding]::ASCII.GetString($bytes)
-          if (-not $ascii.Contains('main.Version=0.5.35 ')) { throw 'Missing expected exact Go link-time version' }
-          $wide=[Text.Encoding]::Unicode.GetString($bytes)
-          if ($wide -notmatch 'ProductVersion\x00{1,4}0[.]5[.]35\x00') { throw 'Missing expected embedded PE ProductVersion string' }
-          $version='0.5.35'
-          New-Item qa-rc-provenance -ItemType Directory -Force | Out-Null
-          [ordered]@{candidate=$env:CANDIDATE_SHA;buildRun='${{ steps.production.outputs.run }}';version=$version;files=@($files | ForEach-Object { [ordered]@{name=$_.Name;bytes=$_.Length;sha256=(Get-FileHash $_.FullName).Hash.ToLowerInvariant()} })} | ConvertTo-Json -Depth 6 | Set-Content qa-rc-provenance/package.json -Encoding utf8NoBOM
-      - uses: actions/setup-python@v5
-        if: matrix.scenario != 'updater'
-        with:
-          python-version: '3.12'
-      - name: Clean and in-place setup over the pinned public v0.5.33
-        if: matrix.scenario == 'install'
+          if (-not $ready) { throw 'Verified 0.5.35 is not yet available publicly' }
+      - name: Verify genuine public discovery, verified NSIS install, restart and byte-range recovery
         shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
-          if ($LASTEXITCODE -ne 0) { throw 'Install harness dependencies failed' }
-          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-Public-0.5.33.exe'
-          Invoke-WebRequest -Uri 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.33/You-Want-Download-0.5.33-x64-Setup.exe' -OutFile $base
-          python -u tests/windows_rc_install.py --candidate 'qa-package/You-Want-Download-0.5.35-x64-Setup.exe' --baseline $base --baseline-sha256 $env:YWD_PUBLIC_SETUP_SHA256 --portable 'qa-package/You-Want-Download-0.5.35-Portable.exe' --candidate-version 0.5.35 --expect-candidate-ahead --out qa-rc-install
-      - name: Test Chrome and Edge with the actual installed application
-        if: matrix.scenario == 'browsers'
-        shell: pwsh
-        run: |
-          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0
-          if ($LASTEXITCODE -ne 0) { throw 'Browser harness dependencies failed' }
-          $target=Join-Path $env:RUNNER_TEMP 'You Want Download RC browser'
-          $installer=(Resolve-Path 'qa-package/You-Want-Download-0.5.35-x64-Setup.exe').Path
-          $p=Start-Process -FilePath $installer -ArgumentList ('/S /D=' + $target) -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
-          $base=Join-Path $env:RUNNER_TEMP 'ywd-public-browser.zip'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.33/You-Want-Download-0.5.33-browser-windows-x64.zip' -OutFile $base
-          if ((Get-FileHash $base -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'ced8d231baa7c4f555c39708c2aa7cee743d50809872bf153b0406f977129d0f') { throw 'Public browser bundle digest mismatch' }
-          Expand-Archive $base -DestinationPath public-extension
-          $old=(Get-ChildItem 'public-extension' -Filter 'manifest.json' -Recurse | Select-Object -First 1).FullName
-          if (-not $old) { throw 'Public browser bundle manifest missing' }
-          python -u tests/windows_rc_extension.py (Join-Path $target 'You-Want-Download.exe') --portable-exe 'qa-package/You-Want-Download-0.5.35-Portable.exe' --baseline-manifest $old --out qa-rc-browser
-      - name: Run existing workflows, varied connections, and repeated native imports
-        if: matrix.scenario == 'workflows'
-        shell: pwsh
-        run: |
-          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
-          if ($LASTEXITCODE -ne 0) { throw 'Workflow harness dependencies failed' }
-          $target=Join-Path $env:RUNNER_TEMP 'You Want Download RC workflows'
-          $installer=(Resolve-Path 'qa-package/You-Want-Download-0.5.35-x64-Setup.exe').Path
-          $p=Start-Process -FilePath $installer -ArgumentList ('/S /D=' + $target) -Wait -PassThru
-          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
-          $app=Join-Path $target 'You-Want-Download.exe'
-          if ((Get-FileHash $app).Hash -ne (Get-FileHash 'qa-package/You-Want-Download-0.5.35-Portable.exe').Hash) { throw 'Workflow executable SHA-256 mismatch' }
-          python -u tests/windows_rc_workflows.py $app --output qa-rc-workflows
-      - name: Preflight the release screenshot driver on real, unmodified Windows RC
-        if: matrix.scenario == 'docs'
-        shell: pwsh
-        run: |
-          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
-          if ($LASTEXITCODE -ne 0) { throw 'Documentation capture harness dependencies failed' }
-          python -u tests/windows_typography_review.py 'qa-package/You-Want-Download-0.5.35-Portable.exe' --out qa-rc-docs
-      - uses: actions/setup-go@v5
-        if: matrix.scenario == 'updater'
-        with:
-          go-version: '1.24.x'
-      - name: Reject tampered bytes, install approved NSIS bytes and relaunch via the existing updater
-        if: matrix.scenario == 'updater'
-        shell: pwsh
-        run: |
-          New-Item qa-rc-updater -ItemType Directory -Force | Out-Null
-          $env:YWD_RC_UPDATER_INSTALLER=(Resolve-Path 'qa-package/You-Want-Download-0.5.35-x64-Setup.exe').Path
-          $env:YWD_RC_UPDATER_EXE=(Resolve-Path 'qa-package/You-Want-Download-0.5.35-Portable.exe').Path
-          $env:YWD_RC_UPDATER_VERSION='v0.5.35'
-          go test ./internal/updater -v -count=1 -timeout 4m 2>&1 | Tee-Object 'qa-rc-updater/updater-tests.log'
-          if ($LASTEXITCODE -ne 0) { throw 'Isolated updater tests failed' }
-      - name: Compare repeated native startup and resource use
-        if: matrix.scenario == 'performance'
-        shell: pwsh
-        run: |
-          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
-          if ($LASTEXITCODE -ne 0) { throw 'Startup harness dependencies failed' }
-          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.34-Portable.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.34-rc.1/You-Want-Download-0.5.34-Portable.exe' -OutFile $base
-          $candidate=(Resolve-Path 'qa-package/You-Want-Download-0.5.35-Portable.exe').Path
-          $hash=(Get-FileHash $candidate).Hash.ToLowerInvariant()
-          python -u tests/windows_rc_startup_compare.py --baseline $base --candidate $candidate --baseline-sha256 '654ca23939b48a3cb241b686757075b386d98767edebfbda54dd9a78b43af708' --candidate-sha256 $hash --output qa-perf
-          if ($LASTEXITCODE -ne 0) { throw 'Comparative startup verification failed' }
+          if ($LASTEXITCODE -ne 0) { throw 'Required native test dependencies failed' }
+          $base=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.33-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.33/You-Want-Download-0.5.33-x64-Setup.exe' -OutFile $base
+          if ((Get-FileHash $base).Hash.ToLowerInvariant() -ne '1f691f5da20c0f15d3cfa7cd3040d6cd10ee531161c2273c39103fee7b51f21e') { throw 'Official baseline SHA mismatch' }
+          python -u tests/windows_rc_public_updater.py --baseline $base --candidate-version 0.5.35 --candidate-setup-sha256 6a18f5ab00919b404bce4b66dcb9042b14076dae20902920b6d5ea5046bd4693 --candidate-exe-sha256 4c4b96b45a4d20391106112fd7ad73b28f06c7c50e0bd269e35a115293876f70 --out qa-public-updater
+          if ($LASTEXITCODE -ne 0) { throw 'The real stable updater verification did not pass' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ywd-hotfix-0535-${{ matrix.scenario }}
-          path: |
-            qa-rc-install/*
-            qa-rc-browser/*
-            qa-rc-updater/*
-            qa-rc-workflows/*
-            qa-rc-docs/*
-            qa-rc-provenance/*
-            qa-perf/**
+          name: ywd-0.5.35-public-updater
+          path: qa-public-updater/*
           if-no-files-found: warn
           retention-days: 10
