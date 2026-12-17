@@ -124,8 +124,21 @@ def capture(win,out,label,display,data,flow,sizes=True):
     else:bounds=(r.left,r.top,r.right,r.bottom)
     mouse.move(coords=(bounds[2]-2,bounds[3]-2))
     time.sleep(.45)
-    ImageGrab.grab(bounds,all_screens=True).save(out/(label+'.png'))
-    (out/(label+'.json')).write_text(json.dumps(dict(window=m,bounds=bounds,webview=render_observation(data),fixture=flow()),ensure_ascii=False,indent=2),encoding='utf-8')
+    shot=ImageGrab.grab(bounds,all_screens=True).convert('RGB')
+    shot.save(out/(label+'.png'))
+    web=render_observation(data)
+    marks={}
+    def glyph_pixels(box):
+        scale=web.get('devicePixelRatio') or 1
+        left,top,w,h=box
+        xyxy=tuple(round(n*scale) for n in (left+2,top+2,left+w-2,top+h-2))
+        swatch=shot.crop(xyxy)
+        return sum(1 for r,g,b in swatch.getdata() if r>=185 and g>=185 and b>=185)
+    if web.get('selectionMarkRect') and label.endswith('-1440x900-archive-and-open-details'):
+        marks['selectedDownloadCheckLightPixels']=glyph_pixels(web['selectionMarkRect'])
+    if label.endswith('-1440x900-weekly-queues'):
+        marks['weeklyScheduleChecks']={name:glyph_pixels(box) for name,*box in web.get('scheduleCheckRects',[])}
+    (out/(label+'.json')).write_text(json.dumps(dict(window=m,bounds=bounds,webview=web,fixture=flow(),nativeGlyphChecks=marks),ensure_ascii=False,indent=2),encoding='utf-8')
 
 def ensure_live(data,flow):
     def check():
@@ -156,7 +169,10 @@ def run(exe,out,label,host,flow,design='v2'):
             if design.startswith('rtl-'):
                 _,actual=switch((1440,900)); U.ShowWindow(w.handle,9); U.ShowWindow(w.handle,3)
                 assert actual==(1440,900),actual
-                click_button(w,'Settings');click_button(w,'General')
+                ensure_live(data,flow)
+                click_button(w,'Settings')
+                wait(lambda:render_observation(data).get('stage')=='settings-screen','Settings screen did not show before selecting locale',8)
+                click_button(w,'General')
                 combo=pick(w,'App language',('ComboBox',),True,12)
                 combo.click_input()
                 target=int(design.split('-')[-1])
@@ -251,6 +267,11 @@ def main():
                 diagnostics[mode]=str(e)
                 (a.out/(mode+'-trace.txt')).write_text(__import__('traceback').format_exc(),encoding='utf-8')
             finally:(a.out/(mode+'-http-evidence.json')).write_text(json.dumps(flow(),indent=2))
+    probe=a.out/(a.label+'-1440x900-archive-and-open-details.json')
+    if probe.is_file():
+        marks=json.loads(probe.read_text(encoding='utf-8')).get('nativeGlyphChecks',{})
+        if marks.get('selectedDownloadCheckLightPixels',0)<3:
+            diagnostics['selectedDownloadCheckGlyph']='Selected download lost its light checkmark pixels: '+str(marks)
     if diagnostics:
         (a.out/'errors.json').write_text(json.dumps(diagnostics,indent=2,ensure_ascii=False),encoding='utf-8')
         raise AssertionError(diagnostics)

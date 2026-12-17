@@ -29,6 +29,10 @@ payload="""(function () {
     result.chartPoints=document.querySelector('.v2-hero-chart polyline')?.getAttribute('points')||'';
     result.inspectorPoints=document.querySelector('#details polyline')?.getAttribute('points')||'';
     result.detailVisible=!!visible(document.querySelector('#details'));
+    const checked=document.querySelector('#download-list input.row-select:checked');
+    if(checked){const b=checked.getBoundingClientRect();result.selectionMarkRect=[b.x,b.y,b.width,b.height];}
+    result.scheduleCheckRects=[...document.querySelectorAll('#queue-schedule-settings input[type=checkbox]:checked')].filter(visible).map(input=>{const b=input.getBoundingClientRect();return [input.id,b.x,b.y,b.width,b.height]});
+
     result.parts=[...document.querySelectorAll('.v2-package-row progress')].length;
     result.visibleArchiveChildren=[...document.querySelectorAll('.v2-package-child:not(.v2-package-more)')].filter(e=>e.getBoundingClientRect().top<document.querySelector('#download-list')?.getBoundingClientRect().bottom).length;
     result.disclosure=document.querySelector('[data-part=package-more]')?.textContent?.trim()||'';
