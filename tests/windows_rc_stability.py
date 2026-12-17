@@ -76,7 +76,11 @@ def run(args, out, summary):
                             marks[name]['last_server_write_s']=time.monotonic()
                             marks[name]['server_bytes']=marks[name].get('server_bytes',0)+min(65536,last-i+1)
                         if i+65536<=last:time.sleep(.02)
-            except OSError: pass
+            except OSError as exc:
+                if large:
+                    with lock:
+                        marks.setdefault(name,{}).setdefault('socket_write_errors',[]).append(
+                            dict(first=first,last=last,winerror=getattr(exc,'winerror',None),message=str(exc)))
 
     with tempfile.TemporaryDirectory(prefix='ywd-rc-soak-',ignore_cleanup_errors=True) as temp, managed_server(Fixture) as server:
         host=f'http://127.0.0.1:{server.server_port}'
@@ -144,15 +148,30 @@ def run(args, out, summary):
                 assert entry.get_value().strip()==expected_url,'Clipboard did not populate the exact QA link'
                 button.click_input()
                 log_sample('submitted')
+                observed_phases={}
                 def completed():
-                    if not target.is_file() or target.stat().st_size!=len(DATA):return False
-                    jobs=json.loads(state.read_text(encoding='utf-8-sig'))['items']
-                    return next((j for j in jobs if j['fileName']==name and j['status']=='completed'),None)
+                    now=time.monotonic()
+                    try:
+                        if target.is_file() and target.stat().st_size==len(DATA):
+                            observed_phases.setdefault('first_full_file_s',now)
+                        records=json.loads(state.read_text(encoding='utf-8-sig'))['items']
+                    except (OSError,ValueError) as exc:
+                        observed_phases['state_read_errors']=observed_phases.get('state_read_errors',0)+1
+                        observed_phases['last_state_read_error']=str(exc)
+                        return None
+                    job=next((j for j in records if j.get('fileName')==name or j.get('url')==expected_url),None)
+                    if job:
+                        observed_phases.setdefault('first_durable_row_s',now)
+                        observed_phases['last_durable_status']=job.get('status')
+                        if job.get('status')=='completed':
+                            observed_phases.setdefault('first_durable_completion_s',now)
+                    return job if ('first_full_file_s' in observed_phases and
+                                   job and job.get('status')=='completed') else None
                 try:
                     wait(completed,'Download not durably complete',25)
                 except (AssertionError,TimeoutError) as error:
                     failure=dict(cycle=count,elapsed_s=time.monotonic()-start,error=str(error),
-                                 process_exit=proc.poll(),target_exists=target.exists(),
+                                 process_exit=proc.poll(),observation=observed_phases,target_exists=target.exists(),
                                  target_size=target.stat().st_size if target.is_file() else None)
                     with lock:failure['http']=dict(marks.get(name,{}))
                     try:
@@ -173,7 +192,7 @@ def run(args, out, summary):
                 with lock: transfer=dict(marks.get(name,{}))
                 if transfer.get('server_bytes')!=len(DATA): raise AssertionError(f'Unexpected server bytes: {transfer}')
                 summary['cycles'].append(dict(number=count,sha256=DIGEST,server_payload_s=transfer['last_server_write_s']-transfer['first_request_s'],
-                    observed_durable_tail_s=observed-transfer['last_server_write_s']))
+                    observed_durable_tail_s=observed-transfer['last_server_write_s'],observation=observed_phases))
                 action(w,'Settings'); action(w,'Downloads')
                 action(w,'All downloads')
                 log_sample('navigation')

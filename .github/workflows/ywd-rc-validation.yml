@@ -1,7 +1,7 @@
-name: Investigate installed V2 stability timeout
+name: Investigate the 36-minute timeout on the exact public 0.5.35
 on:
   push:
-    branches: ['qa/ywd-rc-stability-repro']
+    branches: ['qa/ywd-0535-stability-audit']
 permissions:
   contents: read
 jobs:
@@ -29,15 +29,15 @@ jobs:
       - name: Download exact public setup and verify installed executable
         shell: pwsh
         run: |
-          $uri='https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.34-rc.1/You-Want-Download-0.5.34-x64-Setup.exe'
-          $installer=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.34-x64-Setup.exe'
+          $uri='https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.35/You-Want-Download-0.5.35-x64-Setup.exe'
+          $installer=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.35-x64-Setup.exe'
           Invoke-WebRequest $uri -OutFile $installer
-          if ((Get-FileHash $installer).Hash.ToLowerInvariant() -ne '8d7c2449a63bd6743a15dc64e311bf6e4695ba4bc48f65916651c13f82fd765e') { throw 'Unexpected public setup SHA-256' }
+          if ((Get-FileHash $installer).Hash.ToLowerInvariant() -ne '6a18f5ab00919b404bce4b66dcb9042b14076dae20902920b6d5ea5046bd4693') { throw 'Unexpected public setup SHA-256' }
           $target=Join-Path $env:RUNNER_TEMP 'You Want Download public RC stability'
           $p=Start-Process -FilePath $installer -ArgumentList ('/S /D=' + $target) -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Exact public installer failed' }
           $app=Join-Path $target 'You-Want-Download.exe'
-          if ((Get-FileHash $app).Hash.ToLowerInvariant() -ne '654ca23939b48a3cb241b686757075b386d98767edebfbda54dd9a78b43af708') { throw 'Installed app differs from exact tested portable' }
+          if ((Get-FileHash $app).Hash.ToLowerInvariant() -ne '4c4b96b45a4d20391106112fd7ad73b28f06c7c50e0bd269e35a115293876f70') { throw 'Installed app differs from exact tested portable' }
           "YWD_STABILITY_APP=$app" >> $env:GITHUB_ENV
       - name: Record isolated HTTP, CPU, memory, integrity and any timeout
         shell: pwsh
@@ -49,7 +49,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ywd-prerelease-stability-${{ matrix.id }}
+          name: ywd-0535-stability-${{ matrix.id }}
           path: qa-stability/*
           if-no-files-found: warn
           retention-days: 10
