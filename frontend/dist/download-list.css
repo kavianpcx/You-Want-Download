@@ -225,7 +225,7 @@ html:not(.properties-companion-window) #download-properties[open]:not(:modal){
 html[data-interface-design="v2"] #details :is(#detail-path,#detail-url){
  display:block;overflow-wrap:anywhere;unicode-bidi:isolate;max-inline-size:100%;text-align:start;
 }
-:root:is([data-interface-design="v2"],[data-properties-design="v2"]) #download-properties .properties-footer{
+#download-properties .properties-footer{
  position:sticky;bottom:0;background:var(--panel);border-block-start:1px solid var(--line);
  padding-block:8px;display:grid;gap:8px;
 }
