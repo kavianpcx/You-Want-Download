@@ -135,6 +135,9 @@
   const target=document.querySelector('[data-id="qa-long"] .file-text strong');
   const scroll=document.getElementById('settings-scroll');
   const details=document.querySelector('#details:not([hidden])');
+  const errorCopy=details?.querySelector('button[aria-label="Copy error details"]');
+  const errorRect=errorCopy?.getBoundingClientRect(), detailsRect=details?.getBoundingClientRect();
+
   sample.longFile={
    shownSuffix:target?.querySelector('.multipart-suffix')?.textContent,
    fileName:target?.dataset.v2Tip,
@@ -146,6 +149,9 @@
    menuInViewport:inViewport(menu),
    detailName:details?.querySelector('#details-title')?.textContent,
    technicalError:details?.querySelector('#detail-error')?.textContent,
+   detailsRect:detailsRect?.toJSON(),detailScrollHeight:details?.scrollHeight,detailClientHeight:details?.clientHeight,
+   errorCopyRect:errorRect?.toJSON(),
+   errorCopyReachable:!!(errorCopy&&detailsRect&&errorRect&&inViewport(errorCopy)&&errorRect.top>=detailsRect.top&&errorRect.bottom<=detailsRect.bottom),
    emptyText:document.querySelector('#download-list .empty strong')?.textContent,
    mountedLongRow:!!target
   };

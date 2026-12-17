@@ -682,15 +682,44 @@ def main():
                     send_keys('{ESC}')
             def scene_details(label):
                 prepare_long()
-                point=file_point(sample_layout(w,'premium-long-error-anchor-'+label))
+                anchor=sample_layout(w,'premium-long-error-anchor-'+label)
+                point=file_point(anchor)
                 mouse.click(coords=point)
                 try:
-                    pick(w,'Copy error details',('Button',),True,8)
-                    details=sample_layout(w,'premium-long-error-details-'+label)['longFile']
+                    pick(w,'Close details',('Button',),True,8)
+                    # Verify the full diagnostic before scrolling. The old
+                    # native locator incorrectly assumed its action was above
+                    # the fold in the overlay. Use an actual pointer wheel.
+                    current=sample_layout(w,'premium-long-error-before-scroll-'+label)
+                    details=current['longFile']
                     assert details['detailName']==long_name and details['technicalError'].endswith(long_url), details
+                    origin=wintypes.POINT(0,0)
+                    if not ctypes.windll.user32.ClientToScreen(ctypes.c_void_p(w.handle),ctypes.byref(origin)):
+                        raise ctypes.WinError()
+                    def screen_point(rect):
+                        dpr=current['viewport']['dpr']
+                        return (origin.x+round(dpr*(rect['x']+rect['width']/2)),
+                                origin.y+round(dpr*(rect['y']+rect['height']/2)))
+                    if not details['errorCopyReachable']:
+                        target=screen_point(details['detailsRect'])
+                        for _ in range(3):
+                            mouse.scroll(coords=target,wheel_dist=-9)
+                            time.sleep(.25)
+                            details=sample_layout(w,'premium-long-error-scroll-'+label)['longFile']
+                            if details['errorCopyReachable']:break
+                    assert details['errorCopyReachable'], ('Copy action not reachable after scrolling Details',label,details)
                     pic(w,f'premium-long-error-details-{label}')
+                    clipboard(w,'YWD-QA-COPY-PENDING')
+                    mouse.click(coords=screen_point(details['errorCopyRect']))
+                    def copied_error():
+                        win32clipboard.OpenClipboard(w.handle)
+                        try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==details['technicalError']
+                        finally:win32clipboard.CloseClipboard()
+                    wait(copied_error,'Native clipboard did not receive the full technical error',8)
                 finally:
-                    click(w,'Close details',timeout=6)
+                    send_keys('{ESC}')
+                    try:click(w,'Close details',timeout=2)
+                    except AssertionError:pass
             def scene_no_results(label):
                 prepare_long()
                 search=pick(w,'Search downloads',('Edit',),True,8)
