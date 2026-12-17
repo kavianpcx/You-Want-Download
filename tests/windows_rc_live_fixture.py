@@ -12,6 +12,7 @@ from windows_typography_review import seed, native_window, click_button, PACKAGE
 from windows_rc_probe_details import U, REQUESTS, current, switch, metrics
 from PIL import ImageGrab
 
+HERO_ONLY=os.environ.get('YWD_VISUAL_HERO_ONLY')=='1'
 MIB=1024**2
 LIVE={
     'Workstation recovery media.part01.rar': 1024*MIB,
@@ -87,7 +88,7 @@ def prepare(home, host, design='v2'):
     first.update(status='queued',downloaded=0,total=next(iter(LIVE.values())),createdAt='2026-01-02T10:00:00Z')
     Path(first['target']).unlink()
     for i,(name,size) in enumerate(list(LIVE.items())[1:]):
-        rows.append(dict(id=f'native-active-{i}',fileName=name,directory=str(sink),target=str(sink/name),
+        rows.insert(1+i,dict(id=f'native-active-{i}',fileName=name,directory=str(sink),target=str(sink/name),
                            status='queued',total=size,downloaded=0,createdAt='2026-01-01T10:00:00Z'))
     name='Long archive - گزارش بازبینی پروژه - وثائق التدريب - multiple destinations and workstations - snapshot-2026.tar.gz'
     rows.append(dict(id='native-long-name',fileName=name,directory=str(sink),target=str(sink/name),
@@ -153,7 +154,7 @@ def run(exe,out,label,host,flow,design='v2'):
                 time.sleep(2)
                 capture(w,out,label+'-original-appearance',actual,data,flow)
                 return
-            for request in REQUESTS:
+            for request in (((1440,900),) if HERO_ONLY else REQUESTS):
                 result,actual=switch(request)
                 if actual!=request:raise AssertionError(f'Physical display unavailable: {request}, actual {actual} ({result})')
                 U.ShowWindow(w.handle,9); U.ShowWindow(w.handle,3)
@@ -175,7 +176,7 @@ def run(exe,out,label,host,flow,design='v2'):
                     (out/(here+'-archive-disclosure.json')).write_text(json.dumps({'keyboardAccessibleButton':'Show 7 more parts','firstRevealed':PACKAGE+'.part07.rar','visibleAfterInvoke':True}))
                 click_button(w,'Close details')
                 click_button(w,PACKAGE)
-                if request==(1440,900):
+                if request==(1440,900) and not HERO_ONLY:
                     click_button(w,'Queues');click_button(w,'Media production')
                     pick(w,'Media production',('Text','Header','Heading'),False,10)
                     capture(w,out,here+'-weekly-queues',actual,data,flow)
@@ -188,6 +189,7 @@ def run(exe,out,label,host,flow,design='v2'):
                         capture(w,out,here+'-settings-'+expected,actual,data,flow)
                     click_button(w,'Updates');time.sleep(1.5)
                     capture(w,out,here+'-updates',actual,data,flow)
+            if HERO_ONLY:return
             _,actual=switch((1440,900)); U.ShowWindow(w.handle,9); U.ShowWindow(w.handle,3)
             here=f'{label}-{actual[0]}x{actual[1]}'
             inbox=config/'browser-inbox';inbox.mkdir(exist_ok=True)
@@ -251,7 +253,8 @@ def main():
     p.add_argument('--out',type=Path,required=True)
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     (a.out/'build.json').write_text(json.dumps(dict(source=a.source_sha,design='V2 optional; Original tested independently',observationOnly=True,history='synthetic local fixtures',rates='actual throttled loopback HTTP transfers; no injected speed points'),indent=2))
-    with local_fixture() as (host,flow):run(a.exe,a.out,a.label,host,flow,'original')
+    if not HERO_ONLY:
+        with local_fixture() as (host,flow):run(a.exe,a.out,a.label,host,flow,'original')
     with local_fixture() as (host,flow):
         try:run(a.exe,a.out,a.label,host,flow,'v2')
         finally:(a.out/'http-evidence.json').write_text(json.dumps(flow(),indent=2))
