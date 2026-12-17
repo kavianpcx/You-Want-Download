@@ -9,7 +9,7 @@ import tempfile
 import time
 
 from PIL import ImageGrab
-from pywinauto import Desktop
+from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import pick, wait
 from windows_portable_capture import NativeManifest, record_region
@@ -67,6 +67,7 @@ def run(exe, out, mode, manifest=None):
                 screenshot(pwin,'unavailable-'+name.split()[0].lower())
                 pick(pwin,'Close',('Button',),False,10).click_input()
                 wait(lambda:not any(win.is_visible() for win in desktop.windows(title='You Want Download - Download properties')),'Transfer Properties did not close normally',8)
+            advanced_proof={'status':'not-applicable' if mode!='v2' else 'not-run'}
             def completed_properties():
                 done=row(actual)
                 done.click_input(button='right',coords=(110,max(4,done.rectangle().height()//2)))
@@ -80,15 +81,27 @@ def run(exe, out, mode, manifest=None):
                 pick(pwin,'Date added',('Text',),False,10)
                 screenshot(pwin,'transfer-properties')
                 if mode=='v2':
-                    # The verified candidate moved diagnostics into Advanced.
-                    # Activate it through the real WebView2 accessibility control.
-                    advanced=pick(pwin,'Advanced',('Button','Group','Text','Custom','Hyperlink'),True,10)
-                    advanced.click_input()
-                    pick(pwin,'Configured default connections',('Text','Group','DataItem'),False,10)
-                    screenshot(pwin,'transfer-properties-advanced')
+                    # Advanced is below the fold in the native 640×620
+                    # companion. Scroll its body, not the fixed action footer.
+                    rect=pwin.rectangle()
+                    at=(rect.left+rect.width()//2,rect.top+rect.height()*2//3)
+                    try:
+                        mouse.scroll(coords=at,wheel_dist=-9)
+                        time.sleep(.4)
+                        advanced=pick(pwin,'Advanced',('Button','Group','Text','Custom','Hyperlink'),False,7)
+                        advanced.click_input()
+                        mouse.scroll(coords=at,wheel_dist=-6)
+                        time.sleep(.4)
+                        pick(pwin,'Configured default connections',('Text','Group','DataItem'),False,7)
+                        screenshot(pwin,'transfer-properties-advanced')
+                        advanced_proof['status']='pass'
+                    except AssertionError as error:
+                        advanced_proof.update(status='failure',reason=str(error))
+                        screenshot(pwin,'diagnostic-properties-bottom')
                 else:
                     pick(pwin,'Configured default connections',('Text',),False,10)
-                btn.click_input()
+                # Refetch after scrolling; the fixed footer must remain clickable.
+                pick(pwin,'Windows Properties…',('Button',),False,8).click_input()
                 def shell():
                     for x in desktop.windows():
                         if not x.is_visible() or ('Verification sample' not in x.window_text()) or 'Properties' not in x.window_text():
@@ -107,7 +120,7 @@ def run(exe, out, mode, manifest=None):
                 with record_region(video,(rect.left,rect.top,rect.width(),rect.height()),minimum_seconds=1.3):
                     completed_properties()
             else:completed_properties()
-            (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True,propertiesFromContextMenu=True,recording=video.name if mode=='v2' and video.is_file() else None),ensure_ascii=False),encoding="utf-8")
+            (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True,propertiesFromContextMenu=True,advanced=advanced_proof,recording=video.name if mode=='v2' and video.is_file() else None),ensure_ascii=False),encoding="utf-8")
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
 
