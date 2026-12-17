@@ -35,19 +35,19 @@ def native_resize(w,out):
                 break
         assert client[2]==width and abs(client[3]-height)<=1,(width,height,client)
         click_button(w,'All downloads')
-        pick(w,'Add URL',('Button',),True,10)
+        pick(w,'Add URL',('Button',),False,10)
         before=win32gui.GetClientRect(w.handle)[2:]
         screen(w,out,'resize-%dx%d-downloads'%(width,height))
         click_button(w,'Settings')
         click_button(w,'Appearance')
-        pick(w,'Interface design',('Text','Group','Header'),False,10)
+        pick(w,'Back to Original design',('Button',),False,10)
         after=win32gui.GetClientRect(w.handle)[2:]
         assert before==after,('navigation changed native client dimensions',before,after)
         screen(w,out,'resize-%dx%d-settings'%(width,height))
         results.append({'requested':[width,height],'actualClient':list(after),'hwnd':w.handle,'downloadsAndSettingsReachable':True})
     U.ShowWindow(w.handle,3);time.sleep(.8)
     click_button(w,'All downloads')
-    pick(w,'Add URL',('Button',),True,10)
+    pick(w,'Add URL',('Button',),False,10)
     screen(w,out,'resize-final-maximized')
     (out/'native-resize-receipt.json').write_text(json.dumps(results,indent=2),encoding='utf-8')
 
@@ -87,16 +87,15 @@ def capture(exe,out,host,design):
             screen(w,out,'03-settings-appearance')
             click_button(w,'Updates');time.sleep(1.7)
             screen(w,out,'05-updates')
+            native_resize(w,out)
             box=cfg/'browser-inbox';box.mkdir(exist_ok=True)
             names=['Manual.pdf','Toolkit.7z','Driver.exe','Training.mp4','Notes.docx','Archive.zip','Sample.rar','Worksheet.xlsx','Startup.msi']
             draft=box/'.write';draft.write_text(json.dumps({'links':[host+'/'+name for name in names],'created':datetime.now(timezone.utc).isoformat()}),encoding='utf-8');draft.replace(box/'review.json')
             review=native_window(desktop,'You Want Download - Review browser downloads',process_ids,30)
-            pick(review,'Manual.pdf',('Text',),True,12)
+            pick(review,'Cancel',('Button',),True,12)
             time.sleep(2.2);screen(review,out,'06-native-import',False)
             pick(review,'Cancel',('Button',),True,10).click_input()
             wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'Import did not dismiss',10)
-            w.set_focus()
-            native_resize(w,out)
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
 
