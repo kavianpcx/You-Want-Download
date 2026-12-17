@@ -358,8 +358,16 @@ html[data-interface-design="v2"] #details .v2-inspector-heading{
  padding-block-end:10px;border-block-end:1px solid var(--v2-border);
 }
 @media(max-width:1279px),(max-height:739px){
+ html[data-interface-design="v2"] #details:not([hidden]){scroll-padding-block-start:96px}
  html[data-interface-design="v2"] #details .v2-inspector-heading{
   position:sticky;inset-block-start:-14px;z-index:2;background:var(--v2-surface);padding-block-start:8px
+ }
+ /* A long filename must not turn the sticky identity into an overlay
+    over every scrolled action. The full title remains in the tooltip,
+    accessibility tree, and adjacent Copy filename action. */
+ html[data-interface-design="v2"] #details #details-title{
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;text-overflow:ellipsis
  }
 }
 html[data-interface-design="v2"] #details .v2-inspector-heading .detail-action-buttons{grid-row:1;grid-column:2;justify-self:end}

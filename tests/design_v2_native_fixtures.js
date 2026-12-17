@@ -137,6 +137,7 @@
   const details=document.querySelector('#details:not([hidden])');
   const errorCopy=details?.querySelector('button[aria-label="Copy error details"]');
   const errorRect=errorCopy?.getBoundingClientRect(), detailsRect=details?.getBoundingClientRect();
+  const errorHit=errorRect?document.elementFromPoint(errorRect.x+errorRect.width/2,errorRect.y+errorRect.height/2):null;
 
   sample.longFile={
    shownSuffix:target?.querySelector('.multipart-suffix')?.textContent,
@@ -151,7 +152,7 @@
    technicalError:details?.querySelector('#detail-error')?.textContent,
    detailsRect:detailsRect?.toJSON(),detailScrollHeight:details?.scrollHeight,detailClientHeight:details?.clientHeight,
    errorCopyRect:errorRect?.toJSON(),
-   errorCopyReachable:!!(errorCopy&&detailsRect&&errorRect&&inViewport(errorCopy)&&errorRect.top>=detailsRect.top&&errorRect.bottom<=detailsRect.bottom),
+   errorCopyReachable:!!(errorCopy&&detailsRect&&errorRect&&inViewport(errorCopy)&&errorCopy.contains(errorHit)&&errorRect.top>=detailsRect.top&&errorRect.bottom<=detailsRect.bottom),
    emptyText:document.querySelector('#download-list .empty strong')?.textContent,
    mountedLongRow:!!target
   };

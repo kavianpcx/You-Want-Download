@@ -702,9 +702,17 @@ def main():
                                 origin.y+round(dpr*(rect['y']+rect['height']/2)))
                     if not details['errorCopyReachable']:
                         target=screen_point(details['detailsRect'])
-                        for _ in range(3):
-                            mouse.scroll(coords=target,wheel_dist=-9)
-                            time.sleep(.25)
+                        for _ in range(8):
+                            box=details.get('errorCopyRect');panel=details['detailsRect']
+                            # If a large wheel step took the action under the
+                            # sticky identity, scroll back a little instead of
+                            # clicking whichever element visually covers it.
+                            if box and box['top']<panel['y']+95:
+                                amount=1
+                            else:
+                                amount=-3
+                            mouse.scroll(coords=target,wheel_dist=amount)
+                            time.sleep(.22)
                             details=sample_layout(w,'premium-long-error-scroll-'+label)['longFile']
                             if details['errorCopyReachable']:break
                     assert details['errorCopyReachable'], ('Copy action not reachable after scrolling Details',label,details)
