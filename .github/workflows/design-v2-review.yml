@@ -45,6 +45,8 @@ jobs:
           New-Item -ItemType Directory -Force review-portable | Out-Null
           Remove-Item app_qa_measurement.go, frontend/dist/design-v2-native-fixtures.js
           git restore -- frontend/dist/index.html
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Browser integration helper build failed' }
           # The prior fixture executable has a different filename and remains for native evidence.
           Move-Item build/bin/YWD-Design-V2-QA.exe review-portable/YWD-Design-V2-Instrumented.exe
           wails build -platform windows/amd64 -webview2 embed -o YWD-Premium-V2-Portable-QA.exe -ldflags '-X main.Version=0.5.36'
@@ -75,7 +77,12 @@ jobs:
             if ($LASTEXITCODE -ne 0) { Write-Warning 'FFmpeg unavailable; native capture will use a sampled fallback where possible.'; $global:LASTEXITCODE = 0 }
             elseif ($env:ChocolateyInstall) { Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin" }
           }
+      - name: Smoke-test the actual uninstrumented Owner QA executable
+        id: owner_smoke
+        if: github.ref_name == 'qa/premium-v2-20261217'
+        run: python tests/windows_premium_owner_portable.py review-portable/YWD-Premium-V2-Portable-QA.exe
       - name: Exercise active-download restart, installed browser handoff and Windows WebView
+        if: success() || (failure() && steps.owner_smoke.conclusion == 'failure')
         env:
           YWD_QA_NATIVE_BROWSER: '1'
         run: python tests/windows_design_v2_qa.py build/bin/YWD-Design-V2-QA.exe

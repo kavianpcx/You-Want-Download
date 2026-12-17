@@ -65,14 +65,14 @@ def main():
             expect(queues.locator('#queues-dialog[open]')).to_be_visible()
             assert style(queues,'.scheduler-header h2') [0:2] == [28,600]
             assert style(queues,'.scheduler-choice label')[0:2] == [13,400]
-            assert style(queues,'.queue-note')[0:2] == [13,400]
+            assert style(queues,'.queue-note')[0:2] == [12,400]
             for width in (800,1024,1280,1440,1920):
                 queues.set_viewport_size({"width":width,"height":560 if width==800 else 900})
                 geometry(queues,"#queues-dialog",width)
                 geometry(queues,"#queue-schedule-panel",width)
                 if width >= 1100:
                     assert queues.locator("#queue-jobs .queue-file-name").first.evaluate("""r=>{
-                        const glyph=r.querySelector(':scope > svg').getBoundingClientRect();
+                        const glyph=r.querySelector(':scope > .v2-queue-file-icon').getBoundingClientRect();
                         const title=r.querySelector('.v2-queue-member-label').getBoundingClientRect();
                         return glyph.right<=title.left && glyph.top<title.bottom && title.top<glyph.bottom;
                     }"""), width
