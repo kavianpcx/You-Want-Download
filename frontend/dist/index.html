@@ -135,7 +135,7 @@
     <div id="download-list" class="download-list" role="rowgroup" tabindex="-1"></div>
    </div>
    <div class="bottom-row"><div class="summary" id="summary">0 downloads</div><div>Tip: double-click a completed download to open its folder.</div></div>
-   <section id="details" class="details" hidden><div class="details-head"><strong id="details-title">Download details</strong><div class="detail-action-buttons"><button type="button" class="small-btn" id="detail-properties">Properties</button><button class="icon-btn" id="close-details" aria-label="Close details"><svg><use href="#i-close"/></svg></button></div></div><div class="details-grid"><div><label>File name</label><span id="detail-name"></span></div><div><label>Downloaded</label><span id="detail-size"></span></div><div><label>Save location</label><span id="detail-path"></span></div><div class="fullwidth"><label>Source URL</label><span id="detail-url"></span></div><div><label>Time remaining</label><span id="detail-eta"></span></div><div><label>Integrity check</label><span id="detail-checksum"></span></div><div id="detail-routes-row" class="fullwidth" hidden><label>Data received by route in this run</label><ul id="detail-routes" class="route-usage"></ul></div><div id="detail-error-row" class="fullwidth" hidden><label>Transfer error</label><span id="detail-error"></span></div></div></section>
+   <section id="details" class="details" hidden><div class="details-head"><strong id="details-title">Download details</strong><div class="detail-action-buttons"><button type="button" class="small-btn" id="detail-properties">Properties</button><button class="icon-btn" id="close-details" aria-label="Close details"><svg><use href="#i-close"/></svg></button></div></div><div class="details-grid"><div><label>File name</label><span id="detail-name"></span></div><div><label>Downloaded</label><span id="detail-size"></span></div><div><label>Save location</label><span id="detail-path" dir="ltr" data-no-translate></span></div><div class="fullwidth"><label>Source URL</label><span id="detail-url" dir="ltr" data-no-translate></span></div><div><label>Time remaining</label><span id="detail-eta"></span></div><div><label>Integrity check</label><span id="detail-checksum"></span></div><div id="detail-routes-row" class="fullwidth" hidden><label>Data received by route in this run</label><ul id="detail-routes" class="route-usage"></ul></div><div id="detail-error-row" class="fullwidth" hidden><label>Transfer error</label><span id="detail-error"></span></div></div></section>
   </section>
   <section id="settings-screen" class="screen settings-screen" hidden>
   <div class="screen-heading"><h1>Settings</h1><p>Your defaults are saved and reused for every new download.</p></div>
@@ -249,13 +249,23 @@
 <dialog id="download-properties" aria-labelledby="properties-title">
  <form id="properties-form" class="dialog-content">
   <div class="dialog-head"><div><h2 id="properties-title">Download properties</h2><p id="properties-status"></p></div><button id="properties-close" type="button" class="icon-btn" aria-label="Close download properties"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-  <label>Download URL<input id="properties-url" type="url" required maxlength="8192" spellcheck="false" aria-describedby="properties-feedback properties-help"></label>
+  <div class="properties-identity">
+   <span id="properties-file-icon" class="properties-file-icon" aria-hidden="true"></span>
+   <div><strong id="properties-identity-name" dir="auto" data-no-translate></strong><small id="properties-identity-source" dir="ltr" data-no-translate></small></div>
+  </div>
+  <dl id="properties-transfer" class="properties-transfer" hidden></dl>
+  <label>Download URL<input id="properties-url" dir="ltr" type="url" required maxlength="8192" spellcheck="false" aria-describedby="properties-feedback properties-help"></label>
   <p id="properties-feedback" class="queue-feedback" role="status"></p>
-  <div class="field-row"><label>Save to folder<input id="properties-folder" type="text" required spellcheck="false"></label><button id="properties-browse" type="button" class="secondary-btn browse-btn">Browse</button></div>
-  <label>File name<input id="properties-name" type="text" required maxlength="170"></label>
+  <div class="field-row"><label>Save to folder<input id="properties-folder" dir="ltr" type="text" required spellcheck="false"></label><button id="properties-browse" type="button" class="secondary-btn browse-btn">Browse</button></div>
+  <label>File name<input id="properties-name" dir="auto" type="text" required maxlength="170"></label>
   <p id="properties-help" class="queue-note"></p>
   <label id="properties-restart-row" class="properties-restart" hidden><input id="properties-restart" type="checkbox"> Discard partial data and restart from zero when resumed</label>
-  <p id="properties-last-error" class="queue-note" hidden></p>
+  <div id="properties-last-error" class="queue-note" hidden><strong>Last download error</strong><span id="properties-error-text" dir="auto" data-no-translate></span></div>
+  <div class="properties-tools">
+   <button id="properties-copy-link" class="secondary-btn" type="button" hidden>Copy link</button>
+   <button id="properties-copy-path" class="secondary-btn" type="button" hidden>Copy destination path</button>
+   <button id="properties-windows" class="secondary-btn" type="button" hidden>Windows Properties…</button>
+  </div>
   <div class="dialog-buttons"><button id="properties-cancel" class="secondary-btn" type="button">Close</button><button id="properties-pause" class="secondary-btn" type="button"><svg aria-hidden="true"><use href="#i-pause"/></svg><span>Pause to edit</span></button><button id="properties-save" class="primary-btn" type="submit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save changes</span></button></div>
  </form>
 </dialog>

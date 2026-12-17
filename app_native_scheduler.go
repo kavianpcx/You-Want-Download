@@ -17,6 +17,7 @@ const schedulerTitle = "You Want Download - Queues"
 const schedulerFrameLimit = 8 << 20
 
 type schedulerOpen struct {
+	Design       string `json:"design,omitempty"`
 	PropertyID   string `json:"propertyId,omitempty"`
 	SuggestedURL string `json:"suggestedUrl,omitempty"`
 	QueueID      string `json:"queueId"`
@@ -39,6 +40,9 @@ func (s schedulerOpen) normalized() schedulerOpen {
 	}
 	if !validPropertiesID(s.PropertyID) {
 		s.PropertyID = ""
+	}
+	if s.Design != "v2" || s.PropertyID == "" {
+		s.Design = ""
 	}
 	if len(s.SuggestedURL) > 8192 {
 		s.SuggestedURL = ""

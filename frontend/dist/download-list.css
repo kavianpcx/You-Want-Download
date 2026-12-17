@@ -194,3 +194,38 @@
 html:not(.properties-companion-window) #download-properties[open]:not(:modal){
  position:fixed;inset:0;margin:auto;z-index:20;max-block-size:calc(100vh - 22px);overflow-x:hidden;
 }
+
+/* Shared transfer Properties, including the independent Windows companion. */
+#download-properties .properties-identity{
+ display:grid;grid-template-columns:38px minmax(0,1fr);align-items:center;gap:12px;
+ min-inline-size:0;padding:10px 0;border-block-end:1px solid var(--line);
+}
+#download-properties .properties-file-icon{
+ inline-size:38px;block-size:38px;display:grid;place-items:center;
+ color:var(--accent);border:1px solid var(--line);border-radius:8px;
+}
+#download-properties .properties-file-icon :is(svg,img){inline-size:24px;block-size:24px;object-fit:contain}
+#download-properties .properties-identity strong{
+ display:block;color:var(--text);font-size:14px;font-weight:600;line-height:1.35;
+ overflow-wrap:anywhere;unicode-bidi:isolate;
+}
+#download-properties .properties-identity small{display:block;color:var(--muted);overflow-wrap:anywhere}
+#download-properties .properties-transfer{
+ display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px 14px;
+ margin:0;padding:8px 0;min-inline-size:0;font-variant-numeric:tabular-nums;
+}
+#download-properties .properties-transfer[hidden]{display:none}
+#download-properties .properties-transfer dt{color:var(--muted);font-size:12px}
+#download-properties .properties-transfer dd{margin:2px 0 0;color:var(--text);font-size:13px;overflow-wrap:anywhere;text-align:start}
+#download-properties .properties-tools{display:flex;flex-wrap:wrap;gap:6px;min-inline-size:0}
+#download-properties #properties-last-error span{display:block;overflow-wrap:anywhere;white-space:pre-wrap;unicode-bidi:isolate}
+:root:is([data-interface-design="v2"],[data-properties-design="v2"]) #download-properties .properties-identity{
+ background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;
+}
+html[data-interface-design="v2"] #details :is(#detail-path,#detail-url){
+ display:block;overflow-wrap:anywhere;unicode-bidi:isolate;max-inline-size:100%;text-align:start;
+}
+:root:is([data-interface-design="v2"],[data-properties-design="v2"]) #download-properties .dialog-buttons{
+ position:sticky;bottom:0;background:var(--panel);border-block-start:1px solid var(--line);padding-block:8px;
+}
+#download-context [hidden],.v2-details-actions [hidden],#download-properties .properties-tools [hidden]{display:none!important}

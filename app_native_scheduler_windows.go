@@ -101,7 +101,7 @@ func (a *App) OpenPropertiesWindow(id, suggestedURL, theme, language string) boo
 		return false
 	}
 	state := &propertiesSession{id: id}
-	return a.openCompanion(&propertiesProcess, schedulerOpen{PropertyID: id, SuggestedURL: suggestedURL, Theme: theme, Language: language}, propertiesTitle, func(req schedulerRequest) (any, error) { return a.propertiesCall(state, req) })
+	return a.openCompanion(&propertiesProcess, schedulerOpen{PropertyID: id, Design: a.InterfaceDesign(), SuggestedURL: suggestedURL, Theme: theme, Language: language}, propertiesTitle, func(req schedulerRequest) (any, error) { return a.propertiesCall(state, req) })
 }
 
 func (a *App) openCompanion(process *companionProcess, boot schedulerOpen, title string, call func(schedulerRequest) (any, error)) bool {

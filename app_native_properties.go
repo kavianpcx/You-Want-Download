@@ -37,6 +37,14 @@ func (a *App) propertiesCall(s *propertiesSession, req schedulerRequest) (any, e
 		return nil, bad
 	}
 	switch req.Method {
+	case "CanShowWindowsProperties":
+		if len(req.Args) == 1 {
+			return a.CanShowWindowsProperties(id), nil
+		}
+	case "ShowWindowsProperties":
+		if len(req.Args) == 1 {
+			return nil, a.ShowWindowsProperties(id)
+		}
 	case "Pause":
 		if len(req.Args) == 1 {
 			a.updateMu.Lock()

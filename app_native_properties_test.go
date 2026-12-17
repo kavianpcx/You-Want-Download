@@ -30,6 +30,9 @@ func TestPropertiesCompanionRestrictsOperationsToOneDownload(t *testing.T) {
 	for _, req := range []schedulerRequest{
 		{Method: "Pause", Args: []json.RawMessage{arg(other)}},
 		{Method: "State", Args: []json.RawMessage{arg(other)}},
+		{Method: "ShowWindowsProperties", Args: []json.RawMessage{arg(other)}},
+		{Method: "CanShowWindowsProperties", Args: []json.RawMessage{arg(other)}},
+		{Method: "ShowWindowsProperties", Args: []json.RawMessage{arg(id), arg("/arbitrary/path")}},
 		{Method: "Remove", Args: []json.RawMessage{arg(id)}},
 		{Method: "UpdateSettings", Args: []json.RawMessage{arg(id)}},
 	} {
