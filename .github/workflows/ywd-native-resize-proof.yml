@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 30
     env:
       PYTHONUTF8: '1'
-      CANDIDATE_SHA: beec3ec980894251fe036b300f6ca415f38ed745
+      CANDIDATE_SHA: dd736d137f531e51ee3abe53c1a316569b21818a
     steps:
       - uses: actions/checkout@v4
         with:
