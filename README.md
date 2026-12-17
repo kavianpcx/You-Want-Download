@@ -29,11 +29,17 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 | Updates | Import from browser |
 | --- | --- |
-| ![Version 2 Updates page](assets/v2-release/05-updates.webp) | ![Native browser import with an archive selected](assets/v2-release/06-native-import.webp) |
+| ![Version 2 Updates page](assets/v2-release/05-updates.webp) | ![Native browser import with Windows file icons and SVG fallbacks](assets/v2-release/06-native-import.webp) |
 
 ![Browser selection toolbar with selected-link count, close button and drag handle](assets/v2-release/07-browser-toolbar.webp)
 
-Screenshots show the app and packaged browser extension running on Windows with controlled sample downloads. They are not mockups.
+![Version 2 Download Properties in a separate Windows window](assets/v2-release/08-download-properties.webp)
+
+| Compact Downloads | Compact Appearance |
+| --- | --- |
+| ![Version 2 Downloads in a compact Windows window, with the archive part number still visible](assets/v2-release/09-compact-downloads.webp) | ![Version 2 Appearance in a compact Windows window with readable interface cards](assets/v2-release/10-compact-appearance.webp) |
+
+The desktop screenshots are from the 0.5.36 Windows portable build. The floating toolbar is a separate capture of the installed extension in Chromium on a controlled test page. All screenshots use sample links and are actual captures, not mockups.
 
 </details>
 
@@ -106,12 +112,12 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 
 **Resume after closing the app:** Unfinished downloads resume from saved parts when the server supports byte ranges and the file has not changed. Downloads you explicitly paused stay paused. If the origin no longer supports resuming that exact file, the app leaves the partial bytes and explains why it cannot continue safely.
 
-**From the browser:** Right-click a single link and pick **Download with You Want Download…**. The app receives the URL without copying from the clipboard and shows its Add URL confirmation. Nothing is downloaded before you choose **Start download**. The separate selected-links browser review remains available for multiple links.
+**From the browser:** Right-click a single link and pick **Download with You Want Download…**. The app receives the URL without copying from the clipboard and shows its Add URL confirmation. Nothing is downloaded before you choose **Start download**. For multiple links, select them on the page and use the extension’s floating toolbar. It shows the number of unique links detected in that selection and opens the separate native **Import from browser** window directly. Review up to 200 links, then choose which to start or add to a queue.
 
 See [named queues and selected-link review](docs/named-download-queues.md), [optional browser setup](docs/browser-extension.md) and [the IDM feature comparison](docs/feature-comparison.md). Start the optional browser setup from app Settings. The app supplies the extension; the browser still requires you to approve loading it. Browser integration does not intercept unrelated downloads. This is independent MIT-licensed software.
 
-<p align="center"><img src="assets/browser-review-preview-v0.5.19.webp" alt="Browser review showing five sample files, file-type icons, the centered queue picker, and icon-only action buttons"></p>
-<p align="center"><em>Browser review in v0.5.19 with sample links. In the installed app, it opens in a separate desktop window, not a browser tab.</em></p>
+<p align="center"><img src="assets/v2-release/06-native-import.webp" alt="Native Import from browser on Windows showing selected-link controls, system file icons and fallbacks, unknown sizes, and the destination and queue controls"></p>
+<p align="center"><em>Version 2 native browser import with sample links. The review opens in a separate Windows window, not a browser tab. Unknown sizes remain marked Unknown until the app has real information.</em></p>
 
 ## Use multiple Internet connections
 
