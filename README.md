@@ -21,6 +21,8 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 <details>
 <summary>See more Windows screenshots</summary>
 
+![Original Appearance settings with two design previews and the active default indicator](assets/v2-release/00-original-selector.webp)
+
 | Appearance settings | Queues |
 | --- | --- |
 | ![Version 2 Appearance settings and design previews](assets/v2-release/03-settings-appearance.webp) | ![Version 2 queue and schedule workspace](assets/v2-release/04-queues.webp) |
@@ -42,7 +44,7 @@ Screenshots show the app and packaged browser extension running on Windows with 
 | Installer, user-selectable installation folder, Start Menu and uninstall entry | `You-Want-Download-X.Y.Z-x64-Setup.exe` |
 | Standalone portable program, no installation | `You-Want-Download-X.Y.Z-Portable.exe` |
 
-Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). The V2 release candidate is an opt-in pre-release; the stable updater does not offer it. Compare each download against the `SHA256SUMS.txt` on its release page. Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
+Get these from [GitHub Releases](https://github.com/kavianpcx/You-Want-Download/releases). Version 2 is included in stable releases beginning with 0.5.35, but remains off by default. Compare each download against the `SHA256SUMS.txt` on its release page. Microsoft **WebView2** is required; most current Windows systems have it. Binaries are **not digitally signed**, so Windows SmartScreen may show a warning. No accounts, advertising or telemetry.
 
 **Updating from v0.4.3 or older:** quit the app and install or replace it with the current release once. Starting with v0.5.0, compatible Windows Setup and Portable copies can use **Updates → Check for updates → Download and install**. Starting with v0.5.3, the Windows installation can also offer an available update in a bottom-corner prompt. Choose **Update** to proceed or **Not now** to dismiss it. Pause or finish open downloads before restarting. The app verifies the official GitHub package before closing; old history/settings share the same profile. Linux and unsupported Windows layouts retain the release-page option.
 

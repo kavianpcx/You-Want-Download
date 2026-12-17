@@ -8,3 +8,5 @@ Design Version 2 is available as an optional interface. Original remains the def
 - Carries forward V2’s early application shell, progressive history, and direct browser-to-application import. Downloader and updater logic were not modified by the typography changes.
 
 Windows x64 Setup and Portable, optional Chrome/Edge integration, and the Debian/Ubuntu amd64 package are attached. Verify assets against `SHA256SUMS.txt`. Windows executables are not digitally signed. Preview extension installation uses the browser's unpacked-extension workflow.
+
+See the [Windows and Linux production package run](https://github.com/kavianpcx/You-Want-Download/actions/runs/49935012339), [versioned distribution verification](https://github.com/kavianpcx/You-Want-Download/actions/runs/49935080970), and [actual Windows appearance captures](https://github.com/kavianpcx/You-Want-Download/actions/runs/49935177998). Tests use controlled transfers and hosted Windows runners, not every consumer Windows setup.
