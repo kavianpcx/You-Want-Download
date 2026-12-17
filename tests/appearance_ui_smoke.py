@@ -37,7 +37,7 @@ def run(page, base):
         icons[theme] = page.locator('.nav-btn[data-view=all]').evaluate("el=>getComputedStyle(el,'::before').maskImage")
         assert page.evaluate('document.documentElement.dataset.theme') == (None if theme == 'classic' else theme)
     panel.locator('input[value=cinema]').check()
-    for target in ['.brand-icon','.window-app-icon','.nav-btn[data-view=updates]', '#queue-start', '.app-menu .menu:nth-child(5)>summary']:
+    for target in ['.nav-btn[data-view=updates]', '#queue-start', '.app-menu .menu:nth-child(5)>summary']:
         art = page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage")
         assert "stroke-width" in art and "1.55" in art, target
     panel.locator('input[value=cute]').check()
@@ -62,10 +62,8 @@ def run(page, base):
     for target in ['.nav-btn[data-view=updates]', '#new-download', '#browser-ext-setup', '.save-settings']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     for target in ['.brand-icon','.window-app-icon']:
-        assert 'pink-brand.svg' in page.locator(target).evaluate("el=>getComputedStyle(el,'::after').backgroundImage")
-        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::after').pointerEvents") == 'none'
-        assert page.locator(target+' > svg').evaluate("el=>getComputedStyle(el).display") != 'none'
-        expect(page.locator(target+' use')).to_have_attribute('href','#i-download')
+        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::after').content") == 'none'
+        expect(page.locator(target+' > img')).to_have_attribute('src','application-brand.png')
     for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     assert colors['matrix'] == '#000' and len(set(colors.values())) == 4, colors
@@ -160,7 +158,7 @@ def run(page, base):
             }""",width), (theme,width)
         if theme=='cute':
             assert page.locator('.brand-icon').evaluate("el=>getComputedStyle(el).width==='32px' && getComputedStyle(el).height==='32px'"), 'Pink logo must use the same 32px tile as other themes'
-            assert page.locator('.brand-icon').evaluate("el=>parseFloat(getComputedStyle(el,'::after').top)<-15")
+            assert page.locator('.brand-icon').evaluate("el=>getComputedStyle(el,'::after').content==='none'")
             assert 'Segoe UI' in page.locator('body').evaluate("el=>getComputedStyle(el).fontFamily")
             assert page.locator('#new-download').bounding_box()['height'] >= 36
     assert not errors, errors

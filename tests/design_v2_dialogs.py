@@ -72,6 +72,10 @@ def main():
                 expect(page.locator("#queue-schedule-panel .queue-limit-control")).to_have_count(1)
                 assert page.locator("#queue-files-settings").evaluate("el=>!el.textContent.trim()")
                 expect(page.locator(".v2-queue-card-data").first).to_have_text("3 downloads · 0 active")
+                assert page.locator(".v2-queue-card-data").first.evaluate(
+                    "el => getComputedStyle(el).whiteSpace==='normal' && el.scrollWidth <= el.clientWidth + 1"
+                )
+
                 page.evaluate("window.ywdDesignV2Queues.open('office')")
                 expect(page.locator("#queue-selected-name")).to_have_text("Office assets — نسخهٔ فارسی و English — 週次バックアップ distribution queue with many sections")
                 expect(page.locator("#queue-selected-name")).to_contain_text("نسخهٔ فارسی")
