@@ -97,6 +97,7 @@ def icon(data,surface,ext,which='main',target_hash=None):
         return next((e for e in observation(data,which).get('images',[]) if e['surface']==surface and e['ext']==ext and (target_hash is None or e['hash']==target_hash)),None)
     return wait(find,'No actual installed-association bitmap: '+surface+' '+ext,22)
 def members(data,target_hash):
+    # Record every mounted package member, including visible rows and list overscan.
     def find():
         rows=[e for e in observation(data,'main').get('images',[]) if e['surface']=='Downloads' and e['ext']=='rar' and e.get('member')]
         return rows if len({r['member'] for r in rows})>=6 and all(r['hash']==target_hash for r in rows) else None
