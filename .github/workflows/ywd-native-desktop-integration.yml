@@ -6,7 +6,7 @@ permissions:
   contents: read
 env:
   REVIEW_BASE: dd736d137f531e51ee3abe53c1a316569b21818a
-  QA_SOURCE: 5388ae3e9b93e5fa694d61c367411205ab81f60c
+  QA_SOURCE: 376594d4d65f6256a9fd725300563d38ce9e55a7
   PYTHONUTF8: '1'
 jobs:
   package:
