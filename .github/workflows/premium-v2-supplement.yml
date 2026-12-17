@@ -24,6 +24,7 @@ jobs:
         with:
           artifact-ids: '17079508251'
           path: portable
+          merge-multiple: true
           run-id: '49973317836'
           github-token: ${{ github.token }}
       - name: Verify the exact clean Owner portable
