@@ -89,8 +89,9 @@ def snap(w,out,label,data,flow,events,failures,expected=None,stage=None,inspecto
     if expected is not None and size!=expected:failures.append(label+': nonmatching native client '+str(size))
     try:obs=wait(lambda:proof_ready(data,w,expected),f'Native WebView dimensions did not settle: {label}',5)
     except AssertionError:obs=render_observation(data);failures.append(label+': WebView size not synchronized')
-    if stage and obs.get('stage')!=stage:
-        try:obs=wait(lambda:render_observation(data) if render_observation(data).get('stage')==stage else None,label+': wrong view',4)
+    if isinstance(stage,str):stage=(stage,)
+    if stage and obs.get('stage') not in stage:
+        try:obs=wait(lambda:render_observation(data) if render_observation(data).get('stage') in stage else None,label+': wrong view',4)
         except AssertionError:failures.append(label+': wrong view '+str(obs.get('stage')))
     if inspector is not None and bool(obs.get('resizeInspectorVisible'))!=inspector:
         failures.append(label+': Details visibility failed')
@@ -134,6 +135,38 @@ def transit(w,target,mode,events):
                    'samples':series})
     print('Resize sequence',method,actual,len(set(series)),flush=True)
 
+def test_import(w,proc,cfg,host,out,events):
+    from datetime import datetime,timezone
+    import psutil
+    display=choice_display([(1024,768),(1280,800)])
+    U.ShowWindow(w.handle,3); time.sleep(.6)
+    box=cfg/'browser-inbox';box.mkdir(exist_ok=True)
+    links=[host+f'/deployment-resource.part{i:02d}.rar' for i in range(1,14)]+[host+'/Artifact-review.pdf']
+    draft=box/'.write';draft.write_text(json.dumps({'links':links,'created':datetime.now(timezone.utc).isoformat()}),encoding='utf-8')
+    draft.replace(box/'review.json')
+    desktop=Desktop(backend='uia')
+    review=native_window(desktop,'You Want Download - Review browser downloads',lambda:{proc.pid,*[p.pid for p in psutil.Process(proc.pid).children(recursive=True)]},30)
+    native=metrics(review,display,0,display); client,_=bounds(review); work=native['work']
+    clip=(max(client[0],work[0]),max(client[1],work[1]),min(client[2],work[2]),min(client[3],work[3]))
+    review.set_focus();time.sleep(.4)
+    whole=ImageGrab.grab(client,all_screens=True)
+    whole.save(out/'native-Import-physical-small-desktop-contiguous.png')
+    if clip!=client:ImageGrab.grab(clip,all_screens=True).save(out/'native-Import-visible-workarea.png')
+    details={'native':native,'clientScreenBounds':client,'visibleWorkareaBounds':clip,'workAreaClipsPx':[max(0,work[0]-client[0]),max(0,work[1]-client[1]),max(0,client[2]-work[2]),max(0,client[3]-work[3])],
+             'labels':{key:[q.rectangle().left,q.rectangle().top,q.rectangle().right,q.rectangle().bottom] for q in review.descendants(control_type='Button') if (key:=q.window_text()) in ('Cancel','Download now','Add to queue')}}
+    print('Native Import on small physical display:',details,flush=True)
+    try:
+        # Pointer, not UIA Invoke, in order to test the reachable real footer.
+        pick(review,'Cancel',('Button',),True,5).click_input()
+        wait(lambda:not any(x.is_visible() for x in desktop.windows(title='You Want Download - Review browser downloads')),'Native Import did not close from real pointer Cancel',5)
+        details['cancelFromPointer']=True
+    except Exception as e:
+        details['cancelFromPointer']=False;details['cancelError']=str(e)
+        try:review.close()
+        except Exception:pass
+    (out/'native-import-workarea.json').write_text(json.dumps(details,indent=2),encoding='utf-8')
+    events.append({'name':'Native Import at actual small-display work area',**details})
+
 def loop(exe,out,source,with_video):
     assert os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted'
     with tempfile.TemporaryDirectory(prefix='ywd-resize-',ignore_cleanup_errors=True) as tmp, local_fixture() as (host,flow):
@@ -159,7 +192,10 @@ def loop(exe,out,source,with_video):
             snap(w,out,'1440x900-restored-archive-and-Details',data,flow,events,failures,(1440,900),inspector=True)
             transit(w,(800,560),'pointer',events)
             snap(w,out,'800x560-restored-archive-and-Details',data,flow,events,failures,(800,560),inspector=True)
-            pr=pick(w,'Close details',('Button',),True,9);pick_real(pr)
+            try:
+                pr=pick(w,'Close details',('Button',),True,9);pick_real(pr)
+            except AssertionError as e:
+                failures.append(str(e));send_keys('{ESC}')
             snap(w,out,'800x560-restored-downloads',data,flow,events,failures,(800,560),inspector=False)
             try:
                 send_keys('^n')
@@ -178,9 +214,9 @@ def loop(exe,out,source,with_video):
             snap(w,out,'800x560-restored-Settings',data,flow,events,failures,(800,560),'settings-screen')
             try:click_button(w,'Queues');click_button(w,'Media production')
             except AssertionError as e:failures.append(str(e));click_button(w,'Queues')
-            snap(w,out,'800x560-restored-Queues',data,flow,events,failures,(800,560))
+            snap(w,out,'800x560-restored-Queues',data,flow,events,failures,(800,560),('queues-dialog','queues-screen'))
             transit(w,(1440,900),'win32',events)
-            snap(w,out,'1440x900-restored-Queues',data,flow,events,failures,(1440,900))
+            snap(w,out,'1440x900-restored-Queues',data,flow,events,failures,(1440,900),('queues-dialog','queues-screen'))
             U.ShowWindow(w.handle,3);time.sleep(.6);click_button(w,'All downloads')
             snap(w,out,'final-maximized-downloads',data,flow,events,failures)
         # Higher modes are optional; record exact client dimensions only where whole client fits visible work.
@@ -192,6 +228,10 @@ def loop(exe,out,source,with_video):
                 unavailable.append({'target':target,'display':disp,'work':work,'reason':'exact restored client does not fit physical work area'});continue
             fit(w,target)
             snap(w,out,f'{target[0]}x{target[1]}-restored-exact',data,flow,events,failures,target)
+        try:test_import(w,proc,cfg,host,out,events)
+        except Exception as e:
+            failures.append('Native Import at small physical display: '+str(e))
+            print(failures[-1],flush=True)
         if events:
             snapshots=[e for e in events if 'httpBytes' in e]
             assert snapshots and all(snapshots[-1]['httpBytes'].get(k,0)>snapshots[0]['httpBytes'].get(k,0) for k in LIVE),'No continued fixture streaming observed'
