@@ -203,6 +203,34 @@ html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=swi
  html[data-interface-design=v2] #settings-screen.active-screen{column-gap:14px}
  .v2-settings-nav{padding-inline-end:8px}
 }
+@media(max-width:900px),(max-height:650px){
+ html[data-interface-design=v2] #settings-screen.active-screen{
+  grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:8px
+ }
+ html[data-interface-design=v2] #settings-screen>.screen-heading{display:none}
+ html[data-interface-design=v2] #settings-screen .v2-settings-nav{
+  grid-template-columns:minmax(112px,.32fr) minmax(0,1fr);
+  align-items:center;border-inline-end:0;border-block-end:1px solid var(--v2-border);
+  overflow:visible;padding:6px 0;gap:8px
+ }
+ html[data-interface-design=v2] .v2-settings-nav .setting-tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
+ html[data-interface-design=v2] .v2-settings-nav .settings-tab{
+  flex-wrap:wrap;justify-content:center;text-align:center;padding:4px;gap:4px;line-height:1.28
+ }
+ html[data-interface-design=v2] .v2-settings-nav .settings-tab>svg{display:none}
+ html[data-interface-design=v2] #settings-form{max-inline-size:none}
+ html[data-interface-design=v2] #settings-screen .v2-settings-section-header{padding-block-end:10px}
+}
+@media(max-width:740px){
+ html[data-interface-design=v2] #settings-screen .v2-settings-nav{grid-template-columns:minmax(0,1fr)}
+ html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card,.v2-setting-toggle-row){
+  flex-wrap:wrap;justify-content:flex-start
+ }
+ html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card,.v2-setting-toggle-row) .setting-info{flex-basis:calc(100% - 44px)}
+ html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card,.v2-setting-toggle-row)>:is(button,.setting-control,.select-wrap){
+  margin-inline-start:32px;max-inline-size:calc(100% - 32px)
+ }
+}
 html[data-interface-design=v2] :is(#settings-screen,#updates-screen) button:focus-visible{outline-offset:3px}
 html[data-interface-design=v2] .appearance-settings{margin:0;padding:0;border:0;background:none;min-inline-size:0}
 html[data-interface-design=v2] .appearance-settings>h2{display:none}

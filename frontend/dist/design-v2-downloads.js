@@ -162,8 +162,35 @@
  selectionTool.append($('select-visible'),el('span','','Select all'));
  const contextual=el('div','v2-contextual-list-actions');
  contextual.append(toolbar.querySelector('.transfer-actions'),$('selection-count'));
- tools.append(selectionTool,sortTools);
+ const filterPanel=el('div','v2-secondary-filters');filterPanel.id='v2-secondary-filters';
+ const filterToggle=command('Filter and sort','more',()=>setFilterPanel(filterToggle.getAttribute('aria-expanded')!=='true'));
+ filterToggle.classList.add('v2-secondary-trigger');
+ filterToggle.setAttribute('aria-controls',filterPanel.id);
+ filterToggle.setAttribute('aria-expanded','false');
+ const filterGroup=el('div','v2-secondary-tools');
+ const fileFilter=toolbar.querySelector('.file-type-control');
+ if(fileFilter)filterPanel.append(fileFilter);
+ filterPanel.append(sortTools);filterGroup.append(filterToggle,filterPanel);
+ tools.append(selectionTool,filterGroup);
  toolbar.prepend(chips);toolbar.append(tools,contextual);
+ function setFilterPanel(open,restoreFocus=false){
+  filterToggle.setAttribute('aria-expanded',String(open));
+  if(!open&&restoreFocus&&filterToggle.isConnected)filterToggle.focus();
+ }
+ document.addEventListener('pointerdown',event=>{
+  if(filterToggle.getAttribute('aria-expanded')==='true'&&!filterGroup.contains(event.target)&&
+     !event.target.closest('.select-options'))setFilterPanel(false);
+ },{capture:true});
+ const compactToolbar=matchMedia('(max-width:1099px)');
+ compactToolbar.addEventListener('change',()=>{
+   // When the containing panel becomes represented by a disclosure, don't
+   // lose focus from an already active filter or custom select.
+   setFilterPanel(compactToolbar.matches&&filterPanel.contains(document.activeElement));
+ });
+ filterGroup.addEventListener('keydown',event=>{
+  if(event.defaultPrevented||event.key!=='Escape'||filterToggle.getAttribute('aria-expanded')!=='true')return;
+  event.preventDefault();event.stopPropagation();setFilterPanel(false,true);
+ });
  const listHeading=pane.querySelector('.table-header');
  listHeading.classList.add('v2-legacy-table-heading');
 

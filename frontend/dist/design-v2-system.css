@@ -186,7 +186,7 @@ html[data-interface-design="v2"] .v2-global-mark{display:grid;color:var(--v2-acc
 html[data-interface-design="v2"] .v2-global-mark svg{width:16px;height:16px}
 html[data-interface-design="v2"] .v2-global-waiting{border-inline-start:1px solid var(--v2-border);padding-inline-start:12px}
 html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direction:ltr}
-@media(max-width:1023px){
+@media(max-width:1099px){
  html[data-interface-design="v2"]{--v2-rail:64px}
  html[data-interface-design="v2"] .v2-window-bar{grid-template-columns:minmax(140px,1fr) min(46vw,520px) minmax(166px,1fr);padding-inline-start:12px}
  html[data-interface-design="v2"] .v2-window-identity{font-size:14px}
@@ -203,6 +203,12 @@ html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direc
  html[data-interface-design="v2"] .v2-rail-shell .rail-bottom{padding:0;justify-content:center}
  html[data-interface-design="v2"] .v2-rail-shell .rail-bottom #app-version{margin:0}
  html[data-interface-design="v2"] .v2-global-status{margin-block-start:4px}
+}
+@media(max-height:650px){
+ html[data-interface-design="v2"] .v2-rail-workspace{gap:8px}
+ html[data-interface-design="v2"] .v2-rail-shell{padding-block:8px}
+ html[data-interface-design="v2"] .v2-rail-utilities{padding-block-start:5px}
+ html[data-interface-design="v2"] .v2-global-status{min-block-size:34px;margin-block-start:4px}
 }
 /* Premium interaction pass. All animations are bounded and enter on state
    change only. No animation/extra render loop for transfers or for idle chrome. */
@@ -277,6 +283,8 @@ html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::af
  transition:opacity var(--v2-fast) ease;
 }
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):is(:checked,:indeterminate)::after{opacity:1}
+html[data-interface-design="v2"] #select-visible::after,
+html[data-interface-design="v2"] #download-list .row-select::after{content:""}
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):indeterminate::after{
  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
 }

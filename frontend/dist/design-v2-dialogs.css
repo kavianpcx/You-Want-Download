@@ -47,6 +47,14 @@
 [data-interface-design=v2] .v2-queues-page #queue-footer{
  grid-row:4;padding:8px 0 4px;border-block-start:1px solid var(--v2-border);
 }
+@media(max-height:650px){
+ [data-interface-design=v2] .v2-queues-page>.scheduler-shell{padding:9px 10px 0;gap:4px}
+ [data-interface-design=v2] .v2-queues-page .scheduler-header{margin-block-end:0}
+ [data-interface-design=v2] .v2-queues-page .scheduler-header p{margin-block-end:2px}
+ [data-interface-design=v2] .v2-queues-page .scheduler-sidebar{margin-block-end:6px}
+ [data-interface-design=v2] .v2-queues-page :is(.scheduler-queue-header,.scheduler-panel){padding:8px 10px}
+ [data-interface-design=v2] .v2-queues-page #queue-footer{padding-block:4px 2px}
+}
 [data-interface-design=v2] .v2-queues-page .scheduler-work{
  min-inline-size:0;background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:12px;
 }

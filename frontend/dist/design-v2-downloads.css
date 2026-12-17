@@ -7,7 +7,7 @@ html[data-interface-design="v2"] #downloads-screen:not([hidden]){
  display:grid;gap:var(--v2-gap);grid-template-columns:minmax(0,1fr);
  grid-template-rows:auto auto minmax(0,1fr);grid-template-areas:"top" "filters" "downloads";
 }
-@media(min-width:1280px){
+@media(min-width:1280px) and (min-height:740px){
  html[data-interface-design="v2"] #downloads-screen:not([hidden]):has(>#details:not([hidden])){
   grid-template-columns:minmax(0,1fr) var(--v2-details-width);
   grid-template-areas:"top top" "filters filters" "downloads detail";
@@ -82,7 +82,7 @@ html[data-interface-design="v2"] #downloads-screen .action-strip{
 }
 html[data-interface-design="v2"] #downloads-screen .action-strip>.strip-spacer,
 html[data-interface-design="v2"] #downloads-screen .action-strip .speed-readout,
-html[data-interface-design="v2"] #downloads-screen .toolbar-actions .file-type-control>span,
+html[data-interface-design="v2"] #downloads-screen .action-strip .file-type-control>span,
 html[data-interface-design="v2"] #downloads-screen .transfer-actions[hidden]{display:none}
 html[data-interface-design="v2"] #downloads-screen .toolbar-actions{
  display:flex;flex-wrap:wrap;gap:6px;max-inline-size:100%;margin-inline-start:auto;
@@ -96,6 +96,28 @@ html[data-interface-design="v2"] :is(.v2-list-tools,.v2-sort-tools){
  display:flex;align-items:center;gap:6px;min-inline-size:0;margin-inline-start:auto;
 }
 html[data-interface-design="v2"] .v2-list-tools{flex-wrap:wrap}
+html[data-interface-design="v2"] .v2-secondary-tools{position:relative;min-inline-size:0}
+html[data-interface-design="v2"] .v2-secondary-tools>.v2-secondary-trigger{display:none}
+html[data-interface-design="v2"] .v2-secondary-filters{
+ display:flex;align-items:center;gap:6px;min-inline-size:0;
+}
+@media(max-width:1099px){
+ html[data-interface-design="v2"] .v2-transfer-hero{flex-basis:285px}
+ html[data-interface-design="v2"] .v2-secondary-tools>.v2-secondary-trigger{
+  display:inline-flex;min-block-size:32px;max-inline-size:min(160px,24vw)
+ }
+ html[data-interface-design="v2"] .v2-secondary-trigger:not([aria-expanded=true])+.v2-secondary-filters{display:none}
+ html[data-interface-design="v2"] .v2-secondary-filters{
+  position:absolute;z-index:7;inset-block-start:calc(100% + 6px);inset-inline-end:0;
+  display:grid;inline-size:min(260px,calc(100vw - 120px));padding:10px;gap:8px;
+  background:var(--v2-elevated);border:1px solid var(--v2-interactive-line);border-radius:var(--v2-card-radius)
+ }
+ html[data-interface-design="v2"] .v2-secondary-filters .v2-sort-tools{margin:0;justify-content:space-between}
+ html[data-interface-design="v2"] .v2-secondary-filters :is(.file-type-control,.select-wrap){inline-size:100%;min-inline-size:0}
+}
+@media(max-height:650px){
+ html[data-interface-design="v2"] #downloads-screen{padding-block-start:6px;gap:6px}
+}
 html[data-interface-design="v2"] .v2-list-selection{
  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
  font:400 var(--v2-fine)/1.35 var(--v2-font);color:var(--v2-secondary);
@@ -256,11 +278,11 @@ html[data-interface-design="v2"] :is(.v2-package-icon,.v2-details-glyph){
 
 /* Details uses the same inspector markup and remains an overlay below 1280. */
 html[data-interface-design="v2"] #details:not([hidden]){
- position:absolute;z-index:5;inset-block:0;inset-inline-end:0;inline-size:min(380px,100%);max-block-size:none;min-inline-size:0;
+ position:absolute;z-index:5;inset-block:0;inset-inline-end:0;inline-size:min(344px,100%);max-block-size:none;min-inline-size:0;
  background:var(--v2-surface);color:var(--v2-text);border:1px solid var(--v2-border);border-radius:var(--v2-card-radius);
  overflow:auto;padding:14px;display:block;
 }
-@media(min-width:1280px){
+@media(min-width:1280px) and (min-height:740px){
  html[data-interface-design="v2"] #downloads-screen #details:not([hidden]){
   grid-area:detail;position:static;inset:auto;inline-size:auto;min-block-size:0;min-inline-size:0;max-inline-size:none;
  }
@@ -269,6 +291,11 @@ html[data-interface-design="v2"] #details :is(.details-head,.details-grid,.v2-de
 html[data-interface-design="v2"] #details .v2-inspector-heading{
  display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px;align-items:start;
  padding-block-end:10px;border-block-end:1px solid var(--v2-border);
+}
+@media(max-width:1279px),(max-height:739px){
+ html[data-interface-design="v2"] #details .v2-inspector-heading{
+  position:sticky;inset-block-start:-14px;z-index:2;background:var(--v2-surface);padding-block-start:8px
+ }
 }
 html[data-interface-design="v2"] #details .v2-inspector-heading .detail-action-buttons{grid-row:1;grid-column:2;justify-self:end}
 html[data-interface-design="v2"] #details .v2-details-identity{
