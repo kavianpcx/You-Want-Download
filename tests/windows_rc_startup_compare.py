@@ -116,7 +116,16 @@ def matched_shell(win,design):
 
 
 def check_row(win):
-    return next((True for _,label in shown_controls(win) if label.startswith(FIXTURE_STEM)),False)
+    # The shipped list's native UIA row labels are action-prefixed, e.g.
+    # "Select Startup fixture 0001 …", not bare filenames.
+    for ctrl,label in shown_controls(win):
+        role=ctrl.element_info.control_type
+        lead='Select '+FIXTURE_STEM
+        if ((role=='CheckBox' and label.startswith(lead)) or
+                (role in ('Text','DataItem') and (label.startswith(FIXTURE_STEM) or label.startswith(lead)))):
+            if rect_inside_window(ctrl,win):
+                return True
+    return False
 
 
 def check_settings(win):
