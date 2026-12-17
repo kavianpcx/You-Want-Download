@@ -6,8 +6,8 @@ permissions:
   contents: read
   actions: read
 env:
-  CANDIDATE_SHA: de82b175c69654c69d023e0a053ea30e6eb8568c
-  PRODUCTION_RUN: '50080393452'
+  CANDIDATE_SHA: 76548ec592fe1343a4bc9615857b1393ba8690ce
+  PRODUCTION_RUN: '50082352233'
   VERSION: '0.5.37'
 jobs:
   distribution:
