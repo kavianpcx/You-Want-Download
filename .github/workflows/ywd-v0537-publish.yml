@@ -1,0 +1,136 @@
+name: Publish verified You Want Download 0.5.37
+on:
+  push:
+    branches: ['qa/ywd-v0537-stable-publish']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ywd-v0537-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'kavianpcx/You-Want-Download' && contains(github.event.head_commit.message, '[publish-v0537-stable]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_SHA: 76548ec592fe1343a4bc9615857b1393ba8690ce
+      BUILD_RUN: 50082352233
+      SAFETY_SHA: 0bf5bdc34dbefe78398de0e2e60c31902eb69d13
+      SAFETY_RUN: 50084408404
+      NATIVE_SHA: a0f36f82159f71b8bfe2d4db928e579e50167189
+      NATIVE_RUN: 50082498563
+      GALLERY_SHA: eafacf399e392ada2a271f8f2fc9708f0ca95ebc
+      GALLERY_RUN: 50084509786
+      LINUX_SHA: a68504cbd954a53ae7f2c6dcb1f60af68f8e1f59
+      LINUX_RUN: 50084013969
+      DOCS_SHA: 271adeee80f53a24ff032789d28b6c4714854b25
+      MAIN_SHA: be6ce77addc26fd3482ce1a0d2d3a8998df33dd7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DOCS_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require production build, all release gates, and exact merged main
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$DOCS_SHA" && "$(git rev-parse origin/main)" == "$MAIN_SHA" ]]
+          git merge-base --is-ancestor "$BUILD_SHA" "$DOCS_SHA"
+          git merge-base --is-ancestor "$DOCS_SHA" "$MAIN_SHA"
+          git diff --quiet "$DOCS_SHA" "$MAIN_SHA"
+          git diff --name-only "$BUILD_SHA" "$DOCS_SHA" | while IFS= read -r path; do
+            [[ "$path" == README.md || "$path" == docs/release-0.5.37.md || "$path" =~ ^assets/v2-0[.]5[.]37/[0-9][0-9]-[a-z0-9-]+[.]webp$ ]]
+          done
+          [[ "$(jq -er '.info.productVersion' wails.json)" == 0.5.37 ]]
+          check_run() {
+            local run="$1" sha="$2" path="$3"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+              jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" --arg path "$path" '
+                .head_sha==$sha and .head_repository.full_name==$repo
+                and .event=="push" and .path==$path and .conclusion=="success"' >/dev/null
+          }
+          check_run "$BUILD_RUN" "$BUILD_SHA" .github/workflows/release.yml
+          check_run "$SAFETY_RUN" "$SAFETY_SHA" .github/workflows/windows-0537-distribution.yml
+          check_run "$NATIVE_RUN" "$NATIVE_SHA" .github/workflows/ywd-v0537-native-gates.yml
+          check_run "$GALLERY_RUN" "$GALLERY_SHA" .github/workflows/v0537-native-release-gallery.yml
+          check_run "$LINUX_RUN" "$LINUX_SHA" .github/workflows/ywd-v0537-linux-smoke.yml
+          passed=false
+          for _ in {1..48}; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?head_sha=$MAIN_SHA&event=push" |
+              jq -r '[.workflow_runs[] | select(.head_branch=="main")][0].conclusion // "pending"')
+            case "$result" in
+              success) passed=true; break ;;
+              pending) sleep 12 ;;
+              *) echo "Required main CI finished with $result" >&2; exit 1 ;;
+            esac
+          done
+          [[ "$passed" == true ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == v0.5.36 ]]
+          if gh release view v0.5.37 >/dev/null 2>&1 || git ls-remote --exit-code origin refs/tags/v0.5.37 >/dev/null 2>&1; then
+            echo 'Refusing to overwrite an existing version' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: release
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-linux-amd64
+          path: release
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+      - name: Check distribution payload against preverified SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(You-Want-Download-0.5.37-{Portable.exe,x64-Setup.exe,browser-windows-x64.zip,linux-amd64.deb})
+          [[ "$(find release -type f | wc -l)" == "${#files[@]}" ]]
+          for name in "${files[@]}"; do [[ -f "release/$name" && ! -L "release/$name" ]]; done
+          cat >/tmp/ywd-verified.sha256 <<'SUMS'
+          610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941  You-Want-Download-0.5.37-Portable.exe
+          57c63f9017c1fe0efdf5b3363d6eb22ba271d027a8a36b69febd4ca78ae63356  You-Want-Download-0.5.37-browser-windows-x64.zip
+          6b2082053edbe655812515badfe51edf77db6b2e5a6ca508c4c4213eedaa7a37  You-Want-Download-0.5.37-linux-amd64.deb
+          43bbf4d0fe765c04aa5fe04fac0c8e90c213d80afa7096a90a5339ad584b52a6  You-Want-Download-0.5.37-x64-Setup.exe
+          SUMS
+          (cd release && sha256sum --strict -c /tmp/ywd-verified.sha256)
+          python3 scripts/write-update-manifest.py 0.5.37 release
+          (cd release && sha256sum "${files[@]}" update-manifest.json > SHA256SUMS.txt && sha256sum --strict -c SHA256SUMS.txt)
+          jq -e '.tag_name=="v0.5.37" and (.assets|length)==2' release/update-manifest.json
+      - name: Upload as draft, verify exact names and digests, then publish stable once
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create v0.5.37 release/*.exe release/*.zip release/*.deb release/SHA256SUMS.txt release/update-manifest.json             --target "$DOCS_SHA" --draft --title 'You Want Download 0.5.37' --notes-file docs/release-0.5.37.md
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --paginate --slurp |
+            jq -e '[.[][] | select(.tag_name=="v0.5.37")] | select(length==1) | .[0]' > draft-api.json
+          jq -e '.draft and (.prerelease|not) and (.assets|length==6)' draft-api.json
+          for f in release/*; do
+            name="${f##*/}"; expect="$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$name" --arg digest "sha256:$expect" '.assets | any(.name==$name and .digest==$digest)' draft-api.json
+          done
+          gh release edit v0.5.37 --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.5.37" > public-release.json
+          jq -e '(.prerelease|not) and (.draft|not) and (.assets|length==6)' public-release.json
+          for f in release/*; do
+            name="${f##*/}"; expect="$(sha256sum "$f" | cut -d' ' -f1)"
+            curl -fsSL --retry 8 --retry-all-errors --retry-delay 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.5.37/$name" -o "/tmp/public-$name"
+            printf '%s  %s\n' "$expect" "/tmp/public-$name" | sha256sum --strict -c -
+          done
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == v0.5.37 ]]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-0537-public-proof
+          path: |
+            public-release.json
+            release/SHA256SUMS.txt
+            release/update-manifest.json
