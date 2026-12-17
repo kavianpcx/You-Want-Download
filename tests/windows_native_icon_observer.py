@@ -63,7 +63,12 @@ func ywdIconQAOnDOM(ctx context.Context) {
    const images=[...document.querySelectorAll('img.windows-file-icon')].filter(e=>e.complete&&e.naturalWidth&&visible(e)).map(e=>({
      surface:scope(e),ext:e.parentElement.dataset.nativeFileIcon,hash:fingerprint(e.currentSrc),size:e.naturalWidth,member:e.closest('.v2-package-child')?.querySelector('.file-text strong[data-v2-tip]')?.dataset.v2Tip||''
    }));
-   window.runtime.EventsEmit('ywd-native-icons-qa-observe',JSON.stringify({images,hi,dpr:devicePixelRatio,view:[innerWidth,innerHeight],foreground:document.hasFocus()}));
+   const sampleRows=[...document.querySelectorAll('#files tr')].filter(row=>visible(row)&&row.querySelector('.file-name')).map(row=>{
+     const name=row.querySelector('.file-name').textContent.trim();
+     const raster=row.querySelector('img.windows-file-icon');
+     return {name,raster:!!(raster?.complete&&raster?.naturalWidth),visible:row.getBoundingClientRect().bottom<=row.closest('.files-scroll')?.getBoundingClientRect().bottom,metadata:row.cells?.[3]?.textContent?.trim()||'',glyph:!!row.querySelector('.filename-label svg')};
+   });
+   window.runtime.EventsEmit('ywd-native-icons-qa-observe',JSON.stringify({images,sampleRows,hi,dpr:devicePixelRatio,view:[innerWidth,innerHeight],foreground:document.hasFocus()}));
  },350);
 })()
 ''',encoding='utf-8')
