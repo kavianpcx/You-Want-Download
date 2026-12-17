@@ -137,11 +137,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {design: v2, group: medium, comparison: public}
-          - {design: v2, group: large, comparison: public}
-          - {design: v2, group: medium, comparison: reviewed}
-          - {design: v2, group: large, comparison: reviewed}
-          - {design: v2, group: patch-live, comparison: public}
+          - {design: v2, group: medium, comparison: public, repeats: '8'}
+          - {design: v2, group: large, comparison: public, repeats: '5'}
+          - {design: v2, group: medium, comparison: reviewed, repeats: '8'}
+          - {design: v2, group: large, comparison: reviewed, repeats: '5'}
+          - {design: v2, group: patch-live, comparison: public, repeats: '5'}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -186,7 +186,7 @@ jobs:
           YWD_PERF_DESIGN: ${{ matrix.design }}
           YWD_PERF_GROUP: ${{ matrix.group }}
           YWD_PERF_CANDIDATE_SHA: ${{ github.sha }}
-          YWD_PERF_REPEATS: '5'
+          YWD_PERF_REPEATS: ${{ matrix.repeats }}
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0
           $env:YWD_PERF_BASELINE_SHA = (git -C benchmark-baseline rev-parse HEAD).Trim()

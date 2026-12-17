@@ -177,7 +177,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         page.evaluate("""() => {
           fixture.jobs=Array.from({length:13},(_,i)=>({id:'group-members-'+i,
             fileName:'Thirteen part archive.part'+String(i+1).padStart(2,'0')+'.rar',
-            url:'https://fixture.example/thirteen/'+i, directory:'/downloads',status:'paused',total:1000,downloaded:147}));
+            url:'https://fixture.example/thirteen/'+i, directory:'/downloads',status:i===0?'downloading':'paused',total:1000,downloaded:147,speed:i===0?300:0}));
           fixture.jobs.push({id:'unrelated',fileName:'Follow-on.iso',url:'https://fixture.example/follow.iso',status:'downloading',total:1000,downloaded:147,speed:30});
           fixture.emit();
         }""")
@@ -185,6 +185,29 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator('.v2-package-row progress')).to_have_count(13)
         expect(page.locator('.v2-package-child:not(.v2-package-more)')).to_have_count(6)
         expect(page.locator('[data-id="unrelated"]')).to_be_visible()
+        # Native review found a child progress rail over the metadata
+        # baseline. Check the real DOM boxes, not only the virtualizer height.
+        page.locator('[data-id="group-members-0"]').click()
+        expect(page.locator('#details')).to_be_visible()
+        for w,h in ((800,560),(1024,690),(1280,720),(1366,768),(1440,900),(1920,1080)):
+            page.set_viewport_size(dict(width=w,height=h))
+            for idx in (0,1):
+                child=page.locator(f'[data-id="group-members-{idx}"]')
+                bounds=child.evaluate('''r=>{
+                    const box=n=>n.getBoundingClientRect();
+                    const [row,name,meta,rail,stats,status]=[
+                      r,r.querySelector('.file-text strong'),r.querySelector('.v2-file-context'),
+                      r.querySelector('.bar-track'),r.querySelector('.v2-row-stats'),r.querySelector('.status-cell')
+                    ].map(box);
+                    return {height:row.height, rail:rail.height,
+                      nameInRow:name.top>=row.top, metaInRow:meta.bottom<=row.bottom,
+                      separate:Math.max(name.right,meta.right)<=rail.left,
+                      metricColumn:rail.left>=stats.left && rail.right<=status.left,
+                      within:rail.bottom<=row.bottom && stats.bottom-6<=rail.top+1};
+                }''')
+                assert bounds['height']==40 and bounds['rail']==4 and all(
+                    bounds[k] for k in ('nameInRow','metaInRow','separate','metricColumn','within')), (w,h,idx,bounds)
+        page.locator('#close-details').click()
         more=page.get_by_role('button',name='Show 7 more parts')
         expect(more).to_have_attribute('aria-expanded','false')
         assert more.locator('xpath=../..').evaluate('el => el.offsetHeight')==40
