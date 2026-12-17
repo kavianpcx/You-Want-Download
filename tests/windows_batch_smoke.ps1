@@ -138,7 +138,7 @@ def wait_for(predicate, message, timeout=15):
     raise AssertionError(message)
 
 
-def pick(window, text, kinds, timeout=15, prefix=False):
+def pick(window, text, kinds, timeout=15, prefix=False, *, enabled=False):
     def info():
         try:
             return [
@@ -154,16 +154,21 @@ def pick(window, text, kinds, timeout=15, prefix=False):
             return []
 
     def find():
-        return next(
-            (
-                item for item, kind, name in info()
-                if kind in kinds and (name.startswith(text) if prefix else name == text)
-            ),
-            None,
-        )
+        for item, kind, name in info():
+            if kind not in kinds or not (name.startswith(text) if prefix else name == text):
+                continue
+            try:
+                if not enabled or item.is_enabled():
+                    return item
+            except COMError:
+                # A reviewed batch can replace this UIA object before it
+                # becomes actionable. Only repeat observation, never clicks.
+                continue
+        return None
 
     try:
-        return wait_for(find, "Missing accessible control: " + text, timeout)
+        qualifier = "enabled " if enabled else ""
+        return wait_for(find, "Missing " + qualifier + "accessible control: " + text, timeout)
     except AssertionError:
         print("Visible controls:", [(kind, name) for _, kind, name in info() if name][:90])
         raise
@@ -394,7 +399,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             second.click_input()
             assert pick(window, "Select link 2", {"CheckBox"}).get_toggle_state() == 0
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}).click_input()
+            pick(window, "Start selected now", {"Button"}, enabled=True).click_input()
 
             expected = hashlib.sha256(payloads["/" + first_name]).hexdigest()
             saved = downloads / first_name
@@ -424,8 +429,12 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             set_clipboard(window, uri + "/" + first_name)
             send_keys("^v")
             pick(window, "Paste links", {"Edit"}, timeout=30)
-            pick(window, "Start selected now", {"Button"}).click_input()
-            duplicate_keep = pick(window, "Keep a copy", {"Button"}, timeout=30)
+            # The footer is visible during the debounced clipboard review
+            # but disabled until the single file has been reviewed and selected.
+            start_duplicate = pick(window, "Start selected now", {"Button"}, timeout=30, enabled=True)
+            assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
+            start_duplicate.click_input()
+            duplicate_keep = pick(window, "Keep a copy", {"Button"}, timeout=30, enabled=True)
             assert snapshot_requests() == before_duplicate, "Duplicate initiated a request before approval"
             assert not (downloads / "batch-keep (1).bin").exists()
             duplicate_keep.click_input()
@@ -444,7 +453,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             limited_edit.click_input()
             send_keys("^v")
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}, timeout=25).click_input()
+            pick(window, "Start selected now", {"Button"}, timeout=25, enabled=True).click_input()
             pick(window, "Resume " + limited_name, {"Button"}, timeout=40).click_input()
             limited_file = downloads / limited_name
             limited_expected = payloads["/" + limited_name]
@@ -461,7 +470,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             slow_edit.click_input()
             send_keys("^v")
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}, timeout=25).click_input()
+            pick(window, "Start selected now", {"Button"}, timeout=25, enabled=True).click_input()
             wait_for(lambda: ("GET", "/" + slow_name) in snapshot_requests(), "Slow transfer never started", 30)
             def pause_current_row():
                 try:
