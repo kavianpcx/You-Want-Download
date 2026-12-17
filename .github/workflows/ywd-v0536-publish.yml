@@ -1,0 +1,123 @@
+name: Publish tested You Want Download 0.5.36
+on:
+  push:
+    branches: ['qa/ywd-v0536-stable-publish']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ywd-v0536-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'kavianpcx/You-Want-Download' && contains(github.event.head_commit.message, '[publish-v0536-stable]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_SHA: 3c4ee324f5b5db98003f4bfa978818fbe6e7c760
+      BUILD_RUN: 49956819096
+      VALIDATION_SHA: 2c6b94d5222fa9b892f21ef64bba4211adc1fb01
+      VALIDATION_RUN: 49956947260
+      DOCS_SHA: e6849ba5d44eec1877f98ffe888e2b122c9d1f72
+      GALLERY_RUN: 49958248529
+      GALLERY_SHA: ffa9dacd91a257f2ded409ed9c95535479530650
+      MAIN_SHA: 3834e2b9a88fd217509ed08f5d05b52ecb8db4bd
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DOCS_SHA }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require the successful production build, exact safety run, gallery and main
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$DOCS_SHA" && "$(git rev-parse origin/main)" == "$MAIN_SHA" ]]
+          git merge-base --is-ancestor "$BUILD_SHA" "$DOCS_SHA"
+          git merge-base --is-ancestor "$DOCS_SHA" "$MAIN_SHA"
+          git diff --quiet "$DOCS_SHA" "$MAIN_SHA"
+          git diff --name-only "$BUILD_SHA" "$DOCS_SHA" | while IFS= read -r path; do
+            [[ "$path" == README.md || "$path" == docs/release-0.5.36.md || "$path" =~ ^assets/v2-release/[0-9][0-9]-[a-z0-9-]+[.]webp$ ]]
+          done
+          [[ "$(jq -er '.info.productVersion' wails.json)" == 0.5.36 ]]
+          check_run() {
+            local run="$1" sha="$2" path="$3"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+              jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" --arg path "$path" '
+                .head_sha==$sha and .head_repository.full_name==$repo
+                and .event=="push" and .path==$path and .conclusion=="success"' >/dev/null
+          }
+          check_run "$BUILD_RUN" "$BUILD_SHA" .github/workflows/release.yml
+          check_run "$VALIDATION_RUN" "$VALIDATION_SHA" .github/workflows/ywd-0536-distribution.yml
+          check_run "$GALLERY_RUN" "$GALLERY_SHA" .github/workflows/ywd-v0536-readme-gallery.yml
+          passed=false
+          for _ in {1..48}; do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?head_sha=$MAIN_SHA&event=push" |
+              jq -r '[.workflow_runs[] | select(.head_branch=="main")][0].conclusion // "pending"')
+            case "$result" in
+              success) passed=true; break ;;
+              pending) sleep 12 ;;
+              *) echo "Required main CI finished with $result" >&2; exit 1 ;;
+            esac
+          done
+          [[ "$passed" == true ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == v0.5.35 ]]
+          if gh release view v0.5.36 >/dev/null 2>&1 || git ls-remote --exit-code origin refs/tags/v0.5.36 >/dev/null 2>&1; then
+            echo 'Refusing to overwrite an existing version' >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: release
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-linux-amd64
+          path: release
+          github-token: ${{ github.token }}
+          run-id: ${{ env.BUILD_RUN }}
+      - name: Check final distribution assets against preverified SHA-256 and create update manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          files=(You-Want-Download-0.5.36-{Portable.exe,x64-Setup.exe,browser-windows-x64.zip,linux-amd64.deb})
+          [[ "$(find release -type f | wc -l)" == "${#files[@]}" ]]
+          for name in "${files[@]}"; do [[ -f "release/$name" && ! -L "release/$name" ]]; done
+          cat > /tmp/ywd-verified.sha256 <<'SUMS'
+          4e06b1e6fc5659dd6124d28649dfb3e50225e8d81598c8ebb38e9a038f289dc9  You-Want-Download-0.5.36-Portable.exe
+          ada23afbc935f3d7cca2922daccfceaf8eaab03758ba4028400485c116e46e57  You-Want-Download-0.5.36-browser-windows-x64.zip
+          2c30d53589c01614a09950c8602d9292d58c46116afef28e5627b593ab13e7ec  You-Want-Download-0.5.36-linux-amd64.deb
+          be49f8e65080e5fcfbdb7fc69bf0184b1e7dc020371d189a160114af15c1858b  You-Want-Download-0.5.36-x64-Setup.exe
+          SUMS
+          (cd release && sha256sum --strict -c /tmp/ywd-verified.sha256)
+          python3 scripts/write-update-manifest.py 0.5.36 release
+          (cd release && sha256sum "${files[@]}" update-manifest.json > SHA256SUMS.txt && sha256sum --strict -c SHA256SUMS.txt)
+          jq -e '.tag_name=="v0.5.36" and (.assets|length)==2' release/update-manifest.json
+      - name: Publish once and verify public names and exact digests
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create v0.5.36 release/*.exe release/*.zip release/*.deb release/SHA256SUMS.txt release/update-manifest.json \
+            --target "$DOCS_SHA" --latest --title 'You Want Download 0.5.36' --notes-file docs/release-0.5.36.md
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v0.5.36" > public-release.json
+          jq -e '(.prerelease|not) and (.draft|not) and (.assets|length==6)' public-release.json
+          for f in release/*; do
+            name="${f##*/}"; expect="$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$name" --arg digest "sha256:$expect" '.assets | any(.name==$name and .digest==$digest)' public-release.json
+            curl -fsSL --retry 3 "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.5.36/$name" -o "/tmp/public-$name"
+            printf '%s  %s\n' "$expect" "/tmp/public-$name" | sha256sum --strict -c -
+          done
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" == v0.5.36 ]]
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ywd-0536-public-proof
+          path: |
+            public-release.json
+            release/SHA256SUMS.txt
+            release/update-manifest.json
