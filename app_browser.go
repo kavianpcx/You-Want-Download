@@ -107,6 +107,16 @@ func (a *App) CopyBrowserSetupPath(value string) error {
 	return wailsruntime.ClipboardSetText(a.ctx, path)
 }
 
+// CopyBrowserExtensionsAddress copies only the management address of a
+// supported browser, not arbitrary renderer-provided clipboard text.
+func (a *App) CopyBrowserExtensionsAddress(browser string) error {
+	page, err := browsersetup.ExtensionsPage(browser)
+	if err != nil {
+		return err
+	}
+	return wailsruntime.ClipboardSetText(a.ctx, page)
+}
+
 // OpenBrowserExtensionsPage reopens the browser's own install/settings page.
 // It neither prepares a package nor modifies the browser profile.
 func (a *App) OpenBrowserExtensionsPage(browser string) error {

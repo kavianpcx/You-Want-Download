@@ -7,24 +7,30 @@
   <div class="dialog-content">
    <div class="dialog-head"><div><h2 id="browser-setup-heading">Browser integration</h2><p>Review browser links in the app before downloading.</p></div><button type="button" class="icon-btn" data-browser-close aria-label="Close browser setup"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
    <label>Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
-   <p class="queue-note">Included with You Want Download. No searching, separate downloads, or ZIP files. Your browser still requires you to approve installation once.</p>
+   <p class="queue-note">Prepare the bundled extension, then install it in your browser.</p>
    <section id="browser-setup-instructions" hidden aria-labelledby="browser-setup-ready">
     <strong id="browser-setup-ready"></strong>
     <p id="browser-setup-next"></p>
     <ol>
      <li>In <strong>Extensions</strong>, switch on <strong>Developer mode</strong>.</li>
-     <li>Click <strong>Load unpacked</strong>, browse to the prepared folder, and choose <strong>Select Folder</strong>. If already installed, click <strong>Reload</strong> on the extension card instead.</li>
-     <li>Keep this app open. In your browser, right-click a download link and choose <strong>Download with You Want Download…</strong> to check that the review opens.</li>
+     <li>Choose <strong>Load unpacked</strong> and select the prepared folder. If already installed, choose <strong>Reload</strong>.</li>
+     <li>Right-click the extension icon and choose <strong>Test desktop connection</strong>.</li>
     </ol>
     <div class="queue-actions" style="display:flex;gap:7px;flex-wrap:wrap">
      <button type="button" class="primary-btn" id="browser-setup-reopen">Open Extensions page</button>
      <button type="button" class="secondary-btn" id="browser-setup-reveal">Show prepared folder</button>
     </div>
+    <details id="browser-setup-address-help">
+     <summary>Browser opened the wrong page?</summary>
+     <label>Extensions address<input id="browser-setup-address" dir="ltr" readonly></label>
+     <button type="button" class="secondary-btn" id="browser-setup-address-copy">Copy address</button>
+     <p class="queue-note">Paste the address into your browser’s address bar and press Enter.</p>
+    </details>
     <details>
-     <summary>Folder location and optional shortcut</summary>
+     <summary>Prepared folder path</summary>
      <label>Prepared extension folder<input id="browser-setup-directory" readonly></label>
      <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
-     <p class="queue-note">If the picker is not already in the right folder, paste the copied path into its address bar and press Enter. Then choose Select Folder.</p>
+     <p class="queue-note">Paste the path into the Load unpacked picker.</p>
     </details>
     <p class="queue-note">The extension opens a review. It does not start downloading until you confirm in the app.</p>
    </section>
@@ -36,6 +42,7 @@
  const status=find('#browser-setup-status'), instructions=find('#browser-setup-instructions');
  const directory=find('#browser-setup-directory'), ready=find('#browser-setup-ready'), next=find('#browser-setup-next');
  const copy=find('#browser-setup-copy'), reveal=find('#browser-setup-reveal'), reopen=find('#browser-setup-reopen');
+ const addressHelp=find('#browser-setup-address-help'), address=find('#browser-setup-address'), copyAddress=find('#browser-setup-address-copy');
  const prepared=new Map();
  let busy=false, choices=[], selection='';
  const errorText=e=>e?.message||String(e);
@@ -53,11 +60,13 @@
   reopen.style.display=reopen.hidden?'none':'';
   reopen.disabled=busy||!item;
   instructions.hidden=!item;
+  addressHelp.hidden=!item?.page;
+  address.value=item?.page||'';
+  copyAddress.disabled=busy||!item?.page;
   if(!item)return;
   directory.value=item.directory;
   ready.textContent=item.version?'Extension package v'+item.version+' is ready':'Extension package is ready';
-  next.textContent=(item.page?'Use Open Extensions page below to continue.':'Open the Extensions page from your browser menu to continue.')
-   +(item.nativeHandoff?' The desktop bridge is registered. Browser installation still needs your approval.':' Direct handoff is not configured. See manual setup help, or paste links into Add URLs.');
+  next.textContent=item.nativeHandoff?'Native host registered. Browser connection not yet verified here.':(item.page?'Native host not registered. See manual setup help.':'Open the Extensions page from your browser menu. Direct handoff requires manual setup.');
  }
  async function refresh(){
   busy=true;
@@ -84,7 +93,7 @@
   d.showModal();
   void refresh();
  };
- browser.addEventListener('change',()=>{selection=browser.value;status.textContent='';toggleControls()});
+ browser.addEventListener('change',()=>{selection=browser.value;status.textContent='';addressHelp.open=false;toggleControls()});
  async function act(working, fn, fallback){
   if(busy)return;
   busy=true;status.textContent=working;toggleControls();
@@ -112,10 +121,17 @@
  reveal.addEventListener('click',()=>act('Opening folder…',async()=>{
   await api.RevealBrowserExtensionFolder();status.textContent='Prepared folder opened. Select this same folder in the browser’s Load unpacked picker.';
  },e=>errorText(e)+'. Try copying the folder path.'));
+ copyAddress.addEventListener('click',()=>act('Copying Extensions address…',async()=>{
+  if(api?.CopyBrowserExtensionsAddress)await api.CopyBrowserExtensionsAddress(browser.value);
+  else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(address.value);
+  else throw new Error('clipboard unavailable');
+  status.textContent='Extensions address copied. Paste it into the browser address bar.';
+ },()=>{address.focus();address.select();return 'Copy the selected Extensions address manually.'}));
  reopen.addEventListener('click',()=>act('Opening browser extensions…',async()=>{
+  addressHelp.open=true;
   await api.OpenBrowserExtensionsPage(browser.value);
-  status.textContent='Complete the steps in your browser.';
- },e=>errorText(e)+'. Open Extensions from your browser menu.'));
+  status.textContent='Browser launch requested. If Extensions did not open, use Copy address.';
+ },()=> 'Could not open the browser. Use Copy address or open Extensions from its menu.'));
  find('[data-browser-close]').onclick=()=>{if(!busy)d.close()};
  find('#browser-setup-guide').onclick=()=>api?.OpenBrowserExtensionGuide?.();
  d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});

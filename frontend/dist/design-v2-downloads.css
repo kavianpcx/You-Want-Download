@@ -63,8 +63,6 @@ html[data-interface-design="v2"] .v2-transfer-remaining:not([hidden]){
  display:flex;align-items:baseline;gap:4px;white-space:nowrap;unicode-bidi:isolate
 }
 html[data-interface-design="v2"] .v2-transfer-remaining .v2-transfer-eta{color:var(--v2-text)}
-html[data-interface-design="v2"] #downloads-screen .v2-empty-held-progress :is(.v2-card-transfer,.v2-row-stats){visibility:hidden}
-html[data-interface-design="v2"] #downloads-screen .v2-empty-held-progress .file-cell{grid-row:1/-1}
 html[data-interface-design="v2"] :is(.v2-transfer-hero,.v2-package-parts) progress{
  appearance:none;display:block;width:100%;height:5px;border:0;border-radius:4px;overflow:hidden;background:var(--v2-hover);
 }
@@ -202,7 +200,8 @@ html[data-interface-design="v2"] .v2-secondary-filters .v2-sort-tools>.v2-downlo
 html[data-interface-design="v2"] .v2-list-selection{
  display:grid;place-items:center;inline-size:32px;block-size:32px;flex:none;border-radius:var(--v2-radius);color:var(--v2-secondary);
 }
-html[data-interface-design="v2"] .v2-list-selection:is(:hover,:focus-within){background:var(--v2-hover)}
+html[data-interface-design="v2"] .v2-list-selection:hover input:not(:disabled){border-color:var(--v2-focus)}
+html[data-interface-design="v2"] .v2-list-selection:has(input:not(:disabled)){cursor:pointer}
 html[data-interface-design="v2"] :is(.v2-download-action,.v2-filter){
  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-inline-size:0;
  min-block-size:var(--v2-control);padding:4px 10px;border:1px solid var(--v2-border);border-radius:var(--v2-radius);
@@ -242,15 +241,14 @@ html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history
  border:1px solid transparent;border-block-end-color:var(--v2-border);border-radius:0;background:transparent
 }
 html[data-interface-design="v2"] #downloads-screen :is(.file-cell,.v2-package-name){grid-area:1/1;min-inline-size:0}
-html[data-interface-design="v2"] #downloads-screen :is([data-transfer-state=completed],[data-transfer-state=error],[data-transfer-state=queued],[data-transfer-state=waiting]) .file-cell{grid-row:1/-1}
 html[data-interface-design="v2"] #downloads-screen .v2-card-transfer{
  grid-area:2/1;margin-inline-start:69px;gap:0;align-self:start
 }
 html[data-interface-design="v2"] #downloads-screen .v2-card-transfer :is(.progress-description,.v2-card-progress-text){display:none}
-html[data-interface-design="v2"] #downloads-screen [data-transfer-state=completed] .v2-card-transfer,
-html[data-interface-design="v2"] #downloads-screen [data-transfer-state=error] .v2-card-transfer,
-html[data-interface-design="v2"] #downloads-screen [data-transfer-state=queued] .v2-card-transfer,
-html[data-interface-design="v2"] #downloads-screen [data-transfer-state=waiting] .v2-card-transfer{visibility:hidden}
+/* Keep the rail's layout slot, but no empty track on idle or terminal rows. */
+html[data-interface-design="v2"] #downloads-screen [data-v2-progress=none] .v2-card-transfer{visibility:hidden}
+html[data-interface-design="v2"] #downloads-screen [data-v2-progress=none] .v2-row-stats strong{visibility:hidden}
+html[data-interface-design="v2"] #downloads-screen [data-v2-progress=none] :is(.file-cell,.v2-package-name){grid-row:1/-1}
 html[data-interface-design="v2"] #downloads-screen .v2-row-stats{grid-area:1/2/-1/3}
 html[data-interface-design="v2"] #downloads-screen .status-cell{grid-area:1/3/-1/4}
 html[data-interface-design="v2"] #downloads-screen .row-controls{
@@ -260,13 +258,13 @@ html[data-interface-design="v2"] #downloads-screen .row-controls button{inline-s
 html[data-interface-design="v2"] #downloads-screen .row-controls button[hidden]{display:none}
 html[data-interface-design="v2"] #downloads-screen .download-row:hover{background:var(--v2-hover);border-radius:var(--v2-radius)}
 html[data-interface-design="v2"] #downloads-screen .download-row.active{
- border-color:transparent;border-block-end-color:var(--v2-border);background:var(--v2-selected);border-radius:var(--v2-radius);box-shadow:none
+ border-color:transparent;border-block-end-color:var(--v2-border);background:color-mix(in srgb,var(--v2-accent) 9%,transparent);border-radius:var(--v2-radius);box-shadow:none
 }
-html[data-interface-design="v2"] #downloads-screen .v2-unknown-progress .bar-fill{
- width:28%;margin-inline-start:35%;opacity:.65
+html[data-interface-design="v2"] #downloads-screen [data-v2-progress=indeterminate] .bar-fill{
+ inline-size:min(26%,42px);margin-inline:auto;transition:none;
+ background:repeating-linear-gradient(130deg,var(--v2-graph) 0 2px,transparent 2px 4px)
 }
 html[data-interface-design="v2"] #downloads-screen .download-row:not([data-transfer-state=downloading]):not(.v2-package-row) .v2-row-stats small{visibility:hidden}
-html[data-interface-design="v2"] #downloads-screen .download-row:not([data-transfer-state=downloading]):not([data-transfer-state=paused]):not(.v2-package-row) .v2-row-stats strong{visibility:hidden}
 html[data-interface-design="v2"] #downloads-screen :is(.v2-history-skeleton-row) .v2-sk-identity{grid-area:1/1/-1/2}
 html[data-interface-design="v2"] #downloads-screen :is(.v2-history-skeleton-row) .v2-sk-stats{grid-area:1/2/-1/3}
 html[data-interface-design="v2"] #downloads-screen :is(.v2-history-skeleton-row) .v2-sk-progress{grid-area:2/1}
@@ -295,7 +293,15 @@ html[data-interface-design="v2"] .v2-package-meta{
 html[data-interface-design="v2"] #downloads-screen .download-row .file-text small{margin-block-start:1px}
 html[data-interface-design="v2"] #downloads-screen .multipart-prefix{flex-grow:0}
 html[data-interface-design="v2"] .v2-card-transfer{display:grid;min-inline-size:0;gap:5px}
-html[data-interface-design="v2"] .v2-card-transfer .bar-track{height:6px}
+html[data-interface-design="v2"] .v2-card-transfer .bar-track{height:6px;background:var(--v2-hover)}
+html[data-interface-design="v2"] #downloads-screen [data-v2-progress=active] .bar-fill{background:var(--v2-graph)}
+html[data-interface-design="v2"] #downloads-screen [data-v2-progress=retained] .bar-fill{
+ background:color-mix(in srgb,var(--v2-graph) 45%,var(--v2-secondary));transition:none
+}
+html[data-interface-design="v2"] #downloads-screen [data-v2-progress=package] progress[data-kind=none]{opacity:.48}
+html[data-interface-design="v2"] #downloads-screen progress[data-kind=indeterminate]::-webkit-progress-bar{
+ background:repeating-linear-gradient(130deg,var(--v2-hover) 0 2px,var(--v2-interactive-line) 2px 4px)
+}
 html[data-interface-design="v2"] :is(.v2-card-transfer .progress-description,.v2-card-progress-text){
  display:flex;justify-content:space-between;align-items:baseline;gap:4px;min-inline-size:0;
  margin:0;color:var(--v2-secondary);font-size:var(--v2-fine);line-height:1.3;font-variant-numeric:tabular-nums;
@@ -380,7 +386,7 @@ html[data-interface-design="v2"] #downloads-screen .v2-package-child .file-icon{
    rail underneath. Its measured progress belongs in the metric column. */
 html[data-interface-design="v2"] #downloads-screen .v2-package-child .file-cell{grid-row:1/-1}
 html[data-interface-design="v2"] #downloads-screen .v2-package-child .v2-row-stats{gap:0}
-html[data-interface-design="v2"] #downloads-screen .v2-package-child:is([data-transfer-state=downloading],[data-transfer-state=paused]) .v2-row-stats{padding-block-end:6px}
+html[data-interface-design="v2"] #downloads-screen .v2-package-child:not([data-v2-progress=none]) .v2-row-stats{padding-block-end:6px}
 html[data-interface-design="v2"] #downloads-screen .v2-package-child .v2-card-transfer{
  grid-area:1/2/-1/3;align-self:end;margin:0 0 1px
 }
@@ -568,6 +574,33 @@ html[data-interface-design="v2"] #details .details-grid>div:has(>#detail-name){d
 }
 html[data-interface-design="v2"] .v2-details-parts:not([hidden]){display:grid;gap:6px;margin-block-end:8px}
 html[data-interface-design="v2"] .v2-details-note{color:var(--v2-secondary);font-size:var(--v2-fine)}
+html[data-interface-design="v2"] #details .v2-segment-heading{margin-block-start:12px}
+html[data-interface-design="v2"] #details .v2-segment-summary{
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+ padding-block:4px 8px;color:var(--v2-secondary);font-size:var(--v2-fine)
+}
+html[data-interface-design="v2"] #details .v2-segment-summary>div{display:grid;gap:3px}
+html[data-interface-design="v2"] #details .v2-segment-summary>div>span{color:var(--v2-text);font-variant-numeric:tabular-nums}
+html[data-interface-design="v2"] #details .v2-transfer-segments{list-style:none;padding:0;margin:0}
+html[data-interface-design="v2"] #details .v2-transfer-segment{
+ display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.52fr) minmax(0,.66fr);
+ align-items:center;gap:6px;min-block-size:38px;border-block-start:1px solid var(--v2-border);
+ padding-block:4px;color:var(--v2-secondary);font:400 var(--v2-fine)/1.4 var(--v2-font);
+ font-variant-numeric:tabular-nums;
+}
+html[data-interface-design="v2"] #details .v2-segment-column-head{
+ border:0;min-block-size:24px;padding-block:0;color:var(--v2-secondary);overflow-wrap:anywhere
+}
+html[data-interface-design="v2"] #details .v2-segment-id{color:var(--v2-text);overflow-wrap:anywhere}
+html[data-interface-design="v2"] #details .v2-segment-range{
+ display:flex;flex-wrap:wrap;column-gap:4px;row-gap:0;min-inline-size:0
+}
+html[data-interface-design="v2"] #details .v2-segment-offset,
+html[data-interface-design="v2"] #details .v2-segment-size{
+ min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+html[data-interface-design="v2"] #details .v2-segment-size{inline-size:100%;text-align:end}
+
 
 /* Asset-independent file tokens and the shared localized filename tooltip. */
 html[data-interface-design="v2"] #downloads-screen :is(.file-icon,.v2-package-icon,.v2-details-glyph){

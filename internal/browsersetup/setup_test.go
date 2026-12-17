@@ -189,3 +189,19 @@ func TestRefreshPreparedOnlyUpdatesKnownOlderBundle(t *testing.T) {
 		t.Fatalf("downgraded the extension: %v %v", ok, err)
 	}
 }
+
+func TestExtensionsPageOnlyCopiesKnownInternalAddresses(t *testing.T) {
+	for id, expected := range map[string]string{
+		"chrome": "chrome://extensions/", "chromium": "chrome://extensions/",
+		"edge": "edge://extensions/", "brave": "brave://extensions/", "vivaldi": "vivaldi://extensions/",
+	} {
+		if page, err := ExtensionsPage(id); err != nil || page != expected {
+			t.Fatalf("ExtensionsPage(%q) = %q, %v; want %q", id, page, err, expected)
+		}
+	}
+	for _, id := range []string{"chrome://extensions/", "edge ", "manual", ""} {
+		if page, err := ExtensionsPage(id); err == nil || page != "" {
+			t.Fatalf("ExtensionsPage(%q) accepted arbitrary text", id)
+		}
+	}
+}

@@ -62,8 +62,19 @@ func Register(id, manifest string) error {
 	}
 	return errors.New("unsupported browser")
 }
+
+// Open starts the selected executable directly, never the default URL
+// handler. Start cannot tell us whether the existing browser process ends up
+// showing the page; the caller must keep a manual path available.
 func Open(path, page string) bool {
-	cmd := exec.Command(path, page)
+	return start(browserExtensionsCommand(path, page))
+}
+
+func browserExtensionsCommand(path, page string) *exec.Cmd {
+	return exec.Command(path, "--new-window", page)
+}
+
+func start(cmd *exec.Cmd) bool {
 	if cmd.Start() != nil {
 		return false
 	}
@@ -76,5 +87,5 @@ func Reveal(directory string) bool {
 	if !filepath.IsAbs(root) {
 		return false
 	}
-	return Open(filepath.Join(root, "explorer.exe"), directory)
+	return start(exec.Command(filepath.Join(root, "explorer.exe"), directory))
 }

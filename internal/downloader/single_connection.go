@@ -4,13 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -43,12 +40,13 @@ func batchRejected(err error) bool {
 		return false
 	}
 	switch response.status {
-	case 200, 400, 403, 405, 416, 429, 501, 503:
+	case 200, 400, 403, 405, 416, 501:
 		return true
 	}
 	return false
 }
 
+var errRepresentationChanged = errors.New("remote file validator changed; previously downloaded bytes were kept")
 var errInvalidRange = errors.New("invalid or mismatched HTTP byte range")
 var errDownloadPage = errors.New("server returned a web page instead of the download")
 
@@ -58,13 +56,6 @@ func isHTMLFile(name string) bool {
 		return true
 	}
 	return false
-}
-
-func parallelTransportFailed(err error) bool {
-	var network net.Error
-	return batchRejected(err) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) ||
-		errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNABORTED) ||
-		errors.Is(err, errTransferStalled) || (errors.As(err, &network) && network.Timeout())
 }
 
 func looksLikeWebPage(h http.Header) bool {

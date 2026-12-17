@@ -6,7 +6,7 @@ const queueCompanion = window.ywdQueueCompanion;
 const propertiesCompanion = window.ywdPropertiesCompanion;
 const backend = propertiesCompanion?.api || queueCompanion?.api || window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
-let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.5.37' };
+let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.5.38' };
 let view = 'all', query = '', selected = null;
 const selectedIds = new Set(), busyRows = new Set();
 let selectionAnchor = null, contextRow = null, contextInvoker = null, contextScrollTop = 0;
@@ -30,7 +30,7 @@ const mock = {
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
  ResumeAll:async()=>{state.items.filter(i=>i.status==='paused').forEach(i=>i.status='queued');refresh()},
  ClearCompleted:async()=>{state.items=state.items.filter(i=>i.status!=='completed');refresh()}, OpenDownloadDirectory:async()=>{},
- CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.5.37'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
+ CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.5.38'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
 };
 const api = preview ? mock : backend;
 let updateController = null;
@@ -888,6 +888,14 @@ function renderSelected(visible=visibleDownloads()){
  const all=$('select-visible');
  all.disabled=!visible.length;all.checked=!!visible.length&&jobs.length===visible.length;
  all.indeterminate=jobs.length>0&&jobs.length<visible.length;
+ if(isV2()){
+  const source=all.checked?'Deselect all visible downloads':'Select all visible downloads';
+  const label=window.ywdDesignV2LocaleCopy?.[document.documentElement.lang]?.get(source)||source;
+  if(all.title!==label)all.title=label;
+  if(all.getAttribute('aria-label')!==label)all.setAttribute('aria-label',label);
+  const target=all.closest('.v2-list-selection');
+  if(target&&target.title!==label)target.title=label;
+ }
  if(!showDetails)return;
  $('details-title').textContent=i.fileName;$('detail-name').textContent=i.fileName;$('detail-size').textContent=`${formatSize(i.downloaded)} / ${formatSize(i.total)}`;$('detail-path').textContent=i.directory||'—';$('detail-path').title=i.directory||'';$('detail-url').textContent=i.mirrorUrl||i.url;$('detail-url').title=i.mirrorUrl||i.url;
  $('detail-eta').textContent=formatETA(i);
@@ -895,7 +903,15 @@ function renderSelected(visible=visibleDownloads()){
  $('detail-error-row').hidden=!i.error;$('detail-error').textContent=i.error||'';
  const routes=(i.routes||[]).filter(route=>route.bytes>0);
  $('detail-routes-row').hidden=!routes.length;
- $('detail-routes').replaceChildren(...routes.map(route=>el('li','',route.label+' · '+formatSize(route.bytes))));
+ const routeList=$('detail-routes');
+ const routeText=route=>route.label+' · '+formatSize(route.bytes);
+ if(isV2()&&routeList.children.length===routes.length){
+  // Route rates are another live numeric sample; do not rebuild the inspector list.
+  for(const [index,route] of routes.entries()){
+   const value=routeText(route), row=routeList.children[index];
+   if(row.textContent!==value)row.textContent=value;
+  }
+ }else routeList.replaceChildren(...routes.map(route=>el('li','',routeText(route))));
 }
 function refresh(){
  renderList();propertiesUpdate();window.ywdDesignV2UpdateShell?.();
@@ -906,6 +922,7 @@ function hydrateSettings(){
  const s=state.settings;
  $('settings-concurrency').value=String(s.concurrency||3);
  $('settings-segments').value=String(s.segments||4);
+ $('settings-segments-auto').checked=!!s.segmentsAuto;
  $('settings-retries').value=String(s.retries??2);
  $('settings-speed-limit').value=String(s.speedLimitKiB??0);
  selectedAdapters=new Set(s.interfaces||[]);
@@ -929,7 +946,7 @@ const settingsHint=$('settings-saved-hint');
 const settingsScroll=$('settings-scroll');
 function settingsValues(){
  return {
-  concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),retries:Number($('settings-retries').value),speedLimitKiB:Number($('settings-speed-limit').value),
+  concurrency:Number($('settings-concurrency').value),segments:Number($('settings-segments').value),segmentsAuto:$('settings-segments-auto').checked,retries:Number($('settings-retries').value),speedLimitKiB:Number($('settings-speed-limit').value),
   downloadDirectory:$('settings-download-dir').value.trim(),programsDirectory:$('settings-programs-dir').value.trim(),separatePrograms:$('settings-separate-programs').checked,
   autoPaste:$('settings-autopaste').checked,networkMode:$('settings-network-mode').value,
   interfaces:[...selectedAdapters],proxyUrl:$('settings-proxy').value.trim()

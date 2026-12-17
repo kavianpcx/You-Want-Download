@@ -15,7 +15,7 @@ func TestNativeMessageFraming(t *testing.T) {
 	}
 	framed.Write(msg)
 	called := false
-	if err := receive(&framed, func(links []string) error {
+	if _, err := receive(&framed, func(links []string) error {
 		called = true
 		if len(links) != 1 || links[0] != "https://example.test/a" {
 			t.Fatalf("unexpected request %v", links)
@@ -25,8 +25,33 @@ func TestNativeMessageFraming(t *testing.T) {
 		t.Fatalf("receive: %v, called=%v", err, called)
 	}
 	for _, bad := range []string{"\xff\xff\xff\xff", "\x0f\x00\x00\x00{}", "\x03\x00\x00\x00[+]"} {
-		if err := receive(strings.NewReader(bad), func([]string) error { t.Fatal("invalid packet forwarded"); return nil }); err == nil {
+		if _, err := receive(strings.NewReader(bad), func([]string) error { t.Fatal("invalid packet forwarded"); return nil }); err == nil {
 			t.Fatal("invalid frame accepted")
+		}
+	}
+}
+
+func TestNativeConnectionCheckDoesNotQueueDownloads(t *testing.T) {
+	for _, tc := range []struct {
+		message string
+		wantOK  bool
+	}{
+		{`{"check":"native-host-v1"}`, true},
+		{`{"check":"unsupported"}`, false},
+		{`{"check":"native-host-v1","links":["https://example.test/never"]}`, false},
+		{`{"check":"native-host-v1","links":[]}`, false},
+	} {
+		var frame bytes.Buffer
+		if err := binary.Write(&frame, binary.LittleEndian, uint32(len(tc.message))); err != nil {
+			t.Fatal(err)
+		}
+		frame.WriteString(tc.message)
+		got, err := receive(&frame, func([]string) error {
+			t.Fatal("connection check must not queue a download")
+			return nil
+		})
+		if (err == nil) != tc.wantOK || got.OK != tc.wantOK || (got.Check == "native-host-v1") != tc.wantOK {
+			t.Fatalf("check %s: %#v %v", tc.message, got, err)
 		}
 	}
 }

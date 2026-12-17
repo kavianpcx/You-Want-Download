@@ -44,6 +44,16 @@ var supported = []chromium{
 	{Browser{"chromium", "Chromium"}, `Chromium`, "chrome.exe", "chrome://extensions/"},
 }
 
+// ExtensionsPage returns a browser-specific, app-owned management URL.
+func ExtensionsPage(id string) (string, error) {
+	for _, b := range supported {
+		if b.ID == id {
+			return b.page, nil
+		}
+	}
+	return "", errors.New("unsupported browser")
+}
+
 type Prepared struct {
 	Directory     string `json:"directory"`
 	Version       string `json:"version"`

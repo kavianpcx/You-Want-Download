@@ -29,11 +29,18 @@ func TestEnginePublishesFinalTransferThenGoesQuiet(t *testing.T) {
 	dir := t.TempDir()
 	e := New(filepath.Join(dir, "state.json"), dir)
 	completed := make(chan *Job, 1)
+	settled := make(chan struct{}, 1)
 	var changes atomic.Int32
 	e.SetOnChange(func() {
 		changes.Add(1)
 		for _, j := range e.Snapshot().Items {
 			if j.Status == "completed" {
+				if !j.CleanupPending {
+					select {
+					case settled <- struct{}{}:
+					default:
+					}
+				}
 				select {
 				case completed <- j:
 				default:
@@ -53,6 +60,13 @@ func TestEnginePublishesFinalTransferThenGoesQuiet(t *testing.T) {
 		checkFile(t, j)
 	case <-time.After(5 * time.Second):
 		t.Fatal("terminal completion was not published")
+	}
+	// Receipt completion is a real state change. Idle ticks still must not
+	// broadcast once the download and its maintenance have settled.
+	select {
+	case <-settled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("cleanup completion was not published")
 	}
 	atCompletion := changes.Load()
 	time.Sleep(800 * time.Millisecond)

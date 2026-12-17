@@ -1,4 +1,4 @@
-// ywd-browser-host forwards only explicitly selected browser links to desktop review.
+// ywd-browser-host handles explicitly selected browser links or a no-op connection check.
 package main
 
 import (
@@ -17,32 +17,41 @@ const origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
 
 type request struct {
 	Links []string `json:"links"`
+	Check string   `json:"check"`
 }
 type response struct {
-	OK bool `json:"ok"`
+	OK    bool   `json:"ok"`
+	Check string `json:"check,omitempty"`
 }
 
-func receive(input io.Reader, destination func([]string) error) error {
+func receive(input io.Reader, destination func([]string) error) (response, error) {
 	var size uint32
 	if err := binary.Read(input, binary.LittleEndian, &size); err != nil {
-		return err
+		return response{}, err
 	}
 	if size == 0 || size > browserinbox.MaxBytes {
-		return errors.New("invalid message size")
+		return response{}, errors.New("invalid message size")
 	}
 	data := make([]byte, size)
 	if _, err := io.ReadFull(input, data); err != nil {
-		return err
+		return response{}, err
 	}
 	var req request
 	if err := json.Unmarshal(data, &req); err != nil {
-		return err
+		return response{}, err
 	}
-	return destination(req.Links)
+	if req.Check != "" {
+		if req.Check != "native-host-v1" || req.Links != nil {
+			return response{}, errors.New("invalid connection check")
+		}
+		return response{OK: true, Check: req.Check}, nil
+	}
+	err := destination(req.Links)
+	return response{OK: err == nil}, err
 }
 
-func reply(w io.Writer, ok bool) error {
-	data, err := json.Marshal(response{ok})
+func reply(w io.Writer, result response) error {
+	data, err := json.Marshal(result)
 	if err != nil {
 		return err
 	}
@@ -84,8 +93,8 @@ func main() {
 	if len(os.Args) < 2 || os.Args[1] != origin {
 		os.Exit(1)
 	}
-	ok := receive(os.Stdin, browserinbox.Put) == nil
-	if reply(os.Stdout, ok) != nil {
+	result, _ := receive(os.Stdin, browserinbox.Put)
+	if reply(os.Stdout, result) != nil {
 		os.Exit(1)
 	}
 }

@@ -149,6 +149,7 @@ func TestVerifiedDownloadHasOneCopyAtTheChosenDestination(t *testing.T) {
 			}
 			resume()
 			j := await(t, e, id)
+			waitForCompletedCleanup(t, e, id)
 			if err := e.Close(); err != nil {
 				t.Fatal(err)
 			}

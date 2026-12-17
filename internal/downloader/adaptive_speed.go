@@ -3,6 +3,7 @@ package downloader
 import (
 	"context"
 	"sync"
+	"time"
 )
 
 const adaptiveMinPartSize int64 = 4 * 1024 * 1024
@@ -33,10 +34,79 @@ type adaptivePacer struct {
 	mu                        sync.Mutex
 	changed                   chan struct{}
 	active, limit, max, clean int
+	automatic                 bool
+	settled, beforeProbe      float64
+	probeFrom, probeSamples   int
+	probeRate                 float64
+	nextProbe                 time.Time
+	fullSince                 time.Time
 }
 
 func newAdaptivePacer(maximum int) *adaptivePacer {
 	return &adaptivePacer{changed: make(chan struct{}), limit: min(16, maximum), max: maximum}
+}
+
+// Opt-in Auto uses the user's numeric setting as a ceiling. It learns from
+// committed bytes while fully utilized, not merely accepted HTTP headers.
+func newAutomaticPacer(maximum int) *adaptivePacer {
+	p := newAdaptivePacer(maximum)
+	p.automatic = true
+	p.limit = min(2, maximum)
+	return p
+}
+
+func (p *adaptivePacer) observe(now time.Time, usefulRate float64, remaining int64) {
+	if p == nil || !p.automatic {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	// Avoid evaluating a partially filled window, a short tail, or a gap
+	// between workers. A plateau at full utilization may justify a probe.
+	if p.active < p.limit || remaining < int64(p.limit+2)*adaptiveMinPartSize ||
+		p.fullSince.IsZero() || now.Sub(p.fullSince) < 500*time.Millisecond {
+		return
+	}
+	if p.probeFrom != 0 {
+		p.probeRate += usefulRate
+		p.probeSamples++
+		if p.probeSamples < 2 {
+			return
+		}
+		measured := p.probeRate / float64(p.probeSamples)
+		if measured < p.beforeProbe*1.12 {
+			p.limit = p.probeFrom
+			p.settled = p.beforeProbe
+			p.nextProbe = now.Add(6 * time.Second)
+		} else {
+			p.settled = measured
+			p.nextProbe = now.Add(time.Second)
+		}
+		p.probeFrom, p.probeSamples, p.probeRate = 0, 0, 0
+		p.signalLocked()
+		return
+	}
+	if usefulRate <= 0 {
+		return
+	}
+	if p.settled == 0 {
+		p.settled = usefulRate
+		p.nextProbe = now.Add(time.Second)
+		return
+	}
+	p.settled = p.settled*.75 + usefulRate*.25
+	if now.Before(p.nextProbe) || p.limit == p.max {
+		return
+	}
+	p.probeFrom, p.beforeProbe = p.limit, p.settled
+	p.limit = min(p.max, p.limit+2)
+	p.fullSince = time.Time{}
+	p.signalLocked()
+}
+
+func (p *adaptivePacer) signalLocked() {
+	close(p.changed)
+	p.changed = make(chan struct{})
 }
 
 func (p *adaptivePacer) acquire(ctx context.Context) error {
@@ -51,6 +121,9 @@ func (p *adaptivePacer) acquire(ctx context.Context) error {
 		}
 		if p.active < p.limit {
 			p.active++
+			if p.automatic && p.active == p.limit && p.fullSince.IsZero() {
+				p.fullSince = time.Now()
+			}
 			p.mu.Unlock()
 			return nil
 		}
@@ -67,7 +140,7 @@ func (p *adaptivePacer) acquire(ctx context.Context) error {
 // Increase capacity after successfully validated response headers, not only
 // after complete parts. Otherwise a 64-part transfer cannot reach 64 streams.
 func (p *adaptivePacer) accepted() {
-	if p == nil {
+	if p == nil || p.automatic {
 		return
 	}
 	p.mu.Lock()
@@ -76,8 +149,7 @@ func (p *adaptivePacer) accepted() {
 	if p.clean >= 4 && p.limit < p.max {
 		p.limit = min(p.max, p.limit+8)
 		p.clean = 0
-		close(p.changed)
-		p.changed = make(chan struct{})
+		p.signalLocked()
 	}
 }
 
@@ -91,7 +163,13 @@ func (p *adaptivePacer) release(ok, _ bool) {
 	if !ok {
 		p.limit = max(1, p.limit/2)
 		p.clean = 0
+		if p.automatic {
+			p.probeFrom, p.probeSamples, p.probeRate, p.settled = 0, 0, 0, 0
+			p.nextProbe = time.Now().Add(6 * time.Second)
+		}
 	}
-	close(p.changed)
-	p.changed = make(chan struct{})
+	if p.automatic && (!ok || p.active == 0) {
+		p.fullSince = time.Time{}
+	}
+	p.signalLocked()
 }

@@ -273,7 +273,7 @@ html[data-interface-design="v2"] .toast:not([hidden]){
 html[data-interface-design="v2"] .toast .notice-mark{width:26px;height:26px;background:transparent}
 html[data-interface-design="v2"] .toast .notice-mark svg{width:17px;height:17px;stroke-width:1.7}
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]){
- appearance:none;inline-size:17px;block-size:17px;min-inline-size:17px;min-block-size:17px;
+ appearance:none;inline-size:17px;block-size:17px;min-inline-size:17px;min-block-size:17px;flex-shrink:0;
  display:inline-grid;place-content:center;vertical-align:middle;border:1px solid var(--v2-quiet-border);
  border-radius:5px;background:var(--v2-bg);color:var(--v2-on-accent);padding:0;
  transition:background var(--v2-fast) ease,border-color var(--v2-fast) ease;
@@ -283,7 +283,8 @@ html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):is(
 }
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):hover:not(:disabled){border-color:var(--v2-focus)}
 /* Shared V2 mark replaces both the legacy queue ::before and Settings ::after. */
-html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::before{content:none}
+html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::before,
+html[data-interface-design="v2"] :is(#select-visible,#download-list .row-select)::before{content:none}
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::after{
  content:"";position:static;inset:auto;inline-size:12px;block-size:12px;
  border:0;transform:none;background:currentColor;opacity:0;
@@ -293,6 +294,12 @@ html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"])::af
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):is(:checked,:indeterminate)::after{opacity:1}
 html[data-interface-design="v2"] #select-visible::after,
 html[data-interface-design="v2"] #download-list .row-select::after{content:""}
+html[data-interface-design="v2"] #download-properties .properties-restart input[type="checkbox"]:checked::after{
+ inline-size:12px;block-size:12px;border:0;transform:none;
+}
+html[data-interface-design="v2"] :is(#select-visible,#download-list .row-select):is(:checked,:indeterminate){
+ background:var(--v2-action);border-color:var(--v2-action);
+}
 html[data-interface-design="v2"] input[type="checkbox"]:not([role="switch"]):indeterminate::after{
  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8h8' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat;
 }

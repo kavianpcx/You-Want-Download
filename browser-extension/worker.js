@@ -3,6 +3,7 @@ import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS, MAX_SELECTIO
 const popupMenu = 'toggle-ywd-selection-popup';
 const bubbleKey = 'ywd-selection-popup';
 const directMenu = 'download-direct-ywd';
+const testHostMenu = 'test-ywd-native-host';
 const selectionMenu = 'send-to-you-want-download';
 const pageMenu = 'review-ywd-page-files';
 const webPages = ['http://*/*', 'https://*/*'];
@@ -14,6 +15,9 @@ chrome.runtime.onInstalled.addListener(async () => {
     chrome.contextMenus.create({
       id: popupMenu, title: 'Show logo when selecting links', contexts: ['action'],
       type: 'checkbox', checked: settings[bubbleKey] !== false
+    });
+    chrome.contextMenus.create({
+      id: testHostMenu, title: 'Test desktop connection', contexts: ['action']
     });
     chrome.contextMenus.create({
       id: directMenu, title: 'Download with You Want Download…', contexts: ['link'],
@@ -117,7 +121,27 @@ function frameTarget(info, tab) {
   return { tabId:tab.id, frameIds:[Number.isInteger(info.frameId) ? info.frameId : 0] };
 }
 
+// Only the explicit extension action can invoke this check. It sends no
+// website or download data and does not create a pending native import.
+async function testNativeHost(tab) {
+  const scope=Number.isInteger(tab?.id)?{tabId:tab.id}:{};
+  const check='native-host-v1';
+  let ok=false;
+  try {
+    const response=await chrome.runtime.sendNativeMessage(nativeHost,{check});
+    ok=response?.ok===true&&response.check===check;
+  } catch { /* Missing registration, disabled policy, or unavailable helper. */ }
+  // Don't mask an existing per-tab direct-file review indicator.
+  const current=await chrome.action.getBadgeText(scope).catch(()=>'');
+  if(current!=='ON') await chrome.action.setBadgeText({...scope,text:ok?'OK':'!'}).catch(()=>{});
+  await chrome.action.setTitle({...scope,title:ok?'You Want Download: native host responded. Send a link to verify desktop review.':'You Want Download: connection test failed. Prepare the extension again in Browser integration, then reload it.'}).catch(()=>{});
+}
+
 chrome.contextMenus.onClicked.addListener(async (info,tab) => {
+  if (info.menuItemId === testHostMenu) {
+    await testNativeHost(tab);
+    return;
+  }
   if (info.menuItemId === popupMenu) {
     await chrome.storage.local.set({[bubbleKey]: info.checked === true});
     return;

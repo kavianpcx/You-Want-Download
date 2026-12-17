@@ -122,6 +122,17 @@ func await(t *testing.T, e *Engine, id string) *Job {
 	t.Fatal("download timed out")
 	return nil
 }
+
+// Publication of the final file and cleanup of its temporary data are
+// independent milestones. Test the latter before asserting directory contents.
+func waitForCompletedCleanup(t *testing.T, e *Engine, id string) {
+	t.Helper()
+	waitOnRestart(t, "verified completion cleanup", func() bool {
+		j, err := e.Get(id)
+		return err == nil && j.Status == "completed" && !j.CleanupPending
+	})
+}
+
 func checkFile(t *testing.T, j *Job) {
 	t.Helper()
 	data, err := os.ReadFile(j.Target)
@@ -149,6 +160,7 @@ func TestSegmentedExactData(t *testing.T) {
 	if len(j.Parts) < 2 || len(j.Parts) > 8 {
 		t.Fatalf("expected 2–8 safe segments, got %d", len(j.Parts))
 	}
+	waitForCompletedCleanup(t, e, id)
 	names, _ := filepath.Glob(filepath.Join(dir, "*.part"))
 	if len(names) != 0 {
 		t.Fatal("partial data was not removed")

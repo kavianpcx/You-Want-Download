@@ -54,8 +54,12 @@ window.go={main:{App:{
         return {directory:'/fixture/browser-extension',version:'0.4.3',page:id==='manual'?'':'edge://extensions/',opened:id!=='manual',nativeHandoff:id!=='manual'};
     },
     CopyBrowserSetupPath:async path=>fixture.calls.push(['copy-browser-path',path]),
+    CopyBrowserExtensionsAddress:async id=>fixture.calls.push(['copy-browser-address',id]),
     RevealBrowserExtensionFolder:async()=>fixture.calls.push(['reveal-browser-folder']),
-    OpenBrowserExtensionsPage:async id=>fixture.calls.push(['reopen-extensions',id]),
+    OpenBrowserExtensionsPage:async id=>{
+        fixture.calls.push(['reopen-extensions',id]);
+        if(fixture.rejectBrowserLaunch)throw new Error('Cannot start process');
+    },
 
     ReviewPastedLinks:async input=>[...input.matchAll(/https?:\/\/[^\s,()]+/g)].map(([url])=>({url,status:'valid'})),
     AddReviewedDownloads:async req=>{
@@ -423,18 +427,25 @@ def inline_extension_setup(page, base):
     dialog.get_by_role('button',name='Prepare extension folder').click()
     expect(dialog.get_by_text('Load unpacked',exact=True)).to_be_visible()
     expect(dialog.get_by_text('Browser approval is still required.',exact=False)).to_be_visible()
+    expect(dialog.get_by_text('Native host registered. Browser connection not yet verified here.',exact=True)).to_be_visible()
     assert page.evaluate('fixture.calls') == [['prepare-browser','edge']]
-    dialog.get_by_text('Folder location and optional shortcut').click()
+    dialog.get_by_text('Prepared folder path',exact=True).click()
     expect(dialog.get_by_role('textbox',name='Prepared extension folder')).to_have_value('/fixture/browser-extension')
     dialog.get_by_role('button',name='Copy folder path').click()
     expect(dialog.get_by_text('Folder path copied.',exact=False)).to_be_visible()
     expect(dialog.get_by_text('Extension package v0.4.3 is ready')).to_be_visible()
-    expect(dialog.get_by_text('Browser installation still needs your approval.',exact=False)).to_be_visible()
     dialog.get_by_role('button',name='Show prepared folder').click()
     expect(dialog.get_by_text('Prepared folder opened.',exact=False)).to_be_visible()
     dialog.get_by_role('button',name='Open Extensions page').click()
-    expect(dialog.get_by_text('Complete the steps in your browser.')).to_be_visible()
-    assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension'],['reveal-browser-folder'],['reopen-extensions','edge']]
+    expect(dialog.get_by_role('status')).to_have_text('Browser launch requested. If Extensions did not open, use Copy address.')
+    expect(dialog.get_by_role('textbox',name='Extensions address')).to_have_value('edge://extensions/')
+    dialog.get_by_role('button',name='Copy address',exact=True).click()
+    expect(dialog.get_by_role('status')).to_have_text('Extensions address copied. Paste it into the browser address bar.')
+    page.evaluate('fixture.rejectBrowserLaunch=true')
+    dialog.get_by_role('button',name='Open Extensions page').click()
+    expect(dialog.get_by_role('status')).to_have_text('Could not open the browser. Use Copy address or open Extensions from its menu.')
+    expect(dialog.get_by_role('button',name='Copy address',exact=True)).to_be_enabled()
+    assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension'],['reveal-browser-folder'],['reopen-extensions','edge'],['copy-browser-address','edge'],['reopen-extensions','edge']]
     page.keyboard.press('Escape')
     expect(dialog).not_to_be_visible()
 
@@ -455,6 +466,7 @@ def manual_extension_preparation(page, base):
     expect(dialog.get_by_text('Reload',exact=True)).to_be_visible()
     expect(dialog.get_by_text('Open the Extensions page from your browser menu',exact=False)).to_be_visible()
     expect(dialog.get_by_role('button',name='Open Extensions page')).to_be_hidden()
+    expect(dialog.get_by_text('Browser opened the wrong page?')).to_be_hidden()
     assert page.evaluate('fixture.calls') == [['prepare-browser','manual']]
 
 

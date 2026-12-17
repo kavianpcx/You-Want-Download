@@ -26,13 +26,14 @@ const MinPartSize int64 = 512 * 1024
 const MaxConnections = 64
 const DefaultConnections = 8
 
-var rangePattern = regexp.MustCompile(`^bytes\s+(\d+)-(\d+)/(\d+|\*)$`)
+var rangePattern = regexp.MustCompile(`(?i)^bytes (\d+)-(\d+)/(\d+|\*)$`)
 var invalidName = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]`)
 var deviceName = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$`)
 
 type Settings struct {
 	Concurrency       int      `json:"concurrency"`
 	Segments          int      `json:"segments"`
+	SegmentsAuto      bool     `json:"segmentsAuto,omitempty"`
 	DownloadDirectory string   `json:"downloadDirectory"`
 	ProgramsDirectory string   `json:"programsDirectory"`
 	SeparatePrograms  bool     `json:"separatePrograms"`
@@ -53,35 +54,38 @@ type RouteUsage struct {
 }
 
 type Job struct {
-	QueueID          string `json:"queueId,omitempty"`
-	QueuePosition    int    `json:"queuePosition,omitempty"`
-	QueueHeld        bool   `json:"queueHeld,omitempty"`
-	ID               string `json:"id"`
-	URL              string `json:"url"`
-	MirrorURL        string `json:"mirrorUrl,omitempty"`
-	MirrorValidator  string `json:"mirrorValidator,omitempty"`
-	FileName         string `json:"fileName"`
-	Directory        string `json:"directory"`
-	Target           string `json:"target"`
-	Status           string `json:"status"`
-	CreatedAt        string `json:"createdAt"`
-	ScheduledAt      string `json:"scheduledAt,omitempty"`
-	Total            *int64 `json:"total"`
-	Downloaded       int64  `json:"downloaded"`
-	Speed            int64  `json:"speed"`
-	Error            string `json:"error,omitempty"`
-	manualRetry      bool
-	preferPlain      bool
-	SingleConnection bool         `json:"singleConnection,omitempty"`
-	PreviousParts    int          `json:"previousParts,omitempty"`
-	DirectRefresh    bool         `json:"directRefresh,omitempty"`
-	Validator        string       `json:"validator,omitempty"`
-	Parts            []Part       `json:"parts,omitempty"`
-	Routes           []RouteUsage `json:"routes,omitempty"`
-	SHA256           string       `json:"sha256,omitempty"`
-	Verified         bool         `json:"verified,omitempty"`
-	QueueRetryAt     string       `json:"queueRetryAt,omitempty"`
-	QueueRetryCount  int          `json:"queueRetryCount,omitempty"`
+	QueueID             string               `json:"queueId,omitempty"`
+	QueuePosition       int                  `json:"queuePosition,omitempty"`
+	QueueHeld           bool                 `json:"queueHeld,omitempty"`
+	ID                  string               `json:"id"`
+	URL                 string               `json:"url"`
+	MirrorURL           string               `json:"mirrorUrl,omitempty"`
+	MirrorValidator     string               `json:"mirrorValidator,omitempty"`
+	FileName            string               `json:"fileName"`
+	Directory           string               `json:"directory"`
+	Target              string               `json:"target"`
+	Status              string               `json:"status"`
+	CreatedAt           string               `json:"createdAt"`
+	ScheduledAt         string               `json:"scheduledAt,omitempty"`
+	Total               *int64               `json:"total"`
+	Downloaded          int64                `json:"downloaded"`
+	Speed               int64                `json:"speed"`
+	CleanupPending      bool                 `json:"cleanupPending,omitempty"`
+	TransferDiagnostics *TransferDiagnostics `json:"transferDiagnostics,omitempty"`
+	transferMeter       *transferMeter
+	Error               string `json:"error,omitempty"`
+	manualRetry         bool
+	preferPlain         bool
+	SingleConnection    bool         `json:"singleConnection,omitempty"`
+	PreviousParts       int          `json:"previousParts,omitempty"`
+	DirectRefresh       bool         `json:"directRefresh,omitempty"`
+	Validator           string       `json:"validator,omitempty"`
+	Parts               []Part       `json:"parts,omitempty"`
+	Routes              []RouteUsage `json:"routes,omitempty"`
+	SHA256              string       `json:"sha256,omitempty"`
+	Verified            bool         `json:"verified,omitempty"`
+	QueueRetryAt        string       `json:"queueRetryAt,omitempty"`
+	QueueRetryCount     int          `json:"queueRetryCount,omitempty"`
 }
 type Snapshot struct {
 	Queues   []DownloadQueue `json:"queues,omitempty"`
@@ -105,6 +109,8 @@ type Engine struct {
 	stateFile         string
 	downloadDir       string
 	active            map[string]context.CancelFunc
+	pendingCleanup    map[string]*temporaryCleanup
+	cleanupSignal     chan struct{}
 	signal            chan struct{}
 	done              chan struct{}
 	wg                sync.WaitGroup
@@ -118,8 +124,9 @@ type Engine struct {
 
 func New(stateFile, downloadDir string) *Engine {
 	return &Engine{stateFile: stateFile, downloadDir: downloadDir,
-		settings: Settings{Concurrency: 3, Segments: DefaultConnections, DownloadDirectory: downloadDir, NetworkMode: "system", Retries: 2, AutoPaste: true},
-		active:   map[string]context.CancelFunc{}, signal: make(chan struct{}, 1), done: make(chan struct{}),
+		settings:       Settings{Concurrency: 3, Segments: DefaultConnections, DownloadDirectory: downloadDir, NetworkMode: "system", Retries: 2, AutoPaste: true},
+		pendingCleanup: make(map[string]*temporaryCleanup), cleanupSignal: make(chan struct{}, 1),
+		active: map[string]context.CancelFunc{}, signal: make(chan struct{}, 1), done: make(chan struct{}),
 	}
 }
 func (e *Engine) SetOnChange(fn func()) { e.mu.Lock(); e.onChange = fn; e.mu.Unlock() }
@@ -150,7 +157,7 @@ func (e *Engine) Init() error {
 	}
 	raw, err := os.ReadFile(e.stateFile)
 	if err == nil {
-		var stored Snapshot
+		var stored downloadState
 		if err := json.Unmarshal(raw, &stored); err != nil {
 			return fmt.Errorf("invalid saved downloads: %w", err)
 		}
@@ -160,6 +167,7 @@ func (e *Engine) Init() error {
 		}
 		if stored.Settings.Segments >= 1 && stored.Settings.Segments <= MaxConnections {
 			e.settings.Segments = stored.Settings.Segments
+			e.settings.SegmentsAuto = stored.Settings.SegmentsAuto
 		}
 		// v0.2 settings contained only concurrency and segments.
 		if stored.Settings.DownloadDirectory != "" {
@@ -182,6 +190,7 @@ func (e *Engine) Init() error {
 				j.Status = "queued"
 			}
 			j.Speed = 0
+			j.TransferDiagnostics = nil
 			if j.Status != "completed" {
 				// The JSON progress counter can predate an abrupt shutdown. The
 				// existing partial files describe what is actually recoverable.
@@ -194,12 +203,18 @@ func (e *Engine) Init() error {
 			e.jobs = append(e.jobs, j)
 		}
 		cleanStaleMirrorCandidates(e.jobs)
+		e.pendingCleanup = restoreTemporaryCleanup(stored.TemporaryCleanup, e.jobs)
 		e.mu.Unlock()
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	e.wg.Add(1)
+	hasPendingCleanup := len(e.pendingCleanup) != 0
+	e.wg.Add(2)
 	go e.loop()
+	go e.temporaryCleanupLoop()
+	if hasPendingCleanup {
+		e.kickTemporaryCleanup()
+	}
 	e.kick()
 	return nil
 }
@@ -218,7 +233,7 @@ func (e *Engine) loop() {
 		}
 	}
 }
-func (e *Engine) snapshotLocked() Snapshot {
+func (e *Engine) snapshotLocked(withTransferDiagnostics bool) Snapshot {
 	s := Snapshot{Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
 	for i := range s.Queues {
 		if policy := s.Queues[i].WeeklySchedule; policy != nil {
@@ -230,6 +245,11 @@ func (e *Engine) snapshotLocked() Snapshot {
 	s.Settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
 	for _, j := range e.jobs {
 		cp := *j
+		cp.CleanupPending = e.pendingCleanup[j.ID] != nil
+		cp.TransferDiagnostics = nil
+		if withTransferDiagnostics && j.Status == "downloading" {
+			cp.TransferDiagnostics = j.transferMeter.snapshot()
+		}
 		if j.Total != nil {
 			x := *j.Total
 			cp.Total = &x
@@ -240,7 +260,7 @@ func (e *Engine) snapshotLocked() Snapshot {
 	}
 	return s
 }
-func (e *Engine) Snapshot() Snapshot { e.mu.Lock(); defer e.mu.Unlock(); return e.snapshotLocked() }
+func (e *Engine) Snapshot() Snapshot { e.mu.Lock(); defer e.mu.Unlock(); return e.snapshotLocked(true) }
 
 // HasQueues reports whether the scheduler has queues without copying download history.
 func (e *Engine) HasQueues() bool {
@@ -258,7 +278,11 @@ func (e *Engine) save() error {
 
 func (e *Engine) saveLocked() error {
 	// Keep history compact: this index stores records, never download payloads.
-	raw, err := json.Marshal(e.snapshotLocked())
+	snapshot := downloadState{Snapshot: e.snapshotLocked(false)}
+	for _, r := range e.pendingCleanup {
+		snapshot.TemporaryCleanup = append(snapshot.TemporaryCleanup, r)
+	}
+	raw, err := json.Marshal(snapshot)
 	if err != nil {
 		return err
 	}
@@ -279,7 +303,16 @@ func (e *Engine) saveLocked() error {
 	if err := errors.Join(writeErr, closeErr); err != nil {
 		return err
 	}
-	return replaceStateFile(tmp, e.stateFile)
+	if err := replaceStateFile(tmp, e.stateFile); err != nil {
+		return err
+	}
+	for _, r := range e.pendingCleanup {
+		if !r.durable {
+			r.durable = true
+			e.kickTemporaryCleanup()
+		}
+	}
+	return nil
 }
 func newID() string {
 	b := make([]byte, 16)
@@ -731,7 +764,19 @@ func (e *Engine) clientRequest(ctx context.Context, client *http.Client, method,
 			req.Header.Add(k, v)
 		}
 	}
+	meter, _ := ctx.Value(transferMeterKey{}).(*transferMeter)
+	if meter != nil {
+		meter.begin()
+	}
 	res, err := client.Do(req)
+	if meter != nil {
+		if err != nil || res.Body == nil {
+			meter.active.Add(-1)
+		} else {
+			retry, _ := ctx.Value(transferRetryKey{}).(bool)
+			res.Body = &measuredTransferBody{ReadCloser: res.Body, meter: meter, retry: retry}
+		}
+	}
 	var requestErr *url.Error
 	if errors.As(err, &requestErr) {
 		// Do not surface signed URLs and raw binary frames in the UI.
@@ -743,7 +788,7 @@ func (e *Engine) clientRequest(ctx context.Context, client *http.Client, method,
 	return res, err
 }
 func parseContentRange(s string) (int64, int64, int64, bool) {
-	m := rangePattern.FindStringSubmatch(s)
+	m := rangePattern.FindStringSubmatch(strings.TrimSpace(s))
 	if m == nil || m[3] == "*" {
 		return 0, 0, 0, false
 	}
@@ -751,6 +796,20 @@ func parseContentRange(s string) (int64, int64, int64, bool) {
 	b, er2 := strconv.ParseInt(m[2], 10, 64)
 	total, er3 := strconv.ParseInt(m[3], 10, 64)
 	return a, b, total, er1 == nil && er2 == nil && er3 == nil && a <= b && b < total
+}
+
+// A matching length alone does not establish that persisted parts cover the
+// source: an overlap can mask a gap of the same size. Do not repair or merge
+// ambiguous partial ranges automatically.
+func continuousRangePlan(parts []Part, size int64) bool {
+	var next int64
+	for _, part := range parts {
+		if part.Start != next || part.End < part.Start || part.End >= size {
+			return false
+		}
+		next = part.End + 1
+	}
+	return len(parts) != 0 && next == size
 }
 
 type routeProbe struct {
@@ -787,7 +846,7 @@ func (e *Engine) probe(ctx context.Context, route downloadRoute, raw string, tim
 		p.err = transfer.Err()
 		return
 	}
-	if res.StatusCode == http.StatusRequestedRangeNotSatisfiable && res.Header.Get("Content-Range") == "bytes */0" {
+	if res.StatusCode == http.StatusRequestedRangeNotSatisfiable && strings.EqualFold(strings.TrimSpace(res.Header.Get("Content-Range")), "bytes */0") {
 		p.size = new(int64)
 		p.validator = strongValidator(res.Header)
 		return
@@ -808,7 +867,7 @@ func (e *Engine) probe(ctx context.Context, route downloadRoute, raw string, tim
 	p.validator = strongValidator(res.Header)
 	if res.StatusCode == http.StatusPartialContent {
 		start, end, total, valid := parseContentRange(res.Header.Get("Content-Range"))
-		if !valid || start != 0 || end != 0 {
+		if !valid || start != 0 || end != 0 || (res.ContentLength >= 0 && res.ContentLength != 1) {
 			p.err = errInvalidRange
 			return
 		}
@@ -834,6 +893,9 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	e.mu.Lock()
 	settings := e.settings
 	settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
+	meter := &transferMeter{configuredMax: settings.Segments}
+	j.transferMeter = meter
+	ctx = context.WithValue(ctx, transferMeterKey{}, meter)
 	mirror := j.MirrorURL != ""
 	e.mu.Unlock()
 	if mirror {
@@ -1049,38 +1111,6 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	size, ranges, validator := primary.size, primary.ranges, primary.validator
 	routes = compatible
 
-	// Sample aggregate bytes across all segments, not the last worker's speed.
-	samplerDone := make(chan struct{})
-	samplerStopped := make(chan struct{})
-	go func() {
-		defer close(samplerStopped)
-		ticker := time.NewTicker(500 * time.Millisecond)
-		defer ticker.Stop()
-		e.mu.Lock()
-		previous := j.Downloaded
-		e.mu.Unlock()
-		for {
-			select {
-			case <-samplerDone:
-				return
-			case <-ticker.C:
-				e.mu.Lock()
-				if j.Status != "downloading" {
-					e.mu.Unlock()
-					return
-				}
-				delta := j.Downloaded - previous
-				if delta < 0 {
-					delta = 0
-				}
-				j.Speed = delta * 2
-				previous = j.Downloaded
-				e.mu.Unlock()
-				e.progressEvent()
-			}
-		}
-	}()
-	defer func() { close(samplerDone); <-samplerStopped }()
 	e.mu.Lock()
 	_, savedBytes, err := e.partialSizes(j, j.Parts)
 	if err != nil {
@@ -1099,6 +1129,11 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 			j.Validator != "" && validator != "" && j.Validator != validator {
 			e.mu.Unlock()
 			return errors.New("remote file changed; downloaded bytes were kept; remove and add the download again only if you choose to start over")
+		}
+		if ranges && j.Total != nil && size != nil && j.Validator != "" && j.Validator == validator &&
+			!continuousRangePlan(j.Parts, *size) {
+			e.mu.Unlock()
+			return errors.New("saved byte ranges do not cover the remote file exactly; partial data was kept")
 		}
 		if !ranges || j.Total == nil || size == nil || j.Validator == "" || j.Validator != validator {
 			// A plain response to a range probe can mean this server changed its
@@ -1146,6 +1181,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	// The larger ceiling is useful only on sizable files with a proven
 	// byte-range response and stable identity. Keep rate-limited transfers
 	// and smaller files from opening additional connections.
+	automatic := settings.SegmentsAuto && workers > 1 && ranges && size != nil && settings.SpeedLimitKiB == 0
 	adaptive := workers > 16 && ranges && size != nil && settings.SpeedLimitKiB == 0
 	if workers > 16 {
 		if adaptive {
@@ -1156,7 +1192,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	}
 	adaptive = adaptive && workers > 16
 	if len(j.Parts) == 0 {
-		count := plannedRangeParts(size, ranges, workers, adaptive, len(routes))
+		count := plannedRangeParts(size, ranges, workers, adaptive || automatic, len(routes))
 		for i := 0; i < count; i++ {
 			part := Part{Start: 0, End: -1}
 			if size != nil && *size > 0 {
@@ -1214,7 +1250,44 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	if adaptive && workers > 16 {
 		pacing = newAdaptivePacer(workers)
 	}
+	if automatic && workers > 1 {
+		pacing = newAutomaticPacer(workers)
+	}
+	// Reuse the existing speed sampling cadence for Auto. Start with the actual
+	// recovered bytes, so a resumed file cannot inflate the first speed sample.
+	samplerDone, samplerStopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(samplerStopped)
+		ticker := time.NewTicker(500 * time.Millisecond)
+		defer ticker.Stop()
+		previous, latest := downloaded, time.Now()
+		for {
+			select {
+			case <-samplerDone:
+				return
+			case now := <-ticker.C:
+				e.mu.Lock()
+				if j.Status != "downloading" {
+					e.mu.Unlock()
+					return
+				}
+				delta := max(int64(0), j.Downloaded-previous)
+				rate := float64(delta) / now.Sub(latest).Seconds()
+				j.Speed = int64(rate)
+				previous, latest = j.Downloaded, now
+				remaining := int64(0)
+				if size != nil {
+					remaining = *size - j.Downloaded
+				}
+				e.mu.Unlock()
+				pacing.observe(now, rate, remaining)
+				e.progressEvent()
+			}
+		}
+	}()
+	defer func() { close(samplerDone); <-samplerStopped }()
 	var transferErr error
+	var retryGate rangeRetryGate
 	var fail sync.Once
 	var wg sync.WaitGroup
 	for worker, first := range pending[:workers] {
@@ -1231,7 +1304,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 				if plain != nil {
 					err = e.fetchOnce(ctx, routes[0], j, e.partPath(j, i), parts[i], 0, false, limiter, func() {}, plain)
 				} else {
-					route, err = e.fetchPart(ctx, j, i, parts[i], sizes[i], ranges, routes, preferred, settings.Retries, limiter, pacing)
+					route, err = e.fetchPart(ctx, j, i, parts[i], sizes[i], ranges, routes, preferred, settings.Retries, limiter, pacing, &retryGate)
 				}
 				if err != nil {
 					fail.Do(func() {
@@ -1255,7 +1328,10 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	}
 	wg.Wait()
 	if transferErr != nil {
-		if canSwitch && ranges && ((len(parts) > 1 && parallelTransportFailed(transferErr)) || (recoverOld && batchRejected(transferErr))) {
+		// A transient interruption does not establish that the server dropped
+		// Range support. Keep the saved work for a bounded retry instead of
+		// downloading the entire file over another connection.
+		if canSwitch && ranges && (len(parts) > 1 || recoverOld) && batchRejected(transferErr) {
 			if retry := e.checkPlainRetry(parentCtx, primary.route, j.URL, size, validator, allowHTML); retry != nil {
 				return retry
 			}
@@ -1307,7 +1383,12 @@ func (e *Engine) partPath(j *Job, i int) string {
 	}
 	return originalPartPath(j, i)
 }
-func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing int64, ranges bool, routes []downloadRoute, preferred, retries int, limiter *transferLimiter, pacing *adaptivePacer) (int, error) {
+func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing int64, ranges bool, routes []downloadRoute, preferred, retries int, limiter *transferLimiter, pacing *adaptivePacer, shared ...*rangeRetryGate) (int, error) {
+	var gate rangeRetryGate
+	coordinator := &gate
+	if len(shared) > 0 {
+		coordinator = shared[0]
+	}
 	dest := e.partPath(j, i)
 	attempts := max(retries+1, len(routes))
 	for attempt := 0; attempt < attempts; attempt++ {
@@ -1318,20 +1399,44 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 			return preferred, errors.New("server cannot safely resume; downloaded bytes were kept")
 		}
 		route := (preferred + attempt) % len(routes)
-		if err := pacing.acquire(ctx); err != nil {
-			return preferred, err
+		for {
+			if err := coordinator.wait(ctx); err != nil {
+				return preferred, err
+			}
+			if err := pacing.acquire(ctx); err != nil {
+				return preferred, err
+			}
+			if coordinator.ready() {
+				break
+			}
+			// A sibling received backoff after we began waiting for a slot.
+			pacing.release(true, false)
 		}
-		err := e.fetchOnce(ctx, routes[route], j, dest, p, existing, ranges, limiter, func() {
+		attemptCtx := ctx
+		if attempt > 0 {
+			attemptCtx = context.WithValue(ctx, transferRetryKey{}, true)
+		}
+		err := e.fetchOnce(attemptCtx, routes[route], j, dest, p, existing, ranges, limiter, func() {
 			if attempt == 0 {
 				pacing.accepted()
 			}
 		}, nil)
+		backoff, rateLimited := rangeRetryAfter(err, time.Now())
+		// Record the deadline before waking other requests blocked by pacing.
+		if rateLimited {
+			coordinator.deferUntil(time.Now().Add(min(backoff, maxInTransferBackoff+time.Second)))
+		}
 		pacing.release(err == nil, attempt == 0)
 		if err == nil {
 			return route, nil
 		}
 		if ctx.Err() != nil {
 			return preferred, ctx.Err()
+		}
+		// Deterministic mismatches must not trigger identical range requests.
+		// The coordinator cancels sibling requests before any full-stream fallback.
+		if stopRangeAttempts(err, len(routes)) || (rateLimited && backoff > maxInTransferBackoff) {
+			return preferred, err
 		}
 		info, statErr := os.Stat(dest)
 		if statErr == nil {
@@ -1394,13 +1499,18 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 		expectedStatus = 206
 	}
 	if res.StatusCode != expectedStatus {
+		if useRange && res.StatusCode == http.StatusOK && j.Validator != "" {
+			if tag := strongValidator(res.Header); tag != "" && tag != j.Validator {
+				return errRepresentationChanged
+			}
+		}
 		return transferHTTPError{status: res.StatusCode, expected: expectedStatus, retryAfter: res.Header.Get("Retry-After")}
 	}
 	if enc := res.Header.Get("Content-Encoding"); enc != "" && !strings.EqualFold(enc, "identity") {
 		return errors.New("unexpected compressed HTTP body")
 	}
 	if j.Validator != "" && strongValidator(res.Header) != j.Validator {
-		return errors.New("file validator changed while downloading")
+		return errRepresentationChanged
 	}
 	if j.Total != nil && res.ContentLength >= 0 && ((!useRange && res.ContentLength != *j.Total) ||
 		(useRange && res.ContentLength != p.End-start+1)) {
@@ -1414,6 +1524,9 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 		if !ok || a != start || b != p.End || (j.Total != nil && total != *j.Total) {
 			return fmt.Errorf("%w: mismatched Content-Range; refusing corrupt file", errInvalidRange)
 		}
+	}
+	if !useRange && res.Header.Get("Content-Range") != "" {
+		return errInvalidRange
 	}
 	if !useRange && !isHTMLFile(j.FileName) && looksLikeWebPage(res.Header) {
 		return errDownloadPage
@@ -1580,16 +1693,8 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 	j.Verified = j.SHA256 != ""
 	j.Status = "completed"
 	j.Speed = 0
+	e.recordTemporaryCleanupLocked(j)
 	e.mu.Unlock()
-	for i := range j.Parts {
-		_ = os.Remove(e.partPath(j, i))
-	}
-	for i := 0; i < j.PreviousParts; i++ {
-		_ = os.Remove(originalPartPath(j, i))
-	}
-	if j.SingleConnection {
-		_ = os.Remove(backupPlainPath(j))
-	}
 	return nil
 }
 func (e *Engine) Get(id string) (*Job, error) {
@@ -1600,6 +1705,8 @@ func (e *Engine) Get(id string) (*Job, error) {
 		return nil, err
 	}
 	cp := *j
+	cp.CleanupPending = e.pendingCleanup[j.ID] != nil
+	cp.TransferDiagnostics = j.transferMeter.snapshot()
 	cp.Routes = append([]RouteUsage(nil), j.Routes...)
 	return &cp, nil
 }

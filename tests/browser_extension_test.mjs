@@ -100,7 +100,8 @@ globalThis.chrome = {
 };
 await import('../browser-extension/worker.js');
 await install(); await install();
-equal(menus.length, 4);
+equal(menus.length, 5);
+equal(menus.filter(m => m.id === "test-ywd-native-host").length, 1);
 const toggle=menus.find(m => m.id === "toggle-ywd-selection-popup");
 equal(toggle.checked, true);
 await click({menuItemId:toggle.id,checked:false});

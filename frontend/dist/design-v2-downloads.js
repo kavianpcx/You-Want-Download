@@ -76,6 +76,33 @@
  }
  const localNumber=n=>{refreshFormatters();return integers.format(n);};
  const partCount=n=>t('{n} parts').replace('{n}',localNumber(n));
+ // No percentage when the length is unknown. A retained paused/queued
+ // prefix is only useful as a track when both sides of the fraction are known.
+ const activeTransfer=item=>item.status==='downloading'&&!item.queueHeld;
+ const progressMode=item=>{
+  if(activeTransfer(item))return item.total>0?'active':'indeterminate';
+  if(item.total>0&&item.downloaded>0&&
+     (item.queueHeld||['paused','queued','waiting','held'].includes(item.status))&&
+     !['completed','error'].includes(item.status))return 'retained';
+  return 'none';
+ };
+ const packageStatus=items=>items.some(i=>i.status==='error')?'error':items.every(i=>i.status==='completed')?'completed':
+  items.some(activeTransfer)?'downloading':items.some(i=>i.status==='paused')?'paused':'queued';
+ function updatePackageProgress(node,members){
+  const kind=members.some(item=>progressMode(item)!=='none')?'package':'none';
+  if(node.dataset.v2Progress!==kind)node.dataset.v2Progress=kind;
+  const tracks=node.querySelector('.v2-package-parts');
+  for(const [index,track] of [...tracks.children].entries()){
+   const item=members[index], mode=item.status==='completed'?'complete':progressMode(item);
+   if(track.dataset.kind!==mode)track.dataset.kind=mode;
+   if(track.dataset.status!==item.status)track.dataset.status=item.status;
+   const value=item.status==='completed'?100:item.total>0?percent(item):null;
+   if(value===null){if(track.hasAttribute('value'))track.removeAttribute('value');}
+   else if(!track.hasAttribute('value')||track.value!==value)track.value=value;
+   const label=value===null?item.fileName:item.fileName+' '+value+'%';
+   if(track.getAttribute('aria-label')!==label)track.setAttribute('aria-label',label);
+  }
+ }
  const pane=$('downloads-screen'), toolbar=pane.querySelector('.action-strip');
  const hero=el('section','v2-transfer-hero');
  // The graph maps real, bounded samples into a fixed recent-time window.
@@ -344,19 +371,19 @@
   const progress=el('div','v2-package-parts');
   for(const {item} of g.entries){
    const part=document.createElement('progress');
-   part.max=100;part.value=percent(item);part.dataset.status=item.status;part.title=item.fileName;part.setAttribute('aria-label',item.fileName+' '+percent(item)+'%');progress.append(part);
+   part.max=100;part.dataset.status=item.status;part.title=item.fileName;progress.append(part);
   }
 
-  progress.setAttribute('aria-label',a.unknown?'Unknown total size':Math.round(100*a.bytes/Math.max(1,a.size))+'%');
-  const visibleState=items.some(i=>i.status==='error')?'error':items.every(i=>i.status==='completed')?'completed':
-    items.some(i=>i.status==='downloading')?'downloading':items.some(i=>i.status==='paused')?'paused':'queued';
-  const status=el('div','status-cell');status.append(statusBadge(visibleState,statuses[visibleState]||visibleState));
+  progress.setAttribute('aria-label',a.unknown?'Unknown total size':Math.min(100,Math.round(100*a.bytes/Math.max(1,a.size)))+'%');
+  const visibleState=packageStatus(items);
+  const status=el('div','status-cell');status.dataset.status=visibleState;
+  status.append(statusBadge(visibleState,statuses[visibleState]||visibleState));
   const stats=el('div','v2-row-stats');
-  stats.dir='ltr';stats.append(el('strong','',a.unknown?'—':Math.round(100*a.bytes/Math.max(1,a.size))+'%'),
+  stats.dir='ltr';stats.append(el('strong','',a.unknown?'—':Math.min(100,Math.round(100*a.bytes/Math.max(1,a.size)))+'%'),
      el('small','',a.speed?formatSpeed(a.speed):'—'));
   const eta=a.speed&&!a.unknown?formatETA({total:a.size,downloaded:a.bytes,speed:a.speed,status:'downloading'}):'—';
   const transfer=el('div','v2-card-transfer'), progressText=el('div','v2-card-progress-text');
-  progressText.dir='ltr';progressText.append(el('span','',a.unknown?'—':Math.round(100*a.bytes/Math.max(1,a.size))+'%'),
+  progressText.dir='ltr';progressText.append(el('span','',a.unknown?'—':Math.min(100,Math.round(100*a.bytes/Math.max(1,a.size)))+'%'),
    el('span','',formatSize(a.bytes)),el('span','v2-card-eta',eta));
   transfer.append(progress,progressText);
   const actions=el('div','row-controls');
@@ -382,6 +409,7 @@
   for(const cell of [name,stats,transfer,status,actions]){
    cell.setAttribute('role','gridcell');row.append(cell);
   }
+  updatePackageProgress(row,items);
   row.addEventListener('keydown',e=>{
    if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();openFromButton();return}
    if(e.target!==row)return;
@@ -422,37 +450,93 @@
   cell.append(toggle);row.append(cell);return row;
  }
  const rowShape=i=>JSON.stringify(i.v2GroupMore?[i.id,i.v2Signature]:i.v2Group
-  ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName,j.status])]
+  ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName])]
   :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.v2Child,i.v2LastChild,busyRows.has(i.id)]);
- const updateRowProgressVisibility=(node,item)=>{
-  const empty=item.queueHeld&&!(Number(item.downloaded)>0);
-  node.classList.toggle('v2-empty-held-progress',empty);
- };
+ function updateRowProgress(node,item){
+  const kind=progressMode(item), track=node.querySelector('.bar-track'), fill=track.firstElementChild;
+  if(node.dataset.v2Progress!==kind)node.dataset.v2Progress=kind;
+  const width=kind==='indeterminate'?'':item.total>0?
+    (+Math.max(0,Math.min(100,(Number(item.downloaded)||0)/item.total*100)).toFixed(4))+'%':percent(item)+'%';
+  if(fill.style.width!==width)fill.style.width=width;
+  if(kind==='none'){
+   if(!track.hasAttribute('aria-hidden'))track.setAttribute('aria-hidden','true');
+   return;
+  }
+  if(track.hasAttribute('aria-hidden'))track.removeAttribute('aria-hidden');
+  if(!track.hasAttribute('role')){track.setAttribute('role','progressbar');track.setAttribute('aria-label',t('Progress'));}
+  const value=kind==='indeterminate'?null:String(percent(item));
+  if(value===null){if(track.hasAttribute('aria-valuenow'))track.removeAttribute('aria-valuenow');}
+  else if(track.getAttribute('aria-valuenow')!==value)track.setAttribute('aria-valuenow',value);
+ }
  function textValue(node,value){if(node&&node.textContent!==value)node.textContent=value;}
+ const rowSamples=new WeakMap();
+ function changedRowSample(node,item,currentLocale){
+  const before=rowSamples.get(node);
+  if(before&&before.total===item.total&&before.downloaded===item.downloaded&&before.speed===item.speed&&before.locale===currentLocale)return false;
+  rowSamples.set(node,{total:item.total,downloaded:item.downloaded,speed:item.speed,locale:currentLocale});
+  return true;
+ }
  function patchWindow(list,items,first,stop,length,windowed){
-  const cards=[...list.children].filter(x=>x.classList.contains('download-row'));
-  if(cards.length!==items.length||cards.some((node,index)=>node.dataset.v2RowShape!==rowShape(items[index])))return false;
+  let cards=[...list.children].filter(x=>x.classList.contains('download-row'));
+  if(cards.length!==items.length)return false;
   const spacers=[...list.children].filter(x=>x.classList.contains('download-list-spacer'));
   if(spacers.length!==Number(Boolean(first))+Number(stop<length))return false;
-  // Same ordered mounted cards, same handlers/labels, new genuine numeric samples.
+  const focused=document.activeElement, focusedCard=focused?.closest('.download-row');
+  if(cards.some((node,index)=>node.dataset.id!==items[index].id)){
+   // Live sorting by speed/progress can reorder the same mounted set.
+   // Preserve the actual progress nodes rather than reconstructing them.
+   const byId=new Map(cards.map(node=>[node.dataset.id,node]));
+   const next=items.map(item=>byId.get(item.id));
+   if(next.some(node=>!node))return false;
+   const offset=list.scrollTop, tail=stop<length?spacers.at(-1):null;
+   let anchor=tail;
+   for(let index=next.length-1;index>=0;index--){
+    if(next[index].nextElementSibling!==anchor){
+     if(typeof list.moveBefore==='function')list.moveBefore(next[index],anchor);
+     else list.insertBefore(next[index],anchor);
+    }
+    anchor=next[index];
+   }
+   if(list.scrollTop!==offset)list.scrollTop=offset;
+   if(focusedCard?.parentElement===list&&document.activeElement!==focused)focused.focus({preventScroll:true});
+   cards=next;
+  }
+  // Patch genuine numeric samples; only structurally changed rows need replacement.
   if(first)spacers[0].style.height=offsetForRow(first)+'px';
   if(stop<length)spacers.at(-1).style.height=(offsetForRow(length)-offsetForRow(stop))+'px';
+  const currentLocale=locale();
   for(const [index,i] of items.entries()){
-   const node=cards[index];
+   let node=cards[index];
+   const shape=rowShape(i);
+   if(node.dataset.v2RowShape!==shape){
+    // A neighbor starting, pausing, failing or finishing must not remount
+    // the progress rails of downloads that are still active.
+    const next=i.v2Group?groupRow(i):i.v2GroupMore?moreRow(i):row(i);
+    next.dataset.v2RowShape=shape;
+    node.replaceWith(next);
+    if(node===focusedCard){
+     const replacement=focused?.dataset.part?[...next.querySelectorAll('[data-part]')]
+       .find(el=>el.dataset.part===focused.dataset.part&&!el.hidden&&!el.disabled):null;
+     (replacement||next).focus({preventScroll:true});
+    }
+    node=next;
+   }
    if(windowed){
     node.dataset.listIndex=String(first+index);
     node.setAttribute('aria-rowindex',String(first+index+2));
    }else{delete node.dataset.listIndex;node.removeAttribute('aria-rowindex');}
+   if(i.v2GroupMore||(!i.v2Group&&!changedRowSample(node,i,currentLocale)))continue;
    const statistics=node.querySelector('.v2-row-stats');
-   if(i.v2GroupMore)continue;
    if(i.v2Group){
     const members=i.v2Group.entries.map(e=>e.item), a=totals(members);
     const segments=node.querySelector('.v2-package-parts');
-    const ratio=a.unknown?'—':Math.round(100*a.bytes/Math.max(1,a.size))+'%';
+    const ratio=a.unknown?'—':Math.min(100,Math.round(100*a.bytes/Math.max(1,a.size)))+'%';
     segments.setAttribute('aria-label',a.unknown?'Unknown total size':ratio);
-    for(const [idx,segment] of [...segments.children].entries()){
-     const part=members[idx], value=percent(part);
-     if(segment.value!==value){segment.value=value;segment.setAttribute('aria-label',part.fileName+' '+value+'%');}
+    updatePackageProgress(node,members);
+    const status=node.querySelector('.status-cell'), visibleState=packageStatus(members);
+    if(status.dataset.status!==visibleState){
+     status.dataset.status=visibleState;
+     status.replaceChildren(statusBadge(visibleState,statuses[visibleState]||visibleState));
     }
     const progress=node.querySelector('.v2-card-progress-text');
     textValue(progress.children[0],ratio);textValue(progress.children[1],formatSize(a.bytes));
@@ -460,10 +544,9 @@
     textValue(node.querySelector('.v2-file-size'),a.unknown?'—':formatSize(a.size));
     textValue(statistics?.firstElementChild,ratio);textValue(statistics?.lastElementChild,a.speed?formatSpeed(a.speed):'—');
    }else{
-    const fill=node.querySelector('.bar-fill'),detail=node.querySelector('.progress-description');
-    updateRowProgressVisibility(node,i);
-    const value=percent(i)+'%';
-    if(fill.style.width!==value)fill.style.width=value;
+    const detail=node.querySelector('.progress-description');
+    updateRowProgress(node,i);
+    const value=i.total>0?percent(i)+'%':'—';
     textValue(detail.children[0],value);textValue(detail.children[1],formatSize(i.downloaded||0));
     const eta=formatETA(i);let etaLabel=detail.querySelector('.v2-card-eta');
     if(eta!=='—'&&!etaLabel){etaLabel=el('span','v2-card-eta');detail.append(etaLabel);}
@@ -472,7 +555,7 @@
     if(etaCopy){etaCopy.hidden=eta==='—';textValue(etaCopy,eta);}
     textValue(node.querySelector('.v2-file-size'),formatSize(i.total));
     textValue(statistics?.firstElementChild,i.total>0?value:'—');
-    if(node.classList.toggle('v2-unknown-progress',!(i.total>0)&&i.status==='downloading'))fill.style.removeProperty('width');textValue(statistics?.lastElementChild,i.status==='downloading'?formatSpeed(i.speed):'—');
+    textValue(statistics?.lastElementChild,activeTransfer(i)?formatSpeed(i.speed):'—');
    }
   }
   return true;
@@ -490,6 +573,7 @@
  };
  row=function(item){
   const node=originalRow(item);node.removeAttribute('title');node.dataset.transferState=item.status;
+  changedRowSample(node,item,locale());
   if(membership.has(item.id))node.classList.add('v2-package-child');
   if(item.v2LastChild)node.classList.add('v2-package-last-child');
   const file=node.querySelector('.file-text');
@@ -500,9 +584,8 @@
   const metadata=el('div','v2-file-context');
   const bytes=el('bdi','v2-file-size',formatSize(item.total));bytes.dir='ltr';
   if(sourceMeta){sourceMeta.before(metadata);metadata.append(bytes,sourceMeta);}
-  node.classList.toggle('v2-unknown-progress',!(item.total>0)&&item.status==='downloading');
-  updateRowProgressVisibility(node,item);
   const progress=node.querySelector('.progress-wrapper');
+  updateRowProgress(node,item);
   progress.classList.add('v2-card-transfer');
   progress.querySelector('.progress-description').dir='ltr';
   const speedCell=node.querySelector('.speed-cell');
@@ -589,8 +672,8 @@
  liveProgress.append(progress,livePercent);
  live.append(inspectorChart.chart,inspectorChart.stateLabel,liveProgress);nav.after(live);fields.after(controls);
  function plotDetail(item){
-  const idle=item.status!=='downloading';
-  live.hidden=mode!=='Details'||item.status==='completed';
+  const idle=!activeTransfer(item);
+  live.hidden=mode!=='Details'||progressMode(item)==='none';
   if(live.dataset.idle!==String(idle))live.dataset.idle=String(idle);
   const next=Number(item.total)>0?Math.max(0,Math.min(100,(Number(item.downloaded)||0)/Number(item.total)*100)):null;
   if(next===null)progress.removeAttribute('value');
@@ -604,6 +687,38 @@
   inspectorChart.setRate(item.status==='downloading'?(Number(item.speed)||0):0,item.id,false,!idle);
  }
 
+ // JS numbers safely represent byte offsets through 2^53−1. For larger
+ // offsets, never claim that a rounded JSON number is exact.
+ const exactBytes=new Intl.NumberFormat('en');
+ function offsetTitle(value){
+  return Number.isSafeInteger(value)&&value>=0?exactBytes.format(value)+' B':'';
+ }
+ function renderSegments(item){
+  const summary=el('div','v2-segment-summary');
+  summary.append(kv('File size',formatSize(item.total)),kv('Planned ranges',localNumber(item.parts.length)));
+  const heading=el('div','v2-transfer-segment v2-segment-column-head');
+  heading.setAttribute('aria-hidden','true');
+  heading.append(el('span','','Segment'),el('span','','Byte range'),el('span','v2-segment-size','Length'));
+  const list=el('ol','v2-transfer-segments');list.setAttribute('aria-label',t('Transfer byte ranges'));
+  for(const [index,part] of item.parts.entries()){
+   const entry=el('li','v2-transfer-segment');
+   const sequence=el('span','v2-segment-id',t('Segment')+' '+localNumber(index+1));
+   const range=el('span','v2-segment-range');range.dir='ltr';
+   const offset=(value,kind)=>{
+    const label=el('bdi','v2-segment-offset',formatSize(value));
+    label.title=offsetTitle(value);label.setAttribute('aria-label',t(kind)+': '+(label.title||label.textContent));
+    return label;
+   };
+   const separator=el('span','v2-segment-separator','–');separator.setAttribute('aria-hidden','true');
+   range.append(offset(part.start,'Start offset'),separator,offset(part.end,'End offset'));
+   const known=Number.isSafeInteger(part.start)&&Number.isSafeInteger(part.end)&&part.start>=0&&part.end>=part.start;
+   const size=el('bdi','v2-segment-size',known?formatSize(part.end-part.start+1):'—');size.dir='ltr';
+   if(known)size.title=offsetTitle(part.end-part.start+1);
+   size.setAttribute('aria-label',t('Segment length')+': '+(size.title||size.textContent));
+   entry.append(sequence,range,size);list.append(entry);
+  }
+  section.append(summary,heading,list);
+ }
  const propertyIcons={
   'Transfer mode':'sliders','Planned ranges':'sliders','Queue':'queue','Remaining':'clock','Started':'calendar',
   'File name':'file','Downloaded':'download','Save location':'folder','Source URL':'link',
@@ -637,6 +752,13 @@
   const hasParts=Boolean(g||item.parts?.length);
   if(mode==='Parts'&&!hasParts)mode='Details';
   nav.children[1].hidden=!hasParts;
+  const partsTab=nav.children[1], partLabel=g?'Parts':'Segments';
+  if(partsTab.dataset.label!==partLabel){
+   partsTab.dataset.label=partLabel;
+   partsTab.setAttribute('aria-label',t(partLabel));
+   partsTab.title=t(partLabel);
+   textValue(partsTab.querySelector('span'),partLabel);
+  }
   if(item.id!==previousInspectorItem){
    if(!key||key!==previousInspectorGroup||item.status==='error')mode='Details';
    previousInspectorItem=item.id;previousInspectorGroup=key;
@@ -664,20 +786,28 @@
   ];
   if(item.startedAt){const start=new Date(item.startedAt);if(!isNaN(start))values.push(['Started',start.toLocaleString()]);}
   const diagnosticValues=[];
-  if(Number.isInteger(state.settings?.segments)&&state.settings.segments>0)diagnosticValues.push(['Configured default connections',String(state.settings.segments)]);
+  const transfer=item.transferDiagnostics;
+  if(transfer&&Number.isInteger(transfer.configuredMax)) {
+   diagnosticValues.push(['Configured maximum',localNumber(transfer.configuredMax)],
+     ['Active HTTP requests',localNumber(transfer.activeHttpRequests)],
+     ['Peak HTTP requests',localNumber(transfer.peakHttpRequests)],
+     ['HTTP body read (this attempt)',formatSize(transfer.bodyBytesRead)],
+     ['Retry body read (this attempt)',formatSize(transfer.retryBodyBytesRead)]);
+  } else if(Number.isInteger(state.settings?.segments)&&state.settings.segments>0)diagnosticValues.push(['Configured default connections',String(state.settings.segments)]);
+  if(item.cleanupPending)diagnosticValues.push(['Temporary files','Cleanup pending']);
   if(item.singleConnection)diagnosticValues.push(['Transfer mode','Single stream']);
   else if(item.parts?.length)diagnosticValues.push(['Planned ranges',String(item.parts.length)]);
-  const diagnosticShape=JSON.stringify([diagnosticValues,locale()]);
+  const diagnosticShape=JSON.stringify([diagnosticValues.map(([key])=>key),locale()]);
   if(diagnostics.dataset.shape!==diagnosticShape){
    diagnostics.dataset.shape=diagnosticShape;diagnostics.replaceChildren(...diagnosticValues.map(([k,v])=>kv(k,v)));
-  }
+  }else diagnosticValues.forEach(([,value],i)=>textValue(diagnostics.children[i].lastChild,value));
   const shape=JSON.stringify(values.map(([key])=>key));
   if(metrics.dataset.shape!==shape){
    metrics.dataset.shape=shape;
    metrics.replaceChildren(...values.map(([k,v])=>kv(k,v)));
   }else values.forEach(([,value],i)=>textValue(metrics.children[i].lastChild,value));
   if(mode==='Parts'){
-   const partsShape=JSON.stringify([item.id,g?.entries.map(x=>[x.item.id,x.item.fileName]),item.parts?.map(p=>[p.start,p.end]),locale()]);
+   const partsShape=JSON.stringify([item.id,g?.entries.map(x=>[x.item.id,x.item.fileName]),item.total,item.parts?.map(p=>[p.start,p.end]),locale()]);
    if(section.dataset.shape!==partsShape){
     section.dataset.shape=partsShape;
     const label=el('span','v2-details-note',g?partCount(g.entries.length):item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
@@ -686,7 +816,12 @@
       const button=command(p.fileName,'chevron',()=>selectRow(p.id,{openDetails:true}));
       button.title=p.fileName;button.dir='ltr';section.append(button);
     }
-    if(!g)for(const [idx,p] of (item.parts||[]).entries())section.append(kv(t('Part')+' '+localNumber(idx+1),formatSize(p.start)+' – '+formatSize(p.end)));
+    // The archive list is distinct from this selected file's HTTP ranges.
+    // The engine exposes planned offsets, not per-range live state.
+    if(item.parts?.length){
+     if(g)section.append(el('span','v2-details-note v2-segment-heading','Transfer byte ranges'));
+     renderSegments(item);
+    }
    }
   }
   const actionShape=JSON.stringify([item.id,item.fileName,item.status,item.error,item.url,item.mirrorUrl,item.target]);
