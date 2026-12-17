@@ -71,6 +71,10 @@ class Handler(BaseHTTPRequestHandler):
                 for i in range(start,stop+1,32768):
                     self.wfile.write(FIXTURE[i:min(i+32768,stop+1)])
                     if (self.path=='/switch-proof.bin' and not fast.is_set()) or self.path.startswith('/resource-6-'): time.sleep(.095)
+                    if self.path.startswith('/premium-live/'):
+                        # Intentionally varying real loopback writes; the UI still samples the engine.
+                        band=(i//(32768*19) + int('workstation' in self.path))%5
+                        time.sleep((.10,.19,.075,.15,.22)[band])
             except (OSError,ConnectionError): pass
 
 def wait(check, why, seconds=30):
@@ -182,6 +186,10 @@ def main():
         review_long_queue='Nightly archive — بسته پژوهشی فارسی — 週次バックアップ distribution queue'
         queue_specs.append(('qa-long-queue',review_long_queue))
         settings=dict(concurrency=3,segments=1,downloadDirectory=str(downloads),networkMode='system',interfaces=[],retries=2,autoPaste=False)
+        for i,name in enumerate(['Windows Workstation Recovery.iso','Studio Render Sources.rar']):
+            rows.append(dict(id=f'premium-live-{i}',url=f'{host}/premium-live/'+('workstation' if i==0 else 'render'),
+                fileName=name,directory=str(downloads),target=str(downloads/name),status='paused',total=len(FIXTURE),
+                downloaded=0,createdAt=f'2026-12-01T14:0{i}:00Z'))
         review_queues=[dict(id=qid,name=name,concurrency=2) for qid,name in queue_specs]
         future=datetime.now(timezone.utc)+timedelta(days=5)
         # Test a single-span once schedule at deterministic local hours.
@@ -361,6 +369,25 @@ def main():
                 all_page()
                 pic(w,'01-downloads-classic')
             attempt('downloads',main_screen)
+            def active_compared():
+                all_page()
+                for name in ['Windows Workstation Recovery.iso','Studio Render Sources.rar']:
+                    click(w,'Resume '+name,('Button',),False,15)
+                wait(lambda:sum(any(n==f'/premium-live/{p}' and write for n,_,_,write in requests)
+                    for p in ['workstation','render'])==2,'Both fixture transfers must hit the HTTP server',20)
+                time.sleep(3)
+                pic(w,'01-live-transfer')
+                pick(w,'Select Studio Render Sources.rar',('DataItem',),True,8).click_input(coords=(110,30))
+                pick(w,'Close details')
+                pic(w,'02-live-transfer-and-details')
+                for width,height in [(1344,800),(1200,750),(1100,690),(1024,690),(900,600),(800,560),(1024,690),(1440,900)]:
+                    if width<=desk_w and height<=desk_h:
+                        resize(w,width,height)
+                        probe=sample_layout(w,f'active-resize-{width}')
+                        assert abs(width-probe['viewport']['width'])<=3,(width,probe['viewport'])
+                        pick(w,'Close details',('Button',),True,8)
+                action(w,'Close details')
+            attempt('active-fixture-and-resize',active_compared)
             def group():
                 all_page();action(w,ARCHIVE)
                 # The child name is part of an accessible row; avoid its checkbox.

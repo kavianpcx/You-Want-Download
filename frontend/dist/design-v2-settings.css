@@ -100,217 +100,184 @@
 .v2-switch-error:empty{display:none}.v2-switch-error{color:var(--v2-error,var(--text))}
 @media(prefers-reduced-motion:reduce){#v2-design-picker .v2-design-option{transition:none}}
 .v2-update-design{margin-block:16px}
-/* V2 Settings: one workspace definition and one control rhythm. */
+/* V2 secondary workspaces: shared work-area spacing and semantic surfaces. */
 html[data-interface-design=v2] #settings-screen.active-screen{
- display:grid;grid-template-columns:clamp(136px,14vw,196px) minmax(0,1fr);
- grid-template-rows:auto minmax(0,1fr);gap:16px 20px;min-inline-size:0;
+ display:grid;grid-template-columns:clamp(168px,14vw,208px) minmax(0,1fr);
+ grid-template-rows:minmax(0,1fr);column-gap:24px;padding:20px 0 0;min-inline-size:0
 }
-html[data-interface-design=v2] #settings-screen>.screen-heading{grid-column:1/-1;margin:0}
-html[data-interface-design=v2] #settings-screen>.screen-heading p{display:none}
+html[data-interface-design=v2] #settings-screen>.screen-heading{display:none}
 .v2-settings-nav{
- min-inline-size:0;min-block-size:0;display:grid;align-content:start;gap:8px;overflow:auto;
- border-inline-end:1px solid var(--v2-border);padding-inline-end:12px;
+ min-inline-size:0;min-block-size:0;display:grid;align-content:start;gap:12px;overflow:auto;
+ border-inline-end:1px solid var(--v2-border);padding:4px 16px 12px 0
 }
-.v2-settings-nav>input,.v2-settings-nav .setting-tabs{width:100%;margin:0;min-inline-size:0}
-.v2-settings-nav .setting-tabs{display:grid;align-content:start;gap:4px;border:0;padding:0;max-inline-size:none;overflow:visible}
+.v2-settings-nav-heading{display:flex;align-items:center;gap:12px;margin:0 6px 6px}
+.v2-settings-nav-heading svg{inline-size:23px;block-size:23px;color:var(--v2-secondary)}
+.v2-settings-nav-heading h1{margin:0;font:600 22px/1.25 var(--v2-font);letter-spacing:-.018em}
+.v2-settings-search{position:relative;min-inline-size:0}
+.v2-settings-search>svg{position:absolute;inset-inline-start:10px;inset-block-start:50%;transform:translateY(-50%);pointer-events:none;inline-size:16px;block-size:16px;color:var(--v2-secondary)}
+html[data-interface-design=v2] .v2-settings-search>input{
+ appearance:none;inline-size:100%;block-size:var(--v2-control);border:1px solid var(--v2-interactive-line);border-radius:8px;
+ color:var(--v2-text);background:var(--v2-surface);padding-inline:34px 8px;font:400 13px/1.4 var(--v2-font)
+}
+html[data-interface-design=v2] .v2-settings-search>input::placeholder{color:var(--v2-secondary)}
+.v2-settings-nav .setting-tabs{width:100%;margin:0;min-inline-size:0;display:grid;align-content:start;gap:4px;border:0;padding:0;max-inline-size:none}
 .v2-settings-nav .settings-tab{
- display:flex;align-items:center;gap:9px;min-block-size:40px;padding-inline:10px;
+ display:flex;align-items:center;gap:11px;min-block-size:42px;padding:6px 10px;
  text-align:start;white-space:normal;overflow-wrap:anywhere;border-radius:8px;
- font:var(--v2-regular-weight) var(--v2-caption)/1.35 var(--v2-font);color:var(--v2-secondary);
+ font:400 14px/1.35 var(--v2-font);color:var(--v2-secondary)
 }
 .v2-settings-nav .settings-tab[hidden]{display:none}
-.v2-settings-nav .settings-tab.selected{
- background:var(--v2-selected);border-color:color-mix(in srgb,var(--v2-accent) 24%,var(--v2-border));
- color:var(--v2-text);
-}
+.v2-settings-nav .settings-tab:is(:hover,.selected){background:var(--v2-hover);color:var(--v2-text)}
+.v2-settings-nav .settings-tab.selected{background:var(--v2-selected);border-color:color-mix(in srgb,var(--v2-accent) 35%,var(--v2-border))}
 .v2-settings-nav .settings-tab>svg{inline-size:20px;block-size:20px;flex:none;stroke:currentColor;fill:none;stroke-width:1.55}
 .v2-settings-nav .settings-tab.selected svg{color:var(--v2-accent)}
 .v2-settings-nav .settings-tab>span{min-inline-size:0}
-html[data-interface-design=v2] .v2-settings-nav>input{
- appearance:none;block-size:var(--v2-control);border:1px solid var(--v2-interactive-line);border-radius:8px;
- color:var(--v2-text);background:var(--v2-surface);padding-inline:10px;font:inherit;
-}
-html[data-interface-design=v2] .v2-settings-nav>input::placeholder{color:var(--v2-muted)}
-html[data-interface-design=v2] #settings-form{
- margin:0;min-inline-size:0;inline-size:100%;max-inline-size:min(720px,100%);justify-self:start;
-}
+html[data-interface-design=v2] #settings-form{margin:0;min-inline-size:0;inline-size:100%;max-inline-size:860px;justify-self:center;container:settings-content/inline-size}
 html[data-interface-design=v2] #settings-form .save-settings{display:none}
 html[data-interface-design=v2] #settings-form .setting-savebar{
- min-block-size:32px;padding:4px 0;border:0;background:none;color:var(--v2-secondary);justify-content:flex-end;
+ min-block-size:32px;padding:4px 0;border:0;background:none;color:var(--v2-secondary);justify-content:flex-end
 }
-html[data-interface-design=v2] .settings-scroll{padding-block-end:16px}
-html[data-interface-design=v2] .setting-group{gap:0;min-inline-size:0}
-.v2-settings-section-header{padding-block:5px 16px;border-block-end:1px solid var(--v2-border);margin-block-end:5px}
-.v2-settings-section-title{font:600 var(--v2-title)/1.2 var(--v2-font);margin:0}
-.v2-settings-section-subtitle{font:400 var(--v2-caption)/1.45 var(--v2-font);color:var(--v2-secondary);margin:7px 0 0}
-html[data-interface-design=v2] :is(.setting-card,.network-controls){
+html[data-interface-design=v2] .settings-scroll{padding:4px 8px 16px 3px;scroll-padding-block:8px}
+html[data-interface-design=v2] .setting-group{gap:0;min-inline-size:0;min-block-size:0}
+.v2-settings-section-header{margin-block:0 20px}
+.v2-settings-crumb{display:flex;align-items:baseline;gap:12px;color:var(--v2-secondary);font:400 17px/1.3 var(--v2-font);flex-wrap:wrap}
+.v2-settings-crumb>span:nth-child(2){font-size:20px}
+.v2-settings-section-title{font:600 clamp(24px,2.1vw,28px)/1.2 var(--v2-font);color:var(--v2-text);letter-spacing:-.025em;margin:0}
+.v2-settings-section-subtitle{font:400 13px/1.45 var(--v2-font);color:var(--v2-secondary);margin:7px 0 0}
+.v2-setting-cluster{
+ background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:var(--v2-card-radius);min-inline-size:0;
+ margin-block:0 16px
+}
+.v2-setting-cluster[hidden]{display:none}
+.v2-setting-cluster-head{
+ display:flex;align-items:center;gap:12px;min-block-size:46px;padding:8px 18px;
+ border-block-end:1px solid var(--v2-border);border-start-start-radius:inherit;border-start-end-radius:inherit;
+ background:color-mix(in srgb,var(--v2-elevated) 64%,var(--v2-surface))
+}
+.v2-setting-cluster-head h3{margin:0;font:600 15px/1.35 var(--v2-font)}
+.v2-setting-cluster-head svg{color:var(--v2-accent);inline-size:20px;block-size:20px}
+.v2-setting-cluster-rows{padding-inline:18px}
+html[data-interface-design=v2] #settings-screen :is(.setting-card,.network-controls){
  background:none;border:0;border-block-end:1px solid var(--v2-border);border-radius:0;
- padding:12px 0;gap:12px;min-block-size:64px;min-inline-size:0;
+ padding:12px 0;margin:0;gap:12px;min-block-size:68px;min-inline-size:0
 }
-html[data-interface-design=v2] #settings-screen .setting-card h2{
- font:var(--v2-regular-weight) var(--v2-body)/1.35 var(--v2-font);margin:0;
+html[data-interface-design=v2] #settings-screen .v2-setting-cluster-rows>div:last-child{border-block-end:0}
+html[data-interface-design=v2] #settings-screen .setting-card h2{font:400 14px/1.35 var(--v2-font);margin:0}
+html[data-interface-design=v2] #settings-screen :is(.setting-card p,.setting-foot,.network-controls p){
+ font:400 13px/1.45 var(--v2-font);color:var(--v2-secondary);
+ margin-block:4px 0;overflow-wrap:break-word
 }
-html[data-interface-design=v2] #settings-screen :is(.setting-card p,.setting-foot){
- font:400 var(--v2-caption)/1.5 var(--v2-font);color:var(--v2-secondary);
- margin-block:4px 0;overflow-wrap:break-word;
-}
+html[data-interface-design=v2] #settings-screen .setting-foot{padding-block:10px 14px}
 html[data-interface-design=v2] .setting-card :is(.setting-info,.setting-path){min-inline-size:0}
 html[data-interface-design=v2] .setting-card .setting-info{flex:1}
-html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card){min-block-size:72px;margin-block-end:0}
-html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card)>:is(button,.setting-control,.select-wrap){max-inline-size:min(43%,330px)}
+html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card)>:is(button,.setting-control,.select-control){max-inline-size:min(45%,280px)}
+html[data-interface-design=v2] #settings-screen .setting-card button{min-block-size:var(--v2-control);height:auto}
 html[data-interface-design=v2] #settings-screen .setting-card button>span{min-inline-size:0;overflow-wrap:anywhere}
 html[data-interface-design=v2] #settings-screen .setting-card .v2-setting-row-icon{
- inline-size:21px;block-size:21px;flex:none;color:var(--v2-secondary);
- fill:none;stroke:currentColor;stroke-width:1.65;align-self:start;margin-block-start:1px;
+ inline-size:21px;block-size:21px;flex:none;color:var(--v2-secondary);fill:none;stroke-width:1.55
 }
+html[data-interface-design=v2] #settings-screen :is(.setting-card,.v2-settings-advanced) button:focus-visible{outline-offset:3px}
 html[data-interface-design=v2] #settings-screen .setting-card.path-card{
- display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:auto auto;
- column-gap:12px;row-gap:12px;align-items:start;align-content:center;
+ display:grid;grid-template-columns:21px minmax(0,1fr);grid-template-rows:auto auto;
+ column-gap:12px;row-gap:12px;align-items:start;align-content:center
 }
 html[data-interface-design=v2] #settings-screen .path-card>.setting-path{
- grid-column:2;width:100%;margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;
+ grid-column:2;width:100%;margin:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center
 }
 html[data-interface-design=v2] #settings-screen .path-card>.setting-path :is(input,button){min-inline-size:0}
 html[data-interface-design=v2] #settings-screen .path-card>.setting-path input[hidden]{display:none}
-html[data-interface-design=v2] #settings-screen .setting-path input{direction:ltr}
-html[data-interface-design=v2] #settings-screen .setting-path>button{white-space:nowrap;max-inline-size:100%}
+html[data-interface-design=v2] #settings-screen .setting-path input{direction:ltr;font-size:13px}
+html[data-interface-design=v2] #settings-screen .setting-path>button{max-inline-size:100%}
 html[data-interface-design=v2] #settings-screen .setting-card.path-card .v2-setting-row-icon{grid-column:1}
-html[data-interface-design=v2] #settings-screen .setting-card.path-card .setting-info{grid-column:2}
+html[data-interface-design=v2] #settings-screen .setting-card.path-card .setting-info,
+html[data-interface-design=v2] #settings-screen .path-card>.v2-proxy-configured{grid-column:2}
 html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row .switch-label{font-size:0;gap:0;min-inline-size:0}
 html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]{
  appearance:none;position:relative;inline-size:40px;block-size:22px;flex:none;
- border-radius:999px;border:1px solid var(--v2-interactive-line);background:var(--v2-surface);cursor:pointer;
- transition:border-color var(--v2-motion) ease,background-color var(--v2-motion) ease;
+ border-radius:999px;border:1px solid var(--v2-interactive-line);background:var(--v2-elevated);cursor:pointer;
+ transition:border-color var(--v2-motion) ease,background-color var(--v2-motion) ease
 }
 html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{
- content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;
- inline-size:14px;block-size:14px;border:0;border-radius:50%;background:var(--v2-muted);transform:none;
- transition:inset-inline-start var(--v2-motion) ease,background-color var(--v2-motion) ease;
+ content:"";position:absolute;inset-block-start:3px;inset-inline-start:3px;inline-size:14px;block-size:14px;
+ border:0;border-radius:50%;background:var(--v2-secondary);transform:none;
+ transition:inset-inline-start var(--v2-motion) ease,background-color var(--v2-motion) ease
 }
-html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked{
- background:var(--v2-action,var(--v2-accent));border-color:var(--v2-accent);
-}
-html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked::after{
- inset-inline-start:21px;background:var(--v2-on-accent);
-}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked{background:var(--v2-action);border-color:var(--v2-accent)}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:checked::after{inset-inline-start:21px;background:var(--v2-on-accent)}
 html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:disabled{opacity:.55;cursor:default}
-html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:hover:not(:disabled){border-color:var(--v2-accent)}
+html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]:hover:not(:disabled){border-color:var(--v2-focus)}
 @media(prefers-reduced-motion:reduce){
  html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch],
  html[data-interface-design=v2] #settings-screen .v2-setting-toggle-row [role=switch]::after{transition:none!important}
 }
-@media (max-width:1050px){
- html[data-interface-design=v2] #settings-screen.active-screen{column-gap:14px}
- .v2-settings-nav{padding-inline-end:8px}
+@media(min-width:1001px){
+ html[data-interface-design=v2] #settings-screen .v2-settings-nav{padding-inline:0 16px}
 }
-@media(max-width:900px),(max-height:650px){
- html[data-interface-design=v2] #settings-screen.active-screen{
-  grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:8px
- }
- html[data-interface-design=v2] #settings-screen>.screen-heading{display:none}
+@media(max-width:1000px),(max-height:650px){
+ html[data-interface-design=v2] #settings-screen.active-screen{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:10px;padding-block-start:8px}
  html[data-interface-design=v2] #settings-screen .v2-settings-nav{
-  grid-template-columns:minmax(112px,.32fr) minmax(0,1fr);
-  align-items:center;border-inline-end:0;border-block-end:1px solid var(--v2-border);
-  overflow:visible;padding:6px 0;gap:8px
+  grid-template-columns:minmax(110px,.35fr) minmax(0,1fr);align-items:center;
+  border-inline-end:0;border-block-end:1px solid var(--v2-border);overflow:visible;padding:0 0 8px;gap:8px
  }
- html[data-interface-design=v2] .v2-settings-nav .setting-tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:3px}
- html[data-interface-design=v2] .v2-settings-nav .settings-tab{
-  flex-wrap:wrap;justify-content:center;text-align:center;padding:4px;gap:4px;line-height:1.28
- }
+ .v2-settings-nav-heading{display:none}
+ html[data-interface-design=v2] .v2-settings-nav .setting-tabs{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px}
+ html[data-interface-design=v2] .v2-settings-nav .settings-tab{justify-content:center;text-align:center;padding:4px 5px}
  html[data-interface-design=v2] .v2-settings-nav .settings-tab>svg{display:none}
- html[data-interface-design=v2] #settings-form{max-inline-size:none}
- html[data-interface-design=v2] #settings-screen .v2-settings-section-header{padding-block-end:10px}
+ html[data-interface-design=v2] #settings-screen .v2-settings-section-header{margin-block-end:12px}
 }
-@media(max-width:740px){
+@media(max-width:840px){
  html[data-interface-design=v2] #settings-screen .v2-settings-nav{grid-template-columns:minmax(0,1fr)}
+}
+@container settings-content (max-width:550px){
+ .v2-setting-cluster-head,.v2-setting-cluster-rows{padding-inline:12px}
  html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card,.v2-setting-toggle-row){
   flex-wrap:wrap;justify-content:flex-start
  }
  html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card,.v2-setting-toggle-row) .setting-info{flex-basis:calc(100% - 44px)}
- html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card,.v2-setting-toggle-row)>:is(button,.setting-control,.select-wrap){
-  margin-inline-start:32px;max-inline-size:calc(100% - 32px)
+ html[data-interface-design=v2] #settings-screen .setting-card:not(.path-card,.v2-setting-toggle-row)>:is(button,.setting-control,.select-control,.v2-number-stepper){
+  margin-inline-start:33px;max-inline-size:calc(100% - 33px)
  }
 }
-html[data-interface-design=v2] :is(#settings-screen,#updates-screen) button:focus-visible{outline-offset:3px}
-html[data-interface-design=v2] .appearance-settings{margin:0;padding:0;border:0;background:none;min-inline-size:0}
-html[data-interface-design=v2] .appearance-settings>h2{display:none}
-html[data-interface-design=v2] .appearance-field{padding:10px 0 16px;margin-block:8px 16px;border:0;border-block-end:1px solid var(--v2-border,var(--line));border-radius:0;min-inline-size:0}
-html[data-interface-design=v2] .appearance-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
-html[data-interface-design=v2] .appearance-choice{min-inline-size:0}
-@media(max-width:900px){html[data-interface-design=v2] .appearance-choices{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.v2-settings-search-hide{display:none!important}.v2-settings-no-results{padding:24px 0}
-.v2-settings-advanced{margin-block-start:16px}.v2-settings-advanced summary{padding:8px 0;cursor:pointer}
-.v2-speed-control,.v2-speed-label{display:flex;align-items:center;gap:8px}.v2-speed-control input[type=number]{inline-size:min(100px,17vw);font-variant-numeric:tabular-nums}
-html[data-interface-design=v2] #updates-screen .update-card{display:flex;align-items:flex-start;max-inline-size:720px;border-radius:12px;padding:16px;background:var(--v2-surface,var(--panel));border:1px solid var(--v2-border,var(--line))}
-html[data-interface-design=v2] .update-card .update-copy{min-inline-size:0}
-html[data-interface-design=v2] #updates-screen .update-hint{background:none;border:0;padding-inline:0;color:var(--v2-muted,var(--muted));max-inline-size:720px}
-html[data-interface-design=v2] #updates-screen .update-buttons{gap:8px;flex-wrap:wrap}
-html[data-interface-design=v2] #updates-screen .update-card{--update-state-tone:var(--v2-accent);padding:24px;gap:14px}
-html[data-interface-design=v2] #updates-screen[data-update-state=current]>.update-card,
-html[data-interface-design=v2] #updates-screen[data-update-state=ready]>.update-card{--update-state-tone:var(--v2-success)}
-html[data-interface-design=v2] #updates-screen[data-update-state=failure]>.update-card{--update-state-tone:var(--v2-error)}
-html[data-interface-design=v2] #updates-screen[data-update-state=unsupported]>.update-card{--update-state-tone:var(--v2-warning)}
-html[data-interface-design=v2] #updates-screen .update-icon{color:var(--update-state-tone);background:var(--v2-selected)}
-html[data-interface-design=v2] #update-status.v2-update-status-pip::before{
- content:"";display:inline-block;margin-inline-end:7px;vertical-align:1px;
- inline-size:6px;block-size:6px;border-radius:50%;background:var(--update-state-tone)
+html[data-interface-design=v2] #settings-screen .appearance-settings{margin:0;padding:0;border:0;background:none;min-inline-size:0}
+html[data-interface-design=v2] #settings-screen .appearance-settings>h2{display:none}
+html[data-interface-design=v2] #settings-screen .appearance-field{
+ padding:12px 16px 16px;margin-block:0 16px;border:1px solid var(--v2-border);border-radius:var(--v2-card-radius);
+ min-inline-size:0;background:var(--v2-surface)
 }
-html[data-interface-design=v2] #updates-screen .v2-update-primary{
- background:var(--v2-action);color:var(--v2-on-accent)
-}
-html[data-interface-design=v2] #updates-screen .v2-update-secondary{
- background:var(--v2-surface);color:var(--v2-text);border-color:var(--v2-border)
-}
-html[data-interface-design=v2] #updates-screen .update-progress progress{accent-color:var(--v2-action);width:100%}
-html[data-interface-design=v2] #settings-screen .path-card>.v2-proxy-configured{grid-column:2;margin:0;color:var(--v2-muted)}
-html[data-interface-design=v2] #settings-screen .v2-number-stepper{
- display:grid;grid-template-columns:34px minmax(36px,auto) 34px;gap:0;align-items:center;
- block-size:36px;border:1px solid var(--v2-border);border-radius:8px;
- background:var(--v2-surface);overflow:visible;flex:none;
-}
-html[data-interface-design=v2] #settings-screen .v2-number-stepper button{
- inline-size:34px;min-inline-size:0;min-block-size:0;block-size:34px;
- padding:0;border:0;border-radius:7px;justify-content:center;text-align:center;
- font-size:17px;font-weight:450;background:transparent;
-}
-html[data-interface-design=v2] #settings-screen .v2-number-stepper button:hover:not(:disabled){background:var(--v2-hover)}
-html[data-interface-design=v2] #settings-screen .v2-stepper-value{
- display:block;min-inline-size:34px;text-align:center;
- font-size:13px;font-variant-numeric:tabular-nums;line-height:34px
-}
-html[data-interface-design=v2] #updates-screen .v2-updates-layout{
- display:grid;grid-template-columns:minmax(0,1.8fr) minmax(200px,1fr);
- align-items:start;gap:16px;max-inline-size:min(100%,1120px);
-}
-html[data-interface-design=v2] #updates-screen .v2-updates-layout>.update-card{
- min-inline-size:0;max-inline-size:none;margin:0;
-}
-html[data-interface-design=v2] #updates-screen .v2-updates-aside{display:grid;align-content:start;gap:12px;min-inline-size:0}
-html[data-interface-design=v2] #updates-screen .v2-updates-aside>.update-card,
-html[data-interface-design=v2] #updates-screen .v2-updates-aside>.update-hint{
- margin:0;padding:16px;max-inline-size:none;min-inline-size:0
-}
-html[data-interface-design=v2] #updates-screen .v2-updates-aside>.update-hint{
- border:1px solid var(--v2-border);border-radius:12px;
-}
-html[data-interface-design=v2] .v2-updates-summary h2{font-size:20px;line-height:1.35;margin-block:0 6px}
-html[data-interface-design=v2] .v2-updates-summary #update-status{margin-block:0;overflow-wrap:anywhere}
-@media(max-width:1050px){
- html[data-interface-design=v2] #updates-screen .v2-updates-layout{grid-template-columns:1fr}
- html[data-interface-design=v2] #updates-screen .v2-updates-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
-}
+html[data-interface-design=v2] #settings-screen .appearance-field legend{padding-inline:6px;font-weight:600;color:var(--v2-text)}
+html[data-interface-design=v2] #settings-screen .appearance-choices{grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr))}
 html[data-interface-design=v2] #settings-screen .appearance-choice{
- display:grid;grid-template-areas:"swatch swatch" "caption check";gap:8px;
- padding:8px 8px 10px;border-radius:10px;background:var(--v2-surface);align-items:start;
+ display:grid;grid-template-areas:"swatch swatch" "caption check";gap:8px;min-inline-size:0;
+ padding:8px 8px 10px;border-radius:10px;background:var(--v2-bg);align-items:start
 }
 html[data-interface-design=v2] #settings-screen .appearance-choice>input{margin:2px 2px 0}
-html[data-interface-design=v2] #settings-screen .appearance-choice-caption strong{font-weight:500;font-size:14px;line-height:1.35}
+html[data-interface-design=v2] #settings-screen .appearance-choice-caption strong{font-weight:600;font-size:14px;line-height:1.35}
 html[data-interface-design=v2] #settings-screen .appearance-choice-caption small{font-size:12px;line-height:1.35}
 html[data-interface-design=v2] #settings-screen .appearance-swatch{
  display:block;position:relative;width:100%;height:auto;block-size:64px;
- border:1px solid var(--v2-border);border-radius:7px;overflow:hidden;
- background:var(--swatch-bg,var(--v2-bg));
+ border:1px solid var(--v2-border);border-radius:7px;overflow:hidden;background:var(--swatch-bg,var(--v2-bg))
 }
+.v2-settings-search-hide{display:none!important}.v2-settings-no-results{padding:24px 0}
+html[data-interface-design=v2] #settings-screen .v2-settings-advanced{
+ padding:0 18px;border:1px solid var(--v2-border);border-radius:var(--v2-card-radius);background:var(--v2-surface)
+}
+.v2-settings-advanced summary{padding:12px 0;cursor:pointer;font-weight:600}.v2-settings-advanced[open] summary{border-block-end:1px solid var(--v2-border)}
+.v2-speed-control,.v2-speed-label{display:flex;align-items:center;gap:8px}.v2-speed-control input[type=number]{inline-size:min(100px,17vw);font-variant-numeric:tabular-nums}
+html[data-interface-design=v2] #settings-screen .v2-number-stepper{
+ display:grid;grid-template-columns:34px minmax(36px,auto) 34px;gap:0;align-items:center;
+ block-size:36px;border:1px solid var(--v2-border);border-radius:8px;background:var(--v2-elevated);flex:none
+}
+html[data-interface-design=v2] #settings-screen .v2-number-stepper button{
+ inline-size:34px;min-inline-size:0;min-block-size:0;block-size:34px;padding:0;border:0;border-radius:7px;justify-content:center;
+ font-size:17px;font-weight:400;background:transparent
+}
+html[data-interface-design=v2] #settings-screen .v2-number-stepper button:hover:not(:disabled){background:var(--v2-hover)}
+html[data-interface-design=v2] #settings-screen .v2-stepper-value{min-inline-size:34px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums;line-height:34px}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result]{display:inline-flex;align-items:center;gap:6px}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result]::before{content:"";inline-size:6px;block-size:6px;border-radius:50%;background:currentColor;flex:none}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=saved]{color:var(--v2-success)}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=saving]{color:var(--v2-accent)}
+html[data-interface-design=v2] #settings-saved-hint[data-save-result=error]{color:var(--v2-error)}
 .v2-mini-window{
  --mini-accent:var(--swatch-accent,var(--v2-action));--mini-neutral:color-mix(in srgb,var(--mini-accent) 28%,var(--swatch-bg,var(--v2-bg)));
  display:grid;width:100%;height:100%;
@@ -327,37 +294,174 @@ html[data-interface-design=v2] #settings-screen .appearance-swatch{
 .v2-mini-row{display:flex;align-items:center;justify-content:space-between;gap:4px;border-block-end:1px solid var(--mini-neutral);padding-block-end:2px}
 .v2-mini-row i{width:26%;height:3px;border-radius:4px;background:var(--mini-accent)}
 .v2-mini-row i:first-child{width:44%;background:var(--mini-neutral)}
+
+/* Updates: preserve exact controller states and actions; no inferred versions. */
+html[data-interface-design=v2] #updates-screen{padding:20px 2px 16px;min-inline-size:0}
+html[data-interface-design=v2] #updates-screen .screen-heading{margin-block:0 20px}
+html[data-interface-design=v2] #updates-screen .screen-heading h1{font:600 28px/1.2 var(--v2-font);letter-spacing:-.025em}
+html[data-interface-design=v2] #updates-screen .screen-heading p{font:400 13px/1.45 var(--v2-font);color:var(--v2-secondary)}
 html[data-interface-design=v2] #updates-screen .v2-updates-layout{
- grid-template-columns:minmax(0,1fr);max-inline-size:min(100%,1120px);
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,.55fr);align-items:start;gap:16px;max-inline-size:1120px
 }
-html[data-interface-design=v2] #updates-screen .v2-updates-aside{grid-template-columns:repeat(2,minmax(0,1fr))}
 html[data-interface-design=v2] #updates-screen .v2-update-installed{
- display:flex;align-items:center;gap:12px;padding:14px 18px;min-inline-size:0;
- background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:12px;
+ grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:14px 18px;min-inline-size:0;
+ background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:var(--v2-card-radius)
 }
-.v2-update-app-mark{
- display:grid;place-items:center;inline-size:42px;block-size:42px;flex:none;
- border-radius:10px;background:var(--v2-action);color:var(--v2-on-accent);font-size:22px;font-weight:650
-}
+.v2-update-app-mark{display:grid;place-items:center;inline-size:42px;block-size:42px;flex:none}
+.v2-update-app-mark img{inline-size:32px;block-size:32px;object-fit:contain}
 .v2-update-project strong{font-size:16px;font-weight:600;line-height:1.35}
-.v2-update-project p{font-size:13px;color:var(--v2-muted);margin:2px 0 0}
-.v2-update-state-line{display:flex;align-items:start;gap:12px;justify-content:space-between}
+.v2-update-project p{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--v2-secondary);margin:2px 0 0}
+.v2-update-project #update-current{color:var(--v2-text);font-variant-numeric:tabular-nums}
+html[data-interface-design=v2] #updates-screen .update-card{
+ display:flex;align-items:flex-start;max-inline-size:none;min-inline-size:0;margin:0;
+ border-radius:var(--v2-card-radius);padding:20px;gap:14px;background:var(--v2-surface);border:1px solid var(--v2-border)
+}
+html[data-interface-design=v2] #updates-screen .v2-updates-layout>.update-card{--update-state-tone:var(--v2-accent)}
+html[data-interface-design=v2] #updates-screen:is([data-update-state=current],[data-update-state=ready]) .v2-updates-layout>.update-card{--update-state-tone:var(--v2-success)}
+html[data-interface-design=v2] #updates-screen[data-update-state=failure] .v2-updates-layout>.update-card{--update-state-tone:var(--v2-error)}
+html[data-interface-design=v2] #updates-screen[data-update-state=unsupported] .v2-updates-layout>.update-card{--update-state-tone:var(--v2-warning)}
+html[data-interface-design=v2] #updates-screen .update-icon{
+ color:var(--update-state-tone);background:color-mix(in srgb,var(--update-state-tone) 14%,var(--v2-surface));inline-size:42px;block-size:42px
+}
+html[data-interface-design=v2] #updates-screen .update-card .update-copy{flex:1;min-inline-size:0}
+html[data-interface-design=v2] #updates-screen .v2-updates-aside{display:grid;gap:12px;min-inline-size:0}
+html[data-interface-design=v2] #updates-screen .update-hint{
+ margin:0;padding:16px 20px;color:var(--v2-secondary);min-inline-size:0;max-inline-size:none;font-size:13px;
+ background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:var(--v2-card-radius)
+}
+html[data-interface-design=v2] #updates-screen .update-hint strong{font-weight:600}
+html[data-interface-design=v2] #updates-screen .update-buttons{gap:8px;flex-wrap:wrap;margin-block-start:16px}
+html[data-interface-design=v2] #updates-screen .update-buttons button{height:auto;min-block-size:var(--v2-control);white-space:normal}
+html[data-interface-design=v2] .v2-updates-summary h2{font:600 20px/1.3 var(--v2-font);margin:0}
+html[data-interface-design=v2] .v2-updates-summary #update-status{margin:6px 0 0;overflow-wrap:anywhere;color:var(--v2-secondary);font-size:13px}
+.v2-update-state-line{display:flex;align-items:start;gap:8px 12px;flex-wrap:wrap;justify-content:space-between}
 .v2-update-version-badge{
- border:1px solid var(--v2-border);color:var(--v2-accent);background:var(--v2-selected);
+ border:1px solid var(--v2-border);color:var(--v2-text);background:var(--v2-selected);
  padding:4px 8px;border-radius:8px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;direction:ltr
 }
-html[data-interface-design=v2] #updates-screen .v2-updates-layout>.update-card>.update-copy{flex:1}
-html[data-interface-design=v2] #updates-screen[data-update-state=available] .v2-updates-layout>.update-card{
- background:color-mix(in srgb,var(--v2-selected) 55%,var(--v2-surface));border-color:var(--v2-accent)
+html[data-interface-design=v2] #updates-screen .v2-update-primary{background:var(--v2-action);color:var(--v2-on-accent)}
+html[data-interface-design=v2] #updates-screen .v2-update-secondary{background:var(--v2-elevated);color:var(--v2-text);border-color:var(--v2-border)}
+html[data-interface-design=v2] #updates-screen .update-progress progress{accent-color:var(--v2-action);width:100%}
+html[data-interface-design=v2] #updates-screen .update-progress progress::-webkit-progress-bar{background:var(--v2-elevated)}
+html[data-interface-design=v2] #updates-screen .update-progress progress::-webkit-progress-value{background:var(--v2-action)}
+html[data-interface-design=v2] #updates-screen .v2-update-design h2{font-weight:600}
+html[data-interface-design=v2] #updates-screen .v2-update-design button{margin-block-start:8px}
+@media(max-width:900px){
+ html[data-interface-design=v2] #updates-screen .v2-updates-layout{grid-template-columns:minmax(0,1fr)}
 }
-@media(max-width:880px){html[data-interface-design=v2] #updates-screen .v2-updates-aside{grid-template-columns:1fr}}
-html[data-interface-design=v2] #updates-screen .v2-update-app-mark>svg{
- inline-size:20px;block-size:20px;min-inline-size:20px;flex:none;
+
+/* The scheduler retains its own existing actions, timers and draft semantics. */
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace :is(.scheduler-sidebar,.scheduler-work){animation:none}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-table-scroll{border:0;border-top:1px solid var(--v2-border);border-radius:0}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-retry-row[hidden]{display:none!important}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace :is(.scheduler-grid,.queue-table-scroll,.scheduler-sidebar ul){
+ scrollbar-width:thin;scrollbar-color:var(--v2-scroll-thumb,var(--v2-interactive-line)) var(--v2-scroll-track,var(--v2-bg))
 }
-html[data-interface-design=v2] #settings-saved-hint[data-save-result]{display:inline-flex;align-items:center;gap:6px}
-html[data-interface-design=v2] #settings-saved-hint[data-save-result]::before{
- content:"";inline-size:6px;block-size:6px;border-radius:50%;background:currentColor;flex:none;
+
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace>.scheduler-shell{padding-inline:0;gap:12px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-header h2{
+ font:600 28px/1.2 var(--v2-font);letter-spacing:-.025em;margin-block-end:4px
 }
-html[data-interface-design=v2] #settings-saved-hint[data-save-result=saved]{color:var(--v2-success)}
-html[data-interface-design=v2] #settings-saved-hint[data-save-result=saving]{color:var(--v2-accent)}
-html[data-interface-design=v2] #settings-saved-hint[data-save-result=error]{color:var(--v2-error)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-header p{font:400 13px/1.45 var(--v2-font)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-sidebar ul{gap:8px;padding-block:2px 6px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-sidebar li{
+ inline-size:min(188px,100%);grid-template-columns:minmax(0,1fr) 30px 28px;
+ grid-template-rows:minmax(58px,auto);column-gap:2px;padding:0 4px;align-items:center
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-button{
+ grid-column:1/-1;align-self:stretch;align-content:center;padding:8px;gap:2px 8px;
+ grid-template-columns:20px minmax(0,1fr) 60px;grid-template-rows:auto auto;border:0;border-radius:8px
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-button .scheduler-queue-name{grid-column:2/-1}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-button svg{grid-row:1/3;inline-size:20px;block-size:20px;align-self:center}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-card-data{
+ grid-column:2;min-inline-size:0;padding:0;color:var(--v2-secondary);
+ white-space:normal;overflow-wrap:anywhere;font:400 12px/1.35 var(--v2-font)
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-card-action,
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-overflow{align-self:end;margin-block-end:3px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-overflow-pop{
+ position:fixed;inset:auto;min-inline-size:170px;max-inline-size:calc(100vw - 16px);z-index:25;
+ background:var(--v2-elevated);border:1px solid var(--v2-border);border-radius:10px;padding:4px;
+ box-shadow:0 8px 28px color-mix(in srgb,#000 22%,transparent)
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-overflow-pop button{
+ min-block-size:34px;font:400 13px/1.35 var(--v2-font);text-align:start
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-header{
+ display:flex;flex-wrap:nowrap;align-items:center;gap:12px;padding:8px 12px 12px
+}
+.v2-queue-workspace-icon{
+ display:grid;place-items:center;inline-size:40px;block-size:40px;flex:none;
+ background:var(--v2-selected);color:var(--v2-accent);border-radius:10px
+}
+.v2-queue-workspace-identity{flex:1;min-inline-size:0}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-selected-name{
+ margin:0;font:600 18px/1.25 var(--v2-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-summary{font:400 12px/1.4 var(--v2-font);color:var(--v2-secondary)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-tabs button{font-weight:400}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-panel{min-inline-size:0}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-section-title{font:600 16px/1.3 var(--v2-font);margin-block-end:12px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table{
+ table-layout:fixed;min-inline-size:0;inline-size:100%;border-spacing:0;border-collapse:separate
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table th:first-child{width:auto}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table thead th{padding:8px 6px;background:var(--v2-surface);font-weight:400}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs tr{background:none}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs tr:not(:has(.queue-file-empty)):is(:hover,:focus-within){background:var(--v2-hover)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs tr>:is(th,td){
+ border:0;border-block-end:1px solid var(--v2-border);border-radius:0;padding:8px 6px;min-inline-size:0
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-label{width:calc(100% - 58px)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-label>span{font:400 14px/1.35 var(--v2-font)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-domain{font:400 12px/1.35 var(--v2-font);color:var(--v2-secondary)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-file-icon{inline-size:30px;block-size:30px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-file-icon :is(svg,img){inline-size:25px;block-size:25px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(2){width:74px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(3){width:107px;white-space:normal}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(4){width:65px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(5){width:96px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-status{font-weight:400;font-variant-numeric:tabular-nums}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-member-actions button{
+ min-inline-size:24px;min-block-size:28px;padding:0;border-color:transparent;background:transparent
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-member-actions button:is(:hover,:focus-visible){background:var(--v2-elevated);border-color:var(--v2-border)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-panel legend{font-weight:600}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-choice{
+ background:var(--v2-bg);padding:3px;border-radius:8px;gap:4px
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace :is(.scheduler-choice,.scheduler-weekdays) label{
+ min-block-size:32px;font-weight:400
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace :is(.scheduler-window,.queue-limit-control,.queue-retry-settings){border:0;border-block-start:1px solid var(--v2-border);border-radius:0;background:none}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-note{font-size:12px;color:var(--v2-secondary)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-timeline{padding:10px;border-radius:8px;background:var(--v2-bg)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-timeline-labels{gap:3px;font:400 11px/1.35 var(--v2-font);font-variant-numeric:tabular-nums}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-window-row{grid-template-columns:minmax(0,1fr) auto}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-window-row .queue-toggle{font-weight:400;min-inline-size:0}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-footer{padding-block-start:8px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-retry-stepper{
+ display:grid;gap:0;grid-template-columns:30px 42px 30px;align-items:center;
+ border:1px solid var(--v2-border);border-radius:8px;background:var(--v2-bg)
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-retry-stepper button{
+ inline-size:30px;block-size:34px;min-block-size:0;padding:0;border:0;background:transparent
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-retry-stepper button:hover:not(:disabled){background:var(--v2-hover)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-retry-stepper #queue-retry-count{
+ inline-size:42px;block-size:34px;padding:0;border:0;background:none;appearance:textfield
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-retry-stepper #queue-retry-count::-webkit-inner-spin-button{appearance:none}
+@media(min-width:1100px){
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-work:not([hidden]){
+  grid-template-columns:minmax(0,1.55fr) minmax(310px,1fr);gap:16px
+ }
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-header{padding:4px 0 0}
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-files-panel{min-block-size:250px}
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(4){display:none}
+}
+@media(max-height:650px){
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace>.scheduler-shell{padding-block-start:8px;gap:6px}
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-header h2{font-size:24px}
+}

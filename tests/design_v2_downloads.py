@@ -118,7 +118,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
             }""")
             assert geo['listHeight']>95, (width,geo)
             if width>=1280:
-                assert geo['position']=='static' and geo['box']==320, geo
+                assert geo['position']=='static' and 320<=geo['box']<=376, geo
                 assert geo['tableRight']<=geo['panelLeft'] and geo['reserve']<=16, geo
                 assert abs(geo['pane']-geo['table']-geo['box'])<30, geo
             else:
@@ -126,6 +126,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
                 assert abs(geo['pane']-geo['table'])<30, geo
             if width>=1440:
                 assert page.locator('.v2-transfer-actions').evaluate("el => new Set([...el.children].map(c=>c.offsetTop)).size === 1"),width
+        page.locator('.v2-secondary-trigger').click()
         page.locator('.v2-filter[data-filter="all"]').click()
         files={
             'zip':'Capitalize.zip','rar':'Bundle.rar','7z':'Media.7z','part':'کتاب فارسی and English extra-long نام فایل .part۰۲.rar',
@@ -152,7 +153,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
             assert card.locator('.file-text').evaluate("""node=>{
                 const name=node.querySelector('strong').getBoundingClientRect();
                 const track=node.closest('.download-row').querySelector('.progress-wrapper').getBoundingClientRect();
-                return name.right<=track.left;
+                return name.bottom<=track.top+1 || name.right<=track.left;
             }""")
             expect(card.locator('.status-chip')).to_have_text('Paused')
             expect(card.locator('.progress-description')).to_contain_text('15%')
@@ -168,6 +169,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         screenshot=os.environ.get('YWD_DOWNLOADS_LAYOUT_CAPTURE')
         if screenshot:
             page.set_viewport_size({'width':1440,'height':900})
+            page.locator('.v2-secondary-trigger').click()
             page.locator('.v2-filter[data-filter="all"]').click()
             page.locator('.v2-package-row button').evaluate("el => {if(el.getAttribute('aria-expanded')==='false')el.click();}")
             page.locator('[data-id="linux-1"]').click()
