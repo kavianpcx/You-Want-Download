@@ -84,8 +84,44 @@
  });
  matchMedia('(min-width:1100px)').addEventListener('change',()=>{if(manager.classList.contains('v2-queues-page'))showTab(currentTab)});
  const queueRows=new Map();
- function selectedQueueButton(){return queueRows.get(managerPicker.value)?.button||newQueue}
+ const modernWorkspace=()=>manager.classList.contains('v2-queues-page');
+ function selectedQueueButton(){
+   if(modernWorkspace()){
+     if(work.hidden)return newQueue;
+     return (matchMedia('(max-width:1099px)').matches&&byId('v2-queue-switcher')?.nextElementSibling?.querySelector('.select-trigger'))||byId('queue-selected-name');
+   }
+   return queueRows.get(managerPicker.value)?.button||newQueue;
+ }
  function renderQueueList(){
+   // V2's application rail is the single list of queues. A selected-queue
+   // menu in the workspace exposes just the actions for that queue.
+   if(modernWorkspace()){
+     const q=currentQueue(), picker=byId('v2-queue-switcher');
+     const key=JSON.stringify(available.map(q=>[q.id,q.name]));
+     if(picker){
+       if(picker.dataset.key!==key){
+         picker.dataset.key=key;
+         picker.replaceChildren(...available.map(q=>option(q.id,q.name)));
+         enhanceSelects(picker.parentElement);
+       }
+       if(picker.value!==(q?.id||'')||picker.disabled!==busy||picker.dataset.syncedKey!==key){
+         picker.value=q?.id||'';picker.disabled=busy;picker.dataset.syncedKey=key;syncCustomSelect(picker);
+       }
+     }
+     const menu=byId('v2-selected-queue-menu');
+     if(menu&&menu.dataset.queue!==q?.id){
+       menu.open=false;menu.dataset.queue=q?.id||'';
+       menu.querySelector('summary').setAttribute('aria-label','Queue actions: '+(q?.name||''));
+       for(const action of menu.querySelectorAll('button')){
+         action.setAttribute('aria-label',action.dataset.label+': '+(q?.name||''));
+       }
+     }
+     if(menu){
+       byId('v2-queue-rename').disabled=busy||!q||!api?.RenameQueue;
+       byId('v2-queue-delete').disabled=busy||!q||!api?.DeleteQueue;
+     }
+     return;
+   }
    const key=JSON.stringify(available.map(q=>[q.id,q.name]));
    const focused=key!==queueListKey&&queueList.contains(document.activeElement);
    if(key!==queueListKey){
@@ -93,10 +129,7 @@
      queueList.replaceChildren(...available.map(q=>{
        const item=el('li','scheduler-queue-row'), button=el('button','scheduler-queue-button');
        button.type='button';button.dataset.queue=q.id;button.title=q.name;
-       const modern=manager.classList.contains('v2-queues-page');
-       const queueLabel=el('span','scheduler-queue-name',q.name);
-       if(modern){queueLabel.dir='auto';queueLabel.setAttribute('data-no-translate','');button.setAttribute('aria-label',q.name);}
-       button.append(icon(modern?'layers':'folder'),queueLabel);
+       button.append(icon('folder'),el('span','scheduler-queue-name',q.name));
        button.onclick=()=>selectQueue(q.id);
        const rename=el('button','icon-btn scheduler-row-action'), del=el('button','icon-btn scheduler-row-action scheduler-row-delete');
        for(const [control,name,glyph] of [[rename,'Rename queue','queue-edit'],[del,'Delete queue','queue-trash']]){
@@ -116,62 +149,11 @@
          if(managerPicker.value!==q.id)selectQueue(q.id);
          toggleCreate(false);promptDelete(q);
        };
-       const details=el('span','v2-queue-card-data');details.hidden=true;button.append(details);
-       const transfer=el('button','icon-btn v2-queue-card-action');transfer.type='button';transfer.hidden=true;
-       transfer.onclick=()=>{
-         if(busy)return;
-         if(managerPicker.value!==q.id)selectQueue(q.id);
-         byId(transfer.dataset.action==='stop'?'queue-stop':'queue-start').click();
-       };
-       item.append(button,transfer,rename,del);queueRows.set(q.id,{button,rename,del,item,details,transfer});
+       item.append(button,rename,del);queueRows.set(q.id,{button,rename,del,item});
        return item;
      }));
    }
-   const modern=manager.classList.contains('v2-queues-page');
-   const tallies=new Map();
-   if(modern)for(const job of jobs){
-      if(!job.queueId)continue;
-      const stats=tallies.get(job.queueId)||{total:0,active:0,inFlight:0,eligible:0};
-      stats.total++;if(!job.queueHeld&&['downloading','queued'].includes(job.status))stats.inFlight++;
-      if(job.status==='downloading')stats.active++;
-      if(job.queueHeld||['paused','error'].includes(job.status))stats.eligible++;
-      tallies.set(job.queueId,stats);
-   }
    for(const [id,row] of queueRows){
-     row.details.hidden=!modern;row.transfer.hidden=!modern;
-     if(modern){
-       if(!row.overflow){
-         const overflow=el('details','v2-queue-overflow'),toggle=el('summary','icon-btn');
-         toggle.title='Queue actions';toggle.setAttribute('aria-label','Queue actions: '+row.button.title);
-         toggle.append(icon('more'));
-         const menu=el('div','v2-queue-overflow-pop');
-         for(const action of [row.rename,row.del]){
-           menu.append(action);action.append(el('span','',action.title));
-           action.addEventListener('click',()=>overflow.open=false);
-         }
-         overflow.append(toggle,menu);row.item.append(overflow);row.overflow=overflow;
-         overflow.addEventListener('toggle',()=>{
-           if(!overflow.open)return;
-           for(const other of queueList.querySelectorAll('.v2-queue-overflow[open]'))if(other!==overflow)other.open=false;
-         });
-         overflow.addEventListener('keydown',event=>{
-           if(event.key==='Escape'&&overflow.open){event.preventDefault();event.stopPropagation();overflow.open=false;toggle.focus()}
-         });
-       }
-       const {total=0,active=0,inFlight=0,eligible=0}=tallies.get(id)||{};
-       const selected=available.find(q=>q.id===id);
-       const stop=Boolean(inFlight||selected?.scheduledAt||selected?.weeklySchedule||selected?.stopAt);
-       const action=stop?'stop':'start';
-       if(row.transfer.dataset.action!==action){
-         row.transfer.dataset.action=action;
-         row.transfer.replaceChildren(icon(stop?'pause':'play'));
-       }
-       const label=stop?'Stop queue':'Start queue';
-       row.transfer.title=label;row.transfer.setAttribute('aria-label',label+': '+selected.name);
-       row.transfer.disabled=busy||!(stop?(typeof api?.StopQueue==='function'):(eligible&&typeof api?.StartQueue==='function'));
-       const tally=`${total} ${total===1?'download':'downloads'} · ${active} active`;
-       if(row.details.dataset.tally!==tally){row.details.dataset.tally=tally;row.details.textContent=tally}
-     }
      const selected=id===managerPicker.value, first=queueRows.values().next().value===row;
      row.item.classList.toggle('is-current',selected);
      if(selected)row.button.setAttribute('aria-current','true');else row.button.removeAttribute('aria-current');
@@ -183,6 +165,17 @@
    }
    if(focused)selectedQueueButton().focus();
  }
+ manager.addEventListener('click',event=>{
+   const action=event.target.closest('button[data-queue-manage]');
+   if(!action)return;
+   const q=currentQueue();if(busy||!q)return;
+   byId('v2-selected-queue-menu').open=false;
+   if(action.dataset.queueManage==='rename'){toggleCreate(true,q);return;}
+   toggleCreate(false);promptDelete(q);
+ });
+ manager.addEventListener('change',event=>{
+   if(event.target.id==='v2-queue-switcher')selectQueue(event.target.value);
+ });
  queueList.onkeydown=event=>{
    if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
    const buttons=[...queueRows.values()].map(row=>row.button), current=buttons.indexOf(event.target);
@@ -862,7 +855,9 @@
 
    renderQueueList();
    work.hidden=!q;byId('queue-footer').hidden=!q;
-   byId('queue-list-title').hidden=!q;queueList.hidden=!q;
+   const toolbar=manager.querySelector('.v2-queue-files-toolbar');
+   if(modernWorkspace()&&toolbar&&!toolbar.contains(importButton))toolbar.append(importButton);
+   byId('queue-list-title').hidden=!q;queueList.hidden=!q||modernWorkspace();
    const empty=available.length===0;
    manager.classList.toggle('empty-queues',empty);
    byId('queue-empty-intro').hidden=!empty;
@@ -870,6 +865,7 @@
    newQueue.classList.toggle('secondary-btn',!empty);
    if(companionHasState)queueCompanion?.syncCompact(empty);
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
+   if(modernWorkspace())byId('queue-selected-name').title=q?.name||'';
    byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    if(manager.classList.contains('v2-queues-page')){
      let indicator=byId('v2-queue-operating-state');
@@ -896,7 +892,15 @@
    byId('queue-clear').disabled=busy||!(q?.scheduledAt||q?.weeklySchedule||q?.stopAt);
    byId('queue-start').disabled=busy||!(waiting||paused);
    byId('queue-stop').disabled=busy||!api?.StopQueue||!(q?.scheduledAt||q?.stopAt||q?.weeklySchedule||downloads.some(j=>!j.queueHeld&&['queued','downloading'].includes(j.status)));
-   byId('queue-start-label').textContent=paused?'Start / resume selected queue':'Start selected queue';
+   byId('queue-start-label').textContent=modernWorkspace()?'Start queue':paused?'Start / resume selected queue':'Start selected queue';
+   if(modernWorkspace()){
+     const start=byId('queue-start'), stop=byId('queue-stop');
+     stop.hidden=stop.disabled&&!busy;start.hidden=start.disabled&&!stop.hidden&&!busy;
+     stop.classList.toggle('primary-btn',!stop.disabled);
+     stop.classList.toggle('secondary-btn',stop.disabled);
+     start.classList.toggle('primary-btn',stop.hidden);
+     start.classList.toggle('secondary-btn',!stop.hidden);
+   }
    byId('queue-schedule-settings').disabled=busy||!q;
    scheduleMode.disabled=!api?.ScheduleQueueWeekly;
    byId('queue-set').disabled=busy||!q||(!startEnabled.checked&&!endEnabled.checked)||(!scheduleMode.checked&&startEnabled.checked&&!waiting)||(scheduleMode.checked&&!api?.ScheduleQueueWeekly);
@@ -943,6 +947,19 @@
    const rect=assignment.getBoundingClientRect();
    const sideBySide=space>=146;
    let bounds=assignAnchor;
+   if(isV2()&&sideBySide){
+     const current=parent?.getBoundingClientRect()||assignAnchor;
+     const preferLeft=getComputedStyle(assignment).direction==='rtl';
+     const leftRoom=current.left-gap-margin;
+     const rightRoom=innerWidth-current.right-gap-margin;
+     const left=preferLeft?leftRoom>=rect.width||rightRoom<rect.width:rightRoom<rect.width&&leftRoom>=rect.width;
+     if(leftRoom>=rect.width||rightRoom>=rect.width){
+       const trigger=assignTrigger?.getBoundingClientRect();
+       assignment.style.left=(left?current.left-gap-rect.width:current.right+gap)+'px';
+       assignment.style.top=Math.max(margin,Math.min(trigger?.top??current.top,innerHeight-rect.height-margin))+'px';
+       return;
+     }
+   }
    if(parent&&sideBySide){
      const x=Math.max(margin,Math.min(assignAnchor.left,innerWidth-parentWidth-gap-rect.width-margin));
      parent.style.left=x+'px';
@@ -978,7 +995,8 @@
  assignment.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  assignment.addEventListener('click',e=>{if(e.target===assignment&&!busy)assignment.close()});
  assignment.addEventListener('keydown',e=>{
-   if(e.key==='ArrowLeft'&&!e.target.matches('input')&&!busy){e.preventDefault();assignment.close()}
+   const back=isV2()&&getComputedStyle(assignment).direction==='rtl'?'ArrowRight':'ArrowLeft';
+   if(e.key===back&&!e.target.matches('input')&&!busy){e.preventDefault();assignment.close()}
  });
  assignment.addEventListener('close',()=>{
    const invoker=assignTrigger, closeParent=closeAssignmentParent;
@@ -1052,7 +1070,7 @@
    selectedQueue=id||selectedQueue;
    toggleCreate(false);
    closeImports();
-   scheduleKey='';toggleCalendar(false);showTab(id?1:0);
+   scheduleKey='';toggleCalendar(false);showTab(id||modernWorkspace()?1:0);
    setFeedback(manager,'');
    managerPicker.value=available.some(q=>q.id===selectedQueue)?selectedQueue:'';
    manager.showModal();

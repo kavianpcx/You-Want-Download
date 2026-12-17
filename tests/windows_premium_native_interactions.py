@@ -1,0 +1,390 @@
+"""QA-only exact portable Windows UIA, pointer, shell, and selector interactions."""
+import argparse
+import ctypes
+from ctypes import wintypes
+from http.server import ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+import time
+
+from pywinauto import Desktop, mouse
+from pywinauto.keyboard import send_keys
+import win32api
+import win32con
+import win32gui
+from windows_design_v2_qa import pick, click, wait
+from windows_portable_capture import NativeManifest, write_json, record_region
+from windows_premium_compact_queue import install_fixture, QUEUE
+from windows_premium_resize_video import Serve, sample_bytes, TOTAL
+
+ARCHIVE = 'Render archive'
+LONG = 'A technical delivery with an unusually long filename for visual inspection and full tooltip accessibility in a compact Windows workspace 2026.tar.gz'
+U = ctypes.windll.user32
+
+
+def box(obj):
+    r = obj.rectangle()
+    return [r.left, r.top, r.right, r.bottom]
+
+
+def client(hwnd):
+    point, rc = wintypes.POINT(), wintypes.RECT()
+    if not U.ClientToScreen(hwnd, ctypes.byref(point)) or not U.GetClientRect(hwnd, ctypes.byref(rc)):
+        raise ctypes.WinError()
+    return [point.x, point.y, point.x + rc.right, point.y + rc.bottom]
+
+
+def within(rect, bounds, slack=2):
+    return all((rect[i] >= bounds[i]-slack if i < 2 else rect[i] <= bounds[i]+slack) for i in range(4))
+
+
+def run(exe, out, commit):
+    out.mkdir(parents=True, exist_ok=True)
+    manifest = NativeManifest(out/'CAPTURE-MANIFEST.json', exe, 'Uninstrumented Windows UIA, screen pixels, Win32 shell')
+    if manifest.commit != commit:
+        raise AssertionError((manifest.commit, commit))
+    report = dict(commit=commit, checks={}, limitations={
+        'dpi': 'Physical scaling settings are not changed on shared infrastructure. Actual current Win32 window DPI is sampled, not emulated.',
+        'capture': 'Screen captures and native UIA/Win32 observations. No DOM instrumentation or synthetic browser resizing.',
+    })
+    w = backdrop = None
+    language, appearance = 'en', 'v2'
+    pids = set()
+    desk = Desktop(backend='uia')
+    try:
+        with tempfile.TemporaryDirectory(prefix='ywd-native-controls-', ignore_cleanup_errors=True) as scratch, ThreadingHTTPServer(('127.0.0.1',0), Serve) as server:
+            Thread(target=server.serve_forever, daemon=True).start()
+            profile = Path(scratch)
+            cfg, _ = install_fixture(profile)
+            statepath = cfg/'downloads.json'
+            state = json.loads(statepath.read_text())
+            origin = f'http://127.0.0.1:{server.server_port}'
+            dst = profile/'Downloads'
+            normal_rows = 45
+            def fixture(key, name, url, status='paused', length=1024, error='', age='2025-01-02T10:00:00Z'):
+                return dict(id=key,fileName=name,url=origin+url,directory=str(dst),target=str(dst/name),
+                            status=status,total=length,downloaded=0,error=error,createdAt=age)
+            state['items'].extend(fixture(f'row{i}', f'Scroll proof {i:03d}.zip', f'/missing-{i}',
+                                          'error',error='HTTP 404') for i in range(normal_rows))
+            state['items'].append(fixture('long',LONG,'/missing','error',error='HTTP 404',age='2026-03-02T10:00:00Z'))
+            for i in range(1,14):
+                name = f'{ARCHIVE}.part{i:02d}.rar'
+                state['items'].append(fixture(f'part{i}', name, f'/live-{i-1}' if i <= 2 else f'/part-{i}',
+                                              'paused', TOTAL, age=f'2026-03-04T10:{i:02d}:00Z'))
+            statepath.write_text(json.dumps(state),encoding='utf-8')
+            env = dict(os.environ, APPDATA=str(cfg.parent), LOCALAPPDATA=str(profile/'Local'), USERPROFILE=str(profile))
+            # Keep genuine native process replacement visible without recording
+            # a runner prompt or any other windows during the restart gap.
+            backdrop_title = 'YWD disposable native restart backdrop'
+            backdrop_code = (
+                f'import tkinter as t; r=t.Tk(); r.title({backdrop_title!r}); '
+                'r.configure(bg="#162135"); r.attributes("-fullscreen",True); r.mainloop()')
+            backdrop = subprocess.Popen([str(Path(sys.executable).with_name('pythonw.exe')), '-c', backdrop_code])
+            backdrop_hwnd = wait(lambda: win32gui.FindWindow(None, backdrop_title),
+                                 'Runner privacy backdrop did not appear', 10)
+            wait(lambda: win32gui.IsWindowVisible(backdrop_hwnd) and win32gui.GetForegroundWindow() == backdrop_hwnd,
+                 'Runner privacy backdrop was not foreground before app launch', 8)
+            proc = subprocess.Popen([str(exe)],cwd=profile,env=env,creationflags=subprocess.CREATE_NO_WINDOW,
+                                    stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+            pids.add(proc.pid)
+            def window(old_pid=None):
+                found = wait(lambda:next((x for x in desk.windows(title='You Want Download') if x.is_visible() and
+                             ((old_pid is None and x.element_info.process_id==proc.pid) or
+                              (old_pid is not None and x.element_info.process_id!=old_pid))),None),'Native app window absent',35)
+                pids.add(found.element_info.process_id)
+                return found
+            w = window()
+            pick(w,'Search or paste a link',('Button',),True,25)
+            work = wintypes.RECT()
+            if not U.SystemParametersInfoW(0x0030,0,ctypes.byref(work),0):
+                raise ctypes.WinError()
+            report['environment'] = dict(
+                monitor_count=U.GetSystemMetrics(80),desktop_px=[U.GetSystemMetrics(0),U.GetSystemMetrics(1)],
+                work_area_px=[work.left,work.top,work.right,work.bottom],version=str(win32api.GetVersionEx()))
+            def hwnd():
+                return wintypes.HWND(w.handle)
+            def resize(width, height):
+                if not U.SetWindowPos(hwnd(),0,work.left+8,work.top+8,width,height,0x04):
+                    raise ctypes.WinError()
+                time.sleep(.4)
+                actual=box(w)
+                assert abs(actual[2]-actual[0]-width)<=3 and abs(actual[3]-actual[1]-height)<=3,actual
+            def nav(name,kinds=('Button',)):
+                click(w,name,kinds,True,8)
+            def snap(key):
+                image=w.capture_as_image()
+                if not image or not image.getbbox(): raise AssertionError('Blank screenshot')
+                path=out/(key+'.png')
+                image.save(path)
+                manifest.add_window(path,w,key,'classic',language)
+            def film(key):
+                l,t,r,b=box(w)
+                return record_region(out/(key+'.mp4'),(l,t,r-l,b-t))
+            def attempt(key,fn):
+                try:
+                    details=fn()
+                    report['checks'][key]=dict(status='pass',details=details)
+                except NotImplementedError as e:
+                    report['checks'][key]=dict(status='unavailable',reason=str(e))
+                except Exception as e:
+                    report['checks'][key]=dict(status='fail',reason=str(e))
+                    try:
+                        write_json(out/f'failure-{key}-uia.json',[dict(type=x.element_info.control_type,name=x.window_text(),bounds=box(x)) for x in w.descendants() if x.is_visible()][:140])
+                    except Exception:
+                        pass
+                finally:
+                    print(key,report['checks'][key],flush=True)
+                    write_json(out/'native-interactions.json',report)
+            def leave_menu():
+                send_keys('{ESC}{ESC}')
+            def menu_item(name):
+                return pick(w,name,('MenuItem','Button'),False,8)
+            def menu_in_client(items):
+                bounds=client(hwnd())
+                observed={name:box(menu_item(name)) for name in items}
+                assert all(within(rect,bounds) for rect in observed.values()),(bounds,observed)
+                return observed
+            def queue_menu():
+                resize(1024,690);nav('Queues')
+                nav('Queue actions',('Button','SplitButton','Custom','Group'))
+                try:
+                    reached = pick(w,'Rename queue: '+QUEUE,('Button','MenuItem'),True,6)
+                    assert within(box(reached),client(hwnd()))
+                    snap('queue-context-menu')
+                    return dict(command=reached.window_text(),bounds=box(reached))
+                finally: leave_menu()
+            def fail_row(name=LONG):
+                nav('Failed')
+                return pick(w,'Select '+name,('DataItem',),True,8)
+            def right_edge(row):
+                l,t,r,b=box(row)
+                cl,ct,cr,cb=client(hwnd())
+                x,y=min(r-7,cr-13),(t+b)//2
+                assert cl<x<cr and ct<y<cb,(box(row),[cl,ct,cr,cb])
+                mouse.click(button='right',coords=(x,y))
+                return [x,y]
+            def near_edge():
+                resize(800,560)
+                row=fail_row()
+                with film('motion-native-context-and-queue-assignment'):
+                    point=right_edge(row)
+                    try:
+                        menus=menu_in_client(('Add to queue…','Download properties…','Remove…'))
+                        snap('near-edge-file-context-menu')
+                        time.sleep(.7)
+                        menu_item('Add to queue…').click_input()
+                        close=pick(w,'Close queue assignment',('Button',),True,8)
+                        choice=pick(w,QUEUE,('Button','Text'),True,8)
+                        choice_bounds=box(choice)
+                        assert within(choice_bounds, client(hwnd())), choice_bounds
+                        snap('queue-assignment-dialog')
+                        time.sleep(.8)
+                        close.click_input()
+                        return dict(point=point,items=menus,queue_assignment_choice=choice_bounds)
+                    finally: leave_menu()
+            def multi():
+                row=fail_row()
+                l,t,r,b=box(row)
+                mouse.click(coords=(l+100,(t+b)//2))
+                send_keys('^a')
+                right_edge(row)
+                try:
+                    positions=menu_in_client(('Remove selected…',))
+                    snap('context-menu-multiple-selection')
+                    return positions
+                finally: leave_menu()
+            def tooltip():
+                row=fail_row()
+                l,t,r,b=box(row)
+                for x in (l+145,l+126,l+112,l+170,l+200):
+                    for y in (t+16,t+20,t+24):
+                        mouse.move(coords=(x,y))
+                        time.sleep(.06)
+                        tips=[x for x in w.descendants() if x.is_visible()
+                              and x.element_info.control_type in ('ToolTip','Text') and LONG in x.window_text()
+                              and (x.element_info.control_type=='ToolTip' or box(x)[1] > t+27)]
+                        if tips:
+                            b=box(tips[0])
+                            assert within(b,client(hwnd())),b
+                            snap('long-filename-tooltip')
+                            return dict(tooltip=tips[0].window_text(),bounds=b)
+                raise AssertionError('Matching full filename ToolTip not exposed through Windows UIA')
+            def scrollbar():
+                row=fail_row()
+                bounds=client(hwnd())
+                # Looking up a virtual list is preferable to using hard-coded desktop positions.
+                container=row.parent()
+                for _ in range(5):
+                    a=box(container)
+                    if a[2]-a[0]>300 and a[3]-a[1]>220 and within(a,bounds):
+                        break
+                    container=container.parent()
+                else: raise AssertionError('Scrollable file-list UIA viewport unavailable')
+                l,t,r,b=a
+                before=box(row)
+                start=(r-4,t+21);end=(r-4,t+min(160,(b-t)//2))
+                with film('motion-native-scrollbar-drag'):
+                    mouse.move(coords=start);time.sleep(.35)
+                    mouse.press(coords=start)
+                    try:
+                        for i in range(1,31):
+                            mouse.move(coords=(end[0],start[1]+round((end[1]-start[1])*i/30)))
+                            time.sleep(.025)
+                    finally: mouse.release(coords=end)
+                    time.sleep(.4)
+                    try: after=box(row)
+                    except Exception: after=None
+                    assert after is None or before!=after,(start,end,a,before,after)
+                    snap('native-long-list-after-scrollbar-drag')
+                return dict(start=start,end=end,list_bounds=a,first_row_before=before,first_row_after=after)
+            def archive():
+                resize(1024,690);nav('All downloads')
+                nav(ARCHIVE)
+                names=[f'{ARCHIVE}.part0{i}.rar' for i in (1,2)]
+                for name in names:
+                    click(w,'Resume '+name,('Button',),True,8)
+                wait(lambda:all(sample_bytes().get('/live-'+str(i),0)>65536 for i in (0,1)),
+                     'Concurrent children did not transfer real server bytes',16)
+                before=sample_bytes()
+                covers=[]
+                with film('motion-active-multipart-children'):
+                    for width,height in ((1024,690),(800,560)):
+                        resize(width,height)
+                        for name in names:
+                            member=pick(w,'Select '+name,('DataItem',),True,8)
+                            cells=[(x.window_text(),box(x)) for x in member.descendants() if x.is_visible()
+                                   and x.element_info.control_type in ('ProgressBar','Text')]
+                            covers.append(dict(size=[width,height],file=name,uia_visual_cells=cells))
+                        snap(f'active-multipart-children-{width}x{height}')
+                        time.sleep(1)
+                after=sample_bytes()
+                assert all(after.get('/live-'+str(i),0)>before['/live-'+str(i)] for i in (0,1)),(before,after)
+                return dict(before=before,after=after,layout_evidence=covers,note='Pixels require human collision review; UIA cells are supporting evidence')
+            def part_context(child):
+                if not any(x.window_text().startswith('Select '+ARCHIVE+'.part01.rar') for x in w.descendants(control_type='DataItem')):
+                    nav(ARCHIVE)
+                if child: row=pick(w,'Select '+ARCHIVE+'.part01.rar',('DataItem',),True,8)
+                else: row=pick(w,ARCHIVE,('Button',),True,8).parent()
+                right_edge(row)
+                try:
+                    result=menu_in_client(('Download properties…',) if child else ('Resume selected','Remove selected…'))
+                    if not child:
+                        leaked=[x for x in w.descendants(control_type='MenuItem')
+                                if x.is_visible() and x.window_text()=='Download properties…']
+                        assert not leaked,'Package context incorrectly offers one child’s Properties'
+                    snap('multipart-child-menu' if child else 'multipart-package-parent-menu')
+                    return result
+                finally: leave_menu()
+            def snap_os():
+                resize(1024,690)
+                before=box(w)
+                send_keys('{VK_LWIN down}{LEFT}{VK_LWIN up}');time.sleep(.9)
+                after=box(w)
+                # Positive recognition only if the shell placed it at the left
+                # work-area edge occupying the full available height.
+                observed=abs(after[0]-work.left)<=16 and abs(after[1]-work.top)<=16 and abs(after[3]-work.bottom)<=16 and before!=after
+                if not observed:
+                    resize(1024,690)
+                    raise NotImplementedError(f'Hosted Windows shell did not demonstrate Win+Left Snap: {before} → {after}')
+                send_keys('{ESC}');snap('windows-shell-left-snap')
+                resize(1024,690)
+                return dict(before=before,after=after)
+            def corner():
+                resize(1024,690)
+                before=box(w)
+                start=None
+                for inset in (1,3,5,7,9,12):
+                    x,y=before[2]-inset,before[3]-inset
+                    answer=ctypes.c_size_t()
+                    ok=U.SendMessageTimeoutW(hwnd(),win32con.WM_NCHITTEST,0,(x&65535)|((y&65535)<<16),2,250,ctypes.byref(answer))
+                    if ok and answer.value==17:
+                        start=(x,y);break
+                if start is None:
+                    raise NotImplementedError('No hittable actual Win32 bottom-right resize area on this runner')
+                with film('motion-native-corner-pointer-resize'):
+                    mouse.move(coords=start);mouse.press(coords=start)
+                    try:
+                        for i in range(1,33):
+                            mouse.move(coords=(start[0]-round(224*i/32),start[1]-round(130*i/32)))
+                            time.sleep(.028)
+                    finally: mouse.release(coords=(start[0]-224,start[1]-130))
+                    time.sleep(.5)
+                    after=box(w)
+                    assert abs((before[2]-after[2])-224)<=10 and abs((before[3]-after[3])-130)<=10, (before,after,start)
+                    snap('native-corner-pointer-resize-compact')
+                return dict(before=before,after=after,start=start)
+            def scaling():
+                dpi=int(U.GetDpiForWindow(hwnd()))
+                scale=round(dpi/96*100) if dpi else None
+                if scale in (125,150,175,200):
+                    snap(f'physical-dpi-{scale}-percent')
+                    report['limitations']['dpi']=f'Only actual current {scale}% Windows DPI verified; other physical settings were not exercised.'
+                    return dict(dpi=dpi,scale_percent=scale)
+                raise NotImplementedError(f'Physical settings above 100% not available for this lane; sampled DPI={dpi}, scale={scale}%')
+            def selector():
+                nonlocal w,appearance
+                results=[]
+                w.set_focus()
+                movie = out/'motion-interface-restart.mp4'
+                # Record the full work area, not a crop of the former HWND:
+                # the fresh Original window can have a different size.
+                with record_region(movie, (work.left, work.top, work.right-work.left, work.bottom-work.top)):
+                    for design, expected in (('Original','Tasks'),('Version 2','Search or paste a link')):
+                        nav('Settings');nav('Appearance',('TabItem','Button'))
+                        snap('selector-'+appearance+'-before-restart')
+                        old=w.element_info.process_id
+                        nav(design,('Button','RadioButton'))
+                        nav('Apply and restart')
+                        w=window(old)
+                        pick(w,expected,('Button','MenuItem','Group','Text'),True,25)
+                        want='original' if design=='Original' else 'v2'
+                        pref=(cfg/'interface-design').read_text().strip()
+                        assert pref==want, pref
+                        appearance=want
+                        snap('selector-after-restart-'+want)
+                        results.append(dict(before_pid=old,after_pid=w.element_info.process_id,preference=pref))
+                    time.sleep(.8)
+                if not movie.is_file():
+                    raise AssertionError('The real restart occurred but native recording was unavailable')
+                return results
+
+            for key, c in (
+                ('queue-menu',queue_menu),('long-filename-tooltip',tooltip),('near-edge-file-menu-and-queue-assignment',near_edge),
+                ('multi-selection-menu',multi),('scrollbar-pointer-drag',scrollbar),('active-multipart-child-layout',archive),
+                ('multipart-child-menu',lambda:part_context(True)),('multipart-parent-menu',lambda:part_context(False)),
+                ('windows-snap',snap_os),('native-pointer-corner-resize',corner),('physical-scaling',scaling),
+                ('selector-real-restarts',selector)
+            ):
+                attempt(key,c)
+    finally:
+        for pid in pids:
+            subprocess.run(['taskkill','/pid',str(pid),'/t','/f'],capture_output=True,check=False)
+        if backdrop is not None and backdrop.poll() is None:
+            backdrop.terminate()
+            try: backdrop.wait(timeout=4)
+            except subprocess.TimeoutExpired: backdrop.kill()
+        manifest.flush()
+        report['images'] = list(manifest.entries.values())
+        report['recordings'] = [p.name for p in sorted(out.glob('*.mp4'))]
+        write_json(out/'native-interactions.json',report)
+    if not report['checks']:
+        raise AssertionError('No native interaction cases ran')
+    bad = [name for name, result in report['checks'].items() if result['status'] == 'fail']
+    if bad:
+        raise AssertionError('Unverified required native interactions: ' + ', '.join(bad))
+
+
+if __name__=='__main__':
+    if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':
+        raise RuntimeError('Run only on disposable hosted Windows CI')
+    parser=argparse.ArgumentParser()
+    parser.add_argument('exe',type=lambda x:Path(x).resolve(strict=True))
+    parser.add_argument('--out',required=True,type=lambda x:Path(x).resolve())
+    parser.add_argument('--commit',required=True)
+    args=parser.parse_args()
+    run(args.exe,args.out,args.commit)

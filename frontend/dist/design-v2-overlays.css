@@ -1,0 +1,125 @@
+/* V2 floating surfaces. Listboxes, context actions and their scrollbars use
+   one geometry and palette in both the main and independent WebViews. */
+html[data-interface-design="v2"] {
+ --v2-overlay-radius:10px;
+ --v2-overlay-shadow:0 10px 24px rgb(3 9 22 / .20),0 2px 6px rgb(3 9 22 / .12);
+ --v2-overlay-gutter:8px;
+ --v2-overlay-layer:100;
+ --v2-tip-layer:101;
+ --v2-menu-item:34px;
+ --v2-menu-disabled:color-mix(in srgb,var(--v2-secondary) 80%,var(--v2-floating,var(--v2-elevated)));
+}
+html[data-interface-design="v2"] :is(.select-options,.download-context,.queue-context-assignment,.v2-queue-overflow-pop) {
+ box-sizing:border-box;z-index:var(--v2-overlay-layer);margin:0;
+ background:var(--v2-floating,var(--v2-elevated));color:var(--v2-text);
+ border:1px solid var(--v2-border);border-radius:var(--v2-overlay-radius);
+ box-shadow:var(--v2-overlay-shadow);
+}
+html[data-interface-design="v2"] :is(.select-options,.download-context) {
+ padding:5px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+}
+html[data-interface-design="v2"] .select-options {
+ /* The fixed left edge is computed against the actual viewport in both
+    directions. Unset the inherited physical right edge for RTL. */
+ right:auto;inline-size:max-content;min-inline-size:var(--v2-listbox-min,0);
+ max-inline-size:var(--v2-listbox-max,100vw);
+}
+html[data-interface-design="v2"] :is(.select-option,.download-context button) {
+ min-block-size:var(--v2-menu-item);box-sizing:border-box;padding:6px 10px;
+ text-align:start;border-radius:6px;color:var(--v2-text);
+ font:400 13px/1.35 var(--v2-font);
+}
+html[data-interface-design="v2"] .select-option {padding-inline-end:30px;overflow-wrap:anywhere}
+html[data-interface-design="v2"] .select-option[aria-selected="true"] {background:var(--v2-selected)}
+html[data-interface-design="v2"] .select-option[aria-selected="true"]::after {
+ right:auto;inset-inline-end:12px;border-color:var(--v2-accent);
+}
+html[data-interface-design="v2"] .select-option[aria-disabled="true"] {
+ color:var(--v2-menu-disabled);background:transparent;cursor:default;
+}
+html[data-interface-design="v2"] .select-option:not([aria-disabled="true"]):hover {
+ background:var(--v2-hover);
+}
+html[data-interface-design="v2"] .select-control:has(.select-trigger:focus-visible) .select-trigger,
+html[data-interface-design="v2"] .select-options:has(.is-active) .select-option.is-active {
+ outline:1px solid var(--v2-focus);outline-offset:-1px;
+}
+html[data-interface-design="v2"] .select-trigger {
+ box-sizing:border-box;min-block-size:36px;min-inline-size:0;
+ gap:8px;padding:6px 11px;text-align:start;
+ border:1px solid var(--v2-interactive-line,var(--v2-border));border-radius:8px;
+ background:var(--v2-surface);color:var(--v2-text);box-shadow:none;
+ font:400 13px/1.35 var(--v2-font);
+}
+html[data-interface-design="v2"] .select-trigger:not(:disabled):hover {background:var(--v2-hover)}
+html[data-interface-design="v2"] .select-trigger[aria-expanded="true"] {
+ background:var(--v2-quiet-fill,var(--v2-elevated));border-color:var(--v2-focus);
+}
+html[data-interface-design="v2"] .select-trigger:disabled {opacity:.68}
+html[data-interface-design="v2"] .select-trigger .select-arrow {
+ border-color:currentColor;color:var(--v2-secondary);margin-inline-start:auto;
+}
+
+/* Equal icon and shortcut columns; labels may wrap in long translations. */
+html[data-interface-design="v2"] .download-context {
+ inline-size:min(260px,calc(100vw - 16px));max-inline-size:none;max-block-size:calc(100dvh - 16px);
+}
+html[data-interface-design="v2"] .download-context button {
+ display:grid;grid-template-columns:17px minmax(0,1fr);align-items:center;
+ gap:9px;background:transparent;border:0;
+}
+html[data-interface-design="v2"] .download-context button[aria-haspopup] {
+ grid-template-columns:17px minmax(0,1fr) 13px;
+}
+html[data-interface-design="v2"] .download-context button:has(>.v2-menu-shortcut) {
+ grid-template-columns:17px minmax(0,1fr) max-content;
+}
+html[data-interface-design="v2"] .download-context button>span {
+ min-inline-size:0;white-space:normal;overflow-wrap:anywhere;line-height:1.35;
+}
+html[data-interface-design="v2"] .download-context button>svg {
+ inline-size:17px;block-size:17px;color:var(--v2-secondary);
+}
+html[data-interface-design="v2"] .download-context button[aria-haspopup]>svg:last-child {
+ inline-size:13px;block-size:13px;justify-self:end;
+}
+html[data-interface-design="v2"] .download-context:dir(rtl) button[aria-haspopup]>svg:last-child {
+ transform:scaleX(-1);
+}
+html[data-interface-design="v2"] .download-context button:has(use[href="#i-trash"]):not(:disabled)>svg {
+ color:var(--v2-error);
+}
+html[data-interface-design="v2"] .download-context button:not(:disabled):is(:hover,:focus-visible,[aria-expanded="true"]) {
+ background:var(--v2-hover);color:var(--v2-text);
+}
+html[data-interface-design="v2"] .download-context button:focus-visible {
+ outline:1px solid var(--v2-focus);outline-offset:-1px;
+}
+html[data-interface-design="v2"] .download-context button:disabled {
+ opacity:1;color:var(--v2-menu-disabled);cursor:default;
+}
+html[data-interface-design="v2"] .download-context button:disabled>svg {color:inherit}
+html[data-interface-design="v2"] .download-context [role="separator"] {
+ height:1px;margin:4px 5px;background:var(--v2-border);
+}
+html[data-interface-design="v2"] .v2-menu-shortcut {
+ color:var(--v2-secondary);font:400 11px/1.35 var(--v2-font);white-space:nowrap;unicode-bidi:isolate;
+}
+html[data-interface-design="v2"] .queue-context-assignment .dialog-content {padding:9px}
+html[data-interface-design="v2"] .queue-context-assignment .dialog-head {margin-block-end:6px;min-inline-size:0}
+html[data-interface-design="v2"] .queue-context-assignment #assignment-note {
+ font-size:12px;line-height:1.35;color:var(--v2-secondary);margin-block-end:8px;
+}
+html[data-interface-design="v2"] .queue-context-assignment #assignment-queues {
+ max-block-size:min(170px,42vh);overscroll-behavior:contain;
+}
+html[data-interface-design="v2"] .queue-context-assignment :is(#assignment-queues,#assignment-new) button {
+ font-size:13px;line-height:1.35;min-block-size:32px;white-space:normal;overflow-wrap:anywhere;
+}
+html[data-interface-design="v2"] .queue-context-assignment button:focus-visible {
+ outline:1px solid var(--v2-focus);outline-offset:-1px;
+}
+html[data-interface-design="v2"] .v2-shell-tooltip {
+ z-index:var(--v2-tip-layer);font-weight:400;
+ background:var(--v2-floating,var(--v2-elevated));box-shadow:var(--v2-overlay-shadow);
+}

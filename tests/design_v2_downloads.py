@@ -63,14 +63,16 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator('.v2-transfer-actions #new-download')).to_be_visible()
         assert page.locator('.v2-transfer-hero #new-download').count()==0
         assert page.locator('.v2-transfer-speed').inner_text() not in ('—', '0 B/s')
-        page.locator('.v2-sort-tools select').evaluate("node => {node.value='name';node.dispatchEvent(new Event('change',{bubbles:true}));}")
+        page.locator('.v2-secondary-trigger').click()
+        page.locator('.v2-sort-tools [data-value=name]').click()
         expect(page.locator('.v2-sort-tools button[data-direction="Ascending"]')).to_be_enabled()
         page.locator('.v2-sort-tools button[data-direction="Ascending"]').click()
         expect(page.locator('.v2-sort-tools button[data-direction="Descending"]')).to_be_enabled()
-        page.locator('.v2-sort-tools select').evaluate("node => {node.value='';node.dispatchEvent(new Event('change',{bubbles:true}));}")
+        page.locator('.v2-sort-tools [data-value=""]').click()
+        page.locator('.v2-secondary-trigger').click()
 
         expect(page.locator('[data-id="linux-1"]')).to_have_count(0)
-        pack.get_by_role('button').click()
+        pack.get_by_role('button',name='Ubuntu Offline Image',exact=True).click()
         expect(page.locator('[data-id="linux-1"]')).to_be_visible()
         assert page.locator('[data-id="linux-1"]').evaluate('el => el.offsetHeight')==40
         assert page.locator('[data-id="older"]').evaluate('el => el.offsetHeight')==64
@@ -92,9 +94,18 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
           return points.length>=2 && new Set(points.map(p=>p.split(',')[1])).size===1;
         }""")
         assert page.evaluate("window.qaCopyControl===document.querySelector('.v2-details-actions button')")
+        # A single real terminal snapshot must make the overview idle, not rely on heartbeat events.
+        page.evaluate("""() => {
+            for(const job of fixture.jobs)if(job.status==="downloading"){job.status="completed";job.downloaded=job.total;job.speed=0;}
+            fixture.emit();
+        }""")
+        expect(page.locator(".v2-transfer-speed")).to_have_text("0 B/s")
+        expect(page.locator(".v2-hero-chart svg")).to_be_hidden()
+        expect(page.locator(".v2-hero-chart .v2-chart-state")).to_have_text("Waiting for an active download")
         page.locator('.v2-details-tabs').get_by_role('button',name='Parts').click()
         expect(page.locator('.v2-details-parts button')).to_have_count(3)
         page.locator('#close-details').click()
+        page.locator('.v2-secondary-trigger').click()
         page.locator('.v2-filter[data-filter="error"]').click()
         expect(page.locator('[data-id="failed"]')).to_be_visible()
         page.locator('[data-id="failed"]').click()
@@ -116,7 +127,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
             }""")
             assert geo['listHeight']>95, (width,geo)
             if width>=1280:
-                assert geo['position']=='static' and geo['box']==320, geo
+                assert geo['position']=='static' and 320<=geo['box']<=376, geo
                 assert geo['tableRight']<=geo['panelLeft'] and geo['reserve']<=16, geo
                 assert abs(geo['pane']-geo['table']-geo['box'])<30, geo
             else:
@@ -124,6 +135,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
                 assert abs(geo['pane']-geo['table'])<30, geo
             if width>=1440:
                 assert page.locator('.v2-transfer-actions').evaluate("el => new Set([...el.children].map(c=>c.offsetTop)).size === 1"),width
+        page.locator('.v2-secondary-trigger').click()
         page.locator('.v2-filter[data-filter="all"]').click()
         files={
             'zip':'Capitalize.zip','rar':'Bundle.rar','7z':'Media.7z','part':'کتاب فارسی and English extra-long نام فایل .part۰۲.rar',
@@ -150,7 +162,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
             assert card.locator('.file-text').evaluate("""node=>{
                 const name=node.querySelector('strong').getBoundingClientRect();
                 const track=node.closest('.download-row').querySelector('.progress-wrapper').getBoundingClientRect();
-                return name.right<=track.left;
+                return name.bottom<=track.top+1 || name.right<=track.left;
             }""")
             expect(card.locator('.status-chip')).to_have_text('Paused')
             expect(card.locator('.progress-description')).to_contain_text('15%')
@@ -166,21 +178,45 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         screenshot=os.environ.get('YWD_DOWNLOADS_LAYOUT_CAPTURE')
         if screenshot:
             page.set_viewport_size({'width':1440,'height':900})
+            page.locator('.v2-secondary-trigger').click()
             page.locator('.v2-filter[data-filter="all"]').click()
-            page.locator('.v2-package-row button').evaluate("el => {if(el.getAttribute('aria-expanded')==='false')el.click();}")
+            page.locator('.v2-package-row button[aria-expanded]').evaluate("el => {if(el.getAttribute('aria-expanded')==='false')el.click();}")
             page.locator('[data-id="linux-1"]').click()
             page.screenshot(path=screenshot)
         page.evaluate("""() => {
           fixture.jobs=Array.from({length:13},(_,i)=>({id:'group-members-'+i,
             fileName:'Thirteen part archive.part'+String(i+1).padStart(2,'0')+'.rar',
-            url:'https://fixture.example/thirteen/'+i, directory:'/downloads',status:'paused',total:1000,downloaded:147}));
+            url:'https://fixture.example/thirteen/'+i, directory:'/downloads',status:i===0?'downloading':'paused',total:1000,downloaded:147,speed:i===0?300:0}));
           fixture.jobs.push({id:'unrelated',fileName:'Follow-on.iso',url:'https://fixture.example/follow.iso',status:'downloading',total:1000,downloaded:147,speed:30});
           fixture.emit();
         }""")
-        page.locator('.v2-package-row button').click()
+        page.locator('.v2-package-row button[aria-expanded]').click()
         expect(page.locator('.v2-package-row progress')).to_have_count(13)
         expect(page.locator('.v2-package-child:not(.v2-package-more)')).to_have_count(6)
         expect(page.locator('[data-id="unrelated"]')).to_be_visible()
+        # Native review found a child progress rail over the metadata
+        # baseline. Check the real DOM boxes, not only the virtualizer height.
+        page.locator('[data-id="group-members-0"]').click()
+        expect(page.locator('#details')).to_be_visible()
+        for w,h in ((800,560),(1024,690),(1280,720),(1366,768),(1440,900),(1920,1080)):
+            page.set_viewport_size(dict(width=w,height=h))
+            for idx in (0,1):
+                child=page.locator(f'[data-id="group-members-{idx}"]')
+                bounds=child.evaluate('''r=>{
+                    const box=n=>n.getBoundingClientRect();
+                    const [row,name,meta,rail,stats,status]=[
+                      r,r.querySelector('.file-text strong'),r.querySelector('.v2-file-context'),
+                      r.querySelector('.bar-track'),r.querySelector('.v2-row-stats'),r.querySelector('.status-cell')
+                    ].map(box);
+                    return {height:row.height, rail:rail.height,
+                      nameInRow:name.top>=row.top, metaInRow:meta.bottom<=row.bottom,
+                      separate:Math.max(name.right,meta.right)<=rail.left,
+                      metricColumn:rail.left>=stats.left && rail.right<=status.left,
+                      within:rail.bottom<=row.bottom && stats.bottom-6<=rail.top+1};
+                }''')
+                assert bounds['height']==40 and bounds['rail']==4 and all(
+                    bounds[k] for k in ('nameInRow','metaInRow','separate','metricColumn','within')), (w,h,idx,bounds)
+        page.locator('#close-details').click()
         more=page.get_by_role('button',name='Show 7 more parts')
         expect(more).to_have_attribute('aria-expanded','false')
         assert more.locator('xpath=../..').evaluate('el => el.offsetHeight')==40

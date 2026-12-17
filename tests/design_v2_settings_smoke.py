@@ -8,6 +8,11 @@ from playwright.sync_api import sync_playwright, expect
 from everyday_ui_smoke import QuietHandler, BRIDGE
 
 
+def select_native_language_control(page, language):
+    page.locator('.select-control:has(#v2-settings-language) .select-trigger').click()
+    page.locator(f'.select-options:not([hidden]) [data-value="{language}"]').click()
+
+
 class Handler(QuietHandler):
     def do_GET(self):
         if self.path.split('?')[0] != '/':
@@ -69,7 +74,7 @@ def run(base):
         expect(receipt).to_have_attribute('data-save-result','saved')
         toggle=page.get_by_role('switch',name='Read links from clipboard')
         size=toggle.bounding_box()
-        assert size and size['width']==40 and size['height']==22,size
+        assert size and size['width']==36 and size['height']==20,size
         page.emulate_media(reduced_motion='reduce')
         assert toggle.evaluate("el=>getComputedStyle(el,'::after').transitionProperty")=='none'
         page.evaluate("fixture.settingReject=true")
@@ -83,7 +88,36 @@ def run(base):
         assert page.evaluate("fixture.calls.some(([op,s])=>op==='save-settings'&&s.autoPaste===true)")
 
         page.get_by_role('tab',name='Appearance').click()
-        expect(page.get_by_role('button',name='Back to Original design',exact=True).first).to_be_visible()
+        expect(page.get_by_role('button',name='Original',exact=True)).to_be_visible()
+        expect(page.get_by_role('button',name='Back to Original design',exact=True)).to_have_count(0)
+        page.get_by_role('button',name='Original',exact=True).click()
+        expect(page.get_by_role('dialog')).to_be_visible()
+        page.get_by_role('button',name='Cancel',exact=True).click()
+        for width, height, max_cols in ((1440,900,3),(1024,690,3),(800,560,3)):
+            page.set_viewport_size({'width':width,'height':height})
+            metrics=page.locator('.appearance-choices:has([name="app-theme"])').evaluate("""el=>{
+                const rect=el.getBoundingClientRect();
+                const tiles=[...el.querySelectorAll('.appearance-choice')].map(e=>e.getBoundingClientRect());
+                return {cols:getComputedStyle(el).gridTemplateColumns.split(' ').length, count:tiles.length,
+                    fits:tiles.every(t=>t.width>0&&t.left>=rect.left-.1&&t.right<=rect.right+.1)};
+            }""")
+            assert metrics['count']==6 and metrics['fits'] and 1<=metrics['cols']<=max_cols, metrics
+            if width==1440: assert metrics['cols']==3,metrics
+            if width==800: assert metrics['cols']==2,metrics
+        settings_tabs=page.locator('.v2-settings-nav [role="tablist"]')
+        expect(settings_tabs).to_have_attribute('aria-orientation','horizontal')
+        page.locator('[data-settings-tab="appearance"]').focus()
+        page.keyboard.press('ArrowRight')
+        expect(page.locator('[data-settings-tab="downloads"]')).to_be_focused()
+        page.keyboard.press('ArrowLeft')
+        expect(page.locator('[data-settings-tab="appearance"]')).to_be_focused()
+        page.set_viewport_size({'width':1440,'height':900})
+        expect(settings_tabs).to_have_attribute('aria-orientation','vertical')
+        page.keyboard.press('ArrowDown')
+        expect(page.locator('[data-settings-tab="downloads"]')).to_be_focused()
+        page.keyboard.press('ArrowUp')
+        expect(page.locator('[data-settings-tab="appearance"]')).to_be_focused()
+
         page.locator('input[name="app-theme"][value="matrix"]').check()
         expect(page.locator('html')).to_have_attribute('data-theme','matrix')
         page.get_by_role('button',name='Revert',exact=True).click()
@@ -115,14 +149,28 @@ def run(base):
                 assert bounds['scroll'] <= bounds['width']+1,(name,width,bounds)
                 if name in ('Files','Network'):
                     for row in page.locator('#settings-screen .path-card:visible').all():
-                        geometry=row.evaluate("el=>{const r=el.getBoundingClientRect(), l=el.querySelector('.setting-info').getBoundingClientRect(), p=el.querySelector('.setting-path').getBoundingClientRect();return [r.height,p.top-l.bottom]}")
-                        assert geometry[0]<180 and 8<=geometry[1]<=17,(name,width,geometry)
+                        geometry=row.evaluate("""el=>{
+                            const r=el.getBoundingClientRect(), l=el.querySelector('.setting-info').getBoundingClientRect(), p=el.querySelector('.setting-path').getBoundingClientRect();
+                            return {height:r.height,compactGap:p.top-l.bottom,inlineGap:getComputedStyle(el).direction==='rtl'?l.left-p.right:p.left-l.right,
+                                controlsFit:p.left>=r.left-1&&p.right<=r.right+1&&p.bottom<=r.bottom+1};
+                        }""")
+                        assert geometry['height']<150 and geometry['controlsFit'],(name,width,geometry)
+                        assert 8<=geometry['compactGap']<=17 or geometry['inlineGap']>=8,(name,width,geometry)
+
         page.locator('[data-settings-tab="general"]').click()
-        language=page.locator('#v2-settings-language')
         for code in ('fa','ar','de','fr','es','tr','ja','ko','zh-Hans','en'):
-            language.select_option(code)
+            select_native_language_control(page, code)
             expect(page.locator('html')).to_have_attribute('lang',code)
             expect(page.locator('html')).to_have_attribute('dir','rtl' if code in ('fa','ar') else 'ltr')
+            if code in ('fa','ar'):
+                page.set_viewport_size({'width':800,'height':560})
+                expect(settings_tabs).to_have_attribute('aria-orientation','horizontal')
+                page.locator('[data-settings-tab="general"]').focus()
+                page.keyboard.press('ArrowLeft')
+                expect(page.locator('[data-settings-tab="appearance"]')).to_be_focused()
+                page.keyboard.press('ArrowRight')
+                expect(page.locator('[data-settings-tab="general"]')).to_be_focused()
+                page.set_viewport_size({'width':1440,'height':900})
             page.locator('[data-settings-tab="appearance"]').click()
             expect(page.locator('#v2-design-picker')).to_be_visible()
             page.locator('[data-settings-tab="general"]').click()
@@ -130,6 +178,10 @@ def run(base):
         update_page=shell(base,browser,True)
         update_page.locator('[data-view="updates"]').first.click()
         screen=update_page.locator('#updates-screen')
+        expect(screen.locator('.v2-update-installed')).to_be_visible()
+        expect(screen.get_by_role('heading',name='Official releases')).to_be_visible()
+        expect(screen.locator('.v2-update-design')).to_have_count(0)
+        expect(screen.locator('#install-update')).to_be_hidden()
         def update_state(name):
             expect(screen).to_have_attribute('data-update-state',name)
             if directory := os.environ.get('YWD_V2_SETTINGS_CAPTURE_DIR'):
@@ -141,6 +193,17 @@ def run(base):
         update_state('checking')
         update_page.evaluate("fixture.finishCheck({status:'current',message:'You are up to date.'})")
         update_state('current')
+        for w,h in ((800,560),(1024,690),(1440,900)):
+            update_page.set_viewport_size(dict(width=w,height=h))
+            button=screen.locator('#check-update')
+            assert button.evaluate('''b=>{
+              const r=b.getBoundingClientRect();
+              const app=b.closest('.update-card').querySelector('.v2-update-installed').getBoundingClientRect();
+              const description=b.closest('.v2-updates-summary').querySelector('.v2-update-description').getBoundingClientRect();
+              return [app.bottom<=r.top,r.right<=innerWidth,r.left>=0,r.bottom<=innerHeight,
+                r.top>=description.bottom || r.left>=description.right || r.right<=description.left,
+                b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))].every(Boolean)
+            }'''),(w,h)
         for fixture_name in ('failure','unsupported','available'):
             update_page.evaluate('status=>fixture.nextUpdate=status',fixture_name)
             update_page.locator('#check-update').click()
@@ -169,7 +232,7 @@ def run(base):
             shots.screenshot(path=str(out/'updates.png'),animations='disabled')
             shots.locator('[data-view="settings"]').first.click()
             shots.locator('[data-settings-tab="general"]').click()
-            shots.locator('#v2-settings-language').select_option('fa')
+            select_native_language_control(shots, 'fa')
             expect(shots.locator('html')).to_have_attribute('dir','rtl')
             shots.screenshot(path=str(out/'settings-general-rtl.png'),animations='disabled')
             shots.close()

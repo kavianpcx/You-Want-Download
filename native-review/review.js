@@ -23,12 +23,16 @@
  };
  const filter=()=>{
    let hidden=0;
+   const search=byId('review-search')?.value.trim().toLocaleLowerCase()||'';
    for(const e of entries){
      e.filtered=(hiding.checked&&e.kind==='page')||(navigation.checked&&e.kind==='nav')||(images.checked&&e.image);
+     e.filtered ||= Boolean(search&&!e.searchText.includes(search));
      e.row.hidden=e.filtered||Boolean(e.group?.collapsed);
-     if(e.filtered){e.box.checked=false;hidden++}
+     if(e.filtered){if(!sizeSummary)e.box.checked=false;hidden++}
    }
-   byId('hidden-count').textContent=hidden?hidden+' link'+(hidden===1?'':'s')+' hidden':'';
+   byId('hidden-count').textContent=hidden?(sizeSummary?
+     window.ywdNativeReviewV2.count(hidden===1?'{n} link hidden':'{n} links hidden',hidden):
+     hidden+' link'+(hidden===1?'':'s')+' hidden'):'';
    sync();
  };
  function groupRows(target){
@@ -45,12 +49,12 @@
    for(const [key,items] of buckets){
      if(items.length<2||new Set(items.map(x=>x.part)).size!==items.length)continue;
      const row=document.createElement('tr');row.className='v2-review-group';
-     const cell=row.insertCell();cell.colSpan=5;
+     const cell=row.insertCell();cell.colSpan=4;
      const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';
      const groupTitle=document.createElement('span');groupTitle.textContent=key.slice(key.lastIndexOf('/')+1);groupTitle.title=groupTitle.textContent;
      const packageIcon=document.createElement('span');packageIcon.className='v2-review-package';packageIcon.setAttribute('aria-hidden','true');
      packageIcon.innerHTML='<svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10M7.5 5l9 4"/></svg>';
-     const details=document.createElement('small');details.textContent=items.length+' parts';
+     const details=document.createElement('small');details.textContent=window.ywdNativeReviewV2.count('{n} parts',items.length);
      const groupHead=document.createElement('div');groupHead.className='v2-review-group-head';
      label.append(box,packageIcon,groupTitle,details);
      const expand=document.createElement('button');expand.type='button';expand.className='v2-review-expand';
@@ -72,9 +76,14 @@
  }
  const sync=()=>{
    const toQueue=withQueue.checked;
-   const shown=visible(), picked=shown.filter(e=>e.box.checked).length;
-   byId('visible-count').textContent=shown.length+' links visible';
-   if(sizeSummary) sizeSummary.textContent=picked?picked+' selected · '+picked+' unknown size':'';
+   const shown=visible(), visiblePicked=shown.filter(e=>e.box.checked).length;
+   const picked=sizeSummary?entries.filter(e=>e.box.checked).length:visiblePicked;
+   const empty=byId('review-empty');if(empty)empty.hidden=mounting||shown.length>0;
+   byId('visible-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links visible',shown.length):shown.length+' links visible';
+   if(sizeSummary){
+     sizeSummary.textContent=picked?window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked):'No links selected';
+     sizeSummary.parentElement.dataset.selected=String(picked>0);
+   }
    for(const {row,box,members} of modernGroups){
      const candidates=members.filter(e=>!e.filtered);
      const selected=candidates.filter(e=>e.box.checked).length;
@@ -83,8 +92,8 @@
      box.indeterminate=selected>0&&selected<candidates.length;
      box.disabled=busy||!candidates.length;
    }
-   selectVisible.indeterminate=picked>0&&picked<shown.length;
-   selectVisible.checked=shown.length>0&&picked===shown.length;
+   selectVisible.indeterminate=visiblePicked>0&&visiblePicked<shown.length;
+   selectVisible.checked=shown.length>0&&visiblePicked===shown.length;
    selectVisible.disabled=busy||!shown.length;
    primary.disabled=mounting||busy||!picked||(toQueue&&!picker.value);
    const actionName=toQueue?'Add selected to queue':checks.length===1?'Start download':'Start selected now';
@@ -123,6 +132,13 @@
      type.dataset.kind=archive?'archive':executable?'program':picture?'image':'file';
      const path=document.createElementNS(glyph.namespaceURI,'path');
      path.setAttribute('d',archive?'M4 5h16v5H4zm1 5h14v10H5zm5 3h4m-2-8v5':executable?'M3 5h18v13H3zm0 4h18m-14-2h.01m9 6 2 2-2 2m-5-4-2 2 2 2':picture?'M4 4h16v16H4zm2 13 4-5 3 3 2-2 3 4m-5-8h.01':'M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6');
+     if(modern&&!archive&&!executable&&!picture){
+       const fallback=/^(mp4|mkv|mov|avi|webm|mpeg)$/.test(ext)?['video','M4 5h16v14H4zM10 8l6 4-6 4z']:
+         /^(mp3|wav|flac|ogg|m4a|aac)$/.test(ext)?['audio','M9 17V6l10-2v11M9 16c-4-1-6 3-3 4 2 .7 3-.8 3-3m10-3c-4-1-6 3-3 4 2 .7 3-.8 3-3']:
+         /^[di]so$|^img$/.test(ext)?['disc','M5 3h8l6 6v12H5zM13 3v6h6M16.5 14.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-4 0h.01']:
+         ext==='pdf'?['pdf','M5 3h8l6 6v12H5zM13 3v6h6M8 16c3-4 3-8 2-6-.6 2 3 6 6 6 2-1-4-3-8 0Z']:null;
+       if(fallback){type.dataset.kind=fallback[0];path.setAttribute('d',fallback[1]);}
+     }
      glyph.append(path);
      if(window.ywdFileIcons)window.ywdFileIcons.render(type,filename,archive?'archives':executable?'programs':picture?'images':'other',()=>glyph);
      else type.append(glyph);
@@ -130,18 +146,27 @@
      file.className='file-name';file.textContent=filename;file.title=filename;
      label.className='filename-label';label.append(type,file);
      cell('filename-cell').append(label);
-     cell('file-format').textContent=ext.toUpperCase()||'FILE';
+     const format=cell('file-format');
+     if(modern){
+       const badge=document.createElement('span');badge.className='v2-review-format';
+       badge.dataset.kind=archive?'archive':executable?'program':picture?'image':/^(mp4|mkv|mov|avi|webm|mp3|wav|flac)$/.test(ext)?'media':ext==='pdf'?'pdf':'file';
+       badge.textContent=ext.toUpperCase()||'FILE';format.append(badge);
+     }else format.textContent=ext.toUpperCase()||'FILE';
      const size=cell('file-size');size.textContent='—';size.title='Size is not requested before you confirm the download.';
      const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
      cell('source-cell').append(link);
-     if(modern){size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';}
-     fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture,url});
+     if(modern){
+       size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';
+       const identity=document.createElement('span');identity.className='v2-review-identity';
+       // Keep the source-cell node for Original; V2 displays source metadata with file identity.
+       const source=link.cloneNode(true);identity.append(file,source);label.append(identity);
+     }
+     fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture,url,searchText:(filename+' '+url).toLocaleLowerCase()});
      if(performance.now()-sliceStart>7&&i+1<model.links.length){await yieldForPaint();if(closed)return;sliceStart=performance.now();}
    }
    if(modern){
      groupRows(fragment);
-     sizeSummary=document.createElement('span');sizeSummary.className='v2-review-subtotal';byId('visible-count').parentElement.append(sizeSummary);
-
+     sizeSummary=document.querySelector('.v2-review-subtotal');
    }
    if(modern&&entries.length>40){
      // Preserve grouping and the original selection indexes before any rows are painted.
@@ -175,7 +200,7 @@
    byId('duplicate-keep').onclick=()=>submit('keep');
    primary.onclick=()=>submit('');
    async function submit(action){
-     const picked=entries.flatMap((e,i)=>e.box.checked&&!e.filtered?[i]:[]);
+     const picked=entries.flatMap((e,i)=>e.box.checked&&(sizeSummary||!e.filtered)?[i]:[]);
      if(busy||!picked.length)return;
      busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {
@@ -189,6 +214,7 @@
        if(!duplicate.hidden)byId('duplicate-cancel').focus();
      }
    };
+   if(modern)byId('review-search').addEventListener('input',filter);
    hiding.onchange=navigation.onchange=images.onchange=filter;
    selectVisible.onchange=()=>{for(const e of visible())e.box.checked=selectVisible.checked;sync();};
    filter();

@@ -12,36 +12,50 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 ## Two interfaces, one download manager
 
-**Original is the default.** To try Version 2, open **Settings > Appearance > Version 2 > Apply and restart**. To return to Original, choose **Back to Original design** in the same section. Both interfaces use the same download history, queues, and settings.
+**Original remains the default for new installations.** Your current interface choice is preserved. To try Version 2, open **Settings > Appearance > Version 2 > Apply and restart**. To switch back, choose **Original** in the same selector and apply the change. Both interfaces use the same download history, queues, and settings.
 
-| Original (default) | Version 2 |
+Version 2 has a compact Downloads toolbar, an adaptive Details panel, and a queue workspace that keeps files and scheduling accessible at small window sizes. The optional browser extension opens the independent native **Import from browser** window directly.
+
+## Windows screenshots
+
+| Original interface (default) | Version 2 Downloads, active transfers and live speed |
 | --- | --- |
-| ![Original download list on Windows](assets/v2-release/01-original.webp) | ![Version 2 Downloads on Windows](assets/v2-release/02-v2-downloads.webp) |
+| ![Original interface (default)](assets/v2-0.5.37/01-original.webp) | ![Version 2 Downloads, active transfers and live speed](assets/v2-0.5.37/02-downloads.webp) |
 
 <details>
 <summary>See more Windows screenshots</summary>
 
-![Original Appearance settings with two design previews and the active default indicator](assets/v2-release/00-original-selector.webp)
-
-| Appearance settings | Queues |
+| Expanded multipart archive and Details inspector | Queue files and schedule |
 | --- | --- |
-| ![Version 2 Appearance settings and design previews](assets/v2-release/03-settings-appearance.webp) | ![Version 2 queue and schedule workspace](assets/v2-release/04-queues.webp) |
+| ![Expanded multipart archive and Details inspector](assets/v2-0.5.37/03-details.webp) | ![Queue files and schedule](assets/v2-0.5.37/04-queues.webp) |
 
-| Updates | Import from browser |
+| Interface selector and six theme previews | Updates and installed version |
 | --- | --- |
-| ![Version 2 Updates page](assets/v2-release/05-updates.webp) | ![Native browser import with Windows file icons and SVG fallbacks](assets/v2-release/06-native-import.webp) |
+| ![Interface selector and six theme previews](assets/v2-0.5.37/05-appearance.webp) | ![Updates and installed version](assets/v2-0.5.37/06-updates.webp) |
 
-![Browser selection toolbar with selected-link count, close button and drag handle](assets/v2-release/07-browser-toolbar.webp)
-
-![Version 2 Download Properties in a separate Windows window](assets/v2-release/08-download-properties.webp)
-
-| Compact Downloads | Compact Appearance |
+| Independent browser import with partial archive selection | Installed Chromium extension toolbar |
 | --- | --- |
-| ![Version 2 Downloads in a compact Windows window, with the archive part number still visible](assets/v2-release/09-compact-downloads.webp) | ![Version 2 Appearance in a compact Windows window with readable interface cards](assets/v2-release/10-compact-appearance.webp) |
+| ![Independent browser import with partial archive selection](assets/v2-0.5.37/07-native-import.webp) | ![Installed Chromium extension toolbar](assets/v2-0.5.37/08-browser-toolbar.webp) |
 
-The desktop screenshots are from the 0.5.36 Windows portable build. The floating toolbar is a separate capture of the installed extension in Chromium on a controlled test page. All screenshots use sample links and are actual captures, not mockups.
+| Download Properties | Compact Downloads at 800×560 |
+| --- | --- |
+| ![Download Properties](assets/v2-0.5.37/09-file-properties.webp) | ![Compact Downloads at 800×560](assets/v2-0.5.37/10-compact.webp) |
+
+| Context menu near the window edge | General settings |
+| --- | --- |
+| ![Context menu near the window edge](assets/v2-0.5.37/11-context-menu.webp) | ![General settings](assets/v2-0.5.37/12-settings.webp) |
+
+| Compact queue scheduling |  |
+| --- | --- |
+| ![Compact queue scheduling](assets/v2-0.5.37/13-queue-schedule.webp) |  |
+
+These are Windows captures from the tested v0.5.37 portable build, using controlled links and the installed Chromium extension.
 
 </details>
+
+### Idle performance with a large history
+
+The downloader stops sending unchanged download-history snapshots when nothing is transferring. Progressive loading and virtualization are unchanged. In a [controlled pre-release Windows benchmark](https://github.com/kavianpcx/You-Want-Download/actions/runs/50071375972), median settled process-tree CPU with 10,000 paused downloads was **46.67% → 0.79% of one logical core**, comparing the clean public v0.5.36 with the approved candidate. Six valid paired runs used 30 seconds to settle and 60 seconds of sampling; results depend on the machine and workload.
 
 ## Download / install
 
@@ -115,9 +129,6 @@ Settings are **persisted** in `downloads.json` and are used by all **new** downl
 **From the browser:** Right-click a single link and pick **Download with You Want Download…**. The app receives the URL without copying from the clipboard and shows its Add URL confirmation. Nothing is downloaded before you choose **Start download**. For multiple links, select them on the page and use the extension’s floating toolbar. It shows the number of unique links detected in that selection and opens the separate native **Import from browser** window directly. Review up to 200 links, then choose which to start or add to a queue.
 
 See [named queues and selected-link review](docs/named-download-queues.md), [optional browser setup](docs/browser-extension.md) and [the IDM feature comparison](docs/feature-comparison.md). Start the optional browser setup from app Settings. The app supplies the extension; the browser still requires you to approve loading it. Browser integration does not intercept unrelated downloads. This is independent MIT-licensed software.
-
-<p align="center"><img src="assets/v2-release/06-native-import.webp" alt="Native Import from browser on Windows showing selected-link controls, system file icons and fallbacks, unknown sizes, and the destination and queue controls"></p>
-<p align="center"><em>Version 2 native browser import with sample links. The review opens in a separate Windows window, not a browser tab. Unknown sizes remain marked Unknown until the app has real information.</em></p>
 
 ## Use multiple Internet connections
 

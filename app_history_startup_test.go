@@ -102,10 +102,20 @@ func TestStartupHistoryIncludesChangesBeforeTheFirstPage(t *testing.T) {
 		t.Fatalf("seed did not incorporate the early mutation: %v", err)
 	}
 	a.history.mu.Lock()
-	pending, dirty = a.history.bootPending, a.history.dirty
+	pending = a.history.bootPending
 	a.history.mu.Unlock()
-	if pending || dirty {
-		t.Fatal("fresh seed did not absorb early events")
+	if pending {
+		t.Fatal("fresh seed did not clear the pre-seed hold")
+	}
+	// The engine's asynchronous pump may signal again after the seed returns.
+	// Such an event is correctly marked dirty for this token. The item and
+	// total assertions above verify absorption of the early remove itself.
+	a.CloseHistory(seed.Token)
+	a.history.mu.Lock()
+	dirty, token := a.history.dirty, a.history.token
+	a.history.mu.Unlock()
+	if dirty || token != "" {
+		t.Fatal("closing the snapshot did not drain its coalesced state")
 	}
 	jsonBody, err := json.Marshal(seed)
 	if err != nil {
@@ -171,7 +181,7 @@ func TestStartupBackgroundUsesCommittedThemeAndInterface(t *testing.T) {
 	a := NewApp()
 	a.startupConfig = t.TempDir()
 	a.interfaceDesign.launchedV2 = true
-	if got := a.loadStartupTheme(); got.B != 0x13 || got.A != 255 {
+	if got := a.loadStartupTheme(); got.R != 0x0b || got.G != 0x10 || got.B != 0x1b || got.A != 255 {
 		t.Fatalf("wrong default V2 background: %+v", got)
 	}
 	a.SetCompanionTheme("light")

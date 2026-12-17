@@ -1,0 +1,68 @@
+name: Premium V2 clean portable supplemental Windows QA
+on:
+  push:
+    branches: ['qa/premium-v2-20261217']
+    paths:
+      - '.github/workflows/premium-v2-supplement.yml'
+      - 'tests/windows_premium_resize_video.py'
+      - 'tests/windows_desktop_properties_qa.py'
+      - 'tests/windows_premium_compact_queue.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect-portable:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      CANDIDATE: c227517777947616eba9ab2f8557a8b7fed05462
+      SOURCE_RUN: '49978528884'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '17080619937'
+          path: portable
+          merge-multiple: true
+          run-id: '49978528884'
+          github-token: ${{ github.token }}
+      - name: Verify the exact clean Owner portable
+        shell: pwsh
+        run: |
+          if ((Get-Content portable/COMMIT.txt -Raw).Trim() -ne $env:CANDIDATE) { throw 'Unexpected candidate' }
+          $exe = 'portable/YWD-Premium-V2-Portable-QA.exe'
+          $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = ((Get-Content portable/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          if ($actual -ne $expected -or $actual -ne '2e61e69c8cff25effd6294ecbb84514d6430c45ed42f6bf7a1fb3c2b4c70dfda') { throw 'SHA-256 mismatch' }
+          New-Item -ItemType Directory -Force supplemental | Out-Null
+          Copy-Item portable/COMMIT.txt, portable/SHA256SUMS.txt supplemental
+      - name: Install disposable QA dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Genuine Properties and separate Transfer Properties windows
+        id: properties
+        run: python tests/windows_desktop_properties_qa.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Properties
+      - name: Verify the compact Queue Files and Schedule views
+        id: compact_queues
+        if: success() || (failure() && steps.properties.conclusion == 'failure')
+        run: python tests/windows_premium_compact_queue.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Compact-Queues --commit ${{ env.CANDIDATE }} --sha256 2e61e69c8cff25effd6294ecbb84514d6430c45ed42f6bf7a1fb3c2b4c70dfda
+      - name: Record actual Windows resize with live transfers
+        if: success() || (failure() && (steps.properties.conclusion == 'failure' || steps.compact_queues.conclusion == 'failure'))
+        run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out supplemental/Resize
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: premium-v2-clean-portable-supplemental
+          path: supplemental/
+          if-no-files-found: warn
+          retention-days: 7

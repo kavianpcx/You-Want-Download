@@ -138,7 +138,7 @@ def wait_for(predicate, message, timeout=15):
     raise AssertionError(message)
 
 
-def pick(window, text, kinds, timeout=15, prefix=False):
+def pick(window, text, kinds, timeout=15, prefix=False, *, enabled=False):
     def info():
         try:
             return [
@@ -154,16 +154,21 @@ def pick(window, text, kinds, timeout=15, prefix=False):
             return []
 
     def find():
-        return next(
-            (
-                item for item, kind, name in info()
-                if kind in kinds and (name.startswith(text) if prefix else name == text)
-            ),
-            None,
-        )
+        for item, kind, name in info():
+            if kind not in kinds or not (name.startswith(text) if prefix else name == text):
+                continue
+            try:
+                if not enabled or item.is_enabled():
+                    return item
+            except COMError:
+                # A reviewed batch can replace this UIA object before it
+                # becomes actionable. Only repeat observation, never clicks.
+                continue
+        return None
 
     try:
-        return wait_for(find, "Missing accessible control: " + text, timeout)
+        qualifier = "enabled " if enabled else ""
+        return wait_for(find, "Missing " + qualifier + "accessible control: " + text, timeout)
     except AssertionError:
         print("Visible controls:", [(kind, name) for _, kind, name in info() if name][:90])
         raise
@@ -205,6 +210,84 @@ def verify_no_caption(hwnd):
     dpi = user32.GetDpiForWindow(hwnd) or 96
     assert (point.y - rect.top) * 96 / dpi < 16, "Unexpected native window caption"
 
+
+def click_chrome_selection_menu(chrome_window, menu_name):
+    """Select the genuine Chrome command, including Chrome-owned popup HWNDs."""
+    desktop = Desktop(backend="uia")
+    pid = chrome_window.element_info.process_id
+    seen = set()
+    expanded = set()
+
+    def find():
+        roots = [chrome_window]
+        roots.extend(w for w in desktop.windows()
+                     if w.handle != chrome_window.handle and w.element_info.process_id == pid and w.is_visible())
+        candidates = []
+        for root in roots:
+            try:
+                for control in [root, *root.descendants(control_type="MenuItem")]:
+                    name = control.window_text()
+                    if (control.element_info.control_type == "MenuItem" and control.is_visible()
+                            and control.is_enabled() and name):
+                        candidates.append((control, name))
+                        seen.add(name)
+            except (COMError, KeyError):
+                # Native Chrome may replace its Menu HWND during expansion.
+                continue
+        direct = next((control for control, name in candidates if name == menu_name), None)
+        if direct:
+            return direct
+        parent = next((control for control, name in candidates if name == "You Want Download"), None)
+        if parent:
+            key = tuple(parent.element_info.runtime_id or [parent.handle])
+            if key not in expanded:
+                try:
+                    parent.click_input()
+                    expanded.add(key)
+                except (COMError, KeyError):
+                    pass
+        return None
+
+    try:
+        item = wait_for(find, "Chrome native selection command not found: " + menu_name, 12)
+    except AssertionError:
+        print("Chrome PID", pid, "native menu labels:", sorted(seen), flush=True)
+        raise
+    item.click_input()
+
+
+def right_click_selected_heading(page, expected_count):
+    # Click on glyphs in the real selected Range, never at the center of the
+    # fixture's element box. Reject clicks through the floating review toolbar.
+    point = page.locator("#selected-heading").evaluate(r"""heading => {
+      const selection = getSelection(), text = heading.firstChild;
+      if (!text || text.nodeType !== Node.TEXT_NODE || selection.isCollapsed
+          || !selection.containsNode(text, false)) return null;
+      const chars = document.createRange();
+      for (let i=0;i<text.length;i++) {
+        if (!/\S/.test(text.textContent[i])) continue;
+        chars.setStart(text,i); chars.setEnd(text,i+1);
+        for (const rect of chars.getClientRects()) {
+          const x=(rect.left+rect.right)/2, y=(rect.top+rect.bottom)/2;
+          if (rect.width && rect.height && document.elementFromPoint(x,y)===heading) return {x,y};
+        }
+      }
+      return null;
+    }""")
+    assert point is not None, "No selected plain-text glyph is unobscured by the review toolbar"
+    # Confirm the target actually received a trusted contextmenu on that
+    # selection; observing the event does not synthesize or cancel it.
+    page.evaluate("""() => {
+      window.ywdQANativeMenuEvent=null;
+      document.addEventListener('contextmenu', event => {
+        window.ywdQANativeMenuEvent = {trusted:event.isTrusted,heading:event.target.id==='selected-heading',
+          selected:[...document.links].filter(link=>getSelection().containsNode(link,true)).length};
+      },{capture:true,once:true});
+    }""")
+    page.mouse.click(point["x"],point["y"],button="right")
+    event = page.evaluate("window.ywdQANativeMenuEvent")
+    assert event == {"trusted": True, "heading": True, "selected": expected_count}, (
+        "Chrome right-click did not hit selected plain text while preserving the link selection", event)
 
 def chrome_handoff(chrome, bundle, manifest, uri, env, root, read_review_window, route="simple-menu"):
     """Use a real browser context-menu command and real native host without opening any real site."""
@@ -268,10 +351,10 @@ def chrome_handoff(chrome, bundle, manifest, uri, env, root, read_review_window,
                         assert box is not None
                         page.mouse.click(box["x"]+13, box["y"]+box["height"]/2)
                     else:
-                        page.locator("#selected-heading").click(button="right")
+                        right_click_selected_heading(page,len(expected))
                         chrome_window = Desktop(backend="uia").window(title_re=r"YWD Chrome QA selection.*")
                         chrome_window.wait("visible", timeout=10)
-                        pick(chrome_window, "Review selected links in You Want Download", {"MenuItem"}, timeout=10).click_input()
+                        click_chrome_selection_menu(chrome_window,"Review selected links in You Want Download")
                     review = read_review_window()
                     page.evaluate("document.title")
                     assert not created and context.pages == tabs and page.url == source_url
@@ -394,7 +477,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             second.click_input()
             assert pick(window, "Select link 2", {"CheckBox"}).get_toggle_state() == 0
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}).click_input()
+            pick(window, "Start selected now", {"Button"}, enabled=True).click_input()
 
             expected = hashlib.sha256(payloads["/" + first_name]).hexdigest()
             saved = downloads / first_name
@@ -424,8 +507,12 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             set_clipboard(window, uri + "/" + first_name)
             send_keys("^v")
             pick(window, "Paste links", {"Edit"}, timeout=30)
-            pick(window, "Start selected now", {"Button"}).click_input()
-            duplicate_keep = pick(window, "Keep a copy", {"Button"}, timeout=30)
+            # The footer is visible during the debounced clipboard review
+            # but disabled until the single file has been reviewed and selected.
+            start_duplicate = pick(window, "Start selected now", {"Button"}, timeout=30, enabled=True)
+            assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
+            start_duplicate.click_input()
+            duplicate_keep = pick(window, "Keep a copy", {"Button"}, timeout=30, enabled=True)
             assert snapshot_requests() == before_duplicate, "Duplicate initiated a request before approval"
             assert not (downloads / "batch-keep (1).bin").exists()
             duplicate_keep.click_input()
@@ -444,7 +531,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             limited_edit.click_input()
             send_keys("^v")
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}, timeout=25).click_input()
+            pick(window, "Start selected now", {"Button"}, timeout=25, enabled=True).click_input()
             pick(window, "Resume " + limited_name, {"Button"}, timeout=40).click_input()
             limited_file = downloads / limited_name
             limited_expected = payloads["/" + limited_name]
@@ -461,7 +548,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             slow_edit.click_input()
             send_keys("^v")
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}, timeout=25).click_input()
+            pick(window, "Start selected now", {"Button"}, timeout=25, enabled=True).click_input()
             wait_for(lambda: ("GET", "/" + slow_name) in snapshot_requests(), "Slow transfer never started", 30)
             def pause_current_row():
                 try:

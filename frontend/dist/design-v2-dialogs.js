@@ -25,26 +25,27 @@
    };
    selectHeading('v2-queue-schedule-heading','Schedule & settings',schedulePane);
    selectHeading('v2-queue-files-heading','Files in the queue',filesPane);
-   schedulePane.before(filesPane);
+   if(!filesPane.closest('.v2-queue-files-group'))schedulePane.before(filesPane);
+   const splitLayout=matchMedia('(min-width:1100px)'), compactLayout=matchMedia('(max-width:1099px) and (max-height:690px)');
    const reposition=()=>{
-     const split=matchMedia('(min-width:1100px)').matches;
+     const split=splitLayout.matches;
      const limit=manager.querySelector('.queue-limit-control');
      const actions=by('queue-schedule-actions');
      // This initializer can precede queues.js. Do not insert placeholder text
      // when the scheduler's live control has not been constructed yet.
-     if(split){
-       if(limit)by('queue-retry-settings').before(limit);
+     if(limit&&limit.parentElement!==schedulePane)by('queue-retry-settings').before(limit);
+     if(actions.parentElement!==schedulePane){
+       const focused=actions.contains(document.activeElement)?document.activeElement:null;
        schedulePane.append(actions);
-     }else{
-       if(limit)by('queue-files-settings').append(limit);
-       by('queue-footer').insertBefore(actions,by('queue-stop').parentElement);
+       focused?.focus({preventScroll:true});
      }
      for(const [pane,heading,tab] of [[schedulePane,'v2-queue-schedule-heading','queue-tab-schedule'],[filesPane,'v2-queue-files-heading','queue-tab-files']]){
        pane.setAttribute('role',split?'region':'tabpanel');
        pane.setAttribute('aria-labelledby',split?heading:tab);
      }
    };
-   matchMedia('(min-width:1100px)').addEventListener('change',reposition);
+   splitLayout.addEventListener('change',reposition);
+   compactLayout.addEventListener('change',reposition);
    reposition();
 
    const dismiss=manager.querySelector('[data-queue-dismiss]');
@@ -99,6 +100,7 @@
    timeline.innerHTML='<div class="v2-timeline-track"></div><div class="v2-timeline-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>';
    const schedule=by('queue-schedule-settings');
    schedule?.querySelector('.scheduler-window')?.after(timeline);
+   timeline.after(by('queue-repeat-fields'));
    const syncTimeline=()=>{
      const clock=(id)=>[...by(id).querySelectorAll('select')].map(select=>Number(select.value));
      const from=clock('queue-start-clock'),to=clock('queue-end-clock');

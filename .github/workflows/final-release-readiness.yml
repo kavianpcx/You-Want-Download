@@ -1,0 +1,204 @@
+name: Final release-readiness QA (no publication)
+on:
+  push:
+    branches: ['qa/final-release-readiness']
+permissions:
+  contents: read
+jobs:
+  owner-build:
+    name: Build exact clean Owner portable (no release)
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Native Windows Go regression
+        run: go test ./...
+      - name: Build exact clean portable with production entry point
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Installing build tool failed' }
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Building native host failed' }
+          wails build -platform windows/amd64 -webview2 embed -o YWD-Premium-V2-Portable-QA.exe -ldflags '-X main.Version=0.5.36'
+          if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+          New-Item -ItemType Directory -Force review-portable | Out-Null
+          Copy-Item build/bin/YWD-Premium-V2-Portable-QA.exe review-portable/
+          $sum = (Get-FileHash review-portable/YWD-Premium-V2-Portable-QA.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii review-portable/SHA256SUMS.txt
+          git rev-parse HEAD | Set-Content -Encoding ascii review-portable/COMMIT.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owner-exact-windows-portable
+          path: review-portable/
+          if-no-files-found: error
+          retention-days: 7
+
+  clean-evidence:
+    name: Fresh exact Windows evidence (${{ matrix.lane }}, no release)
+    needs: owner-build
+    runs-on: windows-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [workspace, browser, secondary, resize, archive, startup, interactions]
+    env:
+      CANDIDATE: ${{ github.sha }}
+      YWD_EXACT_SOURCE_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        if: matrix.lane == 'browser'
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: owner-exact-windows-portable
+          path: portable
+      - name: Verify the exact clean binary and its receipt
+        shell: pwsh
+        run: |
+          if ((Get-Content portable/COMMIT.txt -Raw).Trim() -ne $env:CANDIDATE) { throw 'Unexpected candidate' }
+          $exe = 'portable/YWD-Premium-V2-Portable-QA.exe'
+          $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = ((Get-Content portable/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          if ($actual -ne $expected) { throw 'SHA-256 mismatch' }
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$actual"
+          New-Item -ItemType Directory -Force capture | Out-Null
+      - name: Prepare disposable native QA dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Capture the primary native workspace without CDP
+        if: matrix.lane == 'workspace'
+        run: python tests/windows_premium_uia_gallery.py portable/YWD-Premium-V2-Portable-QA.exe --out capture/Workspace
+      - name: Test release-compatible extension protocol and record the real browser handoff
+        if: matrix.lane == 'browser'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force qa-native-host | Out-Null
+          go build -trimpath -o qa-native-host/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native host build failed' }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Chromium installation failed' }
+          python tests/windows_premium_native_handoff.py --exe portable/YWD-Premium-V2-Portable-QA.exe --source . --native-helper qa-native-host/ywd-browser-host.exe --out capture/Browser
+      - name: Demonstrate Original, V2, confirmation and actual restart
+        if: matrix.lane == 'secondary'
+        shell: pwsh
+        run: |
+          python tests/windows_premium_owner_portable.py portable/YWD-Premium-V2-Portable-QA.exe
+          $status = $LASTEXITCODE
+          if (Test-Path qa-design-v2/owner-portable) { Copy-Item -Recurse qa-design-v2/owner-portable capture/Owner-selector }
+          exit $status
+      - name: Demonstrate Transfer Properties and genuine Windows Shell Properties
+        if: ${{ !cancelled() && matrix.lane == 'secondary' }}
+        run: python tests/windows_desktop_properties_qa.py portable/YWD-Premium-V2-Portable-QA.exe --out capture/Properties
+      - name: Check both compact Queue views and record actual Schedule interaction
+        if: ${{ !cancelled() && matrix.lane == 'secondary' }}
+        run: python tests/windows_premium_compact_queue.py portable/YWD-Premium-V2-Portable-QA.exe --out capture/Compact-Queues --commit ${{ env.CANDIDATE }} --sha256 ${{ env.EXPECTED_PORTABLE }}
+      - name: Record actual Windows resize with live transfers
+        if: matrix.lane == 'resize'
+        run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out capture/Resize
+      - name: Verify expanded archive and genuine Details tabs
+        if: matrix.lane == 'archive'
+        run: python tests/windows_premium_resize_video.py portable/YWD-Premium-V2-Portable-QA.exe --out capture/Archive-tabs --inspector-only
+      - name: Record ordinary native startup without delaying the app
+        if: matrix.lane == 'startup'
+        run: python tests/windows_premium_natural_startup.py --exe portable/YWD-Premium-V2-Portable-QA.exe --out capture/Natural-startup
+      - name: Verify native menus, tooltips, scrollbars, and actual restart
+        if: matrix.lane == 'interactions'
+        shell: pwsh
+        run: python tests/windows_premium_native_interactions.py portable/YWD-Premium-V2-Portable-QA.exe --out capture/Interactions --commit "$env:CANDIDATE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-native-${{ matrix.lane }}
+          path: capture/
+          if-no-files-found: warn
+          retention-days: 7
+
+
+  settled-idle:
+    name: Clean Windows settled-idle comparison (${{ matrix.dataset }} records)
+    needs: owner-build
+    runs-on: windows-latest
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        dataset: [0, 10000]
+    env:
+      CANDIDATE_COMMIT: ${{ github.sha }}
+      BASELINE_SHA256: 4e06b1e6fc5659dd6124d28649dfb3e50225e8d81598c8ebb38e9a038f289dc9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: owner-exact-windows-portable
+          path: portable
+      - name: Run paired clean-baseline and exact candidate without diagnostics
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force baseline | Out-Null
+          $base = 'baseline/You-Want-Download-0.5.36-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.36/You-Want-Download-0.5.36-Portable.exe' -OutFile $base
+          if ((Get-FileHash $base -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:BASELINE_SHA256) { throw 'Public portable checksum mismatch' }
+          if ((Get-Content portable/COMMIT.txt -Raw).Trim() -ne $env:CANDIDATE_COMMIT) { throw 'Unexpected candidate' }
+          $exe = 'portable/YWD-Premium-V2-Portable-QA.exe'
+          $expected = ((Get-Content portable/SHA256SUMS.txt -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Candidate portable checksum mismatch' }
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 psutil==7.0.0 pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          python tests/windows_settled_idle.py --baseline $base --candidate $exe --candidate-commit $env:CANDIDATE_COMMIT --candidate-sha256 $expected --dataset ${{ matrix.dataset }} --pairs 6 --settle-seconds 30 --sample-seconds 60 --out settled-idle
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owner-settled-idle-${{ matrix.dataset }}
+          path: settled-idle/
+          if-no-files-found: warn
+          retention-days: 7
+
+  component-regression:
+    name: Browser component and startup behavior regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run targeted component regressions
+        run: |
+          python -m pip install --disable-pip-version-check playwright==1.51.0 pillow==11.3.0
+          python -m playwright install --with-deps chromium
+          node tests/browser_extension_test.mjs
+          python tests/design_v2_startup_loading.py
+          python tests/design_v2_control_precision.py
+          python tests/design_v2_downloads.py
+          python tests/design_v2_package_menu.py
+          python tests/design_v2_resizing.py
+          python tests/design_v2_settings_smoke.py
+          python tests/design_v2_localization.py
+          python tests/updater_notice_ui_smoke.py

@@ -8,7 +8,9 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 from everyday_ui_smoke import BRIDGE, QuietHandler
 
-BASE=Path(__file__).resolve().parents[1]
+BASE=Path(os.environ.get('YWD_PERF_SOURCE_ROOT',Path(__file__).resolve().parents[1])).resolve(strict=True)
+ROWS=int(os.environ.get('YWD_PERF_HISTORY_ROWS','1030'))
+assert 100<=ROWS<=10000, 'Use an isolated fixture of 100 to 10,000 rows'
 with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'frontend'/'dist')) as server:
     Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as pw:
@@ -20,8 +22,8 @@ window.go.main.App.ConfirmInterfaceDesignReady=async()=>{};
 """)
         page.goto(f'http://127.0.0.1:{server.server_port}/?existing')
         page.wait_for_function('window.ywdV2Downloads')
-        results=page.evaluate("""() => {
-         fixture.jobs=Array.from({length:1030},(_,i)=>({id:'job-'+i,fileName:'Fixture archive '+i+'.zip',
+        results=page.evaluate("""(length) => {
+         fixture.jobs=Array.from({length},(_,i)=>({id:'job-'+i,fileName:'Fixture archive '+i+'.zip',
           url:'https://example.test/fixture/'+i+'.zip',status:i<4?'downloading':'held',total:10000000,
           queueHeld:i>=4,downloaded:1000,speed:i<4?250000:0}));
          fixture.emit();
@@ -47,7 +49,7 @@ window.go.main.App.ConfirmInterfaceDesignReady=async()=>{};
          const rebuiltEachTick=series(false),patched=series(true);
          window.ywdV2Downloads.patchWindow=patch;
          return {listed:fixture.jobs.length,active:4,rebuiltEachTick,patched};
-        }""")
+        }""", ROWS)
         assert results['patched']['topLevelChildMutations']==0,results
         assert results['rebuiltEachTick']['topLevelChildMutations']>=30,results
         assert results['patched']['mountedRows']<60,results

@@ -164,6 +164,22 @@ jobs:
           $size = (Get-Item $portable).Length / 1MB
           Write-Host "Portable executable: $([math]::Round($size,2)) MB"
           if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
+      - name: Bundle optional browser integration
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory browser-bundle -Force | Out-Null
+          go build -trimpath -o browser-bundle/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Browser host build failed' }
+          Copy-Item browser-extension browser-bundle/browser-extension -Recurse
+          Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
+          Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: |
+            release/*.exe
+            release/*.zip
+          if-no-files-found: error
       - name: Upgrade verified v0.5.5 Windows setup and verify portable parity
         shell: pwsh
         run: |
@@ -243,22 +259,6 @@ jobs:
           name: windows-pasted-links-evidence
           path: qa-output/*
           if-no-files-found: ignore
-      - name: Bundle optional browser integration
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory browser-bundle -Force | Out-Null
-          go build -trimpath -o browser-bundle/ywd-browser-host.exe ./cmd/ywd-browser-host
-          if ($LASTEXITCODE -ne 0) { throw 'Browser host build failed' }
-          Copy-Item browser-extension browser-bundle/browser-extension -Recurse
-          Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
-          Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: you-want-download-windows-x64
-          path: |
-            release/*.exe
-            release/*.zip
-          if-no-files-found: error
   linux-release:
     name: Build Debian/Ubuntu Linux release asset
     if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/feat/ywd-v'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)

@@ -1,21 +1,27 @@
-/* Only the V2 companion uses the shared surfaces. The Original review styles
-   and the native handlers stay in their own files. */
-html[data-interface-design=v2]{
- --panel2:var(--v2-surface);--accent-bg:var(--v2-selected);
- --theme-action:var(--v2-action);--theme-action-hover:var(--v2-accent);--theme-on-action:var(--v2-on-accent);
- --theme-input:var(--v2-bg);--theme-hover:var(--v2-hover);--theme-header:var(--v2-surface);
- --theme-track:var(--v2-bg);--theme-thumb:var(--v2-muted);--bad:var(--v2-error);
+/* V2 native review workspace. Layout does not affect the Original companion. */
+html[data-interface-design=v2] {
+ --panel:var(--v2-surface);--panel2:var(--v2-elevated);--line:var(--v2-border);
+ --accent-bg:var(--v2-selected);--theme-action:var(--v2-action);
+ --theme-action-hover:var(--v2-accent);--theme-on-action:var(--v2-on-accent);
+ --theme-input:var(--v2-bg);--theme-hover:var(--v2-hover);
+ --theme-header:var(--v2-elevated);--theme-track:var(--v2-surface);--theme-thumb:var(--v2-muted);
+ --muted:var(--v2-secondary);--bad:var(--v2-error);
+ background:var(--v2-bg);color:var(--v2-text);
 }
-html[data-interface-design=v2] main{
- width:100%;height:100dvh;padding:14px 20px 16px;gap:12px;
- grid-template-rows:auto auto minmax(64px,1fr) auto;overflow:hidden;
+html[data-interface-design=v2] main {
+ height:100dvh;min-inline-size:0;padding:16px 20px 0;gap:12px;
+ grid-template-columns:minmax(0,1fr) clamp(248px,29%,320px);
+ grid-template-areas:"head head" "tools tools" "files settings" "feedback feedback" "actions actions";
+ grid-template-rows:auto auto minmax(0,1fr) 0 auto;overflow:hidden;
 }
-html[data-interface-design=v2] header{gap:12px;min-height:54px;padding-block-end:8px;border-block-end:1px solid var(--v2-border)}
+html[data-interface-design=v2] main:has(#duplicate-actions:not([hidden])),html[data-interface-design=v2] main:has(#feedback:not(:empty)){
+ grid-template-rows:auto auto minmax(0,1fr) auto auto;
+}
+html[data-interface-design=v2] header{grid-area:head;min-block-size:58px;padding-block-end:12px;border-block-end:1px solid var(--line)}
 html[data-interface-design=v2] header>div{min-inline-size:0}
-html[data-interface-design=v2] h1{font:600 var(--v2-title)/1.2 var(--v2-font);letter-spacing:-.02em}
-html[data-interface-design=v2] header p{font:400 var(--v2-caption)/1.4 var(--v2-font);color:var(--v2-secondary)}
-html[data-interface-design=v2] .review-mark{width:44px;height:44px;border-radius:12px}
-html[data-interface-design=v2] .review-mark svg{width:24px;height:24px}
+html[data-interface-design=v2] h1{font:600 22px/1.2 var(--v2-font);letter-spacing:-.02em}
+html[data-interface-design=v2] header p{font:400 13px/1.35 var(--v2-font)}
+html[data-interface-design=v2] .review-mark{inline-size:42px;block-size:42px;border-radius:10px}
 html[data-interface-design=v2] :is(.v2-review-close,.v2-review-expand){
  --wails-draggable:no-drag;display:grid;place-items:center;flex:none;padding:0;
  background:transparent;color:var(--v2-secondary);border-color:transparent;
@@ -31,51 +37,86 @@ html[data-interface-design=v2] :is(.v2-review-close,.v2-review-expand):hover{
 html[data-interface-design=v2] .v2-review-expand[aria-expanded=false] svg{rotate:-90deg}
 html[data-interface-design=v2][dir=rtl] .v2-review-expand[aria-expanded=false] svg{rotate:90deg}
 
-html[data-interface-design=v2] :is(.review-list,.destination,.queue-field,.review-filters){border-radius:12px}
-html[data-interface-design=v2] .review-filters{
- display:flex;flex-wrap:wrap;align-items:center;gap:5px 14px;padding:4px 11px 6px;border:1px solid var(--v2-border);
-}
-html[data-interface-design=v2] .review-filters :is(legend,label){line-height:1.35}
-html[data-interface-design=v2] .review-filters legend{font:500 11px/1.35 var(--v2-font);color:var(--v2-secondary)}
-html[data-interface-design=v2] .review-filters label{min-inline-size:0;font:500 var(--v2-fine)/1.4 var(--v2-font)}
-html[data-interface-design=v2] .v2-review-live{
- margin-inline-start:auto;gap:4px 8px;align-items:center;font-variant-numeric:tabular-nums;
-}
-html[data-interface-design=v2] .v2-review-live :is(#visible-count,#hidden-count,.v2-review-subtotal){font-size:var(--v2-fine)}
-html[data-interface-design=v2] .v2-review-live #visible-count{color:var(--v2-text);font-weight:550}
-html[data-interface-design=v2] .v2-review-subtotal:not(:empty){
- border-inline-start:1px solid var(--v2-border);padding-inline-start:8px;font-weight:550;color:var(--v2-secondary);
-}
 
-html[data-interface-design=v2] .review-list>section{
- overflow-x:hidden;scroll-padding-block-start:38px;overflow-anchor:none;
+html[data-interface-design=v2] .v2-review-toolbar{
+ grid-area:tools;display:grid;grid-template-columns:minmax(0,1fr) clamp(248px,29%,320px);
+ align-items:center;gap:12px;min-inline-size:0;
 }
-html[data-interface-design=v2] .files-table{min-inline-size:0}
-html[data-interface-design=v2] .files-table :is(td,th){border-inline-end:0;text-align:start;padding:7px 8px}
-html[data-interface-design=v2] .files-table th{
- font:400 var(--v2-fine)/1.35 var(--v2-font);color:var(--v2-secondary);
- background:var(--v2-surface);padding-block:6px;
+html[data-interface-design=v2] :is(.v2-review-filter-toggle,.v2-review-settings-toggle){display:none}
+html[data-interface-design=v2] .review-filters{
+ display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;padding:4px 10px 7px;
+ background:var(--v2-surface);border-color:var(--v2-border);
 }
-html[data-interface-design=v2] .files-table td{height:42px}
-html[data-interface-design=v2] .files-table tr:not(:has(input:checked)):nth-child(even){background:transparent}
+html[data-interface-design=v2] .review-filters label{font:400 12px/1.35 var(--v2-font);min-block-size:20px;cursor:pointer}
+html[data-interface-design=v2] .v2-review-live{margin-inline-start:auto;align-items:center;min-block-size:20px}
+html[data-interface-design=v2] .v2-review-search-wrap{
+ display:flex;align-items:center;gap:9px;min-inline-size:0;min-block-size:38px;padding-inline:11px;
+ border:1px solid var(--v2-border);border-radius:8px;
+ background:var(--v2-elevated);color:var(--v2-secondary);
+}
+html[data-interface-design=v2] .v2-review-search-wrap:focus-within{border-color:var(--v2-focus)}
+html[data-interface-design=v2] :is(.v2-review-search-wrap,.v2-review-dock-heading,.v2-review-summary)>svg{
+ inline-size:18px;block-size:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;
+ stroke-linecap:round;stroke-linejoin:round;
+}
+html[data-interface-design=v2] #review-search{
+ inline-size:100%;min-inline-size:0;padding:7px 0;border:0;border-radius:4px;
+ font:400 13px/1.4 var(--v2-font);background:transparent;color:var(--v2-text);
+}
+html[data-interface-design=v2] #review-search::placeholder{color:var(--v2-secondary)}
+
+html[data-interface-design=v2] .review-list{grid-area:files;min-inline-size:0;background:var(--v2-surface);border-radius:12px}
+html[data-interface-design=v2] .review-list>section{overflow-x:hidden;overscroll-behavior:contain}
+html[data-interface-design=v2] .files-table{min-inline-size:0;inline-size:100%}
+html[data-interface-design=v2] .files-table :is(td,th){border-inline-end:0;text-align:start;padding:6px 10px}
+html[data-interface-design=v2] .files-table th{font:400 12px/1.35 var(--v2-font);padding-block:8px}
+html[data-interface-design=v2] .files-table td{
+ height:54px;border-block-end:1px solid color-mix(in srgb,var(--v2-border) 68%,transparent);
+}
+html[data-interface-design=v2] .files-table tr:nth-child(even){background:transparent}
 html[data-interface-design=v2] .files-table tbody tr:not(:has(input:checked)):hover{background:var(--v2-hover)}
 html[data-interface-design=v2] .files-table tbody tr:not(.v2-review-group):has(input:checked){
- background:color-mix(in srgb,var(--v2-selected) 42%,var(--v2-surface));
+ background:color-mix(in srgb,var(--v2-selected) 87%,var(--v2-surface));
 }
-html[data-interface-design=v2] .files-table .check-col{text-align:center}
-html[data-interface-design=v2] .files-table :is(th:nth-child(3),th:nth-child(4)){inline-size:clamp(54px,13%,82px)}
-html[data-interface-design=v2] .files-table th:nth-child(2){inline-size:45%}
+html[data-interface-design=v2] .files-table tbody tr:not(.v2-review-group) .check-col{
+ border-inline-start:2px solid transparent;
+}
+html[data-interface-design=v2] .files-table tbody tr:not(.v2-review-group):has(input:checked) .check-col{
+ border-inline-start-color:color-mix(in srgb,var(--v2-accent) 75%,transparent);
+}
+html[data-interface-design=v2] .files-table tbody tr:has(input:focus-visible) .filename-cell{
+ box-shadow:inset 0 -1px var(--v2-focus);
+}
+html[data-interface-design=v2] .files-table .check-col{text-align:center;width:39px}
+html[data-interface-design=v2] .files-table th:nth-child(2){width:auto}
+html[data-interface-design=v2] .files-table th:nth-child(3){width:58px}
+html[data-interface-design=v2] .files-table th:nth-child(4){width:82px}
+html[data-interface-design=v2] .files-table th:nth-child(5),html[data-interface-design=v2] .files-table .source-cell{display:none}
 html[data-interface-design=v2] .files-table :is(.file-size,.file-format){
- font:400 var(--v2-fine)/1.35 var(--v2-font);font-variant-numeric:tabular-nums;
+ font:400 12px/1.35 var(--v2-font);font-variant-numeric:tabular-nums;
  color:var(--v2-secondary);overflow:hidden;text-overflow:ellipsis;
 }
-html[data-interface-design=v2] .files-table .file-name{font:var(--v2-regular-weight) var(--v2-body)/1.35 var(--v2-font)}
-html[data-interface-design=v2] .files-table .v2-review-member .file-name{font:400 var(--v2-caption)/1.35 var(--v2-font)}
-html[data-interface-design=v2] .files-table .source-cell .link{color:var(--v2-secondary);text-align:start}
-html[data-interface-design=v2] .type[data-kind=archive]{color:var(--v2-accent);background:var(--v2-selected)}
-html[data-interface-design=v2] .type:has(img){background:transparent}
-html[data-interface-design=v2] .files-table input{scroll-margin-block-start:8px}
-html[data-interface-design=v2] :is(#directory,.file-name,.link){direction:ltr;unicode-bidi:isolate}
+html[data-interface-design=v2] .v2-review-format{
+ --format-ink:var(--v2-secondary);display:inline-block;max-inline-size:100%;vertical-align:middle;
+ padding:2px 6px;border-radius:5px;color:var(--format-ink);
+ background:color-mix(in srgb,var(--format-ink) 13%,var(--v2-surface));
+ font:600 10px/1.35 var(--v2-font);overflow:hidden;text-overflow:ellipsis;
+}
+html[data-interface-design=v2] .v2-review-format:is([data-kind=program],[data-kind=media]){--format-ink:var(--v2-accent)}
+html[data-interface-design=v2] .v2-review-format[data-kind=archive]{--format-ink:var(--v2-warning)}
+html[data-interface-design=v2] .v2-review-format[data-kind=image]{--format-ink:var(--v2-success)}
+html[data-interface-design=v2] .v2-review-format[data-kind=pdf]{--format-ink:var(--v2-error)}
+html[data-interface-design=v2] .files-table .file-name{font:400 14px/1.35 var(--v2-font)}
+html[data-interface-design=v2] .filename-label{gap:10px}
+html[data-interface-design=v2] .v2-review-identity{min-inline-size:0;display:grid;gap:2px}
+html[data-interface-design=v2] .v2-review-identity .link{color:var(--v2-secondary)}
+html[data-interface-design=v2] .files-table .type{inline-size:38px;block-size:38px;flex-basis:38px}
+html[data-interface-design=v2] .files-table .type img{inline-size:36px;block-size:36px;object-fit:contain}
+html[data-interface-design=v2] .files-table .v2-review-member td{height:42px}
+
+html[data-interface-design=v2] input{scroll-margin-block-start:38px}
+html[data-interface-design=v2] #review-empty{margin:12px;padding:12px;text-align:center}
+html[data-interface-design=v2] :is(#directory,.file-name,.link){direction:ltr;unicode-bidi:isolate;text-align:start}
 
 /* Package groups are headers with selection and expansion, not table stripes. */
 html[data-interface-design=v2] .files-table .v2-review-group>td{
@@ -86,16 +127,16 @@ html[data-interface-design=v2] .files-table .v2-review-group:hover>td{background
 html[data-interface-design=v2] .files-table .v2-review-group:has(input:is(:checked,:indeterminate))>td{border-inline-start-color:var(--v2-accent)}
 html[data-interface-design=v2] .v2-review-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 html[data-interface-design=v2] .v2-review-group label{
- display:grid;grid-template-columns:16px 27px minmax(0,1fr) auto;align-items:center;
+ display:grid;grid-template-columns:16px 28px minmax(0,1fr) auto;align-items:center;
  gap:8px;min-inline-size:0;flex:1;padding-inline-start:1px;cursor:pointer;
 }
 html[data-interface-design=v2] .v2-review-group label>span:not(.v2-review-package){
  direction:ltr;unicode-bidi:isolate;min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
- font:550 var(--v2-body)/1.35 var(--v2-font);
+ font:600 var(--v2-body)/1.35 var(--v2-font);
 }
 html[data-interface-design=v2] .v2-review-group small{
  padding-inline:6px;border-radius:5px;background:var(--v2-quiet-fill);color:var(--v2-secondary);
- font:500 var(--v2-fine)/1.5 var(--v2-font);font-variant-numeric:tabular-nums;white-space:nowrap;
+ font:400 var(--v2-fine)/1.5 var(--v2-font);font-variant-numeric:tabular-nums;white-space:nowrap;
 }
 html[data-interface-design=v2] .v2-review-package{
  display:grid;place-items:center;inline-size:26px;block-size:26px;
@@ -104,64 +145,157 @@ html[data-interface-design=v2] .v2-review-package{
 html[data-interface-design=v2] .v2-review-package svg{
  inline-size:18px;block-size:18px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;
 }
-html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{padding-inline-start:24px}
+html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{padding-inline-start:20px}
 html[data-interface-design=v2] .files-table .v2-review-member .filename-cell{border-inline-start:1px solid var(--v2-border)}
-html[data-interface-design=v2] .files-table .v2-review-member .type{inline-size:22px;block-size:22px;flex-basis:22px}
-html[data-interface-design=v2] .files-table .v2-review-member .type img{inline-size:19px;block-size:19px}
+html[data-interface-design=v2] .files-table .v2-review-member .type{inline-size:26px;block-size:26px;flex-basis:26px}
+html[data-interface-design=v2] .files-table .v2-review-member .type img{inline-size:24px;block-size:24px}
 html[data-interface-design=v2] input[type=checkbox]{flex:none;border-color:var(--v2-interactive-line)}
 html[data-interface-design=v2] input[type=checkbox]:is(:checked,:indeterminate){border-color:var(--v2-action)}
 /* Use the shared checkbox mark instead of Original's rotated borders. */
 html[data-interface-design=v2] input[type=checkbox]:not([role=switch])::after{border:0;transform:none}
 
+
 html[data-interface-design=v2] .v2-review-dock{
- display:grid;gap:8px;max-height:46vh;min-inline-size:0;overflow-y:auto;overflow-x:hidden;
- padding:9px 10px;background:var(--v2-surface);border:1px solid var(--v2-border);border-radius:12px;
+ grid-area:settings;min-inline-size:0;align-self:start;max-block-size:100%;overscroll-behavior:contain;
+ padding:16px;background:var(--v2-surface);border:1px solid var(--line);border-radius:12px;
 }
+html[data-interface-design=v2] .v2-review-dock-heading{display:flex;align-items:center;gap:8px;margin-block-end:14px}
+html[data-interface-design=v2] .v2-review-dock-heading>svg{color:var(--v2-accent)}
+html[data-interface-design=v2] .v2-review-dock h2{margin:0;font:600 16px/1.35 var(--v2-font)}
 html[data-interface-design=v2] .v2-review-dock .review-options{display:block}
-html[data-interface-design=v2] .review-destination{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-html[data-interface-design=v2] :is(.destination,.queue-field){
- background:transparent;border:0;padding:5px 8px;
+html[data-interface-design=v2] .review-destination{grid-template-columns:minmax(0,1fr);gap:12px}
+html[data-interface-design=v2] :is(.destination,.queue-field){background:transparent;border:0;padding:0;min-inline-size:0}
+html[data-interface-design=v2] .destination{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+html[data-interface-design=v2] .v2-review-destination-line{
+ display:grid;grid-template-columns:minmax(0,1fr) 36px;align-items:center;gap:6px;min-inline-size:0;
 }
-html[data-interface-design=v2] :is(.destination strong,.queue-field>.inline){
- font:550 var(--v2-caption)/1.4 var(--v2-font);
+html[data-interface-design=v2] .destination strong{display:block;font:400 13px/1.4 var(--v2-font)}
+html[data-interface-design=v2] #folder{inline-size:36px;padding:0;display:grid;place-items:center}
+html[data-interface-design=v2] #folder span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html[data-interface-design=v2] #directory{
+ padding:8px 9px;border:1px solid var(--v2-border);border-radius:8px;background:var(--v2-bg);
 }
-html[data-interface-design=v2] :is(#queue-hint,#directory){color:var(--v2-secondary)}
 html[data-interface-design=v2] #directory:focus{overflow-wrap:anywhere;white-space:normal}
-html[data-interface-design=v2] .queue-field>.inline{text-align:start}
-html[data-interface-design=v2] #queue-options{align-items:center;gap:8px}
-html[data-interface-design=v2] #queue-options>span:first-child{display:none}
-html[data-interface-design=v2] .queue-select::after{inset-inline: auto 11px}
-html[data-interface-design=v2] .v2-review-dock :is(select,#folder){
- min-block-size:32px;font:500 var(--v2-fine)/1.35 var(--v2-font);
+html[data-interface-design=v2] .queue-field{
+ display:flex;flex-direction:column;align-items:stretch;gap:7px;border-block-start:1px solid var(--line);padding-block-start:12px;
 }
-html[data-interface-design=v2] .v2-review-dock #feedback:empty{display:none}
-html[data-interface-design=v2] .v2-review-dock footer{
- position:sticky;inset-block-end:0;z-index:2;margin:0;padding-block-start:6px;background:var(--v2-surface);
- border-block-start:1px solid var(--v2-border);
+html[data-interface-design=v2] .queue-field>.inline{font-weight:400}
+html[data-interface-design=v2] #queue-options{justify-content:stretch;justify-items:start;font-size:12px}
+html[data-interface-design=v2] .queue-select::after{inset-inline:auto 11px}
+html[data-interface-design=v2] #queue-picker,
+html[data-interface-design=v2] #queue-picker>button{text-align:start;text-align-last:start}
+html[data-interface-design=v2] #queue-picker{padding-inline:10px 26px}
+html[data-interface-design=v2] .v2-review-dock :is(select,#folder){min-block-size:36px;font:400 12px/1.35 var(--v2-font)}
+@supports (appearance:base-select){
+ html[data-interface-design=v2] #queue-picker::picker(select){
+  position-area:block-end span-inline-end;
+  position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;
+  border-color:var(--v2-border);border-radius:8px;
+ }
 }
+
+html[data-interface-design=v2] .v2-review-feedback{grid-area:feedback;min-inline-size:0;max-block-size:90px;overflow:auto}
+html[data-interface-design=v2] #feedback:empty{display:none}
+html[data-interface-design=v2] footer{
+ grid-area:actions;align-items:center;margin-inline:-20px;padding:12px 20px;
+ background:var(--v2-elevated);border-block-start:1px solid var(--line);
+}
+html[data-interface-design=v2] .v2-review-summary{
+ margin-inline-end:auto;display:flex;align-items:center;gap:8px;min-inline-size:0;
+ color:var(--v2-secondary);
+}
+html[data-interface-design=v2] .v2-review-summary[data-selected=true]>svg{color:var(--v2-accent)}
+html[data-interface-design=v2] .v2-review-subtotal{
+ color:var(--v2-text);font:400 13px/1.35 var(--v2-font);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+
 html[data-interface-design=v2] footer button{
  display:inline-flex;align-items:center;justify-content:center;gap:8px;inline-size:auto;min-block-size:36px;block-size:auto;
- padding:6px 12px;border-radius:8px;white-space:normal;font:var(--v2-regular-weight) var(--v2-caption)/1.35 var(--v2-font);
+ padding:6px 12px;border-radius:8px;white-space:normal;font:400 13px/1.35 var(--v2-font);
 }
 html[data-interface-design=v2] footer button::after{display:none}
 html[data-interface-design=v2] footer button svg{inline-size:17px;block-size:17px}
 
-@media (max-width:680px){
- html[data-interface-design=v2] main{padding:10px;gap:8px}
- html[data-interface-design=v2] .review-filters{gap:4px 10px;padding-inline:8px}
- html[data-interface-design=v2] .v2-review-live{margin:0;flex-basis:100%}
- html[data-interface-design=v2] .v2-review-dock{padding:6px 8px;gap:4px}
- html[data-interface-design=v2] :is(.destination,.queue-field){padding:4px 6px}
+/* A narrow companion keeps the review list tall. Filters and destination are
+   anchored disclosures; toggling them never replaces or remounts link rows. */
+@media (max-width:760px){
+ html[data-interface-design=v2] main{
+  position:relative;padding:10px 12px 0;gap:8px;grid-template-columns:minmax(0,1fr);
+  grid-template-areas:"head" "tools" "files" "feedback" "actions";
+  grid-template-rows:auto auto minmax(0,1fr) 0 auto;
+ }
+ html[data-interface-design=v2] main:has(#duplicate-actions:not([hidden])),html[data-interface-design=v2] main:has(#feedback:not(:empty)){
+  grid-template-rows:auto auto minmax(0,1fr) auto auto;
+ }
+ html[data-interface-design=v2] header{min-block-size:47px;padding-block-end:7px}
+ html[data-interface-design=v2] .v2-review-toolbar{
+  position:relative;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;
+ }
+ html[data-interface-design=v2] :is(.v2-review-filter-toggle,.v2-review-settings-toggle){
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-block-size:36px;padding:4px 10px;background:var(--v2-elevated);
+  border-color:var(--v2-border);line-height:1.35;white-space:normal;
+ }
+ html[data-interface-design=v2] :is(.v2-review-filter-toggle,.v2-review-settings-toggle)[aria-expanded=true]{
+  background:var(--v2-selected);border-color:var(--v2-focus);
+ }
+ html[data-interface-design=v2] :is(.v2-review-filter-toggle,.v2-review-settings-toggle) svg{
+  inline-size:16px;block-size:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;
+  stroke-linecap:round;stroke-linejoin:round;
+ }
+ html[data-interface-design=v2] .v2-review-toolbar:not([data-panel=filters]) .review-filters,
+ html[data-interface-design=v2] main:not([data-review-panel=settings]) .v2-review-dock{display:none}
+ html[data-interface-design=v2] .review-filters{
+  position:absolute;z-index:3;inset-inline:0;inset-block-start:calc(100% + 4px);
+  max-block-size:calc(100dvh - 155px);overflow:auto;
+  padding:8px 12px;background:var(--v2-elevated);box-shadow:0 6px 16px #0005;
+ }
+ /* Anchor the dock to the start of the list track without taking any track space. */
+ html[data-interface-design=v2] .v2-review-dock{
+  position:absolute;grid-area:files;inset-block-start:0;inset-inline-end:0;z-index:3;
+  inline-size:min(100%,324px);max-block-size:100%;overflow:auto;
+  background:var(--v2-elevated);box-shadow:0 6px 16px #0005;
+ }
+ html[data-interface-design=v2] .v2-review-dock h2{font-size:15px}
+ html[data-interface-design=v2] footer{margin-inline:-12px;padding:8px 12px}
 }
 @media (max-width:540px){
- html[data-interface-design=v2] .files-table :is(td,th){padding:6px 4px;overflow-wrap:anywhere}
- html[data-interface-design=v2] .files-table th:nth-child(2){inline-size:40%}
- html[data-interface-design=v2] .v2-review-group label{gap:6px}
- html[data-interface-design=v2] .queue-select::after{inset-inline: auto 6px}
+ html[data-interface-design=v2] .v2-review-toolbar{gap:5px}
+ html[data-interface-design=v2] :is(.v2-review-filter-toggle,.v2-review-settings-toggle){padding-inline:7px;font-size:12px}
+ html[data-interface-design=v2] .files-table .check-col{width:34px}
+ html[data-interface-design=v2] .files-table th:nth-child(3){width:50px}
+ html[data-interface-design=v2] .files-table th:nth-child(4){width:68px}
+ html[data-interface-design=v2] .files-table :is(td,th){padding-inline:6px}
 }
-@media (max-height:460px){
- html[data-interface-design=v2] main{gap:6px;grid-template-rows:auto auto minmax(48px,1fr) auto}
- html[data-interface-design=v2] header{min-height:48px}
- html[data-interface-design=v2] .review-filters{padding-block:3px;row-gap:2px}
- html[data-interface-design=v2] .review-mark{width:36px;height:36px}
+@media (max-width:415px){
+ html[data-interface-design=v2] .v2-review-settings-toggle span{
+  position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+ }
+ html[data-interface-design=v2] .v2-review-toolbar{grid-template-columns:auto minmax(0,1fr) 36px}
+}
+html[data-interface-design=v2] .files-table .type:not(:has(img))[data-kind=pdf]{
+ color:var(--v2-error);background:color-mix(in srgb,var(--v2-error) 12%,var(--v2-surface));
+}
+html[data-interface-design=v2] .files-table .type:not(:has(img))[data-kind=disc]{
+ color:var(--v2-secondary);background:var(--v2-quiet-fill);
+}
+html[data-interface-design=v2] .files-table .type:has(img)>img{max-inline-size:100%;max-block-size:100%}
+html[data-interface-design=v2] .review-list>section{
+ scrollbar-gutter:stable;scrollbar-color:var(--v2-scroll-thumb,var(--v2-muted)) transparent;
+}
+html[data-interface-design=v2] .review-list>section:hover{
+ scrollbar-color:var(--v2-scroll-hover,var(--v2-secondary)) transparent;
+}
+@supports (appearance:base-select){
+ html[data-interface-design=v2] #queue-picker::picker(select){
+  border-radius:10px;padding:4px;
+ }
+ html[data-interface-design=v2] #queue-picker option{
+  display:flex;align-items:center;min-block-size:32px;gap:8px;
+  padding:4px 10px;border-radius:6px;overflow-wrap:anywhere;
+ }
+ html[data-interface-design=v2] #queue-picker option::checkmark{order:1;margin-inline-start:auto}
+}
+@media (forced-colors:active){
+ html[data-interface-design=v2] .review-list>section{scrollbar-color:auto}
 }

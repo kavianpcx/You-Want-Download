@@ -48,7 +48,7 @@ def qa_dir(env):
     directory=Path(env['USERPROFILE'])/'qa-webview-probe'
     directory.mkdir(exist_ok=True)
     env['YWD_QA_RESULT_DIR']=str(directory)
-    for name in ['startup.json','soak.json','scroll.json','command']:
+    for name in ['startup.json','soak.json','scroll.json','transfer-patch.json','command']:
         (directory/name).unlink(missing_ok=True)
     return directory
 
@@ -83,10 +83,11 @@ def measure(exe,env,n,label):
         if samples:data['startup_sampled_peak']=dict(interval_ms=100, samples=len(samples),working_set_bytes=max(x['working_set_bytes'] for x in samples),private_bytes=max(x['private_bytes'] for x in samples))
         data.update(native_window_ms=window, webview_time_origin_from_launch_ms=data['timeOrigin']-t0,
            idle_tree_before=before,idle_tree_after=after,idle_sample_seconds=interval,cpu_core_equivalent_pct=100*(after.get('cpu_seconds',0)-before.get('cpu_seconds',0))/interval)
-        if n>=1000 and label=='first':
-            (directory/'command').write_text('scroll')
-            try:data['scroll_probe']=trace(directory,'scroll',6)
-            except AssertionError as error:data['scroll_probe_error']=str(error)
+        if n>=100 and label=='first':
+            for command,key,timeout in [('scroll','scroll_probe',6),('soak','navigation_probe',12)]:
+                (directory/'command').write_text(command)
+                try:data[key]=trace(directory,command,timeout)
+                except AssertionError as error:data[key+'_error']=str(error)
         if n in [0,10000] and label=='first':
             OUT.mkdir(exist_ok=True);w.capture_as_image().save(OUT/f'{exe.stem}-{data["design"]}-{n}.png')
         return data
@@ -195,6 +196,9 @@ def transfer_soak(exe, edition, design, repeat=0):
             report['tail_to_observed_completion_s']=finished-server_end
             report['elapsed_s_to_observed_persisted_completion']=finished-tracking['started']
             report['aggregate_mib_s']=4*file_size/1048576/report['elapsed_s_to_observed_persisted_completion']
+            if design=='v2':
+                (directory/'command').write_text('transfer-patch')
+                report['incremental_patch']=trace(directory,'transfer-patch')
             report['navigation']=[]
             for _ in range(3 if repeat==0 else 0):
                 w.set_focus();before=tree(proc)
@@ -246,6 +250,31 @@ def paired_throughput(rows):
                 median_paired_delta=statistics.median(y-x for _,x,y in valid)))
     return out
 
+def paired_startup(rows):
+    """Match baseline and candidate from one repeat, on one runner, by exact startup marker."""
+    grouped={}
+    marks={'usable_shell':'ywd-shell-usable','first_rows':'ywd-history-first-window',
+           'full_hydration':'ywd-history-complete'}
+    for row in rows:
+        if row.get('error') or row['kind'] not in ('warm','fresh-profile'): continue
+        key=(row['dataset'],row['requested_design'],row['kind'],row['repeat'])
+        grouped.setdefault(key,{})[row['edition']]=row
+    output=[]
+    for n,design,kind in sorted({k[:3] for k in grouped}):
+        for label,marker in marks.items():
+            samples=[]
+            for (size,which,phase,i),pair in sorted(grouped.items()):
+                if (size,which,phase)!=(n,design,kind) or pair.keys()!={'baseline','candidate'}:continue
+                if any(marker not in r['marks'] for r in pair.values()):continue
+                before,after=(pair[k]['webview_time_origin_from_launch_ms']+pair[k]['marks'][marker] for k in ('baseline','candidate'))
+                samples.append({'repeat':i,'baseline_ms':round(before,2),'candidate_ms':round(after,2),'delta_ms':round(after-before,2)})
+            if samples:
+                deltas=[r['delta_ms'] for r in samples]
+                output.append(dict(dataset=n,design=design,kind=kind,metric=label,pairs=len(deltas),
+                    median_paired_delta_ms=statistics.median(deltas),delta_range_ms=[min(deltas),max(deltas)],
+                    candidate_slower_pairs=sum(x>0 for x in deltas),trials=samples))
+    return output
+
 def main():
     if os.name!='nt' or os.environ.get('GITHUB_ACTIONS')!='true':raise RuntimeError('Disposable Windows GitHub runner only')
     OUT.mkdir(exist_ok=True)
@@ -253,10 +282,13 @@ def main():
     requested=os.environ.get('YWD_PERF_DESIGN','')
     group=os.environ.get('YWD_PERF_GROUP','')
     designs=[requested] if requested in ('original','v2') else ['original','v2']
-    datasets={'small':[0,10],'medium':[100,1000],'large':[5000,10000]}.get(group,[0,10,100,1000,5000,10000])
+    targeted=group in ('warm-prior','warm-public')
+    repeats=int(os.environ.get('YWD_PERF_REPEATS') or (8 if targeted else 3))
+    if repeats not in range(1,11):raise ValueError('YWD_PERF_REPEATS must be between 1 and 10')
+    datasets={'patch-live':[],'fresh100':[100],'warm-prior':[10000],'warm-public':[10000],'small':[0,10],'medium':[100,1000],'large':[5000,10000]}.get(group,[0,10,100,1000,5000,10000])
     limits={'cold':'First launch with a new WebView user-data directory; OS disk cache is not flushed. Baseline/candidate alternate order.',
             'warm':'Second process launch with the same profile, still a new main process.',
-            'sampling':'Three fresh-profile / warm pairs per design, edition, dataset; small sample p95 is descriptive.',
+            'sampling':f'{repeats} fresh-profile / warm pairs per design, edition, dataset; sample p95 is descriptive. Exact-marker per-pair deltas are also reported; no interpolation of missing baseline markers.',
             'memory':'Descendants visible to psutil only; no excluded/shared process attribution or lifetime peak claimed. Startup peak is sampled at 100ms before and after ready.',
             'pressure':'Optional bounded single-process CPU workload; no memory/storage pressure imposed on hosted Windows.',
             'missing':'No OS-exhaustion tests, Internet/maximum throughput claims, GPU benchmarks, or true system-cold result. Historical baseline lacks production hydration marks.',
@@ -264,8 +296,8 @@ def main():
             'transfer_soak':'Four paired trials per build/design, alternated order on the same runner, each with four overlapping 16-MiB loopback files and SHA-256 verification. Report first long request to final server write separately from durable client completion; server writes can be buffered. CPU covers living descendants only. First trial also performs 120 DOM navigation switches; not physical input or a long-duration leak test.',
             'native_window':'First UIA visibility observation includes probe overhead; not the usable shell milestone.'}
     def save():
-        (OUT/'windows-performance.json').write_text(json.dumps(dict(host=platform.platform(),cpu_count=os.cpu_count(),physical_ram=psutil.virtual_memory().total,limits=limits,scenarios=rows,summary=summary(rows),transfer_soak=soaks,paired_throughput=paired_throughput(soaks)),indent=2))
-    for design in designs if group in ('','small') else []:
+        (OUT/'windows-performance.json').write_text(json.dumps(dict(host=platform.platform(),cpu_count=os.cpu_count(),physical_ram=psutil.virtual_memory().total,source=dict(baseline=os.environ.get('YWD_PERF_BASELINE_SHA'),candidate=os.environ.get('YWD_PERF_CANDIDATE_SHA')),limits=limits,scenarios=rows,summary=summary(rows),paired_startup=paired_startup(rows),transfer_soak=soaks,paired_throughput=paired_throughput(soaks)),indent=2))
+    for design in designs if group in ('','small','patch-live') else []:
         for repeat in range(4):
             executions=list(zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])))
             if repeat%2:executions.reverse()
@@ -276,7 +308,7 @@ def main():
                 print('transfer-soak',repeat,edition,design,result.get('error','ok'),flush=True)
     for n in datasets:
       for design in designs:
-       for repeat in range(3):
+       for repeat in range(repeats):
         executions=list(zip(['baseline','candidate'],map(lambda p:Path(p).resolve(strict=True),sys.argv[1:3])))
         if repeat%2:executions.reverse()
         for edition,exe in executions:

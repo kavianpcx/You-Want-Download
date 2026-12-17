@@ -6,10 +6,10 @@ const queueCompanion = window.ywdQueueCompanion;
 const propertiesCompanion = window.ywdPropertiesCompanion;
 const backend = propertiesCompanion?.api || queueCompanion?.api || window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
-let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.5.36' };
+let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.5.37' };
 let view = 'all', query = '', selected = null;
 const selectedIds = new Set(), busyRows = new Set();
-let selectionAnchor = null, contextRow = null, contextScrollTop = 0;
+let selectionAnchor = null, contextRow = null, contextInvoker = null, contextScrollTop = 0;
 let detailsID = null, deferredDetailsFor = null, detailsTimer = 0;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
 const samples = [
@@ -30,13 +30,14 @@ const mock = {
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
  ResumeAll:async()=>{state.items.filter(i=>i.status==='paused').forEach(i=>i.status='queued');refresh()},
  ClearCompleted:async()=>{state.items=state.items.filter(i=>i.status!=='completed');refresh()}, OpenDownloadDirectory:async()=>{},
- CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.5.36'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
+ CheckUpdate:async()=>({status:'current',message:'Preview only. Update checks require the installed application.',version:'0.5.37'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
 };
 const api = preview ? mock : backend;
 let updateController = null;
 const customSelects = new Map();
 let customSelectDismissBound=false;
 let selectCounter = 0;
+let openV2Select = null;
 function updateWindowControls(maximized) {
  const button=document.querySelector('[data-window="maximize"]');
  if(!button)return;
@@ -45,6 +46,7 @@ function updateWindowControls(maximized) {
  button.querySelector('use').setAttribute('href',maximized?'#i-window-restore':'#i-window-maximize');
 }
 function closeSelect(control,restoreFocus=false) {
+ if(openV2Select===control)openV2Select=null;
  control.classList.remove('is-open','opens-up');
  const trigger=control.querySelector('.select-trigger');
  const popup=control._selectPopup;
@@ -88,7 +90,7 @@ function syncCustomSelect(select) {
  if(trigger.disabled&&control.classList.contains('is-open'))closeSelect(control);
 }
 function enhanceSelects(root=document) {
- for(const select of root.querySelectorAll('select:not([data-native-select])')){
+ for(const select of root.querySelectorAll('select:not([data-native-select]),select[data-v2-enhanced-select]')){
    if(customSelects.has(select))continue;
    const control=document.createElement('div');
    control.className='select-control';
@@ -159,6 +161,49 @@ function enhanceSelects(root=document) {
      index=Math.max(0,Math.min(activeOptions.length-1,index+delta));
      activate(activeOptions[index]);
    };
+   // Portaling escapes clipping, but a scrolled-away trigger must not leave
+   // an orphaned listbox floating above the next setting.
+   const visibleV2Anchor=(rect,host,bounds)=>{
+     let {left,right,top,bottom}=bounds;
+     for(let frame=control.parentElement;frame&&frame!==host;frame=frame.parentElement){
+       const style=getComputedStyle(frame);
+       if(style.overflowX==='visible'&&style.overflowY==='visible')continue;
+       const box=frame.getBoundingClientRect();
+       if(style.overflowX!=='visible'){
+         left=Math.max(left,box.left);right=Math.min(right,box.right);
+       }
+       if(style.overflowY!=='visible'){
+         top=Math.max(top,box.top);bottom=Math.min(bottom,box.bottom);
+       }
+     }
+     return rect.right>left&&rect.left<right&&rect.bottom>top&&rect.top<bottom;
+   };
+   const placeV2Popup=(rect,host,bounds)=>{
+     const gutter=8,gap=5;
+     const below=bounds.bottom-rect.bottom-gutter-gap;
+     const above=rect.top-bounds.top-gutter-gap;
+     const available=Math.max(above,below);
+     if(available<44||!visibleV2Anchor(rect,host,bounds)){closeSelect(control);return false;}
+     if(popup.parentNode!==host)host.append(popup);
+     popup.hidden=false;
+     popup.style.position='fixed';
+     // Use actual option width: a minute picker should not have the same
+     // footprint as a language menu. CSS allows unbroken values to wrap.
+     const maxWidth=Math.min(bounds.right-bounds.left-2*gutter,Math.max(288,rect.width));
+     popup.style.setProperty('--v2-listbox-min',Math.min(rect.width,maxWidth)+'px');
+     popup.style.setProperty('--v2-listbox-max',maxWidth+'px');
+     const width=popup.offsetWidth;
+     const preferredLeft=getComputedStyle(control).direction==='rtl'?rect.right-width:rect.left;
+     popup.style.left=Math.max(bounds.left+gutter,Math.min(preferredLeft,bounds.right-width-gutter))+'px';
+     const height=Math.min(332,available);
+     popup.style.maxHeight=height+'px';
+     const desired=Math.min(height,popup.scrollHeight+2);
+     const up=below<desired&&above>below;
+     popup.style.maxHeight=Math.min(height,up?above:below)+'px';
+     popup.classList.toggle('opens-up',up);
+     popup.style.top=(up?rect.top-popup.offsetHeight-gap:rect.bottom+gap)+'px';
+     return true;
+   };
    const placePopup=()=>{
      const rect=trigger.getBoundingClientRect();
      const host=control.closest('dialog')||document.body;
@@ -167,6 +212,7 @@ function enhanceSelects(root=document) {
        if(control.classList.contains('is-open'))closeSelect(control);
        return false;
      }
+     if(isV2())return placeV2Popup(rect,host,{top:Math.max(0,bounds.top),left:Math.max(0,bounds.left),right:Math.min(innerWidth,bounds.right),bottom:Math.min(innerHeight,bounds.bottom)});
      const maxHeight=Math.min(230,innerHeight*.45,bounds.bottom-bounds.top-12);
      const desiredHeight=Math.min(options.length*35+10,maxHeight);
      const spaceAbove=rect.top-bounds.top-6;
@@ -188,8 +234,14 @@ function enhanceSelects(root=document) {
    const open=()=>{
      syncCustomSelect(select);
      if(trigger.disabled)return;
-     for(const other of customSelects.values())if(other!==control&&other.classList.contains('is-open'))closeSelect(other);
+     const v2=isV2();
+     if(v2){
+       if(openV2Select&&openV2Select!==control)closeSelect(openV2Select);
+     }else{
+       for(const other of customSelects.values())if(other!==control&&other.classList.contains('is-open'))closeSelect(other);
+     }
      if(!placePopup())return;
+     if(v2)openV2Select=control;
      control.classList.add('is-open');
      trigger.setAttribute('aria-expanded','true');
      const activeOptions=enabledOptions();
@@ -234,6 +286,7 @@ function enhanceSelects(root=document) {
        }
      }
    });
+   trigger.addEventListener('blur',()=>{if(isV2()&&control.classList.contains('is-open'))closeSelect(control);});
    popup.addEventListener('keydown',event=>{
      const activeOptions=enabledOptions();
      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
@@ -262,12 +315,25 @@ function enhanceSelects(root=document) {
  }
  if(customSelectDismissBound)return;
  customSelectDismissBound=true;
+ window.addEventListener('resize',()=>{
+   if(isV2())openV2Select?._placePopup();
+ },{passive:true});
  document.addEventListener('pointerdown',event=>{
+   if(isV2()){
+     const control=openV2Select;
+     if(control&&!control.contains(event.target)&&!control._selectPopup.contains(event.target))closeSelect(control);
+     return;
+   }
    for(const control of customSelects.values()){
      if(control.classList.contains('is-open')&&!control.contains(event.target)&&!control._selectPopup.contains(event.target))closeSelect(control);
    }
  });
  document.addEventListener('scroll',event=>{
+   if(isV2()){
+     const control=openV2Select;
+     if(control&&event.target!==control._selectPopup&&event.target.contains?.(control))control._placePopup();
+     return;
+   }
    for(const control of customSelects.values()){
      if(control.classList.contains('is-open')&&event.target!==control._selectPopup&&event.target.contains?.(control))control._placePopup();
    }
@@ -466,11 +532,12 @@ function closeDownloadMenu(restore=false){
  const menu=$('download-context');
  if(menu.hidden)return;
  menu.hidden=true;
+ menu._positionV2=null;
  if(restore){
   const row=[...$('download-list').children].find(r=>r.dataset.id===contextRow);
-  (row||$('download-list')).focus({preventScroll:true});
+  ((contextInvoker?.isConnected&&contextInvoker)||row||$('download-list')).focus({preventScroll:true});
  }
- contextRow=null;
+ contextRow=null;contextInvoker=null;
 }
 const removeDialog=$('remove-download-dialog');
 let removeAction=null;
@@ -510,13 +577,16 @@ function enableCompletedFileActions({windows,open},item,current,onShow){
   if(changed)onShow?.();
  }).catch(()=>{});
 }
-function showDownloadMenu(i,x,y){
- if(!selectedIds.has(i.id))selectRow(i.id);
- const selectedNow=()=>selectedItems();
+function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
+ const packageScope=isV2()&&packageIds?new Set(packageIds):null;
+ if(!packageScope&&!selectedIds.has(i.id))selectRow(i.id);
+ // A package is a presentation group, not a transfer. Resolve its real parts
+ // again when an action is chosen, without replacing the user's selection.
+ const selectedNow=()=>packageScope?state.items.filter(item=>packageScope.has(item.id)):selectedItems();
  const group=selectedNow();
  if(!group.length)return;
  const menu=$('download-context');
- contextRow=i.id;
+ contextRow=i.id;contextInvoker=isV2()?invoker:null;
  contextScrollTop=$('download-list').scrollTop;
  menu.replaceChildren();
  const add=(name,glyph,action,enabled=true,hint='',submenu=false)=>{
@@ -537,24 +607,38 @@ function showDownloadMenu(i,x,y){
   menu.append(b);
   return b;
  };
- const suffix=group.length>1?' selected':'';
+ const section=()=>{
+  if(!isV2())return;
+  const line=el('div');line.setAttribute('role','separator');menu.append(line);
+ };
+ const suffix=packageScope||group.length>1?' selected':'';
  add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
  add('Resume'+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
- if(group.length===1 && group[0].status==='error'){
+ if(!packageScope&&group.length===1&&group[0].status==='error'){
   if(api?.ResumePlain) add('Retry with one connection','play',jobs=>task('ResumePlain',jobs[0].id),canResume(group[0])&&!group[0].mirrorUrl&&!group[0].directRefresh);
   if(api?.OpenDownloadInBrowser) add('Open link in browser','link',jobs=>task('OpenDownloadInBrowser',jobs[0].id),true);
  }
- add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
+ section();
+ if(!packageScope)add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
  add('Add to queue…','queue',(jobs,anchor,button)=>window.openYwdQueueAssignment?.(
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
    group.every(j=>!busyRows.has(j.id)&&j.status!=='completed'),
    'Choose a destination. Running files pause without losing progress.',true);
- add(isV2()?'Download properties…':'Properties…','info',()=>openPropertiesSurface(i.id),true);
- if(group.length===1){
+ if(!packageScope){
+  const propertiesAction=add(isV2()?'Download properties…':'Properties…',isV2()?'file':'info',()=>openPropertiesSurface(i.id),true);
+  if(isV2()&&group.length===1){
+   const key=el('kbd','v2-menu-shortcut','Alt+Enter');
+   key.setAttribute('aria-hidden','true');
+   key.dir='ltr';
+   propertiesAction.setAttribute('aria-keyshortcuts','Alt+Enter');
+   propertiesAction.append(key);
+  }
+ }
+ if(!packageScope&&group.length===1){
   const job=group[0];
   if(job.target)add('Copy destination path','clipboard',jobs=>{if(jobs.length===1)void copyPropertyValue(jobs[0].target)});
   if(job.status==='completed'){
-   const windows=api?.ShowWindowsProperties?add('Windows Properties…','info',jobs=>{if(jobs.length===1)void task('ShowWindowsProperties',jobs[0].id)},false):null;
+   const windows=api?.ShowWindowsProperties?add('Windows Properties…',isV2()?'windows':'info',jobs=>{if(jobs.length===1)void task('ShowWindowsProperties',jobs[0].id)},false):null;
    const open=api?.OpenFile?add('Open file','download',jobs=>{if(jobs.length===1)void task('OpenFile',jobs[0].id)},false):null;
    enableCompletedFileActions({windows,open},job,
     ()=>!menu.hidden&&contextRow===i.id&&selectedNow().length===1&&selectedNow()[0].id===job.id,positionMenu);
@@ -569,13 +653,29 @@ function showDownloadMenu(i,x,y){
   const msg=jobs.length===1?`Remove "${jobs[0].fileName}" from the list?`:`Remove ${jobs.length} downloads from the list?`;
   confirmDownloadRemoval('Remove from list?',msg,'Remove',()=>runRows('Remove',jobs));
  };
+ section();
  add('Remove'+suffix+'…','trash',remove,group.every(j=>!busyRows.has(j.id)));
  menu.hidden=false;
+ const anchor=invoker&&invoker!==invoker.closest('[data-id]')?invoker.getBoundingClientRect():null;
+ const relativeAnchor=anchor?{x:x-anchor.left,y:y-anchor.top}:null;
  function positionMenu(){
+  if(menu.hidden)return;
   const bounds=menu.getBoundingClientRect();
+  if(isV2()){
+   const edge=8,rtl=getComputedStyle(menu).direction==='rtl';
+   const next=relativeAnchor&&invoker.isConnected?invoker.getBoundingClientRect():null;
+   const originX=next?.width?next.left+relativeAnchor.x:x;
+   const originY=next?.height?next.top+relativeAnchor.y:y;
+   const preferred=rtl?originX-bounds.width:originX;
+   const top=originY+bounds.height+edge>innerHeight&&originY-bounds.height>=edge?originY-bounds.height:originY;
+   menu.style.left=Math.max(edge,Math.min(preferred,innerWidth-bounds.width-edge))+'px';
+   menu.style.top=Math.max(edge,Math.min(top,innerHeight-bounds.height-edge))+'px';
+   return;
+  }
   menu.style.left=Math.max(4,Math.min(x,innerWidth-bounds.width-4))+'px';
   menu.style.top=Math.max(4,Math.min(y,innerHeight-bounds.height-4))+'px';
  }
+ if(isV2())menu._positionV2=positionMenu;
  positionMenu();
  menu.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
 }
@@ -628,8 +728,8 @@ function row(i){
  toggle.addEventListener('click',e=>{e.stopPropagation();if(method)runRows(method,[i])});
  const more=el('button','row-action row-more');more.type='button';more.dataset.part='more';more.title='More actions';
  more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-label','More actions for '+i.fileName);more.append(icon('more'));
- const openFromButton=anchor=>{const b=anchor.getBoundingClientRect();showDownloadMenu(i,b.right-180,b.bottom+4)};
- more.addEventListener('click',e=>{e.stopPropagation();openFromButton(more)});
+ const openFromButton=(anchor,invoker)=>{const b=anchor.getBoundingClientRect();showDownloadMenu(i,b.right-180,b.bottom+4,invoker)};
+ more.addEventListener('click',e=>{e.stopPropagation();openFromButton(more,more)});
  controls.append(toggle,more);
  for(const cell of [file,size,progress,status,speed,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
  r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:true,detailsNow:i.status!=='completed'}));
@@ -1013,7 +1113,7 @@ function bindClicks(){
  $('download-context').addEventListener('keydown',e=>{
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDownloadMenu(true);return}
    if(e.key==='Tab'){closeDownloadMenu(true);return}
-   if(e.key==='ArrowRight'&&document.activeElement?.matches('button[aria-haspopup]')){e.preventDefault();document.activeElement.click();return}
+   if(e.key===(isV2()&&getComputedStyle(e.currentTarget).direction==='rtl'?'ArrowLeft':'ArrowRight')&&document.activeElement?.matches('button[aria-haspopup]')){e.preventDefault();document.activeElement.click();return}
    const buttons=[...$('download-context').querySelectorAll('button:not(:disabled)')];
    if(!buttons.length)return;
    const index=buttons.indexOf(document.activeElement);
@@ -1031,7 +1131,11 @@ function bindClicks(){
    focusDownloadIndex(e.key==='Home'?0:e.key==='End'?listRows.length-1:Math.min(listRows.length-1,pos));
  });
  window.addEventListener('resize',scheduleDownloadWindow);
- window.addEventListener('resize',()=>{if(!$('download-context').querySelector('[aria-expanded=true]'))closeDownloadMenu()});
+ window.addEventListener('resize',()=>{
+  const menu=$('download-context');
+  if(isV2()){menu._positionV2?.();return;}
+  if(!menu.querySelector('[aria-expanded=true]'))closeDownloadMenu();
+ });
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openPropertiesSurface(items[0].id)});
  $('close-details').addEventListener('click',()=>{closeDetails();renderSelected()});
  settingsForm.addEventListener('input',showSettingsDraft);
@@ -1366,36 +1470,55 @@ function propertiesUpdate(){
  const configured=propertiesCompanion?propConfigured:state.settings?.segments;
  const extension=item?.fileName?.match(/[^\s./\\]([.][a-z0-9]{1,12})$/i)?.[1]?.toUpperCase()||'';
  const queueName=item?.queueId?(propertiesCompanion?propQueueName:state.queues?.find(q=>q.id===item.queueId)?.name)||'':'';
- const values=item?[
+ const facts=item?[
   ['File type',extension||'Unknown type',!!extension],
   ['Queue',queueName||'—',true],
-  ...(added&&!isNaN(added)?[['Date added',added.toLocaleString(document.documentElement.lang||undefined)]]:[]),
+  ...(added&&!isNaN(added)?[['Date added',added.toLocaleString(document.documentElement.lang||undefined)]]:[])
+ ]:[];
+ const transfer=item?[
   ['Downloaded',formatSize(item.downloaded)+' / '+formatSize(item.total)],
   ...(item.total!=null?[['Remaining',formatSize(Math.max(0,item.total-(item.downloaded||0)))]]:[]),
-  ...(item.status==='downloading'?[['Live speed',formatSpeed(item.speed)],['Time remaining',formatETA(item)]]:[]),
+  ...(item.status==='downloading'?[['Live speed',formatSpeed(item.speed)],['Time remaining',formatETA(item)]]:[])
+ ]:[];
+ const diagnostics=item?[
   ...(Number.isInteger(configured)&&configured>0?[['Configured default connections',String(configured)]]:[]),
   ...(item.singleConnection?[['Transfer mode','Single stream']]:item.parts?.length?[['Planned ranges',String(item.parts.length)]]:[]),
   ['Integrity check',item.verified?'SHA-256 verified':item.sha256?'SHA-256 supplied':'—']
  ]:[];
- const summaryShape=JSON.stringify(values.map(([label])=>label));
- if(summary.dataset.shape!==summaryShape){
-  summary.dataset.shape=summaryShape;summary.hidden=!values.length;
-  summary.replaceChildren(...values.map(([label])=>{
-   const term=el('dt','',label), data=el('dd');
-   const wrapper=el('div');wrapper.append(term,data);return wrapper;
-  }));
+ const info=$('properties-facts'), advanced=$('properties-diagnostics');
+ if(info&&advanced){
+  renderPropertyValues(summary,transfer);
+  renderPropertyValues(info,facts);
+  renderPropertyValues(advanced,diagnostics);
+  technical.hidden=!(item?.target||item?.sha256||diagnostics.length);
+  const progress=$('properties-progress'), total=Number(item?.total);
+  progress.hidden=!(total>0&&Number.isFinite(total)&&item.downloaded>=0);
+  if(!progress.hidden){
+   const value=Math.min(1,item.downloaded/total);
+   if(progress.value!==value)progress.value=value;
+  }
+ }else renderPropertyValues(summary,[...facts,...transfer,...diagnostics]);
+ function renderPropertyValues(list, values){
+  const summaryShape=JSON.stringify(values.map(([label])=>label));
+  if(list.dataset.shape!==summaryShape){
+   list.dataset.shape=summaryShape;list.hidden=!values.length;
+   list.replaceChildren(...values.map(([label])=>{
+    const term=el('dt','',label), data=el('dd');
+    const wrapper=el('div');wrapper.append(term,data);return wrapper;
+   }));
+  }
+  values.forEach(([label,value,literalValue],index)=>{
+   const data=list.children[index].lastElementChild;
+   const literal=/^[\d—]/u.test(value);
+   if(literal)data.dir='ltr';else data.removeAttribute('dir');
+   if(label==='Queue'&&queueName)data.dir='auto';
+   else if(literalValue)data.dir='ltr';
+   data.toggleAttribute('data-no-translate',literal||!!literalValue);
+   if(label==='Queue'&&queueName)data.title=queueName;
+   else data.removeAttribute('title');
+   if(data.textContent!==value)data.textContent=value;
+  });
  }
- values.forEach(([label,value,literalValue],index)=>{
-  const data=summary.children[index].lastElementChild;
-  const literal=/^[\d—]/u.test(value);
-  if(literal)data.dir='ltr';else data.removeAttribute('dir');
-  if(label==='Queue'&&queueName)data.dir='auto';
-  else if(literalValue)data.dir='ltr';
-  data.toggleAttribute('data-no-translate',literal||!!literalValue);
-  if(label==='Queue'&&queueName)data.title=queueName;
-  else data.removeAttribute('title');
-  if(data.textContent!==value)data.textContent=value;
- });
  let help=editable?'Changing only the name keeps saved data. Paused downloads resume only when you choose to.':item?.status==='completed'?'Completed downloads are read-only.':'Pause this download before editing.';
  if(editable&&item?.mirrorUrl)help='A replacement server is selected. Resume checks the finished file against the original SHA-256. Paste the original URL again to switch back.';
  if(keep){
@@ -1430,10 +1553,49 @@ async function openPropertiesSurface(id, url=''){
   openDownloadProperties(id,url);
  }finally{propertiesOpening=false}
 }
+// Keep Original markup/scroll behavior intact; only the V2 form separates
+// the editable body from the draggable title and the action footer.
+function prepareV2Properties() {
+ const root=document.documentElement;
+ if(root.dataset.interfaceDesign!=='v2'&&root.dataset.propertiesDesign!=='v2')return;
+ const form=$('properties-form');
+ if(form.querySelector('.properties-body'))return;
+ const head=form.querySelector('.dialog-head'), footer=form.querySelector('.properties-footer');
+ const body=el('div','properties-body'), fields=el('section','properties-fields');
+ const summary=el('section','properties-summary');
+ const info=el('section','properties-facts');
+ const facts=el('dl','properties-transfer');facts.id='properties-facts';
+ info.append(el('h3','','File information'),facts);
+ const progress=document.createElement('progress');progress.id='properties-progress';
+ progress.max=1;progress.hidden=true;progress.setAttribute('aria-hidden','true');
+ summary.append(el('h3','','Transfer'),progress,$('properties-transfer'));
+ const identity=form.querySelector('.properties-identity');
+ body.append(identity,summary,info);
+ fields.append(el('h3','','Location and source'));
+ const advanced=$('properties-technical');
+ advanced.querySelector('summary').textContent='Advanced';
+ const diagnostics=el('dl','properties-transfer');diagnostics.id='properties-diagnostics';
+ advanced.children[0].after(diagnostics);
+ const bindCopy=(field,button)=>{
+  const label=button.textContent;
+  button.replaceChildren(icon('clipboard'),el('span','properties-copy-label',label));
+  button.title=label;
+  const control=el('div','properties-field-action');
+  const fieldLabel=field.closest('label');
+  fieldLabel.before(control);control.append(fieldLabel,button);
+ };
+ bindCopy($('properties-url'),propCopyLink);
+ bindCopy($('properties-folder'),propCopyPath);
+ bindCopy($('properties-name'),propCopyName);
+ propWindows.prepend(icon('windows'));
+ for(const node of [...form.children])if(node!==head&&node!==footer)fields.append(node);
+ body.append(fields);head.after(body);
+}
 function openDownloadProperties(id,replacementURL){
  if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
  const item=state.items.find(i=>i.id===id);
  if(!item)return;
+ prepareV2Properties();
  propID=id;propNeedsRestart=false;propNativeKey='';propWindows.hidden=true;
  $('properties-technical').open=false;
  const identity=$('properties-identity-name'), source=$('properties-identity-source'), glyph=$('properties-file-icon');

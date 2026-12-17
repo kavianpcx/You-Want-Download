@@ -18,14 +18,48 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
   """)
   p.goto(f'http://127.0.0.1:{server.server_port}/?existing')
   p.wait_for_function('window.designReady')
+  # Audit the rendered dynamic summary, not just the static phrase table.
+  # Use an independently verified fixture count and locale digits.
+  totals=p.evaluate("""() => [test.items.length,
+    test.items.filter(j=>j.status==='downloading').length,
+    test.items.filter(j=>j.status==='queued'||j.queueHeld).length]""")
+  summary_prefixes={
+    'en':(' downloads',' active',' queued'),
+    'fa':(' دانلود',' فعال',' در صف'),
+    'tr':(' indirme',' etkin',' kuyrukta'),
+    'ja':('ダウンロード ','実行中 ','待機中 '),
+    'ko':('다운로드 ','진행 중 ','대기 중 '),
+    'zh-Hans':('下载 ','进行中 ','排队中 '),
+    'ar':('التنزيلات: ','النشطة: ','في الانتظار: '),
+    'es':('Descargas: ','Activas: ','En cola: '),
+    'de':('Downloads: ','Aktiv: ','Wartend: '),
+    'fr':('Téléchargements : ','Actifs : ','En attente : ')
+  }
+  def check_summary(lang):
+   digits=p.evaluate("([lang,totals])=>totals.map(n=>new Intl.NumberFormat(lang).format(n))",[lang,totals])
+   prefix=summary_prefixes[lang]
+   if lang in ('en','fa','tr'):parts=[str(n)+label for n,label in zip(digits,prefix)]
+   else:
+    unit={'ja':' 件','ko':'개','zh-Hans':' 项'}.get(lang,'')
+    parts=[label+str(n)+unit for n,label in zip(digits,prefix)]
+   overview=p.locator('.v2-download-summary')
+   expect(overview).to_have_text(parts[0])
+   assert overview.evaluate('e=>getComputedStyle(e).direction')==('rtl' if lang in ('fa','ar') else 'ltr')
+   if lang in ('fa','ar'):
+    p.set_viewport_size({'width':800,'height':560})
+    # Ensure compact layout renders the same complete phrase.
+    expect(overview).to_be_in_viewport()
+    assert overview.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+    p.set_viewport_size({'width':1440,'height':900})
   for lang in ['fa','ar','en']:
    p.evaluate('l=>window.ywdSetLanguage(l)',lang)
    assert p.locator('html').get_attribute('dir')==('ltr' if lang=='en' else 'rtl')
+   check_summary(lang)
    status=p.locator('.v2-global-waiting').inner_text()
    assert ('queued' in status) == (lang=='en'), (lang,status)
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.text_content()=='One.zip'
    assert p.locator('.file-text strong').filter(has_text='One.zip').first.evaluate("e=>getComputedStyle(e).direction")=='ltr'
-   expect(p.locator('.v2-list-selection span')).to_have_text({'en':'Select all','fa':'انتخاب همه','ar':'تحديد الكل'}[lang])
+   expect(p.locator('.v2-list-selection input')).to_have_accessible_name({'en':'Select all visible downloads','fa':'انتخاب همهٔ دانلودهای قابل مشاهده','ar':'تحديد كل التنزيلات الظاهرة'}[lang])
    expect(p.locator('[data-id="missing-link"] .v2-row-error')).to_have_text({
      'en':'The file is no longer available from this link.',
      'fa':'فایل دیگر از این لینک در دسترس نیست.',
@@ -35,7 +69,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
    p.locator('#open-named-queues').click()
    p.locator('#queues-dialog[open]').wait_for()
    expect(p.locator('#queue-selected-name')).to_have_text('Night transfers')
-   expect(p.locator('.v2-queue-card-data').first).to_have_text(re.compile({'en':'downloads','fa':'دانلود','ar':'التنزيلات'}[lang]))
+   expect(p.locator('#queue-list')).to_be_hidden()
+   expect(p.locator('#queue-summary')).not_to_be_empty()
    expect(p.locator('.v2-queue-overflow summary').first).to_have_attribute('aria-label',re.compile({'en':'Queue actions','fa':'عملیات صف','ar':'إجراءات قائمة الانتظار'}[lang]))
    p.evaluate("switchView('all')")
    p.keyboard.press('Control+n')
@@ -51,7 +86,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
   for lang in ['de','es','fr','ja','ko','tr','zh-Hans']:
    p.evaluate('l=>window.ywdSetLanguage(l)',lang)
    assert p.locator('html').get_attribute('lang')==lang
-   expect(p.locator('.v2-list-selection span')).not_to_have_text('Select all')
+   check_summary(lang)
+   expect(p.locator('.v2-list-selection input')).not_to_have_accessible_name('Select all visible downloads')
    p.evaluate("report('Settings saved.','success')")
    expect(p.locator('#toast-copy')).not_to_have_text('Settings saved.')
   print('PASS: V2 10-language switch; detailed English, Persian and Arabic queue, toast and bidi checks')
