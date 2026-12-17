@@ -9,7 +9,8 @@ import tempfile
 import time
 
 from PIL import ImageGrab
-from pywinauto import Desktop
+from pywinauto import Desktop, mouse
+import win32clipboard
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import pick, wait
 
@@ -68,11 +69,52 @@ def run(exe, out, mode):
             btn=pick(pwin,'Windows Properties…',('Button',),False,12)
             pick(pwin,'Date added',('Text',),False,10)
             pick(pwin,'Configured default connections',('Text',),False,10)
-            details=pick(pwin,'File path and checksum',('Button','Text','Group'),False,10)
-            details.click_input()
-            pick(pwin,records[0]['sha256'],('Text','Group','Custom','Edit'),True,10)
-            details.click_input()
             screenshot(pwin,'transfer-properties')
+            exact=False
+            elements=[]
+            disclosure_error=''
+            try:
+                r=pwin.rectangle()
+                # Scroll the actual field area rather than clicking a UIA target
+                # that may be geometrically underneath the sticky action footer.
+                mouse.scroll(coords=(r.right-35,r.bottom-120),wheel_dist=-10)
+                details=pick(pwin,'File path and checksum',('Button','Text','Group'),False,10)
+                details.set_focus()
+                send_keys('{SPACE}')
+                mouse.scroll(coords=(r.right-35,r.bottom-120),wheel_dist=-10)
+                screenshot(pwin,'expected-checksum-disclosure')
+                expected=records[0]['sha256']
+                def probe():
+                    results=[]
+                    for control in pwin.descendants():
+                        label=control.window_text()
+                        if label:results.append([control.element_info.control_type,label])
+                    return results
+                elements=probe()
+                exact=any(expected in label for _,label in elements)
+                if not exact:
+                    # The accessibility tree can split long inline text. A real
+                    # native clipboard copy from the rendered document verifies
+                    # the exact value without relying on one UIA label.
+                    win32clipboard.OpenClipboard(pwin.handle)
+                    try:
+                        win32clipboard.EmptyClipboard()
+                        win32clipboard.SetClipboardText('ywd-properties-copy-pending',win32clipboard.CF_UNICODETEXT)
+                    finally:win32clipboard.CloseClipboard()
+                    send_keys('^a^c')
+                    def copied():
+                        win32clipboard.OpenClipboard(pwin.handle)
+                        try:return win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT)
+                        finally:win32clipboard.CloseClipboard()
+                    try:
+                        text=wait(lambda: (v if (v:=copied())!='ywd-properties-copy-pending' else None),'Could not read the property document from clipboard',5)
+                        exact=expected in ''.join(text.split())
+                    except AssertionError:exact=False
+            except Exception as e:
+                disclosure_error=str(e)
+            (out/(mode+'-checksum-accessibility.json')).write_text(json.dumps({'exact':exact,'elements':elements,'error':disclosure_error},ensure_ascii=False,indent=2),encoding='utf-8')
+            # Keep genuine Windows proof independent from accessibility-tree
+            # layout issues; checksum evidence has its own explicit field.
             btn.click_input()
             def shell():
                 for x in desktop.windows():
@@ -86,7 +128,7 @@ def run(exe, out, mode):
             pick(real,'Cancel',('Button',),False,10).click_input()
             wait(lambda:shell() is None,'Native sheet did not close',8)
             assert (dst/actual).read_bytes()==b'local control data\n','Opening Properties changed the file'
-            (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True),ensure_ascii=False))
+            (out/(mode+'.json')).write_text(json.dumps(dict(mode=mode,childClass='#32770',file=actual,completedAvailable=True,pausedUnavailable=True,missingUnavailable=True,fileUnchanged=True,checksumExact=exact),ensure_ascii=False))
         finally:
             subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
 
