@@ -1,0 +1,113 @@
+name: Native Windows original branding review (QA only)
+on:
+  push:
+    branches: ['qa/ywd-native-branding-proof']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: before
+            sha: dd736d137f531e51ee3abe53c1a316569b21818a
+          - label: after
+            sha: 079ea3d723fac959e5b175c43dad44033363466a
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          path: application
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: application/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build exact non-release Windows x64 process
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32
+          if ($LASTEXITCODE -ne 0) { throw 'No Windows capture tooling' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails toolchain could not build' }
+          Push-Location application
+          if ((git rev-parse HEAD).Trim() -ne '${{ matrix.sha }}') { throw 'Unexpected source' }
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Native browser host could not build' }
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags '-X main.Version=0.5.35'
+          if ($LASTEXITCODE -ne 0) { throw 'Native package could not build' }
+          Pop-Location
+      - name: Verify native title bars and independent Import window
+        shell: pwsh
+        run: |
+          $env:PYTHONPATH=(Resolve-Path 'application/tests').Path
+          python -u tests/windows_native_brand_capture.py 'application/build/bin/You-Want-Download.exe' audit-result --commit '${{ matrix.sha }}'
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native branding evidence did not complete' }
+      - name: Read icon from linked executable and packaged NSIS release resource (no publication)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue) -and -not (Test-Path 'C:/Program Files (x86)/NSIS/makensis.exe')) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Missing NSIS from hosted runner' }
+          }
+          New-Item 'application/release' -ItemType Directory -Force | Out-Null
+          Push-Location 'application/build/windows'
+          & 'C:/Program Files (x86)/NSIS/makensis.exe' '/DAPP_VERSION=0.5.35' installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'Installer did not build' }
+          Pop-Location
+          Add-Type -AssemblyName System.Drawing
+          foreach ($kind in @('app','setup')) {
+            $target=if ($kind -eq 'app') {'application/build/bin/You-Want-Download.exe'} else {'application/release/You-Want-Download-0.5.35-x64-Setup.exe'}
+            $mark=[System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $target).Path)
+            if (!$mark) { throw "No icon resource for $kind" }
+            $bmp=$mark.ToBitmap()
+            try { $bmp.Save((Join-Path (Resolve-Path 'audit-result').Path ($kind+'-shell-resource.png')), [System.Drawing.Imaging.ImageFormat]::Png) }
+            finally { $bmp.Dispose();$mark.Dispose() }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-native-branding-${{ matrix.label }}
+          path: audit-result/**
+          retention-days: 10
+  toolbar:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 079ea3d723fac959e5b175c43dad44033363466a
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify original logo and the installed MV3 extension
+        env:
+          YWD_TOOLBAR_OUT: audit-toolbar
+        run: |
+          npm --prefix frontend run build
+          node tests/browser_extension_test.mjs
+          python -m pip install --disable-pip-version-check playwright==1.51.0
+          python -m playwright install --with-deps chromium
+          export YWD_TOOLBAR_CHROME="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          python tests/browser_toolbar_installed_qa.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-native-branding-installed-extension
+          path: audit-toolbar/**
+          retention-days: 10
