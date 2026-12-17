@@ -77,6 +77,9 @@ jobs:
           github-token: ${{ github.token }}
           path: production
           merge-multiple: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Verify the original production portable, version, and receipt
         shell: pwsh
         run: |
@@ -85,15 +88,13 @@ jobs:
           $exe = (Resolve-Path "production/$name").Path
           $actual = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -cne $env:EXPECTED_PORTABLE) { throw 'Portable SHA-256 pin mismatch' }
-          $product = (Get-Item $exe).VersionInfo.ProductVersion
-          if ($product -notin @($env:VERSION, "$env:VERSION.0")) { throw "Unexpected PE ProductVersion: $product" }
+          $receipt = python tests/windows_pe_receipt.py "$exe" --version "$env:VERSION" --sha256 "$actual"
+          if ($LASTEXITCODE -ne 0) { throw 'Portable PE architecture or embedded version mismatch' }
+          $receipt | Set-Content -Encoding utf8NoBOM capture/PORTABLE-PE.json
           "$actual  $name" | Set-Content -Encoding ascii production/SHA256SUMS.txt
           $env:CANDIDATE | Set-Content -Encoding ascii production/COMMIT.txt
           Copy-Item production/COMMIT.txt, production/SHA256SUMS.txt capture
           "PRODUCTION_PORTABLE=$exe" >> $env:GITHUB_ENV
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Set up disposable Windows visual test tools
         shell: pwsh
         run: |
