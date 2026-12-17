@@ -351,3 +351,5 @@ if __name__=='__main__':
     p.add_argument('--record',action='store_true')
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
     loop(a.exe,a.out,a.source,a.record)
+
+# QA pin: repeat native resize checks with the final shared icon refresh fanout.
