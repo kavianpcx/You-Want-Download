@@ -12,6 +12,11 @@ s=p.read_text(encoding='utf-8')
 marker='OnDomReady: func(ctx context.Context) {'
 assert s.count(marker)==1
 p.write_text(s.replace(marker,marker+'\n            ywdIconQAOnDOM(ctx)'),encoding='utf-8')
+p=root/'app_native_scheduler_windows.go'
+s=p.read_text(encoding='utf-8')
+marker='OnStartup: func(ctx context.Context) {'
+assert s.count(marker)==1
+p.write_text(s.replace(marker,'OnDomReady: ywdIconQAOnDOM,\n        '+marker),encoding='utf-8')
 (root/'ywd_file_icon_qa_windows.go').write_text('''//go:build windows
 package main
 import(
@@ -28,7 +33,7 @@ func ywdIconQAOnDOM(ctx context.Context) {
  dir:=os.Getenv("YWD_NATIVE_ICON_QA_DIR")
  if dir=="" || os.Getenv("RUNNER_ENVIRONMENT")!="github-hosted" { return }
  name:="main.json"
- for _,arg:=range os.Args[1:] {if arg=="--ywd-private-browser-review" {name="review.json"}}
+ for _,arg:=range os.Args[1:] {if arg=="--ywd-private-browser-review" {name="review.json"};if arg=="--ywd-private-queue-scheduler" {name="companion.json"}}
  rt.EventsOn(ctx,"ywd-native-icons-qa-observe",func(data ...interface{}) {
    if len(data)!=1 {return}
    if raw,ok:=data[0].(string);ok&&len(raw)<256*1024&&json.Valid([]byte(raw)){ _=os.WriteFile(filepath.Join(dir,name),[]byte(raw),0600) }
