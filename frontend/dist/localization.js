@@ -241,6 +241,7 @@
   'Copy the selected Extensions address manually.':'آدرس انتخاب‌شدهٔ صفحهٔ افزونه‌ها را دستی کپی کنید.',
   'Test desktop connection':'آزمایش اتصال به برنامه',
   'Copy address and open browser':'کپی آدرس و باز کردن مرورگر',
+  'Copying address and opening browser…':'در حال کپی آدرس و باز کردن مرورگر…',
   'Open folder':'باز کردن پوشه',
   'Open minimized at sign-in. Closing the window keeps the app in the notification area; use Exit from its tray menu to quit. Windows can override this in Startup apps.':'هنگام ورود به ویندوز، برنامه در پس‌زمینه باز می‌شود. بستن پنجره برنامه را نمی‌بندد؛ برای خروج، گزینهٔ Exit را از منوی آیکون کنار ساعت بزنید. ویندوز می‌تواند این گزینه را در Startup apps تغییر دهد.',
   'Open releases':'باز کردن صفحهٔ نسخه‌ها',

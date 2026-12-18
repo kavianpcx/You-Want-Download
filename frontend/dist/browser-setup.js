@@ -126,7 +126,7 @@
   else throw new Error('clipboard unavailable');
   status.textContent='Extensions address copied. Paste it into the browser address bar.';
  },()=>{address.focus();address.select();return 'Copy the selected Extensions address manually.'}));
- reopen.addEventListener('click',()=>act('Opening browser extensions…',async()=>{
+ reopen.addEventListener('click',()=>act('Copying address and opening browser…',async()=>{
   await api.OpenBrowserForExtensionSetup(browser.value);
   status.textContent='Address copied. Paste it into the browser address bar and press Enter.';
  },()=> 'Open the selected browser manually, then copy and paste the Extensions address.'));
