@@ -119,7 +119,10 @@ func TestExactByteRangesAt16And32Connections(t *testing.T) {
 				}
 			}))
 			defer server.Close()
-			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			// This guards deadlocks, not throughput. At the old 12 s guard a
+			// contended Windows worker reached exactly 32 concurrent requests
+			// and all 64 ranges but was canceled before verification completed.
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			defer cancel()
 			dir := t.TempDir()
 			engine := New(filepath.Join(dir, "state.json"), dir)

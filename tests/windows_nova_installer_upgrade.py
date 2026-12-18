@@ -282,7 +282,7 @@ def shortcut_targets(path):
         shortcut = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None,
                 pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLinkW)
         shortcut.QueryInterface(pythoncom.IID_IPersistFile).Load(str(link))
-        target, _ = shortcut.GetPath(shellcon.SLGP_RAWPATH)
+        target, _ = shortcut.GetPath(0x0004)  # SLGP_RAWPATH from ShObjIdl_core.h
         assert target, f"Shell link has no filesystem target: {link}"
         paths.append(Path(target).resolve())
     return paths

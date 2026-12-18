@@ -462,6 +462,7 @@ Section "Install" YWD_INSTALL_SECTION
     Delete "$StageDir\You-Want-Download.exe"
     Delete "$StageDir\Uninstall.exe"
     RMDir "$StageDir"
+    Goto Failed
   DirectoryAlreadyOwned:
     StrCpy $NovaFailure "Choose another folder. This destination already contains application files not owned by this installation."
   Failed:

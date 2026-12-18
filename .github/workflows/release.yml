@@ -247,7 +247,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Desktop shortcut test failed' }
           # The shortcut test uninstalls its copy. Restore the exact build for the app tests.
           $restore = Start-Process -FilePath $setup -ArgumentList ('/S /D=' + $target) -Wait -PassThru
-          if ($restore.ExitCode -ne 0) { throw 'Restore of tested Setup failed' }
+          if ($restore.ExitCode -ne 0) {
+            Get-ChildItem -LiteralPath $target -Force -ErrorAction SilentlyContinue | Select-Object Name,Length,Attributes
+            throw "Restore of tested Setup failed with code $($restore.ExitCode)"
+          }
       - name: Test opt-in Windows sign-in and restore behavior
         shell: pwsh
         run: |

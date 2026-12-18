@@ -136,4 +136,17 @@ if nova:
 else:
     subprocess.run([str(uninstaller), "/S"], check=True, timeout=60)
 wait_for(lambda: not shortcut.exists() and not start_menu.exists(), "Uninstall left its shortcuts behind")
+def package_removed():
+    if installed.exists() or uninstaller.exists():
+        return False
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key):
+            return False
+    except FileNotFoundError:
+        return True
+
+wait_for(package_removed, "Uninstall left the app, its uninstaller, or its registration behind")
+if nova:
+    wait_for(lambda:not dlg.exists(timeout=0), "Uninstaller dialog did not close after Finish")
+
 print("PASS Windows optional Desktop shortcut, exact target, silent persistence, and cleanup")
