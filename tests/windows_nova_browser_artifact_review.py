@@ -22,7 +22,7 @@ import psutil
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
 
-from windows_design_v2_qa import click, clipboard, pick, wait
+from windows_design_v2_qa import click, pick, wait
 from windows_nova_browser_handoff import ORIGIN, NATIVE_KEY
 from windows_portable_capture import require_expected_receipt, write_json
 
@@ -48,11 +48,27 @@ def isolated_browser_registration():
             pass
 
 
-def paste(app, label, value):
+def type_review_value(app, label, value):
+    patterns = {
+        "Browser review code": r"[A-Fa-f0-9]{64}",
+        "Publisher SHA-256": r"[A-Fa-f0-9]{64}",
+        "Published byte size": r"[1-9][0-9]{0,18}",
+    }
+    assert label in patterns and re.fullmatch(patterns[label], value), "Invalid review fixture input"
     element = pick(app, label, ("Edit",), timeout=12)
-    element.click_input()
-    clipboard(app, value)
-    send_keys("^a^v", pause=.08)
+    element.set_focus()
+    wait(lambda: element.element_info.element.CurrentHasKeyboardFocus,
+         f"Review field did not receive keyboard focus: {label}", 5)
+    # Use ordinary keyboard input for the exact focused native field, without
+    # exposing short-lived review material to the shared Windows clipboard.
+    try:
+        send_keys("^a", pause=.08)
+        assert element.element_info.element.CurrentHasKeyboardFocus
+        send_keys(value, pause=.02)
+        wait(lambda: element.iface_value.CurrentValue == value,
+             f"Review field did not retain the entered value: {label}", 5)
+    except Exception:
+        raise AssertionError(f"Native keyboard entry failed for review field: {label}") from None
 
 
 
@@ -347,9 +363,9 @@ def run(exe, helper, browser, extension, source, out):
                     out.mkdir(parents=True, exist_ok=True)
                     main.capture_as_image().save(out / "desktop-review-entry-missing.png")
                     raise
-                paste(main, "Browser review code", code)
-                paste(main, "Publisher SHA-256", expected_sha)
-                paste(main, "Published byte size", str(len(expected_bytes)))
+                type_review_value(main, "Browser review code", code)
+                type_review_value(main, "Publisher SHA-256", expected_sha)
+                type_review_value(main, "Published byte size", str(len(expected_bytes)))
                 def approval():
                     click(main, "Review exact artifact…")
                     dialog = desktop.window(title="Review pinned browser artifact")

@@ -8,6 +8,7 @@ import argparse
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -134,7 +135,43 @@ def evidence_for(root, case, browser, requests):
             "file_sha256": file_digest, "fixture_prefix_eligible": prefix_eligible}
 
 
-def run(browser, headed):
+def composed_suffix(test_executable, root, observation):
+    assert observation["fixture_prefix_eligible"], "No verified Chrome prefix to compose"
+    prefix_path = root / "cooperative.bin"
+    assert not prefix_path.is_symlink() and prefix_path.resolve(strict=True) == prefix_path
+    # Send the fixture-owned path only to the child, never to output.
+    env = dict(os.environ, YWD_NOVA_CHROME_PREFIX_FILE=str(prefix_path))
+    marker = b"NOVA_COMPOSED_SUFFIX="
+    limit = 16 * 1024
+    with tempfile.TemporaryFile() as output:
+        try:
+            completed = subprocess.run(
+                [str(test_executable), "-test.v", "-test.run=^TestComposedChromiumPrefixSuffix$"],
+                env=env, stdout=output, stderr=subprocess.STDOUT, timeout=60, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            raise AssertionError("Could not run the isolated Go suffix fixture") from None
+        assert completed.returncode == 0, "Isolated Go suffix fixture failed"
+        output.seek(0)
+        data = output.read(limit + 1)
+    assert len(data) <= limit, "Excess diagnostic output from Go suffix fixture"
+    reports = [line[len(marker):] for line in data.splitlines() if line.startswith(marker)]
+    assert len(reports) == 1, "Expected exactly one Go suffix receipt"
+    try:
+        report = json.loads(reports[0])
+    except (ValueError, UnicodeError):
+        raise AssertionError("Invalid Go suffix receipt") from None
+    expected = {
+        "prefix_bytes": PREFIX, "suffix_bytes": len(DATA) - PREFIX,
+        "suffix_first": PREFIX, "suffix_last": len(DATA) - 1,
+        "suffix_request_count": 1, "duplicate_bytes": 0,
+        "whole_bytes": len(DATA), "whole_sha256": hashlib.sha256(DATA).hexdigest(),
+    }
+    assert report == expected, "Go receipt did not prove exact disjoint whole-file coverage"
+    return expected
+
+
+def run(browser, headed, suffix_test=None):
     with tempfile.TemporaryDirectory(prefix="ywd-bounded-prefix-",ignore_cleanup_errors=True) as work, \
             ThreadingHTTPServer(("127.0.0.1", 0), Fixture) as server, sync_playwright() as pw:
         server.account_lock, server.requests = Lock(), {case: [] for case in CASES}
@@ -193,11 +230,23 @@ def run(browser, headed):
                 if case!="cooperative":
                     assert not observed[case]["fixture_prefix_eligible"], observed[case]
                 page.close()
-            return {"scope":"Chrome-owned loopback fixture only; no native resume, handoff, pause or cancellation",
+            composed = composed_suffix(suffix_test, root, observed["cooperative"]) if suffix_test else None
+            if composed is not None:
+                with server.account_lock:
+                    assert server.requests["cooperative"] == observed["cooperative"]["origin"], (
+                        "Browser origin received additional requests during suffix composition")
+            evidence = {"scope":"Chrome-owned loopback fixture only; no native resume, handoff, pause or cancellation",
                     "browser_version":attached.version,
                     "prefix_bytes":PREFIX,"prefix_sha256":hashlib.sha256(DATA[:PREFIX]).hexdigest(),
                     "full_bytes":len(DATA),"full_sha256":hashlib.sha256(DATA).hexdigest(),
                     "results":observed,"production_exclusive_transfer_qualified":False}
+            if composed is not None:
+                evidence["composed_fixture"] = {
+                    "scope": "Chrome HTTP prefix and isolated Go TLS suffix; no production ownership transition",
+                    "browser_request_count": 1,
+                    **composed,
+                }
+            return evidence
         finally:
             if process is not None:
                 stop_process(process)
@@ -210,8 +259,10 @@ if __name__=="__main__":
     p.add_argument("--browser",required=True,type=Path)
     p.add_argument("--headed",action="store_true")
     p.add_argument("--output",type=Path)
+    p.add_argument("--suffix-test", type=Path, help="opt-in compiled Go downloader test executable")
     args=p.parse_args()
-    evidence=json.dumps(run(args.browser.resolve(strict=True),args.headed),indent=2)
+    suffix_test = args.suffix_test.resolve(strict=True) if args.suffix_test else None
+    evidence=json.dumps(run(args.browser.resolve(strict=True),args.headed,suffix_test),indent=2)
     if args.output:
         args.output.parent.mkdir(parents=True,exist_ok=True)
         args.output.write_text(evidence+"\n",encoding="utf-8")
