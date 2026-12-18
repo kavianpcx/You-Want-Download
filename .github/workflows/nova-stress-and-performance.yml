@@ -114,7 +114,7 @@ jobs:
           set -euo pipefail
           mkdir -p benchmark-evidence
           cp internal/downloader/nova_matrix_test.go comparison-baseline/internal/downloader/nova_matrix_test.go
-          printf 'package downloader\nfunc setNewTransferLayout(*Job) {}\n' > comparison-baseline/internal/downloader/nova_baseline_layout_test.go
+          printf 'package downloader\nfunc setNewTransferLayout(*Job) {}\nfunc prepareTransferCache(*Job) error { return nil }\n' > comparison-baseline/internal/downloader/nova_baseline_layout_test.go
           for run in 1 2 3; do
             export YWD_NOVA_REPETITIONS=1
             if ((run % 2)); then order=(baseline candidate); else order=(candidate baseline); fi
@@ -122,7 +122,7 @@ jobs:
               if [[ "$which" == baseline ]]; then
                 (cd comparison-baseline && YWD_NOVA_AUTO=0 go test -timeout 10m -run '^TestNovaConnectionMatrix$' -v -count=1 ./internal/downloader) | tee "benchmark-evidence/${which}-${run}.log"
               else
-                YWD_NOVA_AUTO=1 go test -timeout 10m -run '^TestNovaConnectionMatrix$' -v -count=1 ./internal/downloader | tee "benchmark-evidence/${which}-${run}.log"
+                YWD_NOVA_AUTO=1 YWD_NOVA_REQUIRE_VERIFIED=1 go test -timeout 10m -run '^TestNovaConnectionMatrix$' -v -count=1 ./internal/downloader | tee "benchmark-evidence/${which}-${run}.log"
               fi
             done
           done

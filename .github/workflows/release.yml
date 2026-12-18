@@ -313,6 +313,9 @@ jobs:
       - name: Test bundle-based native handshake and 200-link review while minimized
         if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
         run: python tests/windows_nova_browser_handoff.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --source . --native-helper nova-native/extension-dist/ywd-browser-host.exe --extension nova-native/extension-dist/browser-extension --out nova-native/evidence/Browser-Handoff
+      - name: Capture the exact native responsive app, themes and RTL
+        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
+        run: python tests/windows_premium_uia_gallery.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Native-Gallery
       - uses: actions/upload-artifact@v4
         if: ${{ always() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
         with:

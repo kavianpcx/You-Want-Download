@@ -188,6 +188,9 @@ func TestNovaConnectionMatrix(t *testing.T) {
 						defer eng.Close()
 						job := &Job{ID: "6c30daf0a80148db8c768e9b91ce31ad", URL: server.URL, Status: "downloading", Directory: dir, Target: filepath.Join(dir, "data.bin"), SHA256: expected}
 						setNewTransferLayout(job)
+						if err := prepareTransferCache(job); err != nil {
+							t.Fatal(err)
+						}
 						// Enroll the job as the public scheduler does; the single-stream
 						// fallback verifies ownership before replacing its layout.
 						eng.mu.Lock()
@@ -263,6 +266,9 @@ func TestNovaConnectionMatrix(t *testing.T) {
 						}
 						raw, _ := json.Marshal(result)
 						fmt.Printf("NOVA_MATRIX %s\n", raw)
+						if os.Getenv("YWD_NOVA_REQUIRE_VERIFIED") == "1" && (actualHash != expected || err != nil || residualFiles != 0) {
+							t.Error("candidate transfer did not pass byte integrity and cleanup")
+						}
 					})
 				}
 			}
