@@ -182,6 +182,25 @@ def wait_for_omnibox(desktop, image, report):
                         return None
                     if status!='off':
                         return None
+                # Edge's enabled flag can lag after the optical toggles
+                # change. A normal native pointer click on Continue does
+                # not activate a disabled button. Do not invoke via UIA.
+                # Proceed only from the known, visible, opted-out page.
+                final_buttons=[c for c in descendants
+                               if c.element_info.control_type=='Button' and c.is_visible()
+                               and c.window_text()=='Continue']
+                key=(wnd.handle,'familiar-page-continue')
+                if len(final_buttons)==1 and seen.get(key,0)<3:
+                    button=final_buttons[0]
+                    target=button.rectangle()
+                    if target.width()>60 and target.height()>16:
+                        seen[key]=seen.get(key,0)+1
+                        from pywinauto import mouse
+                        point=target.mid_point()
+                        mouse.click(coords=(point.x,point.y))
+                        report.append('Continue from optional settings page')
+                        time.sleep(1.0)
+                return None
             for label in ONBOARDING_ACTIONS:
                 button=next((c for c in visible if c.window_text()==label),None)
                 if button is None:
