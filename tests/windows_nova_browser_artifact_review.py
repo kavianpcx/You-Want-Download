@@ -426,7 +426,29 @@ def run(exe, helper, browser, extension, source, out):
                 # metadata. Do not capture either short-lived capability.
                 dialog.capture_as_image().save(out / "desktop-approval.png")
                 click(dialog, "Yes")
-                receipt_field = pick(main, "Desktop review response", ("Edit",), timeout=15)
+                try:
+                    wait(lambda: exact_native_dialog() is None,
+                         "Native approval dialog did not dismiss", 8)
+                    receipt_field = pick(main, "Desktop review response", ("Edit",), timeout=15)
+                except AssertionError:
+                    # No browser code, response, URL, digest or free-form text
+                    # in this diagnostic. Only known UI states are exported.
+                    labels = tuple(control.window_text() for control in main.descendants(control_type="Text"))
+                    states = {
+                        "approved": "Desktop review approved.",
+                        "refused": "Review cancelled.",
+                        "expired": "browser review expired;",
+                        "issue_failed": "browser review could not be approved;",
+                        "pending": "Reviewing the exact browser artifact",
+                        "connection_status": "Browser connection verified.",
+                    }
+                    write_json(out / "desktop-yes-failure.json", {
+                        "commit": commit, "exact_exe_sha256": exact,
+                        "native_dialog_still_visible": exact_native_dialog() is not None,
+                        "status_categories": [key for key, prefix in states.items()
+                                              if any(prefix.lower() in text.lower() for text in labels)],
+                    })
+                    raise
                 receipt = receipt_field.get_value()
                 assert {"nonce", "artifactFingerprint"} == set(json.loads(receipt))
                 page.bring_to_front()

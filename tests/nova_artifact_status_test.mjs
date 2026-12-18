@@ -7,6 +7,7 @@ test('modal refusal and approval remain visible independently of browser connect
   const elements = new Map(), events = new Map();
   const element = () => ({
     dataset: {}, value: '', textContent: '', hidden: false,
+    focus() { this.focused = true; },
     setAttribute() {}, replaceChildren() {}, append() {}, dispatchEvent() {},
     addEventListener() {}, showModal() { this.open = true; },
     querySelector(selector) {
@@ -46,6 +47,7 @@ test('modal refusal and approval remain visible independently of browser connect
     await drain();
     assert.match(status.textContent, expected);
     assert.equal(reply.hidden, !response);
+    assert.equal(Boolean(elements.get('#browser-artifact-reply').focused), Boolean(response));
     assert.equal(connection.textContent, 'Browser connection verified.');
   }
 });

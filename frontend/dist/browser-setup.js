@@ -292,6 +292,9 @@
   artifactReply.value=receipt;
   artifactReplyRow.hidden=false;
   setArtifactStatus('Desktop review approved. Copy the response into the same browser profile.','success');
+  // The dialog may still be scrolled to the approval button after Win32 returns.
+  // The response is the next user action; bring it into view without exposing it.
+  artifactReply.focus();
  },e=>errorText(e),setArtifactStatus);
  artifactPrepare.onclick=()=>act('Checking one protected metadata response…',async()=>{
   await api.PrepareReviewedBrowserArtifact(browser.value,artifactCode.value,artifactReply.value);
