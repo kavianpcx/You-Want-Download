@@ -170,7 +170,8 @@ def main():
             state_file = appdata / "YouWantDownload" / "downloads.json"
             assert not state_file.exists() or url not in state_file.read_text(encoding="utf-8"), "link was downloaded before approval"
             control(review,"Cancel","Button").click_input()
-            review.wait_not("visible", timeout=15)
+            wait(lambda: not win32gui.IsWindow(native_handle) or not win32gui.IsWindowVisible(native_handle),
+                 "Cancel did not dismiss the native review window", 15)
             assert not ctypes.windll.user32.IsWindowVisible(handle), "closing review changed the tray state"
             duplicate = subprocess.Popen([str(exe)], env=env)
             assert duplicate.wait(timeout=15) == 0

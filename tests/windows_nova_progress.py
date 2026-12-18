@@ -376,7 +376,15 @@ def run(exe,out):
                     clock=time.monotonic();bytes_before=server.sent
                     def zero():
                         state=inspect_active()
-                        return state if state and '0 B/s' in state[0]['labels'] else None
+                        if not state:
+                            return None
+                        report['last_stall_labels']=state[0]['labels']
+                        # At compact widths the per-file speed is hidden. This fixture has
+                        # exactly one transferring row, so its native total is also its speed.
+                        totals=[c.window_text() for c in wnd.descendants(control_type='Text')
+                                if c.is_visible() and c.window_text() in ('0 B/s','↓ 0 B/s')]
+                        report['last_stall_zero_speed_readouts']=totals
+                        return state if '0 B/s' in state[0]['labels'] or totals else None
                     stalled=wait(zero,'Actual transfer speed never reached 0 B/s during the held response',9)
                     screenshot('native-active-during-stall')
                     while time.monotonic()-clock<5:time.sleep(.12)

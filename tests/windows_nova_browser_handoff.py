@@ -180,12 +180,6 @@ def run(exe,helper,source,out,extension):
             generated=json.loads(native_manifest.read_text())
             assert generated['name']==NATIVE_KEY and generated['allowed_origins']==[ORIGIN]
             assert Path(generated['path']).resolve()==owned_helper.resolve() and generated['type']=='stdio'
-            app=subprocess.Popen([str(exe)],cwd=profile,env=env,
-                stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
-            main=wait(lambda:next((w for w in desktop.windows(title=TITLE) if w.is_visible() and w.element_info.process_id==app.pid),None),
-                    'Exact app did not open',35)
-            pick(main,'Search or paste a link',('Button',),True,25)
-            report['checks']['exact-v2-isolated-profile']='pass'
             # Pin the already-consented unpacked fixture extension on this
             # disposable browser profile. This is equivalent to using Chrome's
             # pin control; the bundle/manifest/permissions remain byte-identical.
@@ -215,6 +209,13 @@ def run(exe,helper,source,out,extension):
                 fixture_install=local/'Chromium'/'Application'
                 shutil.copytree(fixture_exe.parent,fixture_install)
                 browser_exe=(fixture_install/fixture_exe.name).resolve(strict=True)
+                # Discovery starts with the application; prepare the isolated runner installation first.
+                app=subprocess.Popen([str(exe)],cwd=profile,env=env,
+                    stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                main=wait(lambda:next((w for w in desktop.windows(title=TITLE) if w.is_visible() and w.element_info.process_id==app.pid),None),
+                        'Exact app did not open',35)
+                pick(main,'Search or paste a link',('Button',),True,25)
+                report['checks']['exact-v2-isolated-profile']='pass'
 
                 # The normal helper protocol can echo a connection probe, but
                 # a process with no native browser ancestry must never cause

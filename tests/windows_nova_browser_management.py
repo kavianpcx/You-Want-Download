@@ -88,7 +88,8 @@ def current_windows(desktop,image):
 ONBOARDING_ACTIONS = (
     'Stay signed out', 'Continue without signing in', 'Not now',
     'Skip', 'No, thanks', 'Continue', 'Next', 'Done', 'Finish',
-    'Start browsing',
+    'Start browsing', 'Confirm and start browsing', 'Continue without my data',
+    'Continue without signing in or syncing', 'Don’t sign in', 'Do not sign in',
 )
 
 
@@ -297,7 +298,13 @@ def run(exe,out):
                     except Exception as e:
                         windows=current_windows(desk,image)
                         result.update(status='failed',error=f'{type(e).__name__}: {e}',
-                                      browser_titles=[w.window_text() for w in windows])
+                                      browser_titles=[w.window_text() for w in windows],
+                                      visible_onboarding_controls=[
+                                          {'kind': c.element_info.control_type, 'name': c.window_text()[:100]}
+                                          for w in windows for c in w.descendants()
+                                          if c.element_info.control_type in ('Button','Text','Header') and c.is_visible()
+                                          and c.window_text()
+                                      ][:50])
                         if windows:
                             windows[0].capture_as_image().save(out/f'{bid}-unexpected-browser.png')
                     finally:

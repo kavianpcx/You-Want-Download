@@ -456,7 +456,15 @@ def verify(args, out, report, temp):
         assert (cfg/"interface-design").read_text(encoding="utf-8-sig").strip()=="v2"
         assert_retained(state_path,expected,completed,preexisting)
         check_shortcuts(app_dir)
-        assert readreg(UNINSTALL,"UninstallString")==f'"{app_dir / "Uninstall.exe"}"'
+        # Compare the actual registered executable, not 8.3 versus long spelling.
+        # Require a fully quoted path with no arguments, and the same installed file.
+        registered_uninstall=readreg(UNINSTALL,"UninstallString")
+        quoted=re.fullmatch(r'"([^"]+)"', registered_uninstall or "")
+        assert quoted and Path(quoted[1]).is_absolute(), f"Unexpected UninstallString: {registered_uninstall!r}"
+        registered_path=Path(quoted[1])
+        assert registered_path.name.casefold()=="uninstall.exe" and registered_path.samefile(app_dir/"Uninstall.exe"), (
+            f"Registered uninstaller did not identify this installation: {registered_uninstall!r}"
+        )
         report["uninstaller_sha256"]=digest(app_dir/"Uninstall.exe")
         report["uninstaller_bytes"]=(app_dir/"Uninstall.exe").stat().st_size
         capture(new,out/"02-candidate-restored-v2-profile.png")
