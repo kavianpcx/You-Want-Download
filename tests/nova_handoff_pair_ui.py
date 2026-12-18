@@ -1,0 +1,118 @@
+"""Paired-review page interaction; real headless DOM, explicit stubbed browser APIs.
+
+This fixture never claims successful Windows native messaging or an actual file
+transfer. It checks user permission and browser ownership invariants independently
+of desktop evidence.
+"""
+import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+STUB = r"""
+window.qa = {permissions:0, downloads:[], searches:[], requests:[], mode:'allow'};
+window.chrome = {
+  permissions: {request: async () => {qa.permissions++; return qa.mode !== 'deny';}},
+  storage: {session: {get:async()=>({}),set:async()=>{}}},
+  downloads: {
+    download:async arg=>{qa.downloads.push(arg);return 24;},
+    search:async arg=>{
+      qa.searches.push(arg);
+      return [{id:24,byExtensionId:'fixture',incognito:false,url:qa.downloads[0].url,
+        finalUrl:qa.mode==='redirect'?'https://else.example/file.zip':qa.downloads[0].url,
+        state:'in_progress',danger:'safe'}];
+    },
+    cancel:()=>{throw new Error('test should not cancel');},
+    pause:()=>{throw new Error('test should not pause');}
+  },
+  runtime:{
+    id:'fixture',
+    getManifest:()=>({optional_permissions:['downloads']}),
+    getPlatformInfo:async()=>({os:new URL(location.href).searchParams.has('linux')?'linux':'win'}),
+    sendNativeMessage: async (_,p)=>{
+      qa.requests.push(p);
+      if(p.check==='handoff-intake-v1') return {ok:qa.mode!=='unready',check:p.check};
+      if(p.handoffIntake) return {ok:true,handoffIntake:'review-only'};
+      if(p.handoffOfferClaim) return {ok:true,handoffOffer:'observed-only'};
+      throw new Error('unsupported native command');
+    }
+  }
+};
+"""
+
+
+class Silent(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def run(browser):
+    extension = Path(__file__).resolve().parents[1] / "browser-extension"
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(Silent, directory=str(extension))) as server, sync_playwright() as pw:
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        chromium = pw.chromium.launch(executable_path=str(browser), headless=True)
+        try:
+            page = chromium.new_page()
+            page.add_init_script(STUB)
+            origin = f"http://127.0.0.1:{server.server_port}/handoff-pair.html"
+            page.goto(origin)
+            page.wait_for_function("() => !document.getElementById('start').disabled")
+            assert page.evaluate("qa.permissions") == 0 and not page.evaluate("qa.downloads")
+            page.locator("#address").fill("https://publisher.example/sample.zip?signature=never")
+            page.locator("#start").click()
+            assert page.evaluate("qa.permissions") == 0 and not page.evaluate("qa.downloads")
+            page.locator("#address").fill("https://publisher.example/sample.zip")
+            page.locator("#start").dblclick()
+            page.locator("#pairing").wait_for(state="visible")
+            assert page.evaluate("qa.permissions") == 1
+            assert page.evaluate("qa.downloads") == [{"url": "https://publisher.example/sample.zip", "saveAs": False}]
+            packet = page.evaluate("qa.requests[1].handoffIntake")
+            assert packet["downloadId"] == 24 and packet["code"] == page.locator("#code").input_value()
+            assert packet["profileKey"] != packet["code"] and "artifactFingerprint" not in packet
+            desktop = {"nonce": "d" * 64, "artifactFingerprint": "e" * 64}
+            page.locator("#response").fill(json.dumps(desktop))
+            page.locator("#check").click()
+            page.wait_for_function("() => document.getElementById('status').textContent.includes('remains browser-owned')")
+            claim = page.evaluate("qa.requests[2].handoffOfferClaim")
+            assert claim == dict(desktop, profileKey=packet["profileKey"], transaction=packet["transaction"], downloadId=24)
+            assert page.evaluate("qa.searches.every(x=>x.id===24)")
+            assert len(page.evaluate("qa.downloads")) == 1
+
+            page.reload()
+            page.wait_for_function("() => !document.getElementById('start').disabled")
+            page.evaluate("qa.mode='deny'")
+            page.locator("#address").fill("https://publisher.example/sample.zip")
+            page.locator("#start").click()
+            page.wait_for_function("() => document.getElementById('status').textContent.includes('not granted')")
+            assert page.evaluate("qa.permissions") == 1 and not page.evaluate("qa.downloads")
+
+            page.reload()
+            page.wait_for_function("() => !document.getElementById('start').disabled")
+            page.evaluate("qa.mode='redirect'")
+            page.locator("#address").fill("https://publisher.example/sample.zip")
+            page.locator("#start").click()
+            page.locator("#send").wait_for(state="visible")
+            page.locator("#send").click()
+            page.wait_for_function("() => !document.getElementById('send').disabled")
+            assert len(page.evaluate("qa.downloads")) == 1 and len(page.evaluate("qa.requests")) == 1
+            assert not page.locator("#pairing").is_visible()
+            page.goto(origin+"?linux")
+            page.wait_for_function("() => document.getElementById('status').textContent.includes('only in supported Windows')")
+            assert not page.locator("#start").is_visible()
+            assert not page.evaluate("qa.requests") and not page.evaluate("qa.downloads") and page.evaluate("qa.permissions")==0
+            print("PASS: optional permission, signed-link refusal, one opt-in download ID, same-profile review-only frames, no retry download or cancel")
+        finally:
+            chromium.close()
+            server.shutdown()
+            thread.join(timeout=3)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--browser", required=True, type=Path)
+    run(p.parse_args().browser)

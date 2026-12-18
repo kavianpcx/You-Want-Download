@@ -1,0 +1,246 @@
+"""Exact installed/portable Windows app + real Chromium, scoped review only.
+
+Downloads the tiny LICENSE from the owner's public repository at the supplied
+exact source commit, using Chrome's ordinary downloader. It verifies the
+copy, exact scoped native messages, a real desktop refusal and approval, and
+that YWD creates no download. It cannot certify a handoff/cancellation.
+"""
+import argparse
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import winreg
+
+from playwright.sync_api import sync_playwright, expect
+import psutil
+from pywinauto import Desktop
+from pywinauto.keyboard import send_keys
+
+from windows_design_v2_qa import click, clipboard, pick, wait
+from windows_nova_browser_handoff import ORIGIN, NATIVE_KEY
+from windows_portable_capture import require_expected_receipt, write_json
+
+URL_ROOT = "https://raw.githubusercontent.com/kavianpcx/You-Want-Download"
+REGISTRATION = rf"Software\Chromium\NativeMessagingHosts\{NATIVE_KEY}"
+
+
+@contextmanager
+def isolated_browser_registration():
+    # Keep an unrelated registration out of scope. The native app must make
+    # the registration itself; this fixture never writes a replacement value.
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REGISTRATION):
+            raise RuntimeError("Chromium native host already registered in this runner profile")
+    except FileNotFoundError:
+        pass
+    try:
+        yield
+    finally:
+        try:
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, REGISTRATION)
+        except FileNotFoundError:
+            pass
+
+
+def paste(app, label, value):
+    element = pick(app, label, ("Edit",), timeout=12)
+    element.click_input()
+    clipboard(app, value)
+    send_keys("^a^v", pause=.08)
+
+
+def run(exe, helper, browser, extension, source, out):
+    if os.name != "nt" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise RuntimeError("Run only on disposable hosted Windows CI")
+    commit, exact = require_expected_receipt(exe, (None, None))
+    actual_rev = subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], text=True).strip()
+    if commit != actual_rev:
+        raise RuntimeError("The exact browser bundle must come from the packaged app source commit")
+    tracked = source / "browser-extension"
+    assert {x.name for x in extension.iterdir() if x.is_file()} == {x.name for x in tracked.iterdir() if x.is_file()}
+    for file in tracked.iterdir():
+        if file.is_file():
+            assert file.read_bytes() == (extension / file.name).read_bytes(), file.name
+    expected_bytes = subprocess.check_output(["git", "-C", str(source), "show", f"{commit}:LICENSE"])
+    assert 0 < len(expected_bytes) < 10_000
+    expected_sha = hashlib.sha256(expected_bytes).hexdigest()
+    exact_url = f"{URL_ROOT}/{commit}/LICENSE"
+    desktop = Desktop(backend="uia")
+    if desktop.windows(title="You Want Download"):
+        raise RuntimeError("Refusing to disturb an existing desktop session")
+    with tempfile.TemporaryDirectory(prefix="ywd-exact-scope-", ignore_cleanup_errors=True) as temp, sync_playwright() as pw:
+        profile = Path(temp).resolve(strict=True)
+        config = profile / "Roaming" / "YouWantDownload"
+        native = config / "browser-setup"
+        local, target = profile / "Local", profile / "Downloads"
+        native.mkdir(parents=True)
+        local.mkdir()
+        target.mkdir()
+        browser_downloads=profile / "BrowserDownloads"
+        browser_downloads.mkdir()
+        chrome_profile=profile / "Chromium"
+        (chrome_profile/"Default").mkdir(parents=True)
+        write_json(chrome_profile/"Default"/"Preferences", {
+            "download":{"default_directory":str(browser_downloads),"prompt_for_download":False},
+        })
+        local = local.resolve(strict=True)
+        write_json(config / "downloads.json", {"items": [], "settings": {
+            "concurrency": 1, "segments": 1, "downloadDirectory": str(target), "autoPaste": False,
+        }})
+        (config / "interface-design").write_text("v2\n", encoding="utf-8")
+        (config / "startup-choice-v1").write_text("dismissed\n", encoding="utf-8")
+        env = dict(os.environ, APPDATA=str(config.parent), LOCALAPPDATA=str(local), USERPROFILE=str(profile),
+                   WEBVIEW2_USER_DATA_FOLDER=str(profile / "WebView2"))
+        staged = local / "Chromium" / "Application"
+        shutil.copytree(browser.parent, staged)
+        browser = (staged / browser.name).resolve(strict=True)
+        assert browser.name.lower() == "chrome.exe"
+        helper_sha = hashlib.sha256(helper.read_bytes()).hexdigest()
+        prepared_extension = native / "browser-extension"
+        manifest = native / f"{NATIVE_KEY}.json"
+        with isolated_browser_registration():
+            app = subprocess.Popen([str(exe)], cwd=profile, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
+            context = None
+            try:
+                main = wait(lambda: next((w for w in desktop.windows(title="You Want Download")
+                                          if w.is_visible() and w.element_info.process_id == app.pid), None),
+                            "Exact Windows app did not launch", 35)
+                main.set_focus()
+                click(main, "Settings")
+                click(main, "Set up in browser")
+                click(main, "Browser", ("ComboBox", "Button"))
+                click(main, "Chromium", ("ListItem", "MenuItem", "RadioButton", "Button", "Text"))
+                click(main, "Manual setup")
+                click(main, "Prepare folder")
+                wait(lambda: manifest.is_file() and (prepared_extension / "handoff-pair.js").is_file(),
+                     "The exact desktop app did not prepare its embedded Chromium review page and host", 25)
+                registered = json.loads(manifest.read_text())
+                assert registered["name"] == NATIVE_KEY and registered["allowed_origins"] == [ORIGIN]
+                owned_helper = Path(registered["path"]).resolve(strict=True)
+                assert owned_helper.parent == native.resolve() and hashlib.sha256(owned_helper.read_bytes()).hexdigest() == helper_sha
+                def registered_path():
+                    try:
+                        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REGISTRATION) as key:
+                            return Path(winreg.QueryValueEx(key, "")[0]).resolve(strict=True) == manifest.resolve()
+                    except FileNotFoundError:
+                        return False
+                wait(registered_path, "Desktop app did not register the prepared Chromium native host", 10)
+                assert {file.name for file in prepared_extension.iterdir() if file.is_file()} == {
+                    file.name for file in extension.iterdir() if file.is_file()
+                }
+                for file in extension.iterdir():
+                    if file.is_file():
+                        assert (prepared_extension / file.name).read_bytes() == file.read_bytes(), file.name
+                manual = pick(main, "Manual setup", ("Button",))
+                wait(manual.is_enabled, "Browser setup did not finish its actual registration action", 10)
+                click(main, "Close browser setup")
+                context = pw.chromium.launch_persistent_context(str(chrome_profile), headless=False, downloads_path=str(browser_downloads),
+                    no_viewport=True, env=env, executable_path=str(browser), accept_downloads=True,
+                    ignore_default_args=["--disable-extensions"],
+                    args=["--no-first-run", "--no-default-browser-check",
+                          f"--load-extension={prepared_extension}", f"--disable-extensions-except={prepared_extension}"])
+                page = context.pages[0]
+                page.goto(ORIGIN + "handoff-pair.html")
+                expect(page.locator("#start")).to_be_enabled(timeout=20_000)
+                page.locator("#address").fill(exact_url)
+                page.locator("#start").click()
+                # Chrome mediates the actual optional permission. Approve only
+                # an identified downloads permission prompt on this isolated
+                # browser where the tester just invoked the deliberate action.
+                def find_allow():
+                    for win in desktop.windows():
+                        if not win.is_visible():
+                            continue
+                        try:
+                            process = Path(psutil.Process(win.element_info.process_id).exe()).resolve()
+                        except (OSError, psutil.Error):
+                            continue
+                        if process != browser:
+                            continue
+                        text = " ".join(x.window_text().lower() for x in win.descendants() if x.is_visible())
+                        if "manage your downloads" not in text and "downloads" not in text:
+                            continue
+                        buttons = [x for x in win.descendants(control_type="Button") if x.is_visible() and x.window_text() == "Allow"]
+                        if len(buttons) == 1:
+                            return buttons[0]
+                    return None
+                wait(find_allow, "No genuine downloads permission prompt exposed", 15).click_input()
+                page.locator("#pairing").wait_for(state="visible", timeout=25_000)
+                code = page.locator("#code").input_value()
+                assert len(code) == 64
+                browser_item = page.locator("#item-status")
+                item_id = browser_item.get_attribute("data-download-id")
+                assert item_id and item_id.isdecimal()
+                def find_file_bytes():
+                    for file in browser_downloads.rglob("*"):
+                        try:
+                            if file.is_file() and len(expected_bytes)==file.stat().st_size and file.read_bytes()==expected_bytes:
+                                return file
+                        except OSError:
+                            continue
+                    return None
+                path = wait(find_file_bytes,"Chrome did not retain the exact browser-owned public file",20)
+                assert hashlib.sha256(path.read_bytes()).hexdigest() == expected_sha
+                main.set_focus()
+                click(main, "Set up in browser")
+                click(main, "Browser", ("ComboBox", "Button"))
+                click(main, "Chromium", ("ListItem", "MenuItem", "RadioButton", "Button", "Text"))
+                pick(main, "Done", ("Button",), timeout=12)
+                click(main, "Manual setup")
+                click(main, "Review a published file", ("Button", "Text", "Group", "Hyperlink", "Custom"))
+                paste(main, "Browser review code", code)
+                paste(main, "Publisher SHA-256", expected_sha)
+                paste(main, "Published byte size", str(len(expected_bytes)))
+                def approval():
+                    click(main, "Review exact artifact…")
+                    dialog = desktop.window(title="Review pinned browser artifact")
+                    dialog.wait("visible", timeout=10)
+                    assert dialog.element_info.process_id == app.pid
+                    fields = "\n".join(ctrl.window_text() for ctrl in dialog.descendants() if ctrl.is_visible())
+                    assert exact_url in fields and expected_sha in fields and str(len(expected_bytes)) in fields
+                    return dialog
+                dialog = approval()
+                click(dialog, "No")
+                pick(main, "Review cancelled.", ("Text",), prefix=True, timeout=12)
+                assert not any((config / "browser-inbox" / "handoff-offers").glob("*.json"))
+                dialog = approval()
+                out.mkdir(parents=True, exist_ok=True)
+                # The native consent dialog contains only public immutable
+                # metadata. Do not capture either short-lived capability.
+                dialog.capture_as_image().save(out / "desktop-approval.png")
+                click(dialog, "Yes")
+                receipt_field = pick(main, "Desktop review response", ("Edit",), timeout=15)
+                receipt = receipt_field.get_value()
+                assert {"nonce", "artifactFingerprint"} == set(json.loads(receipt))
+                page.bring_to_front()
+                page.locator("#response").fill(receipt)
+                page.locator("#check").click()
+                expect(page.locator("#status")).to_contain_text("remains browser-owned",timeout=15_000)
+                assert browser_item.get_attribute("data-download-id")==item_id
+                assert browser_item.get_attribute("data-download-state")=="complete"
+                assert browser_item.get_attribute("data-browser-bytes")==str(len(expected_bytes))
+                assert not json.loads((config / "downloads.json").read_text())["items"]
+                assert not list(target.iterdir())
+                assert len(list((config / "browser-inbox" / "handoff-offers").glob("*.seen"))) == 1
+                write_json(out / "scope.json", dict(commit=commit, exact_exe_sha256=exact, native_helper_sha256=helper_sha,
+                    app_prepared_exact_embedded_bundle=True, app_registered_native_helper=True,
+                    optional_download_permission=True, native_refusal_no_offer=True, genuine_desktop_confirmation=True,
+                    matched_original_browser_item=True, original_browser_bytes=len(expected_bytes), original_browser_sha256=expected_sha,
+                    desktop_downloads=0, scope="browser observation only; no cancellation or desktop transfer"))
+            finally:
+                if context is not None:
+                    context.close()
+                app.terminate()
+                app.wait(timeout=10)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    for key in ("exe", "helper", "browser", "extension", "source", "out"):
+        p.add_argument("--"+key, required=True, type=lambda s: Path(s).resolve())
+    run(**vars(p.parse_args()))

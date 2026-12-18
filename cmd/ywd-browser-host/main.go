@@ -44,14 +44,26 @@ type request struct {
 	Check       string          `json:"check"`
 	RequestID   string          `json:"requestId"`
 	Reservation json.RawMessage `json:"handoffReservation"`
+	Offer       json.RawMessage `json:"handoffOfferClaim"`
+	Intake      json.RawMessage `json:"handoffIntake"`
 }
 type response struct {
 	OK          bool   `json:"ok"`
 	Check       string `json:"check,omitempty"`
 	Reservation string `json:"handoffReservation,omitempty"`
+	Offer       string `json:"handoffOffer,omitempty"`
+	Intake      string `json:"handoffIntake,omitempty"`
 }
 
 func receive(input io.Reader, destination func(string, []string) error, reserve ...func(browserinbox.HandoffReservation) (string, error)) (response, error) {
+	return receiveWithOffer(input, destination, nil, reserve...)
+}
+
+func receiveWithOffer(input io.Reader, destination func(string, []string) error, offer func(browserinbox.HandoffOfferClaim) bool, reserve ...func(browserinbox.HandoffReservation) (string, error)) (response, error) {
+	return receiveWithBrowserFlows(input, destination, offer, nil, reserve...)
+}
+
+func receiveWithBrowserFlows(input io.Reader, destination func(string, []string) error, offer func(browserinbox.HandoffOfferClaim) bool, intake func(browserinbox.HandoffIntake) error, reserve ...func(browserinbox.HandoffReservation) (string, error)) (response, error) {
 	var size uint32
 	if err := binary.Read(input, binary.LittleEndian, &size); err != nil {
 		return response{}, err
@@ -72,6 +84,12 @@ func receive(input io.Reader, destination func(string, []string) error, reserve 
 	if decoder.Decode(new(any)) != io.EOF {
 		return response{}, errors.New("invalid browser message")
 	}
+	if req.Intake != nil {
+		return acceptIntakeFrame(data, req.Intake, intake)
+	}
+	if req.Offer != nil {
+		return acceptOfferClaim(data, req.Offer, offer)
+	}
 	if req.Reservation != nil {
 		// Require exactly one top-level field for this distinct protocol.
 		// Nil legacy values or an empty check do not permit mixed frames.
@@ -87,6 +105,9 @@ func receive(input io.Reader, destination func(string, []string) error, reserve 
 		}
 		state, err := reserve[0](*payload)
 		return response{OK: err == nil, Reservation: state}, err
+	}
+	if req.Check == "handoff-intake-v1" {
+		return acceptIntakeReadiness(data, intake != nil)
 	}
 	if req.Check != "" {
 		if req.Check != "native-host-v1" || req.Links != nil || req.RequestID != "" {
@@ -158,10 +179,14 @@ func main() {
 		os.Exit(1)
 	}
 	var reservationHandler []func(browserinbox.HandoffReservation) (string, error)
+	var offerHandler func(browserinbox.HandoffOfferClaim) bool
+	var intakeHandler func(browserinbox.HandoffIntake) error
 	if os.Args[1] == origin {
 		reservationHandler = append(reservationHandler, browserinbox.HandleHandoffReservation)
+		offerHandler = verifyLiveOfferClaim
+		intakeHandler = recordLiveIntake
 	}
-	result, err := receive(os.Stdin, browserinbox.PutRequest, reservationHandler...)
+	result, err := receiveWithBrowserFlows(os.Stdin, browserinbox.PutRequest, offerHandler, intakeHandler, reservationHandler...)
 	if err == nil && result.OK && result.Check != "" && os.Args[1] == origin {
 		// Record while the parent and its one-shot launch bridge still exist.
 		// The message contains no browser ID or profile assertion to trust.

@@ -38,6 +38,22 @@
      <button type="button" class="secondary-btn" id="browser-setup-portable">Identify portable browser</button>
      <button type="button" class="secondary-btn" id="browser-setup-help">Setup guide</button>
     </div>
+    <details id="browser-artifact-review" hidden>
+     <summary>Review a published file</summary>
+     <p>Start the review from the browser extension menu. Use the checksum and byte size supplied by a publisher you trust, not a value from the page address. The browser continues to own the download.</p>
+     <div class="browser-setup-row">
+      <label>Browser review code<input id="browser-artifact-code" dir="ltr" spellcheck="false" maxlength="64"></label>
+      <label>Publisher SHA-256<input id="browser-artifact-sha" dir="ltr" spellcheck="false" maxlength="64"></label>
+      <label>Published byte size<input id="browser-artifact-size" dir="ltr" inputmode="numeric" maxlength="19"></label>
+     </div>
+     <div class="browser-setup-row">
+      <button type="button" class="secondary-btn" id="browser-artifact-approve">Review exact artifact…</button>
+     </div>
+     <div class="browser-setup-row" id="browser-artifact-reply-row" hidden>
+      <label>Desktop review response<input id="browser-artifact-reply" dir="ltr" readonly></label>
+      <button type="button" class="secondary-btn" id="browser-artifact-copy">Copy review response</button>
+     </div>
+    </details>
    </section>
   </div>`;
  document.body.append(d);
@@ -48,6 +64,15 @@
  const addressHelp=find('#browser-setup-address-help'), address=find('#browser-setup-address'), copyAddress=find('#browser-setup-address-copy');
  const directoryHelp=find('#browser-setup-directory-help'), help=find('#browser-setup-help');
  const localSteps=find('#browser-setup-local-steps'), portable=find('#browser-setup-portable'), prepareManual=find('#browser-setup-prepare-manual');
+ const artifact=find('#browser-artifact-review'), artifactCode=find('#browser-artifact-code');
+ const artifactHash=find('#browser-artifact-sha'), artifactSize=find('#browser-artifact-size');
+ const artifactApprove=find('#browser-artifact-approve'), artifactReply=find('#browser-artifact-reply');
+ const artifactReplyRow=find('#browser-artifact-reply-row'), artifactCopy=find('#browser-artifact-copy');
+ function clearArtifact(){
+  artifact.open=false;
+  artifactCode.value=artifactHash.value=artifactSize.value=artifactReply.value='';
+  artifactReplyRow.hidden=true;
+ }
  const prepared=new Map(), statuses=new Map(), setupStates=new Map();
  const storageKey='ywd.browser-setup.browser';
  let busy=false, loading=false, showManual=false, choices=[], selection='', revision=0, focusFrom=null, checking=null;
@@ -106,6 +131,10 @@
     item?.directory?'Use the prepared folder below.':
     choice?.id==='manual'?'Choose Prepare extension folder first.':'Choose Set up extension first to prepare the bundled extension.';
   help.hidden=!api?.OpenBrowserExtensionGuide;
+  artifact.hidden=record?.artifactReview!==true||!api?.ReviewBrowserArtifactOffer;
+  artifactApprove.disabled=busy;
+  artifactCopy.disabled=busy;
+
  }
  function saveChoice(){
   if(!browser.value)return;
@@ -120,7 +149,13 @@
    try {
     const current=await api.BrowserSetupStatus(id);
     if(!d.open||browser.value!==id||revision!==version)return;
-    if(current)statuses.set(id,current);
+    if(current){
+     let available=false;
+     try {available=!!(current.connected===true&&await api?.BrowserArtifactReviewAvailable?.(id));}catch{}
+     if(!d.open||browser.value!==id||revision!==version)return;
+     current.artifactReview=available;
+     statuses.set(id,current);
+    }
     if(report||current?.connected===true||!busy)statusForSelection();
     toggleControls();
    } catch(e) {
@@ -165,6 +200,7 @@
  };
  browser.addEventListener('change',()=>{
   revision++;
+  clearArtifact();
   saveChoice();
   statusForSelection();
   toggleControls();
@@ -237,11 +273,23 @@
   setStatus(result.name+': '+(result.installMode==='signed-xpi-unavailable'?
     'A signed Firefox extension is not available.':'Open the portable browser manually to continue.'));
  },e=>'Could not identify the portable browser: '+errorText(e));
+ artifactApprove.onclick=()=>act('Reviewing the exact browser artifact…',async()=>{
+  artifactReply.value='';artifactReplyRow.hidden=true;
+  const receipt=await api.ReviewBrowserArtifactOffer(browser.value,artifactCode.value,artifactHash.value,artifactSize.value);
+  if(!receipt){setStatus('Review cancelled. Your browser download was not changed.');return}
+  artifactReply.value=receipt;
+  artifactReplyRow.hidden=false;
+  setStatus('Desktop review approved. Copy the response into the same browser profile.','success');
+ },e=>errorText(e));
+ artifactCopy.onclick=()=>act('Copying desktop review response…',async()=>{
+  await navigator.clipboard.writeText(artifactReply.value);
+  setStatus('Review response copied. Paste it into the browser review tab.');
+ },()=>{artifactReply.focus();artifactReply.select();return 'Copy the selected review response manually.'});
  manualButton.onclick=()=>{showManual=!showManual;toggleControls()};
  help.onclick=()=>api?.OpenBrowserExtensionGuide?.();
  find('[data-browser-close]').onclick=()=>{if(!busy)d.close()};
  d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
- d.addEventListener('close',()=>{revision++;loading=false;if(focusFrom?.isConnected)focusFrom.focus()});
+ d.addEventListener('close',()=>{revision++;loading=false;clearArtifact();if(focusFrom?.isConnected)focusFrom.focus()});
  window.addEventListener('focus',()=>{if(d.open&&!loading&&!busy)void verify()});
  toggleControls();
 })();

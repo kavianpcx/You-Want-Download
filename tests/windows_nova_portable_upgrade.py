@@ -184,6 +184,12 @@ def upgrade(args, root, report):
     (cfg / "interface-design").write_text("v2\n", encoding="utf-8")
     cache = Path(env["LOCALAPPDATA"]) / "YouWantDownload" / "updates"
     last_window = None
+    update_requests, request_lock = [], Lock()
+
+    def feed_requests():
+        with request_lock:
+            return tuple(update_requests)
+
     def job():
         state = json.loads(state_path.read_text(encoding="utf-8-sig"))
         return next((j for j in state["items"] if j["id"] == FILE_ID), {})
@@ -211,7 +217,7 @@ def upgrade(args, root, report):
         with partial_server() as (url, prefix_sent, proceed, ranges, range_lock), \
              portable_feed(args.portable) as (origin, update_requests, request_lock):
             expected["items"].append(dict(id=FILE_ID, url=url, fileName=FILE_NAME, directory=str(p / "Downloads"),
-                target=str(p / "Downloads" / FILE_NAME), status="queued", createdAt=datetime.now(timezone.utc).isoformat()))
+                target=str(p / "Downloads" / FILE_NAME), status="paused", createdAt=datetime.now(timezone.utc).isoformat()))
             write_json(state_path, expected)
             env["YWD_NOVA_PRIVATE_UPDATE_FIXTURE"] = origin
             subprocess.Popen([str(target)], cwd=staging, env=env)
@@ -221,19 +227,47 @@ def upgrade(args, root, report):
             old_pid = old.element_info.process_id
             for name in (FILE_NAME, "Upgrade completed proof.bin", "Upgrade queued proof.zip"):
                 pick(old, "Select " + name, ("CheckBox", "DataItem", "Text"), True, 25)
-            assert prefix_sent.wait(30), "No actual restrained partial network transfer"
-            for item in old.descendants(control_type="Button"):
-                if item.is_visible() and item.window_text() == "Not now":
-                    item.click_input()
-                    break
             action(old, "Updates")
-            check = pick(old, "Check for updates", ("Button",), True, 14)
-            wait(check.is_enabled, "Update check stayed busy", 20)
-            check.click_input()
-            wait(lambda: text_match(old, "A verified update is available to install."), "No verified Portable offer", 30)
-            wait(lambda: text_match(old, "v" + VERSION), "Wrong offered version", 12)
-            assert not list(cache.glob("update-*")), "Updater staged bytes without consent"
+            # Stock v0.5.37 checks on startup. When its offer arrives, the
+            # newly visible Install control moves the Check button. Do not
+            # click stale coordinates while that presentation is changing.
+            verified_offer = "A verified update is available to install."
+            wait(lambda: text_match(old, verified_offer), "No background Portable offer", 12)
+            wait(lambda: text_match(old, "Update v" + VERSION + " is available"),
+                 "No real background offer prompt", 8)
+            assert feed_requests().count("latest-manifest") >= 1
+            assert PORTABLE_ASSET not in feed_requests() and not list(cache.glob("update-*")), (
+                "Background offer staged or fetched an update without consent"
+            )
+            pick(old, "Not now", ("Button",), False, 8).invoke()
+            wait(lambda: not text_match(old, "Update v" + VERSION + " is available"),
+                 "The background offer did not dismiss", 8)
+            request_count = feed_requests().count("latest-manifest")
+            check = pick(old, "Check for updates", ("Button",), False, 14)
+            wait(check.is_enabled, "Update check stayed busy", 12)
+            check.invoke()  # Native UI Automation on the exact labeled control, not stale coordinates.
+            wait(lambda: feed_requests().count("latest-manifest") > request_count, "Manual check did not reach the updater", 12)
+            wait(lambda: text_match(old, verified_offer), "No verified manual Portable offer", 15)
+            wait(lambda: text_match(old, "v" + VERSION), "Wrong offered version", 8)
+            assert PORTABLE_ASSET not in feed_requests() and not list(cache.glob("update-*")), (
+                "Manual check staged or fetched an update without consent"
+            )
+            mark(report, "background_and_manual_portable_offers_do_not_download", {
+                "background_manifest_requests": request_count,
+                "total_manifest_requests": feed_requests().count("latest-manifest"),
+            })
             capture(old, args.out / "02-stock-ancestry-portable-offer.png")
+            # Start the real fixture only now, so slow startup UI cannot
+            # consume the baseline's 30-second stalled-body watchdog.
+            action(old, "All downloads")
+            action(old, "Resume " + FILE_NAME)
+            assert prefix_sent.wait(24), "No actual restrained partial network transfer"
+            partial = p / "Downloads" / f".ywd-{FILE_ID}-0.part"
+            wait(lambda: partial.stat().st_size == INITIAL,
+                 "Baseline did not commit the exact stalled fixture prefix", 8)
+            action(old, "Updates")
+            wait(lambda: job().get("status") == "downloading",
+                 "Stalled fixture must still be actively downloading at actual install consent", 4)
             action(old, "Download and install")
             wait(lambda: text_match(old, "Pause or finish active downloads before installing the update."),
                  "Active download should block upgrade", 15)
@@ -301,6 +335,7 @@ def upgrade(args, root, report):
             except Exception: pass
         report["failure"] = {
             "portable_exists": target.is_file(),
+            "loopback_update_feed_requests": list(feed_requests()),
             "observed_update_staging": [{name: True for name in ("ready", "error", "handoff.json")
                                          if (entry / name).is_file()} for entry in cache.glob("update-*")],
         }

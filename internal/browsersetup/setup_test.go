@@ -1,9 +1,11 @@
 package browsersetup
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +75,63 @@ func TestPrepareMatchesBundledExtensionAndTrustedOrigin(t *testing.T) {
 	}
 }
 
+func TestPrepareRefreshProvenanceForScopedReviewAssets(t *testing.T) {
+	// Source comes from checked-in runtime files, not from constructing
+	// fixtures from the allowlist. This detects a page omitted by Prepare.
+	source := os.DirFS(filepath.Join("..", "..", "browser-extension"))
+	assets := []string{"handoff-pair.html", "handoff-pair.css", "handoff-pair.js"}
+	root := t.TempDir()
+	dir, _, err := Prepare(root, source, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, asset := range assets {
+		want, err := fs.ReadFile(source, asset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(dir, asset))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("prepared %s did not match packaged bytes: %v", asset, err)
+		}
+	}
+	// A previously prepared release may be missing all new page resources.
+	// Refresh still recognizes its app-owned identity and copies exact files.
+	data, err := fs.ReadFile(source, "manifest.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var manifest map[string]any
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	manifest["version"] = "0.0.1"
+	old, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), old, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, asset := range assets {
+		if err := os.Remove(filepath.Join(dir, asset)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ok, err := RefreshPrepared(root, source); err != nil || !ok {
+		t.Fatalf("refresh existing bundled review: %v %v", ok, err)
+	}
+	for _, asset := range assets {
+		want, err := fs.ReadFile(source, asset)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := os.ReadFile(filepath.Join(dir, asset))
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("refreshed %s did not match packaged bytes: %v", asset, err)
+		}
+	}
+}
 func TestPrepareRefusesForeignDirectory(t *testing.T) {
 	root := t.TempDir()
 	base := filepath.Join(root, "YouWantDownload")

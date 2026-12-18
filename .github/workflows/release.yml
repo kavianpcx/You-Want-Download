@@ -96,6 +96,7 @@ jobs:
           go build -o "$workspace/commit" tests/fixtures/ownership/commit_review.go
           browser="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
           python tests/nova_first_click_ownership.py --browser "$browser" --native "$workspace/native" --commit "$workspace/commit"
+          python tests/nova_handoff_pair_ui.py --browser "$browser"
           node tests/fixtures/ownership/existing-download-prototype.mjs
           node --test tests/nova_ownership_journal_test.mjs
   windows-tests:
@@ -356,6 +357,13 @@ jobs:
           if (-not (Test-Path -LiteralPath $env:YWD_CHROME_FOR_TESTING -PathType Leaf)) { throw 'Expected same-job pinned Chrome for Testing' }
           python tests/nova_chromium_created_download_lifecycle.py --browser "$env:YWD_CHROME_FOR_TESTING" --headed --output nova-native/evidence/Browser-Handoff/created-download-lifecycle.json
           if ($LASTEXITCODE -ne 0) { throw 'Exact-ID Chromium lifecycle fixture failed' }
+      - name: Verify explicit published-artifact consent and same-browser observation
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath $env:YWD_CHROME_FOR_TESTING -PathType Leaf)) { throw 'Expected same-job pinned Chrome for Testing' }
+          python tests/windows_nova_browser_artifact_review.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --helper nova-native/extension-dist/ywd-browser-host.exe --browser "$env:YWD_CHROME_FOR_TESTING" --extension nova-native/extension-dist/browser-extension --source . --out nova-native/evidence/Browser-Artifact-Review
+          if ($LASTEXITCODE -ne 0) { throw 'Exact browser artifact review acceptance failed' }
       - name: Verify native cleanup consent, locked files and retained data
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_cleanup.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Cleanup

@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import tempfile
 from threading import Event, Lock, Thread
+from time import monotonic, sleep
 
 from playwright.sync_api import sync_playwright
 
@@ -58,20 +59,28 @@ HTML = """<!doctype html><meta charset="utf-8"><title>Ownership lifecycle fixtur
 <button id="start">Start the local browser download</button>
 <button id="pause">Pause the same browser download</button>
 <button id="cancel">Cancel the same fixture download</button>
+<pre id="browser-status" aria-label="Browser lifecycle status">{}</pre>
 <script src="fixture.js"></script>"""
 
 JS = """
 const origin = new URL(location.href).searchParams.get('origin');
 const url = origin + '/explicit-ownership-fixture.bin';
-const result = window.result = {events:[], errors:[]};
-chrome.downloads.onChanged.addListener(delta => result.events.push(delta));
+const result = {events:[], errors:[]};
+const status = document.getElementById('browser-status');
+async function render() {
+  const found = Number.isSafeInteger(result.id) ? await chrome.downloads.search({id:result.id}) : [];
+  status.textContent = JSON.stringify({...result, item:found.length===1 ? found[0] : null});
+}
 async function op(callback) {
   try { await callback(); } catch(error) { result.errors.push(String(error)); }
+  await render();
 }
-window.item = async () => {
-  const values = await chrome.downloads.search({id:result.id});
-  return values.length === 1 ? values[0] : null;
-};
+chrome.downloads.onChanged.addListener(delta => {
+  result.events.push(delta);
+  void render();
+});
+const updates = setInterval(render, 150);
+addEventListener('pagehide', () => clearInterval(updates), {once:true});
 document.getElementById('start').onclick = () => op(async()=>{
   result.id = await chrome.downloads.download({url, filename:'explicit-ownership-fixture.bin', saveAs:false});
 });
@@ -87,6 +96,20 @@ document.getElementById('cancel').onclick = () => op(async()=>{
   result.cancelledID = result.id;
 });
 """
+
+
+def wait_browser_status(page, check, label, timeout=12):
+    # Read the fixture's real browser-API report through its DOM. Do not inject
+    # script or disable the extension page's script-src policy.
+    deadline = monotonic() + timeout
+    status = page.locator("#browser-status")
+    while monotonic() < deadline:
+        observed = json.loads(status.text_content(timeout=3000))
+        assert not observed.get("errors"), (label, observed["errors"])
+        if check(observed):
+            return observed
+        sleep(.1)
+    raise AssertionError(f"{label}: {observed!r}")
 
 
 def run(browser, headed):
@@ -126,13 +149,12 @@ def run(browser, headed):
             page = ctx.pages[0]
             page.goto(f"{browser_origin}/fixture.html?origin={origin}")
             page.locator("#start").click()
-            page.wait_for_function("() => Number.isSafeInteger(result.id)")
+            wait_browser_status(page, lambda p: type(p.get("id")) is int, "No extension-created download ID")
             assert server.begun.wait(8), "real Chrome download did not contact local fixture"
-            page.wait_for_function("""async () => {
-                const item = await window.item();
-                return item && item.state==='in_progress' && item.bytesReceived>0;
-            }""", timeout=12_000)
-            initial = page.evaluate("window.item()")
+            def progressing(p):
+                item = p.get("item") or {}
+                return item.get("state") == "in_progress" and item.get("bytesReceived", 0) > 0
+            initial = wait_browser_status(page, progressing, "No received browser payload")["item"]
             expected_url = origin + "/explicit-ownership-fixture.bin"
             assert initial["url"] == initial["finalUrl"] == expected_url, initial
             assert initial["byExtensionId"] == extension_id and initial["danger"] == "safe", initial
@@ -140,23 +162,22 @@ def run(browser, headed):
             item_id = initial["id"]
 
             page.locator("#pause").click()
-            page.wait_for_function("""async () => {
-                const item = await window.item();
-                return item?.paused===true && item.state==='in_progress' && result.pausedID===item.id;
-            }""", timeout=12_000)
-            paused = page.evaluate("window.item()")
-            assert paused["id"] == item_id
+            def is_paused(p):
+                item = p.get("item") or {}
+                return (item.get("paused") is True and item.get("state") == "in_progress"
+                        and p.get("pausedID") == item_id == item.get("id"))
+            paused = wait_browser_status(page, is_paused, "No verified same-ID browser pause")["item"]
             page.locator("#cancel").click()
-            page.wait_for_function("""async () => {
-                const item = await window.item();
-                const events = result.events.slice(result.eventStart).filter(e=>e.id===item?.id);
-                return item?.state==='interrupted' && item?.error==='USER_CANCELED' &&
-                    result.cancelledID===item.id &&
-                    events.some(e=>e.state?.current==='interrupted') &&
-                    events.some(e=>e.error?.current==='USER_CANCELED');
-            }""", timeout=12_000)
-            terminal = page.evaluate("window.item()")
-            browser_proof = page.evaluate("result")
+            def is_cancelled(p):
+                item = p.get("item") or {}
+                if (item.get("id") != item_id or item.get("state") != "interrupted"
+                        or item.get("error") != "USER_CANCELED" or p.get("cancelledID") != item_id):
+                    return False
+                events = [event for event in p["events"][p["eventStart"]:] if event.get("id") == item_id]
+                return (any(e.get("state", {}).get("current") == "interrupted" for e in events)
+                        and any(e.get("error", {}).get("current") == "USER_CANCELED" for e in events))
+            browser_proof = wait_browser_status(page, is_cancelled, "No verified same-ID browser cancellation")
+            terminal = browser_proof["item"]
             assert terminal["id"] == item_id and terminal["byExtensionId"] == extension_id
             # Chromium can retain the historical paused flag on a terminal
             # USER_CANCELED item. Require actual non-resumable interruption,
@@ -171,7 +192,7 @@ def run(browser, headed):
             # Server writes include bytes accepted by the socket, not an
             # estimate of how many bytes reached the browser.
             assert 0 < sent < SIZE, (sent, SIZE)
-            return {"scope": "real test-only optional-downloads Chromium extension fixture; no desktop commit",
+            return {"scope": "real test-only Chromium downloads API fixture; no desktop commit",
                     "browser_created_id": item_id,
                     "same_id_pause": True,
                     "same_id_cancel_call_and_events": True,

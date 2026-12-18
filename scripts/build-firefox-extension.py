@@ -23,6 +23,13 @@ def firefox_manifest(original, update_url=None):
         raise ValueError("review the Gecko transform after changing the shared background")
     manifest = dict(original)
     manifest.pop("key", None)  # Chromium's public key does not identify a Gecko add-on.
+    # The scoped experimental Windows Chromium review page is not in the
+    # Firefox allowlist or signed-review workflow.
+    optional = [permission for permission in manifest.get("optional_permissions", []) if permission != "downloads"]
+    if optional:
+        manifest["optional_permissions"] = optional
+    else:
+        manifest.pop("optional_permissions", None)
     manifest["background"] = {"scripts": ["worker.js"], "type": "module"}
     manifest["browser_specific_settings"] = {
         "gecko": {

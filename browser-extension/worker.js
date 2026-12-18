@@ -4,6 +4,14 @@ const popupMenu = 'toggle-ywd-selection-popup';
 const bubbleKey = 'ywd-selection-popup';
 const directMenu = 'download-direct-ywd';
 const testHostMenu = 'test-ywd-native-host';
+const artifactReviewMenu = 'review-ywd-known-artifact';
+async function supportsArtifactReview() {
+  try {
+    return chrome.runtime.getManifest().optional_permissions?.includes('downloads') &&
+      (await chrome.runtime.getPlatformInfo()).os === 'win';
+  } catch { return false; }
+}
+
 const selectionMenu = 'send-to-you-want-download';
 const pageMenu = 'review-ywd-page-files';
 const webPages = ['http://*/*', 'https://*/*'];
@@ -44,6 +52,9 @@ function registerBrowserMenus() {
       type: 'checkbox', checked: settings[bubbleKey] !== false
     }))
   ];
+  checks.push(supportsArtifactReview().then(supported => !supported || ensureMenu({
+    id: artifactReviewMenu,title:'Review one published file…',contexts:['action']
+  })));
   registeringMenus = Promise.all(checks).then(results => {
     if (results.includes(false)) console.warn('YWD: some browser commands could not be registered');
   }).finally(() => { registeringMenus = undefined; });
@@ -185,6 +196,10 @@ async function testNativeHost(tab) {
 }
 
 chrome.contextMenus.onClicked.addListener(async (info,tab) => {
+  if (info.menuItemId === artifactReviewMenu) {
+    if(await supportsArtifactReview()) await chrome.tabs.create({url:chrome.runtime.getURL('handoff-pair.html')}).catch(()=>{});
+    return;
+  }
   if (info.menuItemId === testHostMenu) {
     await testNativeHost(tab);
     return;

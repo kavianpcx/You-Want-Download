@@ -13,8 +13,9 @@ import traceback
 from urllib.parse import urlsplit
 
 import win32api
-import win32clipboard
 import win32con
+import win32gui
+import win32process
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import click, clipboard, pick, wait
@@ -102,6 +103,10 @@ def run(portable, out, setup, mode):
         alternate.mkdir()
         dest = root/'Install fixture'
         cfg, env = profile(root)
+        # USERPROFILE is redirected by profile(). The real Windows Shell
+        # starts this dialog on Desktop, and rejects an absent known folder
+        # with a nested "Location is not available" modal.
+        (root/'Desktop').mkdir()
         (cfg/'interface-design').write_text(mode+'\n', encoding='ascii')
         state = cfg/'downloads.json'
         write_json(state, dict(items=[], settings=dict(concurrency=2,segments=1,retries=1,autoPaste=False,
@@ -133,15 +138,43 @@ def run(portable, out, setup, mode):
             assert checkbox(expected_visible).get_toggle_state() == 1, 'Valid link not selected after preview'
 
         def choose_folder():
+            def shell_windows():
+                found=[]
+                def collect(handle,_):
+                    if (win32gui.IsWindowVisible(handle)
+                            and win32process.GetWindowThreadProcessId(handle)[1]==app.pid
+                            and win32gui.GetClassName(handle)=='#32770'):
+                        found.append(dict(handle=handle, owner=win32gui.GetWindow(handle,win32con.GW_OWNER),
+                                          caption=win32gui.GetWindowText(handle)))
+                    return True
+                win32gui.EnumWindows(collect,None)
+                return found
+
+            def chooser_handle():
+                visible=shell_windows()
+                report['native_folder_windows']=visible
+                if any(entry['caption']=='Location is not available' for entry in visible):
+                    raise AssertionError('The native chooser is blocked by a Windows Shell location error')
+                exact=[entry['handle'] for entry in visible if entry['caption']=='Choose download folder']
+                assert len(exact)<=1, 'Multiple same-process native folder dialogs'
+                return exact[0] if exact else None
+
             button('Choose another folder').click_input()
-            picker = wait(lambda: next((w for w in desktop.windows(title='Choose download folder')
-                                         if w.is_visible()),None),'Native folder picker did not open',15)
+            picker_hwnd=wait(chooser_handle,'Native folder picker did not open in the exact application process',15)
+            picker=desktop.window(handle=picker_hwnd)
+            picker.wait('visible enabled',timeout=15)
             picker.set_focus()
-            # Real Explorer folder selection: go to the requested existing folder then choose it.
-            clipboard(picker,str(alternate))
-            send_keys('^l')
-            send_keys('^v{ENTER}',pause=.12)
+            # Use the genuine Shell control the user sees, independent of
+            # Explorer's initial folder across isolated hosted machines.
+            field=pick(picker,'Folder',('Edit',),prefix=True,timeout=12)
+            set_text(picker,field,str(alternate))
+            wait(lambda: field.get_value()==str(alternate), 'The native Folder field did not retain the chosen path',8)
+            image=out/'native-folder-picker.png'
+            picker.capture_as_image().save(image)
+            manifest.add_window(image,picker,'native-folder-picker','system','en')
             pick(picker,'Select Folder',('Button',),timeout=15).click_input()
+            wait(lambda:not win32gui.IsWindow(picker_hwnd) or not win32gui.IsWindowVisible(picker_hwnd),
+                 'Windows did not close the native folder picker after selection',15)
             wait(lambda: Path(pick(wnd,'Save to',('Edit',),timeout=2).get_value()).resolve()==alternate.resolve(),
                  'Application did not retain the chosen folder',15)
 

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review one browser download</title>
+<link rel="stylesheet" href="handoff-pair.css">
+<main>
+<h1>Review one browser download</h1>
+<p>Use a public HTTPS file with an independently published checksum. The browser remains the only downloader. This review does not pause, cancel, or move the file.</p>
+<label>Public file address<input id="address" type="url" spellcheck="false" maxlength="1024" placeholder="https://publisher.example/file.zip"></label>
+<button id="start" type="button" disabled>Start in browser</button>
+<button id="send" type="button" hidden>Retry sending this browser download for review</button>
+<section id="pairing" hidden>
+<p id="item-status"></p>
+<label>Review code<input id="code" readonly></label>
+<button id="copy" type="button">Copy review code</button>
+<p>In You Want Download, open Settings → General → Browser Integration → Manual setup → Review a published file. Use the checksum and byte size supplied by a publisher you trust.</p>
+<label>Desktop review response<textarea id="response" rows="2" maxlength="512"></textarea></label>
+<button id="check" type="button">Verify desktop review</button>
+</section>
+<p id="status" role="status" aria-live="polite">Checking the desktop connector…</p>
+</main><script src="handoff-pair.js"></script>
+</html>

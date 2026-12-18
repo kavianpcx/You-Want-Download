@@ -17,6 +17,7 @@
     "activeTab",
     "scripting"
   ],
+  "optional_permissions": ["downloads"],
   "background": {
     "service_worker": "worker.js",
     "type": "module"
