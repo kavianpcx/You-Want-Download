@@ -212,14 +212,19 @@ def run(browser, native_test, manifest_path):
             from urllib.parse import urlencode
             exact=f"http://127.0.0.1:{server.server_port}/pinned-fixture.bin"
             url=f"chrome-extension://{EXTENSION_ID}/fixture.html?"+urlencode({"stage":leased_file.name,"url":exact})
-            # Use ordinary Chrome download storage rather than Playwright's
-            # allow-and-name downloader path; attach only for fixture UI.
+            # This isolated profile uses the native leased directory.
             process=subprocess.Popen([str(browser),f"--user-data-dir={profile}",f"--load-extension={extension}",
                 f"--disable-extensions-except={extension}","--no-first-run","--no-default-browser-check",
                 "--remote-debugging-port=0","--remote-debugging-address=127.0.0.1",url],
                 stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
             port=wait_file(profile/"DevToolsActivePort").splitlines()[0]
             attached=pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+            # Restore ordinary Chromium behavior after Playwright CDP attach.
+            # No allow override: the disposable profile preference and native
+            # download policies still determine the destination.
+            session=attached.new_browser_cdp_session()
+            session.send("Browser.setDownloadBehavior", {"behavior":"default"})
+            session.detach()
             context=attached.contexts[0]
             for existing in context.pages:
                 if existing.url.startswith(f"chrome-extension://{EXTENSION_ID}/fixture.html"):
@@ -255,7 +260,8 @@ def run(browser, native_test, manifest_path):
             complete=json.loads(page.locator("#current").inner_text())
             assert complete["id"]==initial["id"] and complete["state"]=="complete",complete
             downloaded=Path(complete["filename"]).resolve(strict=True)
-            assert downloaded.is_relative_to(root) and downloaded.stat().st_size==len(DATA)
+            assert downloaded == leased_file, "Chromium did not publish to the exact disposable lease"
+            assert downloaded.stat().st_size == len(DATA)
             assert hashlib.sha256(downloaded.read_bytes()).hexdigest()==SHA
             with server.account_lock:
                 delivered,total_ranges=server.sent,list(server.request_ranges)

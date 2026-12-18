@@ -164,6 +164,12 @@ def run(browser, headed):
             process=subprocess.Popen(args,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
             port=wait_file(profile/"DevToolsActivePort").splitlines()[0]
             attached=pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+            # Restore ordinary Chromium behavior after Playwright CDP attach.
+            # No allow override: the disposable profile preference and native
+            # download policies still determine the destination.
+            session=attached.new_browser_cdp_session()
+            session.send("Browser.setDownloadBehavior", {"behavior":"default"})
+            session.detach()
             context=attached.contexts[0]
             workers = [worker for worker in context.service_workers
                        if urlsplit(worker.url).scheme == "chrome-extension"

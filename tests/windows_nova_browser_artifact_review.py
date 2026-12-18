@@ -225,7 +225,15 @@ def run(exe, helper, browser, extension, source, out):
                     return None
                 try:
                     allow = wait(find_allow, "No genuine downloads permission prompt exposed", 15)
-                    allow.click_input()
+                    # Chrome's anchored prompt may expose an accessible button
+                    # even when its mouse hit target is occluded. Focus that
+                    # exact visible button, then use a real keyboard activation.
+                    allow.top_level_parent().set_focus()
+                    allow = wait(find_allow, "Chromium consent prompt disappeared on focus", 5)
+                    allow.set_focus()
+                    wait(lambda: allow.element_info.element.CurrentHasKeyboardFocus,
+                         "The exact Chromium consent button never received keyboard focus", 5)
+                    send_keys("{SPACE}", pause=.08)
                     # Independently inspect the permission granted by Chromium;
                     # never grant it through Playwright or profile configuration.
                     expect(page.locator("#status")).not_to_have_attribute(
