@@ -24,6 +24,7 @@ type browserTransferPin struct {
 	ETag   string
 	Digest string
 	Size   int64
+	Prefix browserOwnedPrefix `json:"prefix,omitempty"`
 }
 
 func (p browserTransferPin) valid() bool {
@@ -44,6 +45,7 @@ type browserPreparation struct {
 	Stage       string
 	JobID       string
 	Approval    BrowserApproval
+	Prefix      browserOwnedPrefix
 }
 
 // BrowserCancellation is a native trusted-controller fact, not a Browser
@@ -106,7 +108,7 @@ func (e *Engine) prepareBrowserHandoff(now time.Time, requested browserPreparati
 				}
 				return nil
 			}
-			if now.Sub(existing.Created) < 24*time.Hour {
+			if now.Sub(existing.Created) < 24*time.Hour || existing.Prefix != (browserOwnedPrefix{}) {
 				keep = append(keep, existing)
 			}
 		}
@@ -151,6 +153,9 @@ func (e *Engine) approveBrowserHandoff(now time.Time, tx string, browser browser
 			if _, err := e.targetForAddLocked(old.Directory, old.FileName, old.Pin.URL, ""); err != nil {
 				return err
 			}
+			if old.Prefix.Size != 0 && !old.Prefix.check(old.prefixJob(), old.Pin) {
+				return errBrowserHandoff
+			}
 			approval = BrowserApproval{Token: newID(), ApprovedAt: now}
 			e.browserPreparations[i].Stage, e.browserPreparations[i].Approval = "approved", approval
 			if err := e.saveLocked(); err != nil {
@@ -172,14 +177,14 @@ func (e *Engine) AbortBrowserHandoff(tx string) error {
 				continue
 			}
 			if old.Stage == "aborted" {
-				return nil
+				return removeAbortedBrowserPrefix(old)
 			}
 			e.browserPreparations[i].Stage = "aborted"
 			if err := e.saveLocked(); err != nil {
 				e.browserPreparations[i] = old
 				return err
 			}
-			return nil
+			return removeAbortedBrowserPrefix(old)
 		}
 		return errBrowserHandoff
 	})
@@ -230,7 +235,16 @@ func (e *Engine) commitBrowserHandoff(now time.Time, proof BrowserCancellation) 
 			job := &Job{ID: id, URL: pin.URL, FileName: filepath.Base(target), Directory: old.Directory, Target: target,
 				Status: "queued", CreatedAt: now.Format(time.RFC3339), SHA256: pin.Digest, Total: &size,
 				Validator: pin.ETag, BrowserPin: &pin}
-			setNewTransferLayout(job)
+			if old.Prefix.Size != 0 {
+				template := old.prefixJob()
+				if !old.Prefix.check(template, pin) {
+					return errBrowserHandoff
+				}
+				pin.Prefix = old.Prefix
+				job.TempToken, job.Parts, job.Downloaded = template.TempToken, template.Parts, old.Prefix.Size
+			} else {
+				setNewTransferLayout(job)
+			}
 			oldJobs := e.jobs
 			e.jobs = append([]*Job{job}, e.jobs...)
 			e.browserPreparations[i].Stage, e.browserPreparations[i].JobID = "committed", id
@@ -318,6 +332,12 @@ func (e *Engine) downloadPinnedBrowserHandoff(ctx context.Context, j *Job, setti
 	}
 
 	defer transport.CloseIdleConnections()
+	if e.hasOwnedPrefixReceipt(j.ID) || pin.Prefix != (browserOwnedPrefix{}) {
+		if !e.hasMatchingOwnedPrefixReceipt(j.ID, pin) {
+			return errBrowserHandoff
+		}
+		return e.downloadOwnedBrowserPrefix(ctx, j, pin, transport)
+	}
 	client := &http.Client{Transport: browserPinnedRoundTrip{base: transport, pin: pin},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return e.downloadWithRoutes(ctx, j, settings, []downloadRoute{{client: client, label: "Pinned browser handoff"}})

@@ -118,6 +118,8 @@ type VerifiedHeldPrefix struct {
 	Size      int64
 	SHA256    [sha256.Size]byte
 	stageFile string
+	scope     Candidate
+	sealedPin IndependentPrefixPin
 }
 
 type openHeldPrefix func(string) (*os.File, error)
@@ -131,7 +133,12 @@ func (l *PrefixLease) CopyVerifiedHeldPrefix(ctx context.Context, candidate Cand
 		candidate.Size != pin.FileSize || candidate.SHA256 != pin.FullSHA256 {
 		return VerifiedHeldPrefix{}, errors.New(noAction)
 	}
-	return l.copyHeldPrefix(ctx, time.Now().UTC(), held, pin, lockPrefixParents, openStableBrowserPrefix)
+	verified, err := l.copyHeldPrefix(ctx, time.Now().UTC(), held, pin, lockPrefixParents, openStableBrowserPrefix)
+	if err == nil {
+		verified.scope = candidate
+		verified.sealedPin = pin
+	}
+	return verified, err
 }
 
 // HeldPrefixObservation is only the byte count on the exact browser partial

@@ -28,7 +28,7 @@ func testBrowserPreparation(t *testing.T) (*Engine, browserPreparation, BrowserC
 		Transaction: "e1287da7-1866-4174-90ed-ad4390b31606",
 		Browser:     browserhandoff.BrowserIdentity{Instance: "actual-instance", Profile: "consented-profile"},
 		DownloadID:  17,
-		Pin:         browserTransferPin{"https://downloads.example/test.bin", `"known"`, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", 3},
+		Pin:         browserTransferPin{URL: "https://downloads.example/test.bin", ETag: `"known"`, Digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Size: 3},
 		Directory:   root,
 		FileName:    "pinned.bin",
 	}
