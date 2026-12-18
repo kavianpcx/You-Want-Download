@@ -165,12 +165,20 @@ def wait_for_omnibox(desktop, image, report):
             headings=tuple(c.window_text() for c in descendants
                            if c.element_info.control_type in ('Text','Header') and c.is_visible() and c.window_text())
             if image=='msedge.exe' and 'Make browsing feel familiar' in headings:
-                options=('Personalize your Microsoft experiences','Bring recent data from other browsers','Open Edge when Windows starts')
+                # On this fresh hosted runner, decline the two data options.
+                # Leave Edge's unrelated launch-at-login option alone. An
+                # independently verified Extensions tab + omnibox are still
+                # required after leaving onboarding.
+                options=('Personalize your Microsoft experiences','Bring recent data from other browsers')
                 for option in options:
+                    mark='Turned off: '+option
+                    if mark in report:
+                        continue
                     wnd.set_focus()
                     status=disable_first_run_option(wnd,visible,option)
                     if status=='changed':
-                        report.append('Turned off: '+option)
+                        report.append(mark)
+                        time.sleep(.65)
                         return None
                     if status!='off':
                         return None
