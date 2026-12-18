@@ -14,7 +14,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 import time
 
 import psutil
@@ -38,6 +38,10 @@ def size_for(path):
 
 class Workload(ThreadingHTTPServer):
     daemon_threads = True
+    # Default HTTPServer listen backlog is 5. This loopback fixture isn't
+    # intended to throttle the app's legitimate 64-connection bursts at
+    # TCP accept (server bandwidth/concurrency profiles have separate tests).
+    request_queue_size = 128
 
     def handle_error(self, request, client_address):
         # Pausing and intentionally dropping an active Range may close the
@@ -54,6 +58,8 @@ class Workload(ThreadingHTTPServer):
         self.paths = Counter()
         self.spans = defaultdict(list)
         self.first_payload = Counter()
+        self.requests_by_path = defaultdict(Counter)
+        self.pause_gates = {}
         self.allow_retry = set()
         self.dropped = set()
         self.active = 0
@@ -92,6 +98,7 @@ class Fixture(BaseHTTPRequestHandler):
         normal = not head and start != end
         with self.server.lock:
             self.server.counters['requests'] += 1
+            self.server.requests_by_path[path]['head' if head else 'body' if normal else 'probe'] += 1
             reject=normal and path=='/c0001-interrupt.bin' and path in self.server.dropped and path not in self.server.allow_retry
             if reject:
                 self.server.counters['503']+=1
@@ -131,7 +138,14 @@ class Fixture(BaseHTTPRequestHandler):
                 if normal and sent==len(chunk):
                     with self.server.lock:
                         self.server.first_payload[path]+=len(chunk)
-                    if 'slow' in path:time.sleep(5)
+                        pause_gate=self.server.pause_gates.get(path)
+                    if pause_gate is not None:
+                        # Keep a real response in progress until the native
+                        # Pause action completes; not vulnerable to UIA startup
+                        # or runner timing after the first bytes are flushed.
+                        pause_gate.wait(20)
+                    elif 'slow' in path:
+                        time.sleep(5)
                 if drop:
                     self.close_connection = True
                     return
@@ -296,6 +310,11 @@ def main(exe, out, native_helper):
                 mode(auto)
                 report['inFlight']={'cycle':cycle,'phase':'import','auto':auto,'files':names}
                 persist()
+                slow=names[1]
+                pause_gate=Event()
+                if not queued:
+                    with source.lock:
+                        source.pause_gates['/'+slow]=pause_gate
                 sample=import_batch(names,queued)
                 w.set_focus()
                 if queued:
@@ -306,14 +325,20 @@ def main(exe, out, native_helper):
                     press(w,'All downloads')
                 report['inFlight']['phase']='transfer'
                 persist()
-                slow=names[1]
                 if not queued:
-                    wait(lambda:source.first_payload.get('/'+slow,0)>0,'No slow response body started',18)
-                    press(w,f'Pause {slow}',12)
-                    wait(lambda:persisted_status(slow,'paused'),'Pause did not persist for the actual active download',15)
-                    pause_data=wait(lambda: (rows([slow]) or {}).get(slow,{}).get('downloaded'),
-                                   'Pause did not retain any already downloaded bytes',12)
-                    assert 0<pause_data<SIZE,pause_data
+                    try:
+                        wait(lambda:source.first_payload.get('/'+slow,0)>0,
+                             'No slow response body started',45)
+                        press(w,f'Pause {slow}',12)
+                        wait(lambda:persisted_status(slow,'paused'),
+                             'Pause did not persist for the actual active download',15)
+                        pause_data=wait(lambda: (rows([slow]) or {}).get(slow,{}).get('downloaded'),
+                                       'Pause did not retain any already downloaded bytes',12)
+                        assert 0<pause_data<SIZE,pause_data
+                    finally:
+                        pause_gate.set()
+                        with source.lock:
+                            source.pause_gates.pop('/'+slow,None)
                     press(w,f'Resume {slow}')
                 else:
                     pause_data=0
@@ -396,6 +421,30 @@ def main(exe, out, native_helper):
             report['result']='pass'
         except BaseException as exc:
             report['result']='failed';report['error']=str(exc)
+            # A timeout alone cannot distinguish a held/scheduled job from
+            # transport backpressure or a browser import with stale settings.
+            # Persist the actual failure-time state, not just the previous cycle.
+            with source.lock:
+                report['server']=dict(source.counters)
+                flight=report.get('inFlight')
+                if flight:
+                    report['failureFixture']={n:dict(requests=dict(source.requests_by_path['/'+n]),
+                        body_ranges=list(source.spans['/'+n]),
+                        first_body_bytes=source.first_payload['/'+n], written_bytes=source.paths['/'+n])
+                        for n in flight['files']}
+                    for gate in source.pause_gates.values():
+                        gate.set()
+            snapshot=state()
+            if flight:
+                report['failureJobs']={j['fileName']: {k:j.get(k) for k in (
+                        'status','downloaded','error','queueHeld','queueId','queueRetryAt','scheduledAt')}
+                    for j in snapshot.get('items',[]) if j['fileName'] in flight['files']}
+                report['failureSettings']={k:snapshot.get('settings',{}).get(k) for k in (
+                    'segments','segmentsAuto','concurrency','retries')}
+                report['failureQueues']=[{k:q.get(k) for k in ('id','stopped','concurrency','stopAt')}
+                    for q in snapshot.get('queues',[])]
+                try:w.capture_as_image().save(out/'failure-window.png')
+                except Exception:pass
             raise
         finally:
             if started is not None: report['durationSeconds']=round(time.monotonic()-started,3)

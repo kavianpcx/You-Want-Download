@@ -424,16 +424,14 @@ def inline_extension_setup(page, base):
     chooser.press('ArrowDown')
     chooser.press('Enter')
     expect(chooser).to_have_text('Microsoft Edge')
-    dialog.get_by_role('button',name='Prepare extension folder').click()
-    expect(dialog.get_by_text('Load unpacked',exact=True)).to_be_visible()
-    expect(dialog.get_by_text('Browser approval is still required.',exact=False)).to_be_visible()
-    expect(dialog.get_by_text('Native host registered. Browser connection not yet verified here.',exact=True)).to_be_visible()
+    expect(dialog.get_by_text('Load unpacked',exact=False)).to_be_hidden()
+    dialog.get_by_role('button',name='Set up extension',exact=True).click()
+    expect(dialog.get_by_text('Load unpacked',exact=False)).to_be_visible()
+    expect(dialog.get_by_role('status')).to_have_text('Desktop connector ready. Browser connection not yet verified.')
     assert page.evaluate('fixture.calls') == [['prepare-browser','edge']]
-    dialog.get_by_text('Prepared folder path',exact=True).click()
     expect(dialog.get_by_role('textbox',name='Prepared extension folder')).to_have_value('/fixture/browser-extension')
     dialog.get_by_role('button',name='Copy folder path').click()
     expect(dialog.get_by_text('Folder path copied.',exact=False)).to_be_visible()
-    expect(dialog.get_by_text('Extension package v0.4.3 is ready')).to_be_visible()
     dialog.get_by_role('button',name='Show prepared folder').click()
     expect(dialog.get_by_text('Prepared folder opened.',exact=False)).to_be_visible()
     dialog.get_by_role('button',name='Copy address and open browser').click()
@@ -463,12 +461,58 @@ def manual_extension_preparation(page, base):
     expect(chooser).to_have_text('Manual setup')
     assert page.evaluate('fixture.calls') == []
     dialog.get_by_role('button',name='Prepare extension folder').click()
-    expect(dialog.get_by_text('Reload',exact=True)).to_be_visible()
-    expect(dialog.get_by_text('Open the Extensions page from your browser menu',exact=False)).to_be_visible()
+    expect(dialog.get_by_text('Reload',exact=False)).to_be_visible()
+    expect(dialog.get_by_text('Open your browser’s Extensions page',exact=False)).to_be_visible()
     expect(dialog.get_by_role('button',name='Copy address and open browser')).to_be_hidden()
     expect(dialog.get_by_role('textbox',name='Extensions address')).to_be_hidden()
     assert page.evaluate('fixture.calls') == [['prepare-browser','manual']]
 
+
+
+def browser_connection_requires_real_backend_status(page, base):
+    page.add_init_script("""Object.assign(window.go.main.App,{
+      BrowserSetupChoices:async()=>[
+        {id:'chrome',name:'Google Chrome',installed:true,installMode:'guided-local'},
+        {id:'opera',name:'Opera GX',installed:true,installMode:'guided-local'},
+        {id:'missing',name:'Not Installed',installed:false},
+        {id:'manual',name:'Manual setup',installMode:'manual'}
+      ],
+      SetupBrowserExtension:async id=>{
+        fixture.calls.push(['setup',id]);return {state:'native-ready',nativeHandoff:true,directory:'/fixture/extension'};
+      },
+      BrowserSetupStatus:async id=>{
+        fixture.calls.push(['probe',id]);return {registered:!!fixture.registered,connected:!!fixture.hostReply};
+      }
+    })""")
+    page.goto(base)
+    page.get_by_role('button',name='Settings',exact=True).click()
+    opener=page.get_by_role('button',name='Set up in browser')
+    opener.click()
+    dialog=page.get_by_role('dialog',name='Browser integration')
+    chooser=dialog.get_by_role('combobox',name='Browser',exact=True)
+    expect(chooser).to_be_enabled()
+    chooser.press('ArrowDown')
+    expect(dialog.get_by_role('option',name='Not Installed')).to_have_count(0)
+    chooser.press('ArrowDown')
+    chooser.press('Enter')
+    expect(chooser).to_have_text('Opera GX')
+    assert not page.evaluate("fixture.calls.some(([kind])=>kind==='setup')")
+    page.evaluate('fixture.registered=true')
+    dialog.get_by_role('button',name='Set up extension',exact=True).click()
+    expect(dialog.get_by_role('status')).to_contain_text('not yet verified')
+    button=dialog.get_by_role('button',name='Check connection')
+    expect(button).to_be_enabled()
+    button.click()
+    expect(dialog.get_by_role('status')).to_contain_text('not yet verified')
+    page.evaluate('fixture.hostReply=true')
+    button.click()
+    expect(dialog.get_by_role('status')).to_have_text('Browser connection verified.')
+    dialog.get_by_role('button',name='Done').click()
+    expect(opener).to_be_focused()
+    page.reload()
+    page.get_by_role('button',name='Settings',exact=True).click()
+    opener.click()
+    expect(chooser).to_have_text('Opera GX')
 
 def dst_schedule(page,base):
     page.goto(base+'?existing')
@@ -787,7 +831,7 @@ def run(port):
         browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
         base=f'http://127.0.0.1:{port}/'
         fails=[]
-        for case in [native_failure_notice_opens_unfiltered_failed_list,archive_part_number_remains_visible_on_narrow_rows,failed_file_transport_choices_use_the_saved_download,duplicate_requires_explicit_keep,final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
+        for case in [native_failure_notice_opens_unfiltered_failed_list,archive_part_number_remains_visible_on_narrow_rows,failed_file_transport_choices_use_the_saved_download,duplicate_requires_explicit_keep,final_download_failures_are_nonblocking,settings_owns_the_connection_limit,single_and_bulk,existing_profile,filtered_actions,completed_double_click,command_bar_and_categories,row_actions_and_ten_selected,file_details_show_only_visible_selected_row,checkboxes_never_open_details,app_menu_and_settings_chrome,inline_extension_setup,manual_extension_preparation,browser_connection_requires_real_backend_status,dst_schedule,download_properties,settings_save_error_stays_inline,settings_guard_keeps_or_discards_drafts,refreshed_url_preserves_progress,cross_server_requires_trusted_hash,sortable_downloads,numeric_columns_stay_separate,appearance_preferences,native_type_icons,settings_scroll_layout]:
             page=browser.new_page(viewport={'width':790,'height':500}, timezone_id='America/New_York')
             errors, remote=[],[]
             page.on('pageerror',lambda error: errors.append(str(error)))

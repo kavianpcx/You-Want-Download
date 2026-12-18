@@ -43,3 +43,13 @@ const FILE_PATH = /\.(?:7z|apk|avi|avif|bin|bmp|bz2|deb|dmg|doc|docx|epub|exe|fl
 export function isInlineDirectFile(url, hasDownloadAttribute = false) {
   return isInlineLink(url) && (hasDownloadAttribute === true || FILE_PATH.test(new URL(url).pathname));
 }
+
+// Tab-opt-in click capture is deliberately narrower than explicit link review.
+// Signed/one-time query strings, fragments, and opaque endpoints stay in the
+// browser. This is a conservative syntax filter, not proof of public access.
+const SPLIT_ARCHIVE = /\.(?:7z|zip|rar)\.\d{3}$/i;
+export function isInterceptableDirectClick(value) {
+  if (!isInlineLink(value) || /[?#]/.test(value)) return false;
+  const url = new URL(value);
+  return !url.port && (FILE_PATH.test(url.pathname) || SPLIT_ARCHIVE.test(url.pathname));
+}

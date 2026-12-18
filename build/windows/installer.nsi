@@ -135,10 +135,19 @@ Function NovaValidatePath
     StrCpy $NovaFailure "Enter a full folder path, such as C:\Apps\You Want Download."
     Return
   ${EndIf}
-  GetFullPathName $INSTDIR "$INSTDIR"
+  ; NSIS GetFullPathName requires the final name to exist. The target of a
+  ; fresh install does not yet exist; use the wide Win32 lexical API instead.
+  System::Call 'kernel32::GetFullPathNameW(w "$INSTDIR", i ${NSIS_MAX_STRLEN}, w .r3, p 0) i .r4'
+  ${If} $4 <= 0
+  ${OrIf} $4 >= ${NSIS_MAX_STRLEN}
+    StrCpy $NovaFailure "Choose a valid installation folder."
+    Return
+  ${EndIf}
+  StrCpy $INSTDIR $3
   ${GetRoot} "$INSTDIR" $0
   ${GetParent} "$INSTDIR" $1
   ${If} $INSTDIR == ""
+  ${OrIf} $0 == ""
   ${OrIf} $INSTDIR == $0
   ${OrIf} $1 == ""
     StrCpy $NovaFailure "Choose a folder other than the drive root."
@@ -148,7 +157,7 @@ FunctionEnd
 Function NovaWelcome
   Call NovaPage
   Call NovaLogo
-  !insertmacro NovaText 30% 11% 65% 6% "WELCOME · VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
+  !insertmacro NovaText 30% 11% 65% 6% "WELCOME | VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
   !insertmacro NovaText 30% 18% 65% 15% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaText 30% 35% 64% 11% "A lightweight download manager for Windows." ${NOVA_DIM} $NovaBodyFont
   !insertmacro NovaText 5% 51% 90% 6% "Installation location" ${NOVA_FG} $NovaBodyFont
@@ -207,7 +216,7 @@ Function ${Prefix}NovaOutcome
     !insertmacro NovaText 30% 22% 64% 18% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
     !insertmacro NovaText 30% 42% 65% 15% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
     !if "${Prefix}" == ""
-      !insertmacro NovaText 30% 58% 64% 6% "Installed at · version ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
+      !insertmacro NovaText 30% 58% 64% 6% "Installed at | version ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
       ${NSD_CreateText} 30% 66% 64% 10% "$INSTDIR"
       Pop $R0
       !insertmacro NovaColorField $R0
@@ -271,7 +280,7 @@ Function un.NovaConfirm
   !insertmacro NovaText 30% 13% 64% 7% "REMOVE APPLICATION" ${NOVA_BLUE} $NovaBodyFont
   !insertmacro NovaText 30% 22% 64% 18% "Uninstall You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaText 30% 42% 65% 19% "Remove the application and its shortcuts. Downloads, history, queues and settings will be kept." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaText 30% 63% 65% 7% "Installed at · version $NovaUninstallVersion" ${NOVA_BLUE} $NovaBodyFont
+  !insertmacro NovaText 30% 63% 65% 7% "Installed at | version $NovaUninstallVersion" ${NOVA_BLUE} $NovaBodyFont
   ${NSD_CreateText} 30% 72% 64% 10% "$INSTDIR"
   Pop $R0
   !insertmacro NovaColorField $R0
@@ -494,13 +503,39 @@ Function NovaDiskSpace
   ${Else}
     System::Int64Op $2 / 1048576
     Pop $2
-    ${NSD_SetText} $NovaDisk "About $3 MB required · $2 MB available"
+    ${NSD_SetText} $NovaDisk "About $3 MB required | $2 MB available"
   ${EndIf}
 FunctionEnd
 
 Function NovaPathChanged
   Pop $0
   Call NovaDiskSpace
+FunctionEnd
+
+!macro NovaRemoveNativeHost key
+  ReadRegStr $0 HKCU "${key}\NativeMessagingHosts\com.you_want_download.browser" ""
+  ${If} $0 == "$APPDATA\YouWantDownload\browser-setup\com.you_want_download.browser.json"
+    ; Remove only our value. Preserve any extra metadata/subkeys.
+    DeleteRegValue HKCU "${key}\NativeMessagingHosts\com.you_want_download.browser" ""
+    DeleteRegKey /ifempty HKCU "${key}\NativeMessagingHosts\com.you_want_download.browser"
+  ${EndIf}
+!macroend
+
+!macro NovaRemoveNativeHostView
+  !insertmacro NovaRemoveNativeHost "Software\Google\Chrome"
+  !insertmacro NovaRemoveNativeHost "Software\Microsoft\Edge"
+  !insertmacro NovaRemoveNativeHost "Software\BraveSoftware\Brave-Browser"
+  !insertmacro NovaRemoveNativeHost "Software\Vivaldi"
+  !insertmacro NovaRemoveNativeHost "Software\Chromium"
+!macroend
+
+Function un.NovaRemoveOwnedBrowserRegistry
+  ; x64 portable/installed applications and historically 32-bit host clients
+  ; may have written either registry view. Only our per-user value is touched.
+  SetRegView 64
+  !insertmacro NovaRemoveNativeHostView
+  SetRegView 32
+  !insertmacro NovaRemoveNativeHostView
 FunctionEnd
 
 Section "Uninstall"
@@ -547,6 +582,7 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\You Want Download"
   ReadRegStr $0 HKCU "${YWD_UNINSTALL}" "InstallLocation"
   ${If} $0 == $INSTDIR
+    Call un.NovaRemoveOwnedBrowserRegistry
     DeleteRegKey HKCU "${YWD_UNINSTALL}"
   ${EndIf}
   ; User download files, settings, resumable downloads and browser preferences are preserved.

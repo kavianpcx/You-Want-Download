@@ -205,3 +205,48 @@ func TestExtensionsPageOnlyCopiesKnownInternalAddresses(t *testing.T) {
 		}
 	}
 }
+
+func TestBundledChromiumIdentityCannotBeReplaced(t *testing.T) {
+	bundle, err := os.ReadFile(filepath.Join("..", "..", "browser-extension", "manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := fstest.MapFS{"manifest.json": &fstest.MapFile{Data: bundle}}
+	if err := VerifyBundledChromiumIdentity(source); err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(bundle, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["key"] = base64.StdEncoding.EncodeToString(make([]byte, 64))
+	tampered, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source["manifest.json"].Data = tampered
+	if err := VerifyBundledChromiumIdentity(source); err == nil {
+		t.Fatal("different extension identity accepted")
+	}
+}
+
+func TestAdapterInstallationClaims(t *testing.T) {
+	seen := map[string]bool{}
+	for _, a := range supported {
+		if a.ID == "" || seen[a.ID] || len(a.paths) == 0 || a.SetupURL == "" {
+			t.Fatalf("invalid or duplicate browser descriptor: %+v", a)
+		}
+		seen[a.ID] = true
+		if a.Engine == "gecko" && (a.InstallMode != SignedXPIUnavailable || a.hostKey != "") {
+			t.Fatalf("unsigned Gecko adapter claims install availability: %+v", a)
+		}
+		if (a.InstallMode == GuidedLocal) != (a.hostKey != "") {
+			t.Fatalf("guided installation and a native host key must come together: %+v", a)
+		}
+	}
+	for _, id := range []string{"chrome-beta", "edge-dev", "firefox-esr", "librewolf", "opera-gx"} {
+		if !seen[id] {
+			t.Errorf("missing candidate %s", id)
+		}
+	}
+}

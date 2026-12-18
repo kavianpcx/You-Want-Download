@@ -1,0 +1,59 @@
+/* Only the existing browser-integration dialog, not the queue dialogs it borrows. */
+.browser-setup-dialog.queue-dialog{width:min(484px,calc(100vw - 28px));max-height:calc(100dvh - 28px);border-radius:8px}
+.browser-setup-dialog .browser-setup-content{display:grid;gap:14px;padding:20px}
+.browser-setup-dialog .browser-setup-head{margin:0 0 6px;gap:12px}
+.browser-setup-head h2,.browser-setup-head p{margin-block:0}
+.browser-setup-head p{margin-block-start:5px;color:var(--muted);font-size:13px}
+.browser-setup-picker{min-width:0}
+.browser-setup-dialog .browser-setup-status{display:flex;align-items:baseline;gap:7px;margin:0;min-height:1.35em;color:var(--muted);font-size:13px;line-height:1.4;overflow-wrap:anywhere}
+.browser-setup-status[data-setup-tone=success]{font-weight:600}
+.browser-setup-status[data-setup-tone=warning]{font-weight:600}
+.browser-setup-dialog .browser-setup-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0;border-block-start:1px solid var(--line);padding-block-start:11px}
+.browser-setup-dialog #browser-setup-instructions{min-width:0;padding-block-start:13px;border-block-start:1px solid var(--line);font-size:13px;line-height:1.5}
+.browser-setup-dialog #browser-setup-instructions h3,.browser-setup-dialog #browser-setup-instructions p{margin:0}
+.browser-setup-dialog #browser-setup-instructions p{color:var(--muted);margin-block-start:4px}
+.browser-setup-dialog #browser-setup-instructions ol{padding-inline-start:20px;margin-block:8px 12px}
+.browser-setup-dialog .browser-setup-row{display:flex;align-items:flex-end;gap:8px;margin-block:8px;flex-wrap:wrap}
+.browser-setup-dialog .browser-setup-row label{flex:1 1 152px;min-width:0}
+.browser-setup-dialog .browser-setup-row input{width:100%;margin-block-start:4px;box-sizing:border-box}
+.browser-setup-dialog .browser-setup-row button{max-width:100%;white-space:normal}
+.browser-setup-dialog .browser-setup-manual-actions{margin-block-end:0}
+.browser-setup-dialog [hidden]{display:none!important}
+/* Keep Original's existing dialog/button tokens; V2 uses its standard component tokens. */
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-head p,
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-status{color:var(--v2-subtle,var(--muted))}
+.browser-setup-dialog .browser-setup-head h2{font-size:20px;line-height:1.2}
+.browser-setup-dialog .browser-setup-picker{display:grid;gap:7px}
+.browser-setup-dialog .browser-setup-picker .select-trigger{position:relative;min-height:37px;padding-inline-start:34px}
+.browser-setup-dialog .browser-setup-picker .select-trigger::before{
+ content:"";position:absolute;inset-inline-start:10px;inset-block-start:50%;translate:0 -50%;
+ width:14px;height:14px;border:1px solid currentColor;border-radius:50%;
+ background:linear-gradient(90deg,transparent 46%,currentColor 46% 54%,transparent 54%),
+            linear-gradient(0deg,transparent 46%,currentColor 46% 54%,transparent 54%);
+ opacity:.65
+}
+.browser-setup-dialog[data-browser-choice=chrome] .browser-setup-picker .select-trigger::before{
+ width:18px;height:18px;border:0;opacity:1;
+ background:radial-gradient(circle,#4285f4 0 32%,#fff 34% 41%,transparent 44%),
+            conic-gradient(from -25deg,#ea4335 0 33.3%,#fbbc04 33.3% 66.6%,#34a853 66.6%)
+}
+.browser-setup-dialog .browser-setup-status::before{content:"";flex:0 0 8px;height:8px;border-radius:50%;align-self:center;background:currentColor}
+.browser-setup-dialog .browser-setup-status[data-setup-tone=success]::before{background:var(--good,#4fb879)}
+.browser-setup-dialog .browser-setup-status[data-setup-tone=warning]::before{background:var(--warning,#d59a56)}
+.browser-setup-dialog .browser-setup-footer button{min-height:36px}
+.browser-setup-dialog .browser-setup-footer .primary-btn{min-width:min(146px,45%)}
+[data-interface-design=v2] .browser-setup-dialog.queue-dialog{width:min(490px,calc(100vw - 32px));border-radius:15px}
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-content{gap:16px;padding:21px 23px}
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-head h2{font-size:21px}
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-picker .select-trigger{min-height:42px}
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-footer{border-color:var(--v2-border)}
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-footer #browser-setup-guide{border-color:transparent;background:transparent;color:var(--v2-subtle,var(--muted));padding-inline:0}
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-footer #browser-setup-guide:hover{color:var(--v2-text)}
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-footer .primary-btn{border-radius:9px}
+.browser-setup-dialog .browser-setup-picker>.select-control{margin-block-start:0}
+.browser-setup-dialog .browser-setup-picker,.browser-setup-dialog .browser-setup-footer button{font-weight:500}
+.browser-setup-dialog .browser-setup-head h2{font-weight:550}
+html:not([data-interface-design=v2]):is(:not([data-theme]),[data-theme=classic]) .browser-setup-dialog .browser-setup-footer .primary-btn{
+ background:#2f69bb;color:#fff;border-color:#5488d1;
+}
+html:not([data-interface-design=v2]):is(:not([data-theme]),[data-theme=classic]) .browser-setup-dialog .browser-setup-footer .primary-btn:hover:not(:disabled){background:#3877d0}

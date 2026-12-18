@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { access, readFile } from 'node:fs/promises';
-for (const file of ['dist/index.html','dist/styles.css','dist/download-list.css','dist/app.js','dist/file-icons.js','dist/queues.js','dist/queues.css','dist/paste.css','dist/paste.js','dist/browser-setup.js','dist/updates.js','dist/updates.css','dist/appearance.js','dist/appearance-controls.css','dist/appearance.css','dist/theme-tokens.css','dist/localization.js','dist/properties-companion.css','dist/properties-companion.js','dist/locale-copy.js','dist/pink-brand.svg','dist/pink-pointer.svg','dist/application-brand.css','dist/application-brand.png']) await access(file);
+for (const file of ['dist/index.html','dist/styles.css','dist/download-list.css','dist/app.js','dist/file-icons.js','dist/queues.js','dist/queues.css','dist/paste.css','dist/paste.js','dist/browser-setup.js','dist/browser-setup.css','dist/updates.js','dist/updates.css','dist/appearance.js','dist/appearance-controls.css','dist/appearance.css','dist/theme-tokens.css','dist/localization.js','dist/properties-companion.css','dist/properties-companion.js','dist/locale-copy.js','dist/pink-brand.svg','dist/pink-pointer.svg','dist/application-brand.css','dist/application-brand.png']) await access(file);
 // Desktop uses the approved square app icon. Browser surfaces intentionally
 // use the approved flat mark, not a byte-identical square tile.
 const approved = Object.freeze({

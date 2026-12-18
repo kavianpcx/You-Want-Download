@@ -197,11 +197,23 @@ def run(exe,out):
                         app.set_focus()
                         show_browser_options()
                         click(app,NAMES[bid],('ListItem','MenuItem','RadioButton','Button','Text'))
-                        click(app,'Prepare extension folder')
-                        pick(app,'Extension package',('Text',),prefix=True,timeout=20)
+                        sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+                        click(app,'Set up extension')
+                        wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
+                            'Primary setup did not copy the verified browser URL',15)
+                        assert wait(clipboard_text,'Primary setup browser address missing',5)==expected
+                        wait(lambda:current_windows(desk,image),
+                            'Primary setup did not open the selected browser executable',20)
+                        result['primary_opened_selected_browser']=True
+                        app.set_focus()
+                        # The compact dialog keeps fallback controls under Manual.
+                        manual=wait(lambda:next((x for x in app.descendants(control_type='Button')
+                            if x.is_visible() and x.is_enabled() and x.window_text()=='Manual setup'),None),
+                            'Manual fallback remains unavailable after preparation',20)
                         if not any(x.is_visible() and x.window_text()=='Copy folder path'
                                    for x in app.descendants(control_type='Button')):
-                            click(app,'Prepared folder path',('Button','TreeItem','Text'))
+                            manual.click_input()
+                        pick(app,'Copy folder path',('Button',),timeout=20)
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
                         click(app,'Copy folder path')
                         wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
@@ -228,6 +240,7 @@ def run(exe,out):
                         copied=wait(clipboard_text,'Application did not place the browser URL on the clipboard',5)
                         assert copied==expected,(bid,copied)
                         result['copy_address']=copied
+                        close_runner_browser(image)
                         assert not current_windows(desk,image)
                         for phase in ('cold','warm'):
                             known={w.handle for w in current_windows(desk,image)}

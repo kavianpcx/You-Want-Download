@@ -103,6 +103,13 @@ func Put(links []string) error {
 }
 
 func Take() ([]string, error) {
+	if links, err := takeRequest(); len(links) > 0 || err != nil {
+		return links, err
+	}
+	return takeLegacy()
+}
+
+func takeLegacy() ([]string, error) {
 	dir, err := folder(false)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil

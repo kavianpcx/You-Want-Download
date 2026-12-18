@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+import winreg
 
 from pywinauto import Desktop
 import pywintypes
@@ -177,9 +178,26 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             install = button(window, "Install")
             clicked = time.monotonic()
             install.click_input()
-            label(window, "Installation failed" if absent_error else "Installation completed")
+            expected = "Installation failed" if absent_error else "Installation completed"
+            outcomes = ("Installation failed", "Installation completed")
+
+            def visible_outcome():
+                for text in outcomes:
+                    marker = window.child_window(title=text, class_name="Static")
+                    if marker.exists(timeout=0) and marker.is_visible():
+                        return text
+                for other in desktop.windows(class_name="#32770", process=proc.pid, visible_only=True):
+                    if win32gui.GetWindow(other.handle, win32con.GW_OWNER) == window.handle:
+                        notices = [ctrl.window_text() for ctrl in other.children()
+                                   if ctrl.class_name() == "Static" and ctrl.is_visible() and ctrl.window_text()]
+                        if notices:
+                            return "Unexpected modal: " + " ".join(notices)
+
+            actual = until(visible_outcome, "No installer completion, failure, or modal appeared", 45)
             outcome_time = time.monotonic() - clicked
             capture(out, report, window, scenario+"-result")
+            report["checks"][scenario+"-outcome"] = actual
+            assert actual == expected, (actual, expected)
             if absent_error:
                 label(window, absent_error)
                 button(window, "Show technical details").click_input()
@@ -243,6 +261,46 @@ def ui_uninstall(target, out, report):
             proc.wait(timeout=10)
 
 
+@contextmanager
+def browser_registration_fixture(root):
+    """Use only the disposable runner user hive; never replace an existing value."""
+    suffix = r"\NativeMessagingHosts\com.you_want_download.browser"
+    owned_key = r"Software\Google\Chrome"+suffix
+    foreign_key = r"Software\Microsoft\Edge"+suffix
+    sentinel = "NovaLifecycleFixture"
+    views = (winreg.KEY_WOW64_32KEY, winreg.KEY_WOW64_64KEY)
+    owned = str(Path(os.environ["APPDATA"])/"YouWantDownload"/"browser-setup"/"com.you_want_download.browser.json")
+    foreign = str(root/"manual registration not owned by setup.json")
+    entries = ((owned_key, "", owned), (owned_key, sentinel, "preserve non-default data"), (foreign_key, "", foreign))
+
+    def get(path, name, view):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ|view) as key:
+                return winreg.QueryValueEx(key, name)[0]
+        except FileNotFoundError:
+            return None
+
+    for view in views:
+        for path, name, _ in entries:
+            assert get(path, name, view) is None, "Disposable registry fixture unexpectedly collides"
+    try:
+        for view in views:
+            for path, name, value in entries:
+                with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE|view) as key:
+                    winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
+        yield
+        for view in views:
+            assert get(owned_key, "", view) is None, "Uninstall left the owned native messaging registration"
+            assert get(owned_key, sentinel, view)=="preserve non-default data", "Uninstall deleted unrelated registry metadata"
+            assert get(foreign_key, "", view)==foreign, "Uninstall changed a manually configured native messaging registration"
+    finally:
+        for view in views:
+            for path, name, value in entries:
+                if get(path, name, view)==value:
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_SET_VALUE|view) as key:
+                        winreg.DeleteValue(key, name)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("setup", "baseline", "portable", "out"):
@@ -300,8 +358,11 @@ def main():
                 installed(install, VERSION)
                 assert digest(install/EXE) == image(portable)["sha256"]
                 report["checks"]["upgraded-payload"] = {name:image(install/name) for name in [EXE,"Uninstall.exe"]}
-                # Preserve evidence and exercise normal uninstall once more, with a pre-existing user file.
-                uninstall(install)
+                # Exercise real uninstall with owned and foreign registration
+                # in both registry views, and with a pre-existing user file.
+                with browser_registration_fixture(root):
+                    uninstall(install)
+                report["checks"]["uninstall-owned-browser-registration-only"] = True
                 for path, before in preserve.items():
                     assert path.is_file() and digest(path) == before, f"Uninstall altered a non-owned document: {path.name}"
                 report["checks"]["uninstall-preserved-user-files"] = True

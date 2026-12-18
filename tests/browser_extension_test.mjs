@@ -1,10 +1,10 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { deepEqual, equal, match } from 'node:assert/strict';
-import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
+import { collectLinks, isInlineLink, isInlineDirectFile, isInterceptableDirectClick, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
 
 deepEqual(collectLinks('https://example.test/a\n http://127.0.0.1:8765/item https://example.test/a'), {
   links: ['https://example.test/a', 'http://127.0.0.1:8765/item'], limited: false
@@ -76,7 +76,8 @@ globalThis.chrome = {
     getURL: name => 'chrome-extension://test/' + name,
     async sendNativeMessage(hostName, message) {
       payloads.push([hostName, message]);
-      if (mode === 'throw') throw new Error('Host unavailable');
+      if (mode === 'throw') throw new Error('Native host has exited.');
+      if (mode === 'missing') throw new Error('Specified native messaging host not found.');
       return { ok: mode === 'ready' };
     }
   },
@@ -206,8 +207,9 @@ await toolbarClick({id:9,url:'https://public.example.org/list'});
 await removed(9);
 equal(session['ywd-file-review-tab-9'],undefined);
 inlineActive=false;
-await toolbarClick({id:11}); // browser may omit tab.url; the injected script still checks it
-deepEqual(injected.at(-2),{target:{tabId:11},files:['selection-button.js']});
+const beforeUnknownOrigin=injected.length;
+await toolbarClick({id:11});
+equal(injected.length,beforeUnknownOrigin,'Missing tab URL cannot authorize capture');
 const sender = {id:'extension-test',tab:{id:9},frameId:0,url:'https://public.example.org/list'};
 const chosen = 'https://files.example.org/a.zip?sig=a+b%2B!';
 const request = {type:'ywd-inline-review',links:[chosen]};
@@ -238,13 +240,26 @@ for (const path of ['photo.webp', 'photo.JPG', 'picture.png', 'movie.vtt']) {
   equal(isInlineDirectFile('https://files.example.org/' + path), true, path);
 }
 equal(isInlineDirectFile('http://127.0.0.1/item.zip',true),false);
-const inlineClick = {...request,type:'ywd-inline-click',download:false};
-equal(message({...inlineClick,links:['https://files.example.org/html']},sender,()=>{}),false);
-equal(message({...inlineClick,links:[chosen,'https://files.example.org/other.zip']},sender,()=>{}),false);
-await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true));
-deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[chosen]}]);
-mode = 'throw';
+const stableLink='https://files.example.org/book.zip';
+const requestId='44444444-4444-4444-8444-444444444444';
+const inlineClick = {type:'ywd-inline-click',links:[stableLink],requestId};
+equal(isInterceptableDirectClick(stableLink),true);
+equal(isInterceptableDirectClick('https://files.example.org/book.7z.001'),true);
+for(const value of [chosen,'https://files.example.org/fetch','https://files.example.org/a.zip#f','http://files.example.org:8080/a.zip','blob:https://files.example.org/1','http://127.0.0.1/a.zip'])
+  equal(isInterceptableDirectClick(value),false,value);
+equal(message({...inlineClick,links:[chosen]},sender,()=>{}),false);
+equal(message({...inlineClick,links:[chosen,stableLink]},sender,()=>{}),false);
+equal(message({...inlineClick,requestId:'invalid'},sender,()=>{}),false);
+deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'disabled'});
+inlineActive=false;
+await toolbarClick({id:9,url:sender.url});
+deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
+deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[stableLink],requestId}]);
+mode = 'missing';
 deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'unavailable'});
+
+mode = 'throw';
+deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'unconfirmed'});
 deepEqual(await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true)),{ok:false,reason:'unavailable'});
 mode = 'rejected';
 deepEqual(await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true)),{ok:false,reason:'rejected'});
@@ -271,8 +286,18 @@ if (process.env.YWD_NATIVE_HELPER) {
       return JSON.parse(child.stdout.subarray(4).toString());
     };
     deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
-    const inbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
-    deepEqual(inbox.links,[chosen]);
+    const inboxRoot=join(box,'YouWantDownload','browser-inbox');
+    const requests=join(inboxRoot,'requests');
+    const expectedFile=requestId+'.json';
+    const inbox=JSON.parse(await readFile(join(requests,expectedFile),'utf8'));
+    deepEqual(inbox.links,[stableLink]);
+    // Repeat the exact browser packet at the real host, simulating a lost
+    // acknowledgment; replay must not create another native review packet.
+    deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
+    deepEqual(await readdir(requests),[expectedFile]);
+    deepEqual(await new Promise(resolve=>equal(message({...inlineClick,links:['https://files.example.org/different.zip']},sender,resolve),true)),
+      {ok:false,reason:'rejected'});
+    deepEqual(await readdir(requests),[expectedFile]);
     await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true));
     const batchInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
     deepEqual(batchInbox.links,inlineBatch);
@@ -281,7 +306,7 @@ if (process.env.YWD_NATIVE_HELPER) {
     const menuInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
     deepEqual(menuInbox.links,inlineBatch);
     equal(opened.length,0);
-    equal(calls,3);
+    equal(calls,5);
     console.log('Exact direct-link and batch URLs reached the review inbox through the real native host executable');
   } finally { await rm(box,{recursive:true,force:true}); }
 }

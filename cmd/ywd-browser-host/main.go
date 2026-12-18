@@ -2,29 +2,53 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 )
 
 const name = "com.you_want_download.browser"
 const origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
+const firefoxID = "browser-extension@you-want-download.kavianpcx.github.io"
+
+func firefoxManifest(root string) string {
+	return filepath.Join(root, "YouWantDownload", "browser-setup", name+"-firefox.json")
+}
+
+func browserArgument(args []string, manifest string) bool {
+	if len(args) == 1 || len(args) == 2 {
+		if len(args) > 0 && args[0] == origin {
+			return true
+		}
+	}
+	if len(args) != 2 || args[1] != firefoxID || !filepath.IsAbs(args[0]) || manifest == "" {
+		return false
+	}
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(filepath.Clean(args[0]), manifest)
+	}
+	return filepath.Clean(args[0]) == manifest
+}
 
 type request struct {
-	Links []string `json:"links"`
-	Check string   `json:"check"`
+	Links     []string `json:"links"`
+	Check     string   `json:"check"`
+	RequestID string   `json:"requestId"`
 }
 type response struct {
 	OK    bool   `json:"ok"`
 	Check string `json:"check,omitempty"`
 }
 
-func receive(input io.Reader, destination func([]string) error) (response, error) {
+func receive(input io.Reader, destination func(string, []string) error) (response, error) {
 	var size uint32
 	if err := binary.Read(input, binary.LittleEndian, &size); err != nil {
 		return response{}, err
@@ -37,16 +61,21 @@ func receive(input io.Reader, destination func([]string) error) (response, error
 		return response{}, err
 	}
 	var req request
-	if err := json.Unmarshal(data, &req); err != nil {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
 		return response{}, err
 	}
+	if decoder.Decode(new(any)) != io.EOF {
+		return response{}, errors.New("invalid browser message")
+	}
 	if req.Check != "" {
-		if req.Check != "native-host-v1" || req.Links != nil {
+		if req.Check != "native-host-v1" || req.Links != nil || req.RequestID != "" {
 			return response{}, errors.New("invalid connection check")
 		}
 		return response{OK: true, Check: req.Check}, nil
 	}
-	err := destination(req.Links)
+	err := destination(req.RequestID, req.Links)
 	return response{OK: err == nil}, err
 }
 
@@ -63,7 +92,7 @@ func reply(w io.Writer, result response) error {
 }
 
 func main() {
-	if (len(os.Args) == 2 || len(os.Args) == 3) && os.Args[1] == "--manifest" {
+	if (len(os.Args) == 2 || len(os.Args) == 3) && (os.Args[1] == "--manifest" || os.Args[1] == "--manifest-firefox") {
 		exe, err := os.Executable()
 		if err != nil {
 			os.Exit(1)
@@ -74,7 +103,12 @@ func main() {
 		}
 		manifest := map[string]any{
 			"name": name, "description": "Optional You Want Download browser handoff",
-			"path": exe, "type": "stdio", "allowed_origins": []string{origin},
+			"path": exe, "type": "stdio",
+		}
+		if os.Args[1] == "--manifest-firefox" {
+			manifest["allowed_extensions"] = []string{firefoxID}
+		} else {
+			manifest["allowed_origins"] = []string{origin}
 		}
 		data, err := json.Marshal(manifest)
 		if err != nil {
@@ -90,10 +124,21 @@ func main() {
 		}
 		return
 	}
-	if len(os.Args) < 2 || os.Args[1] != origin {
+	var allowedManifest string
+	if root, err := os.UserConfigDir(); err == nil && filepath.IsAbs(root) {
+		allowedManifest = firefoxManifest(root)
+	}
+	// Firefox on Linux looks up per-user native manifests in its own
+	// directory rather than the Windows-registry destination.
+	if runtime.GOOS == "linux" {
+		if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+			allowedManifest = filepath.Join(home, ".mozilla", "native-messaging-hosts", name+".json")
+		}
+	}
+	if !browserArgument(os.Args[1:], allowedManifest) {
 		os.Exit(1)
 	}
-	result, _ := receive(os.Stdin, browserinbox.Put)
+	result, _ := receive(os.Stdin, browserinbox.PutRequest)
 	if reply(os.Stdout, result) != nil {
 		os.Exit(1)
 	}

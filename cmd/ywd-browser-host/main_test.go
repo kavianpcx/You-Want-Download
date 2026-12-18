@@ -15,7 +15,7 @@ func TestNativeMessageFraming(t *testing.T) {
 	}
 	framed.Write(msg)
 	called := false
-	if _, err := receive(&framed, func(links []string) error {
+	if _, err := receive(&framed, func(_ string, links []string) error {
 		called = true
 		if len(links) != 1 || links[0] != "https://example.test/a" {
 			t.Fatalf("unexpected request %v", links)
@@ -25,7 +25,7 @@ func TestNativeMessageFraming(t *testing.T) {
 		t.Fatalf("receive: %v, called=%v", err, called)
 	}
 	for _, bad := range []string{"\xff\xff\xff\xff", "\x0f\x00\x00\x00{}", "\x03\x00\x00\x00[+]"} {
-		if _, err := receive(strings.NewReader(bad), func([]string) error { t.Fatal("invalid packet forwarded"); return nil }); err == nil {
+		if _, err := receive(strings.NewReader(bad), func(string, []string) error { t.Fatal("invalid packet forwarded"); return nil }); err == nil {
 			t.Fatal("invalid frame accepted")
 		}
 	}
@@ -46,12 +46,26 @@ func TestNativeConnectionCheckDoesNotQueueDownloads(t *testing.T) {
 			t.Fatal(err)
 		}
 		frame.WriteString(tc.message)
-		got, err := receive(&frame, func([]string) error {
+		got, err := receive(&frame, func(string, []string) error {
 			t.Fatal("connection check must not queue a download")
 			return nil
 		})
 		if (err == nil) != tc.wantOK || got.OK != tc.wantOK || (got.Check == "native-host-v1") != tc.wantOK {
 			t.Fatalf("check %s: %#v %v", tc.message, got, err)
+		}
+	}
+}
+
+func TestNativeBrowserArgumentsFailClosed(t *testing.T) {
+	expected := firefoxManifest(t.TempDir())
+	for _, args := range [][]string{{origin}, {origin, "--parent-window=0"}, {expected, firefoxID}} {
+		if !browserArgument(args, expected) {
+			t.Fatalf("expected browser invocation denied: %v", args)
+		}
+	}
+	for _, args := range [][]string{nil, {expected}, {expected, "other@id"}, {"not-app-manifest.json", firefoxID}, {expected, firefoxID, "extra"}, {"chrome-extension://other/"}} {
+		if browserArgument(args, expected) {
+			t.Fatalf("unrecognized browser invocation accepted: %v", args)
 		}
 	}
 }

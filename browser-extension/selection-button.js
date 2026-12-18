@@ -44,7 +44,24 @@
   let popupReady = !chrome.storage?.local, popupEnabled = popupReady, pendingGesture = false;
   let host, bar, action, count, status, chosen = [], dismissed = '', displayed = '', pointerStart;
   let pendingReview, scanFrame=0, positionFrame=0, scannedPoints=[], anchors=[], anchorBox, lastView;
-  let directStatus, inFlight = false, selectChord = false, selectDeadline = 0, pinned, drag;
+  let directStatus, inFlight, selectChord = false, selectDeadline = 0, pinned, drag;
+  // Only short-lived per-document suppression, not permanent URL deduplication.
+  const recentDirect = new Map(), repeatMs=1600, unconfirmedMs=30000;
+  function directRequestId() {
+    // randomUUID is restricted to secure contexts; opted-in HTTP tabs still
+    // have cryptographically secure getRandomValues.
+    const bytes=crypto.getRandomValues(new Uint8Array(16));
+    bytes[6]=(bytes[6]&15)|64;
+    bytes[8]=(bytes[8]&63)|128;
+    const hex=Array.from(bytes,n=>n.toString(16).padStart(2,'0')).join('');
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+  }
+  function rememberDirect(url, duration){
+    const now=performance.now();
+    for(const [key,until] of recentDirect)if(until<=now)recentDirect.delete(key);
+    if(recentDirect.size>=16)recentDirect.delete(recentDirect.keys().next().value);
+    recentDirect.set(url,now+duration);
+  }
   const applyPopup = value => {
     if(!isCurrent())return;
     popupReady = true;
@@ -390,8 +407,9 @@
       position(getSelection());
     });
   }
-  function browserFallback(link, url, download) {
-    if(!isCurrent() || !popupEnabled || chosen.length)return;
+  function browserFallback(link, url, download, reason) {
+    if(!isCurrent() || !popupEnabled)return;
+    const unsure=!['rejected','unavailable','disabled'].includes(reason);
     const rect=link.getBoundingClientRect();
     resetSurfaces(host);
     const box=document.createElement('span');
@@ -402,11 +420,14 @@
     sheet.replaceSync('div{display:flex;align-items:center;gap:7px;padding:6px 8px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;font:12px system-ui,sans-serif;max-width:calc(100vw - 30px);box-shadow:0 3px 12px #0e162a70} a{color:#c3e1ff;white-space:nowrap}button{font:inherit;color:#fff;background:none;border:0;font-size:15px;cursor:pointer}');
     shadow.adoptedStyleSheets=[sheet];
     const panel=document.createElement('div');panel.setAttribute('role','group');panel.setAttribute('aria-label','Download handoff unavailable');
-    const text=document.createElement('span');text.textContent='Desktop unavailable.';
-    const open=document.createElement('a');open.href=url;open.rel='noreferrer';open.textContent='Open in browser';
+    const text=document.createElement('span');
+    text.textContent=unsure?'Desktop receipt not confirmed. Check You Want Download before retrying.':'Desktop unavailable.';
+    const open=document.createElement('a');open.href=url;open.textContent='Open in browser';
+    if(link.referrerPolicy)open.referrerPolicy=link.referrerPolicy;
+    if(link.relList.contains('noreferrer'))open.rel='noreferrer';
     if(download!==null)open.setAttribute('download',download);
     const close=document.createElement('button');close.type='button';close.append(glyph('M6 6l12 12M18 6 6 18'));close.setAttribute('aria-label','Dismiss');
-    panel.append(text,open,close);shadow.append(panel);document.documentElement.append(box);directStatus=box;
+    panel.append(text);if(!unsure)panel.append(open);panel.append(close);shadow.append(panel);document.documentElement.append(box);directStatus=box;
     box.style.setProperty('left',Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,rect.left))+'px','important');
     box.style.setProperty('top',Math.max(6,Math.min(innerHeight-panel.offsetHeight-6,rect.bottom+5))+'px','important');
     close.addEventListener('click',e=>{if(e.isTrusted)box.remove()});
@@ -429,22 +450,44 @@
     const current=new URL(location.href);
     if(parsed.origin===current.origin && parsed.pathname===current.pathname && parsed.search===current.search)return;
     const download=anchor.getAttribute('download');
-    if(download===null && !filePath.test(parsed.pathname))return;
+    // Do not export signed or opaque endpoints, browser-created downloads,
+    // fragments, or unusual ports on an automatic opt-in click.
+    if(/[?#]/.test(url) || parsed.port || !(filePath.test(parsed.pathname)||splitArchive.test(parsed.pathname)))return;
     const sel=getSelection();
     if(sel&&!sel.isCollapsed&&sel.toString().trim())return;
-    if(inFlight)return; // preserve the browser action when another handoff is pending
-    e.preventDefault();
-    directStatus?.remove();
-    inFlight=true;
-    try{
-      const response=await chrome.runtime.sendMessage({type:'ywd-inline-click',links:[url],download:download!==null});
-      if(!response?.ok)browserFallback(anchor,url,download);
-    }catch(err){
-      if(/extension context invalidated/i.test(err?.message||''))listeners.abort();
-      else browserFallback(anchor,url,download);
+    const key=parsed.href;
+    const suppress=()=>{
+      e.preventDefault();
+      // This opt-in gesture has one owner. A site's later delegated click
+      // handler must not start a parallel transfer before the desktop reply.
+      e.stopImmediatePropagation();
+    };
+    if(inFlight===key || (recentDirect.get(key)||0)>performance.now()){
+      suppress();
+      return;
     }
-    finally{inFlight=false;}
-  },options);
+    if(inFlight)return; // a different link stays browser-owned
+    let requestId;
+    try{requestId=directRequestId();}catch{return;} // no ownership without a request identity
+    suppress();
+    directStatus?.remove();
+    inFlight=key;
+    try{
+      const response=await chrome.runtime.sendMessage({type:'ywd-inline-click',links:[url],requestId});
+      if(response?.ok)rememberDirect(key,repeatMs);
+      else {
+        const reason=response?.reason;
+        if(!['rejected','unavailable','disabled'].includes(reason))rememberDirect(key,unconfirmedMs);
+        browserFallback(anchor,url,download,reason);
+      }
+    }catch{
+      // The worker may have completed the handoff before the reply was lost.
+      // Never replay it in the browser or ask the user to guess that it failed.
+      rememberDirect(key,unconfirmedMs);
+      browserFallback(anchor,url,download,'unconfirmed');
+    }
+    finally{inFlight=null;}
+  },{...options,capture:true});
   function points() {
     const sel=getSelection();
     return sel ? [sel.anchorNode,sel.anchorOffset,sel.focusNode,sel.focusOffset] : [];

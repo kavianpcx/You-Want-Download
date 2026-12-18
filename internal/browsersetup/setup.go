@@ -2,6 +2,7 @@ package browsersetup
 
 import (
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,40 +20,25 @@ const Origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
 var files = []string{"manifest.json", "appicon.png", "appicon-16.png", "appicon-32.png", "appicon-48.png", "appicon-128.png", "links.js", "review.css", "review.html", "review.js", "selection-button.js", "worker.js"}
 
 type Browser struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Engine      string `json:"engine"`
+	Channel     string `json:"channel,omitempty"`
+	Installed   bool   `json:"installed"`
+	SetupURL    string `json:"setupURL,omitempty"`
+	InstallMode string `json:"installMode"`
 }
 
-const ManualBrowserID = "manual"
+const (
+	ManualBrowserID      = "manual"
+	GuidedLocal          = "guided-local"
+	SignedXPIUnavailable = "signed-xpi-unavailable"
+	DetectionOnly        = "detection-only"
+)
 
 // ManualChoice extracts the bundle without opening a browser or adding a
 // native messaging registration. It is also available on non-Windows systems.
-var ManualChoice = Browser{ID: ManualBrowserID, Name: "Other or portable browser (manual)"}
-
-type chromium struct {
-	Browser
-	family, exe, page string
-}
-
-// Known Windows install and native-host families. Chromium-based browsers
-// use the same permissioned extension and fixed chrome-extension:// origin.
-var supported = []chromium{
-	{Browser{"chrome", "Google Chrome"}, `Google\Chrome`, "chrome.exe", "chrome://extensions/"},
-	{Browser{"edge", "Microsoft Edge"}, `Microsoft\Edge`, "msedge.exe", "edge://extensions/"},
-	{Browser{"brave", "Brave"}, `BraveSoftware\Brave-Browser`, "brave.exe", "brave://extensions/"},
-	{Browser{"vivaldi", "Vivaldi"}, `Vivaldi`, "vivaldi.exe", "vivaldi://extensions/"},
-	{Browser{"chromium", "Chromium"}, `Chromium`, "chrome.exe", "chrome://extensions/"},
-}
-
-// ExtensionsPage returns a browser-specific, app-owned management URL.
-func ExtensionsPage(id string) (string, error) {
-	for _, b := range supported {
-		if b.ID == id {
-			return b.page, nil
-		}
-	}
-	return "", errors.New("unsupported browser")
-}
+var ManualChoice = Browser{ID: ManualBrowserID, Name: "Other / Portable browser", InstallMode: "manual"}
 
 type Prepared struct {
 	Directory     string `json:"directory"`
@@ -60,7 +46,17 @@ type Prepared struct {
 	Page          string `json:"page"`
 	Opened        bool   `json:"opened"`
 	NativeHandoff bool   `json:"nativeHandoff"`
+	State         string `json:"state,omitempty"`
+	Message       string `json:"message,omitempty"`
 }
+
+type Status struct {
+	Connected  bool   `json:"connected"`
+	Registered bool   `json:"registered"`
+	State      string `json:"state"`
+	Message    string `json:"message,omitempty"`
+}
+
 type hostManifest struct {
 	Name        string   `json:"name"`
 	Description string   `json:"description"`
@@ -82,6 +78,36 @@ func PackageVersion(source fs.FS) (string, error) {
 		return "", errors.New("invalid extension package version")
 	}
 	return manifest.Version, nil
+}
+
+// VerifyBundledChromiumIdentity binds the packaged extension key to the exact
+// native-messaging allowlist before extracting an embedded package.
+func VerifyBundledChromiumIdentity(source fs.FS) error {
+	data, err := fs.ReadFile(source, "manifest.json")
+	if err != nil {
+		return err
+	}
+	var manifest struct {
+		Version int    `json:"manifest_version"`
+		Key     string `json:"key"`
+	}
+	if json.Unmarshal(data, &manifest) != nil || manifest.Version != 3 || len(manifest.Key) > 4096 {
+		return errors.New("invalid Chromium extension manifest")
+	}
+	key, err := base64.StdEncoding.DecodeString(manifest.Key)
+	if err != nil || len(key) < 32 {
+		return errors.New("invalid Chromium extension key")
+	}
+	h := sha256.Sum256(key)
+	var id [32]byte
+	for i, b := range h[:16] {
+		id[i*2] = 'a' + (b >> 4)
+		id[i*2+1] = 'a' + (b & 15)
+	}
+	if "chrome-extension://"+string(id[:])+"/" != Origin {
+		return errors.New("unexpected Chromium extension identity")
+	}
+	return nil
 }
 
 // Refresh only a previously prepared app-owned copy. Never register the
@@ -153,6 +179,43 @@ func ExtensionDirectory(root string) string {
 	return filepath.Join(root, "YouWantDownload", "browser-setup", "browser-extension")
 }
 
+// HostManifestPath is the stable app-owned native host manifest location.
+func HostManifestPath(root string) string {
+	return filepath.Join(filepath.Dir(ExtensionDirectory(root)), HostName+".json")
+}
+
+// FirefoxHostManifestPath is separate: Firefox expects allowed_extensions
+// rather than Chromium's allowed_origins.
+func FirefoxHostManifestPath(root string) string {
+	return filepath.Join(filepath.Dir(ExtensionDirectory(root)), HostName+"-firefox.json")
+}
+
+func VerifyChromiumHost(root string) (string, error) {
+	if _, err := VerifyDirectory(root); err != nil {
+		return "", err
+	}
+	manifest := HostManifestPath(root)
+	st, err := os.Lstat(manifest)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > 8192 {
+		return "", errors.New("native host manifest missing or invalid")
+	}
+	data, err := os.ReadFile(manifest)
+	if err != nil {
+		return "", err
+	}
+	var h hostManifest
+	if json.Unmarshal(data, &h) != nil || h.Name != HostName || h.Type != "stdio" || len(h.Origins) != 1 || h.Origins[0] != Origin ||
+		filepath.Dir(h.Path) != filepath.Dir(manifest) || !helperNamePattern.MatchString(filepath.Base(h.Path)) {
+		return "", errors.New("invalid native host manifest")
+	}
+	if st, err := os.Lstat(h.Path); err != nil || !st.Mode().IsRegular() || st.Size() < 2 {
+		return "", errors.New("native host executable missing or invalid")
+	}
+	return manifest, nil
+}
+
+var helperNamePattern = regexp.MustCompile(`^ywd-browser-host-[0-9a-f]{24}\.exe$`)
+
 // VerifyDirectory checks the fixed app-owned location before opening it.
 func VerifyDirectory(root string) (string, error) {
 	directory := ExtensionDirectory(root)
@@ -198,6 +261,7 @@ func Prepare(root string, source fs.FS, helper []byte) (directory, manifest stri
 		bundled[name] = data
 	}
 
+	var hostDefinition []byte
 	if len(helper) != 0 {
 		if len(helper) < 2 || string(helper[:2]) != "MZ" {
 			return "", "", errors.New("invalid bundled native helper")
@@ -208,17 +272,15 @@ func Prepare(root string, source fs.FS, helper []byte) (directory, manifest stri
 		if err = replace(host, helper, 0700); err != nil {
 			return "", "", err
 		}
-		manifest = filepath.Join(base, HostName+".json")
-		data, err := json.Marshal(hostManifest{HostName, "You Want Download browser handoff", host, "stdio", []string{Origin}})
+		manifest = HostManifestPath(root)
+		hostDefinition, err = json.Marshal(hostManifest{HostName, "You Want Download browser handoff", host, "stdio", []string{Origin}})
 		if err != nil {
 			return "", "", err
 		}
-		if err = replace(manifest, append(data, '\n'), 0600); err != nil {
-			return "", "", err
-		}
 	}
-	// The manifest version is the upgrade marker, written only after both the
-	// helper and all other extension files are in place.
+	// The package version is written after all its files and helper are in
+	// place. Existing native registrations still point to the existing host
+	// definition until the new package has been prepared successfully.
 	for _, name := range files {
 		if name == "manifest.json" {
 			continue
@@ -229,6 +291,11 @@ func Prepare(root string, source fs.FS, helper []byte) (directory, manifest stri
 	}
 	if err = replace(filepath.Join(directory, "manifest.json"), bundled["manifest.json"], 0600); err != nil {
 		return "", "", err
+	}
+	if manifest != "" {
+		if err = replace(manifest, append(hostDefinition, '\n'), 0600); err != nil {
+			return "", "", err
+		}
 	}
 	return directory, manifest, nil
 }

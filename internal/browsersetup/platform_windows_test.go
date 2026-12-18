@@ -1,6 +1,7 @@
 package browsersetup
 
 import (
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,9 +24,6 @@ func TestDiscoverChromiumFamilyAtSupportedWindowsPaths(t *testing.T) {
 	}
 	var choices []Browser
 	for i, item := range want {
-		if _, _, err := Locate(item.id); err == nil {
-			t.Fatalf("%s unexpectedly found before installation", item.id)
-		}
 		base := program
 		if i%2 == 1 {
 			base = local
@@ -34,19 +32,33 @@ func TestDiscoverChromiumFamilyAtSupportedWindowsPaths(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(in), 0700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(in, []byte("not executed"), 0600); err != nil {
+		if err := os.WriteFile(in, fixturePE(), 0600); err != nil {
 			t.Fatal(err)
 		}
 		path, page, err := Locate(item.id)
 		if err != nil || path != in || page != item.page {
 			t.Fatalf("Locate(%s) = %q, %q, %v", item.id, path, page, err)
 		}
-		choices = append(choices, Browser{ID: item.id, Name: item.name})
+		b, ok := Info(item.id)
+		if !ok || b.Name != item.name || b.SetupURL != item.page || b.InstallMode != GuidedLocal {
+			t.Fatalf("unexpected adapter: %+v", b)
+		}
+		b.Installed = true
+		choices = append(choices, b)
 	}
-	if got := Browsers(); !reflect.DeepEqual(got, choices) {
-		t.Fatalf("Browser choices = %#v; want %#v", got, choices)
+	got := Browsers()
+	for _, want := range choices {
+		found := false
+		for _, b := range got {
+			if b == want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("Browser choices = %#v; missing %#v", got, want)
+		}
 	}
-	for _, unsupported := range []string{"unknown", "firefox", "safari", ManualBrowserID} {
+	for _, unsupported := range []string{"unknown", "safari", ManualBrowserID} {
 		if _, _, err := Locate(unsupported); err == nil {
 			t.Fatalf("Locate(%s) accepted an unsupported launcher", unsupported)
 		}
@@ -58,5 +70,70 @@ func TestBrowserLaunchCommandDoesNotPassPrivilegedAddress(t *testing.T) {
 	cmd := browserLaunchCommand(path)
 	if got, want := cmd.Args, []string{path}; cmd.Path != path || !reflect.DeepEqual(got, want) {
 		t.Fatalf("browser command path %q args %#v, want %#v", cmd.Path, got, want)
+	}
+}
+
+func fixturePE() []byte {
+	p := make([]byte, 128)
+	copy(p, "MZ")
+	binary.LittleEndian.PutUint32(p[60:], 64)
+	copy(p[64:], "PE\x00\x00")
+	binary.LittleEndian.PutUint16(p[86:], 2)
+	return p
+}
+
+func TestRegistryCommandNeverSuppliesArgumentsOrForeignPath(t *testing.T) {
+	b, _ := findAdapter("chrome-beta")
+	for command, expect := range map[string]string{
+		`"D:\Space Folder\Google\Chrome Beta\Application\chrome.exe" --flag "%1"`: `D:\Space Folder\Google\Chrome Beta\Application\chrome.exe`,
+		`D:\Space Folder\Google\Chrome Beta\Application\chrome.exe --flag`:        `D:\Space Folder\Google\Chrome Beta\Application\chrome.exe`,
+		`"D:\foo.exe`: "",
+	} {
+		if got := executableFromRegisteredCommand(command); got != expect {
+			t.Errorf("got %q, want %q", got, expect)
+		}
+	}
+	for _, path := range []string{`D:\downloads\chrome.exe`, `D:\Google\Chrome\Application\chrome.exe`, `browser.exe`, `\\server\Share\Google\Chrome Beta\Application\chrome.exe`, `D:\Google\Chrome Beta\Application\chrome.exe:stream`} {
+		if matchesBrowserLocation(path, b) {
+			t.Errorf("accepted wrong Chromium channel/path %q", path)
+		}
+	}
+	if !matchesBrowserLocation(`D:\Google\Chrome Beta\Application\CHROME.EXE`, b) {
+		t.Fatal("known beta install layout was not recognized")
+	}
+}
+
+func TestPortableBrowserValidation(t *testing.T) {
+	base := t.TempDir()
+	path := filepath.Join(base, "random.exe")
+	if err := os.WriteFile(path, fixturePE(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := IdentifyPortable(path); err == nil {
+		t.Fatal("arbitrary executable accepted")
+	}
+	path = filepath.Join(base, "brave.exe")
+	if err := os.WriteFile(path, fixturePE(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Brave's shared executable name is ambiguous among release channels.
+	if _, err := IdentifyPortable(path); err == nil {
+		t.Fatal("ambiguous channel accepted")
+	}
+	path = filepath.Join(base, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("not executable"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := IdentifyPortable(path); err == nil {
+		t.Fatal("malformed file accepted")
+	}
+	if err := os.WriteFile(path, fixturePE(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := IdentifyPortable(path); err != nil || got.ID != "brave" {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 }

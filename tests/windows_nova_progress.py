@@ -125,8 +125,13 @@ def analyse_video(path,rect,rows,track,stall_seconds):
     """Observe every frame of the real desktop capture, never a fixture hero frame."""
     from PIL import Image
     x,top,right,bottom=rect
-    rel_y=(track[1]+track[3])//2-rows[1][1]
-    row_ys=[r[1]+rel_y-top for r in rows]
+    # Chromium UIA bounds on a DataItem enclose accessible objects, not
+    # the CSS row box. A hidden ETA/progress control can move those bounds
+    # without moving the card. Measure the physical pitch from unchanged
+    # neighboring native rows and center the bands on the real paused rail.
+    pitch=rows[3][1]-rows[2][1]
+    assert 52<=pitch<=128 and abs((rows[4][1]-rows[3][1])-pitch)<=1,rows
+    row_ys=[(track[1]+track[3])//2 +(i-1)*pitch-top for i in range(len(rows))]
     bx=track[0]-x+4
     bw=track[2]-track[0]-8
     by=row_ys[0]-2
@@ -254,8 +259,8 @@ def run(exe,out):
                 assert user32.SetWindowPos(ctypes.c_void_p(wnd.handle),0,work.left+12,work.top+10,width,height,0x14)
                 wnd.set_focus()
                 pick(wnd,'Search or paste a link',('Button',),True,25)
-                # The engine snapshots a map and default ordering isn't a
-                # fixture contract. Set an actual sort in the app, before
+                # Default history ordering is not a fixture contract. Set
+                # an actual sort in the app, before
                 # recording, so mixed rows are adjacent and don't reorder.
                 click(wnd,'Filter and sort',('Button',),False,12)
                 click(wnd,'Name',('Button',),False,12)
@@ -266,7 +271,12 @@ def run(exe,out):
                 report['native_scroll']=dict(grid=rc(grid), before=original_positions, attempts=[])
                 original_top=original_positions[0][1]
                 gr=grid.rectangle()
-                assert all(a[3]==b[1] for a,b in zip(original_positions,original_positions[1:])), original_positions
+                pitch=original_positions[3][1]-original_positions[2][1]
+                tops=[r[1] for r in original_positions]
+                # Actual observed accessible boxes have internal gaps (e.g.
+                # 428..466, 489..527, 556..594), unlike their visual rows.
+                assert 52<=pitch<=128 and all(abs((b-a)-pitch)<=8 for a,b in zip(tops,tops[1:])), original_positions
+                report['native_scroll']['initial_native_pitch_px']=pitch
                 assert original_top>gr.top+20, ('No native rows above the anchored fixture',original_positions,rc(grid))
                 hover=((gr.left+gr.right)//2,gr.top+min(160,gr.height()//2))
                 mouse.move(coords=hover)
@@ -290,7 +300,7 @@ def run(exe,out):
                     if measured:
                         top=measured[0][1]
                         dy=original_top-top
-                        if (dy>=10 and all(b[1]==a[1]-dy and b[3]==a[3]-dy
+                        if (dy>=10 and all(abs(b[1]-(a[1]-dy))<=1 and abs(b[3]-(a[3]-dy))<=1
                                           for a,b in zip(original_positions,measured))
                             and top>=gr.top+4 and measured[-1][3]<=gr.bottom-4):
                             settled=measured
@@ -314,12 +324,29 @@ def run(exe,out):
                 assert all(item['rail'] is None for item in pre[2:]),pre
                 assert [item['row'] for item in pre]==settled, 'Selecting while scrolled moved the native list'
                 expected_rows=[s['row'] for s in pre]
+                active_bounds=None
+                def check_row_anchors(values):
+                    actual=[s['row'] for s in values]
+                    assert actual[1:]==expected_rows[1:], 'Transfer update moved other rows or native scroll geometry'
+                    # Control children can change the active accessibility
+                    # bounding box by a few pixels as its semantics change.
+                    # Always require the same visual slot and verify the
+                    # actual rail position continuously from native pixels.
+                    x1,y1,x2,y2=actual[0]
+                    px1,py1,px2,py2=expected_rows[0]
+                    assert (x1,x2)==(px1,px2) and abs((y1+y2)-(py1+py2))<=16,(actual,expected_rows)
                 def inspect_active():
+                    nonlocal active_bounds
                     values=snapshot(grid)
-                    assert [s['row'] for s in values]==expected_rows, 'An active update moved native row or scroll geometry'
+                    check_row_anchors(values)
                     assert values[1]['checked']==1 and values[1]['rail']==pre[1]['rail']
                     assert all(s['rail'] is None for s in values[2:]), 'An inactive row has an accessible progress rail'
-                    return values if values[0]['rail'] and 'Downloading' in values[0]['labels'] else None
+                    if not values[0]['rail'] or 'Downloading' not in values[0]['labels']:
+                        return None
+                    if active_bounds is None:
+                        active_bounds=values[0]['row']
+                    assert values[0]['row']==active_bounds, 'A transfer update moved the active row'
+                    return values
                 r=wnd.rectangle()
                 region=(r.left,r.top,r.width(),r.height())
                 video=out/'nova-native-progress.mp4'
@@ -351,7 +378,7 @@ def run(exe,out):
                     wait(lambda:(dest/NAMES[LIVE]).exists(),'Verified file missing after response resumed',17)
                     def completion():
                         values=snapshot(grid)
-                        assert [s['row'] for s in values]==expected_rows,'Completion moved the native list'
+                        check_row_anchors(values)
                         return values if values[0]['rail'] is None and 'Completed' in values[0]['labels'] else None
                     completed=wait(completion,'Completed row did not settle with track hidden',9)
                     assert completed[1]['checked']==1 and completed[1]['rail']==pre[1]['rail']

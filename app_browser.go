@@ -46,6 +46,9 @@ func refreshPreparedBrowserExtension() {
 	if err != nil {
 		return
 	}
+	if browsersetup.VerifyBundledChromiumIdentity(source) != nil {
+		return
+	}
 	helper, _ := browserSetupAssets.ReadFile("browser-setup-payload/ywd-browser-host.exe")
 	_, _ = browsersetup.RefreshPrepared(root, source, helper)
 }
@@ -58,6 +61,10 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	var result browsersetup.Prepared
 	var exe, page string
 	if browser != browsersetup.ManualBrowserID {
+		info, ok := browsersetup.Info(browser)
+		if !ok || info.InstallMode != browsersetup.GuidedLocal {
+			return result, errors.New("extension setup is not available for the selected browser")
+		}
 		var err error
 		exe, page, err = browsersetup.Locate(browser)
 		if err != nil {
@@ -70,6 +77,9 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	}
 	source, err := fs.Sub(browserSetupAssets, "browser-extension")
 	if err != nil {
+		return result, err
+	}
+	if err := browsersetup.VerifyBundledChromiumIdentity(source); err != nil {
 		return result, err
 	}
 	version, err := browsersetup.PackageVersion(source)
@@ -88,6 +98,90 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	if manifest != "" {
 		result.NativeHandoff = browsersetup.Register(browser, manifest) == nil
 	}
+	return result, nil
+}
+
+// InspectPortableBrowser uses a file picker, never a renderer-supplied path.
+func (a *App) InspectPortableBrowser() (browsersetup.Browser, error) {
+	if a.ctx == nil {
+		return browsersetup.Browser{}, errors.New("browser selection is unavailable")
+	}
+	path, err := wailsruntime.OpenFileDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title:   "Select a portable browser",
+		Filters: []wailsruntime.FileFilter{{DisplayName: "Browser executable", Pattern: "*.exe"}},
+	})
+	if err != nil {
+		return browsersetup.Browser{}, err
+	}
+	if path == "" {
+		return browsersetup.Browser{}, nil
+	}
+	return browsersetup.IdentifyPortable(path)
+}
+
+// BrowserSetupStatus reports only what the app has checked. A registration,
+// even backed by an executable, says nothing about a particular browser profile.
+func (a *App) BrowserSetupStatus(browser string) browsersetup.Status {
+	info, ok := browsersetup.Info(browser)
+	if !ok {
+		return browsersetup.Status{State: "unsupported"}
+	}
+	if browser == browsersetup.ManualBrowserID {
+		return browsersetup.Status{State: "manual-required"}
+	}
+	if _, _, err := browsersetup.Locate(browser); err != nil {
+		return browsersetup.Status{State: "setup-required", Message: "Browser not found."}
+	}
+	switch info.InstallMode {
+	case browsersetup.SignedXPIUnavailable:
+		return browsersetup.Status{State: "unsupported", Message: "The signed Firefox extension is not available in this build."}
+	case browsersetup.DetectionOnly:
+		return browsersetup.Status{State: "unsupported", Message: "This browser was found, but native messaging setup has not been verified."}
+	}
+	root, err := os.UserConfigDir()
+	if err != nil {
+		return browsersetup.Status{State: "repair-required"}
+	}
+	manifest, err := browsersetup.VerifyChromiumHost(root)
+	if err == nil && browsersetup.Registered(browser, manifest) {
+		return browsersetup.Status{Registered: true, State: "native-ready"}
+	}
+	if browsersetup.Registered(browser, browsersetup.HostManifestPath(root)) {
+		return browsersetup.Status{State: "repair-required", Message: "Native host files are missing or invalid."}
+	}
+	return browsersetup.Status{State: "setup-required"}
+}
+
+// SetupBrowserExtension prepares bundled files and opens the selected browser
+// for legitimate local installation without changing profiles or browser policy.
+func (a *App) SetupBrowserExtension(browser string) (browsersetup.Prepared, error) {
+	info, ok := browsersetup.Info(browser)
+	if !ok {
+		return browsersetup.Prepared{State: "unsupported"}, nil
+	}
+	if info.InstallMode == browsersetup.DetectionOnly || info.InstallMode == browsersetup.SignedXPIUnavailable {
+		status := a.BrowserSetupStatus(browser)
+		return browsersetup.Prepared{Page: info.SetupURL, State: status.State, Message: status.Message}, nil
+	}
+	result, err := a.PrepareBrowserExtension(browser)
+	if err != nil {
+		return result, err
+	}
+	result.State = "manual-required"
+	if browser == browsersetup.ManualBrowserID {
+		return result, nil
+	}
+	if !result.NativeHandoff {
+		result.State = "repair-required"
+		result.Message = "The extension files are ready, but the native host could not be registered."
+		return result, nil
+	}
+	result.State = "native-ready"
+	if a.ctx == nil || a.OpenBrowserForExtensionSetup(browser) != nil {
+		result.Message = "Native host registered. Open the browser’s Extensions page to complete or verify setup."
+		return result, nil
+	}
+	result.Opened = true
 	return result, nil
 }
 

@@ -1,6 +1,7 @@
 """Live Chromium page selection test. Worker/native transport is tested separately in Node."""
 import html
 import os
+import re
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -15,7 +16,8 @@ HTML = b'''<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fi
 <div><a id="article" href="https://files.example.org/article">Read normal article</a></div>
 <div><a id="explicit" href="https://files.example.org/fetch?item=1" download="demo.zip">Download named file</a></div>
 <div><a id="external" target="_blank" href="https://files.example.org/other.zip">Open in new tab</a></div>
-<div><a id="fallback" href="https://files.example.org/unavailable.zip">Browser fallback test</a></div>'''
+<div><a id="fallback" href="https://files.example.org/unavailable.zip">Browser fallback test</a></div>
+<div><a id="unknown" href="https://files.example.org/uncertain.zip">Unknown delivery</a></div>'''
 CSS = b'body{margin:60px;font:18px Arial, sans-serif} div{padding:10px 0}'
 
 PLAIN_LINKS = [f"https://files.example.org/part-{i}.zip?sig=a+b%2B!&size={i}" for i in range(7)]
@@ -165,7 +167,12 @@ def run(port):
           };
           window.sentMessages=[]; window.bridgeOK=true;
           window.chrome ||= {};
-          window.chrome.runtime={sendMessage:async msg=>{sentMessages.push(msg);return {ok:window.bridgeOK};}};
+          window.chrome.runtime={sendMessage:async msg=>{
+            sentMessages.push(msg);
+            if(msg.type==='ywd-inline-click' && window.holdDirect)
+              await new Promise(resolve=>window.releaseDirect=resolve);
+            return {ok:window.bridgeOK,reason:window.bridgeReason || 'unavailable'};
+          }};
         }""")
         bubble = page.locator("span[style*='2147483647']")
         drag(page, "#direct")
@@ -275,24 +282,47 @@ def run(port):
         assert page.evaluate("normalClicks") == [
             ["article", False], ["external", False], ["direct", False], ["direct", False]]
         assert len(page.evaluate("sentMessages")) == 2
+        # Token-bearing and opaque links stay browser-owned, even in opt-in mode.
         page.locator("#direct").click()
-        assert page.evaluate("normalClicks.at(-1)") == ["direct", True]
-        assert page.evaluate("sentMessages.at(-1)") == {"type":"ywd-inline-click",
-            "links":["https://files.example.org/book.zip?sig=a+b%2B!"],"download":False}
-        page.locator("#other").click()
-        assert page.evaluate("sentMessages.at(-1)") == {"type":"ywd-inline-click",
-            "links":["https://cdn.example.org/picture.png"],"download":False}
         page.locator("#explicit").click()
-        assert page.evaluate("sentMessages.at(-1)") == {"type":"ywd-inline-click",
-            "links":["https://files.example.org/fetch?item=1"],"download":True}
+        assert page.evaluate("normalClicks.slice(-2)") == [["direct", False], ["explicit", False]]
+        assert len(page.evaluate("sentMessages")) == 2
+
+        # A first genuine click reaches native, while a repeated click cannot
+        # run the site's click handlers or start another native request.
+        page.evaluate("window.holdDirect=true")
+        page.locator("#other").click()
+        page.locator("#other").click()
+        assert len(page.evaluate("sentMessages")) == 3
+        packet=page.evaluate("sentMessages.at(-1)")
+        assert re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}",packet.pop("requestId"))
+        assert packet == {"type":"ywd-inline-click", "links":["https://cdn.example.org/picture.png"]}
+        assert page.evaluate("normalClicks.every(r=>r[0] !== 'other')")
+        page.evaluate("holdDirect=false; releaseDirect()")
+        page.locator("#other").click()
+        assert len(page.evaluate("sentMessages")) == 3
+
         page.evaluate("window.bridgeOK=false")
         page.locator("#fallback").click()
-        # The worker is unavailable. The prompt requires a separate click, not automatic navigation.
-        expect(page.locator("span[style*='2147483647']").last).to_be_visible()
+        # A known failure may offer the browser, but must not start it automatically.
+        direct_notice=page.locator("span[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm=direct]")
+        expect(direct_notice).to_be_visible()
         assert page.evaluate("location.hostname") == "127.0.0.1"
-        assert page.evaluate("normalClicks.at(-1)") == ["fallback", True]
+        assert page.evaluate("normalClicks.every(r=>r[0] !== 'fallback')")
+        assert direct_notice.bounding_box()["width"] > 170
         page.keyboard.press("Escape")
-        expect(page.locator("span[style*='2147483647']").last).to_be_hidden()
+        expect(direct_notice).to_be_hidden()
+        page.evaluate("window.bridgeReason='unconfirmed'")
+        page.locator("#unknown").click()
+        expect(direct_notice).to_be_visible()
+        unknown_box=direct_notice.bounding_box()
+        assert unknown_box["width"] > 200
+        count=page.evaluate("sentMessages.length")
+        page.locator("#unknown").click()
+        assert page.evaluate("sentMessages.length")==count
+        assert page.evaluate("normalClicks.every(r=>r[0] !== 'unknown')")
+        page.keyboard.press("Escape")
+        expect(direct_notice).to_be_hidden()
         page.evaluate("window.bridgeOK=true")
         assert page.evaluate(SCRIPT) is True  # duplicate injection is harmless
         page.evaluate("globalThis.__ywdSelectionBubble.abort(); delete globalThis.__ywdSelectionBubble")

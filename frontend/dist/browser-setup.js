@@ -1,80 +1,149 @@
 (() => {
  'use strict';
  const api=window.go?.main?.App, d=document.createElement('dialog');
- d.className='queue-dialog';
+ d.className='queue-dialog browser-setup-dialog';
  d.setAttribute('aria-labelledby','browser-setup-heading');
  d.innerHTML=`
-  <div class="dialog-content">
-   <div class="dialog-head"><div><h2 id="browser-setup-heading">Browser integration</h2><p>Review browser links in the app before downloading.</p></div><button type="button" class="icon-btn" data-browser-close aria-label="Close browser setup"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
-   <label>Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
-   <p class="queue-note">Prepare the bundled extension, then install it in your browser.</p>
+  <div class="dialog-content browser-setup-content">
+   <div class="dialog-head browser-setup-head">
+    <div><h2 id="browser-setup-heading">Browser integration</h2><p>Connect your browser to You Want Download.</p></div>
+    <button type="button" class="icon-btn" data-browser-close aria-label="Close browser setup"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+   </div>
+   <label class="browser-setup-picker">Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
+   <p id="browser-setup-status" class="browser-setup-status" role="status" aria-live="polite"></p>
+   <div class="dialog-buttons browser-setup-footer">
+    <button type="button" class="secondary-btn" id="browser-setup-guide" aria-expanded="false" aria-controls="browser-setup-instructions">Manual setup</button>
+    <button type="button" class="primary-btn" id="browser-setup-open">Set up extension</button>
+   </div>
    <section id="browser-setup-instructions" hidden aria-labelledby="browser-setup-ready">
-    <strong id="browser-setup-ready"></strong>
+    <h3 id="browser-setup-ready">Manual setup</h3>
     <p id="browser-setup-next"></p>
-    <ol>
-     <li>In <strong>Extensions</strong>, switch on <strong>Developer mode</strong>.</li>
-     <li>Choose <strong>Load unpacked</strong> and select the prepared folder. If already installed, choose <strong>Reload</strong>.</li>
-     <li>Right-click the extension icon and choose <strong>Test desktop connection</strong>.</li>
+    <ol id="browser-setup-local-steps">
+     <li>Open your browser’s Extensions page and turn on Developer mode.</li>
+     <li>Choose Load unpacked and select the prepared folder. If already installed, choose Reload.</li>
+     <li>From the extension’s icon menu, choose Test desktop connection.</li>
     </ol>
-    <div class="queue-actions" style="display:flex;gap:7px;flex-wrap:wrap">
-     <button type="button" class="primary-btn" id="browser-setup-reopen">Copy address and open browser</button>
-     <button type="button" class="secondary-btn" id="browser-setup-reveal">Show prepared folder</button>
-    </div>
-    <div id="browser-setup-address-help">
+    <div class="browser-setup-row" id="browser-setup-address-help" hidden>
      <label>Extensions address<input id="browser-setup-address" dir="ltr" readonly></label>
      <button type="button" class="secondary-btn" id="browser-setup-address-copy">Copy address</button>
-     <p class="queue-note">Paste the address into your browser’s address bar and press Enter.</p>
     </div>
-    <details>
-     <summary>Prepared folder path</summary>
-     <label>Prepared extension folder<input id="browser-setup-directory" readonly></label>
+    <div class="browser-setup-row" id="browser-setup-directory-help" hidden>
+     <label>Prepared extension folder<input id="browser-setup-directory" dir="ltr" readonly></label>
      <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
-     <p class="queue-note">Paste the path into the Load unpacked picker.</p>
-    </details>
-    <p class="queue-note">The extension opens a review. It does not start downloading until you confirm in the app.</p>
+    </div>
+    <div class="browser-setup-row browser-setup-manual-actions">
+     <button type="button" class="secondary-btn" id="browser-setup-reopen">Copy address and open browser</button>
+     <button type="button" class="secondary-btn" id="browser-setup-reveal">Show prepared folder</button>
+     <button type="button" class="secondary-btn" id="browser-setup-prepare-manual">Prepare folder</button>
+     <button type="button" class="secondary-btn" id="browser-setup-portable">Identify portable browser</button>
+     <button type="button" class="secondary-btn" id="browser-setup-help">Setup guide</button>
+    </div>
    </section>
-   <p id="browser-setup-status" class="queue-feedback" role="status" aria-live="polite"></p>
-   <div class="dialog-buttons"><button type="button" class="secondary-btn" id="browser-setup-guide">Manual setup help</button><button type="button" class="primary-btn" id="browser-setup-open">Prepare extension folder</button></div>
   </div>`;
  document.body.append(d);
  const find=s=>d.querySelector(s), browser=find('#browser-setup-browser'), button=find('#browser-setup-open');
- const status=find('#browser-setup-status'), instructions=find('#browser-setup-instructions');
- const directory=find('#browser-setup-directory'), ready=find('#browser-setup-ready'), next=find('#browser-setup-next');
+ const status=find('#browser-setup-status'), instructions=find('#browser-setup-instructions'), manualButton=find('#browser-setup-guide');
+ const directory=find('#browser-setup-directory'), next=find('#browser-setup-next');
  const copy=find('#browser-setup-copy'), reveal=find('#browser-setup-reveal'), reopen=find('#browser-setup-reopen');
  const addressHelp=find('#browser-setup-address-help'), address=find('#browser-setup-address'), copyAddress=find('#browser-setup-address-copy');
- const prepared=new Map();
- let busy=false, choices=[], selection='';
+ const directoryHelp=find('#browser-setup-directory-help'), help=find('#browser-setup-help');
+ const localSteps=find('#browser-setup-local-steps'), portable=find('#browser-setup-portable'), prepareManual=find('#browser-setup-prepare-manual');
+ const prepared=new Map(), statuses=new Map(), setupStates=new Map();
+ const storageKey='ywd.browser-setup.browser';
+ let busy=false, loading=false, showManual=false, choices=[], selection='', revision=0, focusFrom=null, checking=null;
+ try { selection=localStorage.getItem(storageKey)||''; } catch {}
+ const active=()=>choices.find(c=>c.id===browser.value);
  const errorText=e=>e?.message||String(e);
+ function setStatus(message,state='neutral'){
+  status.textContent=message;
+  status.dataset.setupTone=state;
+ }
+ function statusForSelection(){
+  const choice=active(), record=statuses.get(browser.value), item=prepared.get(browser.value);
+  const phase=setupStates.get(browser.value);
+  if(!choice)return setStatus('No supported browser was found. You can still prepare the extension manually.');
+  if(record?.connected===true)return setStatus('Browser connection verified.','success');
+  if(record?.state==='repair-required')return setStatus('The desktop connector needs repair. Run setup again.','warning');
+  if(phase==='awaiting-browser')return setStatus('Finish installing in your browser, then test the desktop connection.');
+  if(record?.state==='unsupported'||['detection-only','signed-xpi-unavailable'].includes(choice.installMode))return setStatus('Automatic setup is not available for this browser. Use Manual.');
+  if(record?.registered||item?.nativeHandoff)return setStatus('Desktop connector ready. Browser connection not yet verified.');
+  if(item?.directory)return setStatus('Extension files are ready. Browser approval is still required.');
+  if(choice.id==='manual')return setStatus('Prepare the extension for a manual installation.');
+  return setStatus('Setup required.');
+ }
  function toggleControls(){
-  const item=prepared.get(browser.value);
-  const manual=browser.value==='manual';
-  button.disabled=busy||!choices.length||!api?.PrepareBrowserExtension;
-  button.hidden=!!item;
-  button.style.display=button.hidden?'none':'';
-  browser.disabled=busy||!choices.length;
+  const choice=active(), item=prepared.get(browser.value), record=statuses.get(browser.value);
+  const phase=setupStates.get(browser.value), hasSetup=!!(api?.SetupBrowserExtension||api?.PrepareBrowserExtension);
+  const unsupported=['detection-only','signed-xpi-unavailable'].includes(choice?.installMode);
+  const page=unsupported?'':item?.page||choice?.setupURL||choice?.page||'';
+  d.dataset.browserChoice=choice?.id||'';
+  browser.disabled=loading||busy||!choices.length;
   browser.dispatchEvent(new Event('ywd:select-refresh'));
-  copy.disabled=busy||!item||!api?.CopyBrowserSetupPath;
-  reveal.disabled=busy||!item||!api?.RevealBrowserExtensionFolder;
-  reopen.hidden=manual||!api?.OpenBrowserForExtensionSetup;
-  reopen.style.display=reopen.hidden?'none':'';
-  reopen.disabled=busy||!item;
-  instructions.hidden=!item;
-  addressHelp.hidden=!item?.page;
-  address.value=item?.page||'';
-  copyAddress.disabled=busy||!item?.page;
-  if(!item)return;
-  directory.value=item.directory;
-  ready.textContent=item.version?'Extension package v'+item.version+' is ready':'Extension package is ready';
-  next.textContent=item.nativeHandoff?'Native host registered. Browser connection not yet verified here.':(item.page?'Native host not registered. See manual setup help.':'Open the Extensions page from your browser menu. Direct handoff requires manual setup.');
+  button.disabled=loading||busy||!choice||!hasSetup||unsupported;
+  button.textContent=record?.connected===true?'Done':
+   api?.BrowserSetupStatus&&record?.state!=='repair-required'&&(phase==='awaiting-browser'||record?.registered||item?.nativeHandoff)?'Check connection':
+   choice?.id==='manual'?'Prepare extension folder':'Set up extension';
+  manualButton.disabled=loading||busy;
+  manualButton.setAttribute('aria-expanded',String(showManual));
+  instructions.hidden=!showManual;
+  copy.disabled=busy||!item?.directory||!api?.CopyBrowserSetupPath;
+  reveal.hidden=!item?.directory||!api?.RevealBrowserExtensionFolder;
+  reveal.disabled=busy;
+  reopen.hidden=!page||!api?.OpenBrowserForExtensionSetup;
+  reopen.disabled=busy;
+  addressHelp.hidden=!page;
+  address.value=page;
+  copyAddress.disabled=busy||!page;
+  directoryHelp.hidden=!item?.directory;
+  directory.value=item?.directory||'';
+  localSteps.hidden=unsupported;
+  portable.hidden=!api?.InspectPortableBrowser||(choice?.id!=='manual'&&choice?.id!=='other');
+  portable.disabled=busy;
+  prepareManual.hidden=!choice||unsupported||!!item?.directory||!api?.PrepareBrowserExtension;
+  prepareManual.disabled=busy;
+  next.textContent=choice?.installMode==='signed-xpi-unavailable'?'A signed Firefox extension is not available. The Chromium package cannot be used with Firefox.':
+    unsupported?'This browser is detected, but compatible extension setup is not available.':
+    item?.directory?'Use the prepared folder below.':
+    choice?.id==='manual'?'Choose Prepare extension folder first.':'Choose Set up extension first to prepare the bundled extension.';
+  help.hidden=!api?.OpenBrowserExtensionGuide;
+ }
+ function saveChoice(){
+  if(!browser.value)return;
+  selection=browser.value;
+  try { localStorage.setItem(storageKey,selection); } catch {}
+ }
+ async function verify({report=false}={}){
+  const id=browser.value, version=revision;
+  if(!id||id==='manual'||!d.open||!api?.BrowserSetupStatus)return;
+  if(checking?.id===id&&checking?.version===version)return checking.promise;
+  const promise=(async()=>{
+   try {
+    const current=await api.BrowserSetupStatus(id);
+    if(!d.open||browser.value!==id||revision!==version)return;
+    if(current)statuses.set(id,current);
+    if(report||current?.connected===true||!busy)statusForSelection();
+    toggleControls();
+   } catch(e) {
+    if(report&&d.open&&browser.value===id)setStatus('Could not verify the browser connection: '+errorText(e),'warning');
+   }
+  })();
+  checking={id,version,promise};
+  try { await promise; } finally { if(checking?.promise===promise)checking=null; }
+ }
+ function manualChoice(){
+  return {id:'manual',name:'Manual setup'};
  }
  async function refresh(){
-  busy=true;
+  const version=++revision;
+  loading=true;
   choices=[];
   browser.replaceChildren();
-  status.textContent='Checking for browsers…';
+  setStatus('Checking for browsers…');
   toggleControls();
   try{
-   choices=await api?.BrowserSetupChoices?.()||[];
+   const detected=(await api?.BrowserSetupChoices?.()||[]).filter(c=>c?.id&&c?.name&&c.installed!==false);
+   if(version!==revision||!d.open)return;
+   choices=detected.length?detected:[manualChoice()];
    for(const choice of choices){
     const option=document.createElement('option');
     option.textContent=choice.name;
@@ -83,55 +152,96 @@
    }
    if(choices.some(c=>c.id===selection))browser.value=selection;
    else if(choices.some(c=>c.id==='chrome'))browser.value='chrome';
-   status.textContent=choices.length?'':'No supported browser was found. See manual setup help.';
-  }catch(e){status.textContent='Could not check installed browsers: '+errorText(e)}
-  finally{busy=false;toggleControls()}
+   statusForSelection();
+  }catch(e){if(version===revision)setStatus('Could not check installed browsers: '+errorText(e),'warning')}
+  finally{if(version===revision){loading=false;toggleControls();void verify()}}
  }
  window.openYwdBrowserSetup=()=>{
   if(d.open)return;
+  focusFrom=document.activeElement;
+  showManual=false;
   d.showModal();
   void refresh();
  };
- browser.addEventListener('change',()=>{selection=browser.value;status.textContent='';toggleControls()});
+ browser.addEventListener('change',()=>{
+  revision++;
+  saveChoice();
+  statusForSelection();
+  toggleControls();
+  void verify();
+ });
  async function act(working, fn, fallback){
-  if(busy)return;
-  busy=true;status.textContent=working;toggleControls();
-  try{await fn()}catch(e){status.textContent=fallback(e)}
+  if(busy||loading)return;
+  busy=true;setStatus(working);toggleControls();
+  try{await fn()}catch(e){setStatus(fallback(e),'warning')}
   finally{busy=false;toggleControls()}
  }
  button.addEventListener('click',()=>{
-  const id=browser.value;
-  if(!choices.some(c=>c.id===id)||!api?.PrepareBrowserExtension)return;
-  void act('Preparing the bundled extension…',async()=>{
-   const result=await api.PrepareBrowserExtension(id);
-   if(!result?.directory)throw new Error('the prepared folder was not returned');
-   prepared.clear(); // All browsers share the same bundled directory.
-   prepared.set(id,result);
-   selection=id;
-   status.textContent='Extension files are ready. Browser approval is still required.';
-  },e=>'Could not prepare browser integration: '+errorText(e)).then(()=>{
-   if(prepared.has(id)&&d.open)(reopen.hidden?reveal:reopen).focus();
-  });
+  const choice=active(), id=choice?.id;
+  if(!id)return;
+  const record=statuses.get(id), item=prepared.get(id);
+  if(record?.connected===true){d.close();return;}
+  if(api?.BrowserSetupStatus&&record?.state!=='repair-required'&&(setupStates.get(id)==='awaiting-browser'||record?.registered||item?.nativeHandoff)){
+   void act('Checking the browser connection…',()=>verify({report:true}),e=>errorText(e));
+   return;
+  }
+  void act('Preparing browser integration…',async()=>{
+   const result=api?.SetupBrowserExtension&&id!=='manual'?
+    await api.SetupBrowserExtension(id):await api?.PrepareBrowserExtension?.(id);
+   if(!result)throw new Error('the browser did not return setup details');
+   if(result.directory)prepared.set(id,result);
+   if(result.state)setupStates.set(id,result.state);
+   if(result.state==='awaiting-browser'){
+    setStatus('Finish installing in your browser, then test the desktop connection.');
+   }else if(result.state==='native-ready'&&result.opened){
+    setupStates.set(id,'awaiting-browser');
+    showManual=true;
+    setStatus('Address copied. Paste it into the browser address bar and press Enter.');
+   }else if(result.state==='manual-required'||result.directory){
+    showManual=true;
+    setStatus(result.nativeHandoff?'Desktop connector ready. Browser connection not yet verified.':'Extension files are ready. Browser approval is still required.');
+   }else{
+    setStatus('Browser setup started. Browser connection not yet verified.');
+   }
+   if(result.state==='repair-required')setStatus('The desktop connector needs repair. Run setup again.','warning');
+   saveChoice();
+   void verify();
+  },e=>'Could not set up browser integration: '+errorText(e));
  });
  copy.addEventListener('click',()=>act('Copying folder path…',async()=>{
   await api.CopyBrowserSetupPath(directory.value);
-  status.textContent='Folder path copied. In the Load unpacked picker, paste it into the address bar, then choose Select Folder.';
+  setStatus('Folder path copied.');
  },()=>{directory.focus();directory.select();return 'Select and copy the folder path manually.'}));
  reveal.addEventListener('click',()=>act('Opening folder…',async()=>{
-  await api.RevealBrowserExtensionFolder();status.textContent='Prepared folder opened. Select this same folder in the browser’s Load unpacked picker.';
+  await api.RevealBrowserExtensionFolder();setStatus('Prepared folder opened.');
  },e=>errorText(e)+'. Try copying the folder path.'));
  copyAddress.addEventListener('click',()=>act('Copying Extensions address…',async()=>{
   if(api?.CopyBrowserExtensionsAddress)await api.CopyBrowserExtensionsAddress(browser.value);
   else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(address.value);
   else throw new Error('clipboard unavailable');
-  status.textContent='Extensions address copied. Paste it into the browser address bar.';
+  setStatus('Extensions address copied. Paste it into the browser address bar.');
  },()=>{address.focus();address.select();return 'Copy the selected Extensions address manually.'}));
  reopen.addEventListener('click',()=>act('Copying address and opening browser…',async()=>{
   await api.OpenBrowserForExtensionSetup(browser.value);
-  status.textContent='Address copied. Paste it into the browser address bar and press Enter.';
+  setStatus('Address copied. Paste it into the browser address bar and press Enter.');
  },()=> 'Open the selected browser manually, then copy and paste the Extensions address.'));
+ prepareManual.onclick=()=>act('Preparing browser integration…',async()=>{
+  const id=browser.value, result=await api.PrepareBrowserExtension(id);
+  if(!result?.directory)throw new Error('the prepared folder was not returned');
+  prepared.set(id,result);
+  statusForSelection();
+ },e=>'Could not set up browser integration: '+errorText(e));
+ portable.onclick=()=>act('Checking portable browser…',async()=>{
+  const result=await api.InspectPortableBrowser();
+  if(!result?.name)return statusForSelection();
+  setStatus(result.name+': '+(result.installMode==='signed-xpi-unavailable'?
+    'A signed Firefox extension is not available.':'Open the portable browser manually to continue.'));
+ },e=>'Could not identify the portable browser: '+errorText(e));
+ manualButton.onclick=()=>{showManual=!showManual;toggleControls()};
+ help.onclick=()=>api?.OpenBrowserExtensionGuide?.();
  find('[data-browser-close]').onclick=()=>{if(!busy)d.close()};
- find('#browser-setup-guide').onclick=()=>api?.OpenBrowserExtensionGuide?.();
  d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+ d.addEventListener('close',()=>{revision++;loading=false;if(focusFrom?.isConnected)focusFrom.focus()});
+ window.addEventListener('focus',()=>{if(d.open&&!loading&&!busy)void verify()});
  toggleControls();
 })();

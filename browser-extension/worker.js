@@ -1,4 +1,4 @@
-import { collectLinks, isInlineLink, isInlineDirectFile, MAX_LINKS, MAX_SELECTION } from './links.js';
+import { collectLinks, isInlineLink, isInlineDirectFile, isInterceptableDirectClick, MAX_LINKS, MAX_SELECTION } from './links.js';
 
 const popupMenu = 'toggle-ywd-selection-popup';
 const bubbleKey = 'ywd-selection-popup';
@@ -8,6 +8,7 @@ const selectionMenu = 'send-to-you-want-download';
 const pageMenu = 'review-ywd-page-files';
 const webPages = ['http://*/*', 'https://*/*'];
 const nativeHost = 'com.you_want_download.browser';
+const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 chrome.runtime.onInstalled.addListener(async () => {
   const settings = await chrome.storage.local.get(bubbleKey).catch(() => ({}));
   // Replace the previous menu definitions when an unpacked install is reloaded.
@@ -43,14 +44,33 @@ function isDirectLink(url) {
   } catch { return false; }
 }
 
-async function forwardLinks(review) {
+function nativeMessage(payload, timeoutMs = 8000) {
+  let timer;
+  return Promise.race([
+    Promise.resolve().then(() => chrome.runtime.sendNativeMessage(nativeHost, payload)),
+    new Promise((_, reject) => {
+      timer=setTimeout(() => reject(new Error('Native acknowledgment timed out')), timeoutMs);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+async function forwardLinks(review, requestId) {
   if (review.limited) return { ok:false, reason:'too-many' };
   if (!review.links.length) return { ok:false, reason:'no-links' };
   try {
-    const reply = await chrome.runtime.sendNativeMessage(nativeHost, { links: review.links });
-    return reply?.ok === true ? { ok:true } : { ok:false, reason:'rejected' };
-  } catch {
-    return { ok:false, reason:'unavailable' };
+    const reply = await nativeMessage({
+      links: review.links, ...(requestId ? {requestId} : {})
+    });
+    if(reply?.ok===true) return {ok:true};
+    // An explicit rejection means the native helper did not queue a review.
+    // A disconnected port or a malformed/missing reply cannot prove that.
+    return {ok:false, reason:!requestId||reply?.ok===false ? 'rejected' : 'unconfirmed'};
+  } catch (error) {
+    // Limit automatic browser fallback eligibility to the documented browser
+    // errors that establish the helper did not receive a packet.
+    const unavailable=/^(?:Specified native messaging host not found|Access to the specified native messaging host is forbidden)\.?$/i
+      .test(error?.message||'');
+    return {ok:false, reason:!requestId||unavailable ? 'unavailable' : 'unconfirmed'};
   }
 }
 
@@ -128,13 +148,13 @@ async function testNativeHost(tab) {
   const check='native-host-v1';
   let ok=false;
   try {
-    const response=await chrome.runtime.sendNativeMessage(nativeHost,{check});
+    const response=await nativeMessage({check});
     ok=response?.ok===true&&response.check===check;
   } catch { /* Missing registration, disabled policy, or unavailable helper. */ }
   // Don't mask an existing per-tab direct-file review indicator.
   const current=await chrome.action.getBadgeText(scope).catch(()=>'');
   if(current!=='ON') await chrome.action.setBadgeText({...scope,text:ok?'OK':'!'}).catch(()=>{});
-  await chrome.action.setTitle({...scope,title:ok?'You Want Download: native host responded. Send a link to verify desktop review.':'You Want Download: connection test failed. Prepare the extension again in Browser integration, then reload it.'}).catch(()=>{});
+  await chrome.action.setTitle({...scope,title:ok?'You Want Download: native host responded. Send a link to verify desktop review.':'You Want Download: connection test failed. Use Repair connection in Browser integration, then test again.'}).catch(()=>{});
 }
 
 chrome.contextMenus.onClicked.addListener(async (info,tab) => {
@@ -220,7 +240,7 @@ function stopInline() {
 }
 chrome.action.onClicked.addListener(async tab => {
   const tabId=tab?.id, origin=tabOrigin(tab?.url);
-  if (!Number.isInteger(tabId) || typeof tab.url === 'string' && !origin) return;
+  if (!Number.isInteger(tabId) || !origin) return;
   const key=tabKey(tabId);
   try {
     const [result] = await chrome.scripting.executeScript({ target:{tabId}, func:stopInline });
@@ -229,8 +249,11 @@ chrome.action.onClicked.addListener(async tab => {
       await setInlineBadge(tabId,false);
       return;
     }
+    // Commit the user-authorized binding before activating the listener so
+    // the very first click cannot race a still-unwritten session preference.
+    await chrome.storage.session.set({[key]:origin});
     const on=await enableInline(tabId);
-    if (on && origin) await chrome.storage.session.set({[key]:origin});
+    if(!on) await chrome.storage.session.remove(key);
     await setInlineBadge(tabId,on);
   } catch {
     await chrome.storage.session.remove(key).catch(() => {});
@@ -274,15 +297,19 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       !Number.isInteger(sender.tab?.id) || !/^https?:\/\//i.test(sender.url || '') ||
       !Array.isArray(message.links) || !message.links.length || message.links.length > MAX_LINKS ||
       !message.links.every(isInlineLink)) return false;
-  if (message.type === 'ywd-inline-click' && (message.links.length !== 1 ||
-      !isInlineDirectFile(message.links[0], message.download))) return false;
+  const direct=message.type==='ywd-inline-click';
+  if(direct && (message.links.length!==1 || !isInterceptableDirectClick(message.links[0]) ||
+      typeof message.requestId!=='string' || !uuidV4.test(message.requestId))) return false;
   const links = [...new Set(message.links)];
   const send = async () => {
     if ((await chrome.storage.local.get(bubbleKey))[bubbleKey] === false) {
       return {ok:false, reason:'disabled'};
     }
-    return forwardLinks(collectLinks(links));
+    if(direct && (await chrome.storage.session.get(tabKey(sender.tab.id)))[tabKey(sender.tab.id)]!==tabOrigin(sender.url)) {
+      return {ok:false,reason:'disabled'};
+    }
+    return forwardLinks(collectLinks(links),direct?message.requestId:undefined);
   };
-  send().then(reply, () => reply({ok:false,reason:'unavailable'}));
+  send().then(reply, () => reply({ok:false,reason:direct?'unconfirmed':'unavailable'}));
   return true;
 });
