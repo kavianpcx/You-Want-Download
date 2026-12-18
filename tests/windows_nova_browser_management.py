@@ -149,7 +149,15 @@ def wait_for_omnibox(desktop, image, report):
             # collection. A genuine titled browser tab plus native class is
             # enough to try Ctrl+L; later checks still require an Extensions
             # title and independent clipboard readback from its actual omnibox.
-            caption=wnd.window_text().strip()
+            caption=wnd.window_text().replace('\u200b','').strip()
+            if image=='msedge.exe' and wnd.class_name()=='Chrome_WidgetWin_1' and caption.endswith(' - Microsoft Edge'):
+                # Stock Edge may aggregate multiple tab titles and append
+                # its active profile. Require genuine browser tab controls,
+                # not just the caption, before trying the documented paste.
+                controls=wnd.descendants(control_type='Button')
+                if all(any(c.is_visible() and c.window_text()==label for c in controls)
+                       for label in ('New Tab','Close tab')):
+                    return wnd
             if wnd.class_name()=='Chrome_WidgetWin_1' and (
                 caption in ('New Tab','Extensions') or
                 ' - ' in caption and any(caption.endswith(' - '+name) for name in NAMES.values())

@@ -351,10 +351,24 @@ def chrome_handoff(chrome, bundle, manifest, uri, env, root, read_review_window,
                         assert box is not None
                         page.mouse.click(box["x"]+13, box["y"]+box["height"]/2)
                     else:
-                        right_click_selected_heading(page,len(expected))
                         chrome_window = Desktop(backend="uia").window(title_re=r"YWD Chrome QA selection.*")
                         chrome_window.wait("visible", timeout=10)
-                        click_chrome_selection_menu(chrome_window,"Review selected links in You Want Download")
+                        for attempt in range(2):
+                            right_click_selected_heading(page,len(expected))
+                            try:
+                                click_chrome_selection_menu(chrome_window,"Review selected links in You Want Download")
+                                break
+                            except AssertionError:
+                                if attempt:
+                                    raise
+                                # The disposable browser creates the extension
+                                # menus asynchronously on first installation.
+                                # A menu already open need not reflect that
+                                # registration. Re-open the real selection menu
+                                # once; absence still fails the test.
+                                print("Re-opening Chrome selection menu after initial registration wait", flush=True)
+                                chrome_window.type_keys("{ESC}")
+                                page.keyboard.press("Control+a")
                     review = read_review_window()
                     page.evaluate("document.title")
                     assert not created and context.pages == tabs and page.url == source_url
