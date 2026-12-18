@@ -187,8 +187,6 @@ def run(browser, native_test, manifest_path):
         root,control,extension,profile=(folder/k for k in ("approved-downloads","control","extension","browser-profile"))
         for d in (root,control,extension,profile/"Default"):
             d.mkdir(parents=True)
-        (profile/"Default"/"Preferences").write_text(json.dumps({
-            "download":{"default_directory":str(root),"prompt_for_download":False}}),encoding="utf-8")
         (extension/"manifest.json").write_text(json.dumps({
             "manifest_version":3,"name":"YWD isolated held-prefix fixture","version":"1",
             "key":key,"permissions":["downloads"],"background":{"service_worker":"worker.js"},
@@ -203,9 +201,17 @@ def run(browser, native_test, manifest_path):
         paused=False
         try:
             plan=json.loads(wait_file(control/"lease.json"))
+            # Target the same native lease but pass Chromium a plain basename.
+            # Its Windows download API rejected the nested dot-prefixed path.
+            leased_file = Path(plan["expected"])
+            assert leased_file == root / Path(plan["relative"])
+            assert leased_file.parent.parent == root and leased_file.parent.is_dir()
+            (profile/"Default"/"Preferences").write_text(json.dumps({
+                "download":{"default_directory":str(leased_file.parent),"prompt_for_download":False}}),
+                encoding="utf-8")
             from urllib.parse import urlencode
             exact=f"http://127.0.0.1:{server.server_port}/pinned-fixture.bin"
-            url=f"chrome-extension://{EXTENSION_ID}/fixture.html?"+urlencode({"stage":plan["relative"],"url":exact})
+            url=f"chrome-extension://{EXTENSION_ID}/fixture.html?"+urlencode({"stage":leased_file.name,"url":exact})
             # Use ordinary Chrome download storage rather than Playwright's
             # allow-and-name downloader path; attach only for fixture UI.
             process=subprocess.Popen([str(browser),f"--user-data-dir={profile}",f"--load-extension={extension}",

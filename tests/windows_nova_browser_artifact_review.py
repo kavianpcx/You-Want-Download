@@ -223,7 +223,28 @@ def run(exe, helper, browser, extension, source, out):
                         if len(buttons) == 1:
                             return buttons[0]
                     return None
-                wait(find_allow, "No genuine downloads permission prompt exposed", 15).click_input()
+                try:
+                    allow = wait(find_allow, "No genuine downloads permission prompt exposed", 15)
+                    allow.click_input()
+                    # Independently inspect the permission granted by Chromium;
+                    # never grant it through Playwright or profile configuration.
+                    expect(page.locator("#status")).not_to_have_attribute(
+                        "data-review-stage", "request-browser-permission", timeout=12_000)
+                    assert page.evaluate("chrome.permissions.contains({permissions:['downloads']})"), (
+                        "Chromium did not grant downloads after the native consent click")
+                except Exception:
+                    out.mkdir(parents=True, exist_ok=True)
+                    granted = None
+                    try:
+                        granted = page.evaluate("chrome.permissions.contains({permissions:['downloads']})")
+                    except Exception:
+                        pass
+                    write_json(out / "pairing-permission-failure.json", {
+                        "commit": commit, "exact_exe_sha256": exact,
+                        "status": pairing_status(page), "downloads_granted": granted,
+                        "native_allow_still_visible": find_allow() is not None,
+                    })
+                    raise AssertionError("Chromium downloads consent did not complete") from None
                 await_exact_pairing(page, out, commit, exact)
                 code = page.locator("#code").input_value()
                 assert len(code) == 64

@@ -12,7 +12,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 from threading import Lock, Thread
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from playwright.sync_api import sync_playwright, expect
 from nova_windows_browser_held_prefix import wait_file, stop_process
@@ -165,9 +165,14 @@ def run(browser, headed):
             port=wait_file(profile/"DevToolsActivePort").splitlines()[0]
             attached=pw.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
             context=attached.contexts[0]
-            worker=next(iter(context.service_workers), None) or context.wait_for_event("serviceworker", timeout=15_000)
-            origin=worker.url.removesuffix("/worker.js")
-            assert origin.startswith("chrome-extension://")
+            workers = [worker for worker in context.service_workers
+                       if urlsplit(worker.url).scheme == "chrome-extension"
+                       and urlsplit(worker.url).path == "/worker.js"]
+            worker = workers[0] if workers else context.wait_for_event(
+                "serviceworker", predicate=lambda candidate:
+                urlsplit(candidate.url).scheme == "chrome-extension"
+                and urlsplit(candidate.url).path == "/worker.js", timeout=15_000)
+            origin = "chrome-extension://" + urlsplit(worker.url).netloc
             observed={}
             for case in CASES:
                 page=context.new_page()

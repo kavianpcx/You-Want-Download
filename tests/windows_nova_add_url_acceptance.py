@@ -245,6 +245,11 @@ def run(portable, out, setup, mode):
                         if drop:
                             checkbox(drop).click_input()
                             assert checkbox(drop).get_toggle_state()==0
+                        if len(routes)==200:
+                            # Full batches clip the radio below the outer form viewport.
+                            # Scroll over the destination control, outside the nested link list.
+                            scroll_anchor=button('Choose another folder').rectangle().mid_point()
+                            mouse.scroll(coords=(scroll_anchor.x,scroll_anchor.y),wheel_dist=-4)
                         radio=click(wnd,'Add to queue',('RadioButton',))
                         point=radio.rectangle().mid_point()
                         # The queue selector is below the clipped scrolling
