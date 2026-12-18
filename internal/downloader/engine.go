@@ -1554,7 +1554,29 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 		}
 	}()
 	buffer := make([]byte, 64*1024)
+	knownLength := p.End >= p.Start
 	remaining := p.End - start + 1
+	var committed int64
+	var lastByte [1]byte
+	heldLastByte := false
+	write := func(data []byte) error {
+		if len(data) == 0 {
+			return nil
+		}
+		written, err := file.Write(data)
+		if written > 0 {
+			n := int64(written)
+			committed += n
+			e.mu.Lock()
+			j.Downloaded += n
+			e.recordRoute(j, route.label, n)
+			e.mu.Unlock()
+		}
+		if err == nil && written != len(data) {
+			return io.ErrShortWrite
+		}
+		return err
+	}
 	for {
 		stall.Reset(30 * time.Second)
 		n, readErr := res.Body.Read(buffer)
@@ -1563,29 +1585,30 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 			if err := limiter.wait(ctx, n); err != nil {
 				return err
 			}
-			if p.End >= p.Start && int64(n) > remaining {
-				if err := file.Truncate(existing); err != nil {
-					return err
+			if knownLength {
+				if int64(n) > remaining {
+					if err := file.Truncate(existing); err != nil {
+						return err
+					}
+					e.mu.Lock()
+					j.Downloaded -= committed
+					e.recordRoute(j, route.label, -committed)
+					e.mu.Unlock()
+					return errors.New("HTTP response exceeds its byte boundary")
 				}
-				e.mu.Lock()
-				rolledBack := p.End - start + 1 - remaining
-				j.Downloaded -= rolledBack
-				e.recordRoute(j, route.label, -rolledBack)
-				e.mu.Unlock()
-				return errors.New("HTTP response exceeds its byte boundary")
+				remaining -= int64(n)
+				// A length-matching prefix alone is not proof of completed
+				// HTTP framing. Withhold the final byte until a clean EOF
+				// so retries (even after restart) cannot skip this check.
+				if remaining == 0 {
+					heldLastByte = true
+					lastByte[0] = buffer[n-1]
+					n--
+				}
 			}
-			written, writeErr := file.Write(buffer[:n])
-			if writeErr != nil {
-				return writeErr
+			if err := write(buffer[:n]); err != nil {
+				return err
 			}
-			if written != n {
-				return io.ErrShortWrite
-			}
-			e.mu.Lock()
-			j.Downloaded += int64(written)
-			e.recordRoute(j, route.label, int64(written))
-			e.mu.Unlock()
-			remaining -= int64(written)
 		}
 		if readErr == io.EOF {
 			break
@@ -1600,7 +1623,12 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 			return err
 		}
 	}
-	if p.End >= p.Start {
+	if heldLastByte {
+		if err := write(lastByte[:]); err != nil {
+			return err
+		}
+	}
+	if knownLength {
 		info, err := os.Stat(dest)
 		if err != nil {
 			return err

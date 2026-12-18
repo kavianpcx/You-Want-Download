@@ -159,3 +159,67 @@ func TestChangedRepresentationDoesNotRetryOrPublish(t *testing.T) {
 		t.Fatalf("unexpected published target: %v", err)
 	}
 }
+
+// A chunked HTTP response can deliver the expected byte count but still fail
+// HTTP message framing: a disconnect before the terminal chunk is not an EOF.
+func TestRangeResumeRequiresCompleteHTTPFraming(t *testing.T) {
+	const size = 1024 * 1024
+	data := bytes.Repeat([]byte{0x71}, size)
+	var incomplete, missingByte atomic.Int64
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rangeHeader := r.Header.Get("Range")
+		switch rangeHeader {
+		case "bytes=0-0":
+			w.Header().Set("ETag", `"chunked"`)
+			w.Header().Set("Content-Range", "bytes 0-0/1048576")
+			w.Header().Set("Content-Length", "1")
+			w.WriteHeader(206)
+			_, _ = w.Write(data[:1])
+		case "bytes=0-1048575":
+			conn, out, err := w.(http.Hijacker).Hijack()
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer conn.Close()
+			incomplete.Add(1)
+			_, _ = fmt.Fprintf(out, "HTTP/1.1 206 Partial Content\r\nConnection: close\r\nTransfer-Encoding: chunked\r\nContent-Range: bytes 0-1048575/1048576\r\nETag: \"chunked\"\r\n\r\n%x\r\n", size)
+			_, _ = out.Write(data)
+			_, _ = out.WriteString("\r\n") // not followed by a zero-size terminal chunk
+			_ = out.Flush()
+		case "bytes=1048575-1048575":
+			missingByte.Add(1)
+			w.Header().Set("ETag", `"chunked"`)
+			w.Header().Set("Content-Range", "bytes 1048575-1048575/1048576")
+			w.Header().Set("Content-Length", "1")
+			w.WriteHeader(206)
+			_, _ = w.Write(data[size-1:])
+		default:
+			t.Errorf("unexpected Range %q", rangeHeader)
+			w.WriteHeader(500)
+		}
+	}))
+	defer s.Close()
+	e := newEngine(t, t.TempDir())
+	settings := e.Snapshot().Settings
+	settings.Segments = 1
+	settings.Retries = 0
+	if err := e.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	id, err := e.Add(AddRequest{URL: s.URL + "/chunked.bin", SHA256: fmt.Sprintf("%x", sha256.Sum256(data))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := waitForDownloadError(t, e, id)
+	if failed.Downloaded != size-1 || incomplete.Load() != 1 {
+		t.Errorf("unconfirmed segment must leave exactly one byte incomplete; got %d from %d responses", failed.Downloaded, incomplete.Load())
+	}
+	if err = e.Resume(id); err != nil {
+		t.Fatal(err)
+	}
+	finished := await(t, e, id)
+	if missingByte.Load() != 1 || !finished.Verified || finished.Downloaded != size {
+		t.Fatalf("resume did not validate the missing byte: requests %d, verified %v, progress %d", missingByte.Load(), finished.Verified, finished.Downloaded)
+	}
+}
