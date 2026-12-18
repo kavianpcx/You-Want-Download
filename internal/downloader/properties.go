@@ -104,6 +104,8 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		}
 		if replaceParts {
 			j.ID = newID()
+			j.TempToken = ""
+			setNewTransferLayout(j)
 			j.DirectRefresh = false
 			j.PreviousParts = 0
 			j.SingleConnection = false
@@ -121,13 +123,13 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		if replaceParts && len(old.ID) == 32 {
 			if _, err := hex.DecodeString(old.ID); err == nil {
 				for i := range old.Parts {
-					_ = os.Remove(e.partPath(&old, i))
+					_ = removeCacheOrLegacy(&old, e.partPath(&old, i))
 				}
 				if old.SingleConnection {
-					_ = os.Remove(backupPlainPath(&old))
+					_ = removeCacheOrLegacy(&old, backupPlainPath(&old))
 				}
 				for i := 0; i < old.PreviousParts; i++ {
-					_ = os.Remove(originalPartPath(&old, i))
+					_ = removeCacheOrLegacy(&old, originalPartPath(&old, i))
 				}
 			}
 		}

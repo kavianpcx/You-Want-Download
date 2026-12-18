@@ -1,0 +1,6 @@
+#temporary-cleanup-card[hidden],#temporary-cleanup-counts[hidden]{display:none}
+#temporary-cleanup-dialog{background:var(--panel);color:var(--text);border-color:var(--line)}
+#temporary-cleanup-counts{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:8px 16px;margin-block:16px}
+#temporary-cleanup-counts dt,#temporary-cleanup-status{color:var(--muted)}
+#temporary-cleanup-counts dd{margin:0;text-align:end;font-variant-numeric:tabular-nums}
+#temporary-cleanup-dialog .dialog-buttons{flex-wrap:wrap}

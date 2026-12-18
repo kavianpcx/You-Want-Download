@@ -70,6 +70,7 @@ type Job struct {
 	Total               *int64               `json:"total"`
 	Downloaded          int64                `json:"downloaded"`
 	Speed               int64                `json:"speed"`
+	TempToken           string               `json:"tempToken,omitempty"`
 	CleanupPending      bool                 `json:"cleanupPending,omitempty"`
 	TransferDiagnostics *TransferDiagnostics `json:"transferDiagnostics,omitempty"`
 	transferMeter       *transferMeter
@@ -103,6 +104,8 @@ type AddRequest struct {
 type Engine struct {
 	mu                sync.Mutex
 	saveMu            sync.Mutex
+	cleanupWorkMu     sync.Mutex
+	cleanupPreview    *temporaryPreviewState
 	jobs              []*Job
 	queues            []DownloadQueue
 	settings          Settings
@@ -432,6 +435,7 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 			return err
 		}
 		j := &Job{ID: id, URL: link, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
+		setNewTransferLayout(j)
 		old := e.jobs
 		e.jobs = append([]*Job{j}, e.jobs...)
 		if err := e.saveLocked(); err != nil {
@@ -890,6 +894,9 @@ func (e *Engine) probe(ctx context.Context, route downloadRoute, raw string, tim
 	return
 }
 func (e *Engine) download(ctx context.Context, j *Job) error {
+	if err := prepareTransferCache(j); err != nil {
+		return err
+	}
 	e.mu.Lock()
 	settings := e.settings
 	settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
@@ -1255,14 +1262,21 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 	} else if pacing == nil && workers > 1 {
 		pacing = newFixedPacer(workers)
 	}
-	// Reuse the existing speed sampling cadence for Auto. Start with the actual
-	// recovered bytes, so a resumed file cannot inflate the first speed sample.
+	// Sample Auto faster to probe ordinary-sized transfers in time, without
+	// doubling UI events or using recovered bytes as current throughput.
+	const progressInterval = 500 * time.Millisecond
+	sampleInterval := progressInterval
+	adaptiveSampling := pacing != nil && pacing.automatic
+	if adaptiveSampling {
+		sampleInterval = automaticSampleInterval
+	}
 	samplerDone, samplerStopped := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(samplerStopped)
-		ticker := time.NewTicker(500 * time.Millisecond)
+		ticker := time.NewTicker(sampleInterval)
 		defer ticker.Stop()
 		previous, latest := downloaded, time.Now()
+		uiPrevious, uiLatest := previous, latest
 		for {
 			select {
 			case <-samplerDone:
@@ -1273,17 +1287,25 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 					e.mu.Unlock()
 					return
 				}
-				delta := max(int64(0), j.Downloaded-previous)
-				rate := float64(delta) / now.Sub(latest).Seconds()
-				j.Speed = int64(rate)
-				previous, latest = j.Downloaded, now
+				current := j.Downloaded
+				emit := !adaptiveSampling || now.Sub(uiLatest) >= progressInterval-sampleInterval/2
+				if emit {
+					j.Speed = int64(float64(max(int64(0), current-uiPrevious)) / now.Sub(uiLatest).Seconds())
+					uiPrevious, uiLatest = current, now
+				}
 				remaining := int64(0)
 				if size != nil {
-					remaining = *size - j.Downloaded
+					remaining = *size - current
 				}
 				e.mu.Unlock()
-				pacing.observe(now, rate, remaining)
-				e.progressEvent()
+				if adaptiveSampling {
+					rate := float64(max(int64(0), current-previous)) / now.Sub(latest).Seconds()
+					previous, latest = current, now
+					pacing.observe(now, rate, remaining)
+				}
+				if emit {
+					e.progressEvent()
+				}
 			}
 		}
 	}()
@@ -1361,7 +1383,7 @@ func (e *Engine) partialSizes(j *Job, parts []Part) ([]int64, int64, error) {
 	sizes := make([]int64, len(parts))
 	var downloaded int64
 	for i, p := range parts {
-		info, err := os.Stat(e.partPath(j, i))
+		info, err := partialStat(j, e.partPath(j, i))
 		if err != nil && !os.IsNotExist(err) {
 			return nil, 0, err
 		}
@@ -1381,7 +1403,7 @@ func (e *Engine) partialSizes(j *Job, parts []Part) ([]int64, int64, error) {
 
 func (e *Engine) partPath(j *Job, i int) string {
 	if j.SingleConnection {
-		return filepath.Join(j.Directory, fmt.Sprintf(".ywd-%s-single-%d.part", j.ID, i))
+		return filepath.Join(transferDir(j), fmt.Sprintf(".ywd-%s-single-%d.part", j.ID, i))
 	}
 	return originalPartPath(j, i)
 }
@@ -1442,7 +1464,7 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 		if stopRangeAttempts(err, len(routes)) || (rateLimited && backoff > maxInTransferBackoff) {
 			return preferred, err
 		}
-		info, statErr := os.Stat(dest)
+		info, statErr := partialStat(j, dest)
 		if statErr == nil {
 			existing = info.Size()
 		} else if !os.IsNotExist(statErr) {
@@ -1542,7 +1564,7 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 	} else {
 		flag |= os.O_TRUNC
 	}
-	file, err := os.OpenFile(dest, flag, 0600)
+	file, err := partialOpen(j, dest, flag)
 	if err != nil {
 		return err
 	}
@@ -1629,7 +1651,7 @@ func (e *Engine) fetchOnce(ctx context.Context, route downloadRoute, j *Job, des
 		}
 	}
 	if knownLength {
-		info, err := os.Stat(dest)
+		info, err := partialStat(j, dest)
 		if err != nil {
 			return err
 		}
@@ -1652,11 +1674,14 @@ func (e *Engine) recordRoute(j *Job, label string, n int64) {
 }
 
 func (e *Engine) assemble(ctx context.Context, j *Job) error {
-	tmp := j.Target + ".assembling-" + j.ID
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+	if err := checkAssemblySpace(j.Directory, j.Total); err != nil {
+		return err
+	}
+	out, err := os.CreateTemp(j.Directory, ".ywd-"+j.ID+"-assembling-*.tmp")
 	if err != nil {
 		return err
 	}
+	tmp := out.Name()
 	defer os.Remove(tmp)
 	defer out.Close()
 	var total int64
@@ -1669,7 +1694,7 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		part, err := os.Open(e.partPath(j, i))
+		part, err := partialOpen(j, e.partPath(j, i), os.O_RDONLY)
 		if err != nil {
 			out.Close()
 			os.Remove(tmp)

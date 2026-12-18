@@ -187,6 +187,7 @@ func TestNovaConnectionMatrix(t *testing.T) {
 						}
 						defer eng.Close()
 						job := &Job{ID: "6c30daf0a80148db8c768e9b91ce31ad", URL: server.URL, Status: "downloading", Directory: dir, Target: filepath.Join(dir, "data.bin"), SHA256: expected}
+						setNewTransferLayout(job)
 						// Enroll the job as the public scheduler does; the single-stream
 						// fallback verifies ownership before replacing its layout.
 						eng.mu.Lock()
@@ -203,31 +204,7 @@ func TestNovaConnectionMatrix(t *testing.T) {
 								case <-stop:
 									return
 								case <-tick.C:
-									entries, _ := os.ReadDir(dir)
-									var sum int64
-									var publishedIdentity os.FileInfo
-									for _, f := range entries {
-										if !strings.HasPrefix(f.Name(), "data.bin") {
-											continue
-										}
-										info, err := f.Info()
-										if err != nil {
-											continue
-										}
-										if publishedIdentity != nil && os.SameFile(info, publishedIdentity) {
-											continue
-										}
-										sum += info.Size()
-										publishedIdentity = info
-									}
-									for _, f := range entries {
-										if !strings.HasPrefix(f.Name(), ".ywd-") {
-											continue
-										}
-										if info, err := f.Info(); err == nil {
-											sum += info.Size()
-										}
-									}
+									sum, _, _ := novaLogicalDisk(dir)
 									novaPeak(&sampledPeak, sum)
 								}
 							}
@@ -249,15 +226,8 @@ func TestNovaConnectionMatrix(t *testing.T) {
 								t.Fatal(saveErr)
 							}
 							for time.Since(cleanupStart) < time.Second {
-								entries, _ := os.ReadDir(dir)
-								found := false
-								for _, f := range entries {
-									if strings.HasPrefix(f.Name(), ".ywd-") {
-										found = true
-										break
-									}
-								}
-								if !found {
+								_, _, files := novaLogicalDisk(dir)
+								if files == 0 {
 									break
 								}
 								time.Sleep(10 * time.Millisecond)
@@ -271,23 +241,14 @@ func TestNovaConnectionMatrix(t *testing.T) {
 							_ = f.Close()
 							actualHash = fmt.Sprintf("%x", h.Sum(nil))
 						}
-						files, _ := os.ReadDir(dir)
-						var residual int64
-						for _, f := range files {
-							if strings.HasPrefix(f.Name(), ".ywd-") {
-								fi, e := f.Info()
-								if e == nil {
-									residual += fi.Size()
-								}
-							}
-						}
+						_, residual, residualFiles := novaLogicalDisk(dir)
 						useful := job.Downloaded
 						if actualHash == expected {
 							useful = total
 						}
 						var ms runtime.MemStats
 						runtime.ReadMemStats(&ms)
-						result := map[string]any{"profile": profile, "source_bytes": total, "configured": configured, "mode": mode, "peak_served_body_requests": servingPeak.Load(), "sampled_peak_logical_output_and_temp_bytes": sampledPeak.Load(), "repetition": repeat + 1, "peak_server_transfer_handlers": peak.Load(), "accepted_transport_connections": connected.Load(), "http_requests": transport.requests.Load(), "range_requests": transport.ranges.Load(), "throttle_responses": transport.throttled.Load(), "http_response_body_bytes_read": transport.payload.Load(), "server_response_body_bytes_written": writtenBytes.Load(), "useful_bytes": useful, "residual_part_bytes": residual, "elapsed_ms": float64(elapsed.Microseconds()) / 1000, "persist_and_cleanup_wait_ms": cleanupMs, "process_heap_bytes_at_end": ms.HeapAlloc, "planned_segments": len(job.Parts), "verified": actualHash == expected, "sha256": actualHash}
+						result := map[string]any{"profile": profile, "source_bytes": total, "configured": configured, "mode": mode, "peak_served_body_requests": servingPeak.Load(), "sampled_peak_logical_output_and_temp_bytes": sampledPeak.Load(), "repetition": repeat + 1, "peak_server_transfer_handlers": peak.Load(), "accepted_transport_connections": connected.Load(), "http_requests": transport.requests.Load(), "range_requests": transport.ranges.Load(), "throttle_responses": transport.throttled.Load(), "http_response_body_bytes_read": transport.payload.Load(), "server_response_body_bytes_written": writtenBytes.Load(), "useful_bytes": useful, "residual_part_bytes": residual, "residual_part_files": residualFiles, "elapsed_ms": float64(elapsed.Microseconds()) / 1000, "persist_and_cleanup_wait_ms": cleanupMs, "process_heap_bytes_at_end": ms.HeapAlloc, "planned_segments": len(job.Parts), "verified": actualHash == expected, "sha256": actualHash}
 						if beforeCPU >= 0 && afterCPU >= beforeCPU {
 							result["process_cpu_user_plus_kernel_proc_ticks"] = afterCPU - beforeCPU
 						}
@@ -329,4 +290,31 @@ func novaCPUProcTicks() int64 {
 		return -1
 	}
 	return u + k
+}
+
+// novaLogicalDisk observes logical sizes at the sample instant, not physical allocation.
+func novaLogicalDisk(dir string) (all, temporary int64, parts int) {
+	var published os.FileInfo
+	if fi, err := os.Stat(filepath.Join(dir, "data.bin")); err == nil && fi.Mode().IsRegular() {
+		published = fi
+		all += fi.Size()
+	}
+	_ = filepath.WalkDir(dir, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil || rel == "data.bin" || !(strings.HasPrefix(rel, ".ywd-") || strings.HasPrefix(rel, "data.bin.")) {
+			return nil
+		}
+		fi, err := entry.Info()
+		if err != nil || !fi.Mode().IsRegular() || (published != nil && os.SameFile(published, fi)) {
+			return nil
+		}
+		all += fi.Size()
+		temporary += fi.Size()
+		parts++
+		return nil
+	})
+	return all, temporary, parts
 }

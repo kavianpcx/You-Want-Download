@@ -1,0 +1,92 @@
+name: Nova exact-package installer and silent-updater evidence
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: Exact same-run Windows distribution artifact name
+        type: string
+        required: true
+      artifact-id:
+        description: Same-run upload-artifact ID (mandatory)
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  installed-upgrade:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feat/ywd-v') && endsWith(github.ref, '-preview')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: candidate-distribution
+      - name: Record exact candidate artifact provenance
+        shell: pwsh
+        env:
+          PACKAGE_ARTIFACT_ID: ${{ inputs.artifact-id }}
+        run: |
+          if ($env:PACKAGE_ARTIFACT_ID -notmatch '^[1-9][0-9]*$') { throw 'Expected same-run artifact ID' }
+          $assets = @(Get-ChildItem candidate-distribution -Filter *.exe -Recurse)
+          if ($assets.Count -ne 2) { throw 'Expected exactly Setup and Portable' }
+          New-Item evidence -ItemType Directory -Force | Out-Null
+          $files = foreach ($asset in $assets) {
+            @{ name=$asset.Name; bytes=$asset.Length; sha256=(Get-FileHash $asset.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+          }
+          @{ githubCommit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; artifactId=$env:PACKAGE_ARTIFACT_ID; executables=$files } |
+            ConvertTo-Json -Depth 4 | Set-Content evidence/source-candidate.json -Encoding UTF8
+      - uses: actions/checkout@v4
+        with:
+          ref: 271adeee80f53a24ff032789d28b6c4714854b25
+          path: baseline-v0537
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build isolated v0.5.37 updater fixture
+        shell: pwsh
+        run: |
+          python tests/prepare_nova_update_baseline.py baseline-v0537
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture injection rejected the checkout' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build Wails' }
+          Push-Location baseline-v0537
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the baseline helper' }
+          wails build -platform windows/amd64 -webview2 embed -o YWD-v0537-Fixture.exe -ldflags '-X main.Version=0.5.37'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build v0.5.37 fixture' }
+          Pop-Location
+      - name: Verify the exact published installer, then upgrade via the native UI and updater helper
+        shell: pwsh
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Could not install Windows automation dependencies' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.37-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.37/You-Want-Download-0.5.37-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '43bbf4d0fe765c04aa5fe04fac0c8e90c213d80afa7096a90a5339ad584b52a6') {
+            throw 'Published v0.5.37 installer checksum mismatch'
+          }
+          $setup = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-x64-Setup.exe -Recurse)
+          $portable = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-Portable.exe -Recurse)
+          if ($setup.Count -ne 1 -or $portable.Count -ne 1) { throw 'Wrong candidate artifact contents' }
+          python tests/windows_nova_installer_upgrade.py --baseline $baseline --fixture-baseline baseline-v0537/build/bin/YWD-v0537-Fixture.exe --setup $setup[0].FullName --portable $portable[0].FullName --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Native installer/updater acceptance failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-stageb-native-installer-upgrade
+          path: evidence
+          if-no-files-found: warn

@@ -11,12 +11,14 @@ import (
 // temporaryCleanup is a bounded, persisted receipt from successful publication.
 // It is not inferred from directory contents, visible downloads or file names.
 type temporaryCleanup struct {
-	ID            string `json:"id"`
-	Directory     string `json:"directory"`
-	PublishedFile string `json:"publishedFile"`
-	Parts         int    `json:"parts"`
-	PreviousParts int    `json:"previousParts,omitempty"`
-	Single        bool   `json:"single,omitempty"`
+	ID            string            `json:"id"`
+	Directory     string            `json:"directory"`
+	PublishedFile string            `json:"publishedFile"`
+	Parts         int               `json:"parts"`
+	PreviousParts int               `json:"previousParts,omitempty"`
+	Single        bool              `json:"single,omitempty"`
+	TempToken     string            `json:"tempToken,omitempty"`
+	Files         map[string]string `json:"files,omitempty"`
 	durable       bool
 }
 
@@ -29,11 +31,11 @@ func (r *temporaryCleanup) valid() bool {
 	id, err := hex.DecodeString(r.ID)
 	return err == nil && len(id) == 16 && filepath.IsAbs(r.Directory) &&
 		filepath.IsLocal(r.PublishedFile) && filepath.Base(r.PublishedFile) == r.PublishedFile &&
-		r.Parts > 0 && r.Parts <= MaxConnections && r.PreviousParts >= 0 && r.PreviousParts <= MaxConnections
+		(r.TempToken == "" || validCacheToken(r.TempToken)) && r.Parts > 0 && r.Parts <= MaxConnections && r.PreviousParts >= 0 && r.PreviousParts <= MaxConnections
 }
 
 func (r *temporaryCleanup) names() []string {
-	j := Job{ID: r.ID, SingleConnection: r.Single, Directory: r.Directory}
+	j := Job{ID: r.ID, SingleConnection: r.Single, Directory: r.Directory, TempToken: r.TempToken}
 	names := make([]string, 0, r.Parts+r.PreviousParts+1)
 	e := Engine{}
 	for i := 0; i < r.Parts; i++ {
@@ -55,8 +57,11 @@ func (e *Engine) recordTemporaryCleanupLocked(j *Job) {
 		return
 	}
 	receipt := &temporaryCleanup{ID: j.ID, Directory: dir, PublishedFile: filepath.Base(j.Target),
-		Parts: len(j.Parts), PreviousParts: j.PreviousParts, Single: j.SingleConnection}
+		Parts: len(j.Parts), PreviousParts: j.PreviousParts, Single: j.SingleConnection, TempToken: j.TempToken}
 	if receipt.valid() {
+		if receipt.TempToken != "" {
+			receipt.Files = captureTemporaryFiles(receipt)
+		}
 		e.pendingCleanup[j.ID] = receipt
 	}
 }
@@ -123,7 +128,10 @@ func (e *Engine) temporaryCleanupLoop() {
 				continue
 			}
 			if !time.Now().Before(retry.after) {
-				if err := cleanTemporaryReceipt(r); err == nil {
+				e.cleanupWorkMu.Lock()
+				err := cleanTemporaryReceipt(r)
+				e.cleanupWorkMu.Unlock()
+				if err == nil {
 					finished = append(finished, r)
 					continue
 				}

@@ -48,7 +48,7 @@ jobs:
         with:
           go-version: '1.24.x'
       - name: Verify downloader, byte integrity, routing, race safety, folder settings
-        run: go test -race -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./internal/browsersetup ./internal/startup ./internal/fileicons ./cmd/ywd-browser-host
+        run: go test -race -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./internal/browsersetup ./internal/startup ./internal/fileicons ./internal/tray ./cmd/ywd-browser-host
       - name: Go format check
         shell: bash
         run: |
@@ -85,6 +85,7 @@ jobs:
           python tests/browser_selection_button_ui.py
           python tests/multiroute_settings_ui_smoke.py
           python tests/startup_settings_ui_smoke.py
+          python tests/temporary_cleanup_ui_smoke.py
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
@@ -94,7 +95,7 @@ jobs:
         with:
           go-version: '1.24.x'
       - name: Run downloader tests
-        run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./internal/browsersetup ./internal/startup ./internal/fileicons ./cmd/ywd-browser-host
+        run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./internal/browsersetup ./internal/startup ./internal/fileicons ./internal/tray ./cmd/ywd-browser-host
   windows-release:
     name: Build Windows release assets
     if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/feat/ywd-v'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
@@ -102,6 +103,8 @@ jobs:
     runs-on: windows-latest
     env:
       VERSION: ${{ needs.engine.outputs.version }}
+    outputs:
+      package-artifact-id: ${{ steps.windows-package.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -173,12 +176,29 @@ jobs:
           Copy-Item browser-extension browser-bundle/browser-extension -Recurse
           Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
           Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
+      - name: Record exact Windows package sizes, signatures and hashes
+        if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+        shell: pwsh
+        run: |
+          $setup = Get-Item "release/You-Want-Download-$env:VERSION-x64-Setup.exe"
+          $receipts = foreach ($asset in (Get-ChildItem release -File)) {
+            $signature = if ($asset.Extension -eq '.exe') { (Get-AuthenticodeSignature $asset.FullName).Status.ToString() } else { 'not-applicable' }
+            @{name=$asset.Name; bytes=$asset.Length; sha256=(Get-FileHash $asset.FullName).Hash.ToLowerInvariant(); authenticode=$signature}
+          }
+          $limitOK = $setup.Length -le 7500000
+          @{ commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; setupBudgetBytes=7500000;
+             priorSetupBytes=6792061; priorPortableBytes=18017792; setupWithinBudget=$limitOK; assets=$receipts } |
+            ConvertTo-Json -Depth 4 | Set-Content release/nova-windows-receipt.json -Encoding UTF8
+          Write-Host "Setup.exe: $($setup.Length) bytes (budget 7500000; within budget: $limitOK)."
+          if (-not $limitOK) { Write-Warning 'Setup exceeds the owner budget; not ready to ship.' }
       - uses: actions/upload-artifact@v4
+        id: windows-package
         with:
           name: you-want-download-windows-x64
           path: |
             release/*.exe
             release/*.zip
+            release/nova-windows-receipt.json
           if-no-files-found: error
       - name: Upgrade verified v0.5.5 Windows setup and verify portable parity
         shell: pwsh
@@ -212,6 +232,8 @@ jobs:
           python-version: '3.12'
       - name: Verify the optional desktop shortcut interactively
         shell: pwsh
+        env:
+          YWD_NOVA_INSTALLER_EVIDENCE: qa-output/nova-installer
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0
           if ($LASTEXITCODE -ne 0) { throw 'Windows UI test dependencies failed' }
@@ -257,8 +279,48 @@ jobs:
         if: always()
         with:
           name: windows-pasted-links-evidence
-          path: qa-output/*
+          path: qa-output/**
           if-no-files-found: ignore
+      - name: Prepare exact Nova portable for native QA
+        if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
+          $exe = 'nova-native/exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item "release/You-Want-Download-$env:VERSION-Portable.exe" $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii nova-native/exact/SHA256SUMS.txt
+          git rev-parse HEAD | Set-Content -Encoding ascii nova-native/exact/COMMIT.txt
+          if ((Get-Content nova-native/exact/COMMIT.txt -Raw).Trim() -ne $env:GITHUB_SHA) { throw 'Unexpected candidate' }
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=$env:GITHUB_SHA"
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Could not provision isolated headed Chromium' }
+          Expand-Archive -Path "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip" -DestinationPath nova-native/extension-dist
+      - name: Check genuine browser management pages and packaged setup
+        if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+        run: python tests/windows_nova_browser_management.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Browser-Management
+      - name: Record actual native transfer through a network stall and recovery
+        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
+        run: python tests/windows_nova_progress.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Progress
+      - name: Test bundle-based native handshake and 200-link review while minimized
+        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
+        run: python tests/windows_nova_browser_handoff.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --source . --native-helper nova-native/extension-dist/ywd-browser-host.exe --extension nova-native/extension-dist/browser-extension --out nova-native/evidence/Browser-Handoff
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
+        with:
+          name: nova-native-evidence
+          path: nova-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7
+
   linux-release:
     name: Build Debian/Ubuntu Linux release asset
     if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/feat/ywd-v'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
@@ -317,6 +379,17 @@ jobs:
           name: you-want-download-linux-amd64
           path: release/*.deb
           if-no-files-found: error
+  nova-installer-qa:
+    if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+    needs: [windows-release]
+    uses: ./.github/workflows/nova-installer-qa.yml
+    with:
+      artifact-name: you-want-download-windows-x64
+      artifact-id: ${{ needs.windows-release.outputs.package-artifact-id }}
+  nova-stress-and-performance:
+    if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+    needs: [windows-release]
+    uses: ./.github/workflows/nova-stress-and-performance.yml
   release:
     name: Publish tested Windows and Linux release
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)

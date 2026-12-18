@@ -1,4 +1,6 @@
 """Test the opted-in desktop link on an isolated native Windows runner."""
+import ctypes
+import os
 import subprocess
 import sys
 import time
@@ -39,16 +41,44 @@ try:
     app = Application(backend="win32").connect(process=proc.pid, timeout=30)
     dlg = app.window(class_name="#32770", title_re=r"You Want Download .*")
     dlg.wait("visible", timeout=30)
-    dlg.child_window(control_id=1, class_name="Button").click_input()
-    option = dlg.child_window(title="Create a desktop shortcut", class_name="Button")
+    option = dlg.child_window(title_re=r"Create a (?:&)?desktop shortcut", class_name="Button")
+    nova = option.exists(timeout=2)
+    if not nova:
+        dlg.child_window(control_id=1, class_name="Button").click_input()
     option.wait("visible enabled", timeout=15)
+    evidence = os.environ.get("YWD_NOVA_INSTALLER_EVIDENCE")
+    if evidence and nova:
+        evidence=Path(evidence);evidence.mkdir(parents=True,exist_ok=True)
+        dlg.capture_as_image().save(evidence / "01-setup-welcome.png")
+    if nova:
+        # Native styles: never let the welcome dialog turn into a resizable or
+        # maximizable window. Query client geometry at the actual monitor DPI.
+        from ctypes import wintypes
+        user32=ctypes.WinDLL("user32",use_last_error=True)
+        user32.GetWindowLongW.argtypes=[wintypes.HWND,ctypes.c_int]
+        user32.GetClientRect.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.RECT)]
+        user32.GetDpiForWindow.argtypes=[wintypes.HWND]
+        hwnd=dlg.handle
+        style=user32.GetWindowLongW(hwnd,-16)
+        assert not style & (0x00040000|0x00010000), f"Unexpected thick frame/maximize styles: {style:#x}"
+        rect=wintypes.RECT()
+        assert user32.GetClientRect(hwnd,ctypes.byref(rect)), "Unable to measure installer client size"
+        dpi=user32.GetDpiForWindow(hwnd)
+        logical=(round(rect.right*96/dpi),round(rect.bottom*96/dpi))
+        if dpi==96 and user32.GetSystemMetrics(0)>=830 and user32.GetSystemMetrics(1)>=680:
+            assert abs(logical[0]-760)<=4 and abs(logical[1]-520)<=4,logical
+        print(f"PASS Nova fixed installer client {logical[0]}×{logical[1]} logical px, DPI={dpi}",flush=True)
     checkbox = option.wrapper_object()
     assert checkbox.get_check_state() == 0, "Shortcut must not be preselected on initial setup"
     checkbox.click_input()
     assert checkbox.get_check_state() == 1
     dlg.child_window(control_id=1, class_name="Button").click_input()
     wait_for(shortcut.is_file, "Opt-in did not create a desktop shortcut")
-    dlg.child_window(title_re=r"(?:&)?Close", class_name="Button").wait("visible enabled", timeout=30).click()
+    outcome=dlg.child_window(title_re=r"(?:&)?(?:Finish|Close)", class_name="Button")
+    outcome.wait("visible enabled", timeout=30)
+    if evidence and nova:
+        dlg.capture_as_image().save(evidence / "02-setup-outcome.png")
+    outcome.click()
     assert proc.wait(timeout=30) == 0
 finally:
     if proc.poll() is None:
@@ -64,6 +94,35 @@ with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as reg:
 shortcut.unlink()
 subprocess.run(command_line(silent=True), executable=str(setup), check=True, timeout=60)
 assert Path(wsh.CreateShortcut(str(shortcut)).TargetPath).resolve() == installed, (wsh.CreateShortcut(str(shortcut)).TargetPath, str(installed))
-subprocess.run([str(uninstaller), "/S"], check=True, timeout=60)
+if nova:
+    # NSIS first opens a temp-copy process; use an exact uninstaller window
+    # and wait for actual removal, rather than assuming original PID owns UI.
+    from pywinauto import Desktop
+    uninstall_proc=subprocess.Popen([str(uninstaller)])
+    try:
+        desktop_ui=Desktop(backend="win32")
+        def removal_dialog():
+            for candidate in desktop_ui.windows(class_name="#32770"):
+                if not candidate.is_visible() or "You Want Download" not in candidate.window_text():
+                    continue
+                try:
+                    spec=desktop_ui.window(handle=candidate.handle)
+                    ctl=spec.child_window(title_re=r"(?:&)?Uninstall",class_name="Button")
+                    if ctl.exists(timeout=0) and ctl.is_visible():return spec
+                except (RuntimeError,AttributeError):continue
+            return None
+        dlg=wait_for(removal_dialog,"No interactive Nova Uninstall confirmation")
+        if evidence:dlg.capture_as_image().save(evidence / "03-uninstall-confirmation.png")
+        dlg.child_window(title_re=r"(?:&)?Uninstall",class_name="Button").click_input()
+        finish=dlg.child_window(title_re=r"(?:&)?(?:Finish|Close)",class_name="Button")
+        finish.wait("visible enabled",timeout=30)
+        if evidence:dlg.capture_as_image().save(evidence / "04-uninstall-outcome.png")
+        finish.click_input()
+        wait_for(lambda:not installed.exists(),"Interactive uninstaller did not remove the app")
+        assert uninstall_proc.wait(timeout=15)==0
+    finally:
+        if uninstall_proc.poll() is None:uninstall_proc.terminate()
+else:
+    subprocess.run([str(uninstaller), "/S"], check=True, timeout=60)
 wait_for(lambda: not shortcut.exists() and not start_menu.exists(), "Uninstall left its shortcuts behind")
 print("PASS Windows optional Desktop shortcut, exact target, silent persistence, and cleanup")

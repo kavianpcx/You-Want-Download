@@ -1,0 +1,40 @@
+// Copied only into the isolated reviewed v0.5.37 baseline source by Windows QA.
+// The v0.5.38 candidate executable and installer are never built with this file.
+package updater
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"os"
+)
+
+// Only the baseline's update manifest and package requests consult this client.
+// The caller retains official URL/asset validation and verifies exact SHA-256.
+type novaTestUpdateTransport struct {
+	fixture   *url.URL
+	transport *http.Transport
+}
+
+func (t novaTestUpdateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Method != "GET" || req.URL.String() != latestManifestURL &&
+		req.URL.String() != releaseURL+"/download/v0.5.38/"+manifestName &&
+		req.URL.String() != releaseURL+"/download/v0.5.38/You-Want-Download-0.5.38-x64-Setup.exe" {
+		return nil, errors.New("unexpected request in isolated Nova update QA")
+	}
+	mapped := req.Clone(req.Context())
+	mapped.URL.Scheme, mapped.URL.Host = t.fixture.Scheme, t.fixture.Host
+	mapped.Host = t.fixture.Host
+	return t.transport.RoundTrip(mapped)
+}
+func isolatedNovaTestTransport() http.RoundTripper {
+	if os.Getenv("GITHUB_ACTIONS") != "true" || os.Getenv("RUNNER_ENVIRONMENT") != "github-hosted" {
+		panic("This QA-only v0.5.37 build cannot run outside a disposable GitHub-hosted runner")
+	}
+	fixture, err := url.Parse(os.Getenv("YWD_NOVA_PRIVATE_UPDATE_FIXTURE"))
+	if err != nil || fixture.Scheme != "http" || fixture.Hostname() != "127.0.0.1" ||
+		fixture.Port() == "" || fixture.User != nil || fixture.Path != "" || fixture.RawQuery != "" || fixture.Fragment != "" {
+		panic("Invalid loopback Nova update QA fixture")
+	}
+	return novaTestUpdateTransport{fixture, &http.Transport{DisableKeepAlives: true}}
+}

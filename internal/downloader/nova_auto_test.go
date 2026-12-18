@@ -105,3 +105,32 @@ func TestNovaManualKeepsCapUntilRealThrottle(t *testing.T) {
 		t.Fatal("manual mode reopened a throttled burst")
 	}
 }
+
+func TestNovaAutoStartsLearningFromFirstFullSample(t *testing.T) {
+	p := newAutomaticPacer(6)
+	// Model two established requests without sleeps or wall-clock jitter.
+	base := time.Unix(100, 0)
+	p.active = p.limit
+	p.fullSince = base
+	p.observe(base.Add(automaticSampleInterval/2), 100, 100<<20)
+	if p.settled != 0 {
+		t.Fatal("late/full window fraction must be rejected")
+	}
+	p.observe(base.Add(automaticSampleInterval), 100, 100<<20)
+	if p.limit != 4 || p.probeFrom != 2 {
+		t.Fatalf("medium transfer never gets timely probe: cap=%d probeFrom=%d", p.limit, p.probeFrom)
+	}
+}
+
+func TestNovaAutoDoesNotProbeDuringRateLimitCooldown(t *testing.T) {
+	p := newAutomaticPacer(6)
+	base := time.Unix(100, 0)
+	p.active = p.limit
+	p.fullSince = base
+	p.settled = 100
+	p.holdGrowth(base.Add(2 * time.Second))
+	p.observe(base.Add(time.Second), 150, 100<<20)
+	if p.limit != 2 || p.settled != 100 {
+		t.Fatalf("rate-limited sampling must not change probe baseline or limit: cap=%d baseline=%f", p.limit, p.settled)
+	}
+}

@@ -1,0 +1,263 @@
+; Native nsDialogs UI. Shared installer/uninstaller geometry and accessible Win32 controls.
+; The installer process stays per-user; NSIS does not run these pages or callbacks in /S mode.
+!include "nsDialogs.nsh"
+!include "FileFunc.nsh"
+!include "WinMessages.nsh"
+
+!define NOVA_BG 081525
+!define NOVA_FG F4F7FC
+!define NOVA_DIM A7B8CF
+!define NOVA_BLUE 53B3FF
+!define NOVA_GREEN 52D69A
+!define NOVA_RED FF8791
+Var NovaDlg
+Var NovaWidth
+Var NovaHeight
+Var NovaBodyHeight
+Var NovaDPI
+Var NovaContrast
+Var NovaHeadingFont
+Var NovaBodyFont
+Var NovaBitmap
+Var NovaFailure
+Var NovaLayout
+Var NovaPath
+Var NovaDisk
+Var NovaLaunch
+Var NovaLaunchChoice
+Var NovaDesktop
+Var NovaFolderResult
+Var NovaUninstallVersion
+Var NovaErrorExpanded
+Var NovaErrorDetails
+
+!macro NovaText x y width height text color font
+  ${NSD_CreateLabel} "${x}" "${y}" "${width}" "${height}" "${text}"
+  Pop $R0
+  ${If} $NovaContrast == 0
+    SetCtlColors $R0 ${color} transparent
+  ${EndIf}
+  SendMessage $R0 ${WM_SETFONT} ${font} 1
+!macroend
+
+!macro NovaColorField hwnd
+  ${If} $NovaContrast == 0
+    SetCtlColors ${hwnd} ${NOVA_FG} 122840
+  ${EndIf}
+  SendMessage ${hwnd} ${WM_SETFONT} $NovaBodyFont 1
+!macroend
+
+!macro NovaCheckbox hwnd
+  ${If} $NovaContrast == 0
+    SetCtlColors ${hwnd} ${NOVA_FG} ${NOVA_BG}
+  ${EndIf}
+  SendMessage ${hwnd} ${WM_SETFONT} $NovaBodyFont 1
+!macroend
+
+!macro NovaLayoutFunctions P
+Function ${P}NovaInit
+  StrCpy $NovaContrast 0
+  System::Alloc 12
+  Pop $0
+  System::Call '*$0(i 12, i 0, p 0)'
+  System::Call 'user32::SystemParametersInfoW(i 0x42, i 12, p r0, i 0)i.r1'
+  ${If} $1 != 0
+    System::Call '*$0(i, i.r2, p)'
+    IntOp $NovaContrast $2 & 1
+  ${EndIf}
+  System::Free $0
+  System::Call 'user32::GetDpiForWindow(p $HWNDPARENT)i.r0'
+  ${If} $0 < 96
+    System::Call 'user32::GetDC(p $HWNDPARENT)p.r1'
+    System::Call 'gdi32::GetDeviceCaps(p r1,i 88)i.r0'
+    System::Call 'user32::ReleaseDC(p $HWNDPARENT,p r1)'
+  ${EndIf}
+  ${IfThen} $0 < 96 ${|} StrCpy $0 96 ${|}
+  StrCpy $NovaDPI $0
+  ; Use the current monitor work area. Clamp the client size rather than bitmap-scaling text.
+  System::Call 'user32::MonitorFromWindow(p $HWNDPARENT, i 2)p.r1'
+  System::Alloc 40
+  Pop $2
+  System::Call '*$2(i 40, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0, i 0)'
+  System::Call 'user32::GetMonitorInfoW(p r1,p r2)i.r3'
+  ${If} $3 != 0
+    System::Call '*$2(i,i,i,i,i,i.r4,i.r5,i.r6,i.r7,i)'
+  ${Else}
+    StrCpy $4 0
+    StrCpy $5 0
+    System::Call 'user32::GetSystemMetrics(i 0)i.r6'
+    System::Call 'user32::GetSystemMetrics(i 1)i.r7'
+  ${EndIf}
+  System::Free $2
+  IntOp $8 $6 - $4
+  IntOp $9 $7 - $5
+  ; Use the actual native frame difference, including the accessibility-scaled caption.
+  System::Alloc 16
+  Pop $R0
+  System::Alloc 16
+  Pop $R1
+  System::Call 'user32::GetWindowRect(p $HWNDPARENT,p $R0)'
+  System::Call 'user32::GetClientRect(p $HWNDPARENT,p $R1)'
+  System::Call '*$R0(i.R5,i.R4,i.R3,i.R2)'
+  System::Call '*$R1(i,i,i.R7,i.R6)'
+  IntOp $R3 $R3 - $R5
+  IntOp $R2 $R2 - $R4
+  IntOp $R3 $R3 - $R7
+  IntOp $R2 $R2 - $R6
+  System::Free $R0
+  System::Free $R1
+  IntOp $NovaWidth $NovaDPI * 760
+  IntOp $NovaWidth $NovaWidth / 96
+  IntOp $NovaHeight $NovaDPI * 520
+  IntOp $NovaHeight $NovaHeight / 96
+  IntOp $R0 $8 - $R3
+  IntOp $R1 $9 - $R2
+  IntOp $R0 $R0 - 20
+  IntOp $R1 $R1 - 20
+  ${IfThen} $NovaWidth > $R0 ${|} StrCpy $NovaWidth $R0 ${|}
+  ${IfThen} $NovaHeight > $R1 ${|} StrCpy $NovaHeight $R1 ${|}
+  IntOp $R0 $NovaWidth + $R3
+  IntOp $R1 $NovaHeight + $R2
+  IntOp $R2 $8 - $R0
+  IntOp $R2 $R2 / 2
+  IntOp $R2 $R2 + $4
+  IntOp $R3 $9 - $R1
+  IntOp $R3 $R3 / 2
+  IntOp $R3 $R3 + $5
+  System::Call 'user32::SetWindowPos(p $HWNDPARENT,p 0,i $R2,i $R3,i $R0,i $R1,i 0x14)'
+
+  ; The parent retains its standard draggable caption, accessible Close and Minimize,
+  ; and default fixed dialog styles: no maximize box or sizing frame.
+  ${If} $NovaContrast == 0
+    System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 20,*i 1,i 4)i.r0'
+    ${If} $0 != 0
+      System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 19,*i 1,i 4)'
+    ${EndIf}
+    System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 35,*i 0x301D0D,i 4)'
+    System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 36,*i 0xFCF7F4,i 4)'
+    SetCtlColors $HWNDPARENT ${NOVA_FG} 0D1D30
+  ${EndIf}
+  IntOp $0 $NovaDPI * 66
+  IntOp $0 $0 / 96
+  IntOp $NovaBodyHeight $NovaHeight - $0
+  GetDlgItem $1 $HWNDPARENT 1018
+  System::Call 'user32::SetWindowPos(p r1,p 0,i 0,i 0,i $NovaWidth,i $NovaBodyHeight,i 0x14)'
+  ; Resize the real NSIS buttons without replacing their keyboard semantics.
+  IntOp $2 $NovaDPI * 114
+  IntOp $2 $2 / 96
+  IntOp $3 $NovaDPI * 40
+  IntOp $3 $3 / 96
+  IntOp $4 $NovaDPI * 24
+  IntOp $4 $4 / 96
+  IntOp $5 $NovaHeight - $3
+  IntOp $5 $5 - $4
+  IntOp $6 $NovaWidth - $4
+  IntOp $6 $6 - $2
+  GetDlgItem $0 $HWNDPARENT 1
+  System::Call 'user32::SetWindowPos(p r0,p 0,i r6,i r5,i r2,i r3,i 0x14)'
+  GetDlgItem $0 $HWNDPARENT 2
+  IntOp $6 $6 - $2
+  IntOp $6 $6 - 8
+  System::Call 'user32::SetWindowPos(p r0,p 0,i r6,i r5,i r2,i r3,i 0x14)'
+  GetDlgItem $0 $HWNDPARENT 1028
+  ShowWindow $0 ${SW_HIDE}
+  GetDlgItem $0 $HWNDPARENT -1
+  ShowWindow $0 ${SW_HIDE}
+  IntOp $0 $NovaWidth * 96
+  IntOp $0 $0 / $NovaDPI
+  StrCpy $NovaLayout "wide"
+  IntOp $1 $NovaBodyHeight * 96
+  IntOp $1 $1 / $NovaDPI
+  ${If} $0 < 650
+  ${OrIf} $1 < 345
+    StrCpy $NovaLayout "compact"
+    CreateFont $NovaHeadingFont "Segoe UI" 15 650
+  ${Else}
+    CreateFont $NovaHeadingFont "Segoe UI" 19 650
+  ${EndIf}
+  CreateFont $NovaBodyFont "Segoe UI" 10 400
+  GetDlgItem $0 $HWNDPARENT 1
+  GetDlgItem $1 $HWNDPARENT 2
+  SendMessage $0 ${WM_SETFONT} $NovaBodyFont 1
+  SendMessage $1 ${WM_SETFONT} $NovaBodyFont 1
+FunctionEnd
+
+Function ${P}NovaPage
+  nsDialogs::Create 1018
+  Pop $NovaDlg
+  ${IfThen} $NovaDlg == error ${|} Abort ${|}
+  System::Call 'user32::SetWindowPos(p $NovaDlg,p 0,i 0,i 0,i $NovaWidth,i $NovaBodyHeight,i 0x14)'
+  ${If} $NovaContrast == 0
+    SetCtlColors $NovaDlg ${NOVA_FG} ${NOVA_BG}
+  ${EndIf}
+FunctionEnd
+
+Function ${P}NovaLogo
+  ; Artwork is the approved vector exported at 160px on the matched navy canvas.
+  ; A square pixel box derived from client height preserves the logo aspect ratio.
+  ${If} $NovaContrast != 0
+    Return
+  ${EndIf}
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\nova-logo.bmp "yd-installer-brand.bmp"
+  IntOp $R4 $NovaBodyHeight * 28
+  IntOp $R4 $R4 / 100
+  ${If} $NovaLayout == "compact"
+    IntOp $R4 $NovaBodyHeight * 20
+    IntOp $R4 $R4 / 100
+  ${EndIf}
+  ${NSD_CreateBitmap} 5% 10% $R4 $R4 ""
+  Pop $R1
+  ${NSD_SetStretchedBitmap} $R1 "$PLUGINSDIR\nova-logo.bmp" $NovaBitmap
+FunctionEnd
+
+Function ${P}NovaProgress
+  FindWindow $NovaDlg "#32770" "" $HWNDPARENT
+  ${If} $NovaDlg == 0
+    Return
+  ${EndIf}
+  System::Call 'user32::SetWindowPos(p $NovaDlg,p 0,i 0,i 0,i $NovaWidth,i $NovaBodyHeight,i 0x14)'
+  ${If} $NovaContrast == 0
+    SetCtlColors $NovaDlg ${NOVA_FG} ${NOVA_BG}
+  ${EndIf}
+  IntOp $0 $NovaWidth * 6
+  IntOp $0 $0 / 100
+  IntOp $1 $NovaWidth * 88
+  IntOp $1 $1 / 100
+  IntOp $2 $NovaBodyHeight * 31
+  IntOp $2 $2 / 100
+  IntOp $3 $NovaDPI * 12
+  IntOp $3 $3 / 96
+  GetDlgItem $R0 $NovaDlg 1004
+  System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
+  ${If} $NovaContrast == 0
+    System::Call 'uxtheme::SetWindowTheme(p $R0,w " ",w " ")'
+    SendMessage $R0 0x409 0 0xF57C16
+    SendMessage $R0 0x2001 0 0x462B15
+  ${EndIf}
+  IntOp $2 $NovaBodyHeight * 15
+  IntOp $2 $2 / 100
+  IntOp $3 $NovaDPI * 42
+  IntOp $3 $3 / 96
+  GetDlgItem $R0 $NovaDlg 1006
+  System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
+  ${If} $NovaContrast == 0
+    SetCtlColors $R0 ${NOVA_FG} transparent
+  ${EndIf}
+  SendMessage $R0 ${WM_SETFONT} $NovaHeadingFont 1
+  GetDlgItem $R0 $NovaDlg 1031
+  ShowWindow $R0 ${SW_HIDE}
+  IntOp $2 $NovaBodyHeight * 41
+  IntOp $2 $2 / 100
+  IntOp $3 $NovaBodyHeight * 53
+  IntOp $3 $3 / 100
+  GetDlgItem $R0 $NovaDlg 1016
+  System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
+  SendMessage $R0 ${WM_SETFONT} $NovaBodyFont 1
+  ${If} $NovaContrast == 0
+    SendMessage $R0 0x1001 0 0x301D0D ; LVM_SETBKCOLOR
+    SendMessage $R0 0x1024 0 0xCFC6AE ; LVM_SETTEXTCOLOR
+    SendMessage $R0 0x1026 0 0x301D0D ; LVM_SETTEXTBKCOLOR
+  ${EndIf}
+FunctionEnd
+!macroend

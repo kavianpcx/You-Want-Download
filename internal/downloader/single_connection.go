@@ -24,7 +24,7 @@ func (*plainRetry) Error() string {
 }
 
 func originalPartPath(j *Job, i int) string {
-	return filepath.Join(j.Directory, fmt.Sprintf(".ywd-%s-%d.part", j.ID, i))
+	return filepath.Join(transferDir(j), fmt.Sprintf(".ywd-%s-%d.part", j.ID, i))
 }
 
 func batchRejected(err error) bool {
@@ -100,7 +100,7 @@ func (e *Engine) checkPlainRetry(ctx context.Context, route downloadRoute, url s
 }
 
 func backupPlainPath(j *Job) string {
-	return filepath.Join(j.Directory, fmt.Sprintf(".ywd-%s-single-saved.part", j.ID))
+	return filepath.Join(transferDir(j), fmt.Sprintf(".ywd-%s-single-saved.part", j.ID))
 }
 
 func (e *Engine) preparePlainRetry(ctx context.Context, j *Job) error {
@@ -123,7 +123,7 @@ func (e *Engine) preparePlainRetry(ctx context.Context, j *Job) error {
 					return errors.New("server cannot safely restart multiple saved segments")
 				}
 				live, backup = e.partPath(j, 0), backupPlainPath(j)
-				info, err := os.Stat(backup)
+				info, err := partialStat(j, backup)
 				if err != nil && !os.IsNotExist(err) {
 					return err
 				}
@@ -131,11 +131,11 @@ func (e *Engine) preparePlainRetry(ctx context.Context, j *Job) error {
 					return errors.New("saved retry data is not a regular file")
 				}
 				if info != nil && info.Size() >= saved {
-					if err := os.Remove(live); err != nil {
+					if err := removeCacheOrLegacy(j, live); err != nil {
 						return err
 					}
 				} else {
-					if err := os.Rename(live, backup); err != nil {
+					if err := renameCacheOrLegacy(j, live, backup); err != nil {
 						return err
 					}
 					staged = true
@@ -151,7 +151,7 @@ func (e *Engine) preparePlainRetry(ctx context.Context, j *Job) error {
 		if err := e.saveLocked(); err != nil {
 			*j = old
 			if staged {
-				return errors.Join(err, os.Rename(backup, live))
+				return errors.Join(err, renameCacheOrLegacy(j, backup, live))
 			}
 			return err
 		}

@@ -1,4 +1,4 @@
-/* The original 512px Windows/extension artwork. Brand pixels are not theme
+/* The approved 512px Concept B application artwork. Brand pixels are not theme
    glyphs: never recolor, crop or surround the artwork with a second tile. */
 html[data-theme] :is(.window-app-icon,.brand-icon,.review-mark).app-brand,
 :is(.window-app-icon,.brand-icon,.review-mark).app-brand{

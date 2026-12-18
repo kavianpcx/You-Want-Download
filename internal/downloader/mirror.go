@@ -112,7 +112,7 @@ func (e *Engine) downloadFromMirror(ctx context.Context, j *Job, s Settings) err
 			return err
 		}
 		if sizes[i] > 0 {
-			f, err := os.Open(e.partPath(j, i))
+			f, err := partialOpen(j, e.partPath(j, i), os.O_RDONLY)
 			if err != nil {
 				return err
 			}
@@ -185,15 +185,15 @@ func (e *Engine) downloadFromMirror(ctx context.Context, j *Job, s Settings) err
 	j.MirrorURL, j.MirrorValidator = "", ""
 	j.Downloaded, j.Speed = *total, 0
 	j.Verified, j.Status = true, "completed"
+	e.recordTemporaryCleanupLocked(j)
 	if err = e.saveLocked(); err != nil {
+		delete(e.pendingCleanup, j.ID)
 		*j = old
 		e.mu.Unlock()
 		return errors.New("the verified file was saved, but download state could not be updated; original saved bytes were kept")
 	}
 	e.mu.Unlock()
-	for i := range j.Parts {
-		_ = os.Remove(e.partPath(j, i))
-	}
+	e.kickTemporaryCleanup()
 	return nil
 }
 

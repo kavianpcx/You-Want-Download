@@ -203,7 +203,11 @@ func TestRestartAfterProcessKill(t *testing.T) {
 	})
 	verifyRestartRequest(t, seen, 0, len(payload)-1)
 	waitOnRestart(t, "part bytes in killed process", func() bool {
-		names, _ := filepath.Glob(filepath.Join(dir, ".ywd-*.part"))
+		pattern := filepath.Join(dir, ".ywd-*.part")
+		if transferCacheSupported {
+			pattern = filepath.Join(dir, transferCacheName, "*", ".ywd-*.part")
+		}
+		names, _ := filepath.Glob(pattern)
 		if len(names) != 1 {
 			return false
 		}

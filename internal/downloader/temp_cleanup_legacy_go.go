@@ -9,3 +9,9 @@ import "errors"
 func cleanTemporaryReceipt(_ *temporaryCleanup) error {
 	return errors.New("safe background cleanup requires a Go 1.24 build")
 }
+
+func captureTemporaryFiles(_ *temporaryCleanup) map[string]string { return nil }
+func inspectReceiptFile(_ *temporaryCleanup, _, _ string) (int64, error) {
+	return 0, errUnsafeTemporaryPath
+}
+func applyReceiptFile(_ *temporaryCleanup, _, _ string) error { return errUnsafeTemporaryPath }

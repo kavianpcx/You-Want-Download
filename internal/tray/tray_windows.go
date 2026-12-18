@@ -14,6 +14,9 @@ import (
 const (
 	wmDestroy            = 0x0002
 	wmClose              = 0x0010
+	wmSettingChange      = 0x001a
+	wmDisplayChange      = 0x007e
+	wmThemeChanged       = 0x031a
 	wmLeftButtonUp       = 0x0202
 	wmRightButtonUp      = 0x0205
 	trayMessage          = 0x8001
@@ -148,11 +151,45 @@ func Start(show, exit, showFailures func()) (stop func(), updateNotice func(), f
 		var data notification
 		data.size = uint32(unsafe.Sizeof(data))
 		data.id, data.flags, data.callback, data.icon = 1, 7, trayMessage, icon
+		style := currentNovaTrayStyle()
+		monoIcon := makeNovaTrayIcon(style)
+		if monoIcon != 0 {
+			data.icon = monoIcon
+		}
+		defer func() {
+			if monoIcon != 0 {
+				destroyIcon.Call(monoIcon)
+			}
+		}()
 		copy(data.tip[:], windows.StringToUTF16("You Want Download"))
 		notify := func(op uintptr) bool {
 			ok, _, _ := shellIcon.Call(op, uintptr(unsafe.Pointer(&data)))
 			return ok != 0
 		}
+		refreshBrand := func(recreated bool) {
+			nextStyle := currentNovaTrayStyle()
+			if nextStyle == style || data.window == 0 {
+				return
+			}
+			next := makeNovaTrayIcon(nextStyle)
+			old := data.icon
+			data.icon = icon
+			if next != 0 {
+				data.icon = next
+			}
+			if !recreated && !notify(1) {
+				data.icon = old
+				if next != 0 {
+					destroyIcon.Call(next)
+				}
+				return
+			}
+			if monoIcon != 0 {
+				destroyIcon.Call(monoIcon)
+			}
+			monoIcon, style = next, nextStyle
+		}
+
 		// A single icon has a single balloon click callback. Serialize banners
 		// so an update click can never be redirected to the Failed view.
 		active, updatePending := 0, false
@@ -233,10 +270,14 @@ func Start(show, exit, showFailures func()) (stop func(), updateNotice func(), f
 				next()
 				return 0
 			case recreated != 0 && uintptr(msg) == recreated:
+				refreshBrand(true)
 				active = 0
 				if notify(0) {
 					next()
 				}
+				return 0
+			case msg == wmSettingChange || msg == wmThemeChanged || msg == wmDisplayChange:
+				refreshBrand(false)
 				return 0
 			case msg == wmClose:
 				destroyWindow.Call(window)

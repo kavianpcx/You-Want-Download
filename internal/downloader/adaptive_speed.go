@@ -8,6 +8,10 @@ import (
 
 const adaptiveMinPartSize int64 = 4 * 1024 * 1024
 
+// Auto needs a stable sample quickly enough to benefit ordinary file sizes,
+// but the normal UI-update cadence remains unchanged.
+const automaticSampleInterval = 250 * time.Millisecond
+
 // MaxRangeParts bounds newly planned filesystem parts independently of socket
 // concurrency. Previously saved layouts still resume without being repartitioned.
 const MaxRangeParts = 64
@@ -87,7 +91,8 @@ func (p *adaptivePacer) observe(now time.Time, usefulRate float64, remaining int
 	// Avoid evaluating a partially filled window, a short tail, or a gap
 	// between workers. A plateau at full utilization may justify a probe.
 	if p.active < p.limit || remaining < int64(p.limit+2)*adaptiveMinPartSize ||
-		p.fullSince.IsZero() || now.Sub(p.fullSince) < 500*time.Millisecond {
+		p.fullSince.IsZero() || now.Sub(p.fullSince) < 3*automaticSampleInterval/4 ||
+		now.Before(p.holdUntil) {
 		return
 	}
 	if p.probeFrom != 0 {
@@ -113,11 +118,14 @@ func (p *adaptivePacer) observe(now time.Time, usefulRate float64, remaining int
 		return
 	}
 	if p.settled == 0 {
+		// The first sufficiently occupied interval is a baseline. Permit
+		// one small probe immediately rather than spending another interval
+		// at the starting cap; the probe must earn its extra slots with two
+		// useful-throughput samples.
 		p.settled = usefulRate
-		p.nextProbe = now.Add(time.Second)
-		return
+	} else {
+		p.settled = p.settled*.75 + usefulRate*.25
 	}
-	p.settled = p.settled*.75 + usefulRate*.25
 	if now.Before(p.nextProbe) || p.limit == p.max {
 		return
 	}

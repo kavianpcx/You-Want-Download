@@ -2,6 +2,8 @@
 
 # You Want Download
 
+<img src="build/appicon.png" alt="" width="76" height="76">
+
 **A compact, free, open-source download manager for Windows and Linux.**
 
 Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in-app Windows updates

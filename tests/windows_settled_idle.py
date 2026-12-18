@@ -107,7 +107,7 @@ def report_benchmark(args):
     if platform.system() != "Windows" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise RuntimeError("Run only on disposable hosted Windows CI, with desktop access.")
     hashes = {"public": file_sha(args.baseline), "candidate": file_sha(args.candidate)}
-    if hashes != {"public": PUBLIC_SHA, "candidate": args.candidate_sha256.lower()}:
+    if hashes != {"public": args.baseline_sha256.lower(), "candidate": args.candidate_sha256.lower()}:
         raise RuntimeError(f"Clean executable SHA-256 mismatch: {hashes}")
     args.out.mkdir(parents=True, exist_ok=True)
     desktop = Desktop(backend="uia")
@@ -212,7 +212,7 @@ def report_benchmark(args):
             return None
 
     result = {
-        "schema": 1, "candidate_commit": args.candidate_commit, "public_tag": PUBLIC_TAG,
+        "schema": 1, "candidate_commit": args.candidate_commit, "public_tag": args.baseline_tag,
         "binary_sha256": hashes, "fixture_history_rows": args.dataset, "design": "v2",
         "setup": {
             "runner": os.environ.get("ImageOS"), "runner_image": os.environ.get("ImageVersion"),
@@ -346,6 +346,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--baseline", required=True, type=lambda s: Path(s).resolve(strict=True))
     parser.add_argument("--candidate", required=True, type=lambda s: Path(s).resolve(strict=True))
+    parser.add_argument("--baseline-sha256", default=PUBLIC_SHA)
+    parser.add_argument("--baseline-tag", default=PUBLIC_TAG)
     parser.add_argument("--candidate-commit", required=True)
     parser.add_argument("--candidate-sha256", required=True)
     parser.add_argument("--dataset", required=True, type=int, choices=[0, 100, 1000, 5000, 10000])

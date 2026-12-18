@@ -3,7 +3,9 @@
 package downloader
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,7 +60,10 @@ func cleanTemporaryReceipt(r *temporaryCleanup) error {
 	if !r.valid() {
 		return fmt.Errorf("invalid cleanup receipt: %w", errUnsafeTemporaryPath)
 	}
-	root, err := openTemporaryRoot(r.Directory)
+	root, err := openReceiptDirectory(r)
+	if r.TempToken != "" && emptyTemporaryStatus(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -83,9 +88,152 @@ func cleanTemporaryReceipt(r *temporaryCleanup) error {
 			lastErr = fmt.Errorf("temporary entry is redirected or not a regular file: %w", errUnsafeTemporaryPath)
 			continue
 		}
-		if err := root.Remove(name); err != nil && !emptyTemporaryStatus(err) {
+		if r.TempToken == "" {
+			// Previous releases persisted only exact paths. Keep recovery of
+			// those receipts compatible; do not expose them to manual cleanup.
+			if err := root.Remove(name); err != nil && !emptyTemporaryStatus(err) {
+				lastErr = err
+			}
+			continue
+		}
+		id, ok := r.Files[name]
+		if !ok {
+			lastErr = errUnsafeTemporaryPath
+			continue
+		}
+		if err := removeReceiptFile(root, name, id); err != nil && !emptyTemporaryStatus(err) {
 			lastErr = err
 		}
 	}
+	if lastErr == nil && r.TempToken != "" {
+		lastErr = removeEmptyOwnedCache(r, root)
+	}
 	return lastErr
+}
+
+func openReceiptDirectory(r *temporaryCleanup) (*os.Root, error) {
+	if r.TempToken == "" {
+		return openTemporaryRoot(r.Directory)
+	}
+	return openTransferCache(&Job{ID: r.ID, Directory: r.Directory, TempToken: r.TempToken}, false)
+}
+
+func captureTemporaryFiles(r *temporaryCleanup) map[string]string {
+	found := make(map[string]string)
+	root, err := openReceiptDirectory(r)
+	if err != nil {
+		return found
+	}
+	defer root.Close()
+	for _, name := range r.names() {
+		f, err := openOwnedRegular(root, name, os.O_RDONLY)
+		if err != nil {
+			continue
+		}
+		id, err := temporaryFileIdentity(f)
+		f.Close()
+		if err == nil {
+			found[name] = id
+		}
+	}
+	return found
+}
+
+func removeReceiptFile(root *os.Root, name, expected string) error {
+	f, err := openOwnedRegular(root, name, os.O_RDONLY)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	id, err := temporaryFileIdentity(f)
+	if err != nil || id != expected {
+		return errUnsafeTemporaryPath
+	}
+	return removeVerifiedTemp(root, name, f)
+}
+
+func inspectReceiptFile(r *temporaryCleanup, name, expected string) (int64, error) {
+	root, err := openReceiptDirectory(r)
+	if err != nil {
+		return 0, err
+	}
+	defer root.Close()
+	f, err := openOwnedRegular(root, name, os.O_RDONLY)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	id, err := temporaryFileIdentity(f)
+	if err != nil || id != expected {
+		return 0, errUnsafeTemporaryPath
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
+}
+
+func applyReceiptFile(r *temporaryCleanup, name, expected string) error {
+	root, err := openReceiptDirectory(r)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	return removeReceiptFile(root, name, expected)
+}
+
+func receiptCacheLocation(r *temporaryCleanup) *Job {
+	return &Job{ID: r.ID, Directory: r.Directory, TempToken: r.TempToken}
+}
+
+func removeEmptyOwnedCache(r *temporaryCleanup, root *os.Root) error {
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	entries, err := dir.ReadDir(2)
+	dir.Close()
+	if err != nil && !errors.Is(err, io.EOF) {
+		return err
+	}
+	// An unknown entry, even a plausible segment/mirror name, stays untouched.
+	if len(entries) != 1 || entries[0].Name() != transferOwnerName {
+		return errUnsafeTemporaryPath
+	}
+	marker, err := openOwnedRegular(root, transferOwnerName, os.O_RDONLY)
+	if err != nil {
+		return err
+	}
+	token, err := io.ReadAll(io.LimitReader(marker, 33))
+	if err != nil || string(token) != r.TempToken {
+		marker.Close()
+		return errUnsafeTemporaryPath
+	}
+	err = removeVerifiedTemp(root, transferOwnerName, marker)
+	marker.Close()
+	if err != nil {
+		return err
+	}
+	parent, err := openTransferCacheParent(receiptCacheLocation(r), false)
+	if err != nil {
+		return err
+	}
+	defer parent.Close()
+	old, err := root.Lstat(".")
+	if err != nil {
+		return err
+	}
+	current, err := parent.Lstat(r.ID)
+	if emptyTemporaryStatus(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(old, current) || isTemporaryReparsePoint(current) {
+		return errUnsafeTemporaryPath
+	}
+	// Never use recursive removal: if a new entry appeared, leave it in place.
+	return parent.Remove(r.ID)
 }

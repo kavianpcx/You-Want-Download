@@ -25,11 +25,19 @@ equal(manifest.externally_connectable, undefined);
 equal(isInlineLink('https://files.example.org/archive.zip?token=abc'), true);
 for (const unsafe of ['http://127.1/a','http://[::1]/a','http://printer.local/a','http://printer/a','https://user@files.example.org/a','https://files.example.org/','https://foo.home.arpa/x','file:///x','data:text/plain,x','javascript:1']) equal(isInlineLink(unsafe), false, unsafe);
 deepEqual(manifest.content_scripts,[{matches:['http://*/*','https://*/*'],js:['selection-button.js'],run_at:'document_end'}]);
-equal(manifest.action.default_icon, manifest.icons['512']);
-const icon = await readFile(new URL('../browser-extension/' + manifest.action.default_icon, import.meta.url));
-equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
-deepEqual(icon, await readFile(new URL('../build/appicon.png', import.meta.url)));
+const iconSizes = Object.keys(manifest.icons);
+deepEqual(iconSizes, ['16','32','48','128','512']);
+deepEqual(manifest.action.default_icon, {'16':manifest.icons['16'],'32':manifest.icons['32']});
+for (const size of iconSizes) {
+  const icon = await readFile(new URL('../browser-extension/' + manifest.icons[size], import.meta.url));
+  equal(icon.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  equal(icon.readUInt32BE(16), Number(size));
+  equal(icon.readUInt32BE(20), Number(size));
+  equal(icon[25], 6, 'Approved extension icon carries RGBA alpha');
+}
 const selectionSource = await readFile(new URL('../browser-extension/selection-button.js', import.meta.url), 'utf8');
+const flat = Buffer.from(selectionSource.match(/const officialBrandPNG="([A-Za-z0-9+/=]+)"/)[1], 'base64');
+deepEqual(flat, await readFile(new URL('../browser-extension/' + manifest.icons['128'], import.meta.url)));
 const linksSource = await readFile(new URL('../browser-extension/links.js', import.meta.url), 'utf8');
 equal(selectionSource.match(/const filePath = (.*);/)[1], linksSource.match(/const FILE_PATH = (.*);/)[1]);
 const id = createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)

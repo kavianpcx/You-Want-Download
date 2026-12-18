@@ -195,9 +195,13 @@ def run(port):
         page.wait_for_function("""() => {
           const mark=testShadows[0]?.querySelector('.brand canvas');
           if(!mark)return false;
-          const [r,g,b,a]=mark.getContext('2d').getImageData(22,64,1,1).data;
-          const corner=mark.getContext('2d').getImageData(0,0,1,1).data[3];
-          return a>245 && b>180 && g>105 && g<170 && r<100 && corner===0;
+          const ctx=mark.getContext('2d');
+          const pixel=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
+          const near=(p,expected)=>p.every((channel,index)=>Math.abs(channel-expected[index])<=4);
+          return mark.width===128 && mark.height===128 && pixel(0,0)[3]===0 &&
+            near(pixel(32,32),[244,248,255,255]) &&
+            near(pixel(48,80),[53,183,255,255]) &&
+            near(pixel(105,64),[22,135,248,255]);
         }""")
         assert page.evaluate("""() => {
           const [action, close]=testShadows[0].querySelectorAll('button');

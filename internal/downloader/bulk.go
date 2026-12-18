@@ -176,6 +176,7 @@ func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, e
 				return rollback(err)
 			}
 			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: now}
+			setNewTransferLayout(j)
 			e.jobs = append([]*Job{j}, e.jobs...)
 			ids = append(ids, j.ID)
 		}

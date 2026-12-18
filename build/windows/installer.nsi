@@ -1,38 +1,89 @@
-!include "MUI2.nsh"
 !include "LogicLib.nsh"
-!include "nsDialogs.nsh"
+!include "WinVer.nsh"
+!include "nova-ui.nsh"
 !define YWD_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload"
+!define YWD_RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 Var DesktopChoice
 Var DesktopOwned
-Var DesktopCheckbox
+Var StageDir
+Var NewApp
+Var NewUninstaller
+Var OldApp
+Var OldUninstaller
+Var OldDisplayName
+Var OldDisplayVersion
+Var OldDisplayIcon
+Var OldUninstallString
+Var OldInstallLocation
+Var HadUninstallKey
 
 !ifndef APP_VERSION
   !error "APP_VERSION must be provided from wails.json productVersion"
 !endif
-Name "You Want Download ${APP_VERSION}"
+; /S, /D, and silent exit codes remain executable contracts for the internal updater.
+Name "You Want Download"
+Caption "You Want Download Setup"
+UninstallCaption "You Want Download Uninstall"
 OutFile "..\..\release\You-Want-Download-${APP_VERSION}-x64-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\You Want Download"
 InstallDirRegKey HKCU "${YWD_UNINSTALL}" "InstallLocation"
 RequestExecutionLevel user
 Unicode true
+ManifestDPIAware true
 SetCompressor /SOLID lzma
-BrandingText "You Want Download · Free and open source"
+AutoCloseWindow true
+ShowInstDetails show
+ShowUninstDetails show
+BrandingText " "
+SetFont "Segoe UI" 9
+InstallColors /windows
+Icon "yd-installer.ico"
+UninstallIcon "yd-uninstaller.ico"
 VIProductVersion "${APP_VERSION}.0"
+VIAddVersionKey "LegalCopyright" "Copyright (c) You Want Download contributors"
 VIAddVersionKey "ProductName" "You Want Download"
-VIAddVersionKey "FileDescription" "You Want Download installer"
+VIAddVersionKey "FileDescription" "You Want Download Setup and Uninstall"
+VIAddVersionKey "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"
-!define MUI_ICON "icon.ico"
-!define MUI_UNICON "icon.ico"
-!insertmacro MUI_PAGE_DIRECTORY
-Page custom DesktopOptionsPage DesktopOptionsLeave
-!insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_UNPAGE_CONFIRM
-!insertmacro MUI_UNPAGE_INSTFILES
-!insertmacro MUI_LANGUAGE "English"
+
+PageEx custom
+  PageCallbacks NovaWelcome NovaWelcomeLeave
+  Caption " "
+PageExEnd
+PageEx instfiles
+  PageCallbacks "" NovaProgress ""
+  Caption " "
+PageExEnd
+PageEx custom
+  PageCallbacks NovaOutcome NovaFinish
+  Caption " "
+PageExEnd
+PageEx un.custom
+  PageCallbacks un.NovaConfirm
+  Caption " "
+PageExEnd
+PageEx un.instfiles
+  PageCallbacks "" un.NovaProgress ""
+  Caption " "
+PageExEnd
+PageEx un.custom
+  PageCallbacks un.NovaOutcome
+  Caption " "
+PageExEnd
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
+LangString ^NextBtn ${LANG_ENGLISH} "&Install"
+LangString ^UninstallBtn ${LANG_ENGLISH} "&Uninstall"
+LangString ^CloseBtn ${LANG_ENGLISH} "&Finish"
+
+!insertmacro NovaLayoutFunctions ""
+!insertmacro NovaLayoutFunctions "un."
+
 Function .onInit
   SetShellVarContext current
   StrCpy $DesktopOwned 0
   StrCpy $DesktopChoice ${BST_UNCHECKED}
+  StrCpy $NovaLaunchChoice ${BST_UNCHECKED}
+  StrCpy $NovaFailure ""
   ReadRegDWORD $0 HKCU "${YWD_UNINSTALL}" "DesktopShortcut"
   ${If} $0 == 1
     StrCpy $DesktopOwned 1
@@ -40,30 +91,325 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-Function DesktopOptionsPage
-  !insertmacro MUI_HEADER_TEXT "Installation options" "Choose where Windows can open You Want Download."
-  nsDialogs::Create 1018
+Function .onGUIInit
+  Call NovaInit
+FunctionEnd
+
+Function un.onInit
+  SetShellVarContext current
+  StrCpy $NovaFailure ""
+  ReadRegStr $NovaUninstallVersion HKCU "${YWD_UNINSTALL}" "DisplayVersion"
+  ${IfThen} $NovaUninstallVersion == "" ${|} StrCpy $NovaUninstallVersion "${APP_VERSION}" ${|}
+FunctionEnd
+
+Function un.onGUIInit
+  Call un.NovaInit
+FunctionEnd
+
+Function NovaBrowse
   Pop $0
-  ${If} $0 == error
+  ${NSD_GetText} $NovaPath $0
+  nsDialogs::SelectFolderDialog "Choose the installation folder" "$0"
+  Pop $NovaFolderResult
+  ${If} $NovaFolderResult != error
+    ${NSD_SetText} $NovaPath "$NovaFolderResult"
+  ${EndIf}
+FunctionEnd
+
+; Silent and interactive use the same path and compatibility validation.
+Function NovaValidatePath
+  StrCpy $NovaFailure ""
+  ${IfNot} ${AtLeastWin10}
+    StrCpy $NovaFailure "You Want Download requires Windows 10 or later."
+    Return
+  ${EndIf}
+  ${If} $INSTDIR == ""
+    StrCpy $NovaFailure "Choose an installation folder."
+    Return
+  ${EndIf}
+  StrCpy $0 $INSTDIR 3
+  StrCpy $1 $0 2 1
+  StrCpy $2 $0 2
+  ${If} $1 != ":\"
+  ${AndIf} $2 != "\\"
+    StrCpy $NovaFailure "Enter a full folder path, such as C:\Apps\You Want Download."
+    Return
+  ${EndIf}
+  GetFullPathName $INSTDIR "$INSTDIR"
+  ${GetRoot} "$INSTDIR" $0
+  ${GetParent} "$INSTDIR" $1
+  ${If} $INSTDIR == ""
+  ${OrIf} $INSTDIR == $0
+  ${OrIf} $1 == ""
+    StrCpy $NovaFailure "Choose a folder other than the drive root."
+  ${EndIf}
+FunctionEnd
+
+Function NovaWelcome
+  Call NovaPage
+  Call NovaLogo
+  !insertmacro NovaText 30% 11% 65% 6% "WELCOME · VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
+  !insertmacro NovaText 30% 18% 65% 15% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
+  !insertmacro NovaText 30% 35% 64% 11% "A lightweight download manager for Windows." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaText 5% 51% 90% 6% "Installation location" ${NOVA_FG} $NovaBodyFont
+  ${NSD_CreateText} 5% 59% 69% 10% "$INSTDIR"
+  Pop $NovaPath
+  !insertmacro NovaColorField $NovaPath
+  ${NSD_CreateButton} 76% 59% 19% 10% "&Browse..."
+  Pop $0
+  SendMessage $0 ${WM_SETFONT} $NovaBodyFont 1
+  ${NSD_OnClick} $0 NovaBrowse
+  ${NSD_CreateCheckbox} 5% 72% 45% 8% "Create a &desktop shortcut"
+  Pop $NovaDesktop
+  !insertmacro NovaCheckbox $NovaDesktop
+  ${NSD_SetState} $NovaDesktop $DesktopChoice
+  ${NSD_CreateCheckbox} 51% 72% 44% 8% "&Launch after installation"
+  Pop $NovaLaunch
+  !insertmacro NovaCheckbox $NovaLaunch
+  ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
+  !insertmacro NovaText 5% 83% 90% 7% "A Start Menu shortcut is included. History, settings and downloads are kept." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaText 5% 92% 90% 7% "" ${NOVA_DIM} $NovaBodyFont
+  StrCpy $NovaDisk $R0
+  ${NSD_OnChange} $NovaPath NovaPathChanged
+  Call NovaDiskSpace
+  GetDlgItem $0 $HWNDPARENT 1
+  ${NSD_SetText} $0 "&Install"
+  nsDialogs::Show
+  ${NSD_FreeBitmap} $NovaBitmap
+FunctionEnd
+
+Function NovaWelcomeLeave
+  ${NSD_GetText} $NovaPath $INSTDIR
+  ${NSD_GetState} $NovaDesktop $DesktopChoice
+  ${NSD_GetState} $NovaLaunch $NovaLaunchChoice
+  Call NovaValidatePath
+  ${If} $NovaFailure != ""
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$NovaFailure"
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 20u "A Start Menu shortcut is always included."
+FunctionEnd
+
+Function NovaOpenFolder
   Pop $0
-  ${NSD_CreateCheckbox} 0 25u 100% 16u "Create a desktop shortcut"
-  Pop $DesktopCheckbox
-  ${NSD_SetState} $DesktopCheckbox $DesktopChoice
+  ExecShell "open" "$INSTDIR"
+FunctionEnd
+
+!macro NovaOutcomePage Prefix SuccessTitle SuccessDescription FailureTitle
+Function ${Prefix}NovaOutcome
+  Call ${Prefix}NovaPage
+  Call ${Prefix}NovaLogo
+  GetDlgItem $0 $HWNDPARENT 2
+  ShowWindow $0 ${SW_HIDE}
+  GetDlgItem $0 $HWNDPARENT 1
+  ${If} $NovaFailure == ""
+    ${NSD_SetText} $0 "&Finish"
+    !insertmacro NovaText 30% 13% 64% 7% "COMPLETED" ${NOVA_GREEN} $NovaBodyFont
+    !insertmacro NovaText 30% 22% 64% 18% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
+    !insertmacro NovaText 30% 42% 65% 15% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
+    !if "${Prefix}" == ""
+      !insertmacro NovaText 30% 58% 64% 6% "Installed at · version ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
+      ${NSD_CreateText} 30% 66% 64% 10% "$INSTDIR"
+      Pop $R0
+      !insertmacro NovaColorField $R0
+      SendMessage $R0 ${EM_SETREADONLY} 1 0
+      ${NSD_CreateCheckbox} 5% 88% 55% 9% "&Launch You Want Download"
+      Pop $NovaLaunch
+      !insertmacro NovaCheckbox $NovaLaunch
+      ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
+      ${NSD_CreateButton} 65% 88% 29% 9% "&Open Install Folder"
+      Pop $R0
+      SendMessage $R0 ${WM_SETFONT} $NovaBodyFont 1
+      ${NSD_OnClick} $R0 NovaOpenFolder
+    !endif
+  ${Else}
+    ${NSD_SetText} $0 "&Close"
+    !insertmacro NovaText 30% 13% 64% 7% "ACTION REQUIRED" ${NOVA_RED} $NovaBodyFont
+    !insertmacro NovaText 30% 22% 64% 18% "${FailureTitle}" ${NOVA_FG} $NovaHeadingFont
+    !insertmacro NovaText 30% 41% 65% 19% "$NovaFailure" ${NOVA_DIM} $NovaBodyFont
+    ${NSD_CreateButton} 30% 64% 60% 10% "Show technical details"
+    Pop $R0
+    SendMessage $R0 ${WM_SETFONT} $NovaBodyFont 1
+    ${NSD_OnClick} $R0 ${Prefix}NovaToggleError
+    !insertmacro NovaText 30% 78% 64% 18% "Package ${APP_VERSION}. Destination: $INSTDIR. Downloaded files and personal settings were not removed." ${NOVA_DIM} $NovaBodyFont
+    StrCpy $NovaErrorDetails $R0
+    StrCpy $NovaErrorExpanded 0
+    ShowWindow $NovaErrorDetails ${SW_HIDE}
+  ${EndIf}
   nsDialogs::Show
+  ${NSD_FreeBitmap} $NovaBitmap
 FunctionEnd
 
-Function DesktopOptionsLeave
-  ${NSD_GetState} $DesktopCheckbox $DesktopChoice
+Function ${Prefix}NovaToggleError
+  Pop $0
+  ${If} $NovaErrorExpanded == 0
+    ShowWindow $NovaErrorDetails ${SW_SHOW}
+    ${NSD_SetText} $0 "Hide technical details"
+    StrCpy $NovaErrorExpanded 1
+  ${Else}
+    ShowWindow $NovaErrorDetails ${SW_HIDE}
+    ${NSD_SetText} $0 "Show technical details"
+    StrCpy $NovaErrorExpanded 0
+  ${EndIf}
+FunctionEnd
+!macroend
+
+!insertmacro NovaOutcomePage "" "Installation completed" "You Want Download is ready to use on this Windows account." "Installation failed"
+!insertmacro NovaOutcomePage "un." "Uninstallation completed" "The application was removed. Downloads, history, queues and settings were kept." "Uninstallation failed"
+
+Function NovaFinish
+  ${If} $NovaFailure == ""
+    ${NSD_GetState} $NovaLaunch $NovaLaunchChoice
+    ${If} $NovaLaunchChoice == ${BST_CHECKED}
+      ExecShell "open" "$INSTDIR\You-Want-Download.exe"
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
-Section "Install"
-  SetOutPath "$INSTDIR"
+Function un.NovaConfirm
+  Call un.NovaPage
+  Call un.NovaLogo
+  !insertmacro NovaText 30% 13% 64% 7% "REMOVE APPLICATION" ${NOVA_BLUE} $NovaBodyFont
+  !insertmacro NovaText 30% 22% 64% 18% "Uninstall You Want Download" ${NOVA_FG} $NovaHeadingFont
+  !insertmacro NovaText 30% 42% 65% 19% "Remove the application and its shortcuts. Downloads, history, queues and settings will be kept." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaText 30% 63% 65% 7% "Installed at · version $NovaUninstallVersion" ${NOVA_BLUE} $NovaBodyFont
+  ${NSD_CreateText} 30% 72% 64% 10% "$INSTDIR"
+  Pop $R0
+  !insertmacro NovaColorField $R0
+  SendMessage $R0 ${EM_SETREADONLY} 1 0
+  GetDlgItem $0 $HWNDPARENT 1
+  ${NSD_SetText} $0 "&Uninstall"
+  nsDialogs::Show
+  ${NSD_FreeBitmap} $NovaBitmap
+FunctionEnd
+
+; Keep the section before functions that reference its compiler-generated ID.
+Section "Install" YWD_INSTALL_SECTION
+  Call NovaValidatePath
+  ${If} $NovaFailure != ""
+    Goto Failed
+  ${EndIf}
+  ; Do not replace an executable or uninstaller that belongs to a different
+  ; install (or an unrelated program copied into a custom directory).
+  ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"
+  ${If} $OldInstallLocation != $INSTDIR
+    IfFileExists "$INSTDIR\You-Want-Download.exe" DirectoryAlreadyOwned
+    IfFileExists "$INSTDIR\Uninstall.exe" DirectoryAlreadyOwned
+  ${EndIf}
+  DetailPrint "Preparing the selected installation folder..."
+  ClearErrors
+  CreateDirectory "$INSTDIR"
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Setup could not create the installation folder."
+    Goto Failed
+  ${EndIf}
+  SectionGetSize ${YWD_INSTALL_SECTION} $0
+  IntOp $0 $0 + 1024
+  System::Int64Op $0 * 1024
+  Pop $0
+  System::Call 'kernel32::GetDiskFreeSpaceExW(w "$INSTDIR",*l .r1,p 0,p 0)i.r2'
+  ${If} $2 == 0
+    StrCpy $NovaFailure "Setup could not check free space on the selected drive."
+    Goto Failed
+  ${EndIf}
+  System::Int64Op $1 < $0
+  Pop $0
+  ${If} $0 == 1
+    StrCpy $NovaFailure "There is not enough space on the selected drive."
+    Goto Failed
+  ${EndIf}
+  ; Stage on the destination volume. Keep the prior app and uninstaller available
+  ; for rollback until both replacement operations and required registration succeed.
+  ClearErrors
+  GetTempFileName $StageDir "$INSTDIR"
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Setup cannot write to the selected folder."
+    Goto Failed
+  ${EndIf}
+  ClearErrors
+  Delete "$StageDir"
+  CreateDirectory "$StageDir"
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Setup could not create a staging folder."
+    Goto Failed
+  ${EndIf}
+  DetailPrint "Extracting application files..."
+  SetOutPath "$StageDir"
+  ClearErrors
   File "..\bin\You-Want-Download.exe"
-  WriteUninstaller "$INSTDIR\Uninstall.exe"
-  ; First-time setup never replaces a same-named shortcut it does not own.
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Setup could not extract the application. Check the drive and available space."
+    Goto Rollback
+  ${EndIf}
+  ClearErrors
+  WriteUninstaller "$StageDir\Uninstall.exe"
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Setup could not create the uninstaller."
+    Goto Rollback
+  ${EndIf}
+  SetOutPath "$INSTDIR"
+  IfFileExists "$INSTDIR\You-Want-Download.exe" 0 FreshApp
+  ; Atomic same-volume replacement keeps the old executable live until the new
+  ; one is ready. Protect the old file even on unusual ReplaceFile failure modes.
+  System::Call 'kernel32::ReplaceFileW(w "$INSTDIR\You-Want-Download.exe",w "$StageDir\You-Want-Download.exe",w "$StageDir\previous-app.exe",i 0,p 0,p 0)i.r0'
+  IfFileExists "$StageDir\previous-app.exe" 0 +2
+    StrCpy $OldApp 1
+  ${If} $0 == 0
+    StrCpy $NovaFailure "Setup could not replace the application. Close You Want Download and try again."
+    Goto Rollback
+  ${EndIf}
+  StrCpy $NewApp 1
+  Goto InstallPlaceUninstaller
+  FreshApp:
+  ClearErrors
+  Rename "$StageDir\You-Want-Download.exe" "$INSTDIR\You-Want-Download.exe"
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Setup could not put the application in the selected folder."
+    Goto Rollback
+  ${EndIf}
+  StrCpy $NewApp 1
+
+  InstallPlaceUninstaller:
+  IfFileExists "$INSTDIR\Uninstall.exe" 0 FreshUninstaller
+  System::Call 'kernel32::ReplaceFileW(w "$INSTDIR\Uninstall.exe",w "$StageDir\Uninstall.exe",w "$StageDir\previous-uninstaller.exe",i 0,p 0,p 0)i.r0'
+  IfFileExists "$StageDir\previous-uninstaller.exe" 0 +2
+    StrCpy $OldUninstaller 1
+  ${If} $0 == 0
+    StrCpy $NovaFailure "Setup could not replace the uninstaller. Close Uninstall and try again."
+    Goto Rollback
+  ${EndIf}
+  StrCpy $NewUninstaller 1
+  Goto RegisterInstall
+  FreshUninstaller:
+  ClearErrors
+  Rename "$StageDir\Uninstall.exe" "$INSTDIR\Uninstall.exe"
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Setup could not put the uninstaller in the selected folder."
+    Goto Rollback
+  ${EndIf}
+  StrCpy $NewUninstaller 1
+
+  RegisterInstall:
+
+  DetailPrint "Registering the installation and creating shortcuts..."
+  ReadRegStr $OldDisplayName HKCU "${YWD_UNINSTALL}" "DisplayName"
+  ReadRegStr $OldDisplayVersion HKCU "${YWD_UNINSTALL}" "DisplayVersion"
+  ReadRegStr $OldDisplayIcon HKCU "${YWD_UNINSTALL}" "DisplayIcon"
+  ReadRegStr $OldUninstallString HKCU "${YWD_UNINSTALL}" "UninstallString"
+  ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"
+  ${IfThen} $OldInstallLocation != "" ${|} StrCpy $HadUninstallKey 1 ${|}
+  ClearErrors
+  WriteRegStr HKCU "${YWD_UNINSTALL}" "DisplayName" "You Want Download"
+  IfErrors InstallRegistryFailed
+  WriteRegStr HKCU "${YWD_UNINSTALL}" "DisplayVersion" "${APP_VERSION}"
+  IfErrors InstallRegistryFailed
+  WriteRegStr HKCU "${YWD_UNINSTALL}" "DisplayIcon" "$INSTDIR\You-Want-Download.exe,0"
+  IfErrors InstallRegistryFailed
+  WriteRegStr HKCU "${YWD_UNINSTALL}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+  IfErrors InstallRegistryFailed
+  WriteRegStr HKCU "${YWD_UNINSTALL}" "InstallLocation" "$INSTDIR"
+  IfErrors InstallRegistryFailed
+
+  ; Optional shortcuts do not affect validity of the installed app and its uninstall entry.
   ${If} $DesktopChoice == ${BST_CHECKED}
     ${If} $DesktopOwned == 1
       Goto WriteDesktopLink
@@ -86,28 +432,123 @@ Section "Install"
   CreateDirectory "$SMPROGRAMS\You Want Download"
   CreateShortCut "$SMPROGRAMS\You Want Download\You Want Download.lnk" "$INSTDIR\You-Want-Download.exe"
   CreateShortCut "$SMPROGRAMS\You Want Download\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload" "DisplayName" "You Want Download"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload" "DisplayVersion" "${APP_VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload" "InstallLocation" "$INSTDIR"
+  DetailPrint "Finishing installation..."
+  Delete "$StageDir\previous-app.exe"
+  Delete "$StageDir\previous-uninstaller.exe"
+  RMDir "$StageDir"
+  Goto InstallDone
+
+  InstallRegistryFailed:
+    ${If} $HadUninstallKey == 1
+      WriteRegStr HKCU "${YWD_UNINSTALL}" "DisplayName" "$OldDisplayName"
+      WriteRegStr HKCU "${YWD_UNINSTALL}" "DisplayVersion" "$OldDisplayVersion"
+      WriteRegStr HKCU "${YWD_UNINSTALL}" "DisplayIcon" "$OldDisplayIcon"
+      WriteRegStr HKCU "${YWD_UNINSTALL}" "UninstallString" "$OldUninstallString"
+      WriteRegStr HKCU "${YWD_UNINSTALL}" "InstallLocation" "$OldInstallLocation"
+    ${Else}
+      DeleteRegKey HKCU "${YWD_UNINSTALL}"
+    ${EndIf}
+    StrCpy $NovaFailure "Setup could not register the installation with Windows."
+  Rollback:
+    SetOutPath "$INSTDIR"
+    ClearErrors
+    ${IfThen} $NewApp == 1 ${|} Delete "$INSTDIR\You-Want-Download.exe" ${|}
+    ${IfThen} $NewUninstaller == 1 ${|} Delete "$INSTDIR\Uninstall.exe" ${|}
+    ${IfThen} $OldApp == 1 ${|} Rename "$StageDir\previous-app.exe" "$INSTDIR\You-Want-Download.exe" ${|}
+    ${IfThen} $OldUninstaller == 1 ${|} Rename "$StageDir\previous-uninstaller.exe" "$INSTDIR\Uninstall.exe" ${|}
+    ${If} ${Errors}
+      StrCpy $NovaFailure "$NovaFailure Previous files could not be restored; any backups remain in $StageDir."
+    ${EndIf}
+    Delete "$StageDir\You-Want-Download.exe"
+    Delete "$StageDir\Uninstall.exe"
+    RMDir "$StageDir"
+  DirectoryAlreadyOwned:
+    StrCpy $NovaFailure "Choose another folder. This destination already contains application files not owned by this installation."
+  Failed:
+    DetailPrint "$NovaFailure"
+    SetErrorLevel 1
+    ${IfThen} ${Silent} ${|} Abort ${|}
+  InstallDone:
 SectionEnd
+
+Function NovaDiskSpace
+  ; GetDiskFreeSpaceEx on the closest existing parent (includes per-user quotas).
+  ; Return the real values on the same volume before any writes.
+  ${NSD_GetText} $NovaPath $0
+  StrCpy $1 0
+  ${Do}
+    ${IfThen} $0 == "" ${|} ${ExitDo} ${|}
+    System::Call 'kernel32::GetDiskFreeSpaceExW(w r0,*l .r2,p 0,p 0)i.r1'
+    ${IfThen} $1 != 0 ${|} ${ExitDo} ${|}
+    ${GetParent} "$0" $3
+    ${IfThen} $3 == $0 ${|} ${ExitDo} ${|}
+    StrCpy $0 $3
+  ${Loop}
+  SectionGetSize ${YWD_INSTALL_SECTION} $3
+  IntOp $3 $3 + 1024
+  IntOp $3 $3 + 1023
+  IntOp $3 $3 / 1024
+  ${If} $1 == 0
+    ${NSD_SetText} $NovaDisk "About $3 MB required. Free space unavailable for this path."
+  ${Else}
+    System::Int64Op $2 / 1048576
+    Pop $2
+    ${NSD_SetText} $NovaDisk "About $3 MB required · $2 MB available"
+  ${EndIf}
+FunctionEnd
+
+Function NovaPathChanged
+  Pop $0
+  Call NovaDiskSpace
+FunctionEnd
+
 Section "Uninstall"
   SetShellVarContext current
+  ; An old copy must not unregister or remove shortcuts owned by a newer installation.
+  ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"
+  ${If} $OldInstallLocation != ""
+  ${AndIf} $OldInstallLocation != $INSTDIR
+    StrCpy $NovaFailure "Another installation is registered. Remove it through Windows Installed Apps."
+    Goto UninstallFailed
+  ${EndIf}
+  DetailPrint "Removing the installed application..."
+  ClearErrors
+  IfFileExists "$INSTDIR\You-Want-Download.exe" 0 UninstallRemoveSelf
+  Delete "$INSTDIR\You-Want-Download.exe"
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Close You Want Download and run Uninstall again."
+    Goto UninstallFailed
+  ${EndIf}
+  UninstallRemoveSelf:
+  ClearErrors
+  Delete "$INSTDIR\Uninstall.exe"
+  ${If} ${Errors}
+    StrCpy $NovaFailure "Windows could not remove all installation files."
+    Goto UninstallFailed
+  ${EndIf}
+  RMDir "$INSTDIR"
+  DetailPrint "Removing application shortcuts..."
   ; Only remove the sign-in entry if it belongs to this exact installed copy.
-  ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KavianPCX.YouWantDownload"
+  ReadRegStr $0 HKCU "${YWD_RUN}" "KavianPCX.YouWantDownload"
   ${If} $0 == '"$INSTDIR\You-Want-Download.exe" --windows-sign-in'
-    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "KavianPCX.YouWantDownload"
+    DeleteRegValue HKCU "${YWD_RUN}" "KavianPCX.YouWantDownload"
   ${EndIf}
   ReadRegDWORD $0 HKCU "${YWD_UNINSTALL}" "DesktopShortcut"
   ${If} $0 == 1
     Delete "$DESKTOP\You Want Download.lnk"
   ${EndIf}
-  Delete "$INSTDIR\You-Want-Download.exe"
-  Delete "$INSTDIR\Uninstall.exe"
-  RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\You Want Download\You Want Download.lnk"
   Delete "$SMPROGRAMS\You Want Download\Uninstall.lnk"
   RMDir "$SMPROGRAMS\You Want Download"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload"
-  ; User download files and settings are deliberately preserved.
+  ReadRegStr $0 HKCU "${YWD_UNINSTALL}" "InstallLocation"
+  ${If} $0 == $INSTDIR
+    DeleteRegKey HKCU "${YWD_UNINSTALL}"
+  ${EndIf}
+  ; User download files, settings, resumable downloads and browser preferences are preserved.
+  Goto UninstallDone
+  UninstallFailed:
+    DetailPrint "$NovaFailure"
+    SetErrorLevel 1
+    ${IfThen} ${Silent} ${|} Abort ${|}
+  UninstallDone:
 SectionEnd

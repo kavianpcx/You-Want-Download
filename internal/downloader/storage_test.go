@@ -126,7 +126,11 @@ func TestVerifiedDownloadHasOneCopyAtTheChosenDestination(t *testing.T) {
 				t.Fatal(err)
 			}
 			waitOnRestart(t, "part bytes on the chosen destination", func() bool {
-				matches, err := filepath.Glob(filepath.Join(chosen, ".ywd-"+id+"-*.part"))
+				tempDir := chosen
+				if transferCacheSupported {
+					tempDir = filepath.Join(chosen, transferCacheName, id)
+				}
+				matches, err := filepath.Glob(filepath.Join(tempDir, ".ywd-"+id+"-*.part"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -159,6 +163,16 @@ func TestVerifiedDownloadHasOneCopyAtTheChosenDestination(t *testing.T) {
 			got, err := os.ReadFile(j.Target)
 			if err != nil || !bytes.Equal(got, blob) {
 				t.Fatalf("unexpected final payload: %v", err)
+			}
+			if transferCacheSupported {
+				root := filepath.Join(chosen, transferCacheName)
+				entries, err := os.ReadDir(root)
+				if err != nil || len(entries) != 0 {
+					t.Fatalf("owned cache did not drain: %v %v", entries, err)
+				}
+				if err := os.Remove(root); err != nil {
+					t.Fatal(err)
+				}
 			}
 			for dir, expected := range map[string][]string{chosen: {"exact.bin"}, defaultDir: {}, cfg: {"downloads.json"}} {
 				entries, err := os.ReadDir(dir)
