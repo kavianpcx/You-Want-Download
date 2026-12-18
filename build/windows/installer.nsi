@@ -291,6 +291,25 @@ Function un.NovaConfirm
   ${NSD_FreeBitmap} $NovaBitmap
 FunctionEnd
 
+; NSIS can store an 8.3 path while a different entry point resolves the
+; same directory to its long path. Do not equate failed path expansions.
+!macro NovaJumpIfRegisteredDirectoryMatches TARGET
+  ${If} $OldInstallLocation == $INSTDIR
+    Goto ${TARGET}
+  ${EndIf}
+  ${If} $OldInstallLocation != ""
+    System::Call 'kernel32::GetLongPathNameW(w "$OldInstallLocation", w .r3, i ${NSIS_MAX_STRLEN}) i .r4'
+    System::Call 'kernel32::GetLongPathNameW(w "$INSTDIR", w .r5, i ${NSIS_MAX_STRLEN}) i .r6'
+    ${If} $4 > 0
+    ${AndIf} $4 < ${NSIS_MAX_STRLEN}
+    ${AndIf} $6 > 0
+    ${AndIf} $6 < ${NSIS_MAX_STRLEN}
+    ${AndIf} $3 == $5
+      Goto ${TARGET}
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 ; Keep the section before functions that reference its compiler-generated ID.
 Section "Install" YWD_INSTALL_SECTION
   Call NovaValidatePath
@@ -300,24 +319,9 @@ Section "Install" YWD_INSTALL_SECTION
   ; Do not replace an executable or uninstaller that belongs to a different
   ; install (or an unrelated program copied into a custom directory).
   ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"
-  ${If} $OldInstallLocation != $INSTDIR
-    ; A previous NSIS version may have stored an 8.3 path, while the updater
-    ; resolves the executing app to its long path before passing /D. Accept
-    ; only existing, equivalent spellings; never rely on a failed expansion.
-    ${If} $OldInstallLocation != ""
-      System::Call 'kernel32::GetLongPathNameW(w "$OldInstallLocation", w .r3, i ${NSIS_MAX_STRLEN}) i .r4'
-      System::Call 'kernel32::GetLongPathNameW(w "$INSTDIR", w .r5, i ${NSIS_MAX_STRLEN}) i .r6'
-      ${If} $4 > 0
-      ${AndIf} $4 < ${NSIS_MAX_STRLEN}
-      ${AndIf} $6 > 0
-      ${AndIf} $6 < ${NSIS_MAX_STRLEN}
-      ${AndIf} $3 == $5
-        Goto InstallOwnerAccepted
-      ${EndIf}
-    ${EndIf}
-    IfFileExists "$INSTDIR\You-Want-Download.exe" DirectoryAlreadyOwned
-    IfFileExists "$INSTDIR\Uninstall.exe" DirectoryAlreadyOwned
-  ${EndIf}
+  !insertmacro NovaJumpIfRegisteredDirectoryMatches InstallOwnerAccepted
+  IfFileExists "$INSTDIR\You-Want-Download.exe" DirectoryAlreadyOwned
+  IfFileExists "$INSTDIR\Uninstall.exe" DirectoryAlreadyOwned
   InstallOwnerAccepted:
   DetailPrint "Preparing the selected installation folder..."
   ClearErrors
@@ -561,11 +565,12 @@ Section "Uninstall"
   SetShellVarContext current
   ; An old copy must not unregister or remove shortcuts owned by a newer installation.
   ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"
+  !insertmacro NovaJumpIfRegisteredDirectoryMatches UninstallOwnerAccepted
   ${If} $OldInstallLocation != ""
-  ${AndIf} $OldInstallLocation != $INSTDIR
     StrCpy $NovaFailure "Another installation is registered. Remove it through Windows Installed Apps."
     Goto UninstallFailed
   ${EndIf}
+  UninstallOwnerAccepted:
   DetailPrint "Removing the installed application..."
   ClearErrors
   IfFileExists "$INSTDIR\You-Want-Download.exe" 0 UninstallRemoveSelf
@@ -595,11 +600,12 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\You Want Download\You Want Download.lnk"
   Delete "$SMPROGRAMS\You Want Download\Uninstall.lnk"
   RMDir "$SMPROGRAMS\You Want Download"
-  ReadRegStr $0 HKCU "${YWD_UNINSTALL}" "InstallLocation"
-  ${If} $0 == $INSTDIR
-    Call un.NovaRemoveOwnedBrowserRegistry
-    DeleteRegKey HKCU "${YWD_UNINSTALL}"
-  ${EndIf}
+  ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"
+  !insertmacro NovaJumpIfRegisteredDirectoryMatches UninstallOwnedRegistration
+  Goto UninstallDone
+  UninstallOwnedRegistration:
+  Call un.NovaRemoveOwnedBrowserRegistry
+  DeleteRegKey HKCU "${YWD_UNINSTALL}"
   ; User download files, settings, resumable downloads and browser preferences are preserved.
   Goto UninstallDone
   UninstallFailed:

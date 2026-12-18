@@ -26,7 +26,8 @@ func replaceStateFile(from, to string) error {
 			time.Sleep(delay * time.Millisecond)
 		}
 		err = windows.MoveFileEx(src, dst, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
-		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) && !errors.Is(err, windows.ERROR_LOCK_VIOLATION) {
+		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) && !errors.Is(err, windows.ERROR_LOCK_VIOLATION) &&
+			!errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 			return err
 		}
 	}

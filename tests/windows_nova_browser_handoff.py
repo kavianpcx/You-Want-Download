@@ -154,6 +154,7 @@ def run(exe,helper,source,out,extension):
         profile=Path(tmp)
         local=profile/'Local'
         local.mkdir()
+        local=local.resolve(strict=True)  # Windows runner TEMP can use an 8.3 parent alias.
         config=profile/'Roaming'/'YouWantDownload'
         config.mkdir(parents=True)
         dst=profile/'Downloads';dst.mkdir()
@@ -196,7 +197,14 @@ def run(exe,helper,source,out,extension):
                 click(main,'Settings')
                 click(main,'Set up in browser')
                 click(main,'Browser',('ComboBox','Button'))
-                click(main,'Chromium',('ListItem','MenuItem','RadioButton','Button','Text'))
+                try:
+                    click(main,'Chromium',('ListItem','MenuItem','RadioButton','Button','Text'))
+                except AssertionError:
+                    report['detected_dropdown_controls']=[
+                        (c.element_info.control_type,c.window_text()) for c in main.descendants()
+                        if c.is_visible() and c.window_text()
+                    ][-80:]
+                    raise
                 # Fresh dialog opening and browser selection both read current
                 # native state. Done is possible only on a verified connection.
                 pick(main,expected,('Button',),False,15)

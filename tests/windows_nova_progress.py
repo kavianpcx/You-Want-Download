@@ -57,7 +57,10 @@ class Fixture(BaseHTTPRequestHandler):
                             raise TimeoutError('QA did not release stalled response in time')
                     data=CHUNK[:min(len(CHUNK),end-offset+1)]
                     self.wfile.write(data); self.wfile.flush()
-                    with self.server.state_lock: self.server.sent += len(data)
+                    with self.server.state_lock:
+                        self.server.sent += len(data)
+                        if (start,end)==(0,0):
+                            self.server.probe_bytes += len(data)
                     if end>start:time.sleep(.054)
             except OSError:
                 pass
@@ -231,7 +234,7 @@ def run(exe,out):
     try:
         with tempfile.TemporaryDirectory(prefix='ywd-nova-progress-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
             server.release_body=Event();server.stalled=Event();server.state_lock=Lock()
-            server.request_spans=[];server.sent=0
+            server.request_spans=[];server.sent=0;server.probe_bytes=0
             Thread(target=server.serve_forever,daemon=True).start()
             profile=Path(tmp);config=profile/'Roaming'/'YouWantDownload'
             config.mkdir(parents=True)
@@ -391,7 +394,8 @@ def run(exe,out):
                     stalled_late=zero()
                     assert stalled_late,'Active progress or the actual zero-rate state disappeared in the stall'
                     stall_seconds=time.monotonic()-clock
-                    assert server.sent==bytes_before==AT_STALL,'Server emitted extra payload during the stall'
+                    assert server.sent==bytes_before, ('Server wrote during deliberate stall', bytes_before, server.sent)
+                    assert bytes_before-server.probe_bytes==AT_STALL, (bytes_before, server.probe_bytes,server.request_spans)
                     server.release_body.set()
                     wait(lambda:server.sent>bytes_before+len(CHUNK),'Response did not truly resume',6)
                     resumed=wait(inspect_active,'Active rail absent after network recovery',6)
@@ -408,7 +412,9 @@ def run(exe,out):
                     time.sleep(.6) # clean post-roll for frame-by-frame absence assertions
                 assert video.is_file() and video.stat().st_size>10000,'Native video missing or too small'
                 assert sha256((dest/NAMES[LIVE]).read_bytes()).hexdigest()==DIGEST
-                assert server.sent==SIZE, f'Unexpected HTTP payload bytes: {server.sent}'
+                assert server.probe_bytes<=1 and server.sent==SIZE+server.probe_bytes, (
+                    f'Unexpected HTTP payload: {server.sent} including {server.probe_bytes} probe bytes',server.request_spans)
+                report['probe_bytes']=server.probe_bytes
                 active_samples=[first[0],stalled[0],stalled_late[0],resumed[0]]
                 assert len({tuple(s['track_id']) for s in active_samples})==1, 'Active track UIA identity changed'
                 assert len({s['rail'] for s in active_samples})==1,'Active native rail changed bounds'

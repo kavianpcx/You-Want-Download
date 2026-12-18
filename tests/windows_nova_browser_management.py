@@ -86,7 +86,7 @@ def current_windows(desktop,image):
 # This only dismisses visible, non-authentication browser onboarding controls
 # in the disposable runner profile. No browser policy/profile files are changed.
 ONBOARDING_ACTIONS = (
-    'Stay signed out', 'Continue without signing in', 'Not now',
+    'Stay signed out', 'Continue without signing in', 'Continue without data', 'Not now',
     'Skip', 'No, thanks', 'Continue', 'Next', 'Done', 'Finish',
     'Start browsing', 'Confirm and start browsing', 'Continue without my data',
     'Continue without signing in or syncing', 'Don’t sign in', 'Do not sign in',
