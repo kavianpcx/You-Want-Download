@@ -223,21 +223,31 @@ def run(exe, helper, browser, extension, source, out):
                         if len(buttons) == 1:
                             return buttons[0]
                     return None
+                consent_step = "find_prompt"
                 try:
+                    import ctypes
                     allow = wait(find_allow, "No genuine downloads permission prompt exposed", 15)
-                    # Chrome's anchored prompt may expose an accessible button
-                    # even when its mouse hit target is occluded. Focus that
-                    # exact visible button, then use a real keyboard activation.
+                    # Verify this prompt owns the foreground before sending a
+                    # real key, not merely that the UIA control reports focus.
+                    consent_step = "focus_window"
+                    owner = allow.top_level_parent().handle
                     allow.top_level_parent().set_focus()
                     allow = wait(find_allow, "Chromium consent prompt disappeared on focus", 5)
+                    assert allow.top_level_parent().handle == owner, "Consent window changed"
+                    consent_step = "focus_allow"
                     allow.set_focus()
-                    wait(lambda: allow.element_info.element.CurrentHasKeyboardFocus,
-                         "The exact Chromium consent button never received keyboard focus", 5)
+                    foreground = ctypes.windll.user32.GetForegroundWindow
+                    foreground.restype = ctypes.c_void_p
+                    wait(lambda: allow.element_info.element.CurrentHasKeyboardFocus and foreground() == owner,
+                         "The exact Chromium consent button never received foreground keyboard focus", 5)
+                    consent_step = "activate_allow"
                     send_keys("{SPACE}", pause=.08)
                     # Independently inspect the permission granted by Chromium;
                     # never grant it through Playwright or profile configuration.
+                    consent_step = "wait_page"
                     expect(page.locator("#status")).not_to_have_attribute(
                         "data-review-stage", "request-browser-permission", timeout=12_000)
+                    consent_step = "verify_grant"
                     assert page.evaluate("chrome.permissions.contains({permissions:['downloads']})"), (
                         "Chromium did not grant downloads after the native consent click")
                 except Exception:
@@ -251,6 +261,7 @@ def run(exe, helper, browser, extension, source, out):
                         "commit": commit, "exact_exe_sha256": exact,
                         "status": pairing_status(page), "downloads_granted": granted,
                         "native_allow_still_visible": find_allow() is not None,
+                        "consent_step": consent_step,
                     })
                     raise AssertionError("Chromium downloads consent did not complete") from None
                 await_exact_pairing(page, out, commit, exact)
