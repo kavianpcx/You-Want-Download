@@ -33,3 +33,8 @@ func Reveal(directory string) bool {
 	go cmd.Wait()
 	return true
 }
+
+// Linux setup may continue to use existing manual native registration without
+// a desktop-readable process-attributed setup receipt.
+func RecordNativeConnection()                               {}
+func HasRecentNativeConnection(string, string, string) bool { return false }

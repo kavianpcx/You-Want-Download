@@ -9,6 +9,8 @@ import sys
 import tempfile
 import time
 import winreg
+import win32gui
+import win32process
 
 from pywinauto import Desktop
 
@@ -127,8 +129,31 @@ def main():
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, check=True, timeout=15).stdout
             assert len(reply) >= 4 and len(reply) == 4 + struct.unpack("<I", reply[:4])[0], "invalid native host reply"
             assert json.loads(reply[4:]) == {"ok":True}, "native host rejected the fixture"
-            review = Desktop(backend="uia").window(title="You Want Download - Review browser downloads")
-            review.wait("visible", timeout=40)
+            review_title = "You Want Download - Review browser downloads"
+            def review_handle():
+                found = []
+                def scan(hwnd, _):
+                    if win32gui.IsWindowVisible(hwnd) and win32gui.GetWindowText(hwnd) == review_title:
+                        if win32process.GetWindowThreadProcessId(hwnd)[1] != process.pid:
+                            found.append(hwnd)
+                win32gui.EnumWindows(scan, None)
+                return found[0] if len(found) == 1 else None
+            try:
+                native_handle = wait(review_handle, "native review HWND did not appear", seconds=40)
+            except AssertionError:
+                visible = []
+                def collect(hwnd, _):
+                    if win32gui.IsWindowVisible(hwnd):
+                        title = win32gui.GetWindowText(hwnd)
+                        if title.startswith("You Want Download"):
+                            visible.append((title, win32process.GetWindowThreadProcessId(hwnd)[1]))
+                win32gui.EnumWindows(collect, None)
+                inbox = appdata / "YouWantDownload" / "browser-inbox"
+                print("Diagnostics:", {"native_review_windows": visible, "main_hidden": not bool(ctypes.windll.user32.IsWindowVisible(handle)),
+                                      "inbox_still_pending": (inbox / "review.json").is_file(), "main_exit_code": process.poll()})
+                raise
+            review = Desktop(backend="uia").window(handle=native_handle)
+            review.wait("visible", timeout=15)
             assert review.handle != handle, "browser handoff reused the main window"
             assert not ctypes.windll.user32.IsWindowVisible(handle), "browser review brought the main window out of the tray"
             # UI Automation omits the intentionally hidden main window. Query the

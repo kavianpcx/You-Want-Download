@@ -7,6 +7,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import shutil
+import struct
 import subprocess
 import tempfile
 from threading import Thread
@@ -20,7 +22,7 @@ from PIL import Image, ImageGrab
 from pywinauto import Desktop, mouse
 import win32api
 import win32con
-from windows_design_v2_qa import pick, screen_mode, wait
+from windows_design_v2_qa import click, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
 
 LEGACY_PIN=('01fadbc7255514f2aad809b5f0268269c77c8b85',
@@ -142,7 +144,9 @@ def run(exe,helper,source,out,extension):
     report=dict(commit=commit,exe_sha256=digest,native_helper_sha256=sha256(helper.read_bytes()).hexdigest(),
         extension_source_commit=commit,checks={},failures={},recordings=[],limits=[
         'Isolated headed Playwright Chromium and this exact portable only. Edge and physical DPI changes not claimed.',
-        'Controlled selected URLs on loopback. Native import authentic; nothing submitted for download.'])
+        'Controlled selected URLs on loopback. Native import authentic; nothing submitted for download.',
+        'The isolated QA browser plus exact package helper are staged in a recognized Chromium layout to exercise OS attribution; shipping setup never copies or installs Chromium.',
+        'The verification is for one live Chromium process, not a claim about all profiles, stock Chrome channels, or Firefox.'])
     orig=screen_mode()
     app=None
     with tempfile.TemporaryDirectory(prefix='ywd-clean-true-handoff-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
@@ -163,12 +167,19 @@ def run(exe,helper,source,out,extension):
         for key in ('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS','WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER'):
             env.pop(key,None)
         server_url=f'http://127.0.0.1:{server.server_port}'
-        native_manifest=profile/'native-host.json'
+        native_home=config/'browser-setup'
+        native_home.mkdir()
+        owned_helper=native_home/('ywd-browser-host-'+report['native_helper_sha256'][:24]+'.exe')
+        shutil.copyfile(helper,owned_helper)
+        assert sha256(owned_helper.read_bytes()).hexdigest()==report['native_helper_sha256']
+        shutil.copytree(extension,native_home/'browser-extension')
+        native_manifest=native_home/(NATIVE_KEY+'.json')
+        connection_file=native_home/'native-connection-chromium.json'
         try:
-            subprocess.run([str(helper),'--manifest',str(native_manifest)],env=env,check=True)
+            subprocess.run([str(owned_helper),'--manifest',str(native_manifest)],env=env,check=True)
             generated=json.loads(native_manifest.read_text())
             assert generated['name']==NATIVE_KEY and generated['allowed_origins']==[ORIGIN]
-            assert Path(generated['path']).resolve()==helper and generated['type']=='stdio'
+            assert Path(generated['path']).resolve()==owned_helper.resolve() and generated['type']=='stdio'
             app=subprocess.Popen([str(exe)],cwd=profile,env=env,
                 stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
             main=wait(lambda:next((w for w in desktop.windows(title=TITLE) if w.is_visible() and w.element_info.process_id==app.pid),None),
@@ -183,9 +194,42 @@ def run(exe,helper,source,out,extension):
             write_json(chrome_profile/'Default'/'Preferences', {
                 'extensions': {'pinned_extensions':[ORIGIN.split('/')[2]]},
             })
+            def connection_dialog(expected):
+                ctypes.windll.user32.ShowWindowAsync(ctypes.c_void_p(main.handle),win32con.SW_RESTORE)
+                wait(lambda:not ctypes.windll.user32.IsIconic(ctypes.c_void_p(main.handle)),
+                     'Native app failed to restore for connection verification',8)
+                main.set_focus()
+                click(main,'Settings')
+                click(main,'Set up in browser')
+                click(main,'Browser',('ComboBox','Button'))
+                click(main,'Chromium',('ListItem','MenuItem','RadioButton','Button','Text'))
+                # Fresh dialog opening and browser selection both read current
+                # native state. Done is possible only on a verified connection.
+                pick(main,expected,('Button',),False,15)
+            def close_connection_dialog():
+                click(main,'Close browser setup')
+                click(main,'All downloads')
             with temporary_native_registration(native_manifest), sync_playwright() as pw:
+                fixture_exe=Path(pw.chromium.executable_path).resolve(strict=True)
+                assert fixture_exe.name.lower()=='chrome.exe',fixture_exe.name
+                fixture_install=local/'Chromium'/'Application'
+                shutil.copytree(fixture_exe.parent,fixture_install)
+                browser_exe=(fixture_install/fixture_exe.name).resolve(strict=True)
+
+                # The normal helper protocol can echo a connection probe, but
+                # a process with no native browser ancestry must never cause
+                # the exact desktop application's Connected state.
+                packet=json.dumps({'check':'native-host-v1'}).encode('utf-8')
+                echo=subprocess.run([str(owned_helper),ORIGIN],input=struct.pack('<I',len(packet))+packet,
+                    capture_output=True,env=env,check=True,timeout=10).stdout
+                assert echo[:4] and json.loads(echo[4:])=={'ok':True,'check':'native-host-v1'}
+                assert not connection_file.exists(),'Non-browser protocol echo wrote a connection receipt'
+                connection_dialog('Check connection')
+                close_connection_dialog()
+                report['checks']['registered-unverified-standalone-host-echo']='pass'
+
                 context=pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
-                  ignore_default_args=['--disable-extensions'],
+                  executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],
                   args=['--start-maximized','--no-default-browser-check','--no-first-run',
                     f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
                 try:
@@ -255,6 +299,20 @@ def run(exe,helper,source,out,extension):
                         report['checks']['installed-extension-real-native-handshake']='pass'
                         report['native_handshake_status']=receipt
                         chrome_capture(chrome,'installed-windows-chromium-native-handshake','light')
+                        proof=wait(lambda:connection_file.is_file() and json.loads(connection_file.read_text('utf-8')),
+                            'Exact native helper did not record browser-attributed connection',6)
+                        assert set(proof)=={'pid','processStarted','observed'},proof
+                        assert proof['pid']==chrome.element_info.process_id,proof
+                        assert Path(psutil.Process(proof['pid']).exe()).resolve()==browser_exe
+                        assert proof['processStarted']>0 and 0<=time.time()-proof['observed']/1000<=30,proof
+                        assert not (native_home/'native-connection-chrome.json').exists(),'A different browser acquired the proof'
+                        connection_dialog('Done')
+                        pick(main,'Browser connection verified.',('Text','DataItem'),False,8)
+                        screenshot=out/'packaged-app-chromium-connection-verified.png'
+                        main.capture_as_image().save(screenshot)
+                        manifest.add_window(screenshot,main,'packaged-app-chromium-connection-verified','classic','en')
+                        close_connection_dialog()
+                        report['checks']['packaged-app-verifies-matching-live-browser']='pass'
                     except (AssertionError,COMError,RuntimeError) as error:
                         # Keep the independent native handoff evidence even
                         # when a browser-chrome accessibility locator fails.
@@ -373,6 +431,13 @@ def run(exe,helper,source,out,extension):
                     report['checks']['native-right-click-single-link']='pass'
                     assert not report['failures'], report['failures']
                 finally:context.close()
+                wait(lambda:not psutil.pid_exists(proof['pid']),'Verified test browser did not exit',10)
+                # The recent receipt still exists, but an exited process must
+                # not be presented as Connected.
+                assert connection_file.is_file()
+                connection_dialog('Check connection')
+                report['checks']['app-invalidates-proof-when-browser-exits']='pass'
+                close_connection_dialog()
         except Exception as error:
             report['failures']['installed-chromium-native-handoff']=f'{type(error).__name__}: {error}'
             report['isolated_native_inbox_remaining']=(config/'browser-inbox'/'review.json').is_file()

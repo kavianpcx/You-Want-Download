@@ -77,12 +77,29 @@ def rc(w):
 
 def current_rows(grid):
     found={}
-    for element in grid.descendants(control_type='DataItem'):
-        label=element.window_text()
-        for name in NAMES.values():
-            if label.startswith('Select '+name) and element.is_visible():
-                found[name]=element
+    for check in grid.descendants(control_type='CheckBox'):
+        label=check.window_text()
+        name=next((n for n in NAMES.values() if label=='Select '+n),None)
+        if not name or not check.is_visible():
+            continue
+        # Both WebView gridcells and rows may be reported as UIA DataItem.
+        # The file cell exposes the checkbox but no sibling status or rail.
+        # Identify the smallest ancestor containing this row's action and
+        # exactly its own checkbox; never classify the whole grid as one row.
+        ancestor=check.parent()
+        for _ in range(6):
+            if ancestor is None or ancestor==grid:
                 break
+            actions=ancestor.descendants(control_type='Button')
+            action=next((button for button in actions if button.is_visible() and
+                         button.window_text()=='More actions for '+name),None)
+            if action is not None:
+                own_checks=[c.window_text() for c in ancestor.descendants(control_type='CheckBox')
+                            if c.window_text().startswith('Select ')]
+                if own_checks==[label]:
+                    found[name]=dict(row=ancestor,check=check,action=action)
+                break
+            ancestor=ancestor.parent()
     if len(found)==len(NAMES):
         return [found[name] for name in NAMES.values()]
     return None
@@ -93,19 +110,26 @@ def rail(row_control):
                  e.is_visible() and e.rectangle().height()>0 and e.rectangle().width()>0),None)
 
 
+def positions(rows):
+    # The right-hand button occupies the same centered track in both idle
+    # and transferring cards, unlike any content-bounded gridcell's UIA box.
+    return [rc(row['action']) for row in rows]
+
+
 def snapshot(grid):
     rows=current_rows(grid)
     assert rows,'A mixed-state row vanished from the native accessibility tree'
     items=[]
-    for i,element in enumerate(rows):
+    for entry in rows:
+        element,check=entry['row'],entry['check']
         track=rail(element)
-        check=next((e for e in element.descendants(control_type='CheckBox')
-                    if e.window_text()=='Select '+list(NAMES.values())[i]),None)
-        assert check is not None, list(NAMES.values())[i]
-        labels=[e.window_text() for e in element.descendants(control_type='Text')]
-        items.append(dict(row=rc(element), rail=rc(track) if track else None,
+        children=[(control.element_info.control_type,control.window_text()) for control in element.descendants()
+                  if control.is_visible() and control.window_text()]
+        labels=[name for _,name in children]
+        items.append(dict(row=rc(entry['action']), structural_row=rc(element),
+            rail=rc(track) if track else None,
             track_id=list(track.element_info.element.GetRuntimeId()) if track else None,
-            checked=check.get_toggle_state(), labels=labels))
+            checked=check.get_toggle_state(), labels=labels, native_controls=children))
     return items
 
 
@@ -267,7 +291,7 @@ def run(exe,out):
                 click(wnd,'Filter and sort',('Button',),False,12)
                 grid=pick(wnd,'Downloads',('DataGrid','Table'),False,15)
                 initial=wait(lambda:current_rows(grid),'Actual mixed-state fixture rows are absent',20)
-                original_positions=[rc(row) for row in initial]
+                original_positions=positions(initial)
                 report['native_scroll']=dict(grid=rc(grid), before=original_positions, attempts=[])
                 original_top=original_positions[0][1]
                 gr=grid.rectangle()
@@ -295,7 +319,7 @@ def run(exe,out):
                     wheel(0x0800,0,0,delta & 0xFFFFFFFF,0)
                     time.sleep(.40)
                     rows=current_rows(grid)
-                    measured=[rc(row) for row in rows] if rows else None
+                    measured=positions(rows) if rows else None
                     report['native_scroll']['attempts'].append(dict(wheel_delta=delta, rows=measured))
                     if measured:
                         top=measured[0][1]
@@ -319,34 +343,23 @@ def run(exe,out):
                 scroll_delta=original_top-settled[0][1]
                 click(wnd,'Select '+NAMES['nova-paused'],('CheckBox',),False,12)
                 mouse.move(coords=(gr.left+14,gr.top-12))
+                baseline=out/'native-mixed-before-transfer.png'
+                wnd.capture_as_image().save(baseline)
+                manifest.add_window(baseline,wnd,'Mixed-state progress test before transfer','classic','en')
                 pre=snapshot(grid)
+                report['native_before']=pre
                 assert pre[1]['checked']==1 and pre[1]['rail'] and pre[0]['rail'] is None,pre
                 assert all(item['rail'] is None for item in pre[2:]),pre
                 assert [item['row'] for item in pre]==settled, 'Selecting while scrolled moved the native list'
                 expected_rows=[s['row'] for s in pre]
-                active_bounds=None
                 def check_row_anchors(values):
-                    actual=[s['row'] for s in values]
-                    assert actual[1:]==expected_rows[1:], 'Transfer update moved other rows or native scroll geometry'
-                    # Control children can change the active accessibility
-                    # bounding box by a few pixels as its semantics change.
-                    # Always require the same visual slot and verify the
-                    # actual rail position continuously from native pixels.
-                    x1,y1,x2,y2=actual[0]
-                    px1,py1,px2,py2=expected_rows[0]
-                    assert (x1,x2)==(px1,px2) and abs((y1+y2)-(py1+py2))<=16,(actual,expected_rows)
+                    assert [s['row'] for s in values]==expected_rows, 'Transfer update moved native row or scroll geometry'
                 def inspect_active():
-                    nonlocal active_bounds
                     values=snapshot(grid)
                     check_row_anchors(values)
                     assert values[1]['checked']==1 and values[1]['rail']==pre[1]['rail']
                     assert all(s['rail'] is None for s in values[2:]), 'An inactive row has an accessible progress rail'
-                    if not values[0]['rail'] or 'Downloading' not in values[0]['labels']:
-                        return None
-                    if active_bounds is None:
-                        active_bounds=values[0]['row']
-                    assert values[0]['row']==active_bounds, 'A transfer update moved the active row'
-                    return values
+                    return values if values[0]['rail'] and 'Downloading' in values[0]['labels'] else None
                 r=wnd.rectangle()
                 region=(r.left,r.top,r.width(),r.height())
                 video=out/'nova-native-progress.mp4'
@@ -399,6 +412,14 @@ def run(exe,out):
                     video_frames=pixel_proof),active_samples=len(active_samples),stall_seconds=round(stall_seconds,3),
                     stall_bytes=bytes_before,body_bytes=server.sent,requests=server.request_spans,
                     video_sha256=sha256(video.read_bytes()).hexdigest())
+            except Exception:
+                try:
+                    img=out/'native-failure-diagnostic.png'
+                    wnd.capture_as_image().save(img)
+                    manifest.add_window(img,wnd,'Diagnostic: native progress acceptance failed','classic','en')
+                except Exception:
+                    pass
+                raise
             finally:
                 server.release_body.set()
                 if proc.poll() is None:subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)

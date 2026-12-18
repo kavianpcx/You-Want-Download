@@ -129,7 +129,8 @@ func (a *App) BrowserSetupStatus(browser string) browsersetup.Status {
 	if browser == browsersetup.ManualBrowserID {
 		return browsersetup.Status{State: "manual-required"}
 	}
-	if _, _, err := browsersetup.Locate(browser); err != nil {
+	image, _, err := browsersetup.Locate(browser)
+	if err != nil {
 		return browsersetup.Status{State: "setup-required", Message: "Browser not found."}
 	}
 	switch info.InstallMode {
@@ -144,6 +145,9 @@ func (a *App) BrowserSetupStatus(browser string) browsersetup.Status {
 	}
 	manifest, err := browsersetup.VerifyChromiumHost(root)
 	if err == nil && browsersetup.Registered(browser, manifest) {
+		if browsersetup.HasRecentNativeConnection(root, browser, image) {
+			return browsersetup.Status{Connected: true, Registered: true, State: "connected"}
+		}
 		return browsersetup.Status{Registered: true, State: "native-ready"}
 	}
 	if browsersetup.Registered(browser, browsersetup.HostManifestPath(root)) {

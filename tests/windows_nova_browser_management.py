@@ -64,7 +64,8 @@ def native_address(wnd):
     # arguments. No address is submitted by this capture keyboard sequence.
     wnd.set_focus()
     sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-    send_keys('^l^c')
+    send_keys('^l',pause=.12)
+    send_keys('^c',pause=.12)
     wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
          'Browser did not supply a fresh clipboard address',3)
     address=wait(clipboard_text,'Address bar is empty',3)
@@ -92,39 +93,53 @@ ONBOARDING_ACTIONS = (
 
 
 def wait_for_omnibox(desktop, image, report):
-    seen = set()
+    seen = {}
 
     def find():
         windows = current_windows(desktop, image)
         foreground = ctypes.windll.user32.GetForegroundWindow()
         windows.sort(key=lambda w: w.handle != foreground)
         for wnd in windows:
-            if any(c.is_visible() and c.window_text() in (
-                    'Address and search bar', 'Address or search bar', 'Search or enter web address')
+            if any(c.is_visible() and any(label in c.window_text().lower() for label in (
+                    'address and search bar', 'address or search bar', 'search or enter web address'))
                     for c in wnd.descendants(control_type='Edit')):
                 return wnd
-        # First-run browser screens have no address bar. Follow named native
-        # dismissal controls only; never click Sign in, Import, or Accept.
+            # Stock Chrome sometimes omits the omnibox from the UIA Edit
+            # collection. A genuine titled browser tab plus native class is
+            # enough to try Ctrl+L; later checks still require an Extensions
+            # title and independent clipboard readback from its actual omnibox.
+            caption=wnd.window_text().strip()
+            if wnd.class_name()=='Chrome_WidgetWin_1' and (
+                caption in ('New Tab','Extensions') or
+                ' - ' in caption and any(caption.endswith(' - '+name) for name in NAMES.values())
+            ):
+                return wnd
+        # The Edge wizard presents several consecutive pages with Continue and
+        # no window caption. Include native headings/text as well as button
+        # labels to distinguish pages; allow one retry of a delayed UI action.
         for wnd in windows:
-            visible = [c for c in wnd.descendants(control_type='Button')
-                       if c.is_visible() and c.is_enabled()]
+            descendants=wnd.descendants()
+            visible=[c for c in descendants
+                     if c.element_info.control_type=='Button' and c.is_visible() and c.is_enabled()]
+            headings=tuple(c.window_text() for c in descendants
+                           if c.element_info.control_type in ('Text','Header') and c.is_visible() and c.window_text())
             for label in ONBOARDING_ACTIONS:
-                button = next((c for c in visible if c.window_text() == label), None)
+                button=next((c for c in visible if c.window_text()==label),None)
                 if button is None:
                     continue
-                page = (wnd.handle, str(wnd.window_text()), label,
-                        tuple(c.window_text() for c in visible))
-                if page in seen:
+                page=(wnd.handle,wnd.window_text(),label,headings,tuple(c.window_text() for c in visible))
+                if seen.get(page,0)>=2 or len(report)>=14:
                     continue
                 wnd.set_focus()
                 button.click_input()
-                seen.add(page)
+                seen[page]=seen.get(page,0)+1
                 report.append(label)
-                time.sleep(.65)
+                time.sleep(.85)
                 return None
         return None
 
-    return wait(find, 'Browser onboarding did not expose a genuine omnibox', 30)
+    return wait(find,'Browser onboarding did not expose a genuine browser tab',40)
+
 
 def close_runner_browser(image):
     candidate=[p for p in psutil.process_iter(['name','pid']) if (p.info['name'] or '').lower()==image]
@@ -255,6 +270,12 @@ def run(exe,out):
                             wnd=wait_for_omnibox(desk,image,onboarding)
                             assert wait(clipboard_text,'Address missing after browser onboarding',5)==expected
                             wnd.set_focus()
+                            if 'extensions' in wnd.window_text().lower():
+                                # The warm check must navigate again; it can't
+                                # inherit the cold Extensions tab as a pass.
+                                send_keys('^t',pause=.12)
+                                wait(lambda:'extensions' not in wnd.window_text().lower(),
+                                     f'{bid} {phase}: could not leave the existing Extensions tab',7)
                             # The operator's documented browser action: paste the actual copied
                             # text. The test does not send an alternative target or change policy.
                             send_keys('^l',pause=.12)

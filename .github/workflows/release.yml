@@ -86,6 +86,17 @@ jobs:
           python tests/multiroute_settings_ui_smoke.py
           python tests/startup_settings_ui_smoke.py
           python tests/temporary_cleanup_ui_smoke.py
+      - name: Measure first-click browser and desktop payload ownership
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace="$(mktemp -d)"
+          trap 'rm -rf "$workspace"' EXIT
+          go build -o "$workspace/native" ./cmd/ywd-browser-host
+          go build -o "$workspace/commit" tests/fixtures/ownership/commit_review.go
+          browser="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          python tests/nova_first_click_ownership.py --browser "$browser" --native "$workspace/native" --commit "$workspace/commit"
+          node tests/fixtures/ownership/existing-download-prototype.mjs
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
@@ -272,6 +283,7 @@ jobs:
           python tests/windows_startup_smoke.py $app
           if ($LASTEXITCODE -ne 0) { throw "Windows sign-in startup test failed" }
       - name: Provision isolated Chrome for native extension acceptance
+        if: ${{ !cancelled() && steps.windows-package.outcome == 'success' }}
         shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check playwright==1.55.0
@@ -290,6 +302,7 @@ jobs:
           $chrome = Join-Path $browserDir 'chrome-win64/chrome.exe'
           "YWD_CHROME_FOR_TESTING=$chrome" >> $env:GITHUB_ENV
       - name: Test Add URL with the installed Windows app and local downloads
+        if: ${{ !cancelled() && steps.windows-package.outcome == 'success' }}
         shell: pwsh
         env:
           PYTHONUTF8: '1'

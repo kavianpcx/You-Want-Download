@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
+	"github.com/kavianpcx/You-Want-Download/internal/browsersetup"
 )
 
 const name = "com.you_want_download.browser"
@@ -138,7 +139,12 @@ func main() {
 	if !browserArgument(os.Args[1:], allowedManifest) {
 		os.Exit(1)
 	}
-	result, _ := receive(os.Stdin, browserinbox.PutRequest)
+	result, err := receive(os.Stdin, browserinbox.PutRequest)
+	if err == nil && result.OK && result.Check != "" && os.Args[1] == origin {
+		// Record while the parent and its one-shot launch bridge still exist.
+		// The message contains no browser ID or profile assertion to trust.
+		browsersetup.RecordNativeConnection()
+	}
 	if reply(os.Stdout, result) != nil {
 		os.Exit(1)
 	}
