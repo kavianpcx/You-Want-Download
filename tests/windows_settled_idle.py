@@ -246,12 +246,16 @@ def report_benchmark(args):
 
     def run(exe, env, statefile, prime=False):
         idle_state(statefile, args.dataset)
+        launched = time.perf_counter()
         child = subprocess.Popen([str(exe)], cwd=Path(env["USERPROFILE"]), env=env,
                                  creationflags=subprocess.CREATE_NO_WINDOW,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             proc = psutil.Process(child.pid)
             window, receipt = wait_ready(proc)
+            # Same native UIA predicate for both variants. This is measured
+            # time until the checker observes hydrated rows, not first-paint time.
+            hydrated_uia_ms = (time.perf_counter() - launched) * 1000
             # Foreground consistently BEFORE the dwell; no input is generated once settled.
             window.set_focus()
             client = geometry(window)
@@ -259,7 +263,7 @@ def report_benchmark(args):
             time.sleep(grace)
             idle_state(statefile, args.dataset)
             if prime:
-                return dict(client_px=client, readiness=receipt, usable=True)
+                return dict(client_px=client, readiness=receipt, usable=True, hydrated_uia_ms=hydrated_uia_ms)
             samples = []
             input_stamp = last_input()
             start = time.monotonic()
@@ -288,6 +292,7 @@ def report_benchmark(args):
                 raise InvalidSample("Process CPU counters did not remain monotonic.")
             return dict(
                 client_px=client, readiness=receipt, elapsed_seconds=elapsed, samples=samples,
+                hydrated_uia_ms=hydrated_uia_ms,
                 cpu_pct_one_core=sum(group_cpu.values()), cpu_pct_by_group=group_cpu,
                 main_cpu_pct_one_core=group_cpu["main"], webview2_cpu_pct_one_core=group_cpu["webview2"],
                 working_set_mib=statistics.median(sum(p["working_set_bytes"] for p in s["processes"].values()) / 1024**2 for s in samples),
@@ -336,7 +341,7 @@ def report_benchmark(args):
     if pairs:
         result["paired_summary"] = {metric: paired_stats(pairs, metric)
             for metric in ("cpu_pct_one_core", "main_cpu_pct_one_core", "webview2_cpu_pct_one_core",
-                           "working_set_mib", "private_mib")}
+                           "working_set_mib", "private_mib", "hydrated_uia_ms")}
     result["valid_pairs"] = len(pairs)
     result["conclusion"] = ("sufficient paired observations; interpret the uncertainty before classifying a regression"
                             if len(pairs) == args.pairs else "inconclusive: fewer valid pairs than requested")

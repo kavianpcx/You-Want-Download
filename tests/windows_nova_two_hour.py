@@ -252,6 +252,8 @@ def main(exe, out, native_helper):
                         control.iface_toggle.Toggle()
                     except Exception:
                         control.click_input()
+                    # Settings deliberately keep edits as a draft until Save.
+                    press(w,'Save settings')
                     wait(lambda:bool(state().get('settings',{}).get('segmentsAuto'))==auto,
                          'Adaptive Connections preference did not persist',12)
                     press(w,'All downloads')

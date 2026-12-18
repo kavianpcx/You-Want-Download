@@ -1,0 +1,312 @@
+"""Fresh, manual upgrade, failed replacement/rollback and uninstall of real Nova Setup."""
+import argparse
+from contextlib import contextmanager
+import ctypes
+from ctypes import wintypes
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import tempfile
+import time
+import uuid
+
+from pywinauto import Application, Desktop
+import pywintypes
+import win32gui
+import win32con
+import win32file
+import win32com.client
+
+from windows_nova_installer_upgrade import (
+    BASELINE_EXE_SHA, BASELINE_SETUP_BYTES, BASELINE_SETUP_SHA, BASELINE_VERSION,
+    EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall,
+)
+from windows_portable_capture import record_region, write_json
+
+USER32 = ctypes.WinDLL("user32", use_last_error=True)
+USER32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+USER32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+USER32.GetDpiForWindow.argtypes = [wintypes.HWND]
+
+
+def until(predicate, description, seconds=30):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.10)
+    raise AssertionError(description)
+
+
+def nsis(setup, target):
+    suffix = f" /D={target}" if target is not None else ""
+    return subprocess.Popen(f'"{setup}"{suffix}', executable=str(setup))
+
+
+def button(window, caption):
+    control = window.child_window(title_re=r"(?:&)?"+caption, class_name="Button")
+    control.wait("visible enabled", timeout=30)
+    return control
+
+
+def label(window, caption):
+    window.child_window(title=caption, class_name="Static").wait("visible", timeout=45)
+
+
+def geometry(window):
+    client = wintypes.RECT()
+    assert USER32.GetClientRect(window.handle, ctypes.byref(client))
+    dpi = USER32.GetDpiForWindow(window.handle)
+    assert dpi, "DPI unavailable"
+    style = USER32.GetWindowLongW(window.handle, -16)
+    assert not style & (0x00040000 | 0x00010000), f"Window can resize or maximize: {style:#x}"
+    logical = [round(client.right * 96 / dpi), round(client.bottom * 96 / dpi)]
+    desktop = [USER32.GetSystemMetrics(0), USER32.GetSystemMetrics(1)]
+    if desktop[0] * 96 / dpi >= 840 and desktop[1] * 96 / dpi >= 640:
+        assert all(abs(n - expected) <= 5 for n, expected in zip(logical, [760, 520])), logical
+    return dict(client_px=[client.right, client.bottom], logical_px=logical, dpi=dpi,
+                desktop_px=desktop, resizable=False, maximizable=False)
+
+
+@contextmanager
+def network_denied_for_installer(setup):
+    """Temporary rule for this exact disposable EXE only; never alters firewall policy."""
+    command = str(Path(os.environ["SystemRoot"]) / "System32" / "netsh.exe")
+    name = f"YWD-Nova-hosted-QA-{uuid.uuid4()}"
+    notification = subprocess.run(
+        [command, "advfirewall", "firewall", "add", "rule", "name=" + name,
+         "dir=out", "action=block", "program=" + str(setup), "enable=yes", "profile=any"],
+        capture_output=True, timeout=15,
+    )
+    if notification.returncode:
+        # The test still runs, but cannot claim network isolation.
+        yield {"application_egress_denied": False, "reason": "Could not add bounded test firewall rule"}
+        return
+    try:
+        # A rule is meaningful only on a host with Windows Firewall enabled.
+        probe = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+             "$p=@(Get-NetFirewallProfile -PolicyStore ActiveStore); if ($p.Count -gt 0 -and "
+             "@($p | Where-Object { $_.Enabled -ne 'True' }).Count -eq 0) { exit 0 }; exit 3"],
+            capture_output=True, timeout=20,
+        )
+        yield {"application_egress_denied": probe.returncode == 0,
+               "scope": "exact Setup executable only; not a host-wide offline test"}
+    finally:
+        removed = subprocess.run(
+            [command, "advfirewall", "firewall", "delete", "rule", "name=" + name,
+             "program=" + str(setup)], capture_output=True, timeout=15,
+        )
+        assert removed.returncode == 0, "Could not remove temporary installer firewall rule"
+
+
+@contextmanager
+def held_without_delete(path):
+    handle = win32file.CreateFile(str(path), win32con.GENERIC_READ,
+        win32con.FILE_SHARE_READ | win32con.FILE_SHARE_WRITE, None,
+        win32con.OPEN_EXISTING, win32con.FILE_ATTRIBUTE_NORMAL, None)
+    try:
+        yield
+    finally:
+        handle.Close()
+
+
+def owned_files(target):
+    return {p.relative_to(target).as_posix(): digest(p) for p in target.rglob("*") if p.is_file()}
+
+
+def capture(out, report, dialog, scenario):
+    image = out / (scenario + ".png")
+    dialog.capture_as_image().save(image)
+    report["screenshots"].append(dict(name=image.name, sha256=digest(image), **geometry(dialog)))
+
+
+def record(out, dialog, scenario):
+    rect = dialog.rectangle()
+    desktop_width, desktop_height = USER32.GetSystemMetrics(0), USER32.GetSystemMetrics(1)
+    # Keep persistent titles, choices, and terminal state in one real clip.
+    left, top = max(0, rect.left - 10), max(0, rect.top - 10)
+    right, bottom = min(desktop_width, rect.right + 10), min(desktop_height, rect.bottom + 10)
+    return record_region(out / (scenario + ".mp4"), (left, top, right-left, bottom-top), 2)
+
+
+def video_receipt(out, report, scenario):
+    clip = out / (scenario + ".mp4")
+    assert clip.is_file() and clip.stat().st_size >= 4096, f"No recording for {scenario}"
+    report["videos"].append(dict(name=clip.name, sha256=digest(clip), bytes=clip.stat().st_size))
+
+
+def explorer_windows(target):
+    shell = win32com.client.Dispatch("Shell.Application")
+    handles = set()
+    for window in shell.Windows():
+        try:
+            if Path(window.Document.Folder.Self.Path).resolve() == target.resolve():
+                handles.add(int(window.HWND))
+        except (AttributeError, OSError, TypeError, pywintypes.com_error):
+            continue
+    return handles
+
+
+def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, open_folder=False,
+                   registered_default=False):
+    started = time.monotonic()
+    proc = nsis(setup, None if registered_default else target)
+    try:
+        owner = Application(backend="win32").connect(process=proc.pid, timeout=30)
+        window = owner.window(class_name="#32770", title_re=r"You Want Download .*")
+        window.wait("visible", timeout=30)
+        destination = window.child_window(class_name="Edit")
+        destination.wait("visible", timeout=12)
+        assert Path(destination.window_text()).resolve() == target.resolve(), "Unexpected destination in actual welcome"
+        capture(out, report, window, scenario+"-welcome")
+        visible_time = time.monotonic() - started
+        with record(out, window, scenario):
+            install = button(window, "Install")
+            clicked = time.monotonic()
+            install.click_input()
+            label(window, "Installation failed" if absent_error else "Installation completed")
+            outcome_time = time.monotonic() - clicked
+            capture(out, report, window, scenario+"-result")
+            if absent_error:
+                label(window, absent_error)
+                button(window, "Show technical details").click_input()
+                button(window, "Hide technical details")
+                capture(out, report, window, scenario+"-technical-details")
+            if open_folder:
+                # Evidence of the actual Shell dispatch, not just of the button.
+                before = explorer_windows(target)
+                button(window, "Open Install Folder").click_input()
+                handles = until(lambda: explorer_windows(target)-before, "Expected Explorer at actual installation path")
+                for hwnd in handles:
+                    win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+                window.set_focus()
+                report["checks"]["opened_exact_install_folder"] = True
+            button(window, "Close" if absent_error else "Finish").click_input()
+            rc = proc.wait(timeout=25)
+            assert (rc != 0) == bool(absent_error), f"{scenario} unexpected exit: {rc}"
+        video_receipt(out, report, scenario)
+        report["checks"][scenario] = dict(exit=rc, startup_to_welcome_seconds=round(visible_time, 3),
+            install_to_outcome_seconds=round(outcome_time, 3))
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+def ui_uninstall(target, out, report):
+    exe = target / "Uninstall.exe"
+    assert exe.is_file()
+    desktop = Desktop(backend="win32")
+    known = {w.handle for w in desktop.windows(class_name="#32770")}
+    proc = subprocess.Popen([str(exe)])
+    scenario = "candidate-interactive-uninstall"
+    try:
+        def find():
+            for candidate in desktop.windows(class_name="#32770"):
+                if not candidate.is_visible() or candidate.handle in known or "You Want Download" not in candidate.window_text():
+                    continue
+                dialog = desktop.window(handle=candidate.handle)
+                control = dialog.child_window(title_re=r"(?:&)?Uninstall", class_name="Button")
+                if control.exists(timeout=0) and control.is_visible():
+                    return dialog
+        window = until(find, "Actual NSIS uninstaller confirmation not found")
+        capture(out, report, window, scenario+"-confirmation")
+        with record(out, window, scenario):
+            start = time.monotonic()
+            button(window, "Uninstall").click_input()
+            label(window, "Uninstallation completed")
+            elapsed = time.monotonic() - start
+            capture(out, report, window, scenario+"-success")
+            button(window, "Finish").click_input()
+            until(lambda: not window.exists(timeout=0), "Uninstaller stayed open after Finish")
+        assert proc.wait(timeout=25) == 0
+        assert not (target/EXE).exists() and not exe.exists()
+        assert readreg(UNINSTALL, "InstallLocation") is None
+        video_receipt(out, report, scenario)
+        report["checks"][scenario] = dict(remove_to_outcome_seconds=round(elapsed, 3))
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("setup", "baseline", "portable", "out"):
+        parser.add_argument("--"+name, required=True, type=Path)
+    args = parser.parse_args()
+    if os.name != "nt" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
+        raise RuntimeError("Run only on disposable hosted Windows with an interactive desktop")
+    args.out.mkdir(parents=True, exist_ok=True)
+    setup, baseline, portable = [p.resolve(strict=True) for p in (args.setup, args.baseline, args.portable)]
+    assert shutil.which("ffmpeg"), "Native videos require FFmpeg"
+    assert digest(baseline) == BASELINE_SETUP_SHA and baseline.stat().st_size == BASELINE_SETUP_BYTES
+    assert setup.stat().st_size <= 7_500_000
+    assert readreg(UNINSTALL, "InstallLocation") is None, "Refusing to touch an existing installation"
+    image = lambda p: {"sha256": digest(p), "bytes": p.stat().st_size}
+    report = dict(passed=False, candidate_commit=os.getenv("GITHUB_SHA"), ci_run_id=os.getenv("GITHUB_RUN_ID"),
+                  runner=platform.platform(), setup=image(setup), baseline_setup=image(baseline),
+                  portable=image(portable), checks={}, screenshots=[], videos=[])
+    try:
+        with tempfile.TemporaryDirectory(prefix="nova lifecycle ", ignore_cleanup_errors=True) as folder:
+            root = Path(folder)
+            fresh = root / "Fresh نصب in another folder"
+            install = root / "Existing مسیر with spaces"
+            candidate = root / "Nova-Setup-Isolated.exe"
+            shutil.copyfile(setup, candidate)
+            assert image(setup) == image(candidate)
+            # Disposable user documents: preserved even if an installation/UI step fails.
+            downloaded = root / "Downloads" / "do not remove.bin"
+            downloaded.parent.mkdir()
+            downloaded.write_bytes(b"Nova QA: preexisting user-owned download")
+            preserve = {downloaded: digest(downloaded)}
+            try:
+                with network_denied_for_installer(candidate) as isolated:
+                    report["checks"]["fresh-egress"] = isolated
+                    setup_scenario(candidate, fresh, args.out, report, "candidate-fresh", open_folder=True)
+                installed(fresh, VERSION)
+                assert digest(fresh/EXE) == image(portable)["sha256"]
+                ui_uninstall(fresh, args.out, report)
+                baseline_start = time.monotonic()
+                run_setup(baseline, install, BASELINE_VERSION)
+                report["checks"]["public-baseline-silent-fixture"] = dict(elapsed_seconds=round(time.monotonic()-baseline_start,3))
+                assert digest(install/EXE) == BASELINE_EXE_SHA
+                preserved_in_folder = install / "do not remove.txt"
+                preserved_in_folder.write_bytes(b"Nova QA: unrelated documents inside the install folder")
+                preserve[preserved_in_folder] = digest(preserved_in_folder)
+                prior = owned_files(install)
+                with held_without_delete(install/"Uninstall.exe"):
+                    setup_scenario(candidate, install, args.out, report, "candidate-failed-manual-upgrade",
+                                   registered_default=True,
+                                   absent_error="Setup could not replace the uninstaller. Close Uninstall and try again.")
+                installed(install, BASELINE_VERSION)
+                assert owned_files(install) == prior, "Failure left changes in the owned installation or user documents"
+                report["checks"]["real-second-replacement-rollback"] = True
+                setup_scenario(candidate, install, args.out, report, "candidate-retry-manual-upgrade",
+                               registered_default=True)
+                installed(install, VERSION)
+                assert digest(install/EXE) == image(portable)["sha256"]
+                report["checks"]["upgraded-payload"] = {name:image(install/name) for name in [EXE,"Uninstall.exe"]}
+                # Preserve evidence and exercise normal uninstall once more, with a pre-existing user file.
+                uninstall(install)
+                for path, before in preserve.items():
+                    assert path.is_file() and digest(path) == before, f"Uninstall altered a non-owned document: {path.name}"
+                report["checks"]["uninstall-preserved-user-files"] = True
+            finally:
+                # Only touch the unique test directory and exact portably verified executable.
+                active = readreg(UNINSTALL, "InstallLocation")
+                if active and Path(active).resolve() in (fresh, install):
+                    uninstall(Path(active))
+            report["passed"] = True
+    except Exception as error:
+        report["error"] = repr(error)
+        raise
+    finally:
+        write_json(args.out/"nova-installer-lifecycle-results.json", report)
+
+if __name__ == "__main__":
+    main()

@@ -90,3 +90,51 @@ jobs:
           name: nova-stageb-native-installer-upgrade
           path: evidence
           if-no-files-found: warn
+  interactive-lifecycle:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feat/ywd-v') && endsWith(github.ref, '-preview')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision native installer acceptance tools
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'Installer QA dependencies failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Install, roll back a real sharing violation, upgrade, and uninstall
+        shell: pwsh
+        env:
+          PACKAGE_ARTIFACT_ID: ${{ inputs.artifact-id }}
+          PYTHONUTF8: '1'
+        run: |
+          if ($env:PACKAGE_ARTIFACT_ID -notmatch '^[1-9][0-9]*$') { throw 'Expected same-run artifact ID' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.37-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.37/You-Want-Download-0.5.37-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '43bbf4d0fe765c04aa5fe04fac0c8e90c213d80afa7096a90a5339ad584b52a6') {
+            throw 'Published v0.5.37 installer checksum mismatch'
+          }
+          $setup = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-x64-Setup.exe -Recurse)
+          $portable = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-Portable.exe -Recurse)
+          if ($setup.Count -ne 1 -or $portable.Count -ne 1) { throw 'Wrong candidate artifact contents' }
+          python tests/windows_nova_installer_lifecycle.py --baseline $baseline --setup $setup[0].FullName --portable $portable[0].FullName --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Native installer lifecycle failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-stageb-interactive-installer-lifecycle
+          path: evidence
+          if-no-files-found: warn

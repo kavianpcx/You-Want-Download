@@ -321,6 +321,12 @@ jobs:
       - name: Test bundle-based native handshake and 200-link review while minimized
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_browser_handoff.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --source . --native-helper nova-native/extension-dist/ywd-browser-host.exe --extension nova-native/extension-dist/browser-extension --out nova-native/evidence/Browser-Handoff
+      - name: Verify native cleanup consent, locked files and retained data
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
+        run: python tests/windows_nova_cleanup.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Cleanup
+      - name: Record natural startup from the exact packaged app
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
+        run: python tests/windows_premium_natural_startup.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Startup --records 10000
       - name: Capture the exact native responsive app, themes and RTL
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_premium_uia_gallery.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Native-Gallery
