@@ -356,13 +356,25 @@ jobs:
           Expand-Archive -Path "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip" -DestinationPath nova-native/extension-dist
       - name: Check genuine browser management pages and packaged setup
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
-        run: python tests/windows_nova_browser_management.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Browser-Management
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_browser_management.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Browser-Management
+          }
       - name: Record actual native transfer through a network stall and recovery
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
-        run: python tests/windows_nova_progress.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Progress
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_progress.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Progress
+          }
       - name: Test bundle-based native handshake and 200-link review while minimized
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
-        run: python tests/windows_nova_browser_handoff.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --source . --native-helper nova-native/extension-dist/ywd-browser-host.exe --extension nova-native/extension-dist/browser-extension --out nova-native/evidence/Browser-Handoff
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_browser_handoff.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --source . --native-helper nova-native/extension-dist/ywd-browser-host.exe --extension nova-native/extension-dist/browser-extension --out nova-native/evidence/Browser-Handoff
+          }
       - name: Measure exact-ID pause and cancellation in an isolated Chromium fixture
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         shell: pwsh
@@ -375,8 +387,9 @@ jobs:
         shell: pwsh
         run: |
           if (-not (Test-Path -LiteralPath $env:YWD_CHROME_FOR_TESTING -PathType Leaf)) { throw 'Expected same-job pinned Chrome for Testing' }
-          python tests/windows_nova_browser_artifact_review.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --helper nova-native/extension-dist/ywd-browser-host.exe --browser "$env:YWD_CHROME_FOR_TESTING" --extension nova-native/extension-dist/browser-extension --source . --out nova-native/evidence/Browser-Artifact-Review
-          if ($LASTEXITCODE -ne 0) { throw 'Exact browser artifact review acceptance failed' }
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_browser_artifact_review.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --helper nova-native/extension-dist/ywd-browser-host.exe --browser "$env:YWD_CHROME_FOR_TESTING" --extension nova-native/extension-dist/browser-extension --source . --out nova-native/evidence/Browser-Artifact-Review
+          }
       - name: Record actual Chromium request attribution without taking ownership
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         shell: pwsh
