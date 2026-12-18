@@ -82,6 +82,50 @@ def current_windows(desktop,image):
     return result
 
 
+# This only dismisses visible, non-authentication browser onboarding controls
+# in the disposable runner profile. No browser policy/profile files are changed.
+ONBOARDING_ACTIONS = (
+    'Stay signed out', 'Continue without signing in', 'Not now',
+    'Skip', 'No, thanks', 'Continue', 'Next', 'Done', 'Finish',
+    'Start browsing',
+)
+
+
+def wait_for_omnibox(desktop, image, report):
+    seen = set()
+
+    def find():
+        windows = current_windows(desktop, image)
+        foreground = ctypes.windll.user32.GetForegroundWindow()
+        windows.sort(key=lambda w: w.handle != foreground)
+        for wnd in windows:
+            if any(c.is_visible() and c.window_text() in (
+                    'Address and search bar', 'Address or search bar', 'Search or enter web address')
+                    for c in wnd.descendants(control_type='Edit')):
+                return wnd
+        # First-run browser screens have no address bar. Follow named native
+        # dismissal controls only; never click Sign in, Import, or Accept.
+        for wnd in windows:
+            visible = [c for c in wnd.descendants(control_type='Button')
+                       if c.is_visible() and c.is_enabled()]
+            for label in ONBOARDING_ACTIONS:
+                button = next((c for c in visible if c.window_text() == label), None)
+                if button is None:
+                    continue
+                page = (wnd.handle, str(wnd.window_text()), label,
+                        tuple(c.window_text() for c in visible))
+                if page in seen:
+                    continue
+                wnd.set_focus()
+                button.click_input()
+                seen.add(page)
+                report.append(label)
+                time.sleep(.65)
+                return None
+        return None
+
+    return wait(find, 'Browser onboarding did not expose a genuine omnibox', 30)
+
 def close_runner_browser(image):
     candidate=[p for p in psutil.process_iter(['name','pid']) if (p.info['name'] or '').lower()==image]
     for process in candidate:
@@ -140,11 +184,6 @@ def run(exe,out):
                 detected={bid for bid,label in NAMES.items() if label in entries}
                 send_keys('{ESC}')
                 if not detected:raise RuntimeError('No real supported installed browser detected')
-                def focus_visible_browser(image):
-                    windows=current_windows(desk,image)
-                    focused=ctypes.windll.user32.GetForegroundWindow()
-                    return next((w for w in windows if w.handle==focused),None) or next(iter(windows),None)
-
                 for bid in BROWSERS:
                     image,family,expected=BROWSERS[bid]
                     result=report['browsers'][bid]={}
@@ -199,12 +238,15 @@ def run(exe,out):
                             wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
                                 f'{bid} {phase}: clipboard was not updated by combined action',8)
                             assert wait(clipboard_text,'Address missing from clipboard',5)==expected
-                            wnd=wait(lambda:focus_visible_browser(image),
-                                f'{bid} {phase}: no real browser window after fallback launch',30)
+                            onboarding=result.setdefault(f'{phase}_onboarding_actions', [])
+                            wnd=wait_for_omnibox(desk,image,onboarding)
+                            assert wait(clipboard_text,'Address missing after browser onboarding',5)==expected
                             wnd.set_focus()
                             # The operator's documented browser action: paste the actual copied
                             # text. The test does not send an alternative target or change policy.
-                            send_keys('^l^v{ENTER}',pause=.12)
+                            send_keys('^l',pause=.12)
+                            send_keys('^v',pause=.12)
+                            send_keys('{ENTER}',pause=.12)
                             addressed = wnd.handle
                             def opened_extensions():
                                 return next((w for w in current_windows(desk,image)

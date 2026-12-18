@@ -16,7 +16,8 @@ import winreg
 from playwright.sync_api import sync_playwright
 from comtypes import COMError
 import psutil
-from pywinauto import Desktop
+from PIL import Image, ImageGrab
+from pywinauto import Desktop, mouse
 import win32api
 import win32con
 from windows_design_v2_qa import pick, screen_mode, wait
@@ -80,6 +81,43 @@ def temporary_native_registration(path):
                 else:
                     try:winreg.DeleteValue(key,'')
                     except FileNotFoundError:pass
+
+
+def extension_icon_point(wnd, path):
+    """Locate the installed pinned action by matching its actual icon pixels."""
+    r=wnd.rectangle()
+    left=max(0,r.left,r.right-440);top=max(0,r.top)
+    right=min(win32api.GetSystemMetrics(0),r.right)
+    bottom=min(win32api.GetSystemMetrics(1),r.bottom,top+105)
+    if right-left<80 or bottom-top<50:
+        return None
+    screen=ImageGrab.grab(bbox=(left,top,right,bottom)).convert('RGB')
+    px=screen.load()
+    def blue(red,green,blue_channel):
+        return blue_channel-red>35 and green-red>4 and blue_channel>120
+    source=Image.open(path).convert('RGBA')
+    best=(0,None)
+    for size in (16,20,24,32):
+        icon=source.resize((size,size),Image.Resampling.LANCZOS)
+        ink=[(x,y) for y in range(size) for x in range(size)
+             if (rgb:=icon.getpixel((x,y)))[3]>155 and blue(*rgb[:3])]
+        if len(ink)<10:
+            continue
+        sx,sy=ink[len(ink)//2]
+        for y in range(sy,min(screen.height-size+sy,90)):
+            for x in range(sx,screen.width-size+sx):
+                if not blue(*px[x,y]):
+                    continue
+                x0,y0=x-sx,y-sy
+                hits=sum(blue(*px[x0+dx,y0+dy]) for dx,dy in ink)
+                coverage=hits/len(ink)
+                if coverage<.70:
+                    continue
+                outside=sum(blue(*px[x0+dx,y0+dy]) for dy in range(size) for dx in range(size))
+                score=2*hits/(len(ink)+outside)
+                if score>best[0]:
+                    best=(score,(left+x0+size//2,top+y0+size//2))
+    return best[1] if best[0]>=.68 else None
 
 
 def run(exe,helper,source,out,extension):
@@ -173,10 +211,24 @@ def run(exe,helper,source,out,extension):
                     try:
                         chrome=display('light')
                         def extension_action():
-                            return next((control for control in chrome.descendants(control_type='Button')
-                                if 'you want download' in control.window_text().lower() and control.is_visible()),None)
-                        action=wait(extension_action,'Pinned native Chrome extension action unavailable',12)
-                        action.click_input(button='right')
+                            # Chromium exposes this action as Button, ToolBar
+                            # item, or a differently named UIA control depending
+                            # on the Chrome version. The toolbar icon fallback
+                            # still clicks the genuine app action, not the page.
+                            top=chrome.rectangle().top
+                            return next((control for control in chrome.descendants()
+                                if 'you want download' in control.window_text().lower()
+                                and control.is_visible() and control.rectangle().top<top+105),None)
+                        chrome.set_focus()
+                        action=extension_action()
+                        if action:
+                            action.click_input(button='right')
+                            report['handshake_locator']='native toolbar accessibility'
+                        else:
+                            point=wait(lambda:extension_icon_point(chrome,extension/'appicon-16.png'),
+                                'Pinned native Chrome extension icon not located in the toolbar',10)
+                            mouse.click(button='right', coords=point)
+                            report['handshake_locator']='native toolbar icon match'
                         def test_connection_item():
                             for root in [chrome,*desktop.windows()]:
                                 try:
@@ -190,15 +242,14 @@ def run(exe,helper,source,out,extension):
                             return None
                         wait(test_connection_item,'Native extension context menu did not offer the handshake',12).click_input()
                         def native_host_responded():
-                            current=extension_action()
-                            if not current:
-                                return None
-                            labels=[current.window_text(),current.element_info.name]
-                            try:
-                                tooltip=current.element_info.element.CurrentHelpText
-                            except COMError:
-                                tooltip=''
-                            return next((label for label in [*labels,tooltip] if label and 'native host responded' in label.lower()),None)
+                            # Read the installed extension's live title to
+                            # observe the actual native-menu result. This does
+                            # not trigger an action or send a host message.
+                            title=worker.evaluate("""async () => {
+                                const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+                                return chrome.action.getTitle(tab && tab.id ? {tabId:tab.id} : {});
+                            }""")
+                            return title if 'native host responded' in title.lower() else None
                         receipt=wait(native_host_responded,'Installed extension did not report a positive real host response',18)
                         assert not (config/'browser-inbox'/'review.json').exists()
                         report['checks']['installed-extension-real-native-handshake']='pass'
@@ -249,9 +300,14 @@ def run(exe,helper,source,out,extension):
                         assert not any(w.is_visible() for w in desktop.windows(title=REVIEW)),'Drag unexpectedly triggered import'
                         chrome_capture(chrome,'installed-windows-chromium-dragged','light')
                         report['checks']['grip-movement-without-import']='pass'
-                        main.minimize()
-                        assert ctypes.windll.user32.IsIconic(ctypes.c_void_p(main.handle)), 'Source app not actually minimized'
+                        # OS minimizes the exact main HWND asynchronously.
+                        # Wait for the actual window state rather than the UIA
+                        # wrapper return; browser focus must not restore it.
+                        hwnd=ctypes.c_void_p(main.handle)
+                        assert ctypes.windll.user32.ShowWindowAsync(hwnd, win32con.SW_MINIMIZE), 'Could not request native minimize'
+                        wait(lambda:ctypes.windll.user32.IsIconic(hwnd),'Source app not actually minimized',6)
                         page.bring_to_front(); chrome.set_focus()
+                        assert ctypes.windll.user32.IsIconic(hwnd), 'Browser focus restored the source app before import'
                         page.mouse.click(after['x']+16,after['y']+min(20,after['height']/2))
                         modal=wait(lambda:next((w for w in desktop.windows(title=REVIEW) if w.is_visible() and
                             psutil.Process(w.element_info.process_id).ppid()==app.pid),None),

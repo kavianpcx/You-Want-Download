@@ -39,6 +39,14 @@ def size_for(path):
 class Workload(ThreadingHTTPServer):
     daemon_threads = True
 
+    def handle_error(self, request, client_address):
+        # Pausing and intentionally dropping an active Range may close the
+        # connection while HTTPServer is waiting for the next keep-alive request.
+        import sys
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            return
+        return super().handle_error(request, client_address)
+
     def __init__(self):
         super().__init__(('127.0.0.1', 0), Fixture)
         self.lock = Lock()
@@ -248,12 +256,9 @@ def main(exe, out, native_helper):
                     press(w,'Settings')
                     click(w,'Network',('TabItem','Button'))
                     control=pick(w,'Adaptive connections',('CheckBox','Button'))
-                    try:
-                        control.iface_toggle.Toggle()
-                    except Exception:
-                        control.click_input()
-                    # Settings deliberately keep edits as a draft until Save.
-                    press(w,'Save settings')
+                    # V2 intentionally hides the shared submit control and
+                    # saves ordinary checkbox changes on a real change event.
+                    control.click_input()
                     wait(lambda:bool(state().get('settings',{}).get('segmentsAuto'))==auto,
                          'Adaptive Connections preference did not persist',12)
                     press(w,'All downloads')
@@ -326,11 +331,19 @@ def main(exe, out, native_helper):
                                 retried.add(n)
                                 source.allow_retry.add('/'+n)
                                 press(w,'Failed')
-                                failures=wait(lambda:[c for c in w.descendants()
-                                    if c.element_info.control_type=='Button' and c.window_text()=='Retry' and c.is_visible()],
-                                    'No Retry button for failed fixture transfer',10)
-                                assert len(failures)==1,[c.window_text() for c in failures]
-                                failures[0].click_input()
+                                # The inspector can also expose Retry. Bind to the
+                                # exact failed download row, not any visible Retry.
+                                def file_retry():
+                                    for row in w.descendants(control_type='DataItem'):
+                                        if not row.is_visible():
+                                            continue
+                                        if not any(c.window_text()==f'Select {n}' for c in row.descendants(control_type='CheckBox')):
+                                            continue
+                                        return next((c for c in row.descendants(control_type='Button')
+                                                     if c.window_text()=='Retry' and c.is_visible() and c.is_enabled()),None)
+                                    return None
+                                wait(file_retry, f'No row Retry button for {n}',12).click_input()
+                                wait(lambda: not persisted_status(n,'error'), f'Retry did not change {n} status',15)
                                 press(w,'All downloads')
                         if all(j['status']=='completed' and not j.get('cleanupPending') for j in current.values()):
                             first_complete=time.monotonic()

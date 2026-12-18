@@ -19,8 +19,8 @@ from windows_design_v2_qa import click, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
 
 LIVE='nova-actual-active'
-NAMES={LIVE:'Nova real transfer.bin', 'nova-paused':'Nova paused partial.bin',
-       'nova-complete':'Nova completed.bin','nova-queued':'Nova not started.bin','nova-paused-empty':'Nova paused empty.bin'}
+NAMES={LIVE:'Nova 02 real transfer.bin', 'nova-paused':'Nova 03 paused partial.bin',
+       'nova-complete':'Nova 04 completed.bin','nova-queued':'Nova 05 not started.bin','nova-paused-empty':'Nova 06 paused empty.bin'}
 SIZE=8 * 1024 * 1024
 AT_STALL=2 * 1024 * 1024
 CHUNK=bytes(range(256))*256
@@ -75,9 +75,9 @@ def rc(w):
     return (r.left,r.top,r.right,r.bottom)
 
 
-def current_rows(wnd):
+def current_rows(grid):
     found={}
-    for element in wnd.descendants(control_type='DataItem'):
+    for element in grid.descendants(control_type='DataItem'):
         label=element.window_text()
         for name in NAMES.values():
             if label.startswith('Select '+name) and element.is_visible():
@@ -93,8 +93,8 @@ def rail(row_control):
                  e.is_visible() and e.rectangle().height()>0 and e.rectangle().width()>0),None)
 
 
-def snapshot(wnd):
-    rows=current_rows(wnd)
+def snapshot(grid):
+    rows=current_rows(grid)
     assert rows,'A mixed-state row vanished from the native accessibility tree'
     items=[]
     for i,element in enumerate(rows):
@@ -227,10 +227,10 @@ def run(exe,out):
             # fixtures near the first visible boundary and interact at a
             # non-zero scroll position.
             for index in range(50):
-                name=f'Nova untouched history {index+1:02d}.bin'
+                name=f'Nova {index:02d} earlier history.bin' if index<2 else f'Nova untouched history {index+1:02d}.bin'
                 seeded.append(dict(id=f'nova-history-{index}',fileName=name,url=f'{url}?history={index}',
                     directory=str(dest),target=str(dest/name),status='paused',total=SIZE,downloaded=0,
-                    createdAt=(f'2026-12-01T10:01:0{index}Z' if index<3 else '2026-12-01T09:00:00Z')))
+                    createdAt=(f'2026-12-01T10:01:0{index}Z' if index<2 else '2026-12-01T09:00:00Z')))
             # The live row is paused until the real Play control is clicked;
             # begin both video and instrumentation before any payload arrives.
             seeded[0]['status']='paused'
@@ -248,30 +248,74 @@ def run(exe,out):
                    if w.is_visible() and w.element_info.process_id==proc.pid),None),'Native app window missing',35)
                 work=wintypes.RECT();user32=ctypes.windll.user32
                 if not user32.SystemParametersInfoW(0x0030,0,ctypes.byref(work),0):raise ctypes.WinError()
-                width,height=min(1280,work.right-work.left-32),min(850,work.bottom-work.top-30)
+                width,height=min(1280,work.right-work.left-32),min(980,work.bottom-work.top-30)
+                width,height=width//2*2,height//2*2
                 assert width>=850 and height>=650,(width,height)
                 assert user32.SetWindowPos(ctypes.c_void_p(wnd.handle),0,work.left+12,work.top+10,width,height,0x14)
                 wnd.set_focus()
                 pick(wnd,'Search or paste a link',('Button',),True,25)
+                # The engine snapshots a map and default ordering isn't a
+                # fixture contract. Set an actual sort in the app, before
+                # recording, so mixed rows are adjacent and don't reorder.
+                click(wnd,'Filter and sort',('Button',),False,12)
+                click(wnd,'Name',('Button',),False,12)
+                click(wnd,'Filter and sort',('Button',),False,12)
                 grid=pick(wnd,'Downloads',('DataGrid','Table'),False,15)
-                initial=wait(lambda:current_rows(wnd),'Actual mixed-state fixture rows are absent',20)
-                original_top=initial[0].rectangle().top
-                # A real native wheel gesture, with recent fixture rows above the mixed set.
+                initial=wait(lambda:current_rows(grid),'Actual mixed-state fixture rows are absent',20)
+                original_positions=[rc(row) for row in initial]
+                report['native_scroll']=dict(grid=rc(grid), before=original_positions, attempts=[])
+                original_top=original_positions[0][1]
                 gr=grid.rectangle()
-                mouse.scroll(coords=((gr.left+gr.right)//2,original_top+25),wheel_dist=-1)
-                shifted=wait(lambda:(rows:=current_rows(wnd)) and rows[0].rectangle().top<=original_top-10 and rows,
-                             'Native grid did not scroll forward',8)
+                assert all(a[3]==b[1] for a,b in zip(original_positions,original_positions[1:])), original_positions
+                assert original_top>gr.top+20, ('No native rows above the anchored fixture',original_positions,rc(grid))
+                hover=((gr.left+gr.right)//2,gr.top+min(160,gr.height()//2))
+                mouse.move(coords=hover)
+                time.sleep(.15)
+                target_top=gr.top+max(16,min(72,(gr.height()-(original_positions[-1][3]-original_top))//2))
+                # Use genuine high-resolution Win32 wheel input, not a
+                # programmatic DOM scroll. Full 120-unit notches can move
+                # multiple rows and clip a participant on a compact desktop.
+                # Wait after each delivery for WebView wheel composition.
+                wheel=ctypes.windll.user32.mouse_event
+                wheel.argtypes=[wintypes.DWORD,wintypes.DWORD,wintypes.DWORD,wintypes.DWORD,ctypes.c_size_t]
+                top=original_top
+                settled=None
+                for attempt in range(12):
+                    delta=(-1 if top>target_top else 1)*(120 if attempt==5 and top==original_top else 40)
+                    wheel(0x0800,0,0,delta & 0xFFFFFFFF,0)
+                    time.sleep(.40)
+                    rows=current_rows(grid)
+                    measured=[rc(row) for row in rows] if rows else None
+                    report['native_scroll']['attempts'].append(dict(wheel_delta=delta, rows=measured))
+                    if measured:
+                        top=measured[0][1]
+                        dy=original_top-top
+                        if (dy>=10 and all(b[1]==a[1]-dy and b[3]==a[3]-dy
+                                          for a,b in zip(original_positions,measured))
+                            and top>=gr.top+4 and measured[-1][3]<=gr.bottom-4):
+                            settled=measured
+                            break
+                    else:
+                        # Return by one incremental gesture if the prior
+                        # gesture sent the anchor out of UIA view.
+                        wheel(0x0800,0,0,(-delta) & 0xFFFFFFFF,0)
+                        time.sleep(.40)
+                if settled is None:
+                    img=out/'native-scroll-diagnostic.png'
+                    wnd.capture_as_image().save(img)
+                    manifest.add_window(img,wnd,'Diagnostic: native scroll gate failed','classic','en')
+                    raise AssertionError(f'Native grid did not settle with all mixed rows visibly scrolled: {report["native_scroll"]}')
                 mouse.move(coords=(gr.left+14,gr.top-12)) # no hover veil on the pixels being inspected
-                scroll_delta=original_top-shifted[0].rectangle().top
+                scroll_delta=original_top-settled[0][1]
                 click(wnd,'Select '+NAMES['nova-paused'],('CheckBox',),False,12)
                 mouse.move(coords=(gr.left+14,gr.top-12))
-                pre=snapshot(wnd)
+                pre=snapshot(grid)
                 assert pre[1]['checked']==1 and pre[1]['rail'] and pre[0]['rail'] is None,pre
                 assert all(item['rail'] is None for item in pre[2:]),pre
-                assert pre[0]['row'][1]==shifted[0].rectangle().top
+                assert [item['row'] for item in pre]==settled, 'Selecting while scrolled moved the native list'
                 expected_rows=[s['row'] for s in pre]
                 def inspect_active():
-                    values=snapshot(wnd)
+                    values=snapshot(grid)
                     assert [s['row'] for s in values]==expected_rows, 'An active update moved native row or scroll geometry'
                     assert values[1]['checked']==1 and values[1]['rail']==pre[1]['rail']
                     assert all(s['rail'] is None for s in values[2:]), 'An inactive row has an accessible progress rail'
@@ -306,7 +350,7 @@ def run(exe,out):
                     screenshot('native-active-after-stall')
                     wait(lambda:(dest/NAMES[LIVE]).exists(),'Verified file missing after response resumed',17)
                     def completion():
-                        values=snapshot(wnd)
+                        values=snapshot(grid)
                         assert [s['row'] for s in values]==expected_rows,'Completion moved the native list'
                         return values if values[0]['rail'] is None and 'Completed' in values[0]['labels'] else None
                     completed=wait(completion,'Completed row did not settle with track hidden',9)

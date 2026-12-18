@@ -417,7 +417,10 @@ def verify(args, out, report, temp):
         assert 0<paused["downloaded"]<len(DATA)
         expected["items"][-1]=paused
         action(old,"Updates")
-        install=pick(old,"Download and install",("Button",),True,14)
+        # v0.5.37's V2 controller labels an eligible action Retry after the
+        # active-download gate surfaces a recoverable failure. It retains the
+        # already verified offer; the user need not check/download it anew.
+        install=pick(old,"Retry",("Button",),False,14)
         wait(install.is_enabled,"Install control stayed disabled",20)
         started=time.monotonic()
         watcher=Thread(target=observer,daemon=True);watcher.start()

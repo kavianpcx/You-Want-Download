@@ -12,7 +12,7 @@ import tempfile
 import time
 import uuid
 
-from pywinauto import Application, Desktop
+from pywinauto import Desktop
 import pywintypes
 import win32gui
 import win32con
@@ -156,9 +156,18 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
     started = time.monotonic()
     proc = nsis(setup, None if registered_default else target)
     try:
-        owner = Application(backend="win32").connect(process=proc.pid, timeout=30)
-        window = owner.window(class_name="#32770", title_re=r"You Want Download .*")
-        window.wait("visible", timeout=30)
+        desktop = Desktop(backend="win32")
+
+        def welcome():
+            for candidate in desktop.windows(class_name="#32770", process=proc.pid, visible_only=True):
+                if not candidate.window_text().startswith("You Want Download"):
+                    continue
+                dialog = desktop.window(handle=candidate.handle)
+                marker = dialog.child_window(title="Install You Want Download", class_name="Static")
+                if marker.exists(timeout=0) and marker.is_visible():
+                    return dialog
+
+        window = until(welcome, "Unique visible Nova installer Welcome did not appear", seconds=35)
         destination = window.child_window(class_name="Edit")
         destination.wait("visible", timeout=12)
         assert Path(destination.window_text()).resolve() == target.resolve(), "Unexpected destination in actual welcome"

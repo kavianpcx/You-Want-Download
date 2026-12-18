@@ -34,7 +34,8 @@ def run(exe, out):
         user32.ShowWindow(taskbar, 0)
     try:
         with tempfile.TemporaryDirectory(prefix='ywd-uia-gallery-', ignore_cleanup_errors=True) as temp, ThreadingHTTPServer(('127.0.0.1',0), Handler) as server:
-            Thread(target=server.serve_forever, daemon=True).start()
+            serving = Thread(target=server.serve_forever, daemon=True)
+            serving.start()
             profile = Path(temp)
             cfg, _ = install_fixture(profile)
             prefs = cfg/'downloads.json'
@@ -328,6 +329,8 @@ def run(exe, out):
                 attempt('rtl',locale)
             finally:
                 subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'], capture_output=True, check=False)
+                server.shutdown()
+                serving.join(timeout=5)
     finally:
         if hide:
             user32.ShowWindow(taskbar,5)
