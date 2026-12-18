@@ -27,10 +27,7 @@ func TestDesktopIssuesOnlySealedMatchingObservation(t *testing.T) {
 	e.r.At = e.r.At.Add(delta)
 	e.d.Browser = IdentityForPeer(peer, key)
 	e.c.Browser, e.q.Browser = e.d.Browser, e.d.Browser
-	c, status := AssessReplay(e.now, e.c, e.a, e.d, e.q, e.p, e.r)
-	if status != MayPrepare {
-		t.Fatal(status)
-	}
+	c := protectedCandidateForTest(t, e)
 	nonce, digest, err := IssueApprovedObservation(peer, key, tx, e.d.ID, c)
 	if err != nil {
 		t.Fatal(err)

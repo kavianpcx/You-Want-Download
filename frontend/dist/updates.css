@@ -41,6 +41,15 @@ html[data-theme="cute"] .toast[data-tone="success"]{--notice-accent:var(--accent
  .notice-mark{color:CanvasText;border:1px solid CanvasText}
 }
 
+#updates-screen .update-buttons{flex-wrap:wrap}
+/* Keep ordinary status-message changes from shifting the action row. */
+html:not([data-interface-design=v2]) #updates-screen #update-status{min-block-size:2lh}
+
+.update-install-slot{display:inline-grid;max-inline-size:100%;min-inline-size:0}
+.update-install-slot>*{grid-area:1/1;min-inline-size:0}
+.update-install-slot .update-install-reserve{visibility:hidden;pointer-events:none;user-select:none;cursor:default}
+#updates-screen .update-install-slot :is(#install-update,.update-install-reserve){white-space:normal;overflow-wrap:anywhere}
+
 .update-progress{margin:8px 0 12px;width:100%;font-size:11px;color:var(--muted)}
 .update-progress[hidden]{display:none}
 .update-progress label{display:block;margin:0 0 4px}

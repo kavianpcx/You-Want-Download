@@ -7,6 +7,20 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
  const visualState = state => {if(updateScreen)updateScreen.dataset.updateState=state};
  visualState('idle');
  const check = byId('check-update'), install = byId('install-update');
+ // Reserve the localized install button's layout before offering an update.
+ // A background response must not put Install under a pointer on Check or
+ // Open releases. The sizing element is never visible, focusable or clickable.
+ const installSlot = document.createElement('span');
+ installSlot.className = 'update-install-slot';
+ const installReserve = document.createElement('span');
+ installReserve.className = 'primary-btn update-install-reserve';
+ installReserve.setAttribute('aria-hidden', 'true');
+ for (const child of install.children) installReserve.append(child.cloneNode(true));
+ installReserve.querySelector('span').textContent = 'Download and install';
+ // Original keeps Open releases in this row. Put the empty install slot
+ // last so it never separates two currently actionable buttons.
+ install.parentElement.append(installSlot);
+ installSlot.append(installReserve, install);
  const card = byId('update-notice'), title = byId('update-notice-title');
  const message = byId('update-notice-message'), live = byId('update-notice-live');
  const yes = byId('update-notice-yes'), no = byId('update-notice-no');

@@ -101,17 +101,20 @@ type Candidate struct {
 	// Observe-only eligibility. The downloader must enforce the same If-Match
 	// and approved origin/no-redirect policy on the actual GET and validate the
 	// complete SHA-256 before publication. This cannot authorize cancellation.
-	observed       time.Time
-	browser        BrowserIdentity
-	downloadID     int64
-	sealedArtifact TrustedArtifact
-	sealedETag     string
+	observed         time.Time
+	browser          BrowserIdentity
+	downloadID       int64
+	sealedArtifact   TrustedArtifact
+	sealedETag       string
+	nativeVerified   bool
+	evidenceDeadline time.Time
 }
 
 type Result string
 
 const (
 	MayPrepare     Result = "may-prepare"
+	MayProbe       Result = "may-probe"
 	NoConsent      Result = "no-consent"
 	Unsupported    Result = "unsupported"
 	Uncorrelated   Result = "uncorrelated"
@@ -211,9 +214,24 @@ func representation(headers http.Header, size int64) (string, bool) {
 // separately correlated one exact webRequest stream to one download. Chrome
 // exposes no authoritative RequestID↔DownloadItem.ID mapping. Ambiguous
 // matches must never be supplied to this function as exact correlation.
-func AssessReplay(now time.Time, consent Consent, artifact TrustedArtifact, download DownloadFact,
-	request RequestFact, response ResponseFact, replay ReplayFact) (Candidate, Result) {
-	var zero Candidate
+// ReplayPlan is a private sealed authority to check only HEAD metadata
+// for one exact, independently trusted representation. It cannot be filled
+// from a browser JSON URL. Go callers must provide locally authorized consent
+// and actual independently correlated privileged browser observations.
+type ReplayPlan struct {
+	artifact   TrustedArtifact
+	tag        string
+	browser    BrowserIdentity
+	downloadID int64
+	responseAt time.Time
+	deadline   time.Time
+}
+
+// PrepareReplayPlan stops before HTTP. Even success allows only a protected
+// conditional HEAD, never cancellation or a desktop body transfer.
+func PrepareReplayPlan(now time.Time, consent Consent, artifact TrustedArtifact, download DownloadFact,
+	request RequestFact, response ResponseFact) (ReplayPlan, Result) {
+	var zero ReplayPlan
 	if !consent.Granted || consent.Browser.Instance == "" || consent.Browser.Profile == "" ||
 		consent.Browser != download.Browser {
 		return zero, NoConsent
@@ -228,27 +246,61 @@ func AssessReplay(now time.Time, consent Consent, artifact TrustedArtifact, down
 	}
 	if !request.ExactBinding || request.RequestID == "" || request.RequestID != response.RequestID ||
 		request.Browser != download.Browser || request.DownloadID != download.ID ||
-		request.URL != download.URL || replay.URL != download.URL {
+		request.URL != download.URL {
 		return zero, Uncorrelated
 	}
 	if !fresh(download.Started, now) || !fresh(request.Time, now) || !fresh(response.At, now) ||
-		!fresh(replay.At, now) || response.At.Before(request.Time) || replay.At.Before(response.At) {
+		response.At.Before(request.Time) {
 		return zero, Stale
 	}
 	if artifact.Origin != origin || artifact.URL != download.URL || artifact.Size <= 0 ||
 		artifact.SHA256 == ([sha256.Size]byte{}) {
 		return zero, Untrusted
 	}
-	if response.Status != http.StatusOK || replay.Status != http.StatusOK ||
-		!replay.VerifiedTLS || !replay.CredentialFree || !replay.NoRedirect || !replay.PublicRouting {
+	if response.Status != http.StatusOK {
 		return zero, Representation
 	}
-	browserTag, browserOK := representation(response.Headers, artifact.Size)
-	replayTag, replayOK := representation(replay.Headers, artifact.Size)
-	if !browserOK || !replayOK || browserTag != replayTag || replay.IfMatch != browserTag {
+	browserTag, ok := representation(response.Headers, artifact.Size)
+	if !ok {
 		return zero, Representation
 	}
-	return Candidate{URL: artifact.URL, ETag: browserTag, Size: artifact.Size, SHA256: artifact.SHA256, observed: now, browser: download.Browser, downloadID: download.ID, sealedArtifact: artifact, sealedETag: browserTag}, MayPrepare
+	deadline := download.Started.Add(maxEvidenceAge)
+	for _, at := range []time.Time{request.Time, response.At} {
+		if at.Add(maxEvidenceAge).Before(deadline) {
+			deadline = at.Add(maxEvidenceAge)
+		}
+	}
+	return ReplayPlan{artifact: artifact, tag: browserTag, browser: download.Browser, downloadID: download.ID,
+		responseAt: response.At, deadline: deadline}, MayProbe
+}
+
+// AssessReplay describes an observation comparison only. External
+// ReplayFact fields do not seal a Candidate for a desktop preparation.
+func AssessReplay(now time.Time, consent Consent, artifact TrustedArtifact, download DownloadFact,
+	request RequestFact, response ResponseFact, replay ReplayFact) (Candidate, Result) {
+	plan, status := PrepareReplayPlan(now, consent, artifact, download, request, response)
+	if status != MayProbe {
+		return Candidate{}, status
+	}
+	return plan.assess(now, replay)
+}
+
+func (p ReplayPlan) assess(now time.Time, replay ReplayFact) (Candidate, Result) {
+	if replay.URL != p.artifact.URL {
+		return Candidate{}, Uncorrelated
+	}
+	if now.After(p.deadline) || !fresh(replay.At, now) || replay.At.Before(p.responseAt) {
+		return Candidate{}, Stale
+	}
+	if replay.Status != http.StatusOK || !replay.VerifiedTLS || !replay.CredentialFree || !replay.NoRedirect || !replay.PublicRouting {
+		return Candidate{}, Representation
+	}
+	tag, ok := representation(replay.Headers, p.artifact.Size)
+	if !ok || tag != p.tag || replay.IfMatch != p.tag {
+		return Candidate{}, Representation
+	}
+	return Candidate{URL: p.artifact.URL, ETag: p.tag, Size: p.artifact.Size, SHA256: p.artifact.SHA256,
+		observed: now, evidenceDeadline: p.deadline, browser: p.browser, downloadID: p.downloadID, sealedArtifact: p.artifact, sealedETag: p.tag}, MayPrepare
 }
 
 func (c Candidate) Digest() string { return hex.EncodeToString(c.SHA256[:]) }
@@ -256,7 +308,7 @@ func (c Candidate) Digest() string { return hex.EncodeToString(c.SHA256[:]) }
 // PreparedFor binds the evidence to a specific browser download and time.
 // A JSON-decoded Candidate cannot satisfy this check.
 func (c Candidate) PreparedFor(now time.Time, browser BrowserIdentity, id int64) bool {
-	return fresh(c.observed, now) && c.browser == browser && c.downloadID == id &&
+	return c.nativeVerified && fresh(c.observed, now) && now.Before(c.evidenceDeadline) && c.browser == browser && c.downloadID == id &&
 		c.URL == c.sealedArtifact.URL && c.Size == c.sealedArtifact.Size &&
 		c.SHA256 == c.sealedArtifact.SHA256 && c.ETag == c.sealedETag &&
 		browser.Instance != "" && browser.Profile != "" && id >= 0

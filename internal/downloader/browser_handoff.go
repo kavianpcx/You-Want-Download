@@ -3,9 +3,7 @@ package downloader
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -256,44 +254,6 @@ func (e *Engine) commitBrowserHandoff(now time.Time, proof BrowserCancellation) 
 	return id, nil
 }
 
-var blockedPublicNetworks = []netip.Prefix{
-	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"),
-	netip.MustParsePrefix("192.0.0.0/24"), netip.MustParsePrefix("192.0.2.0/24"),
-	netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
-	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"),
-}
-
-func dialPublicBrowserOrigin(ctx context.Context, network, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil || port != "443" {
-		return nil, errBrowserHandoff
-	}
-	addrs, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", host)
-	if err != nil || len(addrs) == 0 {
-		return nil, errBrowserHandoff
-	}
-	// The initial implementation is IPv4 only. Reject the entire lookup on
-	// any non-public result rather than trying an ambiguous mixed answer.
-	for _, addr := range addrs {
-		if !addr.Is4() || !addr.IsGlobalUnicast() || addr.IsPrivate() {
-			return nil, errBrowserHandoff
-		}
-		for _, prefix := range blockedPublicNetworks {
-			if prefix.Contains(addr) {
-				return nil, errBrowserHandoff
-			}
-		}
-	}
-	dialer := net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
-	for _, addr := range addrs {
-		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.String(), port))
-		if err == nil {
-			return conn, nil
-		}
-	}
-	return nil, errBrowserHandoff
-}
-
 type browserPinnedRoundTrip struct {
 	base http.RoundTripper
 	pin  browserTransferPin
@@ -352,11 +312,11 @@ func (e *Engine) downloadPinnedBrowserHandoff(ctx context.Context, j *Job, setti
 		!browserHandoffNetworkAllowed(settings, pin.URL) {
 		return errBrowserHandoff
 	}
-	transport := &http.Transport{
-		DialContext: dialPublicBrowserOrigin, DisableCompression: true, ForceAttemptHTTP2: true,
-		TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second,
-		IdleConnTimeout: 30 * time.Second, MaxIdleConnsPerHost: 4,
+	transport, err := browserhandoff.NewPinnedOriginTransport(pin.URL)
+	if err != nil {
+		return errBrowserHandoff
 	}
+
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: browserPinnedRoundTrip{base: transport, pin: pin},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

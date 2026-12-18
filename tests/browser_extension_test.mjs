@@ -20,7 +20,10 @@ deepEqual(collectLinks('x'.repeat(MAX_SELECTION + 1)), { links: [], limited: tru
 const manifest = JSON.parse(await readFile(new URL('../browser-extension/manifest.json', import.meta.url), 'utf8'));
 deepEqual(manifest.permissions, ['contextMenus', 'storage', 'nativeMessaging', 'activeTab', 'scripting']);
 equal(manifest.host_permissions, undefined);
-equal(manifest.optional_host_permissions, undefined);
+// Observation privilege is opt-in in the explicit browser page, never a
+// required/default capability and never a global host grant selected by JS.
+deepEqual(manifest.optional_permissions, ['downloads','webRequest']);
+deepEqual(manifest.optional_host_permissions, ['https://*/*']);
 equal(manifest.externally_connectable, undefined);
 equal(isInlineLink('https://files.example.org/archive.zip?token=abc'), true);
 for (const unsafe of ['http://127.1/a','http://[::1]/a','http://printer.local/a','http://printer/a','https://user@files.example.org/a','https://files.example.org/','https://foo.home.arpa/x','file:///x','data:text/plain,x','javascript:1']) equal(isInlineLink(unsafe), false, unsafe);

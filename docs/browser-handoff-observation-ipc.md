@@ -36,8 +36,8 @@ download queue effects. A real compiled helper without trusted Windows
 browser ancestry rejects a validly framed inquiry. Windows helper and inbox
 tests cross-compile; a genuine registered Windows receiving profile must still
 exercise the positive route. The user-facing producer UI, the per-profile
-extension capability exchange, the independently verified replay client and a
-live pause/cancel/commit bridge must still be completed and tested before any
+extension capability exchange, an independently verified protected replay result and a
+live pause/cancel/commit bridge must still be connected and tested before any
 browser-owner transfer is enabled.
 
 ## Deliberate user intake now available
@@ -82,5 +82,6 @@ genuine browser bytes independently, runs actual native No and Yes UI, and
 asserts no desktop transfer. Until that separate test executes successfully,
 there is no real Windows pair acceptance. It intentionally cannot certify an
 exclusive activated desktop transfer; that still requires observed anonymous
-GET correlation, a real protected replay check and verified zero-overlap
-ownership reconciliation.
+GET correlation, a real protected replay result and verified zero-overlap
+ownership reconciliation. The protected HEAD client and optional collector
+are tested independently; neither is an activated transfer.

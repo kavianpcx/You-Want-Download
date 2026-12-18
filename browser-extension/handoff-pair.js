@@ -1,7 +1,10 @@
+import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js';
+
 (() => {
  'use strict';
  const byId=id=>document.getElementById(id);
  const address=byId('address'), start=byId('start'), send=byId('send'), pairing=byId('pairing');
+ const observe=byId('observe'), replayStatus=byId('replay-status');
  const copy=byId('copy'), response=byId('response'), check=byId('check'), status=byId('status');
  const hex=/^[a-f0-9]{64}$/;
  let active=null, busy=false;
@@ -59,25 +62,51 @@
   if(busy||active)return;
   const url=validatedAddress(address.value.trim());
   if(!url){message('Enter a complete public HTTPS file address without a login or query.');return}
-  busy=true;start.disabled=true;
+  busy=true;start.disabled=true;observe.disabled=true;
+  let observer=null, invoked=false;
   try {
    // The optional browser permission is requested in the direct user
    // gesture. We never search unrelated history or intercept a page click.
-   if(!await chrome.permissions.request({permissions:['downloads']})){
-    message('Download permission not granted. No browser download was started.');return;
+   // Scope webRequest only to the independently chosen origin, never
+   // to browser history. The permission is requested in this user gesture.
+   const watching=observe.checked;
+   const request={permissions:watching?['downloads','webRequest']:['downloads']};
+   if(watching)request.origins=[url.origin+'/*'];
+   if(!await chrome.permissions.request(request)){
+    message('Permission not granted. No browser download was started.');return;
    }
    const key='ydArtifactSessionCapability';
    const existing=(await chrome.storage.session.get(key))[key];
    const profileKey=hex.test(existing||'')?existing:randomHex();
    if(profileKey!==existing)await chrome.storage.session.set({[key]:profileKey});
    // This is the single user-requested transfer and it is Chrome-owned.
-   const downloadId=await chrome.downloads.download({url:url.href,saveAs:false});
+   const args={url:url.href,saveAs:false};
+   if(watching){
+    // Random correlation tag only, never a URL, pin, nonce, or cookie.
+    const tag=randomHex();
+    observer=observeOneAnonymousRequest(chrome.webRequest,url.href,chrome.runtime.id,tag);
+    args.method='GET';
+    args.headers=[{name:observationHeader,value:tag}];
+   }
+   invoked=true;
+   const downloadId=await chrome.downloads.download(args);
    if(!Number.isSafeInteger(downloadId)||downloadId<0){message('The browser did not confirm a new download. Check browser Downloads.');return}
    active={url:url.href,downloadId,profileKey,transaction:crypto.randomUUID(),code:randomHex()};
    address.readOnly=true;
+   if(observer)observer.assignReturnedID(downloadId);
+   let replay;
    for(let i=0;i<5;i++){
-    if(await verifyOwnedItem())break;
+    const current=await verifyOwnedItem();
+    if(current){
+     replay=observer?.result(current);
+     if(!observer||replay?.status==='observed')break;
+    }
     await new Promise(resolve=>setTimeout(resolve,300));
+   }
+   if(observer){
+    replayStatus.textContent=replay?.status==='observed'?
+      'One exact anonymous browser response was observed. No desktop transfer is authorized.':
+      'Anonymous replay could not be verified. Your browser stays in control.';
    }
    await sendForReview();
   } catch(e) {
@@ -85,8 +114,8 @@
    if(active)send.hidden=false;
    // An error after requesting the transfer can be ambiguous. Never retry
    // initiating a browser download from this page automatically.
-   if(!active){address.readOnly=true;start.hidden=true;}
-  } finally {busy=false;start.disabled=!!active;}
+   if(!active&&invoked){address.readOnly=true;start.hidden=true;}
+  } finally {observer?.close();busy=false;start.disabled=!!active;observe.disabled=!!active;}
  };
  send.onclick=async()=>{
   if(busy||!active)return;

@@ -1,10 +1,10 @@
 # Browser-created transfer handoff: reservation capability only
 
-This candidate's direct-link review behavior is unchanged. The optional
-Chromium downloads permission is **not requested**, and browser-created
-downloads are never paused, cancelled, or claimed by this capability. No
-browser event listener, network probe, downloader job, or public-facing
-feature is enabled. A positive reservation reply means only that the native
+This receipt does not change ordinary direct-link review. The Chromium
+optional permissions are only available in the separately invoked review
+page, not through this reservation. Browser-created downloads are never
+paused, cancelled, or claimed by this capability. No network probe or
+downloader job is created by a reservation. A positive reservation reply means only that the native
 helper accepted a short-lived inbox receipt. It is not consent, ownership,
 proof of replayability, or evidence that a browser transfer was interrupted.
 

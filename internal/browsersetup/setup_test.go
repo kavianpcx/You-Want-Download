@@ -79,7 +79,7 @@ func TestPrepareRefreshProvenanceForScopedReviewAssets(t *testing.T) {
 	// Source comes from checked-in runtime files, not from constructing
 	// fixtures from the allowlist. This detects a page omitted by Prepare.
 	source := os.DirFS(filepath.Join("..", "..", "browser-extension"))
-	assets := []string{"handoff-pair.html", "handoff-pair.css", "handoff-pair.js"}
+	assets := []string{"handoff-pair.html", "handoff-pair.css", "handoff-pair.js", "anonymous-proof.js"}
 	root := t.TempDir()
 	dir, _, err := Prepare(root, source, nil)
 	if err != nil {

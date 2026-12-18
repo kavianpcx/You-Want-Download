@@ -14,15 +14,15 @@ from threading import Thread
 from playwright.sync_api import sync_playwright
 
 STUB = r"""
-window.qa = {permissions:0, downloads:[], searches:[], requests:[], mode:'allow'};
+window.qa = {permissions:0, grants:[], downloads:[], searches:[], requests:[], mode:'allow'};
 window.chrome = {
-  permissions: {request: async () => {qa.permissions++; return qa.mode !== 'deny';}},
+  permissions: {request: async grant => {qa.permissions++; qa.grants.push(grant); return qa.mode !== 'deny';}},
   storage: {session: {get:async()=>({}),set:async()=>{}}},
   downloads: {
     download:async arg=>{qa.downloads.push(arg);return 24;},
     search:async arg=>{
       qa.searches.push(arg);
-      return [{id:24,byExtensionId:'fixture',incognito:false,url:qa.downloads[0].url,
+      return [{id:24,byExtensionId:'a'.repeat(32),incognito:false,url:qa.downloads[0].url,
         finalUrl:qa.mode==='redirect'?'https://else.example/file.zip':qa.downloads[0].url,
         state:'in_progress',danger:'safe'}];
     },
@@ -30,8 +30,8 @@ window.chrome = {
     pause:()=>{throw new Error('test should not pause');}
   },
   runtime:{
-    id:'fixture',
-    getManifest:()=>({optional_permissions:['downloads']}),
+    id:'a'.repeat(32),
+    getManifest:()=>({optional_permissions:['downloads','webRequest']}),
     getPlatformInfo:async()=>({os:new URL(location.href).searchParams.has('linux')?'linux':'win'}),
     sendNativeMessage: async (_,p)=>{
       qa.requests.push(p);
@@ -101,6 +101,19 @@ def run(browser):
             page.wait_for_function("() => !document.getElementById('send').disabled")
             assert len(page.evaluate("qa.downloads")) == 1 and len(page.evaluate("qa.requests")) == 1
             assert not page.locator("#pairing").is_visible()
+            page.reload()
+            page.wait_for_function("() => !document.getElementById('start').disabled")
+            page.locator("#address").fill("https://publisher.example/sample.zip")
+            page.locator("#observe").check()
+            page.locator("#start").click()
+            page.wait_for_function("() => document.getElementById('status').textContent.includes('Could not start')")
+            assert page.evaluate("qa.grants") == [{
+                "permissions": ["downloads", "webRequest"],
+                "origins": ["https://publisher.example/*"],
+            }]
+            # This mock does not expose a working webRequest surface. An opt-in
+            # to unavailable proof may not fall through to a second route.
+            assert not page.evaluate("qa.downloads")
             page.goto(origin+"?linux")
             page.wait_for_function("() => document.getElementById('status').textContent.includes('only in supported Windows')")
             assert not page.locator("#start").is_visible()

@@ -86,3 +86,43 @@ a measured replay HEAD transport and exact cross-process event attribution
 must be implemented and tested before enabling cancellation. Report both
 the number of already-delivered browser bytes and any desktop replay
 bytes; exclusive ownership does not imply zero repeated payload.
+
+## Protected metadata and optional browser observation
+
+A successful in-process replay preflight now uses one real conditional
+HEAD rather than accepting a browser-supplied replay fact. The caller must
+hold a sealed plan from independent pinning, explicit exact-origin consent
+and verified browser request attribution, and must explicitly authorize the
+protected direct route. The transport is bounded, credential-free, does
+not follow redirects, does not read a response body and does not fall back
+to GET. It checks normal verified TLS, the same strong ETag and exact
+length, and stops on redirects, changed representations, cache/encoding
+ambiguity, proxies or non-public DNS results. This pinned direct IPv4
+socket policy is also reused by the durable downloader. A preflight
+success only authorizes the preparation capability; it never pauses or
+cancels the browser. Synthetically filling ReplayFact cannot produce an
+engine-usable Candidate.
+
+The paired Windows Chromium page optionally offers a concrete experiment
+for its one user-initiated browser download. The user must deliberately
+grant observation for that exact HTTPS origin. It sends a fresh random
+correlation header containing no URL, digest, session key or artifact
+secret. Genuine webRequest events must see the same extension initiator,
+exact GET, correlation header and request ID on a matching strong,
+identity-coded network response. Unexpected headers, cookies, referrer,
+redirects, cached/ambiguous responses or absence of that attribution fail
+closed. Header values are not exported or logged. A positive UI report is
+just local browser observation, not a desktop approval or a replay/cancel
+decision. The ordinary unchecked path sends no correlation header and does
+not request the observation permission.
+
+The hosted Chromium association fixture uses one real local HTTP request
+and the packaged collector. It reports whether Chrome actually exposed
+exact attribution or why the proof remained unavailable. Loopback HTTP is
+intentionally excluded from production replay eligibility, even if the
+browser attribution test passes. The real TLS Go test independently
+exercises conditional HEAD with a pinned test root/socket and exactly
+one operation. Neither is evidence of an activated transfer. Keep the
+browser in control until genuine browser attribution, protected replay,
+desktop final approval, cancellation, and durable recovery are connected
+and verified together.

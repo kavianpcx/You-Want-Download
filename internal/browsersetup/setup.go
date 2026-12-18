@@ -21,7 +21,7 @@ const Origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
 var files = []string{
 	"manifest.json", "appicon.png", "appicon-16.png", "appicon-32.png", "appicon-48.png", "appicon-128.png",
 	"links.js", "review.css", "review.html", "review.js", "selection-button.js", "worker.js",
-	"handoff-pair.html", "handoff-pair.css", "handoff-pair.js",
+	"handoff-pair.html", "handoff-pair.css", "handoff-pair.js", "anonymous-proof.js",
 }
 
 type Browser struct {

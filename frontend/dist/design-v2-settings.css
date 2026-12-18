@@ -349,10 +349,11 @@ html[data-interface-design=v2] #updates-screen .update-hint{
 }
 html[data-interface-design=v2] #updates-screen .update-hint[hidden]{display:none}
 html[data-interface-design=v2] #updates-screen .update-hint strong{font-weight:600;color:var(--v2-text)}
-html[data-interface-design=v2] #updates-screen .update-buttons{gap:8px;flex-wrap:wrap;margin:0;justify-content:end;align-self:center;max-inline-size:360px}
+html[data-interface-design=v2] #updates-screen .update-buttons{gap:8px;flex-wrap:wrap;margin:0;justify-content:end;align-self:start;max-inline-size:360px}
 @container update-card (max-width:660px){
  html[data-interface-design=v2] #updates-screen .v2-updates-summary{grid-template-columns:36px minmax(0,1fr)}
  html[data-interface-design=v2] #updates-screen .update-buttons{grid-column:2;justify-content:start;max-inline-size:none}
+ html[data-interface-design=v2] #updates-screen #update-status{min-block-size:2lh}
 }
 html[data-interface-design=v2] #updates-screen button{height:auto;min-block-size:var(--v2-control);white-space:normal;text-align:start}
 html[data-interface-design=v2] .v2-updates-summary h2{font:600 20px/1.35 var(--v2-font);margin:0}

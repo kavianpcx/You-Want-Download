@@ -46,9 +46,14 @@ func TestKnownArtifactIsPreparationOnly(t *testing.T) {
 func TestEligibleCandidateSealRejectsCallerMutation(t *testing.T) {
 	e := knownArtifact()
 	c, status := AssessReplay(e.now, e.c, e.a, e.d, e.q, e.p, e.r)
-	if status != MayPrepare || !c.PreparedFor(e.now, e.d.Browser, e.d.ID) {
-		t.Fatal("candidate is not bound to the approved browser item")
+	if status != MayPrepare || c.PreparedFor(e.now, e.d.Browser, e.d.ID) {
+		t.Fatal("browser-reported replay facts must not mint a verified candidate")
 	}
+	c = protectedCandidateForTest(t, e)
+	if !c.PreparedFor(e.now, e.d.Browser, e.d.ID) {
+		t.Fatal("protected candidate did not bind to the exact browser item")
+	}
+
 	c.ETag = `"changed"`
 	if c.PreparedFor(e.now, e.d.Browser, e.d.ID) {
 		t.Fatal("mutable fields escaped the original evidence seal")

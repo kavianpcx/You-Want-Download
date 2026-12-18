@@ -17,7 +17,8 @@
     "activeTab",
     "scripting"
   ],
-  "optional_permissions": ["downloads"],
+  "optional_permissions": ["downloads", "webRequest"],
+  "optional_host_permissions": ["https://*/*"],
   "background": {
     "service_worker": "worker.js",
     "type": "module"
