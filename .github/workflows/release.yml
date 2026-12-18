@@ -282,7 +282,8 @@ jobs:
           path: qa-output/**
           if-no-files-found: ignore
       - name: Prepare exact Nova portable for native QA
-        if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+        id: nova-native-ready
+        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' && steps.windows-package.outcome == 'success' }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
@@ -305,16 +306,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not provision isolated headed Chromium' }
           Expand-Archive -Path "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip" -DestinationPath nova-native/extension-dist
       - name: Check genuine browser management pages and packaged setup
-        if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_browser_management.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Browser-Management
       - name: Record actual native transfer through a network stall and recovery
-        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_progress.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Progress
       - name: Test bundle-based native handshake and 200-link review while minimized
-        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_browser_handoff.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --source . --native-helper nova-native/extension-dist/ywd-browser-host.exe --extension nova-native/extension-dist/browser-extension --out nova-native/evidence/Browser-Handoff
       - name: Capture the exact native responsive app, themes and RTL
-        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_premium_uia_gallery.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Native-Gallery
       - uses: actions/upload-artifact@v4
         if: ${{ always() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
@@ -383,7 +384,7 @@ jobs:
           path: release/*.deb
           if-no-files-found: error
   nova-installer-qa:
-    if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+    if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' && needs.windows-release.outputs.package-artifact-id != '' }}
     needs: [windows-release]
     permissions:
       contents: read
@@ -393,7 +394,7 @@ jobs:
       artifact-name: you-want-download-windows-x64
       artifact-id: ${{ needs.windows-release.outputs.package-artifact-id }}
   nova-stress-and-performance:
-    if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+    if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' && needs.windows-release.outputs.package-artifact-id != '' }}
     needs: [windows-release]
     permissions:
       contents: read

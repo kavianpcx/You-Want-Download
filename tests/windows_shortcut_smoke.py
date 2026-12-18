@@ -15,8 +15,9 @@ from win32com.shell import shell, shellcon
 def wait_for(predicate, message, timeout=30):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if predicate():
-            return
+        value = predicate()
+        if value:
+            return value
         time.sleep(0.15)
     raise AssertionError(message)
 
