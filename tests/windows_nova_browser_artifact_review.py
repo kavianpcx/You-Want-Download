@@ -275,7 +275,21 @@ def run(exe, helper, browser, extension, source, out):
                 click(main, "Chromium", ("ListItem", "MenuItem", "RadioButton", "Button", "Text"))
                 pick(main, "Done", ("Button",), timeout=12)
                 click(main, "Manual setup")
-                click(main, "Review a published file", ("Button", "Text", "Group", "Hyperlink", "Custom"))
+                # This section follows the manual actions and can start below
+                # the WebView's dialog viewport. Focus the last manual action
+                # and let ordinary Tab navigation scroll the exact next target.
+                guide = pick(main, "Setup guide", ("Button",))
+                guide.set_focus()
+                wait(lambda: guide.element_info.element.CurrentHasKeyboardFocus,
+                     "The last manual action did not receive keyboard focus", 5)
+                send_keys("{TAB}", pause=.08)
+                try:
+                    click(main, "Review a published file", ("Button", "Text", "Group", "Hyperlink", "Custom"))
+                except AssertionError:
+                    # No short-lived code has been entered into this window.
+                    out.mkdir(parents=True, exist_ok=True)
+                    main.capture_as_image().save(out / "desktop-review-entry-missing.png")
+                    raise
                 paste(main, "Browser review code", code)
                 paste(main, "Publisher SHA-256", expected_sha)
                 paste(main, "Published byte size", str(len(expected_bytes)))
