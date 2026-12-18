@@ -1,0 +1,150 @@
+# Inert review template. Do not copy into .github/workflows until approved.
+name: Request and verify SignPath signature
+on:
+  workflow_call:
+    inputs:
+      phase:
+        type: string
+        required: true
+      artifact-id:
+        type: string
+        required: true
+      version:
+        type: string
+        required: true
+    outputs:
+      signed-artifact-id:
+        value: ${{ jobs.sign.outputs.artifact-id }}
+      signpath-request-id:
+        value: ${{ jobs.sign.outputs.request-id }}
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    # Production callers must also gate this job on passing Windows/Linux
+    # tests and an owner-approved release commit on the protected main ref.
+    if: github.repository == 'kavianpcx/You-Want-Download' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    environment: signpath-production
+    timeout-minutes: 90
+    outputs:
+      artifact-id: ${{ steps.verified.outputs.artifact-id }}
+      request-id: ${{ steps.request.outputs.signing-request-id }}
+    steps:
+      - name: Validate trusted signing configuration and scope
+        id: scope
+        shell: pwsh
+        env:
+          ENABLED: ${{ vars.SIGNPATH_ENABLED }}
+          ORG: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          PROJECT: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          POLICY: ${{ vars.SIGNPATH_RELEASE_POLICY }}
+          PHASE: ${{ inputs.phase }}
+          ARTIFACT_ID: ${{ inputs.artifact-id }}
+          VERSION: ${{ inputs.version }}
+          EXPECTED_SIGNER: ${{ vars.SIGNPATH_EXPECTED_SIGNER_SUBJECT }}
+        run: |
+          if ($env:ENABLED -cne 'true') { throw 'SignPath is not provisioned/enabled' }
+          foreach ($n in 'ORG','PROJECT','POLICY','EXPECTED_SIGNER') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($n))) { throw "Required signing configuration is missing: $n" }
+          }
+          if ($env:ARTIFACT_ID -cnotmatch '^[1-9][0-9]*$') { throw 'Expected same-run GitHub Actions artifact ID' }
+          if ($env:VERSION -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') { throw 'Expected stable numeric version' }
+          $slug = switch -CaseSensitive ($env:PHASE) {
+            'native-host' { 'ywd-native-host'; break }
+            'application' { 'ywd-windows-app'; break }
+            'uninstaller' { 'ywd-windows-uninstaller'; break }
+            'setup' { 'ywd-windows-setup'; break }
+            default { throw 'Unknown signing stage' }
+          }
+          "slug=$slug" >> $env:GITHUB_OUTPUT
+      - name: Verify the artifact belongs to this run and commit
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ inputs.artifact-id }}
+          PHASE: ${{ inputs.phase }}
+        run: |
+          $uri = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/artifacts/$env:ARTIFACT_ID"
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+          }
+          $artifact = Invoke-RestMethod -Uri $uri -Headers $headers -ErrorAction Stop
+          if ($artifact.expired -or $artifact.workflow_run.id -ne [long]$env:GITHUB_RUN_ID -or
+              $artifact.workflow_run.head_sha -cne $env:GITHUB_SHA -or
+              $artifact.name -cne "unsigned-ywd-$env:PHASE-$env:GITHUB_RUN_ATTEMPT") {
+            throw 'Signing input does not match the reviewed workflow run, attempt and commit'
+          }
+      - name: Request signature using the same-run GitHub artifact ID
+        id: request
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_RELEASE_POLICY }}
+          artifact-configuration-slug: ${{ steps.scope.outputs.slug }}
+          github-artifact-id: ${{ inputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 4800
+          output-artifact-directory: signed
+          parameters: |
+            version: ${{ toJSON(inputs.version) }}
+      - name: Verify the exact output and record signing provenance
+        shell: pwsh
+        env:
+          PHASE: ${{ inputs.phase }}
+          VERSION: ${{ inputs.version }}
+          REQUEST_ID: ${{ steps.request.outputs.signing-request-id }}
+          INPUT_ARTIFACT_ID: ${{ inputs.artifact-id }}
+          EXPECTED_SIGNER: ${{ vars.SIGNPATH_EXPECTED_SIGNER_SUBJECT }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:REQUEST_ID)) { throw 'Missing signing request ID' }
+          $expected = switch -CaseSensitive ($env:PHASE) {
+            'native-host' { 'ywd-browser-host.exe'; break }
+            'application' { 'You-Want-Download.exe'; break }
+            'uninstaller' { 'Uninstall.exe'; break }
+            'setup' { 'Setup.exe'; break }
+            default { throw 'Unknown signing stage' }
+          }
+          $path = (Resolve-Path -LiteralPath (Join-Path 'signed' $expected) -ErrorAction Stop).Path
+          $files = @(Get-ChildItem -LiteralPath 'signed' -File -Recurse -Force)
+          if ($files.Count -ne 1 -or $files[0].FullName -cne $path) { throw 'Unexpected content in signed bundle' }
+          $signature = Get-AuthenticodeSignature -LiteralPath $path
+          if ($signature.Status -ne 'Valid' -or $null -eq $signature.SignerCertificate -or $null -eq $signature.TimeStamperCertificate) {
+            throw "Authenticode trust/timestamp failure: $( $signature.Status )"
+          }
+          if ($signature.SignerCertificate.Subject -cne $env:EXPECTED_SIGNER) { throw 'Unexpected certificate subject' }
+          $metadata = (Get-Item -LiteralPath $path).VersionInfo
+          if ($metadata.ProductName -cne 'You Want Download' -or $metadata.ProductVersion -cne $env:VERSION) { throw 'Invalid PE product or version metadata' }
+          $sdk = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+          $tool = Get-ChildItem $sdk -Filter signtool.exe -File -Recurse |
+            Where-Object { $_.Directory.Name -eq 'x64' -and $_.Directory.Parent.Name -match '^\d+\.\d+\.\d+\.\d+$' } |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($null -eq $tool) { throw 'Windows SDK signtool not found' }
+          & $tool.FullName verify /pa /v /tw $path
+          if ($LASTEXITCODE -ne 0) { throw "SignTool verification failed ($LASTEXITCODE)" }
+          [ordered]@{
+            commit = $env:GITHUB_SHA
+            run_id = $env:GITHUB_RUN_ID
+            run_attempt = $env:GITHUB_RUN_ATTEMPT
+            unsigned_artifact_id = $env:INPUT_ARTIFACT_ID
+            signpath_request_id = $env:REQUEST_ID
+            phase = $env:PHASE
+            file = $expected
+            sha256 = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+            signer = $signature.SignerCertificate.Subject
+            signer_thumbprint = $signature.SignerCertificate.Thumbprint
+            timestamper = $signature.TimeStamperCertificate.Subject
+            timestamper_thumbprint = $signature.TimeStamperCertificate.Thumbprint
+          } | ConvertTo-Json | Set-Content -LiteralPath 'signed/provenance.json' -Encoding utf8
+      - name: Upload signed and verified artifact without publication rights
+        id: verified
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: signed-ywd-${{ inputs.phase }}-${{ github.run_attempt }}
+          path: signed/*
+          if-no-files-found: error

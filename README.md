@@ -10,6 +10,8 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
+[Code signing policy](CODE_SIGNING.md) · [Privacy policy](PRIVACY.md) · [Security policy](SECURITY.md)
+
 ## Two interfaces, one download manager
 
 **Original remains the default for new installations.** Your current interface choice is preserved. To try Version 2, open **Settings > Appearance > Version 2 > Apply and restart**. To switch back, choose **Original** in the same selector and apply the change. Both interfaces use the same download history, queues, and settings.

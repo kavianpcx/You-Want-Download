@@ -1,0 +1,145 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:454227d7-a3b5-4b54-9e7f-a0a5a80325b6",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application",
+      "name": "You Want Download",
+      "version": "0.5.38-functional-preview",
+      "bom-ref": "ywd-windows-app-source",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "scope",
+        "value": "Source package graph for Windows amd64 app and native helper; no binary-level inventory"
+      },
+      {
+        "name": "go-version",
+        "value": "go1.24.13"
+      },
+      {
+        "name": "source-tree",
+        "value": "6612a582741eb0e1fb10576a3a00186d481d1b17"
+      },
+      {
+        "name": "remote-source-commit",
+        "value": "b58cc719e0bd761c94743c753c3ea66bbe83f412"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "github.com/leaanthony/go-ansi-parser",
+      "version": "v1.6.1",
+      "purl": "pkg:golang/github.com/leaanthony/go-ansi-parser@v1.6.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "github.com/leaanthony/slicer",
+      "version": "v1.6.0",
+      "purl": "pkg:golang/github.com/leaanthony/slicer@v1.6.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "github.com/leaanthony/u",
+      "version": "v1.1.1",
+      "purl": "pkg:golang/github.com/leaanthony/u@v1.1.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "github.com/pkg/errors",
+      "version": "v0.9.1",
+      "purl": "pkg:golang/github.com/pkg/errors@v0.9.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-2-Clause"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "github.com/rivo/uniseg",
+      "version": "v0.4.7",
+      "purl": "pkg:golang/github.com/rivo/uniseg@v0.4.7",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "github.com/wailsapp/go-webview2",
+      "version": "v1.0.19",
+      "purl": "pkg:golang/github.com/wailsapp/go-webview2@v1.0.19",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "github.com/wailsapp/wails/v2",
+      "version": "v2.10.1",
+      "purl": "pkg:golang/github.com/wailsapp/wails/v2@v2.10.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "golang.org/x/sys",
+      "version": "v0.30.0",
+      "purl": "pkg:golang/golang.org/x/sys@v0.30.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause"
+          }
+        }
+      ]
+    }
+  ]
+}
