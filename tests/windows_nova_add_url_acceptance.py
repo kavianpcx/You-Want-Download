@@ -16,7 +16,7 @@ import win32api
 import win32con
 import win32gui
 import win32process
-from pywinauto import Desktop
+from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import click, clipboard, pick, wait
 from windows_nova_installer_upgrade import EXE, UNINSTALL, VERSION, digest, profile, readreg, run_setup, uninstall
@@ -245,8 +245,21 @@ def run(portable, out, setup, mode):
                         if drop:
                             checkbox(drop).click_input()
                             assert checkbox(drop).get_toggle_state()==0
-                        click(wnd,'Add to queue',('RadioButton',))
-                        queue = pick(wnd,'Queue',('ComboBox',),timeout=18)
+                        radio=click(wnd,'Add to queue',('RadioButton',))
+                        point=radio.rectangle().mid_point()
+                        # The queue selector is below the clipped scrolling
+                        # body on the hosted 1024px desktop. Normal Tab moves
+                        # focus from the radio group to the newly enabled
+                        # selector, bringing it above the sticky footer.
+                        send_keys('{TAB}')
+                        try:
+                            queue=pick(wnd,'Queue',('ComboBox','Button'),timeout=5)
+                        except AssertionError:
+                            # If that native focus gesture didn't scroll,
+                            # use the real pointer wheel over the dialog body,
+                            # not over its independently scrolling link list.
+                            mouse.scroll(coords=(point.x,point.y),wheel_dist=-3)
+                            queue=pick(wnd,'Queue',('ComboBox','Button'),timeout=12)
                         queue.click_input()
                         pick(wnd,'QA Held Queue',('ListItem','DataItem','Text'),timeout=15).click_input()
                         button('Add selected to queue').click_input()

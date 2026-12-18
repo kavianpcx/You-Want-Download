@@ -29,7 +29,7 @@ from windows_nova_installer_upgrade import (
     BASELINE_EXE_SHA, BASELINE_VERSION, DATA, EXPECTED_PAYLOAD, FILE_ID, FILE_NAME,
     INITIAL, REL, UNINSTALL, VERSION, action, assert_mode, assert_retained, capture,
     digest, fixture, partial_server, profile, readreg, shutdown, text_match,
-    wait_window, write_json,
+    wait_out_baseline_update_check_cache, wait_window, write_json,
 )
 
 BASELINE_ASSET = f"You-Want-Download-{BASELINE_VERSION}-Portable.exe"
@@ -235,6 +235,7 @@ def upgrade(args, root, report):
             wait(lambda: text_match(old, verified_offer), "No background Portable offer", 12)
             wait(lambda: text_match(old, "Update v" + VERSION + " is available"),
                  "No real background offer prompt", 8)
+            offer_seen_at = time.monotonic()
             assert feed_requests().count("latest-manifest") >= 1
             assert PORTABLE_ASSET not in feed_requests() and not list(cache.glob("update-*")), (
                 "Background offer staged or fetched an update without consent"
@@ -243,6 +244,7 @@ def upgrade(args, root, report):
             wait(lambda: not text_match(old, "Update v" + VERSION + " is available"),
                  "The background offer did not dismiss", 8)
             request_count = feed_requests().count("latest-manifest")
+            wait_out_baseline_update_check_cache(offer_seen_at)
             check = pick(old, "Check for updates", ("Button",), False, 14)
             wait(check.is_enabled, "Update check stayed busy", 12)
             check.invoke()  # Native UI Automation on the exact labeled control, not stale coordinates.

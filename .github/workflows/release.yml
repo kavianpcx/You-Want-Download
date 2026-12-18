@@ -110,7 +110,7 @@ jobs:
         with:
           go-version: '1.24.x'
       - name: Run downloader tests
-        run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserinbox ./internal/browsersetup ./internal/startup ./internal/fileicons ./internal/tray ./cmd/ywd-browser-host
+        run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserhandoff ./internal/browserinbox ./internal/browsersetup ./internal/startup ./internal/fileicons ./internal/tray ./cmd/ywd-browser-host
   windows-release:
     name: Build Windows release assets
     if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/feat/ywd-v'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)
@@ -378,6 +378,17 @@ jobs:
           if (-not (Test-Path -LiteralPath $env:YWD_CHROME_FOR_TESTING -PathType Leaf)) { throw 'Expected same-job pinned Chrome for Testing' }
           python tests/nova_chromium_anonymous_request_proof.py --browser "$env:YWD_CHROME_FOR_TESTING" --headed --output nova-native/evidence/Browser-Handoff/anonymous-request-attribution.json
           if ($LASTEXITCODE -ne 0) { throw 'Real Chromium request attribution fixture failed' }
+      - name: Observe a held Chromium prefix and resume the same browser item
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath $env:YWD_CHROME_FOR_TESTING -PathType Leaf)) { throw 'Expected same-job pinned Chrome for Testing' }
+          git restore --source HEAD --worktree -- go.mod go.sum
+          if ($LASTEXITCODE -ne 0) { throw 'Could not restore committed test module graph' }
+          go test -mod=readonly -c -o nova-native/browser-prefix-test.exe ./internal/browserhandoff
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build native held-prefix diagnostic' }
+          python tests/nova_windows_browser_held_prefix.py --browser "$env:YWD_CHROME_FOR_TESTING" --native-test nova-native/browser-prefix-test.exe --extension-manifest browser-extension/manifest.json --output nova-native/evidence/Browser-Handoff/held-browser-prefix.json
+          if ($LASTEXITCODE -ne 0) { throw 'Genuine held browser prefix fixture failed' }
       - name: Verify native cleanup consent, locked files and retained data
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_cleanup.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Cleanup

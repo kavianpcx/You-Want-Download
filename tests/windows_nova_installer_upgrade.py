@@ -21,6 +21,7 @@ from windows_design_v2_qa import pick, click, wait
 
 VERSION = "0.5.38"
 BASELINE_VERSION = "0.5.37"
+BASELINE_CHECK_CACHE_SECONDS = 15
 BASELINE_SETUP_SHA = "43bbf4d0fe765c04aa5fe04fac0c8e90c213d80afa7096a90a5339ad584b52a6"
 BASELINE_EXE_SHA = "610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941"
 BASELINE_SETUP_BYTES = 6792061
@@ -99,6 +100,15 @@ def profile(root):
     (root/'Local').mkdir()
     env=dict(os.environ, APPDATA=str(cfg.parent), LOCALAPPDATA=str(root/'Local'), USERPROFILE=str(root), WEBVIEW2_USER_DATA_FOLDER=str(root/'WebView2'))
     return cfg,env
+
+
+def wait_out_baseline_update_check_cache(offer_seen_at):
+    # Stock v0.5.37 CheckGate uses the same cached answer for startup and
+    # explicit checks until 15s after the network result completed. A visible
+    # startup offer is after that completion. Wait only the remaining time
+    # (with a small margin) when requiring a second actual HTTP request.
+    fresh_at=offer_seen_at+BASELINE_CHECK_CACHE_SECONDS+.25
+    time.sleep(max(0,fresh_at-time.monotonic()))
 
 
 def window_for(desktop, path, old=None):
@@ -407,12 +417,14 @@ def verify(args, out, report, temp):
         offer_title="Update v"+VERSION+" is available"
         wait(lambda:text_match(old,verified_offer),"No background Setup offer",12)
         wait(lambda:text_match(old,offer_title),"No real background offer prompt",8)
+        offer_seen_at=time.monotonic()
         with request_lock:
             initial_count=update_requests.count("latest-manifest")
             assert initial_count>=1 and NAME not in update_requests,"Background checked installer staged a package"
         assert not list(cache.glob("update-*")),"Background offer staged without consent"
         pick(old,"Not now",("Button",),False,8).invoke()
         wait(lambda:not text_match(old,offer_title),"The background offer did not dismiss",8)
+        wait_out_baseline_update_check_cache(offer_seen_at)
         check=pick(old,"Check for updates",("Button",),False,14)
         wait(check.is_enabled,"Update check stayed busy",12)
         check.invoke()
