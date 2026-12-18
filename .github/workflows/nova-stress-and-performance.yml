@@ -82,7 +82,11 @@ jobs:
           $assets = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-Portable.exe -Recurse)
           if ($assets.Count -ne 1) { throw 'Wrong candidate artifact contents' }
           $newHash = (Get-FileHash $assets[0].FullName).Hash.ToLowerInvariant()
-          python tests/windows_settled_idle.py --baseline $old --baseline-tag v0.5.37 --baseline-sha256 610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941 --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset $env:DATASET --pairs 3 --out evidence
+          # At 10k, hosted WebView process rotation can invalidate multiple
+          # entire pairs. Permit two more paired attempts, never fewer valid
+          # pairs or mixing membership across the timed windows.
+          $extra = if ($env:DATASET -eq '10000') { 4 } else { 2 }
+          python tests/windows_settled_idle.py --baseline $old --baseline-tag v0.5.37 --baseline-sha256 610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941 --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset $env:DATASET --pairs 3 --extra-attempts $extra --out evidence
           if ($LASTEXITCODE -ne 0) { throw 'Insufficient valid native measurements' }
       - uses: actions/upload-artifact@v4
         if: always()

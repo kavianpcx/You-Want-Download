@@ -371,7 +371,7 @@ def verify(args, out, report, temp):
     with partial_server() as (url,prefix_sent,proceed,range_requests,range_lock), \
          update_fixture(args.setup) as (origin,update_requests,request_lock):
       expected["items"].append(dict(id=FILE_ID,url=url,fileName=FILE_NAME,directory=str(p/"Downloads"),
-        target=str(p/"Downloads"/FILE_NAME),status="queued",createdAt=datetime.now(timezone.utc).isoformat()))
+        target=str(p/"Downloads"/FILE_NAME),status="paused",createdAt=datetime.now(timezone.utc).isoformat()))
       write_json(state_path,expected)
       try:
         # First use the exact previously published installer and verify matching stock EXE.
@@ -399,23 +399,48 @@ def verify(args, out, report, temp):
         old_pid=old.element_info.process_id
         for name in (FILE_NAME,"Upgrade completed proof.bin","Upgrade queued proof.zip"):
             pick(old,"Select "+name,("CheckBox","DataItem","Text"),True,25)
-        assert prefix_sent.wait(30),"No real stalled partial network transfer"
-        # A previous background check may have shown an offer. Explicit
-        # manual discovery below must not accidentally use that overlay.
-        for item in old.descendants(control_type="Button"):
-            if item.is_visible() and item.window_text()=="Not now":
-                item.click_input()
-                break
         action(old,"Updates")
-        check=pick(old,"Check for updates",("Button",),True,14)
-        wait(check.is_enabled,"Update check stayed busy",20)
-        check.click_input()
-        shown=wait(lambda:text_match(old,"A verified update is available to install."),
-                   "Did not find an installable isolated update offer",30)
-        wait(lambda:text_match(old,"v"+VERSION),"The exact replacement version was not visible",12)
-        assert not list(cache.glob("update-*")),"Automatic update staging without explicit consent"
+        # Settle the one real background lookup before the manual check. In
+        # stock v0.5.37 it can otherwise arrive *after* the active-transfer
+        # block and restore the offer, replacing Retry with Download/install.
+        verified_offer="A verified update is available to install."
+        offer_title="Update v"+VERSION+" is available"
+        wait(lambda:text_match(old,verified_offer),"No background Setup offer",12)
+        wait(lambda:text_match(old,offer_title),"No real background offer prompt",8)
+        with request_lock:
+            initial_count=update_requests.count("latest-manifest")
+            assert initial_count>=1 and NAME not in update_requests,"Background checked installer staged a package"
+        assert not list(cache.glob("update-*")),"Background offer staged without consent"
+        pick(old,"Not now",("Button",),False,8).invoke()
+        wait(lambda:not text_match(old,offer_title),"The background offer did not dismiss",8)
+        check=pick(old,"Check for updates",("Button",),False,14)
+        wait(check.is_enabled,"Update check stayed busy",12)
+        check.invoke()
+
+        def manual_manifest_requested():
+            with request_lock:
+                return update_requests.count("latest-manifest")>initial_count
+
+        wait(manual_manifest_requested,"Manual Setup check did not reach the updater",12)
+        shown=wait(lambda:text_match(old,verified_offer),"No verified manual Setup offer",15)
+        wait(lambda:text_match(old,"v"+VERSION),"The exact replacement version was not visible",8)
+        with request_lock:
+            assert NAME not in update_requests,"Manual offer fetched Setup without consent"
+            mark("background_and_manual_manifest_requests",update_requests.count("latest-manifest"))
+        assert not list(cache.glob("update-*")),"Manual offer staged without consent"
         capture(old,out/"01-baseline-offers-isolated-update.png")
         mark("verified_offer_without_auto_install",shown)
+
+        # Start the real fixture only after the offer checks, so the baseline's
+        # 30-second stalled-body watchdog cannot consume the acceptance window.
+        action(old,"All downloads")
+        action(old,"Resume "+FILE_NAME)
+        assert prefix_sent.wait(24),"No real stalled partial network transfer"
+        part=p/"Downloads"/f".ywd-{FILE_ID}-0.part"
+        wait(lambda:part.stat().st_size==INITIAL,"Baseline did not commit the exact stalled fixture prefix",8)
+        action(old,"Updates")
+        wait(lambda:job().get("status")=="downloading",
+             "Stalled fixture must still be actively downloading at actual install consent",4)
         action(old,"Download and install")
         blocked=wait(lambda:text_match(old,"Pause or finish active downloads before installing the update."),
                      "Active download should block upgrade",15)
@@ -427,7 +452,7 @@ def verify(args, out, report, temp):
         wait(lambda:job().get("status")=="paused" and job().get("downloaded",0)>0,
              "Pause did not persist partial bytes",25)
         paused=job()
-        assert 0<paused["downloaded"]<len(DATA)
+        assert paused["downloaded"]==INITIAL<len(DATA),paused
         expected["items"][-1]=paused
         action(old,"Updates")
         # v0.5.37's V2 controller labels an eligible action Retry after the
@@ -495,7 +520,10 @@ def verify(args, out, report, temp):
         if last_window is not None:
             try: capture(last_window,out/"failure-window.png")
             except Exception: pass
+        with request_lock:
+            failed_requests=list(update_requests)
         report["failure"]={"registry_version": readreg(UNINSTALL,"DisplayVersion"),
+                           "isolated_feed_requests":failed_requests,
                            "observed_setup_windows": observed_setup_windows,
                            "installed_binary_exists": exe.is_file(),
                            "helper_stages": [{m: True for m in ("ready","error","handoff.json") if (entry/m).is_file()}

@@ -225,7 +225,8 @@ def report_benchmark(args):
             "ram_total_bytes": psutil.virtual_memory().total,
             "webview2_registry_version": runtime_version(), "settle_seconds": args.settle_seconds,
             "sample_seconds": args.sample_seconds, "sample_interval_seconds": args.interval_seconds,
-            "required_pairs": args.pairs, "fixture_state": "paused only; no queues or loopback workload",
+            "required_pairs": args.pairs, "extra_attempt_budget": args.extra_attempts,
+            "fixture_state": "paused only; no queues or loopback workload",
             "metric_unit": "CPU percentage of one logical core; absolute differences are percentage points",
             "profile": "one independent primed profile and WebView cache per binary, reused for warm sessions",
             "order": "alternate AB and BA, sequential within the same hosted runner",
@@ -275,7 +276,10 @@ def report_benchmark(args):
                     raise InvalidSample("Native window was minimized or backgrounded during measurement.")
                 processes = process_snapshot(proc)
                 if samples and processes.keys() != samples[0]["processes"].keys():
-                    raise InvalidSample("Process-tree membership changed during measurement.")
+                    first = samples[0]["processes"]
+                    joined = [f'{processes[k]["name"]}({processes[k]["pid"]})' for k in sorted(processes.keys() - first.keys())]
+                    exited = [f'{first[k]["name"]}({first[k]["pid"]})' for k in sorted(first.keys() - processes.keys())]
+                    raise InvalidSample(f"Process-tree membership changed after {when-start:.1f}s; joined: {joined}; exited: {exited}.")
                 samples.append(dict(monotonic_s=when - start, processes=processes))
                 if when - start >= args.sample_seconds:
                     break
