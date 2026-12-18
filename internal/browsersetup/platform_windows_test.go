@@ -8,9 +8,26 @@ import (
 	"testing"
 )
 
+// Hosted Windows may expose TEMP through an 8.3 alias or a junction.
+// Test normal installed directories with the exact canonical spelling that
+// the production path check expects. Do not feed real browser installations
+// into the deterministic standard-location test or weaken path validation.
+func canonicalBrowserFixtureDir(t *testing.T) string {
+	t.Helper()
+	raw := t.TempDir()
+	path, err := filepath.EvalSymlinks(raw)
+	if err != nil {
+		t.Fatalf("canonical temporary directory: %v", err)
+	}
+	if !localWindowsPath(path) {
+		t.Fatalf("temporary path is not a local Windows path: %q", path)
+	}
+	return path
+}
+
 func TestDiscoverChromiumFamilyAtSupportedWindowsPaths(t *testing.T) {
-	program := t.TempDir()
-	local := t.TempDir()
+	program := canonicalBrowserFixtureDir(t)
+	local := canonicalBrowserFixtureDir(t)
 	t.Setenv("ProgramW6432", program)
 	t.Setenv("ProgramFiles", "")
 	t.Setenv("ProgramFiles(x86)", "")
@@ -35,9 +52,13 @@ func TestDiscoverChromiumFamilyAtSupportedWindowsPaths(t *testing.T) {
 		if err := os.WriteFile(in, fixturePE(), 0600); err != nil {
 			t.Fatal(err)
 		}
+		physical, err := filepath.EvalSymlinks(in)
+		if err != nil || !regularBrowserBinary(in) {
+			t.Fatalf("browser fixture %s rejected: input %q, physical %q, %v", item.id, in, physical, err)
+		}
 		path, page, err := Locate(item.id)
 		if err != nil || path != in || page != item.page {
-			t.Fatalf("Locate(%s) = %q, %q, %v", item.id, path, page, err)
+			t.Fatalf("Locate(%s) = %q, %q, %v; expected %q", item.id, path, page, err, in)
 		}
 		b, ok := Info(item.id)
 		if !ok || b.Name != item.name || b.SetupURL != item.page || b.InstallMode != GuidedLocal {
@@ -104,7 +125,7 @@ func TestRegistryCommandNeverSuppliesArgumentsOrForeignPath(t *testing.T) {
 }
 
 func TestPortableBrowserValidation(t *testing.T) {
-	base := t.TempDir()
+	base := canonicalBrowserFixtureDir(t)
 	path := filepath.Join(base, "random.exe")
 	if err := os.WriteFile(path, fixturePE(), 0600); err != nil {
 		t.Fatal(err)
