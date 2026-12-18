@@ -134,3 +134,35 @@ func TestNovaAutoDoesNotProbeDuringRateLimitCooldown(t *testing.T) {
 		t.Fatalf("rate-limited sampling must not change probe baseline or limit: cap=%d baseline=%f", p.limit, p.settled)
 	}
 }
+
+func TestNovaHighManualCapDoesNotReopenBurstAfterServerBackoff(t *testing.T) {
+	p := newAdaptivePacer(64)
+	for i := 0; i < 16; i++ {
+		if err := p.acquire(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The range loop calls this only for an explicit rate-limited response.
+	// Use a passed deadline to exercise post-cooldown admission immediately.
+	p.holdGrowth(time.Now().Add(-time.Second))
+	for i := 0; i < 3; i++ {
+		p.release(false, true)
+	}
+	if p.active != 13 || p.limit != 2 {
+		t.Fatalf("throttle should reduce admission without canceling bodies: active=%d limit=%d", p.active, p.limit)
+	}
+	for i := 0; i < 13; i++ {
+		p.release(true, true)
+		p.accepted()
+	}
+	if p.limit != 2 || p.active != 0 {
+		t.Fatalf("expired cooldown reopened the already rejected manual burst: active=%d limit=%d", p.active, p.limit)
+	}
+	next := newAdaptivePacer(64)
+	for i := 0; i < 4; i++ {
+		next.accepted()
+	}
+	if next.limit != 24 {
+		t.Fatalf("unthrottled transfer must still grow toward the configured cap: limit=%d", next.limit)
+	}
+}

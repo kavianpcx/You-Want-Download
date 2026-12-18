@@ -44,7 +44,7 @@ type adaptivePacer struct {
 	probeRate                 float64
 	nextProbe                 time.Time
 	fullSince                 time.Time
-	fixed                     bool
+	fixed, serverLimited      bool
 	holdUntil                 time.Time
 }
 
@@ -70,6 +70,12 @@ func (p *adaptivePacer) holdGrowth(until time.Time) {
 	if until.After(p.holdUntil) {
 		p.holdUntil = until
 	}
+	// The range loop calls this only after a real server backoff. A
+	// numeric high-cap transfer has no throughput feedback for its +8
+	// ramp, so repeating it after a timeout can reject the same part until
+	// its retry budget runs out. Keep the learned reduction for this
+	// transfer. Auto still uses its measured, smaller probes and cooldown.
+	p.serverLimited = true
 	p.clean = 0
 }
 
@@ -176,7 +182,7 @@ func (p *adaptivePacer) accepted() {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if time.Now().Before(p.holdUntil) {
+	if p.serverLimited {
 		return
 	}
 	p.clean++
