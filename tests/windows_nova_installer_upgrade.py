@@ -270,20 +270,18 @@ def update_fixture(setup):
 
 
 def shortcut_targets(path):
-    script = ("[Console]::OutputEncoding=[Text.UTF8Encoding]::new();$w=New-Object -ComObject WScript.Shell;"
-              "$p=[Environment]::GetFolderPath('Programs');"
-              "$q=Join-Path $p 'You Want Download';"
-              "@('You Want Download.lnk','Uninstall.lnk') | ForEach-Object "
-              "{ if (Test-Path (Join-Path $q $_)) { $w.CreateShortcut((Join-Path $q $_)).TargetPath } }")
-    data=subprocess.check_output(["powershell","-NoProfile","-NonInteractive","-Command",script],
-                                 text=True,encoding="utf-8",errors="replace",timeout=10)
-    # With a Unicode install directory, Shell paths may be emitted in OEM. The
-    # workflow fixes PowerShell UTF-8 output before reading the path.
-    return [Path(p).resolve() for p in data.splitlines() if p.strip()]
+    from win32com.client import Dispatch
+    from win32com.shell import shell, shellcon
+    folder = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAMS, None, 0)) / "You Want Download"
+    wsh = Dispatch("WScript.Shell")
+    return [Path(wsh.CreateShortcut(str(link)).TargetPath).resolve() for link in
+            (folder / "You Want Download.lnk", folder / "Uninstall.lnk") if link.is_file()]
 
 
 def check_shortcuts(path):
-    assert set(shortcut_targets(path)) == {Path(path / EXE).resolve(), Path(path / "Uninstall.exe").resolve()},         "New Start menu links do not target the installed executables"
+    expected = {Path(path / EXE).resolve(), Path(path / "Uninstall.exe").resolve()}
+    actual = set(shortcut_targets(path))
+    assert actual == expected, f"Start menu target mismatch: expected {expected!r}, found {actual!r}"
 
 
 def wait_window(desktop,path,old_pid,timeout):

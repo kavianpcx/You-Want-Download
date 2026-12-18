@@ -114,6 +114,8 @@ def report_benchmark(args):
     u32 = ctypes.windll.user32
     u32.GetForegroundWindow.restype = wintypes.HWND
     u32.IsIconic.argtypes = [wintypes.HWND]
+    u32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                 ctypes.c_int, ctypes.c_int, wintypes.UINT]
     u32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 
     class LastInput(ctypes.Structure):
@@ -174,7 +176,8 @@ def report_benchmark(args):
                         raise InvalidSample("Cannot measure the Windows work area.")
                     width = min(1280, work.right - work.left)
                     height = min(760, work.bottom - work.top)
-                    window.move_window(work.left, work.top, width, height, repaint=True)
+                    if not u32.SetWindowPos(window.handle, None, work.left, work.top, width, height, 0x14):
+                        raise InvalidSample("Could not position the native benchmark window.")
                     positioned = True
                     time.sleep(.25)
                 try:

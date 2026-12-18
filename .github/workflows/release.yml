@@ -171,7 +171,11 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory browser-bundle -Force | Out-Null
-          go build -trimpath -o browser-bundle/ywd-browser-host.exe ./cmd/ywd-browser-host
+          # Wails can update module files in the desktop build checkout. Build
+          # the distributed helper against the committed module graph.
+          git restore --source HEAD --worktree -- go.mod go.sum
+          if ($LASTEXITCODE -ne 0) { throw 'Could not restore the committed module graph' }
+          go build -mod=readonly -trimpath -o browser-bundle/ywd-browser-host.exe ./cmd/ywd-browser-host
           if ($LASTEXITCODE -ne 0) { throw 'Browser host build failed' }
           Copy-Item browser-extension browser-bundle/browser-extension -Recurse
           Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
@@ -308,6 +312,9 @@ jobs:
       - name: Check genuine browser management pages and packaged setup
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_browser_management.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Browser-Management
+      - name: Diagnose the isolated native WebView observer without changing the executable
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
+        run: python tests/windows_portable_debug_probe.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/WebView-Observer
       - name: Record actual native transfer through a network stall and recovery
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_progress.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Progress

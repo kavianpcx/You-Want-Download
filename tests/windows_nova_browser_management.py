@@ -16,8 +16,8 @@ from pywinauto.keyboard import send_keys
 import win32api
 import win32clipboard
 import win32con
-from windows_design_v2_qa import screen_mode, wait
-from windows_portable_capture import NativeManifest, WebViewObserver, require_expected_receipt, write_json
+from windows_design_v2_qa import click, pick, screen_mode, wait
+from windows_portable_capture import NativeManifest, require_expected_receipt, write_json
 
 BROWSERS={
     'chrome': ('chrome.exe', r'Google\Chrome', 'chrome://extensions/'),
@@ -26,6 +26,7 @@ BROWSERS={
     'vivaldi': ('vivaldi.exe',r'Vivaldi','vivaldi://extensions/'),
     'chromium': ('chrome.exe', 'Chromium', 'chrome://extensions/'),
 }
+NAMES={'chrome':'Google Chrome','edge':'Microsoft Edge','brave':'Brave','vivaldi':'Vivaldi','chromium':'Chromium'}
 HOST='com.you_want_download.browser'
 ORIGIN='chrome-extension://bbgoclldighafaailfbnaobahnoagabm/'
 
@@ -112,9 +113,8 @@ def run(exe,out):
             (config/'startup-choice-v1').write_text('dismissed\n')
             write_json(config/'downloads.json',dict(items=[],settings=dict(concurrency=1,segments=1,
                 downloadDirectory=str(dest),autoPaste=False)))
-            observer=WebViewObserver()
             env=dict(os.environ,APPDATA=str(config.parent),LOCALAPPDATA=str(profile/'Local'),
-                     USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'),**observer.env())
+                     USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
             with (out/'app.log').open('wb') as log:
                 proc=subprocess.Popen([str(exe)],cwd=profile,env=env,stdout=log,stderr=subprocess.STDOUT)
             desk=Desktop(backend='uia')
@@ -122,15 +122,22 @@ def run(exe,out):
                 app=wait(lambda:next((w for w in desk.windows(title='You Want Download') if w.is_visible()
                     and w.element_info.process_id==proc.pid),None),'Native app window missing',35)
                 app.set_focus()
-                def open_ui():
-                    def show(_,p):
-                        p.locator('[data-view="settings"]').click()
-                        p.locator('#browser-ext-setup').click()
-                        p.locator('#browser-setup-browser option').first.wait_for(state='attached',timeout=8000)
-                        return p.locator('#browser-setup-browser option').evaluate_all('(options)=>options.map(o=>o.value)')
-                    return observer.observe(show)
-                wait(lambda:observer.observe(lambda _,p:p.locator('[data-view="settings"]').count()),'App WebView not ready',12)
-                detected=set(open_ui()).intersection(BROWSERS)
+                click(app,'Settings')
+                click(app,'Set up in browser')
+                def selector():
+                    return pick(app,'Browser',('ComboBox','Button'))
+                def show_browser_options():
+                    control=selector()
+                    control.click_input()
+                    return control
+                def visible_entries():
+                    return {c.window_text() for c in app.descendants()
+                            if c.is_visible() and c.element_info.control_type in ('ListItem','MenuItem','RadioButton','Button','Text')}
+                show_browser_options()
+                entries=wait(lambda:next((seen for seen in [visible_entries()] if seen.intersection(NAMES.values())),None),
+                    'No detected browsers in the native setup control',10)
+                detected={bid for bid,label in NAMES.items() if label in entries}
+                send_keys('{ESC}')
                 if not detected:raise RuntimeError('No real supported installed browser detected')
                 for bid in BROWSERS:
                     image,family,expected=BROWSERS[bid]
@@ -143,12 +150,16 @@ def run(exe,out):
                     try:
                         result['previous_browser_processes_closed']=close_runner_browser(image)
                         app.set_focus()
-                        def prepare(_,p):
-                            p.locator('#browser-setup-browser').select_option(value=bid,force=True)
-                            p.locator('#browser-setup-open').click()
-                            p.locator('#browser-setup-ready').wait_for(state='visible',timeout=12000)
-                            return p.locator('#browser-setup-directory').evaluate('(e)=>e.value')
-                        folder=Path(observer.observe(prepare))
+                        show_browser_options()
+                        click(app,NAMES[bid],('ListItem','MenuItem','RadioButton','Button','Text'))
+                        click(app,'Prepare extension folder')
+                        pick(app,'Extension package',('Text',),prefix=True,timeout=20)
+                        click(app,'Prepared folder path',('Button','TreeItem','Text'))
+                        sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+                        click(app,'Copy folder path')
+                        wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
+                            'Prepared path was not copied by the native application',8)
+                        folder=Path(wait(clipboard_text,'Prepared extension directory missing from clipboard',5))
                         assert folder.is_dir() and folder.is_relative_to(config),folder
                         assert (folder/'manifest.json').is_file(),folder
                         registration=current_registration(key)[2]
@@ -161,12 +172,13 @@ def run(exe,out):
                         result['registered_helper_sha256']=sha256(helper.read_bytes()).hexdigest()
                         img=out/f'{bid}-native-setup.png';app.capture_as_image().save(img)
                         manifest.add_window(img,app,f'{bid} prepared browser integration','classic','en')
-                        launch=lambda:observer.observe(lambda _,p:p.locator('#browser-setup-reopen').click())
+                        launch=lambda:click(app,'Open Extensions page')
                         # Prove the app's separate Copy Address action, not URL hardcoding in the browser.
-                        def copy(_,p):
-                            p.locator('#browser-setup-address-help summary').click()
-                            p.locator('#browser-setup-address-copy').click()
-                        observer.observe(copy)
+                        click(app,'Browser opened the wrong page?',('Button','TreeItem','Text'))
+                        sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+                        click(app,'Copy address')
+                        wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
+                            'Application did not place a fresh browser URL on the clipboard',5)
                         copied=wait(clipboard_text,'Application did not place the browser URL on the clipboard',5)
                         assert copied==expected,(bid,copied)
                         result['copy_address']=copied

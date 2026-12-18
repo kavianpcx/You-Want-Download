@@ -115,8 +115,18 @@ if nova:
         dlg=wait_for(removal_dialog,"No interactive Nova Uninstall confirmation")
         if evidence:dlg.capture_as_image().save(evidence / "03-uninstall-confirmation.png")
         dlg.child_window(title_re=r"(?:&)?Uninstall",class_name="Button").click_input()
-        finish=dlg.child_window(title_re=r"(?:&)?(?:Finish|Close)",class_name="Button")
-        finish.wait("visible enabled",timeout=30)
+        try:
+            result = dlg.child_window(title="Uninstallation completed", class_name="Static")
+            result.wait("visible", timeout=35)
+            finish=dlg.child_window(control_id=1,class_name="Button")
+            finish.wait("visible enabled",timeout=10)
+        except Exception:
+            if evidence and dlg.exists():
+                dlg.capture_as_image().save(evidence / "04-uninstall-unexpected.png")
+            if dlg.exists():
+                print("Uninstaller controls:", [(c.control_id(),c.window_text(),c.is_enabled(),c.is_visible())
+                    for c in dlg.descendants()][:60],flush=True)
+            raise
         if evidence:dlg.capture_as_image().save(evidence / "04-uninstall-outcome.png")
         finish.click_input()
         wait_for(lambda:not installed.exists(),"Interactive uninstaller did not remove the app")
