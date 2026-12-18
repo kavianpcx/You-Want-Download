@@ -367,10 +367,38 @@ def run(exe, helper, browser, extension, source, out):
                 type_review_value(main, "Publisher SHA-256", expected_sha)
                 type_review_value(main, "Published byte size", str(len(expected_bytes)))
                 def approval():
-                    click(main, "Review exact artifact…")
-                    dialog = desktop.window(title="Review pinned browser artifact")
-                    dialog.wait("visible", timeout=10)
-                    assert dialog.element_info.process_id == app.pid
+                    stage = "focus_review"
+                    try:
+                        review = pick(main, "Review exact artifact…", ("Button",))
+                        review.set_focus()
+                        wait(lambda: review.element_info.element.CurrentHasKeyboardFocus,
+                             "Exact review button did not receive focus", 5)
+                        stage = "wait_native_prompt"
+                        send_keys("{SPACE}", pause=.08)
+                        dialog = wait(lambda: next((window for window in desktop.windows()
+                            if window.is_visible() and window.element_info.process_id == app.pid
+                            and window.window_text() == "Review pinned browser artifact"), None),
+                            "Exact native review prompt not found", 12)
+                    except Exception:
+                        # Keep only closed-set state evidence. Inputs and
+                        # live capabilities must not appear in artifacts.
+                        labels = tuple(control.window_text() for control in main.descendants(control_type="Text")
+                                       if control.is_visible())
+                        states = {
+                            "reviewing": "Reviewing the exact browser artifact",
+                            "unmatched_intake": "no matching live browser artifact",
+                            "unavailable": "this browser review is available",
+                            "expired": "browser review expired",
+                            "bad_pin": "independently verified SHA-256",
+                            "bad_size": "exact published byte size",
+                        }
+                        matches = [key for key, prefix in states.items()
+                                   if any(prefix.lower() in label.lower() for label in labels)]
+                        write_json(out / "desktop-approval-failure.json", {
+                            "commit": commit, "exact_exe_sha256": exact,
+                            "phase": stage, "status_categories": matches,
+                        })
+                        raise AssertionError("Native artifact approval was not reached") from None
                     fields = "\n".join(ctrl.window_text() for ctrl in dialog.descendants() if ctrl.is_visible())
                     assert exact_url in fields and expected_sha in fields and str(len(expected_bytes)) in fields
                     return dialog
