@@ -234,14 +234,51 @@ def run(exe, helper, browser, extension, source, out):
                     allow.top_level_parent().set_focus()
                     allow = wait(find_allow, "Chromium consent prompt disappeared on focus", 5)
                     assert allow.top_level_parent().handle == owner, "Consent window changed"
-                    consent_step = "focus_allow"
-                    allow.set_focus()
                     foreground = ctypes.windll.user32.GetForegroundWindow
                     foreground.restype = ctypes.c_void_p
-                    wait(lambda: allow.element_info.element.CurrentHasKeyboardFocus and foreground() == owner,
-                         "The exact Chromium consent button never received foreground keyboard focus", 5)
-                    consent_step = "activate_allow"
-                    send_keys("{SPACE}", pause=.08)
+                    get_ancestor = ctypes.windll.user32.GetAncestor
+                    get_ancestor.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+                    get_ancestor.restype = ctypes.c_void_p
+                    root_owner = get_ancestor(owner, 3)  # GA_ROOTOWNER
+                    def matching_foreground():
+                        current = foreground()
+                        return bool(root_owner and current and get_ancestor(current, 3) == root_owner)
+
+                    consent_step = "focus_allow"
+                    keyboard_ready = False
+                    try:
+                        allow.set_focus()
+                        wait(lambda: allow.element_info.element.CurrentHasKeyboardFocus and matching_foreground(),
+                             "The exact Chromium consent button never received foreground keyboard focus", 3)
+                        keyboard_ready = True
+                    except Exception:
+                        # Some Chrome accessibility providers expose a real
+                        # button but cannot move keyboard focus to it.
+                        pass
+                    if keyboard_ready:
+                        consent_step = "activate_allow_keyboard"
+                        assert matching_foreground(), "Chromium consent lost foreground"
+                        send_keys("{SPACE}", pause=.08)
+                    else:
+                        from pywinauto import mouse
+                        from pywinauto.uia_defines import IUIA
+                        consent_step = "verify_allow_hit"
+                        allow = wait(find_allow, "Chromium consent prompt no longer visible", 5)
+                        assert allow.top_level_parent().handle == owner and matching_foreground(), (
+                            "Cannot verify the original foreground consent prompt")
+                        point = allow.rectangle().mid_point()
+                        hit = desktop.from_point(point.x, point.y).element_info
+                        for _ in range(8):
+                            if hit is None:
+                                break
+                            if IUIA().iuia.CompareElements(hit.element, allow.element_info.element):
+                                break
+                            hit = hit.parent
+                        else:
+                            hit = None
+                        assert hit is not None and matching_foreground(), "Allow is not the actual pointer target"
+                        consent_step = "activate_allow_pointer"
+                        mouse.click(coords=(point.x, point.y))
                     # Independently inspect the permission granted by Chromium;
                     # never grant it through Playwright or profile configuration.
                     consent_step = "wait_page"
