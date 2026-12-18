@@ -76,10 +76,9 @@ function nativeMessage(payload, timeoutMs = 8000) {
 async function forwardLinks(review, requestId) {
   if (review.limited) return { ok:false, reason:'too-many' };
   if (!review.links.length) return { ok:false, reason:'no-links' };
+  const packet = {links: review.links, ...(requestId ? {requestId} : {})};
   try {
-    const reply = await nativeMessage({
-      links: review.links, ...(requestId ? {requestId} : {})
-    });
+    const reply = await nativeMessage(packet);
     if(reply?.ok===true) return {ok:true};
     // An explicit rejection means the native helper did not queue a review.
     // A disconnected port or a malformed/missing reply cannot prove that.
@@ -89,7 +88,16 @@ async function forwardLinks(review, requestId) {
     // errors that establish the helper did not receive a packet.
     const unavailable=/^(?:Specified native messaging host not found|Access to the specified native messaging host is forbidden)\.?$/i
       .test(error?.message||'');
-    return {ok:false, reason:!requestId||unavailable ? 'unavailable' : 'unconfirmed'};
+    if (!requestId || unavailable) return {ok:false, reason:'unavailable'};
+    // Each native message opens a fresh host connection. On a closed pipe,
+    // retry once using the identical persisted ID. A failure on the retry
+    // cannot tell us whether the first connection wrote the original packet.
+    if (/^(?:Native host has exited|The message port closed before a response was received)\.?$/i.test(error?.message||'')) {
+      try {
+        if ((await nativeMessage(packet))?.ok===true) return {ok:true};
+      } catch { /* Leave ownership uncertain; do not start a parallel transfer. */ }
+    }
+    return {ok:false, reason:'unconfirmed'};
   }
 }
 

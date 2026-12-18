@@ -77,6 +77,10 @@ globalThis.chrome = {
     getURL: name => 'chrome-extension://test/' + name,
     async sendNativeMessage(hostName, message) {
       payloads.push([hostName, message]);
+      if (mode === 'transient') {
+        mode = 'ready';
+        throw new Error('Native host has exited.');
+      }
       if (mode === 'throw') throw new Error('Native host has exited.');
       if (mode === 'missing') throw new Error('Specified native messaging host not found.');
       return { ok: mode === 'ready' };
@@ -275,10 +279,20 @@ await toolbarClick({id:9,url:sender.url});
 deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
 deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[stableLink],requestId}]);
 mode = 'missing';
+let beforeRetry = payloads.length;
 deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'unavailable'});
+equal(payloads.length,beforeRetry+1);
+mode = 'transient';
+beforeRetry = payloads.length;
+deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
+equal(payloads.length,beforeRetry+2);
+deepEqual(payloads.at(-2),payloads.at(-1));
 
 mode = 'throw';
+beforeRetry = payloads.length;
 deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'unconfirmed'});
+equal(payloads.length,beforeRetry+2);
+deepEqual(payloads.at(-2),payloads.at(-1));
 deepEqual(await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true)),{ok:false,reason:'unavailable'});
 mode = 'rejected';
 deepEqual(await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true)),{ok:false,reason:'rejected'});
@@ -302,9 +316,15 @@ if (process.env.YWD_NATIVE_HELPER) {
       });
       equal(child.status,0,child.stderr.toString());
       equal(child.stdout.readUInt32LE(0),child.stdout.length-4);
-      return JSON.parse(child.stdout.subarray(4).toString());
+      const accepted = JSON.parse(child.stdout.subarray(4).toString());
+      if (calls === 1) {
+        equal(accepted.ok,true,'The actual helper must commit before we simulate a broken pipe');
+        throw new Error('Native host has exited.');
+      }
+      return accepted;
     };
     deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
+    equal(calls,2,'A new real helper process must accept the identical request after the disconnect');
     const inboxRoot=join(box,'YouWantDownload','browser-inbox');
     const requests=join(inboxRoot,'requests');
     const expectedFile=requestId+'.json';
@@ -325,7 +345,7 @@ if (process.env.YWD_NATIVE_HELPER) {
     const menuInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
     deepEqual(menuInbox.links,inlineBatch);
     equal(opened.length,0);
-    equal(calls,5);
+    equal(calls,6);
     console.log('Exact direct-link and batch URLs reached the review inbox through the real native host executable');
   } finally { await rm(box,{recursive:true,force:true}); }
 }

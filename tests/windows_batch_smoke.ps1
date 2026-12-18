@@ -252,6 +252,13 @@ def click_chrome_selection_menu(chrome_window, menu_name):
         item = wait_for(find, "Chrome native selection command not found: " + menu_name, 12)
     except AssertionError:
         print("Chrome PID", pid, "native menu labels:", sorted(seen), flush=True)
+        # Preserve evidence at the failing browser, not the unrelated
+        # desktop Downloads window. Controlled loopback data only.
+        try:
+            from PIL import ImageGrab
+            ImageGrab.grab().save(evidence / f"chrome-native-menu-missing-{pid}.png")
+        except Exception as capture_error:
+            print("Chrome menu screenshot unavailable:", type(capture_error).__name__, flush=True)
         raise
     item.click_input()
 

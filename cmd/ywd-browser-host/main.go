@@ -40,16 +40,18 @@ func browserArgument(args []string, manifest string) bool {
 }
 
 type request struct {
-	Links     []string `json:"links"`
-	Check     string   `json:"check"`
-	RequestID string   `json:"requestId"`
+	Links       []string        `json:"links"`
+	Check       string          `json:"check"`
+	RequestID   string          `json:"requestId"`
+	Reservation json.RawMessage `json:"handoffReservation"`
 }
 type response struct {
-	OK    bool   `json:"ok"`
-	Check string `json:"check,omitempty"`
+	OK          bool   `json:"ok"`
+	Check       string `json:"check,omitempty"`
+	Reservation string `json:"handoffReservation,omitempty"`
 }
 
-func receive(input io.Reader, destination func(string, []string) error) (response, error) {
+func receive(input io.Reader, destination func(string, []string) error, reserve ...func(browserinbox.HandoffReservation) (string, error)) (response, error) {
 	var size uint32
 	if err := binary.Read(input, binary.LittleEndian, &size); err != nil {
 		return response{}, err
@@ -69,6 +71,22 @@ func receive(input io.Reader, destination func(string, []string) error) (respons
 	}
 	if decoder.Decode(new(any)) != io.EOF {
 		return response{}, errors.New("invalid browser message")
+	}
+	if req.Reservation != nil {
+		// Require exactly one top-level field for this distinct protocol.
+		// Nil legacy values or an empty check do not permit mixed frames.
+		var fields map[string]json.RawMessage
+		if json.Unmarshal(data, &fields) != nil || len(fields) != 1 || len(reserve) != 1 {
+			return response{}, errors.New("invalid handoff reservation")
+		}
+		var payload *browserinbox.HandoffReservation
+		check := json.NewDecoder(bytes.NewReader(req.Reservation))
+		check.DisallowUnknownFields()
+		if check.Decode(&payload) != nil || payload == nil {
+			return response{}, errors.New("invalid handoff reservation")
+		}
+		state, err := reserve[0](*payload)
+		return response{OK: err == nil, Reservation: state}, err
 	}
 	if req.Check != "" {
 		if req.Check != "native-host-v1" || req.Links != nil || req.RequestID != "" {
@@ -139,7 +157,11 @@ func main() {
 	if !browserArgument(os.Args[1:], allowedManifest) {
 		os.Exit(1)
 	}
-	result, err := receive(os.Stdin, browserinbox.PutRequest)
+	var reservationHandler []func(browserinbox.HandoffReservation) (string, error)
+	if os.Args[1] == origin {
+		reservationHandler = append(reservationHandler, browserinbox.HandleHandoffReservation)
+	}
+	result, err := receive(os.Stdin, browserinbox.PutRequest, reservationHandler...)
 	if err == nil && result.OK && result.Check != "" && os.Args[1] == origin {
 		// Record while the parent and its one-shot launch bridge still exist.
 		// The message contains no browser ID or profile assertion to trust.

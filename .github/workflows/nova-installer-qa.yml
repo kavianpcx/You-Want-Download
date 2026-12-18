@@ -138,3 +138,113 @@ jobs:
           name: nova-stageb-interactive-installer-lifecycle
           path: evidence
           if-no-files-found: warn
+  portable-upgrade:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feat/ywd-v') && endsWith(github.ref, '-preview')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: candidate-distribution
+      - uses: actions/checkout@v4
+        with:
+          ref: 271adeee80f53a24ff032789d28b6c4714854b25
+          path: baseline-v0537
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build transport-only v0.5.37 Portable update fixture
+        shell: pwsh
+        run: |
+          python tests/prepare_nova_portable_update_baseline.py baseline-v0537
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline transport fixture rejected checkout' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build Wails' }
+          Push-Location baseline-v0537
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build the baseline helper' }
+          wails build -platform windows/amd64 -webview2 embed -o YWD-v0537-Fixture.exe -ldflags '-X main.Version=0.5.37'
+          if ($LASTEXITCODE -ne 0) { throw 'Could not build v0.5.37 fixture' }
+          Pop-Location
+      - name: Verify genuine Portable and perform isolated native in-place upgrade
+        shell: pwsh
+        env:
+          PACKAGE_ARTIFACT_ID: ${{ inputs.artifact-id }}
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'Portable QA dependencies failed' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.37-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.37/You-Want-Download-0.5.37-Portable.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941') { throw 'Wrong published v0.5.37 Portable bytes' }
+          $portable = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-Portable.exe -Recurse)
+          if ($portable.Count -ne 1) { throw 'Wrong candidate artifact contents' }
+          python tests/windows_nova_portable_upgrade.py --baseline $baseline --fixture-baseline baseline-v0537/build/bin/YWD-v0537-Fixture.exe --portable $portable[0].FullName --artifact-id $env:PACKAGE_ARTIFACT_ID --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Native Portable upgrade acceptance failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-stageb-native-portable-upgrade
+          path: evidence
+          if-no-files-found: warn
+  add-url:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feat/ywd-v') && endsWith(github.ref, '-preview')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [installed, portable]
+        interface: [original, v2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check genuine Add URL selections and intake against a local file server
+        shell: pwsh
+        env:
+          PACKAGE_ARTIFACT_ID: ${{ inputs.artifact-id }}
+          MODE: ${{ matrix.interface }}
+          DISTRIBUTION: ${{ matrix.distribution }}
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'Add URL QA dependencies failed' }
+          if ($env:PACKAGE_ARTIFACT_ID -notmatch '^[1-9][0-9]*$') { throw 'Expected same-run artifact ID' }
+          $portable = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-Portable.exe -Recurse)
+          $setup = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-x64-Setup.exe -Recurse)
+          if ($setup.Count -ne 1 -or $portable.Count -ne 1) { throw 'Wrong candidate artifact contents' }
+          $env:CANDIDATE = $env:GITHUB_SHA
+          $env:EXPECTED_PORTABLE = (Get-FileHash $portable[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          $env:EXPECTED_SETUP = (Get-FileHash $setup[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          New-Item evidence -ItemType Directory -Force | Out-Null
+          @{ githubCommit=$env:CANDIDATE; runId=$env:GITHUB_RUN_ID; artifactId=$env:PACKAGE_ARTIFACT_ID; portableSha256=$env:EXPECTED_PORTABLE; setupSha256=$env:EXPECTED_SETUP } |
+            ConvertTo-Json | Set-Content evidence/source-candidate.json -Encoding UTF8
+          $arguments = @($portable[0].FullName, '--out', 'evidence', '--interface', $env:MODE)
+          if ($env:DISTRIBUTION -eq 'installed') { $arguments += @('--setup', $setup[0].FullName) }
+          python tests/windows_nova_add_url_acceptance.py @arguments
+          if ($LASTEXITCODE -ne 0) { throw 'Native Add URL acceptance failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-stageb-add-url-${{ matrix.distribution }}-${{ matrix.interface }}
+          path: evidence
+          if-no-files-found: warn

@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"strings"
 	"testing"
+
+	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 )
 
 func TestNativeMessageFraming(t *testing.T) {
@@ -66,6 +68,37 @@ func TestNativeBrowserArgumentsFailClosed(t *testing.T) {
 	for _, args := range [][]string{nil, {expected}, {expected, "other@id"}, {"not-app-manifest.json", firefoxID}, {expected, firefoxID, "extra"}, {"chrome-extension://other/"}} {
 		if browserArgument(args, expected) {
 			t.Fatalf("unrecognized browser invocation accepted: %v", args)
+		}
+	}
+}
+
+func TestNativeReservationCannotQueueOrUseOldRoutes(t *testing.T) {
+	for _, tc := range []struct {
+		packet   string
+		wantCall bool
+	}{
+		{`{"handoffReservation":{"action":"reserve","id":"abc","fingerprint":"def"}}`, true},
+		{`{"handoffReservation":{"action":"reserve"},"links":[]}`, false},
+		{`{"handoffReservation":{"action":"reserve"},"links":null}`, false},
+		{`{"handoffReservation":null,"links":["https://example.test/never"]}`, false},
+		{`{"handoffReservation":{"action":"reserve"},"check":"native-host-v1"}`, false},
+		{`{"handoffReservation":{"action":"reserve","url":"https://example.test/file"}}`, false},
+	} {
+		var frame bytes.Buffer
+		if err := binary.Write(&frame, binary.LittleEndian, uint32(len(tc.packet))); err != nil {
+			t.Fatal(err)
+		}
+		frame.WriteString(tc.packet)
+		called := false
+		res, err := receive(&frame, func(string, []string) error {
+			t.Fatal("handoff reservation must not create download")
+			return nil
+		}, func(req browserinbox.HandoffReservation) (string, error) {
+			called = true
+			return "reserved", nil
+		})
+		if called != tc.wantCall || (err == nil) != tc.wantCall || (res.Reservation == "reserved") != tc.wantCall {
+			t.Fatalf("packet %s: %v %v %v", tc.packet, called, res, err)
 		}
 	}
 }
