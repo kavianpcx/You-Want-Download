@@ -158,7 +158,11 @@ def run(browser, headed):
             terminal = page.evaluate("window.item()")
             browser_proof = page.evaluate("result")
             assert terminal["id"] == item_id and terminal["byExtensionId"] == extension_id
-            assert terminal["paused"] is False, terminal
+            # Chromium can retain the historical paused flag on a terminal
+            # USER_CANCELED item. Require actual non-resumable interruption,
+            # same-ID browser transition events, and closed payload delivery.
+            assert terminal["state"] == "interrupted" and terminal["error"] == "USER_CANCELED", terminal
+            assert terminal["canResume"] is False, terminal
             assert not browser_proof["errors"], browser_proof
             server.release.set()
             assert server.finished.wait(8), "browser stream did not clean up"
@@ -171,7 +175,7 @@ def run(browser, headed):
                     "browser_created_id": item_id,
                     "same_id_pause": True,
                     "same_id_cancel_call_and_events": True,
-                    "terminal": {k: terminal[k] for k in ("id", "state", "paused", "error")},
+                    "terminal": {k: terminal[k] for k in ("id", "state", "paused", "error", "canResume")},
                     "browser_reported_bytes_at_pause": paused["bytesReceived"],
                     "bytes_written_to_browser_socket": sent,
                     "fixture_size": SIZE, "fixture_expected_sha256": DIGEST}

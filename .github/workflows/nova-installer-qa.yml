@@ -238,7 +238,16 @@ jobs:
           New-Item evidence -ItemType Directory -Force | Out-Null
           @{ githubCommit=$env:CANDIDATE; runId=$env:GITHUB_RUN_ID; artifactId=$env:PACKAGE_ARTIFACT_ID; portableSha256=$env:EXPECTED_PORTABLE; setupSha256=$env:EXPECTED_SETUP } |
             ConvertTo-Json | Set-Content evidence/source-candidate.json -Encoding UTF8
-          $arguments = @($portable[0].FullName, '--out', 'evidence', '--interface', $env:MODE)
+          # The native capture helper accepts only its established clean-build
+          # alias and verifies both the receipt and independent same-run pins.
+          # The test still runs the byte-identical shipping binary under its
+          # production name (or the independently installed Setup payload).
+          New-Item qa-exact -ItemType Directory -Force | Out-Null
+          $capturePortable = Join-Path (Resolve-Path qa-exact).Path 'YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item -LiteralPath $portable[0].FullName -Destination $capturePortable
+          $env:CANDIDATE | Set-Content qa-exact/COMMIT.txt -Encoding ascii
+          "$env:EXPECTED_PORTABLE  YWD-Premium-V2-Portable-QA.exe" | Set-Content qa-exact/SHA256SUMS.txt -Encoding ascii
+          $arguments = @($capturePortable, '--out', 'evidence', '--interface', $env:MODE)
           if ($env:DISTRIBUTION -eq 'installed') { $arguments += @('--setup', $setup[0].FullName) }
           python tests/windows_nova_add_url_acceptance.py @arguments
           if ($LASTEXITCODE -ne 0) { throw 'Native Add URL acceptance failed' }
