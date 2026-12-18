@@ -58,6 +58,14 @@ def exercise_plain_links(page, port):
     page.goto(f"http://127.0.0.1:{port}/plain-links")
     page.evaluate("""() => {
       window.sentLinks=[];
+      const originalAttach=Element.prototype.attachShadow;
+      Element.prototype.attachShadow=function(options){
+        const root=originalAttach.call(this,options);
+        if(this.dataset && [...this.attributes].some(a=>a.name.startsWith('data-ywd-browser-review-'))){
+          window.plainReviewShadow=root;
+        }
+        return root;
+      };
       window.chrome ||= {};
       window.chrome.runtime={sendMessage:async msg=>{sentLinks.push(msg);return {ok:true};}};
       // Implement select-all inside this fixture so headless Chromium's
@@ -87,7 +95,15 @@ def exercise_plain_links(page, port):
     rect=logo.bounding_box()
     assert rect["y"]+rect["height"] <= 500
     assert page.evaluate("sentLinks") == []
-    page.mouse.click(rect["x"]+13,rect["y"]+rect["height"]/2)
+    # A Ctrl+A scan can redraw between a visibility check and a coordinate click.
+    # Wait for the semantically correct button and click its live bounds with a real pointer.
+    button=page.wait_for_function("""() => {
+      const button=window.plainReviewShadow?.querySelector('button.action');
+      if(!button || button.disabled || !button.getAttribute('aria-label')?.startsWith('Review 7 '))return null;
+      const r=button.getBoundingClientRect();
+      return r.width && r.height ? {x:r.x+r.width/2,y:r.y+r.height/2} : null;
+    }""").json_value()
+    page.mouse.click(button['x'],button['y'])
     expect(logo).to_be_hidden()
     assert page.evaluate("sentLinks") == [{"type":"ywd-inline-review","links":PLAIN_LINKS}]
     assert len(page.context.pages)==1

@@ -439,6 +439,12 @@ def main(exe, out, native_helper):
                 report['failureJobs']={j['fileName']: {k:j.get(k) for k in (
                         'status','downloaded','error','queueHeld','queueId','queueRetryAt','scheduledAt')}
                     for j in snapshot.get('items',[]) if j['fileName'] in flight['files']}
+                # Distinguish stale disk state from genuinely stalled transfer or finalization.
+                report['failurePublishedFiles'] = {
+                    n:{'exists': (dst/n).is_file(),
+                       'bytes': (dst/n).stat().st_size if (dst/n).is_file() else None}
+                    for n in flight['files']
+                }
                 report['failureSettings']={k:snapshot.get('settings',{}).get(k) for k in (
                     'segments','segmentsAuto','concurrency','retries')}
                 report['failureQueues']=[{k:q.get(k) for k in ('id','stopped','concurrency','stopAt')}
