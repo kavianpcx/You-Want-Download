@@ -455,7 +455,37 @@ func replaceFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	return windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+	// A recently exited image can retain a short-lived Windows file lock
+	// (for example during an executable scan). Retry without changing the
+	// atomic same-volume replace semantics or treating denial as success.
+	original, inspectErr := os.Lstat(dst)
+	if inspectErr == nil && !original.Mode().IsRegular() {
+		return errors.New("the updater destination is not a regular file")
+	}
+	attempt := func() error {
+		return windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+	}
+	err = attempt()
+	if inspectErr != nil || !retryableReplaceError(err) {
+		return err
+	}
+	for _, delay := range []time.Duration{50, 100, 200, 400, 800} {
+		time.Sleep(delay * time.Millisecond)
+		current, e := os.Lstat(dst)
+		if e != nil || !current.Mode().IsRegular() || !os.SameFile(original, current) ||
+			current.Size() != original.Size() || !current.ModTime().Equal(original.ModTime()) {
+			return errors.New("the updater destination changed while waiting for Windows to release it")
+		}
+		if err = attempt(); !retryableReplaceError(err) {
+			return err
+		}
+	}
+	return err
+}
+
+func retryableReplaceError(err error) bool {
+	return errors.Is(err, windows.ERROR_SHARING_VIOLATION) ||
+		errors.Is(err, windows.ERROR_LOCK_VIOLATION) || errors.Is(err, windows.ERROR_ACCESS_DENIED)
 }
 
 func installerCommand(staged, target string) *exec.Cmd {

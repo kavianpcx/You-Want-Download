@@ -301,9 +301,24 @@ Section "Install" YWD_INSTALL_SECTION
   ; install (or an unrelated program copied into a custom directory).
   ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"
   ${If} $OldInstallLocation != $INSTDIR
+    ; A previous NSIS version may have stored an 8.3 path, while the updater
+    ; resolves the executing app to its long path before passing /D. Accept
+    ; only existing, equivalent spellings; never rely on a failed expansion.
+    ${If} $OldInstallLocation != ""
+      System::Call 'kernel32::GetLongPathNameW(w "$OldInstallLocation", w .r3, i ${NSIS_MAX_STRLEN}) i .r4'
+      System::Call 'kernel32::GetLongPathNameW(w "$INSTDIR", w .r5, i ${NSIS_MAX_STRLEN}) i .r6'
+      ${If} $4 > 0
+      ${AndIf} $4 < ${NSIS_MAX_STRLEN}
+      ${AndIf} $6 > 0
+      ${AndIf} $6 < ${NSIS_MAX_STRLEN}
+      ${AndIf} $3 == $5
+        Goto InstallOwnerAccepted
+      ${EndIf}
+    ${EndIf}
     IfFileExists "$INSTDIR\You-Want-Download.exe" DirectoryAlreadyOwned
     IfFileExists "$INSTDIR\Uninstall.exe" DirectoryAlreadyOwned
   ${EndIf}
+  InstallOwnerAccepted:
   DetailPrint "Preparing the selected installation folder..."
   ClearErrors
   CreateDirectory "$INSTDIR"

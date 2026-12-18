@@ -150,3 +150,43 @@ func TestSetupCommandUsesOfficialInstallerSemantics(t *testing.T) {
 		t.Fatalf("installed update didn't target the original NSIS path: %q", cmd.SysProcAttr.CmdLine)
 	}
 }
+
+func TestWindowsPortableReplaceRetriesTemporaryLock(t *testing.T) {
+	dir := t.TempDir()
+	dst, src := filepath.Join(dir, "installed.exe"), filepath.Join(dir, "candidate.exe")
+	if err := os.WriteFile(dst, []byte("previous bytes"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, []byte("verified candidate"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path, err := windows.UTF16PtrFromString(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := windows.CreateFile(path, windows.GENERIC_READ, windows.FILE_SHARE_READ,
+		nil, windows.OPEN_EXISTING, windows.FILE_ATTRIBUTE_NORMAL, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := make(chan error, 1)
+	defer func() {
+		if err := <-release; err != nil {
+			t.Error(err)
+		}
+	}()
+	time.AfterFunc(250*time.Millisecond, func() { release <- windows.CloseHandle(held) })
+	started := time.Now()
+	if err := replaceFile(src, dst); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(started) < 225*time.Millisecond {
+		t.Fatal("replacement reported success before Windows released the lock")
+	}
+	if got, err := os.ReadFile(dst); err != nil || string(got) != "verified candidate" {
+		t.Fatalf("wrong replacement bytes: %q, %v", got, err)
+	}
+	if _, err := os.Lstat(src); !os.IsNotExist(err) {
+		t.Fatalf("expected atomic rename to consume staged original: %v", err)
+	}
+}

@@ -311,7 +311,13 @@ def write_json(path, obj):
 
 def verify(args, out, report, temp):
     desktop=Desktop(backend="uia")
-    app_dir=temp/"Install path with spaces - یوونت"
+    # /D in older NSIS may retain an 8.3 alias of the user's starting
+    # directory. The updater resolves that same file to its long path. Test
+    # that realistic spelling mismatch when this hosted volume provides it.
+    import win32api
+    short_parent = win32api.GetShortPathName(str(temp))
+    assert Path(short_parent).resolve(strict=True) == temp.resolve(strict=True)
+    app_dir=Path(short_parent)/"Install path with spaces - یوونت"
     exe=app_dir/EXE
     p=temp/"Isolated upgrade profile"
     cfg,env=profile(p)
@@ -372,6 +378,13 @@ def verify(args, out, report, temp):
         run_setup(args.baseline,app_dir,BASELINE_VERSION)
         assert digest(exe)==BASELINE_EXE_SHA,"Baseline Setup did not install the verified public v0.5.37 bytes"
         check_shortcuts(app_dir)
+        registered = readreg(UNINSTALL, 'InstallLocation')
+        long_parent = win32api.GetLongPathName(str(app_dir))
+        assert Path(registered).resolve(strict=True) == Path(long_parent).resolve(strict=True)
+        report["install_location_spellings"] = {
+            "registered_baseline": registered, "long_win32": long_parent,
+            "eight_dot_three_alias_exercised": os.path.normcase(registered) != os.path.normcase(long_parent),
+        }
         mark("verified_public_v0537_install",{"setup_sha256":BASELINE_SETUP_SHA,"installed_sha256":BASELINE_EXE_SHA})
 
         # Only the installed baseline executable in this disposable folder is then
