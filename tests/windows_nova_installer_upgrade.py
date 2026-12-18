@@ -505,21 +505,32 @@ def verify(args, out, report, temp):
 
 
 def verify_recovery(args, out, report, temp):
-    """Cause a genuine local path failure with a non-owned file as destination."""
+    """Reject an existing foreign EXE at a path valid for the Welcome page."""
     from pywinauto import Application
-    file_path=temp/"non-owned setup destination"
+    foreign_dir=temp/"non-owned setup destination"
+    foreign_dir.mkdir()
+    file_path=foreign_dir/EXE
     file_path.write_bytes(b"Unrelated file must not be modified.")
     pinned=digest(file_path)
-    cli=f'"{args.setup}" /D={file_path}'
+    cli=f'"{args.setup}" /D={foreign_dir}'
     proc=subprocess.Popen(cli,executable=str(args.setup))
     try:
         app=Application(backend="win32").connect(process=proc.pid,timeout=30)
         window=app.window(title_re=r"You Want Download .*",class_name="#32770")
         window.wait("visible",timeout=30)
+        destination=window.child_window(class_name="Edit")
+        destination.wait("visible",timeout=12)
+        assert Path(destination.window_text()).resolve()==foreign_dir.resolve(), "Unexpected destination in actual welcome"
         launch=window.child_window(title_re=r"(?:&)?Install",class_name="Button")
         launch.wait("visible enabled",timeout=15).click_input()
         failure=window.child_window(title="Installation failed",class_name="Static")
-        failure.wait("visible",timeout=35)
+        try:
+            failure.wait("visible",timeout=35)
+        except Exception:
+            if window.exists():
+                window.capture_as_image().save(out/"04-setup-unexpected-recovery-state.png")
+            raise
+        window.child_window(title="Choose another folder. This destination already contains application files not owned by this installation.",class_name="Static").wait("visible",timeout=9)
         window.capture_as_image().save(out/"04-setup-real-error.png")
         details=window.child_window(title="Show technical details",class_name="Button")
         details.wait("visible enabled",timeout=10).click_input()
@@ -529,8 +540,8 @@ def verify_recovery(args, out, report, temp):
         assert proc.wait(timeout=20)!=0,"Interactive setup falsely reported success"
     finally:
         if proc.poll() is None:proc.terminate()
-    silent=subprocess.run(f'"{args.setup}" /S /D={file_path}',executable=str(args.setup),timeout=60)
-    assert silent.returncode!=0,"Silent setup falsely reported success on a non-directory target"
+    silent=subprocess.run(f'"{args.setup}" /S /D={foreign_dir}',executable=str(args.setup),timeout=60)
+    assert silent.returncode!=0,"Silent setup falsely reported success on a foreign target"
     assert digest(file_path)==pinned,"Setup overwrote an unrelated user file"
     assert readreg(UNINSTALL,"InstallLocation") is None,"Failed Setup left a live registry installation"
     report["checks"]["genuine_setup_failure_preserves_non_owned_data"]={"silent_exit":silent.returncode}

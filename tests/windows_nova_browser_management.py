@@ -117,13 +117,18 @@ def disable_first_run_option(wnd, candidates, option):
         viewport=wnd.rectangle()
         picture=wnd.capture_as_image().convert('RGB')
         x,y=r.mid_point().x-viewport.left,r.mid_point().y-viewport.top
-        if not (12<=x<picture.width-12 and 2<=y<picture.height-2):
+        if not (16<=x<picture.width-16 and 6<=y<picture.height-6):
             continue
-        swatches=[picture.getpixel((x+xx,y+yy)) for xx in range(-11,12) for yy in (-2,0,2)]
-        if sum(b>120 and b-r>65 and b-g>45 for r,g,b in swatches)>=10:
+        swatches=[picture.getpixel((x+xx,y+yy)) for xx in range(-15,16) for yy in range(-6,7)]
+        if sum(b>120 and b-r>65 and b-g>45 for r,g,b in swatches)>=24:
             control.click_input()
             return 'changed'
-        if sum(max(rgb)<190 and max(rgb)-min(rgb)<24 for rgb in swatches)>=9:
+        # The off thumb sits at the left of the white track. Sampling
+        # only the center misses the entire dark thumb in some Edge builds.
+        painted_dark_left=sum(max(rgb)<150 and max(rgb)-min(rgb)<26
+                              for xx in range(-15,-3) for yy in range(-5,6)
+                              for rgb in [picture.getpixel((x+xx,y+yy))])
+        if painted_dark_left>=22:
             return 'off'
     return 'unknown'
 
