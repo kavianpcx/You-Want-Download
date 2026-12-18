@@ -17,15 +17,14 @@
      <li>Right-click the extension icon and choose <strong>Test desktop connection</strong>.</li>
     </ol>
     <div class="queue-actions" style="display:flex;gap:7px;flex-wrap:wrap">
-     <button type="button" class="primary-btn" id="browser-setup-reopen">Open Extensions page</button>
+     <button type="button" class="primary-btn" id="browser-setup-reopen">Copy address and open browser</button>
      <button type="button" class="secondary-btn" id="browser-setup-reveal">Show prepared folder</button>
     </div>
-    <details id="browser-setup-address-help">
-     <summary>Browser opened the wrong page?</summary>
+    <div id="browser-setup-address-help">
      <label>Extensions address<input id="browser-setup-address" dir="ltr" readonly></label>
      <button type="button" class="secondary-btn" id="browser-setup-address-copy">Copy address</button>
      <p class="queue-note">Paste the address into your browser’s address bar and press Enter.</p>
-    </details>
+    </div>
     <details>
      <summary>Prepared folder path</summary>
      <label>Prepared extension folder<input id="browser-setup-directory" readonly></label>
@@ -56,7 +55,7 @@
   browser.dispatchEvent(new Event('ywd:select-refresh'));
   copy.disabled=busy||!item||!api?.CopyBrowserSetupPath;
   reveal.disabled=busy||!item||!api?.RevealBrowserExtensionFolder;
-  reopen.hidden=manual||!api?.OpenBrowserExtensionsPage;
+  reopen.hidden=manual||!api?.OpenBrowserForExtensionSetup;
   reopen.style.display=reopen.hidden?'none':'';
   reopen.disabled=busy||!item;
   instructions.hidden=!item;
@@ -93,7 +92,7 @@
   d.showModal();
   void refresh();
  };
- browser.addEventListener('change',()=>{selection=browser.value;status.textContent='';addressHelp.open=false;toggleControls()});
+ browser.addEventListener('change',()=>{selection=browser.value;status.textContent='';toggleControls()});
  async function act(working, fn, fallback){
   if(busy)return;
   busy=true;status.textContent=working;toggleControls();
@@ -128,10 +127,9 @@
   status.textContent='Extensions address copied. Paste it into the browser address bar.';
  },()=>{address.focus();address.select();return 'Copy the selected Extensions address manually.'}));
  reopen.addEventListener('click',()=>act('Opening browser extensions…',async()=>{
-  addressHelp.open=true;
-  await api.OpenBrowserExtensionsPage(browser.value);
-  status.textContent='Browser launch requested. If Extensions did not open, use Copy address.';
- },()=> 'Could not open the browser. Use Copy address or open Extensions from its menu.'));
+  await api.OpenBrowserForExtensionSetup(browser.value);
+  status.textContent='Address copied. Paste it into the browser address bar and press Enter.';
+ },()=> 'Open the selected browser manually, then copy and paste the Extensions address.'));
  find('[data-browser-close]').onclick=()=>{if(!busy)d.close()};
  find('#browser-setup-guide').onclick=()=>api?.OpenBrowserExtensionGuide?.();
  d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});

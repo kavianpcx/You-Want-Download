@@ -15,7 +15,7 @@ func Locate(string) (string, string, error) {
 func Register(string, string) error {
 	return errors.New("in-app native messaging registration is available on Windows")
 }
-func Open(string, string) bool { return false }
+func Open(string) bool { return false }
 
 func Reveal(directory string) bool {
 	program := "xdg-open"

@@ -25,7 +25,7 @@ jobs:
         env:
           PYTHONUTF8: '1'
         run: |
-          python -m pip install --disable-pip-version-check playwright==1.55.0 psutil==7.0.0 pywin32==311
+          python -m pip install --disable-pip-version-check psutil==7.0.0 pywin32==311 pywinauto==0.6.9 pillow==11.3.0
           if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
           $assets = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-Portable.exe -Recurse)
           if ($assets.Count -ne 1) { throw 'Wrong candidate artifact contents' }
@@ -36,7 +36,13 @@ jobs:
           $env:EXPECTED_PORTABLE = (Get-FileHash $assets[0].FullName).Hash.ToLowerInvariant()
           Set-Content -Encoding ascii (Join-Path $env:RUNNER_TEMP 'COMMIT.txt') $env:CANDIDATE
           Set-Content -Encoding ascii (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') "$env:EXPECTED_PORTABLE  $name"
-          python tests/windows_nova_two_hour.py $testExe --out evidence
+          $bundles = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-browser-windows-x64.zip -Recurse)
+          if ($bundles.Count -ne 1) { throw 'Wrong candidate browser-bundle contents' }
+          $browserDest = Join-Path $env:RUNNER_TEMP nova-browser-stress
+          Expand-Archive -LiteralPath $bundles[0].FullName -DestinationPath $browserDest
+          $helper = Join-Path $browserDest 'ywd-browser-host.exe'
+          if (!(Test-Path -LiteralPath $helper -PathType Leaf)) { throw 'Candidate native helper is missing' }
+          python tests/windows_nova_two_hour.py $testExe --native-helper $helper --out evidence
           if ($LASTEXITCODE -ne 0) { throw 'Two-hour desktop workload did not pass' }
       - uses: actions/upload-artifact@v4
         if: always()

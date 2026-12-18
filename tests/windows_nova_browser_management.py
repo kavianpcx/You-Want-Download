@@ -1,4 +1,4 @@
-"""Packaged Windows setup UI -> genuine installed browser management address, cold and warm."""
+"""Packaged Windows setup -> real browser Extensions via user-visible copy and paste."""
 import argparse
 import ctypes
 from hashlib import sha256
@@ -102,7 +102,8 @@ def run(exe,out):
     manifest.flush()
     report=dict(commit=commit,portable_sha256=digest,browsers={},limitations=[
         'Default system browser profile in a disposable Windows CI account.',
-        'Management UI is verified through the real omnibox. No inference from launching a process.',
+        'Chromium restricts privileged startup URLs. The app copies the address and opens the detected browser; the operator pastes it.',
+        'Actual management UI requires a matching Extensions title and omnibox after the paste. No inference from launch success.',
         'Alternative personal profiles and release upgrade are outside this check.'])
     mode=screen_mode()
     try:
@@ -139,6 +140,11 @@ def run(exe,out):
                 detected={bid for bid,label in NAMES.items() if label in entries}
                 send_keys('{ESC}')
                 if not detected:raise RuntimeError('No real supported installed browser detected')
+                def focus_visible_browser(image):
+                    windows=current_windows(desk,image)
+                    focused=ctypes.windll.user32.GetForegroundWindow()
+                    return next((w for w in windows if w.handle==focused),None) or next(iter(windows),None)
+
                 for bid in BROWSERS:
                     image,family,expected=BROWSERS[bid]
                     result=report['browsers'][bid]={}
@@ -154,7 +160,9 @@ def run(exe,out):
                         click(app,NAMES[bid],('ListItem','MenuItem','RadioButton','Button','Text'))
                         click(app,'Prepare extension folder')
                         pick(app,'Extension package',('Text',),prefix=True,timeout=20)
-                        click(app,'Prepared folder path',('Button','TreeItem','Text'))
+                        if not any(x.is_visible() and x.window_text()=='Copy folder path'
+                                   for x in app.descendants(control_type='Button')):
+                            click(app,'Prepared folder path',('Button','TreeItem','Text'))
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
                         click(app,'Copy folder path')
                         wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
@@ -172,9 +180,8 @@ def run(exe,out):
                         result['registered_helper_sha256']=sha256(helper.read_bytes()).hexdigest()
                         img=out/f'{bid}-native-setup.png';app.capture_as_image().save(img)
                         manifest.add_window(img,app,f'{bid} prepared browser integration','classic','en')
-                        launch=lambda:click(app,'Open Extensions page')
-                        # Prove the app's separate Copy Address action, not URL hardcoding in the browser.
-                        click(app,'Browser opened the wrong page?',('Button','TreeItem','Text'))
+                        # Verify the separate fallback, then verify the combined
+                        # action copies the correct address on both cold and warm starts.
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
                         click(app,'Copy address')
                         wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
@@ -187,20 +194,36 @@ def run(exe,out):
                             known={w.handle for w in current_windows(desk,image)}
                             if phase=='warm':assert known,'Browser was not already open for the warm check'
                             app.set_focus()
-                            launch()
-                            def found():
-                                windows=current_windows(desk,image)
-                                return next((w for w in windows if w.handle not in known and
-                                    'extensions' in w.window_text().lower()),None)
-                            wnd=wait(found,f'{bid} did not expose a new real Extensions window ({phase})',22)
+                            sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+                            click(app,'Copy address and open browser')
+                            wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
+                                f'{bid} {phase}: clipboard was not updated by combined action',8)
+                            assert wait(clipboard_text,'Address missing from clipboard',5)==expected
+                            wnd=wait(lambda:focus_visible_browser(image),
+                                f'{bid} {phase}: no real browser window after fallback launch',30)
+                            wnd.set_focus()
+                            # The operator's documented browser action: paste the actual copied
+                            # text. The test does not send an alternative target or change policy.
+                            send_keys('^l^v{ENTER}',pause=.12)
+                            addressed = wnd.handle
+                            def opened_extensions():
+                                return next((w for w in current_windows(desk,image)
+                                    if w.handle==addressed and 'extensions' in w.window_text().lower()),None)
+                            wnd=wait(opened_extensions,
+                                f'{bid} {phase}: browser did not reach Extensions after user paste',30)
                             address=native_address(wnd)
                             assert address.rstrip('/')==expected.rstrip('/'),(bid,phase,address)
                             img=out/f'{bid}-{phase}-genuine-extensions.png';wnd.capture_as_image().save(img)
-                            manifest.add_window(img,wnd,f'{bid} genuine Windows Extensions ({phase})','browser default','en')
-                            result[phase]={'address':address,'process_id':wnd.element_info.process_id}
+                            manifest.add_window(img,wnd,f'{bid} genuine Windows Extensions via manual paste ({phase})','browser default','en')
+                            result[phase]={'address':address,'process_id':wnd.element_info.process_id,
+                                           'method':'application copy/open followed by user paste in browser'}
                         result['status']='passed'
                     except Exception as e:
-                        result.update(status='failed',error=f'{type(e).__name__}: {e}')
+                        windows=current_windows(desk,image)
+                        result.update(status='failed',error=f'{type(e).__name__}: {e}',
+                                      browser_titles=[w.window_text() for w in windows])
+                        if windows:
+                            windows[0].capture_as_image().save(out/f'{bid}-unexpected-browser.png')
                     finally:
                         restore_registration(previous)
                         close_runner_browser(image)

@@ -64,14 +64,14 @@ func Register(id, manifest string) error {
 }
 
 // Open starts the selected executable directly, never the default URL
-// handler. Start cannot tell us whether the existing browser process ends up
-// showing the page; the caller must keep a manual path available.
-func Open(path, page string) bool {
-	return start(browserExtensionsCommand(path, page))
+// handler. Desktop Chromium restricts privileged WebUI launch targets;
+// the caller provides the exact management address and manual paste action.
+func Open(path string) bool {
+	return start(browserLaunchCommand(path))
 }
 
-func browserExtensionsCommand(path, page string) *exec.Cmd {
-	return exec.Command(path, "--new-window", page)
+func browserLaunchCommand(path string) *exec.Cmd {
+	return exec.Command(path)
 }
 
 func start(cmd *exec.Cmd) bool {

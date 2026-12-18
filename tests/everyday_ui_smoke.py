@@ -56,8 +56,8 @@ window.go={main:{App:{
     CopyBrowserSetupPath:async path=>fixture.calls.push(['copy-browser-path',path]),
     CopyBrowserExtensionsAddress:async id=>fixture.calls.push(['copy-browser-address',id]),
     RevealBrowserExtensionFolder:async()=>fixture.calls.push(['reveal-browser-folder']),
-    OpenBrowserExtensionsPage:async id=>{
-        fixture.calls.push(['reopen-extensions',id]);
+    OpenBrowserForExtensionSetup:async id=>{
+        fixture.calls.push(['copy-address-and-open-browser',id]);
         if(fixture.rejectBrowserLaunch)throw new Error('Cannot start process');
     },
 
@@ -436,16 +436,16 @@ def inline_extension_setup(page, base):
     expect(dialog.get_by_text('Extension package v0.4.3 is ready')).to_be_visible()
     dialog.get_by_role('button',name='Show prepared folder').click()
     expect(dialog.get_by_text('Prepared folder opened.',exact=False)).to_be_visible()
-    dialog.get_by_role('button',name='Open Extensions page').click()
-    expect(dialog.get_by_role('status')).to_have_text('Browser launch requested. If Extensions did not open, use Copy address.')
+    dialog.get_by_role('button',name='Copy address and open browser').click()
+    expect(dialog.get_by_role('status')).to_have_text('Address copied. Paste it into the browser address bar and press Enter.')
     expect(dialog.get_by_role('textbox',name='Extensions address')).to_have_value('edge://extensions/')
     dialog.get_by_role('button',name='Copy address',exact=True).click()
     expect(dialog.get_by_role('status')).to_have_text('Extensions address copied. Paste it into the browser address bar.')
     page.evaluate('fixture.rejectBrowserLaunch=true')
-    dialog.get_by_role('button',name='Open Extensions page').click()
-    expect(dialog.get_by_role('status')).to_have_text('Could not open the browser. Use Copy address or open Extensions from its menu.')
+    dialog.get_by_role('button',name='Copy address and open browser').click()
+    expect(dialog.get_by_role('status')).to_have_text('Open the selected browser manually, then copy and paste the Extensions address.')
     expect(dialog.get_by_role('button',name='Copy address',exact=True)).to_be_enabled()
-    assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension'],['reveal-browser-folder'],['reopen-extensions','edge'],['copy-browser-address','edge'],['reopen-extensions','edge']]
+    assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension'],['reveal-browser-folder'],['copy-address-and-open-browser','edge'],['copy-browser-address','edge'],['copy-address-and-open-browser','edge']]
     page.keyboard.press('Escape')
     expect(dialog).not_to_be_visible()
 
@@ -465,8 +465,8 @@ def manual_extension_preparation(page, base):
     dialog.get_by_role('button',name='Prepare extension folder').click()
     expect(dialog.get_by_text('Reload',exact=True)).to_be_visible()
     expect(dialog.get_by_text('Open the Extensions page from your browser menu',exact=False)).to_be_visible()
-    expect(dialog.get_by_role('button',name='Open Extensions page')).to_be_hidden()
-    expect(dialog.get_by_text('Browser opened the wrong page?')).to_be_hidden()
+    expect(dialog.get_by_role('button',name='Copy address and open browser')).to_be_hidden()
+    expect(dialog.get_by_role('textbox',name='Extensions address')).to_be_hidden()
     assert page.evaluate('fixture.calls') == [['prepare-browser','manual']]
 
 

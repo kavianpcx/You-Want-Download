@@ -53,10 +53,10 @@ func TestDiscoverChromiumFamilyAtSupportedWindowsPaths(t *testing.T) {
 	}
 }
 
-func TestBrowserExtensionPageCommandHasExplicitSeparateArgs(t *testing.T) {
+func TestBrowserLaunchCommandDoesNotPassPrivilegedAddress(t *testing.T) {
 	path := `C:\A Program Folder\Google\Chrome\Application\chrome.exe`
-	cmd := browserExtensionsCommand(path, "chrome://extensions/")
-	if got, want := cmd.Args, []string{path, "--new-window", "chrome://extensions/"}; cmd.Path != path || !reflect.DeepEqual(got, want) {
+	cmd := browserLaunchCommand(path)
+	if got, want := cmd.Args, []string{path}; cmd.Path != path || !reflect.DeepEqual(got, want) {
 		t.Fatalf("browser command path %q args %#v, want %#v", cmd.Path, got, want)
 	}
 }

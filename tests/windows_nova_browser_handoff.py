@@ -137,8 +137,17 @@ def run(exe,helper,source,out,extension):
                     'Exact app did not open',35)
             pick(main,'Search or paste a link',('Button',),True,25)
             report['checks']['exact-v2-isolated-profile']='pass'
+            # Pin the already-consented unpacked fixture extension on this
+            # disposable browser profile. This is equivalent to using Chrome's
+            # pin control; the bundle/manifest/permissions remain byte-identical.
+            chrome_profile=profile/'Chromium'
+            (chrome_profile/'Default').mkdir(parents=True)
+            write_json(chrome_profile/'Default'/'Preferences', {
+                'extensions': {'pinned_extensions':[ORIGIN.split('/')[2]]},
+            })
             with temporary_native_registration(native_manifest), sync_playwright() as pw:
-                context=pw.chromium.launch_persistent_context(str(profile/'Chromium'),headless=False,no_viewport=True,env=env,
+                context=pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
+                  ignore_default_args=['--disable-extensions'],
                   args=['--start-maximized','--no-default-browser-check','--no-first-run',
                     f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
                 try:
@@ -161,11 +170,35 @@ def run(exe,helper,source,out,extension):
                     accessibility=context.new_cdp_session(page)
                     worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker',timeout=15000)
                     assert worker.url.startswith(ORIGIN),worker.url
-                    receipt=worker.evaluate(
-                        "host=>chrome.runtime.sendNativeMessage(host,{check:'native-host-v1'})",NATIVE_KEY)
-                    assert receipt=={'ok':True,'check':'native-host-v1'},receipt
+                    chrome=display('light')
+                    def extension_action():
+                        return next((control for control in chrome.descendants(control_type='Button')
+                            if 'you want download' in control.window_text().lower() and control.is_visible()),None)
+                    action=wait(extension_action,'Pinned native Chrome extension action unavailable',12)
+                    action.click_input(button='right')
+                    def test_connection_item():
+                        for root in [chrome,*desktop.windows()]:
+                            try:
+                                if not root.is_visible() or root.element_info.process_id!=chrome.element_info.process_id:
+                                    continue
+                                for item in [root,*root.descendants(control_type='MenuItem')]:
+                                    if item.is_visible() and item.window_text()=='Test desktop connection':
+                                        return item
+                            except (COMError,KeyError):
+                                continue
+                        return None
+                    wait(test_connection_item,'Native extension context menu did not offer the handshake',12).click_input()
+                    def native_host_responded():
+                        current=extension_action()
+                        if not current:
+                            return None
+                        labels=[current.window_text(),current.element_info.name]
+                        tooltip=current.element_info.element.CurrentHelpText
+                        return next((label for label in [*labels,tooltip] if label and 'native host responded' in label.lower()),None)
+                    receipt=wait(native_host_responded,'Installed extension did not report a positive real host response',18)
                     assert not (config/'browser-inbox'/'review.json').exists()
                     report['checks']['installed-extension-real-native-handshake']='pass'
+                    report['native_handshake_status']=receipt
                     def select():
                         page.keyboard.press('Control+a');marker.wait_for(state='visible',timeout=8000)
                         # The trusted extension has a closed shadow root. Read

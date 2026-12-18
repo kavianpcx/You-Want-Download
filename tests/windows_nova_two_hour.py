@@ -1,13 +1,8 @@
-"""QA-only mixed workload for the exact built Windows executable on a disposable runner.
-
-The test uses localhost fixtures and WebView2's loopback automation port, enabled
-only in this subprocess. It runs the real app and engine, not a QA instrumented
-rebuild. Calls to the product's native binding isolate test setup and assertions;
-Details and selection are exercised against actual rendered controls.
-"""
+"""Run the exact packaged Windows application against real local HTTP fixtures for 7200 seconds."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import ctypes
+from ctypes import wintypes
 from datetime import datetime, timezone
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,25 +11,29 @@ import os
 from pathlib import Path
 import re
 import shutil
-import socket
+import struct
 import subprocess
 import tempfile
 from threading import Lock, Thread
 import time
-from urllib.request import build_opener, ProxyHandler
 
 import psutil
-from playwright.sync_api import sync_playwright
+from pywinauto import Desktop
 import win32gui
-import win32process
 
+from windows_design_v2_qa import click, pick, wait
 from windows_portable_capture import require_expected_receipt
 
-SIZE = 10 * 1024 * 1024
-DATA = bytes((n * 17 + n // 13) & 255 for n in range(4096)) * (SIZE // 4096)
-DIGEST = sha256(DATA).hexdigest()
-READ = '() => window.go.main.App.State()'
-BOUND = 'args => window.go.main.App[args[0]](...args.slice(1))'
+SIZE=10*1024*1024
+WIDE_SIZE=256*1024*1024
+BLOCK=bytes((n*17+n//13)&255 for n in range(4096))*256
+DIGESTS={total:sha256() for total in (SIZE,WIDE_SIZE)}
+for total,digest in DIGESTS.items():
+    for _ in range(total//len(BLOCK)):digest.update(BLOCK)
+DIGESTS={total:digest.hexdigest() for total,digest in DIGESTS.items()}
+
+def size_for(path):
+    return WIDE_SIZE if path.endswith('-wide.bin') else SIZE
 
 
 class Workload(ThreadingHTTPServer):
@@ -45,6 +44,9 @@ class Workload(ThreadingHTTPServer):
         self.lock = Lock()
         self.counters = Counter()
         self.paths = Counter()
+        self.spans = defaultdict(list)
+        self.first_payload = Counter()
+        self.allow_retry = set()
         self.dropped = set()
         self.active = 0
 
@@ -67,22 +69,33 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_error(404)
             return
         rng = self.headers.get('Range')
-        start, end = 0, SIZE - 1
+        total=size_for(path)
+        start, end = 0, total - 1
         if rng:
             match = re.fullmatch(r'bytes=(\d+)-(\d+)', rng)
             if match:
                 start, end = map(int, match.groups())
-            if not match or not 0 <= start <= end < SIZE:
+            if not match or not 0 <= start <= end < total:
                 self.send_response(416)
-                self.send_header('Content-Range', f'bytes */{SIZE}')
+                self.send_header('Content-Range', f'bytes */{total}')
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return
         normal = not head and start != end
         with self.server.lock:
             self.server.counters['requests'] += 1
+            reject=normal and path=='/c0001-interrupt.bin' and path in self.server.dropped and path not in self.server.allow_retry
+            if reject:
+                self.server.counters['503']+=1
+        if reject:
+            self.send_response(503)
+            self.send_header('Content-Length','0')
+            self.end_headers()
+            return
+        with self.server.lock:
             if normal:
                 self.server.active += 1
+                self.server.spans[path].append((start,end))
                 self.server.counters['peak_active_requests'] = max(self.server.counters['peak_active_requests'], self.server.active)
             drop = normal and 'interrupt' in path and path not in self.server.dropped and end-start >= 131072
             if drop:
@@ -96,19 +109,26 @@ class Fixture(BaseHTTPRequestHandler):
             self.send_header('Content-Length', str(end-start+1))
             self.send_header('Content-Type', 'application/octet-stream')
             if rng:
-                self.send_header('Content-Range', f'bytes {start}-{end}/{SIZE}')
+                self.send_header('Content-Range', f'bytes {start}-{end}/{total}')
             self.end_headers()
             if head:
                 return
             for offset in range(start, end+1, 65536):
-                chunk = DATA[offset:min(offset+65536, end+1)]
+                begin=offset%len(BLOCK)
+                count=min(65536,end-offset+1)
+                chunk=(BLOCK[begin:begin+count] if begin+count<=len(BLOCK) else
+                       BLOCK[begin:]+BLOCK[:begin+count-len(BLOCK)])
                 self.wfile.write(chunk)
                 sent += len(chunk)
+                if normal and sent==len(chunk):
+                    with self.server.lock:
+                        self.server.first_payload[path]+=len(chunk)
+                    if 'slow' in path:time.sleep(5)
                 if drop:
                     self.close_connection = True
                     return
                 if normal:
-                    time.sleep(.017 if 'slow' in path else .006)
+                    time.sleep(.025 if 'wide' in path else .006)
         except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
         finally:
@@ -119,26 +139,22 @@ class Fixture(BaseHTTPRequestHandler):
                     self.server.active -= 1
 
 
-def until(fn, seconds, message):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        value = fn()
-        if value:
-            return value
-        time.sleep(.14)
-    raise RuntimeError(message)
-
-
-def main(exe, out):
+def main(exe, out, native_helper):
     if os.name != 'nt' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
         raise RuntimeError('Disposable hosted Windows runner required')
     commit, exact = require_expected_receipt(exe, ('',''))
     out.mkdir(parents=True, exist_ok=False)
     report = dict(commit=commit, portable_sha256=exact, durationSeconds=0, verifiedFiles=0,
-        cycles=[], observations=[], started=datetime.now(timezone.utc).isoformat(),
-        limitations=['Behavioral QA uses a WebView2 loopback automation port and local HTTP sources.',
-        'Server bytes written include range probes and may not equal bytes consumed by the client.',
-        'IPv4 loopback; not the owner CDN. Browser-to-native import is checked in a separate native lane.'])
+        native_helper_sha256=file_digest(native_helper), cycles=[], observations=[],
+        started=datetime.now(timezone.utc).isoformat(),
+        limitations=[
+            'Actual packaged Windows app and native helper; UI Automation, Win32 window sizes, saved history and file hashes. No desktop debugger or fixture app build.',
+            'The harness supplies native messaging frames in place of the browser. The browser extension itself is covered in its separate browser lane.',
+            'IPv4 loopback fixtures, not the owner CDN. Server payload written includes range probes and may not equal bytes consumed by the client.',
+            'SHA-256 is independently verified by the harness. Browser import has no expected-hash input, so it does not mark a trusted in-app checksum.',
+            'Temporary bytes are sampled logical bytes on the destination, not a physical disk high-water mark.',
+            'Live application HTTP byte and socket diagnostics are not persisted; server body/request counters represent this stress run.'
+        ])
     destination = out/'two-hour.json'
     def persist():
         tmp=destination.with_suffix('.tmp')
@@ -146,141 +162,223 @@ def main(exe, out):
         tmp.replace(destination)
 
     started = None
-    with tempfile.TemporaryDirectory(prefix='nova-2h-') as name, Workload() as source:
-        Thread(target=source.serve_forever,daemon=True).start()
+    with tempfile.TemporaryDirectory(prefix='nova-2h-',ignore_cleanup_errors=True) as name, Workload() as source:
+        thread=Thread(target=source.serve_forever,daemon=True)
+        thread.start()
         tmp=Path(name); saved=tmp/'roaming'/'YouWantDownload'; saved.mkdir(parents=True)
         dst=tmp/'downloads';dst.mkdir()
         (saved/'interface-design').write_text('v2\n')
         (saved/'startup-choice-v1').write_text('dismissed\n')
-        seed=dict(items=[],settings=dict(concurrency=3,segments=32,downloadDirectory=str(dst),autoPaste=False,retries=1))
-        (saved/'downloads.json').write_text(json.dumps(seed))
-        with socket.socket() as sock:
-            sock.bind(('127.0.0.1',0))
-            port=sock.getsockname()[1]
-        cdpendpoint=f'http://127.0.0.1:{port}'
+        queue=dict(id='nova-stress-queue',name='Nova stress queue',concurrency=2)
+        seed=dict(items=[],queues=[queue],settings=dict(concurrency=3,segments=64,segmentsAuto=False,
+            downloadDirectory=str(dst),autoPaste=False,retries=1,autoExtract=False))
+        history=saved/'downloads.json'
+        history.write_text(json.dumps(seed),encoding='utf-8')
         base=f'http://127.0.0.1:{source.server_port}'
         env=dict(os.environ,APPDATA=str(saved.parent),LOCALAPPDATA=str(tmp/'local'),USERPROFILE=str(tmp),
-            WEBVIEW2_USER_DATA_FOLDER=str(tmp/'webview'),WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port}')
-        env.pop('WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER',None)
+            WEBVIEW2_USER_DATA_FOLDER=str(tmp/'webview'))
+        for key in ('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS','WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER'):
+            env.pop(key,None)
         proc=subprocess.Popen([str(exe)],cwd=tmp,env=env)
         monitor=psutil.Process(proc.pid)
-        def app_window():
-            found=[]
-            win32gui.EnumWindows(lambda w,_:found.append(w) if win32gui.IsWindowVisible(w) and
-                win32process.GetWindowThreadProcessId(w)[1]==proc.pid and win32gui.GetWindowText(w)=='You Want Download' else None,None)
-            return next(iter(found),None)
-        direct=build_opener(ProxyHandler({}))
-        def endpoint():
+        desk=Desktop(backend='uia')
+        def window(title,pid):
+            return next((w for w in desk.windows(title=title) if w.is_visible()
+                         and w.element_info.process_id==pid),None)
+        def review():
+            for child in monitor.children():
+                found=window('You Want Download - Review browser downloads', child.pid)
+                if found is not None and Path(child.exe()).resolve() == exe:
+                    return found
+            return None
+        def state():
             try:
-                with direct.open(cdpendpoint+'/json/version',timeout=1) as response:
-                    return json.load(response)['webSocketDebuggerUrl']
-            except OSError:
-                return None
+                return json.loads(history.read_text(encoding='utf-8-sig'))
+            except (OSError,ValueError):
+                return {}
+        def rows(names):
+            current={j['fileName']:j for j in state().get('items',[]) if j['fileName'] in names}
+            return current if all(n in current for n in names) else None
+        def persisted_status(name, expected):
+            return (rows([name]) or {}).get(name,{}).get('status')==expected
+        def observe(mark):
+            processes=[monitor]+monitor.children(recursive=True)
+            def metric(fn):
+                total=0
+                for process in processes:
+                    try: total+=fn(process)
+                    except (psutil.NoSuchProcess,psutil.AccessDenied): pass
+                return total
+            report['observations'].append(dict(elapsedSeconds=round(time.monotonic()-started,3),
+                phase=mark, treeRSS=metric(lambda p:p.memory_info().rss),
+                treeHandles=metric(lambda p:p.num_handles()),
+                treeTCP=metric(lambda p:len(p.net_connections(kind='tcp'))),
+                treeCPUSeconds=metric(lambda p:p.cpu_times().user+p.cpu_times().system),
+                volumeUsedBytes=shutil.disk_usage(dst).used))
+        def tmp_bytes():
+            total=0
+            for path in dst.rglob('*'):
+                try:
+                    if path.is_file() and (path.name.startswith('.ywd-') or '.ywd-cache' in path.parts):
+                        total+=path.stat().st_size
+                except FileNotFoundError: pass
+            return total
+        def button(parent,name,seconds=12):
+            def find():
+                return next((c for c in parent.descendants()
+                    if c.element_info.control_type=='Button' and c.window_text()==name
+                    and c.is_visible() and c.is_enabled()),None)
+            return wait(find,'Enabled UIA button did not appear: '+name,seconds)
+        def press(parent,name,seconds=12):
+            button(parent,name,seconds).click_input()
         try:
-            hwnd=until(app_window,45,'Main native window did not open')
-            ws=until(endpoint,45,'Private WebView2 observation endpoint unavailable')
-            with sync_playwright() as pw:
-                browser=pw.chromium.connect_over_cdp(ws,timeout=10000)
-                page=until(lambda:next((p for c in browser.contexts for p in c.pages
-                    if p.locator('#download-list').count()),None),35,'Main WebView missing')
-                page.locator('html[data-interface-design="v2"].v2-shell-ready').wait_for(timeout=30000)
-                def snapshot():
-                    return page.evaluate(READ)
-                def call(method,*args):
-                    return page.evaluate(BOUND,[method,*args])
-                def observe(mark):
-                    processes=[monitor]+monitor.children(recursive=True)
-                    def metric(fn):
-                        total=0
-                        for process in processes:
-                            try: total+=fn(process)
-                            except (psutil.NoSuchProcess,psutil.AccessDenied): pass
-                        return total
-                    # Cost sampled during, not mistaken for clean idle benchmark.
-                    info=dict(elapsedSeconds=round(time.monotonic()-started,3),phase=mark,
-                        treeRSS=metric(lambda p:p.memory_info().rss),treeHandles=metric(lambda p:p.num_handles()),
-                        treeCPUSeconds=metric(lambda p:p.cpu_times().user+p.cpu_times().system),
-                        diskBytes=shutil.disk_usage(dst).used)
-                    report['observations'].append(info)
-                def jobs(ids):
-                    d={j['id']:j for j in snapshot()['items'] if j['id'] in ids}
-                    return d if len(d)==len(ids) else None
-
-                started=time.monotonic(); deadline=started+7200
-                cycle=0
-                while time.monotonic()<deadline:
-                    cycle+=1
-                    options=snapshot()['settings']
-                    options.update(segments=(64 if cycle%2 else 32),segmentsAuto=not bool(cycle%2),retries=0)
-                    call('UpdateSettings',options)
-                    names=[f'c{cycle:04d}-interrupt.bin',f'c{cycle:04d}-slow.bin',
-                           f'c{cycle:04d}-mixed.part01.rar',f'c{cycle:04d}-mixed.part02.rar']
-                    ids=[call('Add',dict(url=f'{base}/{n}',fileName=n,directory=str(dst),sha256=DIGEST)) for n in names]
-                    paused=ids[1]; retried=set(); paused_once=False; resized=0
-                    high=min(1280,ctypes.windll.user32.GetSystemMetrics(0)-25)
-                    height=min(820,ctypes.windll.user32.GetSystemMetrics(1)-55)
-                    end_cycle=time.monotonic()+80
-                    cycle_peak_tmp=0
-                    def path_bytes(root):
-                        size=0
-                        for path in root.rglob('*'):
-                            try:
-                                if path.is_file() and (path.name.startswith('.ywd-') or '.ywd-cache' in path.parts):
-                                    size+=path.stat().st_size
-                            except FileNotFoundError: pass
-                        return size
-                    for frame in range(200):
-                        sample=jobs(ids)
-                        if not sample or time.monotonic()>end_cycle: break
-                        cycle_peak_tmp=max(cycle_peak_tmp,path_bytes(dst))
-                        target=sample[paused]
-                        if not paused_once and target['status']=='downloading' and 0<target['downloaded']<SIZE:
-                            call('Pause',paused)
-                            response=until(lambda:(jobs(ids) or {}).get(paused,{}).get('status')=='paused',5,'Pause did not persist')
-                            call('Resume',paused);paused_once=bool(response)
-                        for id_,job in sample.items():
-                            if job['status']=='error':
-                                if id_ in retried: raise RuntimeError(f'Retry failed ({job.get("error","unknown")})')
-                                call('Resume',id_);retried.add(id_)
-                        if all(j['status']=='completed' and not j.get('cleanupPending') for j in sample.values()):
+            w=wait(lambda:window('You Want Download', proc.pid),'Exact Nova window did not appear',35)
+            pick(w,'Search or paste a link',('Button',),True,25)
+            work=wintypes.RECT()
+            if not ctypes.windll.user32.SystemParametersInfoW(0x0030,0,ctypes.byref(work),0):
+                raise ctypes.WinError()
+            width,height=min(1280,work.right-work.left-10),min(800,work.bottom-work.top-10)
+            assert width>=800 and height>=560,(width,height)
+            work_origin=(work.left+4,work.top+4)
+            resize=lambda x,y:win32gui.SetWindowPos(w.handle,0,*work_origin,x,y,0x14)
+            resize(width,height)
+            def mode(auto):
+                # Apply the real user preference; wait for its ordinary saved state.
+                if bool(state().get('settings',{}).get('segmentsAuto')) != auto:
+                    press(w,'Settings')
+                    click(w,'Network',('TabItem','Button'))
+                    control=pick(w,'Adaptive connections',('CheckBox','Button'))
+                    try:
+                        control.iface_toggle.Toggle()
+                    except Exception:
+                        control.click_input()
+                    wait(lambda:bool(state().get('settings',{}).get('segmentsAuto'))==auto,
+                         'Adaptive Connections preference did not persist',12)
+                    press(w,'All downloads')
+                actual=state().get('settings',{})
+                assert actual.get('segments')==64,actual
+            def import_batch(names, queued):
+                origin='chrome-extension://bbgoclldighafaailfbnaobahnoagabm/'
+                packet=json.dumps({'links':[f'{base}/{n}' for n in names]}).encode('utf-8')
+                response=subprocess.run([str(native_helper),origin],cwd=tmp,env=env,check=True,
+                    input=struct.pack('<I',len(packet))+packet,capture_output=True,timeout=12).stdout
+                assert len(response)>=4 and struct.unpack('<I',response[:4])[0]==len(response)-4,response
+                assert json.loads(response[4:])=={'ok':True},response
+                modal=wait(review,'The exact executable did not open its separate native import window',25)
+                modal.set_focus()
+                pick(modal,f'{len(names)} links visible',('Text','DataItem'),True,15)
+                click(modal,'Select all visible',('CheckBox','Button'))
+                if queued:
+                    click(modal,'Add to queue',('CheckBox','Button'))
+                press(modal,'Add selected to queue' if queued else 'Start selected now',20)
+                wait(lambda: not win32gui.IsWindow(modal.handle),'Native review stayed open after accepting the batch',25)
+                return wait(lambda: rows(names),'Batch rows did not persist',25)
+            started=time.monotonic(); deadline=started+7200
+            observe('start')
+            cycle=0
+            while time.monotonic()<deadline:
+                cycle+=1
+                auto=cycle%2==0
+                queued=cycle%8==4
+                # High-concurrency-size files exercise the real 64-worker ceiling
+                # in both modes while small files keep varied pressure on the queue.
+                wide=cycle%8 in (1,2)
+                names=[f'c{cycle:04d}-interrupt.bin',f'c{cycle:04d}-slow.bin',
+                       f'c{cycle:04d}-mixed.part01.rar',f'c{cycle:04d}-mixed.part02.rar']
+                if wide:names.append(f'c{cycle:04d}-wide.bin')
+                mode(auto)
+                report['inFlight']={'cycle':cycle,'phase':'import','auto':auto,'files':names}
+                persist()
+                sample=import_batch(names,queued)
+                w.set_focus()
+                if queued:
+                    assert all(j.get('queueHeld') and j.get('queueId')==queue['id'] for j in sample.values()),sample
+                    press(w,'Queues')
+                    press(w,'Start queue')
+                    wait(lambda:(x:=rows(names)) and all(not j.get('queueHeld') for j in x.values()),'Queue release never persisted',16)
+                    press(w,'All downloads')
+                report['inFlight']['phase']='transfer'
+                persist()
+                slow=names[1]
+                if not queued:
+                    wait(lambda:source.first_payload.get('/'+slow,0)>0,'No slow response body started',18)
+                    press(w,f'Pause {slow}',12)
+                    wait(lambda:persisted_status(slow,'paused'),'Pause did not persist for the actual active download',15)
+                    pause_data=wait(lambda: (rows([slow]) or {}).get(slow,{}).get('downloaded'),
+                                   'Pause did not retain any already downloaded bytes',12)
+                    assert 0<pause_data<SIZE,pause_data
+                    press(w,f'Resume {slow}')
+                else:
+                    pause_data=0
+                retried=set(); resized=0; selected=0; peak=0; first_complete=0
+                finish_limit=time.monotonic()+120
+                names_set=set(names)
+                while time.monotonic()<finish_limit:
+                    if not monitor.is_running():raise RuntimeError('The desktop process unexpectedly stopped')
+                    peak=max(peak,tmp_bytes())
+                    current=rows(names)
+                    if current:
+                        for n,j in current.items():
+                            if j['status']=='error':
+                                if n in retried:raise RuntimeError(f'Retry failed for {n}: {j.get("error","")}')
+                                retried.add(n)
+                                source.allow_retry.add('/'+n)
+                                press(w,'Failed')
+                                failures=wait(lambda:[c for c in w.descendants()
+                                    if c.element_info.control_type=='Button' and c.window_text()=='Retry' and c.is_visible()],
+                                    'No Retry button for failed fixture transfer',10)
+                                assert len(failures)==1,[c.window_text() for c in failures]
+                                failures[0].click_input()
+                                press(w,'All downloads')
+                        if all(j['status']=='completed' and not j.get('cleanupPending') for j in current.values()):
+                            first_complete=time.monotonic()
                             break
-                        if high>=820 and height>=575 and resized<5:
-                            widths=[min(high,1100),min(high,1024),820,min(high,1100),high]
-                            win32gui.SetWindowPos(hwnd,0,4,4,widths[resized],max(575,height-26*(4-resized)),0)
-                            resized+=1
-                        if frame==2:
-                            filename=page.locator('#download-list .file-text strong').filter(has_text=names[1])
-                            if filename.count() and filename.first.is_visible(): filename.first.click(timeout=2500)
-                        time.sleep(.10)
-                    else:
-                        raise RuntimeError('Cycle did not finish in assertion frame budget')
-                    sample=jobs(ids)
-                    if not sample or not all(j['status']=='completed' and not j.get('cleanupPending') for j in sample.values()):
-                        raise RuntimeError('Cycle did not complete and clean up')
-                    for item in sample.values():
-                        path=Path(item['target'])
-                        with path.open('rb') as binary:
-                            observed=hashlib_sha256_file(binary)
-                        if observed!=DIGEST or not item.get('verified'):
-                            raise RuntimeError('Final SHA-256 integrity mismatch')
-                        path.unlink()
-                        call('Remove',item['id'])
-                    leftover=path_bytes(dst)
-                    if leftover:
-                        raise RuntimeError(f'{leftover} temporary bytes after cleanup')
-                    observe('completed-cycle')
-                    report['verifiedFiles']+=len(ids)
-                    report['cycles'].append(dict(cycle=cycle,auto=options['segmentsAuto'],cap=options['segments'],
-                        paused_and_resumed=paused_once,manual_retries=len(retried),resize_steps=resized,
-                        sampled_peak_logical_temp_bytes=cycle_peak_tmp,remaining_temp_bytes=leftover))
-                    report['durationSeconds']=round(time.monotonic()-started,3)
-                    with source.lock:
-                        report['server']=dict(source.counters)
-                    persist()
-                if not any(c['paused_and_resumed'] for c in report['cycles']):raise RuntimeError('No real pause/resume observed')
-                if not report.get('server',{}).get('interrupted'):raise RuntimeError('No server interruptions observed')
-                assert report['durationSeconds']>=7200 and report['verifiedFiles']>=8
-                report['result']='pass'
+                    if resized<12:
+                        fraction=[0,.18,.36,.56,.78,1,.86,.72,.56,.38,.2,0][resized]
+                        resize(round(width+(800-width)*fraction),round(height+(560-height)*fraction))
+                        resized+=1
+                    if not selected and resized==8:
+                        c=pick(w,f'Select {slow}',('CheckBox',),False,8)
+                        try:c.iface_toggle.Toggle()
+                        except Exception:c.click_input()
+                        selected+=1
+                    time.sleep(.17)
+                resize(width,height)
+                if not first_complete or not current:
+                    raise RuntimeError(f'Cycle did not complete and clean up: {current}')
+                verified=0
+                for n,item in current.items():
+                    expected_size=size_for('/'+n)
+                    path=Path(item['target'])
+                    if path.resolve().parent!=dst.resolve() or path.name!=n:
+                        raise RuntimeError(f'Unexpected path in isolated transfer: {path}')
+                    if path.stat().st_size!=expected_size or item['downloaded']!=expected_size or file_digest(path)!=DIGESTS[expected_size]:
+                        raise RuntimeError(f'Final exact size/SHA-256 mismatch: {n}')
+                    verified+=1
+                    path.unlink()
+                left=wait(lambda:(tmp_bytes(),) if tmp_bytes()==0 else None,'Temporary bytes did not settle to zero',15)[0]
+                observe('completed-cycle')
+                with source.lock:
+                    payload={n:source.paths['/'+n] for n in names_set}
+                    spans={n:list(source.spans['/'+n]) for n in names_set}
+                    report['server']=dict(source.counters)
+                report['verifiedFiles']+=verified
+                report['cycles'].append(dict(cycle=cycle,auto=auto,cap=64,queued=queued,
+                    queued_entries_released=len(names) if queued else 0,
+                    paused_bytes=pause_data,manual_retries=len(retried),resize_steps=resized,
+                    active_selection_actions=selected,verified_files=verified,
+                    sampled_peak_logical_temp_bytes=peak,remaining_temp_bytes=left,
+                    server_payload_bytes=payload,server_requested_body_ranges=spans))
+                report['durationSeconds']=round(time.monotonic()-started,3)
+                report.pop('inFlight',None)
+                persist()
+            assert report['durationSeconds']>=7200 and report['verifiedFiles']>=8
+            assert {c['auto'] for c in report['cycles']}=={False,True}
+            for field in ('paused_bytes','queued_entries_released','manual_retries','active_selection_actions'):
+                assert any(c[field]>0 for c in report['cycles']), f'No real {field} observed'
+            assert any(c['resize_steps']>=6 for c in report['cycles']),'No continuous resizing observed'
+            assert report['server']['interrupted']>0 and report['server']['peak_active_requests']>1
+            report['result']='pass'
         except BaseException as exc:
             report['result']='failed';report['error']=str(exc)
             raise
@@ -291,18 +389,22 @@ def main(exe, out):
                 for child in monitor.children(recursive=True): child.terminate()
             except psutil.NoSuchProcess: pass
             if proc.poll() is None: proc.terminate();proc.wait(timeout=12)
+            source.shutdown()
+            thread.join(timeout=8)
 
 
-def hashlib_sha256_file(handle):
+def file_digest(path):
     digest=sha256()
-    for chunk in iter(lambda:handle.read(1024*1024),b''):
-        digest.update(chunk)
+    with Path(path).open('rb') as handle:
+        for chunk in iter(lambda:handle.read(1024*1024),b''):
+            digest.update(chunk)
     return digest.hexdigest()
 
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('exe',type=lambda x:Path(x).resolve())
+    parser.add_argument('exe',type=lambda x:Path(x).resolve(strict=True))
+    parser.add_argument('--native-helper',required=True,type=lambda x:Path(x).resolve(strict=True))
     parser.add_argument('--out',required=True,type=lambda x:Path(x).resolve())
     args=parser.parse_args()
-    main(args.exe,args.out)
+    main(args.exe,args.out,args.native_helper)

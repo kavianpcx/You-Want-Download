@@ -117,15 +117,19 @@ func (a *App) CopyBrowserExtensionsAddress(browser string) error {
 	return wailsruntime.ClipboardSetText(a.ctx, page)
 }
 
-// OpenBrowserExtensionsPage reopens the browser's own install/settings page.
-// It neither prepares a package nor modifies the browser profile.
-func (a *App) OpenBrowserExtensionsPage(browser string) error {
+// OpenBrowserForExtensionSetup opens the selected browser and copies only
+// its verified internal address. The user completes the privileged navigation
+// in the browser's own omnibox; no settings, policies, or profiles are changed.
+func (a *App) OpenBrowserForExtensionSetup(browser string) error {
 	exe, page, err := browsersetup.Locate(browser)
 	if err != nil {
 		return err
 	}
-	if !browsersetup.Open(exe, page) {
-		return errors.New("could not open the browser extensions page")
+	if err = wailsruntime.ClipboardSetText(a.ctx, page); err != nil {
+		return err
+	}
+	if !browsersetup.Open(exe) {
+		return errors.New("could not open the selected browser")
 	}
 	return nil
 }

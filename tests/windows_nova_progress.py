@@ -1,4 +1,4 @@
-"""Film real Nova downloads and sample the unmodified packaged WebView2 while stalled."""
+"""Verify the exact packaged V2 progress rails with native UIA and every recorded video frame."""
 import argparse
 import ctypes
 from ctypes import wintypes
@@ -13,10 +13,10 @@ import tempfile
 from threading import Event, Lock, Thread
 import time
 
-from pywinauto import Desktop
+from pywinauto import Desktop, mouse
 import win32api
-from windows_design_v2_qa import screen_mode, wait
-from windows_portable_capture import NativeManifest, WebViewObserver, record_region, require_expected_receipt, write_json
+from windows_design_v2_qa import click, pick, screen_mode, wait
+from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
 
 LIVE='nova-actual-active'
 NAMES={LIVE:'Nova real transfer.bin', 'nova-paused':'Nova paused partial.bin',
@@ -53,7 +53,7 @@ class Fixture(BaseHTTPRequestHandler):
                 for offset in range(start,end+1,len(CHUNK)):
                     if offset>=AT_STALL and not self.server.release_body.is_set():
                         self.server.stalled.set()
-                        if not self.server.release_body.wait(14):
+                        if not self.server.release_body.wait(23):
                             raise TimeoutError('QA did not release stalled response in time')
                     data=CHUNK[:min(len(CHUNK),end-offset+1)]
                     self.wfile.write(data); self.wfile.flush()
@@ -63,57 +63,129 @@ class Fixture(BaseHTTPRequestHandler):
                 pass
 
 
-TRACE_START=r"""(ids) => {
- const list=document.querySelector('#download-list');
- if(document.documentElement.dataset.interfaceDesign!=='v2')throw Error('Not V2');
- const idsByNode=new WeakMap();let nextID=0;
- const trace={frames:0, changes:[], last:'', activeReinsertions:0, keep:true};
- window.__novaQaTrace=trace;
- function id(el){
-  if(!el)return null;
-  if(!idsByNode.has(el))idsByNode.set(el,++nextID);
-  return idsByNode.get(el);
- }
- const progress=(el)=>{
-   if(!el)return false;
-   const box=el.getBoundingClientRect(), computed=getComputedStyle(el);
-   return !el.hidden&&el.getAttribute('aria-hidden')!=='true'&&
-     computed.display!=='none'&&computed.visibility==='visible'&&
-     parseFloat(computed.opacity)>0&&box.width>0&&box.height>0;
- };
- const mo=new MutationObserver(records=>{
-  for(const record of records)for(const removed of record.removedNodes){
-   if(removed.nodeType!==1)continue;
-   if(removed.matches(`[data-id="${ids[0]}"],.bar-track`)&&
-       (removed.dataset.id===ids[0]||record.target.closest?.(`[data-id="${ids[0]}"]`))||
-       removed.querySelector(`[data-id="${ids[0]}"]`))trace.activeReinsertions++;
-  }
- });
- mo.observe(list,{childList:true,subtree:true});
- function frame(){
-  if(!trace.keep){mo.disconnect();return}
-  trace.frames++;
-  const rows=ids.map(key=>{
-   const row=list.querySelector(`[data-id="${key}"]`),track=row?.querySelector('.bar-track');
-   const r=row?.getBoundingClientRect(),s=row?.querySelector('.status-cell');
-   return row&&track?{
-    key,instance:id(track),status:row.dataset.transferState||s?.textContent.trim().toLowerCase(),
-    speed:row.querySelector('.v2-row-stats small')?.textContent.trim(),
-    mode:row.dataset.v2Progress||'none',visible:progress(track),
-    width:track.firstElementChild?.style.width||'',
-    percent:track.getAttribute('aria-valuenow'),
-    top:Math.round(r.top*10)/10,height:Math.round(r.height*10)/10,
-    selected:row.getAttribute('aria-selected'),
-   }:null;
-  });
-  const fact={rows,scrollTop:list.scrollTop};
-  const ser=JSON.stringify(fact);
-  if(ser!==trace.last){trace.last=ser;trace.changes.push({...fact,t:performance.now(),frame:trace.frames});}
-  requestAnimationFrame(frame);
- }
- requestAnimationFrame(frame);
-}"""
-OBSERVE="() => {const t=window.__novaQaTrace; return t && {frames:t.frames,activeReinsertions:t.activeReinsertions,changes:t.changes}}"
+# Known Classic palette in the actual artifact. RGB tolerance accounts for
+# native video conversion (BT.601/chroma subsampling), not visual near-misses.
+COLOR_ACTIVE=(88,142,255)
+COLOR_MUTED=(131,162,225)
+COLOR_TRACK=(32,44,64)
+
+
+def rc(w):
+    r=w.rectangle()
+    return (r.left,r.top,r.right,r.bottom)
+
+
+def current_rows(wnd):
+    found={}
+    for element in wnd.descendants(control_type='DataItem'):
+        label=element.window_text()
+        for name in NAMES.values():
+            if label.startswith('Select '+name) and element.is_visible():
+                found[name]=element
+                break
+    if len(found)==len(NAMES):
+        return [found[name] for name in NAMES.values()]
+    return None
+
+
+def rail(row_control):
+    return next((e for e in row_control.descendants(control_type='ProgressBar') if
+                 e.is_visible() and e.rectangle().height()>0 and e.rectangle().width()>0),None)
+
+
+def snapshot(wnd):
+    rows=current_rows(wnd)
+    assert rows,'A mixed-state row vanished from the native accessibility tree'
+    items=[]
+    for i,element in enumerate(rows):
+        track=rail(element)
+        check=next((e for e in element.descendants(control_type='CheckBox')
+                    if e.window_text()=='Select '+list(NAMES.values())[i]),None)
+        assert check is not None, list(NAMES.values())[i]
+        labels=[e.window_text() for e in element.descendants(control_type='Text')]
+        items.append(dict(row=rc(element), rail=rc(track) if track else None,
+            track_id=list(track.element_info.element.GetRuntimeId()) if track else None,
+            checked=check.get_toggle_state(), labels=labels))
+    return items
+
+
+def longest(pixels,color,tolerance):
+    # A same-color contiguous run, not a few pixels from text or an icon.
+    run=peak=0
+    for px in pixels:
+        if max(abs(a-b) for a,b in zip(px,color))<=tolerance:
+            run+=1
+            peak=max(peak,run)
+        else:
+            run=0
+    return peak
+
+
+def analyse_video(path,rect,rows,track,stall_seconds):
+    """Observe every frame of the real desktop capture, never a fixture hero frame."""
+    from PIL import Image
+    x,top,right,bottom=rect
+    rel_y=(track[1]+track[3])//2-rows[1][1]
+    row_ys=[r[1]+rel_y-top for r in rows]
+    bx=track[0]-x+4
+    bw=track[2]-track[0]-8
+    by=row_ys[0]-2
+    bh=row_ys[-1]-by+3
+    assert bx>=0 and bw>=150 and by>=0 and row_ys[-1]+2<bottom-top
+    # yuv420 crop input requires even origins; round origins down and adjust
+    # relative positions. Request RGB before cropping to preserve chroma.
+    f=subprocess.Popen([shutil.which('ffmpeg'),'-hide_banner','-loglevel','error','-i',str(path),
+                         '-vf',f'format=rgb24,crop={bw}:{bh}:{bx}:{by}:exact=1',
+                         '-f','rawvideo','-pix_fmt','rgb24','-'],stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+    counters=[]
+    try:
+        index=0
+        while raw:=f.stdout.read(bw*bh*3):
+            assert len(raw)==bw*bh*3,'Incomplete decoded native frame'
+            frame=Image.frombytes('RGB',(bw,bh),raw)
+            pixels=frame.load()
+            def band(y,color,tol):
+                # Pixel band is mapped from the real paused UIA rail, and
+                # repeated to the same relative height in each measured row.
+                runs=[longest((pixels[ix,iy] for ix in range(bw)),color,tol)
+                      for iy in range(y-by-1,y-by+2)]
+                return sorted(runs)[1]  # at least two adjacent physical rows
+            active=band(row_ys[0],COLOR_ACTIVE,28)
+            neutral=band(row_ys[0],COLOR_TRACK,8)
+            paused=band(row_ys[1],COLOR_MUTED,28)
+            unwanted=[max(band(y,COLOR_ACTIVE,28),band(y,COLOR_MUTED,28),
+                          band(y,COLOR_TRACK,8)) for y in row_ys[2:]]
+            counters.append([index,active,neutral,paused,*unwanted])
+            index+=1
+        assert f.wait(timeout=15)==0, f.stderr.read().decode(errors='replace')
+    finally:
+        if f.poll() is None:
+            f.kill()
+            f.wait(timeout=5)
+        f.stdout.close()
+        f.stderr.close()
+    # Determinate filling plus neutral remainder exposes zero-fill active
+    # rails too. Before Resume and after completion neither should exist.
+    present=lambda s:s[1]>=7 or s[2]>=20
+    active_indexes=[i for i,s in enumerate(counters) if present(s)]
+    assert active_indexes,'No real active progress rail visible in video'
+    first,last=active_indexes[0],active_indexes[-1]
+    assert first>=1 and last+8<len(counters), (first,last,len(counters))
+    assert active_indexes==list(range(first,last+1)), 'Active progress rail flickered out of the video'
+    assert last-first>=int(stall_seconds*26), (first,last,stall_seconds)
+    filling=[s[1] for s in counters[first:last+1]]
+    assert max(filling)-min(filling)>20, 'Visible active rail did not advance'
+    widest=0
+    for width in filling:
+        # Accept a subpixel/chroma edge fluctuation, not a visual reset.
+        assert width+4>=widest, 'Visible useful progress moved backward'
+        widest=max(widest,width)
+    paused=[s[3] for s in counters[first:last+1]]
+    assert min(paused)>=12 and max(paused)-min(paused)<=5, 'Paused partial rail absent or moving'
+    assert all(max(s[4:])<18 for s in counters[first:last+1]), 'An inactive row rendered an unnecessary rail'
+    return dict(frames=len(counters),first_active_frame=first,last_active_frame=last,
+                active_min_pixels=min(filling),active_max_pixels=max(filling),
+                paused_min_pixels=min(paused),paused_max_pixels=max(paused),flicker_frames=0)
 
 
 def run(exe,out):
@@ -123,10 +195,10 @@ def run(exe,out):
         raise RuntimeError('FFmpeg is required for continuous native evidence.')
     commit,digest=require_expected_receipt(exe,(None,None))
     out.mkdir(parents=True,exist_ok=True)
-    manifest=NativeManifest(out/'CAPTURE-MANIFEST.json',exe,'native desktop pixels + read-only packaged WebView2 probe')
+    manifest=NativeManifest(out/'CAPTURE-MANIFEST.json',exe,'native Windows UI Automation and real desktop pixels (no DevTools)')
     orig=screen_mode()
     report={'commit':commit,'sha256':digest,'checks':{},'fixture_expected_sha256':DIGEST,
-            'limit':'Windows hosted native desktop recording. CDP samples render state of the exact app; no application state or event injection.'}
+            'limit':'Hosted Windows native desktop. UI Automation identity is an accessibility-level proxy for remounting; video confirms visible continuity, not internal DOM identity. No inspection port, debug build, or app injection.'}
     try:
         with tempfile.TemporaryDirectory(prefix='ywd-nova-progress-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
             server.release_body=Event();server.stalled=Event();server.state_lock=Lock()
@@ -154,19 +226,20 @@ def run(exe,out):
             # Force the actual list to window its rows; keep the mixed-state
             # fixtures near the first visible boundary and interact at a
             # non-zero scroll position.
-            for index in range(34):
+            for index in range(50):
                 name=f'Nova untouched history {index+1:02d}.bin'
                 seeded.append(dict(id=f'nova-history-{index}',fileName=name,url=f'{url}?history={index}',
                     directory=str(dest),target=str(dest/name),status='paused',total=SIZE,downloaded=0,
-                    createdAt='2026-12-01T09:00:00Z'))
+                    createdAt=(f'2026-12-01T10:01:0{index}Z' if index<3 else '2026-12-01T09:00:00Z')))
             # The live row is paused until the real Play control is clicked;
             # begin both video and instrumentation before any payload arrives.
             seeded[0]['status']='paused'
             write_json(config/'downloads.json',dict(items=seeded,
                 settings=dict(concurrency=1,segments=1,downloadDirectory=str(dest),autoPaste=False)))
-            observer=WebViewObserver()
             env=dict(os.environ,APPDATA=str(config.parent),LOCALAPPDATA=str(profile/'Local'),
-                     USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'),**observer.env())
+                     USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
+            for key in ('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS','WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER'):
+                env.pop(key,None)
             with (out/'app.log').open('wb') as log:
                 proc=subprocess.Popen([str(exe)],cwd=profile,env=env,stdout=log,stderr=subprocess.STDOUT)
             try:
@@ -179,81 +252,82 @@ def run(exe,out):
                 assert width>=850 and height>=650,(width,height)
                 assert user32.SetWindowPos(ctypes.c_void_p(wnd.handle),0,work.left+12,work.top+10,width,height,0x14)
                 wnd.set_focus()
-                wait(lambda:observer.observe(lambda _,page:page.locator(
-                    '#download-list [data-id="'+LIVE+'"]').count()==1),'Native fixture row absent',20)
-                def scroll(_,p):
-                    listing=p.locator('#download-list')
-                    assert listing.locator('.download-list-spacer').count()>0, 'Fixture did not exercise the windowed list'
-                    box=listing.bounding_box()
-                    assert box
-                    p.mouse.move(box['x']+box['width']/2,box['y']+100)
-                    p.mouse.wheel(0,20)
-                    p.wait_for_function("document.querySelector('#download-list').scrollTop > 0",timeout=3500)
-                observer.observe(scroll)
-                observer.observe(lambda _,p:p.evaluate(TRACE_START,list(NAMES)))
-                def samples():
-                    return observer.observe(lambda _,p:p.evaluate(OBSERVE))
-                rn=wnd.rectangle()
-                region=(rn.left,rn.top,rn.width(),rn.height())
+                pick(wnd,'Search or paste a link',('Button',),True,25)
+                grid=pick(wnd,'Downloads',('DataGrid','Table'),False,15)
+                initial=wait(lambda:current_rows(wnd),'Actual mixed-state fixture rows are absent',20)
+                original_top=initial[0].rectangle().top
+                # A real native wheel gesture, with recent fixture rows above the mixed set.
+                gr=grid.rectangle()
+                mouse.scroll(coords=((gr.left+gr.right)//2,original_top+25),wheel_dist=-1)
+                shifted=wait(lambda:(rows:=current_rows(wnd)) and rows[0].rectangle().top<=original_top-10 and rows,
+                             'Native grid did not scroll forward',8)
+                mouse.move(coords=(gr.left+14,gr.top-12)) # no hover veil on the pixels being inspected
+                scroll_delta=original_top-shifted[0].rectangle().top
+                click(wnd,'Select '+NAMES['nova-paused'],('CheckBox',),False,12)
+                mouse.move(coords=(gr.left+14,gr.top-12))
+                pre=snapshot(wnd)
+                assert pre[1]['checked']==1 and pre[1]['rail'] and pre[0]['rail'] is None,pre
+                assert all(item['rail'] is None for item in pre[2:]),pre
+                assert pre[0]['row'][1]==shifted[0].rectangle().top
+                expected_rows=[s['row'] for s in pre]
+                def inspect_active():
+                    values=snapshot(wnd)
+                    assert [s['row'] for s in values]==expected_rows, 'An active update moved native row or scroll geometry'
+                    assert values[1]['checked']==1 and values[1]['rail']==pre[1]['rail']
+                    assert all(s['rail'] is None for s in values[2:]), 'An inactive row has an accessible progress rail'
+                    return values if values[0]['rail'] and 'Downloading' in values[0]['labels'] else None
+                r=wnd.rectangle()
+                region=(r.left,r.top,r.width(),r.height())
+                video=out/'nova-native-progress.mp4'
                 def screenshot(name):
                     img=out/(name+'.png');wnd.capture_as_image().save(img)
                     manifest.add_window(img,wnd,name,'classic','en')
-                with record_region(out/'nova-native-progress.mp4',region,minimum_seconds=5):
-                    def action(_,page):
-                        row=page.locator('#download-list [data-id="'+LIVE+'"]')
-                        # Both clicks go through real rendered controls.
-                        paused=page.locator('#download-list [data-id="nova-paused"]')
-                        paused.get_by_role('checkbox').click()
-                        play=row.get_by_role('button',name=re.compile(r'^(Play|Resume|Download|Start)',re.I))
-                        play.first.click()
-                    observer.observe(action)
+                with record_region(video,region,minimum_seconds=5):
+                    time.sleep(.65) # stable recorded paused pre-roll, before Resume
+                    click(wnd,'Resume '+NAMES[LIVE],('Button',),False,12)
+                    mouse.move(coords=(gr.left+14,gr.top-12))
+                    first=wait(inspect_active,'Active progress never reached the native accessibility tree',8)
                     wait(server.stalled.is_set,'Server did not reach deliberate no-body window',10)
                     assert not server.release_body.is_set()
                     clock=time.monotonic();bytes_before=server.sent
-                    wait(lambda:(data:=samples()) and data['changes'][-1]['rows'][0]['mode']=='active',
-                         'No visible genuine active row while server stalled',6)
-                    wait(lambda:(data:=samples()) and data['changes'][-1]['rows'][0]['speed']=='0 B/s',
-                         'Actual transfer speed never reached 0 B/s during the held response',6)
+                    def zero():
+                        state=inspect_active()
+                        return state if state and '0 B/s' in state[0]['labels'] else None
+                    stalled=wait(zero,'Actual transfer speed never reached 0 B/s during the held response',9)
                     screenshot('native-active-during-stall')
-                    while time.monotonic()-clock<5:time.sleep(.1)
-                    assert server.sent==bytes_before,'Server transmitted additional bytes during the stall'
-                    stall_trace=samples()
-                    assert stall_trace['changes'][-1]['rows'][0]['speed']=='0 B/s',stall_trace
+                    while time.monotonic()-clock<5:time.sleep(.12)
+                    stalled_late=zero()
+                    assert stalled_late,'Active progress or the actual zero-rate state disappeared in the stall'
+                    stall_seconds=time.monotonic()-clock
+                    assert server.sent==bytes_before==AT_STALL,'Server emitted extra payload during the stall'
                     server.release_body.set()
                     wait(lambda:server.sent>bytes_before+len(CHUNK),'Response did not truly resume',6)
+                    resumed=wait(inspect_active,'Active rail absent after network recovery',6)
                     screenshot('native-active-after-stall')
                     wait(lambda:(dest/NAMES[LIVE]).exists(),'Verified file missing after response resumed',17)
-                    wait(lambda:(t:=samples()) and t['changes'][-1]['rows'][0]['mode']=='none',
-                         'Completed row did not settle with track hidden',9)
+                    def completion():
+                        values=snapshot(wnd)
+                        assert [s['row'] for s in values]==expected_rows,'Completion moved the native list'
+                        return values if values[0]['rail'] is None and 'Completed' in values[0]['labels'] else None
+                    completed=wait(completion,'Completed row did not settle with track hidden',9)
+                    assert completed[1]['checked']==1 and completed[1]['rail']==pre[1]['rail']
+                    assert all(s['rail'] is None for s in completed[2:]),completed
                     screenshot('native-completed-track-hidden')
-                assert (out/'nova-native-progress.mp4').stat().st_size>10000,'Native video missing or too small'
+                    time.sleep(.6) # clean post-roll for frame-by-frame absence assertions
+                assert video.is_file() and video.stat().st_size>10000,'Native video missing or too small'
                 assert sha256((dest/NAMES[LIVE]).read_bytes()).hexdigest()==DIGEST
-                trace=samples(); changes=trace['changes']
-                first=next(i for i,s in enumerate(changes) if s['rows'][0] and s['rows'][0]['mode']=='active')
-                completion=next(i for i in range(first+1,len(changes)) if changes[i]['rows'][0] and changes[i]['rows'][0]['mode']=='none' and
-                    'complete' in (changes[i]['rows'][0]['status'] or ''))
-                active=[s['rows'][0] for s in changes[first:completion]]
-                assert len(active)>=4, active
-                assert all(row and row['mode']=='active' and row['visible'] for row in active),active
-                assert len({row['instance'] for row in active})==1, active
-                assert len({(row['top'],row['height']) for row in active})==1, active
-                scroll_positions={s['scrollTop'] for s in changes[first:completion]}
-                assert len(scroll_positions)==1 and min(scroll_positions)>0,scroll_positions
-                widths=[float(row['width'].rstrip('%')) for row in active]
-                assert widths==sorted(widths) and widths[-1]>widths[0],widths
-                paused_widths=set()
-                for state in changes[first:completion]:
-                    paused,complete,queued,empty=state['rows'][1:]
-                    assert paused and paused['mode']=='retained' and paused['visible'] and paused['selected']=='true',state
-                    paused_widths.add(paused['width'])
-                    assert all(row and not row['visible'] and row['mode']=='none' for row in (complete,queued,empty)),state
-                assert len(paused_widths)==1, paused_widths
-                assert stall_trace['frames']-changes[first]['frame']>=25,stall_trace
+                assert server.sent==SIZE, f'Unexpected HTTP payload bytes: {server.sent}'
+                active_samples=[first[0],stalled[0],stalled_late[0],resumed[0]]
+                assert len({tuple(s['track_id']) for s in active_samples})==1, 'Active track UIA identity changed'
+                assert len({s['rail'] for s in active_samples})==1,'Active native rail changed bounds'
+                pixel_proof=analyse_video(video,rc(wnd),expected_rows,pre[1]['rail'],stall_seconds)
                 report.update(checks=dict(continuous_native_video=True,active_track_stable=True,no_extra_inactive_tracks=True,
                     muted_paused_partial=True,stable_layout_and_selection=True,stable_nonzero_scroll=True,
-                    native_stall_zero_speed=True,verified_download=True), trace=trace,
-                    active_samples=len(active),stall_bytes=bytes_before,body_bytes=server.sent,
-                    requests=server.request_spans,video_sha256=sha256((out/'nova-native-progress.mp4').read_bytes()).hexdigest())
+                    native_stall_zero_speed=True,verified_download=True), trace=dict(before=pre,
+                    active=active_samples, completed=completed, observed_wheel_offset_px=scroll_delta,
+                    video_frames=pixel_proof),active_samples=len(active_samples),stall_seconds=round(stall_seconds,3),
+                    stall_bytes=bytes_before,body_bytes=server.sent,requests=server.request_spans,
+                    video_sha256=sha256(video.read_bytes()).hexdigest())
             finally:
                 server.release_body.set()
                 if proc.poll() is None:subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True,check=False)
