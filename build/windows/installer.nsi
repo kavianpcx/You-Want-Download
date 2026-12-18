@@ -586,7 +586,6 @@ Section "Uninstall"
     StrCpy $NovaFailure "Windows could not remove all installation files."
     Goto UninstallFailed
   ${EndIf}
-  RMDir "$INSTDIR"
   DetailPrint "Removing application shortcuts..."
   ; Only remove the sign-in entry if it belongs to this exact installed copy.
   ReadRegStr $0 HKCU "${YWD_RUN}" "KavianPCX.YouWantDownload"
@@ -602,15 +601,20 @@ Section "Uninstall"
   RMDir "$SMPROGRAMS\You Want Download"
   ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"
   !insertmacro NovaJumpIfRegisteredDirectoryMatches UninstallOwnedRegistration
-  Goto UninstallDone
+  Goto UninstallFinish
   UninstallOwnedRegistration:
   Call un.NovaRemoveOwnedBrowserRegistry
   DeleteRegKey HKCU "${YWD_UNINSTALL}"
   ; User download files, settings, resumable downloads and browser preferences are preserved.
-  Goto UninstallDone
+  Goto UninstallFinish
   UninstallFailed:
     DetailPrint "$NovaFailure"
     SetErrorLevel 1
     ${IfThen} ${Silent} ${|} Abort ${|}
+  Goto UninstallDone
+  UninstallFinish:
+  ; Resolve registered aliases while the directory still exists. Do not remove
+  ; the directory first: that would make GetLongPathNameW fail after deletion.
+  RMDir "$INSTDIR"
   UninstallDone:
 SectionEnd

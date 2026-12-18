@@ -93,6 +93,41 @@ ONBOARDING_ACTIONS = (
 )
 
 
+def disable_first_run_option(wnd, candidates, option):
+    # Edge may expose each control as a button rather than a Toggle UIA
+    # pattern. Read the actual toggle state when available; on this known
+    # English Edge page the on switch is a small blue pill, not the label
+    # or the separate downward-chevron button for the same option.
+    for control in candidates:
+        if control.window_text()!=option:
+            continue
+        r=control.rectangle()
+        if not (28<=r.width()<=80 and 14<=r.height()<=36):
+            continue
+        try:
+            state=control.get_toggle_state()
+            if state not in (0,1):
+                continue
+            if state==1:
+                control.click_input()
+                return 'changed'
+            return 'off'
+        except Exception:
+            pass
+        viewport=wnd.rectangle()
+        picture=wnd.capture_as_image().convert('RGB')
+        x,y=r.mid_point().x-viewport.left,r.mid_point().y-viewport.top
+        if not (12<=x<picture.width-12 and 2<=y<picture.height-2):
+            continue
+        swatches=[picture.getpixel((x+xx,y+yy)) for xx in range(-11,12) for yy in (-2,0,2)]
+        if sum(b>120 and b-r>65 and b-g>45 for r,g,b in swatches)>=10:
+            control.click_input()
+            return 'changed'
+        if sum(max(rgb)<190 and max(rgb)-min(rgb)<24 for rgb in swatches)>=9:
+            return 'off'
+    return 'unknown'
+
+
 def wait_for_omnibox(desktop, image, report):
     seen = {}
 
@@ -124,6 +159,16 @@ def wait_for_omnibox(desktop, image, report):
                      if c.element_info.control_type=='Button' and c.is_visible() and c.is_enabled()]
             headings=tuple(c.window_text() for c in descendants
                            if c.element_info.control_type in ('Text','Header') and c.is_visible() and c.window_text())
+            if image=='msedge.exe' and 'Make browsing feel familiar' in headings:
+                options=('Personalize your Microsoft experiences','Bring recent data from other browsers','Open Edge when Windows starts')
+                for option in options:
+                    wnd.set_focus()
+                    status=disable_first_run_option(wnd,visible,option)
+                    if status=='changed':
+                        report.append('Turned off: '+option)
+                        return None
+                    if status!='off':
+                        return None
             for label in ONBOARDING_ACTIONS:
                 button=next((c for c in visible if c.window_text()==label),None)
                 if button is None:
