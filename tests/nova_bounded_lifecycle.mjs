@@ -5,10 +5,11 @@ import {observationHeader} from '../browser-extension/anonymous-proof.js';
 const safe = new Set(('accept accept-encoding accept-language cache-control connection dnt host pragma priority sec-fetch-dest sec-fetch-mode sec-fetch-site sec-fetch-user sec-gpc sec-ch-ua sec-ch-ua-mobile sec-ch-ua-platform upgrade-insecure-requests user-agent range if-match '+observationHeader.toLowerCase()).split(' '));
 const exclusive = (h,k,v) => h.filter(x=>x?.name?.toLowerCase()===k).map(x=>x.value).length===1 && h.some(x=>x.name.toLowerCase()===k && x.value===v);
 
-export function recordBoundedLifecycle(plan) {
+export function recordBoundedLifecycle(plan, fixtureOrigin = null) {
  const {url, extensionId, nonce, etag, prefix, total, openedAt, expiresAt}=plan;
  const u=new URL(url);
- if (u.protocol!=='https:' || u.href!==url || u.username || u.password || u.search || u.hash || url.includes('*') ||
+ const loopbackFixture = u.protocol==='http:' && u.hostname==='127.0.0.1' && u.origin===fixtureOrigin;
+ if ((!loopbackFixture && u.protocol!=='https:') || u.href!==url || u.username || u.password || u.search || u.hash || url.includes('*') ||
      !/^[a-p]{32}$/.test(extensionId) || !/^[0-9a-f]{64}$/.test(nonce) || !/^"[!#-~]{1,253}"$/.test(etag) ||
      ![prefix,total,openedAt,expiresAt].every(Number.isSafeInteger) || prefix<1 || prefix>8388608 || total<=prefix ||
      openedAt<=0 || expiresAt<=openedAt || expiresAt-openedAt>30_000) throw Error('Invalid bounded observation plan');
@@ -49,6 +50,7 @@ export function recordBoundedLifecycle(plan) {
    if(!request || d?.requestId!==request || !advance(3,d))return;
    if(d.statusCode!==206 || d.fromCache!==false)failed=true;
   },
+  diagnostics() { return {stage, refused:failed, downloadIDAssigned:id!==undefined}; },
   invalidate(d) {if(request && d?.requestId===request)failed=true},
   observeDownload(item, now) {
    if(failed || stage!==4 || !Number.isFinite(now) || now<last || now>expiresAt || id===undefined || item?.id!==id ||

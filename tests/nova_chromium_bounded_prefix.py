@@ -24,8 +24,10 @@ ETAG = '"controlled-bounded-prefix-v1"'
 CASES = ("cooperative", "full-response", "offset-shift")
 HTML = """<!doctype html><meta charset="utf-8"><title>One bounded browser request</title>
 <button id="start">Try one bounded browser download</button><output id="result"></output>
-<script src="fixture.js"></script>"""
+<script type="module" src="fixture.js"></script>"""
 JS = """
+import {recordBoundedLifecycle} from "./tests/nova_bounded_lifecycle.mjs";
+import {observationHeader} from "./browser-extension/anonymous-proof.js";
 const cfg=new URL(location.href).searchParams;
 const out=document.getElementById('result');
 const button=document.getElementById('start');
@@ -33,11 +35,26 @@ const url=cfg.get('url');
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 button.onclick=async()=>{
  button.disabled=true;
+ const nonce=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+ const openedAt=Date.now();
+ const lifecycle=recordBoundedLifecycle({url,extensionId:chrome.runtime.id,nonce,etag:cfg.get('etag'),
+   prefix:Number(cfg.get('prefix')),total:Number(cfg.get('total')),openedAt,expiresAt:openedAt+30000},new URL(url).origin);
+ const events=chrome.webRequest;
+ const hooks=[
+  [events.onBeforeRequest,lifecycle.beforeRequest,['requestBody']],
+  [events.onBeforeSendHeaders,lifecycle.beforeSendHeaders,['requestHeaders','extraHeaders']],
+  [events.onHeadersReceived,lifecycle.headersReceived,['responseHeaders','extraHeaders']],
+  [events.onCompleted,lifecycle.completed,[]],
+  [events.onBeforeRedirect,lifecycle.invalidate,[]],
+  [events.onErrorOccurred,lifecycle.invalidate,[]],
+ ];
  try {
+  for(const [event,callback,info] of hooks)event.addListener(callback,{urls:[url]},info);
   const id=await chrome.downloads.download({
     url, method:'GET', filename:cfg.get('name'), saveAs:false, conflictAction:'uniquify',
-    headers:[{name:'Range',value:cfg.get('range')},{name:'If-Match',value:cfg.get('etag')}]
+    headers:[{name:'Range',value:cfg.get('range')},{name:'If-Match',value:cfg.get('etag')},{name:observationHeader,value:nonce}]
   });
+  lifecycle.assignReturnedID(id);
   let item=null;
   for(let n=0;n<48;n++){
    const found=await chrome.downloads.search({id});
@@ -49,11 +66,13 @@ button.onclick=async()=>{
     requestedID:id, browserID:item?.id, state:item?.state, filename:item?.filename,
     reportedBytes:item?.bytesReceived, totalBytes:item?.totalBytes, interrupted:item?.error,
     exactOwner:item?.url===url&&item.finalUrl===url&&item.byExtensionId===chrome.runtime.id&&item.incognito===false,
+    boundedLifecycleVerified:lifecycle.observeDownload(item,Date.now())!==null,
+    lifecycleDiagnostic:lifecycle.diagnostics(),
     bodyOwnerDone:item?.state==='complete'&&item.paused===false&&item.canResume===false
   });
  }catch(err){
    out.textContent=JSON.stringify({apiRejected:true,error:err.message});
- }finally{out.dataset.done='yes';}
+ }finally{for(const [event,callback] of hooks)event.removeListener(callback);out.dataset.done='yes';}
 };
 """
 
@@ -185,11 +204,17 @@ def run(browser, headed, suffix_test=None):
             "download":{"default_directory":str(root),"prompt_for_download":False}}),encoding="utf-8")
         (extension/"manifest.json").write_text(json.dumps({
             "manifest_version":3,"name":"YWD isolated cooperative prefix fixture","version":"1",
-            "permissions":["downloads"],"background":{"service_worker":"worker.js"},
+            "permissions":["downloads","webRequest"],"host_permissions":[f"http://127.0.0.1/*"],
+            "background":{"service_worker":"worker.js"},
         }),encoding="utf-8")
         (extension/"worker.js").write_text("chrome.runtime.onInstalled.addListener(()=>{});",encoding="utf-8")
         (extension/"fixture.html").write_text(HTML,encoding="utf-8")
         (extension/"fixture.js").write_text(JS,encoding="utf-8")
+        source_root = Path(__file__).resolve().parents[1]
+        for relative in ("tests/nova_bounded_lifecycle.mjs", "browser-extension/anonymous-proof.js"):
+            target = extension / relative
+            target.parent.mkdir(exist_ok=True)
+            target.write_bytes((source_root / relative).read_bytes())
         process = None
         try:
             args=[str(browser),f"--user-data-dir={profile}",f"--load-extension={extension}",
@@ -220,13 +245,22 @@ def run(browser, headed, suffix_test=None):
             for case in CASES:
                 page=context.new_page()
                 page.goto(origin+"/fixture.html?"+urlencode({"url":f"http://127.0.0.1:{server.server_port}/{case}",
-                          "name":f"{case}.bin","range":f"bytes=0-{PREFIX-1}","etag":ETAG}))
+                          "name":f"{case}.bin","range":f"bytes=0-{PREFIX-1}","etag":ETAG,"prefix":PREFIX,"total":len(DATA)}))
                 page.locator("#start").click()
                 expect(page.locator("#result")).to_have_attribute("data-done","yes",timeout=20_000)
                 item=json.loads(page.locator("#result").inner_text())
                 with server.account_lock:
                     requests=list(server.requests[case])
                 observed[case]=evidence_for(root,case,item,requests)
+                observed[case]["real_browser_lifecycle_verified"] = item.get("boundedLifecycleVerified") is True
+                diagnostic = item.get("lifecycleDiagnostic")
+                if isinstance(diagnostic, dict):
+                    assert set(diagnostic) == {"stage", "refused", "downloadIDAssigned"}
+                    assert type(diagnostic["stage"]) is int and 0 <= diagnostic["stage"] <= 4
+                    assert all(type(diagnostic[key]) is bool for key in ("refused", "downloadIDAssigned"))
+                    observed[case]["real_browser_lifecycle_diagnostic"] = diagnostic
+                if case != "cooperative":
+                    assert not observed[case]["real_browser_lifecycle_verified"], "Invalid range was accepted by lifecycle validator"
                 if case!="cooperative":
                     assert not observed[case]["fixture_prefix_eligible"], observed[case]
                 page.close()

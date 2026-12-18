@@ -366,6 +366,20 @@ def run(exe, helper, browser, extension, source, out):
                 type_review_value(main, "Browser review code", code)
                 type_review_value(main, "Publisher SHA-256", expected_sha)
                 type_review_value(main, "Published byte size", str(len(expected_bytes)))
+                native_desktop = Desktop(backend="win32")
+                approval_title = "Review pinned browser artifact"
+
+                def own_native_dialogs():
+                    # Wails 2.10.1 calls Win32 MessageBox with the app HWND.
+                    # Inspect actual top-level HWNDs rather than depending on
+                    # WebView/UIA enumeration for the owned native modal.
+                    return native_desktop.windows(process=app.pid, class_name="#32770")
+
+                def exact_native_dialog():
+                    candidates = [window for window in own_native_dialogs()
+                                  if window.is_visible() and window.window_text() == approval_title]
+                    return candidates[0] if len(candidates) == 1 else None
+
                 def approval():
                     stage = "focus_review"
                     try:
@@ -375,10 +389,8 @@ def run(exe, helper, browser, extension, source, out):
                              "Exact review button did not receive focus", 5)
                         stage = "wait_native_prompt"
                         send_keys("{SPACE}", pause=.08)
-                        dialog = wait(lambda: next((window for window in desktop.windows()
-                            if window.is_visible() and window.element_info.process_id == app.pid
-                            and window.window_text() == "Review pinned browser artifact"), None),
-                            "Exact native review prompt not found", 12)
+                        native_prompt = wait(exact_native_dialog, "Exact native review prompt not found", 12)
+                        dialog = desktop.window(handle=native_prompt.handle).wrapper_object()
                     except Exception:
                         # Keep only closed-set state evidence. Inputs and
                         # live capabilities must not appear in artifacts.
@@ -397,6 +409,8 @@ def run(exe, helper, browser, extension, source, out):
                         write_json(out / "desktop-approval-failure.json", {
                             "commit": commit, "exact_exe_sha256": exact,
                             "phase": stage, "status_categories": matches,
+                            "native_process_dialogs": min(8, len(own_native_dialogs())),
+                            "native_exact_title_visible": exact_native_dialog() is not None,
                         })
                         raise AssertionError("Native artifact approval was not reached") from None
                     fields = "\n".join(ctrl.window_text() for ctrl in dialog.descendants() if ctrl.is_visible())
