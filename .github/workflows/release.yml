@@ -197,6 +197,11 @@ jobs:
           if ((Get-FileHash browser-bundle/ywd-browser-host.exe -Algorithm SHA256).Hash -ne $env:EMBEDDED_BROWSER_HELPER_SHA256) {
             throw 'The packaged helper differs from the helper embedded into the app'
           }
+          # Restore only Wails' transient module edits so subsequent exact
+          # source QA compares the actual committed graph. Never rebuild or
+          # substitute the helper after embedding it.
+          git restore --source HEAD --worktree -- go.mod go.sum
+          if ($LASTEXITCODE -ne 0) { throw 'Could not restore committed module metadata after Wails build' }
           Copy-Item browser-extension browser-bundle/browser-extension -Recurse
           Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
           Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
@@ -389,6 +394,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Could not build native held-prefix diagnostic' }
           python tests/nova_windows_browser_held_prefix.py --browser "$env:YWD_CHROME_FOR_TESTING" --native-test nova-native/browser-prefix-test.exe --extension-manifest browser-extension/manifest.json --output nova-native/evidence/Browser-Handoff/held-browser-prefix.json
           if ($LASTEXITCODE -ne 0) { throw 'Genuine held browser prefix fixture failed' }
+      - name: Measure whether Chromium honors a cooperative bounded prefix
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath $env:YWD_CHROME_FOR_TESTING -PathType Leaf)) { throw 'Expected same-job pinned Chrome for Testing' }
+          python tests/nova_chromium_bounded_prefix.py --browser "$env:YWD_CHROME_FOR_TESTING" --output nova-native/evidence/Browser-Handoff/cooperative-bounded-prefix.json
+          if ($LASTEXITCODE -ne 0) { throw 'Genuine bounded browser prefix fixture failed' }
       - name: Verify native cleanup consent, locked files and retained data
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_cleanup.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Cleanup
