@@ -8,7 +8,9 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
+	"github.com/kavianpcx/You-Want-Download/internal/browserhandoff"
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -64,6 +66,56 @@ func (a *App) ReviewBrowserArtifactOffer(browser, code, digest, byteCount string
 		return "", err
 	}
 	return string(reply), nil
+}
+
+// PrepareReviewedBrowserArtifact runs a single guarded metadata HEAD for
+// the explicit desktop action. It neither creates work nor moves ownership.
+func (a *App) PrepareReviewedBrowserArtifact(browser, code, reviewed string) error {
+	if runtime.GOOS != "windows" || a.ctx == nil || a.engine == nil {
+		return errors.New("protected browser review is unavailable")
+	}
+	if len(reviewed) > 512 {
+		return errors.New("desktop review response is invalid")
+	}
+	var ref struct {
+		Nonce       string `json:"nonce"`
+		Fingerprint string `json:"artifactFingerprint"`
+	}
+	parser := json.NewDecoder(strings.NewReader(reviewed))
+	parser.DisallowUnknownFields()
+	if parser.Decode(&ref) != nil || !json.Valid([]byte(reviewed)) {
+		return errors.New("desktop review response is invalid")
+	}
+	code = strings.TrimSpace(code)
+	evidence, err := browserinbox.ReadApprovedReplay(browser, code, ref.Nonce, ref.Fingerprint)
+	if err != nil {
+		return errors.New("no fresh verified browser proof; keep the transfer in your browser")
+	}
+	intake, _, _, _, ok := evidence.Details()
+	if !ok {
+		return errors.New("browser proof was unavailable")
+	}
+	dir, name, allowed := a.engine.BrowserReplayPreparationTarget(intake.URL)
+	if !allowed {
+		return errors.New("the selected network or folder does not support protected browser review")
+	}
+	plan, status := browserhandoff.PreparePairedReplay(time.Now().UTC(), evidence)
+	if status != browserhandoff.MayProbe {
+		return errors.New("browser metadata could not be tied to the exact approved artifact")
+	}
+	candidate, err := browserhandoff.VerifyProtectedReplay(a.ctx, plan, allowed)
+	if err != nil {
+		return errors.New("the exact representation could not be verified using a protected metadata request")
+	}
+	current, err := browserinbox.ReadApprovedReplay(browser, code, ref.Nonce, ref.Fingerprint)
+	if err != nil || current != evidence {
+		return errors.New("browser proof expired or changed during the metadata check")
+	}
+	identity := browserhandoff.IdentityForAuthenticatedReplay(evidence)
+	if err := a.engine.PrepareBrowserHandoff(intake.Transaction, identity, intake.DownloadID, candidate, dir, name); err != nil {
+		return errors.New("could not reserve the exact app target; the browser stays in control")
+	}
+	return nil
 }
 
 func browserReviewPin(hash, byteCount string) (string, int64, error) {

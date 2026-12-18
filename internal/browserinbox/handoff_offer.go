@@ -42,6 +42,7 @@ type handoffOffer struct {
 	DownloadID          int64
 	ArtifactFingerprint string
 	Expires             time.Time
+	DesktopPin          *reviewedArtifactPin `json:"desktopPin,omitempty"`
 }
 
 // IssueHandoffOffer is a desktop-owned entry point. The caller must pass a
@@ -101,7 +102,7 @@ func issueHandoffOffer(now time.Time, peer browsersetup.NativeHandoffPeer, profi
 	return issueHandoffOfferFromDigest(now, peer, digestOfferField(profileKey), tx, artifactFingerprint, id)
 }
 
-func issueHandoffOfferFromDigest(now time.Time, peer browsersetup.NativeHandoffPeer, profileDigest, tx, artifactFingerprint string, id int64) (string, error) {
+func issueHandoffOfferFromDigest(now time.Time, peer browsersetup.NativeHandoffPeer, profileDigest, tx, artifactFingerprint string, id int64, desktopPin ...reviewedArtifactPin) (string, error) {
 
 	if !peer.Valid() || !fingerprintPattern.MatchString(profileDigest) || !requestIDPattern.MatchString(tx) ||
 		!fingerprintPattern.MatchString(artifactFingerprint) || id < 0 {
@@ -126,6 +127,7 @@ func issueHandoffOfferFromDigest(now time.Time, peer browsersetup.NativeHandoffP
 		o, err := readHandoffOffer(p)
 		if err == nil && !now.Before(o.Expires) && os.Remove(p) == nil {
 			_ = os.Remove(p + ".seen")
+			_ = os.Remove(p + ".replay")
 			continue
 		}
 		n++
@@ -139,7 +141,11 @@ func issueHandoffOfferFromDigest(now time.Time, peer browsersetup.NativeHandoffP
 	}
 	nonce := hex.EncodeToString(value)
 	path := filepath.Join(dir, digestOfferField(nonce)+".json")
-	record := handoffOffer{peer, profileDigest, tx, id, artifactFingerprint, now.Add(offerLifetime)}
+	record := handoffOffer{Peer: peer, ProfileDigest: profileDigest, Transaction: tx, DownloadID: id,
+		ArtifactFingerprint: artifactFingerprint, Expires: now.Add(offerLifetime)}
+	if len(desktopPin) == 1 {
+		record.DesktopPin = &desktopPin[0]
+	}
 	if err := publishOfferRecord(dir, path, record, offerMaxBytes); err != nil {
 		return "", err
 	}

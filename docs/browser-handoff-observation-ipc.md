@@ -85,3 +85,37 @@ exclusive activated desktop transfer; that still requires observed anonymous
 GET correlation, a real protected replay result and verified zero-overlap
 ownership reconciliation. The protected HEAD client and optional collector
 are tested independently; neither is an activated transfer.
+
+## Protected preparation for fresh paired evidence
+
+A same-profile paired browser may now submit a separate bounded metadata
+frame only after observing the app-issued review response. It must still be
+the exact same browser-created item, in progress and unpaused, and its
+privileged collector must have seen the matching anonymous GET at the
+unchanged URL. Missing, stale, redirected, cached or completed observations
+are not preparation signals. The app persists its independently-entered
+pin locally during the native approval, not in the browser response. No
+browser URL, credentials, header arrays, approval fields or action requests
+are accepted in the metadata frame. The only response representation
+values are the strong ETag and exact byte count; they are bound to the exact
+app-reviewed artifact and stored for the short-lived metadata check.
+
+The desktop manual review panel's separate Check protected replay action
+loads the live exact intake, pin and authenticated observation, checks the
+selected route, and issues one conditional HEAD from a sealed plan. It
+declines if the browser proof ages out, the native peer changes, the network
+route is unsupported, the target cannot be reserved, or TLS/ETag/size differ.
+Only a successful existing downloader-engine reservation shows “Prepared.
+Browser still owns the download.” A prepared receipt is inert across
+restarts. The initial paired code or a native “evidence received” response
+does not authorize cancellation or create a desktop download.
+
+There is still no production cancel or commit actor on this flow. Before
+activating one, connect a separate explicit final app approval capability,
+persist the exact requested cancel effect before invoking the browser,
+verify the same-ID Chrome terminal event/result (including non-resumable
+state), then perform idempotent native commit. A lost cancel response without
+durable terminal evidence must not be interpreted as success; recover by
+keeping the desktop inert and giving the user honest browser status. Verify
+the exact executable's real browser proof, protected preparation and failure
+recovery before any release claim.

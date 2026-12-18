@@ -224,7 +224,8 @@ func issueReviewedIntakeObservation(now time.Time, intake BrowserIntake, expecte
 	// Distinct namespace from sealed replay eligibility: this is only an
 	// independently entered artifact pin pending full HTTP evidence.
 	fingerprint := digestOfferField("desktop-reviewed-observation-v1\n" + intake.URL + "\n" + expectedSHA + "\n" + strconv.FormatInt(size, 10))
-	nonce, err := issueHandoffOfferFromDigest(now, intake.Peer, intake.ProfileDigest, intake.Transaction, fingerprint, intake.DownloadID)
+	nonce, err := issueHandoffOfferFromDigest(now, intake.Peer, intake.ProfileDigest,
+		intake.Transaction, fingerprint, intake.DownloadID, reviewedArtifactPin{URL: intake.URL, SHA256: expectedSHA, Size: size})
 	if err != nil {
 		return "", "", err
 	}

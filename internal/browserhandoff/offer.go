@@ -17,8 +17,10 @@ import (
 // private session, not data accepted from a web page.
 func IdentityForPeer(peer browsersetup.NativeHandoffPeer, privateProfileKey string) BrowserIdentity {
 	hash := sha256.Sum256([]byte(privateProfileKey))
-	return BrowserIdentity{Instance: fmt.Sprintf("%s:%d:%d", peer.Browser, peer.PID, peer.Started),
-		Profile: hex.EncodeToString(hash[:])}
+	return identityForPeerDigest(peer, hex.EncodeToString(hash[:]))
+}
+func identityForPeerDigest(peer browsersetup.NativeHandoffPeer, digest string) BrowserIdentity {
+	return BrowserIdentity{Instance: fmt.Sprintf("%s:%d:%d", peer.Browser, peer.PID, peer.Started), Profile: digest}
 }
 
 // IssueApprovedObservation is an in-process desktop-only operation. Frontend

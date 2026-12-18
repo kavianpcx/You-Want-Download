@@ -3,9 +3,9 @@
  * webRequest<->DownloadItem binding. For one explicitly extension-created
  * download, require its own random per-attempt request tag, trusted
  * extension initiator and exact unchanged URL on every observed event.
- * Never adopt another request or infer identity from URL/time. No headers
- * received from the browser (especially cookies/authorization) are ever
- * exported or persisted by this module.
+ * Never adopt another request or infer identity from URL/time. Only the
+ * normalized ETag and byte length can leave the collector for the paired
+ * desktop check; no header arrays, credentials, or tag are exported.
  */
 export const observationHeader = 'X-YWD-Observation';
 const tagName=observationHeader.toLowerCase();
@@ -56,7 +56,7 @@ export function observeOneAnonymousRequest(webRequest,url,extensionId,tag,clock=
   add(webRequest.onBeforeRequest,d=>{
    if(!coherent(d))return;
    if(links.size>=6||links.has(d.requestId)){ambiguous=true;return}
-   links.set(d.requestId,{invalid:d.requestBody!=null});
+   links.set(d.requestId,{invalid:d.requestBody!=null,requestedAt:Math.floor(d.timeStamp)});
   },['requestBody']);
   add(webRequest.onBeforeSendHeaders,d=>{
    const headers=d.requestHeaders;
@@ -82,25 +82,40 @@ export function observeOneAnonymousRequest(webRequest,url,extensionId,tag,clock=
   },['responseHeaders','extraHeaders']);
   add(webRequest.onResponseStarted,d=>{
    const candidate=links.get(d.requestId);
-   if(d.requestId===matched&&coherent(d)&&candidate&&d.statusCode===200&&d.fromCache===false)candidate.network=true;
+   if(d.requestId===matched&&coherent(d)&&candidate&&d.statusCode===200&&d.fromCache===false){
+    candidate.network=true;
+    candidate.respondedAt=Math.floor(d.timeStamp);
+   }
   },[]);
   add(webRequest.onBeforeRedirect,reject,[]);
   add(webRequest.onErrorOccurred,reject,[]);
  }catch(error){clearTimeout(deadline);dispose();throw error}
+ const result=item=>{
+  const proof=links.get(matched);
+  return !stopped&&!ambiguous&&clock()-started<staleAfter&&
+   downloadId!==undefined&&item?.id===downloadId&&item?.byExtensionId===extensionId&&
+   item?.incognito===false&&item?.danger==='safe'&&item?.state!=='interrupted'&&
+   item?.url===url&&item?.finalUrl===url&&proof?.allowed===true&&proof?.headers&&proof?.network&&!proof?.invalid
+     ? {status:'observed',downloadId}
+     : {...missing};
+ };
  return {
   assignReturnedID(id){
    if(downloadId!==undefined||!Number.isSafeInteger(id)||id<0){ambiguous=true;return}
    downloadId=id;
   },
-  result(item){
-   const proof=links.get(matched);
-   return !stopped&&!ambiguous&&clock()-started<staleAfter&&
-    downloadId!==undefined&&item?.id===downloadId&&item?.byExtensionId===extensionId&&
-    item?.incognito===false&&item?.danger==='safe'&&item?.state!=='interrupted'&&
-    item?.url===url&&item?.finalUrl===url&&proof?.allowed===true&&proof?.headers&&proof?.network&&!proof?.invalid
-      ? {status:'observed',downloadId}
-      : {...missing};
+  result,
+  capture(item){
+   const proof=links.get(matched),startAt=Date.parse(item?.startTime), now=clock();
+   if(result(item).status!=='observed'||item.state!=='in_progress'||item.paused!==false||
+      ![startAt,proof.requestedAt,proof.respondedAt].every(t=>Number.isSafeInteger(t)&&t>0&&now>=t&&now-t<staleAfter)||
+      proof.respondedAt<proof.requestedAt)return null;
+   // This is minimized native metadata only. Request/response header
+   // arrays, user credentials and the opaque correlation tag stay local.
+   return {etag:proof.headers.etag,size:proof.headers.size,requestAtMs:proof.requestedAt,
+      responseAtMs:proof.respondedAt,downloadAtMs:startAt,observedAtMs:now,state:'in_progress'};
   },
+
   diagnostics(){
    const p=links.get(matched);
    return {matchedTaggedRequest:matched!==null,unambiguous:!ambiguous,

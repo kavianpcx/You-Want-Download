@@ -322,3 +322,19 @@ func (e *Engine) downloadPinnedBrowserHandoff(ctx context.Context, j *Job, setti
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	return e.downloadWithRoutes(ctx, j, settings, []downloadRoute{{client: client, label: "Pinned browser handoff"}})
 }
+
+// BrowserReplayPreparationTarget respects the active direct-route preference
+// and chooses the normal desktop destination without scanning the job list.
+func (e *Engine) BrowserReplayPreparationTarget(raw string) (string, string, bool) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed || e.freezingForUpdate || !browserHandoffNetworkAllowed(e.settings, raw) {
+		return "", "", false
+	}
+	name := cleanName(nameFromURL(raw))
+	dir := e.settings.DownloadDirectory
+	if e.settings.SeparatePrograms && e.settings.ProgramsDirectory != "" && isInstaller(name, raw) {
+		dir = e.settings.ProgramsDirectory
+	}
+	return dir, name, filepath.IsAbs(dir)
+}

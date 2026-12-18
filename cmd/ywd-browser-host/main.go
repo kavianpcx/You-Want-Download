@@ -46,6 +46,7 @@ type request struct {
 	Reservation json.RawMessage `json:"handoffReservation"`
 	Offer       json.RawMessage `json:"handoffOfferClaim"`
 	Intake      json.RawMessage `json:"handoffIntake"`
+	Replay      json.RawMessage `json:"handoffReplayEvidence"`
 }
 type response struct {
 	OK          bool   `json:"ok"`
@@ -53,6 +54,7 @@ type response struct {
 	Reservation string `json:"handoffReservation,omitempty"`
 	Offer       string `json:"handoffOffer,omitempty"`
 	Intake      string `json:"handoffIntake,omitempty"`
+	Replay      string `json:"handoffReplay,omitempty"`
 }
 
 func receive(input io.Reader, destination func(string, []string) error, reserve ...func(browserinbox.HandoffReservation) (string, error)) (response, error) {
@@ -83,6 +85,13 @@ func receiveWithBrowserFlows(input io.Reader, destination func(string, []string)
 	}
 	if decoder.Decode(new(any)) != io.EOF {
 		return response{}, errors.New("invalid browser message")
+	}
+	if req.Replay != nil {
+		var replayHandler func(browserinbox.BrowserReplayMessage) error
+		if intake != nil {
+			replayHandler = recordLiveReplayEvidence
+		}
+		return acceptReplayEvidence(data, req.Replay, replayHandler)
 	}
 	if req.Intake != nil {
 		return acceptIntakeFrame(data, req.Intake, intake)

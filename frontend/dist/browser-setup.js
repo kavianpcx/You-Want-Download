@@ -52,6 +52,7 @@
      <div class="browser-setup-row" id="browser-artifact-reply-row" hidden>
       <label>Desktop review response<input id="browser-artifact-reply" dir="ltr" readonly></label>
       <button type="button" class="secondary-btn" id="browser-artifact-copy">Copy review response</button>
+      <button type="button" class="secondary-btn" id="browser-artifact-prepare">Check protected replay</button>
      </div>
     </details>
    </section>
@@ -68,7 +69,11 @@
  const artifactHash=find('#browser-artifact-sha'), artifactSize=find('#browser-artifact-size');
  const artifactApprove=find('#browser-artifact-approve'), artifactReply=find('#browser-artifact-reply');
  const artifactReplyRow=find('#browser-artifact-reply-row'), artifactCopy=find('#browser-artifact-copy');
+ const artifactPrepare=find('#browser-artifact-prepare');
+ let artifactPrepared=false;
+
  function clearArtifact(){
+  artifactPrepared=false;
   artifact.open=false;
   artifactCode.value=artifactHash.value=artifactSize.value=artifactReply.value='';
   artifactReplyRow.hidden=true;
@@ -134,6 +139,9 @@
   artifact.hidden=record?.artifactReview!==true||!api?.ReviewBrowserArtifactOffer;
   artifactApprove.disabled=busy;
   artifactCopy.disabled=busy;
+  artifactPrepare.hidden=!api?.PrepareReviewedBrowserArtifact;
+  artifactPrepare.disabled=busy||artifactPrepared||!artifactReply.value;
+
 
  }
  function saveChoice(){
@@ -274,12 +282,17 @@
     'A signed Firefox extension is not available.':'Open the portable browser manually to continue.'));
  },e=>'Could not identify the portable browser: '+errorText(e));
  artifactApprove.onclick=()=>act('Reviewing the exact browser artifact…',async()=>{
-  artifactReply.value='';artifactReplyRow.hidden=true;
+  artifactReply.value='';artifactReplyRow.hidden=true;artifactPrepared=false;
   const receipt=await api.ReviewBrowserArtifactOffer(browser.value,artifactCode.value,artifactHash.value,artifactSize.value);
   if(!receipt){setStatus('Review cancelled. Your browser download was not changed.');return}
   artifactReply.value=receipt;
   artifactReplyRow.hidden=false;
   setStatus('Desktop review approved. Copy the response into the same browser profile.','success');
+ },e=>errorText(e));
+ artifactPrepare.onclick=()=>act('Checking one protected metadata response…',async()=>{
+  await api.PrepareReviewedBrowserArtifact(browser.value,artifactCode.value,artifactReply.value);
+  artifactPrepared=true;
+  setStatus('Prepared. Browser still owns the download.','success');
  },e=>errorText(e));
  artifactCopy.onclick=()=>act('Copying desktop review response…',async()=>{
   await navigator.clipboard.writeText(artifactReply.value);

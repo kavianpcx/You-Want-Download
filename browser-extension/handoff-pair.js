@@ -99,7 +99,10 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
     const current=await verifyOwnedItem();
     if(current){
      replay=observer?.result(current);
-     if(!observer||replay?.status==='observed')break;
+     if(!observer||replay?.status==='observed'){
+      if(observer)active.replay=observer.capture(current);
+      break;
+     }
     }
     await new Promise(resolve=>setTimeout(resolve,300));
    }
@@ -142,7 +145,23 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
      profileKey:active.profileKey,transaction:active.transaction,downloadId:active.downloadId};
    const result=await native({handoffOfferClaim:packet});
    if(result?.ok!==true||result.handoffOffer!=='observed-only')throw new Error('This review did not match the live browser or has expired.');
-   message('Desktop review verified for this browser profile. The file remains browser-owned.');
+   // Only the browser-owned exact item can submit a fresh scoped
+   // observation after matching the same desktop-issued claim. This native
+   // message only stores evidence, and has no download side effect.
+   const proof=active.replay;
+   const still=proof?await verifyOwnedItem():null;
+   const now=Date.now();
+   let ready=false;
+   if(still?.state==='in_progress'&&still.paused===false&&proof&&
+      Date.parse(still.startTime)===proof.downloadAtMs&&now-proof.requestAtMs<30_000){
+    // A lost response retries the same immutable metadata packet. It
+    // must not create another receipt or refresh the original observation.
+    active.replaySent ||= {...proof,observedAtMs:now};
+    const checked=await native({handoffReplayEvidence:{claim:packet,metadata:active.replaySent}});
+    ready=checked?.ok===true&&checked.handoffReplay==='received-browser-owned';
+   }
+   message(ready?'Browser proof received. Choose Check protected replay in You Want Download. The file remains browser-owned.':
+      'Desktop review verified for this browser profile. The file remains browser-owned.');
    response.value='';check.disabled=true;return;
   }catch(e){message(e.message);check.disabled=false}
   finally{busy=false}

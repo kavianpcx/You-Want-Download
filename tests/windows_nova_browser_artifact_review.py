@@ -122,7 +122,10 @@ def run(exe, helper, browser, extension, source, out):
                 registered = json.loads(manifest.read_text())
                 assert registered["name"] == NATIVE_KEY and registered["allowed_origins"] == [ORIGIN]
                 owned_helper = Path(registered["path"]).resolve(strict=True)
-                assert owned_helper.parent == native.resolve() and hashlib.sha256(owned_helper.read_bytes()).hexdigest() == helper_sha
+                assert owned_helper.parent == native.resolve(), 'Prepared helper not in the exact isolated app-owned directory'
+                prepared_sha = hashlib.sha256(owned_helper.read_bytes()).hexdigest()
+                assert prepared_sha == helper_sha, (
+                    f'Prepared native helper {prepared_sha} differs from distributed helper {helper_sha}')
                 def registered_path():
                     try:
                         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, REGISTRATION) as key:
