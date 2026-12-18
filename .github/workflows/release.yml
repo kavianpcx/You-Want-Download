@@ -382,6 +382,9 @@ jobs:
   nova-installer-qa:
     if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
     needs: [windows-release]
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/nova-installer-qa.yml
     with:
       artifact-name: you-want-download-windows-x64
@@ -389,6 +392,9 @@ jobs:
   nova-stress-and-performance:
     if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
     needs: [windows-release]
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/nova-stress-and-performance.yml
   release:
     name: Publish tested Windows and Linux release
