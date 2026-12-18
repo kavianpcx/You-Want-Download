@@ -49,6 +49,7 @@
      <div class="browser-setup-row">
       <button type="button" class="secondary-btn" id="browser-artifact-approve">Review exact artifact…</button>
      </div>
+     <p id="browser-artifact-status" class="browser-setup-status" role="status" aria-live="polite"></p>
      <div class="browser-setup-row" id="browser-artifact-reply-row" hidden>
       <label>Desktop review response<input id="browser-artifact-reply" dir="ltr" readonly></label>
       <button type="button" class="secondary-btn" id="browser-artifact-copy">Copy review response</button>
@@ -69,11 +70,12 @@
  const artifactHash=find('#browser-artifact-sha'), artifactSize=find('#browser-artifact-size');
  const artifactApprove=find('#browser-artifact-approve'), artifactReply=find('#browser-artifact-reply');
  const artifactReplyRow=find('#browser-artifact-reply-row'), artifactCopy=find('#browser-artifact-copy');
- const artifactPrepare=find('#browser-artifact-prepare');
+ const artifactPrepare=find('#browser-artifact-prepare'), artifactStatus=find('#browser-artifact-status');
  let artifactPrepared=false;
 
  function clearArtifact(){
   artifactPrepared=false;
+  setArtifactStatus('');
   artifact.open=false;
   artifactCode.value=artifactHash.value=artifactSize.value=artifactReply.value='';
   artifactReplyRow.hidden=true;
@@ -84,10 +86,12 @@
  try { selection=localStorage.getItem(storageKey)||''; } catch {}
  const active=()=>choices.find(c=>c.id===browser.value);
  const errorText=e=>e?.message||String(e);
- function setStatus(message,state='neutral'){
-  status.textContent=message;
-  status.dataset.setupTone=state;
+ function showStatus(target,message,state){
+  target.textContent=message;
+  target.dataset.setupTone=state;
  }
+ const setStatus=(message,state='neutral')=>showStatus(status,message,state);
+ const setArtifactStatus=(message,state='neutral')=>showStatus(artifactStatus,message,state);
  function statusForSelection(){
   const choice=active(), record=statuses.get(browser.value), item=prepared.get(browser.value);
   const phase=setupStates.get(browser.value);
@@ -214,10 +218,10 @@
   toggleControls();
   void verify();
  });
- async function act(working, fn, fallback){
+ async function act(working, fn, fallback, report=setStatus){
   if(busy||loading)return;
-  busy=true;setStatus(working);toggleControls();
-  try{await fn()}catch(e){setStatus(fallback(e),'warning')}
+  busy=true;report(working);toggleControls();
+  try{await fn()}catch(e){report(fallback(e),'warning')}
   finally{busy=false;toggleControls()}
  }
  button.addEventListener('click',()=>{
@@ -284,20 +288,20 @@
  artifactApprove.onclick=()=>act('Reviewing the exact browser artifact…',async()=>{
   artifactReply.value='';artifactReplyRow.hidden=true;artifactPrepared=false;
   const receipt=await api.ReviewBrowserArtifactOffer(browser.value,artifactCode.value,artifactHash.value,artifactSize.value);
-  if(!receipt){setStatus('Review cancelled. Your browser download was not changed.');return}
+  if(!receipt){setArtifactStatus('Review cancelled. Your browser download was not changed.');return}
   artifactReply.value=receipt;
   artifactReplyRow.hidden=false;
-  setStatus('Desktop review approved. Copy the response into the same browser profile.','success');
- },e=>errorText(e));
+  setArtifactStatus('Desktop review approved. Copy the response into the same browser profile.','success');
+ },e=>errorText(e),setArtifactStatus);
  artifactPrepare.onclick=()=>act('Checking one protected metadata response…',async()=>{
   await api.PrepareReviewedBrowserArtifact(browser.value,artifactCode.value,artifactReply.value);
   artifactPrepared=true;
-  setStatus('Prepared. Browser still owns the download.','success');
- },e=>errorText(e));
+  setArtifactStatus('Prepared. Browser still owns the download.','success');
+ },e=>errorText(e),setArtifactStatus);
  artifactCopy.onclick=()=>act('Copying desktop review response…',async()=>{
   await navigator.clipboard.writeText(artifactReply.value);
-  setStatus('Review response copied. Paste it into the browser review tab.');
- },()=>{artifactReply.focus();artifactReply.select();return 'Copy the selected review response manually.'});
+  setArtifactStatus('Review response copied. Paste it into the browser review tab.');
+ },()=>{artifactReply.focus();artifactReply.select();return 'Copy the selected review response manually.'},setArtifactStatus);
  manualButton.onclick=()=>{showManual=!showManual;toggleControls()};
  help.onclick=()=>api?.OpenBrowserExtensionGuide?.();
  find('[data-browser-close]').onclick=()=>{if(!busy)d.close()};

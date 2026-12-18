@@ -101,7 +101,7 @@ jobs:
           node tests/fixtures/ownership/existing-download-prototype.mjs
           node --test tests/nova_ownership_journal_test.mjs
           node --test tests/nova_anonymous_request_proof_test.mjs
-          node --test tests/nova_bounded_lifecycle_test.mjs
+          node --test tests/nova_bounded_lifecycle_test.mjs tests/nova_artifact_status_test.mjs
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest

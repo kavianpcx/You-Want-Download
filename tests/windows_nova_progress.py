@@ -1,6 +1,7 @@
 """Verify the exact packaged V2 progress rails with native UIA and every recorded video frame."""
 import argparse
 import ctypes
+from contextlib import contextmanager
 from ctypes import wintypes
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -16,7 +17,7 @@ import time
 from pywinauto import Desktop, mouse
 import win32api
 from windows_design_v2_qa import click, pick, screen_mode, wait
-from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
+from windows_portable_capture import NativeManifest, require_expected_receipt, write_json
 
 LIVE='nova-actual-active'
 NAMES={LIVE:'Nova 02 real transfer.bin', 'nova-paused':'Nova 03 paused partial.bin',
@@ -146,6 +147,47 @@ def longest(pixels,color,tolerance):
         else:
             run=0
     return peak
+
+
+@contextmanager
+def record_with_preroll(path,region):
+    """Wait for real FFmpeg output frames, not a fixed process-start delay."""
+    x,y,width,height=region
+    ffmpeg=shutil.which('ffmpeg')
+    assert ffmpeg,'FFmpeg is required for native progress evidence'
+    captured=Event()
+    with path.with_suffix('.log').open('wb') as log:
+        proc=subprocess.Popen(
+            [ffmpeg,'-y','-loglevel','error','-progress','pipe:1','-stats_period','0.1',
+             '-f','gdigrab','-framerate','30','-draw_mouse','1','-offset_x',str(x),
+             '-offset_y',str(y),'-video_size',f'{width}x{height}','-i','desktop',
+             '-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',
+             '-c:v','libx264','-preset','ultrafast','-crf','25','-pix_fmt','yuv420p',str(path)],
+            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=log)
+        def drain_progress():
+            for line in proc.stdout:
+                key,sep,value=line.strip().partition(b'=')
+                if sep and key==b'frame' and value.strip().isdigit() and int(value)>=15:
+                    captured.set()
+        reader=Thread(target=drain_progress,daemon=True)
+        reader.start()
+        try:
+            assert captured.wait(12) and proc.poll() is None, 'No native paused pre-roll frames encoded before Resume'
+            yield
+        finally:
+            if proc.poll() is None:
+                try:
+                    proc.stdin.write(b'q\n')
+                    proc.stdin.flush()
+                    proc.wait(6)
+                except (BrokenPipeError,subprocess.TimeoutExpired):
+                    proc.kill()
+                    proc.wait(3)
+            reader.join(3)
+            proc.stdout.close()
+            proc.stdin.close()
+            if proc.returncode:
+                path.unlink(missing_ok=True)
 
 
 def analyse_video(path,rect,rows,track,stall_seconds):
@@ -369,8 +411,7 @@ def run(exe,out):
                 def screenshot(name):
                     img=out/(name+'.png');wnd.capture_as_image().save(img)
                     manifest.add_window(img,wnd,name,'classic','en')
-                with record_region(video,region,minimum_seconds=5):
-                    time.sleep(.65) # stable recorded paused pre-roll, before Resume
+                with record_with_preroll(video,region):
                     click(wnd,'Resume '+NAMES[LIVE],('Button',),False,12)
                     mouse.move(coords=(gr.left+14,gr.top-12))
                     first=wait(inspect_active,'Active progress never reached the native accessibility tree',8)
