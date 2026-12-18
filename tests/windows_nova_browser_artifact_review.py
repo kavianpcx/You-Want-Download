@@ -284,7 +284,16 @@ def run(exe, helper, browser, extension, source, out):
                      "The last manual action did not receive keyboard focus", 5)
                 send_keys("{TAB}", pause=.08)
                 try:
-                    click(main, "Review a published file", ("Button", "Text", "Group", "Hyperlink", "Custom"))
+                    summary = pick(main, "Review a published file",
+                                   ("Button", "Text", "Group", "Hyperlink", "Custom"))
+                    wait(lambda: summary.element_info.element.CurrentHasKeyboardFocus,
+                         "The exact published-file summary did not receive Tab focus", 5)
+                    # Activate the native HTML summary by keyboard, then let
+                    # Tab reveal its first input in the scrollable dialog.
+                    send_keys("{SPACE}{TAB}", pause=.12)
+                    review_code = pick(main, "Browser review code", ("Edit",))
+                    wait(lambda: review_code.element_info.element.CurrentHasKeyboardFocus,
+                         "The expanded review code field did not receive Tab focus", 5)
                 except AssertionError:
                     # No short-lived code has been entered into this window.
                     out.mkdir(parents=True, exist_ok=True)
