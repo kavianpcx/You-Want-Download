@@ -97,6 +97,7 @@ jobs:
           browser="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
           python tests/nova_first_click_ownership.py --browser "$browser" --native "$workspace/native" --commit "$workspace/commit"
           node tests/fixtures/ownership/existing-download-prototype.mjs
+          node --test tests/nova_ownership_journal_test.mjs
   windows-tests:
     name: Test downloader on Windows
     runs-on: windows-latest
@@ -348,6 +349,13 @@ jobs:
       - name: Test bundle-based native handshake and 200-link review while minimized
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_browser_handoff.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --source . --native-helper nova-native/extension-dist/ywd-browser-host.exe --extension nova-native/extension-dist/browser-extension --out nova-native/evidence/Browser-Handoff
+      - name: Measure exact-ID pause and cancellation in an isolated Chromium fixture
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          if (-not (Test-Path -LiteralPath $env:YWD_CHROME_FOR_TESTING -PathType Leaf)) { throw 'Expected same-job pinned Chrome for Testing' }
+          python tests/nova_chromium_created_download_lifecycle.py --browser "$env:YWD_CHROME_FOR_TESTING" --headed --output nova-native/evidence/Browser-Handoff/created-download-lifecycle.json
+          if ($LASTEXITCODE -ne 0) { throw 'Exact-ID Chromium lifecycle fixture failed' }
       - name: Verify native cleanup consent, locked files and retained data
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_cleanup.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Cleanup
