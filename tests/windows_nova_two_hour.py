@@ -223,6 +223,18 @@ def main(exe, out, native_helper):
             return current if all(n in current for n in names) else None
         def persisted_status(name, expected):
             return (rows([name]) or {}).get(name,{}).get('status')==expected
+        def owned_partial_bytes(download_id):
+            assert re.fullmatch(r'[0-9a-f]{32}', download_id), 'Invalid controlled fixture job ID'
+            folder=dst/'.ywd-cache'/download_id
+            total=0
+            for part in folder.glob(f'.ywd-{download_id}-*.part'):
+                if not re.fullmatch(rf'\.ywd-{download_id}-(?:single-)?[0-9]+\.part',part.name):
+                    continue
+                try:
+                    total+=part.stat().st_size
+                except FileNotFoundError:
+                    pass
+            return total
         def observe(mark):
             processes=[monitor]+monitor.children(recursive=True)
             def metric(fn):
@@ -329,12 +341,23 @@ def main(exe, out, native_helper):
                     try:
                         wait(lambda:source.first_payload.get('/'+slow,0)>0,
                              'No slow response body started',45)
+                        # A server write only proves bytes entered its socket.
+                        # Wait for this job's own nonempty part on disk before
+                        # asking the real desktop to preserve that prefix.
+                        job_id=sample[slow]['id']
+                        committed_before_pause=wait(lambda:owned_partial_bytes(job_id),
+                                                    'No slow bytes committed before Pause',12)
+                        assert 0<committed_before_pause<SIZE,committed_before_pause
+                        report['inFlight']['committedBeforePause']=committed_before_pause
                         press(w,f'Pause {slow}',12)
                         wait(lambda:persisted_status(slow,'paused'),
                              'Pause did not persist for the actual active download',15)
-                        pause_data=wait(lambda: (rows([slow]) or {}).get(slow,{}).get('downloaded'),
-                                       'Pause did not retain any already downloaded bytes',12)
-                        assert 0<pause_data<SIZE,pause_data
+                        def retained_pause():
+                            job=(rows([slow]) or {}).get(slow,{})
+                            retained=job.get('downloaded',0)
+                            actual=owned_partial_bytes(job_id)
+                            return retained if job.get('status')=='paused' and SIZE>retained>=committed_before_pause and retained==actual else None
+                        pause_data=wait(retained_pause,'Pause did not preserve the committed prefix in history and on disk',12)
                     finally:
                         pause_gate.set()
                         with source.lock:
