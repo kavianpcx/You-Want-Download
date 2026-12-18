@@ -14,6 +14,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import re
 import winreg
 
 from playwright.sync_api import sync_playwright, expect
@@ -52,6 +53,56 @@ def paste(app, label, value):
     element.click_input()
     clipboard(app, value)
     send_keys("^a^v", pause=.08)
+
+
+
+def pairing_status(page):
+    # Collect only fixed public status flags, never inputs, DOM HTML, a native
+    # marker, a process command-line, or an exception that might include one.
+    status = page.locator("#status")
+    allowed = ("data-review-stage", "data-item-check",
+               "data-item-state", "data-item-danger")
+    def enum(name):
+        value = status.get_attribute(name, timeout=1000)
+        return value if re.fullmatch(r"[a-zA-Z0-9-]{1,48}", value or "") else None
+    return {name: enum(name) for name in allowed}
+
+
+def await_exact_pairing(page, out, commit, exe_sha):
+    pairing, retry = page.locator("#pairing"), page.locator("#send")
+    ready_or_retry = page.locator("#pairing:not([hidden]), #send:not([hidden])")
+    observations = []
+    try:
+        # The original browser action is invoked exactly once. An intake
+        # retry reuses the same ID/capability in the live extension page.
+        expect(ready_or_retry).to_be_visible(timeout=16_000)
+        for _ in range(2):
+            observations.append(pairing_status(page))
+            if pairing.is_visible():
+                return
+            expect(retry).to_be_visible(timeout=1000)
+            retry.click()
+            expect(ready_or_retry).to_be_visible(timeout=10_000)
+        expect(pairing).to_be_visible(timeout=1000)
+    except Exception as exc:
+        out.mkdir(parents=True, exist_ok=True)
+        try:
+            observations.append(pairing_status(page))
+        except Exception:
+            pass
+        write_json(out / "pairing-failure.json", {
+            "commit": commit, "exact_exe_sha256": exe_sha, "status": observations,
+            "browser_start_clicks": 1, "same_item_intake_retry_limit": 2,
+            "error_type": type(exc).__name__,
+        })
+        try:
+            # Even an unexpectedly late success cannot record an address,
+            # review code, or desktop response in the failure screenshot.
+            page.screenshot(path=str(out / "pairing-failure-redacted.png"),
+                mask=[page.locator("#address"),page.locator("#code"),page.locator("#response")],timeout=3000)
+        except Exception:
+            pass
+        raise AssertionError(f"Exact Chromium review pairing failed: {observations}") from None
 
 
 def run(exe, helper, browser, extension, source, out):
@@ -173,7 +224,7 @@ def run(exe, helper, browser, extension, source, out):
                             return buttons[0]
                     return None
                 wait(find_allow, "No genuine downloads permission prompt exposed", 15).click_input()
-                page.locator("#pairing").wait_for(state="visible", timeout=25_000)
+                await_exact_pairing(page, out, commit, exact)
                 code = page.locator("#code").input_value()
                 assert len(code) == 64
                 browser_item = page.locator("#item-status")

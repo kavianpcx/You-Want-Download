@@ -57,7 +57,10 @@ window.chrome = {
     sendNativeMessage: async (_,p)=>{
       qa.requests.push(p);
       if(p.check==='handoff-intake-v1') return {ok:qa.mode!=='unready',check:p.check};
-      if(p.handoffIntake) return {ok:true,handoffIntake:'review-only'};
+      if(p.handoffIntake){
+        if(qa.mode==='retry'&&qa.requests.filter(x=>x.handoffIntake).length===1)throw Error('fixture data not for display');
+        return {ok:true,handoffIntake:'review-only'};
+      }
       if(p.handoffOfferClaim) return {ok:true,handoffOffer:'observed-only'};
       if(p.handoffReplayEvidence) return {ok:true,handoffReplay:'received-browser-owned'};
       throw new Error('unsupported native command');
@@ -104,6 +107,21 @@ def run(browser):
             assert claim == dict(desktop, profileKey=packet["profileKey"], transaction=packet["transaction"], downloadId=24)
             assert page.evaluate("qa.searches.every(x=>x.id===24)")
             assert len(page.evaluate("qa.downloads")) == 1
+
+            page.reload()
+            page.wait_for_function("() => !document.getElementById('start').disabled")
+            page.evaluate("qa.mode='retry'")
+            page.locator("#address").fill("https://publisher.example/sample.zip")
+            page.locator("#start").click()
+            page.locator("#send").wait_for(state="visible")
+            status = page.locator("#status")
+            assert status.get_attribute("data-review-stage") == "native-intake-unavailable"
+            assert "fixture data" not in status.inner_text()
+            page.locator("#send").click()
+            page.locator("#pairing").wait_for(state="visible")
+            assert status.get_attribute("data-review-stage") == "review-code-ready"
+            intents = page.evaluate("qa.requests.filter(x=>x.handoffIntake)")
+            assert len(intents) == 2 and intents[0] == intents[1] and len(page.evaluate("qa.downloads")) == 1
 
             page.reload()
             page.wait_for_function("() => !document.getElementById('start').disabled")

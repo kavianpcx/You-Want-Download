@@ -9,6 +9,7 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
  const hex=/^[a-f0-9]{64}$/;
  let active=null, busy=false;
  function message(text){status.textContent=text}
+ function stage(name){status.dataset.reviewStage=name}
  function randomHex(){
   return Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
  }
@@ -35,10 +36,19 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
  async function verifyOwnedItem(){
   if(!active)return null;
   const items=await chrome.downloads.search({id:active.downloadId});
-  if(items.length!==1)return null;
+  if(items.length!==1){status.dataset.itemCheck='not-found';return null}
   const i=items[0];
-  return i.id===active.downloadId&&i.byExtensionId===chrome.runtime.id&&i.incognito===false&&
-    i.url===active.url&&i.finalUrl===active.url&&i.danger==='safe'&&i.state!=='interrupted' ? i : null;
+  const denial=i.id!==active.downloadId?'id-mismatch':i.byExtensionId!==chrome.runtime.id?'owner-mismatch':
+    i.incognito!==false?'private-or-unknown':i.url!==active.url?'url-mismatch':
+    i.finalUrl!==active.url?'final-url-mismatch':i.state==='interrupted'?'interrupted':
+    i.danger!=='safe'?'safety-not-confirmed':null;
+  status.dataset.itemCheck=denial||'exact-safe-item';
+  // Never expose arbitrary values or paths to the diagnostic surface.
+  status.dataset.itemState=['in_progress','interrupted','complete'].includes(i.state)?i.state:'unknown';
+  status.dataset.itemDanger=['safe','accepted','deepScannedSafe','asyncScanning','uncommon','content','file','url',
+    'allowlistedByPolicy','blockedPasswordProtected','blockedTooLarge','sensitiveContentWarning',
+    'sensitiveContentBlock','deepScannedFailed','dangerousHost','promptForScanning'].includes(i.danger)?i.danger:'other';
+  return denial?null:i;
  }
  function showItem(item){
   const summary=byId('item-status');
@@ -47,14 +57,32 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
   summary.dataset.browserBytes=Number.isSafeInteger(item.bytesReceived)?String(item.bytesReceived):'';
   summary.textContent=item.state==='complete'?'Completed in this browser.':'Downloading in this browser.';
  }
+ function intakeMessage(error){
+  if(['The browser has not confirmed an exact eligible item. It remains in the browser.',
+    'The desktop connector did not respond. Retry sending the same download for review.',
+    'The desktop did not accept the review. The browser transfer remains unchanged.'].includes(error?.message))
+   return error.message;
+  return 'Could not verify this browser download. Your browser stays in control.';
+ }
  async function sendForReview(){
   send.hidden=true;
+  stage('verify-browser-item');
   const item=await verifyOwnedItem();
   if(!item)throw new Error('The browser has not confirmed an exact eligible item. It remains in the browser.');
   const packet={code:active.code,profileKey:active.profileKey,transaction:active.transaction,
     downloadId:active.downloadId,url:active.url};
-  const reply=await native({handoffIntake:packet});
-  if(reply?.ok!==true||reply.handoffIntake!=='review-only')throw new Error('The desktop did not accept the review. The browser transfer remains unchanged.');
+  let reply;
+  stage('send-native-intake');
+  try{reply=await native({handoffIntake:packet})}
+  catch{
+   stage('native-intake-unavailable');
+   throw new Error('The desktop connector did not respond. Retry sending the same download for review.');
+  }
+  if(reply?.ok!==true||reply.handoffIntake!=='review-only'){
+   stage('native-intake-declined');
+   throw new Error('The desktop did not accept the review. The browser transfer remains unchanged.');
+  }
+  stage('review-code-ready');
   showItem(item);byId('code').value=active.code; pairing.hidden=false;
   message('Copy the review code to You Want Download. Your browser continues normally.');
  }
@@ -69,12 +97,15 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
    // gesture. We never search unrelated history or intercept a page click.
    // Scope webRequest only to the independently chosen origin, never
    // to browser history. The permission is requested in this user gesture.
+   stage('request-browser-permission');
    const watching=observe.checked;
    const request={permissions:watching?['downloads','webRequest']:['downloads']};
    if(watching)request.origins=[url.origin+'/*'];
    if(!await chrome.permissions.request(request)){
+    stage('browser-permission-declined');
     message('Permission not granted. No browser download was started.');return;
    }
+   stage('reserve-review-session');
    const key='ydArtifactSessionCapability';
    const existing=(await chrome.storage.session.get(key))[key];
    const profileKey=hex.test(existing||'')?existing:randomHex();
@@ -88,9 +119,11 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
     args.method='GET';
     args.headers=[{name:observationHeader,value:tag}];
    }
+   stage('start-browser-download');
    invoked=true;
    const downloadId=await chrome.downloads.download(args);
-   if(!Number.isSafeInteger(downloadId)||downloadId<0){message('The browser did not confirm a new download. Check browser Downloads.');return}
+   if(!Number.isSafeInteger(downloadId)||downloadId<0){stage('browser-download-unconfirmed');message('The browser did not confirm a new download. Check browser Downloads.');return}
+   stage('await-browser-item');
    active={url:url.href,downloadId,profileKey,transaction:crypto.randomUUID(),code:randomHex()};
    address.readOnly=true;
    if(observer)observer.assignReturnedID(downloadId);
@@ -113,7 +146,8 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
    }
    await sendForReview();
   } catch(e) {
-   message(active?e.message:'Could not start the browser review. Check browser Downloads before trying again.');
+   if(!active&&invoked)stage('browser-download-unconfirmed');
+   message(active?intakeMessage(e):'Could not start the browser review. Check browser Downloads before trying again.');
    if(active)send.hidden=false;
    // An error after requesting the transfer can be ambiguous. Never retry
    // initiating a browser download from this page automatically.
@@ -123,7 +157,7 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
  send.onclick=async()=>{
   if(busy||!active)return;
   busy=true;send.disabled=true;
-  try{await sendForReview()}catch(e){message(e.message);send.hidden=false}
+  try{await sendForReview()}catch(e){message(intakeMessage(e));send.hidden=false}
   finally{busy=false;send.disabled=false;}
  };
  copy.onclick=async()=>{
@@ -175,8 +209,10 @@ import {observeOneAnonymousRequest,observationHeader} from './anonymous-proof.js
     start.hidden=true;
     message('Published-file review is available only in supported Windows Chromium browsers.');return;
    }
+   stage('check-connector');
    const result=await native({check:'handoff-intake-v1'});
    if(result?.ok===true&&result.check==='handoff-intake-v1'){
+    stage('connector-ready');
     message('Ready for one explicit browser download. No automatic handling is enabled.');start.disabled=false;
    } else message('This browser does not have a verified desktop connector. Use your browser normally.');
   }catch{message('Desktop connector unavailable. Use your browser normally.')}
