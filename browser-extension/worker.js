@@ -9,29 +9,48 @@ const pageMenu = 'review-ywd-page-files';
 const webPages = ['http://*/*', 'https://*/*'];
 const nativeHost = 'com.you_want_download.browser';
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-chrome.runtime.onInstalled.addListener(async () => {
-  const settings = await chrome.storage.local.get(bubbleKey).catch(() => ({}));
-  // Replace the previous menu definitions when an unpacked install is reloaded.
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
+// Keep existing commands available during installation/repair. Replacing all
+// menus first leaves a real interval in which the first browser click cannot
+// see any command, and create() failures arrive via runtime.lastError.
+function ensureMenu(definition) {
+  return new Promise(resolve => {
+    try {
+      chrome.contextMenus.create(definition, () => {
+        if (!chrome.runtime.lastError) {
+          resolve(true);
+          return;
+        }
+        const {id, ...properties} = definition;
+        try {
+          chrome.contextMenus.update(id, properties, () => resolve(!chrome.runtime.lastError));
+        } catch { resolve(false); }
+      });
+    } catch { resolve(false); }
+  });
+}
+
+let registeringMenus;
+function registerBrowserMenus() {
+  if (registeringMenus) return registeringMenus;
+  const checks = [
+    ensureMenu({id: selectionMenu, title: 'Review selected links in You Want Download', contexts: ['selection']}),
+    ensureMenu({id: directMenu, title: 'Download with You Want Download…', contexts: ['link'],
+      targetUrlPatterns: webPages}),
+    ensureMenu({id: pageMenu, title: 'Review file links on this page', contexts: ['page'],
+      documentUrlPatterns: webPages}),
+    ensureMenu({id: testHostMenu, title: 'Test desktop connection', contexts: ['action']}),
+    chrome.storage.local.get(bubbleKey).catch(() => ({})).then(settings => ensureMenu({
       id: popupMenu, title: 'Show logo when selecting links', contexts: ['action'],
       type: 'checkbox', checked: settings[bubbleKey] !== false
-    });
-    chrome.contextMenus.create({
-      id: testHostMenu, title: 'Test desktop connection', contexts: ['action']
-    });
-    chrome.contextMenus.create({
-      id: directMenu, title: 'Download with You Want Download…', contexts: ['link'],
-      targetUrlPatterns: webPages
-    });
-    chrome.contextMenus.create({
-      id: selectionMenu, title: 'Review selected links in You Want Download', contexts: ['selection']
-    });
-    chrome.contextMenus.create({
-      id: pageMenu, title: 'Review file links on this page', contexts: ['page'], documentUrlPatterns: webPages
-    });
-  });
-});
+    }))
+  ];
+  registeringMenus = Promise.all(checks).then(results => {
+    if (results.includes(false)) console.warn('YWD: some browser commands could not be registered');
+  }).finally(() => { registeringMenus = undefined; });
+  return registeringMenus;
+}
+chrome.runtime.onInstalled.addListener(registerBrowserMenus);
+chrome.runtime.onStartup.addListener(registerBrowserMenus);
 
 function isDirectLink(url) {
   // Link URLs supplied by Chrome are already serialized. Do not trim or split a

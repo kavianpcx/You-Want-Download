@@ -47,7 +47,7 @@ match(host, new RegExp(`chrome-extension://${id}/`));
 console.log('Browser extension validation passed');
 
 // Exercise the registered handler with a disposable browser API fixture.
-let install, click, toolbarClick, message, updated, removed, mode = 'ready';
+let install, startup, click, toolbarClick, message, updated, removed, mode = 'ready';
 let inlineActive=false, blocked=false;
 const pageAnchors = [
   ['https://files.example.org/list', false],
@@ -72,6 +72,7 @@ globalThis.chrome = {
   runtime: {
     id: 'extension-test',
     onInstalled: { addListener(fn) { install = fn; } },
+    onStartup: { addListener(fn) { startup = fn; } },
     onMessage: { addListener(fn) { message = fn; } },
     getURL: name => 'chrome-extension://test/' + name,
     async sendNativeMessage(hostName, message) {
@@ -82,8 +83,22 @@ globalThis.chrome = {
     }
   },
   contextMenus: {
-    removeAll(done) { menus.length = 0; done(); },
-    create(definition) { menus.push(definition); },
+    removeAll() { throw new Error('Repair must not destroy installed menu items'); },
+    create(definition, done) {
+      queueMicrotask(() => {
+        if (menus.some(m => m.id === definition.id)) chrome.runtime.lastError = {message: 'duplicate menu'};
+        else menus.push(definition);
+        try { done(); } finally { delete chrome.runtime.lastError; }
+      });
+    },
+    update(id, properties, done) {
+      queueMicrotask(() => {
+        const current = menus.find(m => m.id === id);
+        if (!current) chrome.runtime.lastError = {message: 'unknown menu'};
+        else Object.assign(current, properties);
+        try { done(); } finally { delete chrome.runtime.lastError; }
+      });
+    },
     onClicked: { addListener(fn) { click = fn; } }
   },
   storage: { local: {
@@ -108,7 +123,11 @@ globalThis.chrome = {
   } }
 };
 await import('../browser-extension/worker.js');
-await install(); await install();
+await Promise.all([install(), startup()]);
+const removedSelection = menus.splice(menus.findIndex(m => m.contexts.includes('selection')), 1)[0];
+await startup();
+equal(menus.filter(m => m.id === removedSelection.id).length, 1);
+await install();
 equal(menus.length, 5);
 equal(menus.filter(m => m.id === "test-ywd-native-host").length, 1);
 const toggle=menus.find(m => m.id === "toggle-ywd-selection-popup");
