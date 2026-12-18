@@ -503,6 +503,10 @@ Function NovaPathChanged
 FunctionEnd
 
 Section "Uninstall"
+  ; NSIS defaults the uninstaller's instfiles page to manual advancement,
+  ; even when AutoCloseWindow is true for Setup. Advance into the custom
+  ; result page, which remains visible until the user chooses Finish or Close.
+  SetAutoClose true
   SetShellVarContext current
   ; An old copy must not unregister or remove shortcuts owned by a newer installation.
   ReadRegStr $OldInstallLocation HKCU "${YWD_UNINSTALL}" "InstallLocation"

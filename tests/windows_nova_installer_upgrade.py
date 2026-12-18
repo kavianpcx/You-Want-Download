@@ -270,12 +270,22 @@ def update_fixture(setup):
 
 
 def shortcut_targets(path):
-    from win32com.client import Dispatch
+    import pythoncom
     from win32com.shell import shell, shellcon
     folder = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAMS, None, 0)) / "You Want Download"
-    wsh = Dispatch("WScript.Shell")
-    return [Path(wsh.CreateShortcut(str(link)).TargetPath).resolve() for link in
-            (folder / "You Want Download.lnk", folder / "Uninstall.lnk") if link.is_file()]
+    paths = []
+    for link in (folder / "You Want Download.lnk", folder / "Uninstall.lnk"):
+        if not link.is_file():
+            continue
+        # WScript.Shell.TargetPath replaced non-ANSI characters with '?' on
+        # this runner. Read the actual stored target with IShellLinkW.
+        shortcut = pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None,
+                pythoncom.CLSCTX_INPROC_SERVER, shell.IID_IShellLinkW)
+        shortcut.QueryInterface(pythoncom.IID_IPersistFile).Load(str(link))
+        target, _ = shortcut.GetPath(shellcon.SLGP_RAWPATH)
+        assert target, f"Shell link has no filesystem target: {link}"
+        paths.append(Path(target).resolve())
+    return paths
 
 
 def check_shortcuts(path):
