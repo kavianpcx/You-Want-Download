@@ -51,6 +51,9 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		if err != nil {
 			return err
 		}
+		if j.BrowserPin != nil {
+			return errBrowserHandoff
+		}
 		switch j.Status {
 		case "held", "paused", "error":
 		default:

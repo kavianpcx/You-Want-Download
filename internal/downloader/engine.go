@@ -59,6 +59,7 @@ type Job struct {
 	QueueHeld           bool                 `json:"queueHeld,omitempty"`
 	ID                  string               `json:"id"`
 	URL                 string               `json:"url"`
+	BrowserPin          *browserTransferPin  `json:"browserHandoffPin,omitempty"`
 	MirrorURL           string               `json:"mirrorUrl,omitempty"`
 	MirrorValidator     string               `json:"mirrorValidator,omitempty"`
 	FileName            string               `json:"fileName"`
@@ -102,27 +103,28 @@ type AddRequest struct {
 	SHA256          string `json:"sha256"`
 }
 type Engine struct {
-	mu                sync.Mutex
-	saveMu            sync.Mutex
-	cleanupWorkMu     sync.Mutex
-	cleanupPreview    *temporaryPreviewState
-	jobs              []*Job
-	queues            []DownloadQueue
-	settings          Settings
-	stateFile         string
-	downloadDir       string
-	active            map[string]context.CancelFunc
-	pendingCleanup    map[string]*temporaryCleanup
-	cleanupSignal     chan struct{}
-	signal            chan struct{}
-	done              chan struct{}
-	wg                sync.WaitGroup
-	onChange          func()
-	onFinalFailure    func(FinalFailure)
-	lastEvent         atomic.Int64
-	routeCursor       atomic.Uint64
-	closed            bool
-	freezingForUpdate bool
+	mu                  sync.Mutex
+	saveMu              sync.Mutex
+	cleanupWorkMu       sync.Mutex
+	cleanupPreview      *temporaryPreviewState
+	jobs                []*Job
+	browserPreparations []browserPreparation
+	queues              []DownloadQueue
+	settings            Settings
+	stateFile           string
+	downloadDir         string
+	active              map[string]context.CancelFunc
+	pendingCleanup      map[string]*temporaryCleanup
+	cleanupSignal       chan struct{}
+	signal              chan struct{}
+	done                chan struct{}
+	wg                  sync.WaitGroup
+	onChange            func()
+	onFinalFailure      func(FinalFailure)
+	lastEvent           atomic.Int64
+	routeCursor         atomic.Uint64
+	closed              bool
+	freezingForUpdate   bool
 }
 
 func New(stateFile, downloadDir string) *Engine {
@@ -185,6 +187,9 @@ func (e *Engine) Init() error {
 			e.settings.SpeedLimitKiB = stored.Settings.SpeedLimitKiB
 		}
 		e.queues = stored.Queues
+		if len(stored.BrowserPreparations) <= browserHandoffLimit {
+			e.browserPreparations = stored.BrowserPreparations
+		}
 		for _, j := range stored.Items {
 			if j == nil {
 				continue
@@ -248,6 +253,10 @@ func (e *Engine) snapshotLocked(withTransferDiagnostics bool) Snapshot {
 	s.Settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
 	for _, j := range e.jobs {
 		cp := *j
+		if j.BrowserPin != nil {
+			x := *j.BrowserPin
+			cp.BrowserPin = &x
+		}
 		cp.CleanupPending = e.pendingCleanup[j.ID] != nil
 		cp.TransferDiagnostics = nil
 		if withTransferDiagnostics && j.Status == "downloading" {
@@ -281,7 +290,7 @@ func (e *Engine) save() error {
 
 func (e *Engine) saveLocked() error {
 	// Keep history compact: this index stores records, never download payloads.
-	snapshot := downloadState{Snapshot: e.snapshotLocked(false)}
+	snapshot := downloadState{Snapshot: e.snapshotLocked(false), BrowserPreparations: e.browserPreparations}
 	for _, r := range e.pendingCleanup {
 		snapshot.TemporaryCleanup = append(snapshot.TemporaryCleanup, r)
 	}
@@ -905,6 +914,9 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	ctx = context.WithValue(ctx, transferMeterKey{}, meter)
 	mirror := j.MirrorURL != ""
 	e.mu.Unlock()
+	if j.BrowserPin != nil {
+		return e.downloadPinnedBrowserHandoff(ctx, j, settings)
+	}
 	if mirror {
 		err := e.downloadFromMirror(ctx, j, settings)
 		if !errors.Is(err, errMirrorIntegrity) {

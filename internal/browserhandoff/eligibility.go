@@ -101,6 +101,11 @@ type Candidate struct {
 	// Observe-only eligibility. The downloader must enforce the same If-Match
 	// and approved origin/no-redirect policy on the actual GET and validate the
 	// complete SHA-256 before publication. This cannot authorize cancellation.
+	observed       time.Time
+	browser        BrowserIdentity
+	downloadID     int64
+	sealedArtifact TrustedArtifact
+	sealedETag     string
 }
 
 type Result string
@@ -243,7 +248,16 @@ func AssessReplay(now time.Time, consent Consent, artifact TrustedArtifact, down
 	if !browserOK || !replayOK || browserTag != replayTag || replay.IfMatch != browserTag {
 		return zero, Representation
 	}
-	return Candidate{URL: artifact.URL, ETag: browserTag, Size: artifact.Size, SHA256: artifact.SHA256}, MayPrepare
+	return Candidate{URL: artifact.URL, ETag: browserTag, Size: artifact.Size, SHA256: artifact.SHA256, observed: now, browser: download.Browser, downloadID: download.ID, sealedArtifact: artifact, sealedETag: browserTag}, MayPrepare
 }
 
 func (c Candidate) Digest() string { return hex.EncodeToString(c.SHA256[:]) }
+
+// PreparedFor binds the evidence to a specific browser download and time.
+// A JSON-decoded Candidate cannot satisfy this check.
+func (c Candidate) PreparedFor(now time.Time, browser BrowserIdentity, id int64) bool {
+	return fresh(c.observed, now) && c.browser == browser && c.downloadID == id &&
+		c.URL == c.sealedArtifact.URL && c.Size == c.sealedArtifact.Size &&
+		c.SHA256 == c.sealedArtifact.SHA256 && c.ETag == c.sealedETag &&
+		browser.Instance != "" && browser.Profile != "" && id >= 0
+}

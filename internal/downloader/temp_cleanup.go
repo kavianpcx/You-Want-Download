@@ -24,7 +24,8 @@ type temporaryCleanup struct {
 
 type downloadState struct {
 	Snapshot
-	TemporaryCleanup []*temporaryCleanup `json:"temporaryCleanup,omitempty"`
+	BrowserPreparations []browserPreparation `json:"browserPreparations,omitempty"`
+	TemporaryCleanup    []*temporaryCleanup  `json:"temporaryCleanup,omitempty"`
 }
 
 func (r *temporaryCleanup) valid() bool {

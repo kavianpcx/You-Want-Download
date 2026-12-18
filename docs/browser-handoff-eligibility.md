@@ -48,3 +48,41 @@ tests exercise the decision gate, not real Chromium traffic or permission
 behavior. End-to-end acceptance still requires the actual privileged
 observer, independently validated replay client, browser pause/verified
 cancel, durable desktop commit, expected-hash enforcement and recovery.
+
+## Desktop storage boundary
+
+The downloader now provides an internal, in-process queue boundary. It is
+not exported through Wails or the native message handler; the browser inbox
+reservation capability alone cannot call it. The sequence is:
+
+1. Reserve with a sealed, recently assessed candidate and the actual
+   chosen destination. This writes one reversible durable receipt and checks
+   target availability, without network, a job row, or scheduler release.
+2. Persist an exact per-transaction desktop user approval capability in a
+   trusted UI controller. The Go boundary refuses wrong browser/download
+   identity, stale preparation, and terminal or aborted reservations. The
+   capability cannot be synthesized from a browser-inbox receipt.
+3. Only a trusted browser mediator may submit terminal proof paired with
+   that approval capability. It must observe the original extension-owned
+   item, exact same-ID cancellation call/event, interrupted USER_CANCELED
+   state and inability to resume. Browser 'paused' may remain true after
+   cancellation; it is not proof of terminal state. Ordinary external JSON
+   is not eligible proof.
+4. Save the pinned job and committed receipt together before exposing work
+   to the scheduler. Duplicate acknowledgments return the same durable job
+   ID, including after a lost response. A save error rolls back both and
+   remains retryable with the same valid proof. Abort remains durable.
+5. The guarded transfer disallows redirected requests, mirrors, changes of
+   origin, credential forwarding, environment or application proxies, and
+   unsupported routes. The initial mode only connects to validated public
+   IPv4 DNS results using normal certificate verification. Each request
+   carries the exact If-Match, accepts only the pinned representation, and
+   uses the existing complete-file SHA-256 verification before publication.
+
+The desktop backend and browser decision fixture do not yet constitute a
+live supported end-to-end entry point: trusted pin provisioning, policy
+storage/consent UI, permission state, direct extension↔desktop mediator,
+a measured replay HEAD transport and exact cross-process event attribution
+must be implemented and tested before enabling cancellation. Report both
+the number of already-delivered browser bytes and any desktop replay
+bytes; exclusive ownership does not imply zero repeated payload.

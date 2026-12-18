@@ -102,6 +102,10 @@ func (e *Engine) verifyRefreshedURL(id, link, dir, name string) (*refreshProof, 
 		e.mu.Unlock()
 		return nil, errors.New("pause the download and wait for it to stop before checking the new link")
 	}
+	if j.BrowserPin != nil {
+		e.mu.Unlock()
+		return nil, errBrowserHandoff
+	}
 	if j.MirrorURL != "" && j.URL == link && j.FileName == name && j.Directory == dir {
 		if j.Total == nil || *j.Total < 1 {
 			e.mu.Unlock()

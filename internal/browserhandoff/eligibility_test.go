@@ -43,6 +43,18 @@ func TestKnownArtifactIsPreparationOnly(t *testing.T) {
 	}
 }
 
+func TestEligibleCandidateSealRejectsCallerMutation(t *testing.T) {
+	e := knownArtifact()
+	c, status := AssessReplay(e.now, e.c, e.a, e.d, e.q, e.p, e.r)
+	if status != MayPrepare || !c.PreparedFor(e.now, e.d.Browser, e.d.ID) {
+		t.Fatal("candidate is not bound to the approved browser item")
+	}
+	c.ETag = `"changed"`
+	if c.PreparedFor(e.now, e.d.Browser, e.d.ID) {
+		t.Fatal("mutable fields escaped the original evidence seal")
+	}
+}
+
 func TestUnsupportedOrAmbiguousFactsNeverAllowPreparation(t *testing.T) {
 	for _, tt := range []struct {
 		name   string
