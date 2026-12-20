@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {transitionExactDownload} from '../browser-extension/ownership-transition.js';
+import {transitionExactDownload} from './fixtures/ownership/ownership-transition.mjs';
 
 function setup() {
  const calls=[], listeners=new Set();

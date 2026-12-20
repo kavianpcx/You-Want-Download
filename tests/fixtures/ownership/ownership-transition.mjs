@@ -1,3 +1,4 @@
+// Test-only adapter; not distributed until the native controller is wired and qualified.
 // One explicit extension-created download only. The caller must provide a
 // desktop-authorized, durable transaction, and restore the same journal after
 // extension restart. This module does not automatically intercept downloads.

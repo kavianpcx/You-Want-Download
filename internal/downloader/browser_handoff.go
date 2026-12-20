@@ -2,6 +2,7 @@ package downloader
 
 import (
 	"context"
+	"crypto/subtle"
 	"errors"
 	"net/http"
 	"os"
@@ -168,6 +169,55 @@ func (e *Engine) approveBrowserHandoff(now time.Time, tx string, browser browser
 		return errBrowserHandoff
 	})
 	return approval, err
+}
+
+// BrowserHandoffReadiness checks the exact durable approval before the
+// trusted native controller may ask its browser to stop. It never schedules
+// a transfer. CommittedJobID is the existing receipt after a lost response;
+// it must never be treated as permission to act on a browser item again.
+type BrowserHandoffReadiness struct {
+	Ready          bool
+	CommittedJobID string
+	ExpiresAt      time.Time
+}
+
+func (e *Engine) BrowserHandoffStatus(tx string, browser browserhandoff.BrowserIdentity, browserID int64, url string, approval BrowserApproval) (BrowserHandoffReadiness, error) {
+	return e.browserHandoffStatus(time.Now().UTC(), tx, browser, browserID, url, approval)
+}
+
+func (e *Engine) browserHandoffStatus(now time.Time, tx string, browser browserhandoff.BrowserIdentity, browserID int64, url string, approval BrowserApproval) (BrowserHandoffReadiness, error) {
+	if !browserHandoffID.MatchString(tx) || len(approval.Token) != 32 || approval.ApprovedAt.IsZero() {
+		return BrowserHandoffReadiness{}, errBrowserHandoff
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, p := range e.browserPreparations {
+		if p.Transaction != tx || p.Browser != browser || p.DownloadID != browserID || p.Pin.URL != url ||
+			subtle.ConstantTimeCompare([]byte(p.Approval.Token), []byte(approval.Token)) != 1 ||
+			!p.Approval.ApprovedAt.Equal(approval.ApprovedAt) {
+			continue
+		}
+		if p.Stage == "committed" && p.JobID != "" {
+			return BrowserHandoffReadiness{CommittedJobID: p.JobID}, nil
+		}
+		expiry := p.Created.Add(browserHandoffTTL)
+		if p.Stage != "approved" || now.Before(approval.ApprovedAt) || !now.Before(expiry) ||
+			!p.Pin.valid() || !browserHandoffNetworkAllowed(e.settings, p.Pin.URL) {
+			break
+		}
+		info, err := os.Stat(p.Directory)
+		if err != nil || !info.IsDir() {
+			break
+		}
+		if _, err := e.targetForAddLocked(p.Directory, p.FileName, p.Pin.URL, ""); err != nil {
+			break
+		}
+		if p.Prefix.Size != 0 && !p.Prefix.check(p.prefixJob(), p.Pin) {
+			break
+		}
+		return BrowserHandoffReadiness{Ready: true, ExpiresAt: expiry}, nil
+	}
+	return BrowserHandoffReadiness{}, errBrowserHandoff
 }
 
 func (e *Engine) AbortBrowserHandoff(tx string) error {

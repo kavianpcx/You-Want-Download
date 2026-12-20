@@ -276,3 +276,56 @@ func TestPinnedBrowserTransferPublishesOnlyTrustedHash(t *testing.T) {
 		})
 	}
 }
+
+func TestBrowserHandoffReadyOnlyAfterExactDurableApproval(t *testing.T) {
+	e, p, c, now := testBrowserPreparation(t)
+	if err := e.prepareBrowserHandoff(now, p); err != nil {
+		t.Fatal(err)
+	}
+	check := func(at time.Time, proof BrowserCancellation) (BrowserHandoffReadiness, error) {
+		return e.browserHandoffStatus(at, proof.Transaction, proof.Browser, proof.DownloadID, proof.URL,
+			BrowserApproval{Token: proof.ApprovalToken, ApprovedAt: proof.ApprovedAt})
+	}
+	if got, err := check(now, c); err == nil || got.Ready {
+		t.Fatal("preparation granted browser readiness")
+	}
+	c = approveForBrowserTest(t, e, c)
+	at := now.Add(3 * time.Second)
+	if got, err := check(at, c); err != nil || !got.Ready || !got.ExpiresAt.Equal(now.Add(browserHandoffTTL)) || got.CommittedJobID != "" {
+		t.Fatalf("valid readiness: %+v %v", got, err)
+	}
+	for _, mutate := range []func(*BrowserCancellation){
+		func(p *BrowserCancellation) { p.DownloadID++ },
+		func(p *BrowserCancellation) { p.Browser.Profile = "another" },
+		func(p *BrowserCancellation) { p.URL += "/different" },
+		func(p *BrowserCancellation) { p.ApprovalToken = strings.Repeat("0", 32) },
+	} {
+		other := c
+		mutate(&other)
+		if got, err := check(at, other); err == nil || got.Ready {
+			t.Fatal("wrong transaction accepted")
+		}
+	}
+	if got, err := check(now.Add(browserHandoffTTL), c); err == nil || got.Ready {
+		t.Fatal("expired lease accepted")
+	}
+	if err := os.WriteFile(filepath.Join(p.Directory, p.FileName), []byte("existing"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := check(at, c); err == nil || got.Ready {
+		t.Fatal("conflicting destination accepted")
+	}
+	if err := os.Remove(filepath.Join(p.Directory, p.FileName)); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.jobs) != 0 || len(e.signal) != 0 {
+		t.Fatal("readiness scheduled a transfer")
+	}
+	id, err := e.commitBrowserHandoff(at, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := check(now.Add(browserHandoffTTL), c); err != nil || got.Ready || got.CommittedJobID != id {
+		t.Fatalf("committed recovery must never allow another browser action: %+v %v", got, err)
+	}
+}
