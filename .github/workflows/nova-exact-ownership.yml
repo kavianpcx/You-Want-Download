@@ -1,0 +1,75 @@
+name: Nova exact packaged ownership QA
+on:
+  push:
+    branches: [qa/nova-v0538-exact-ownership]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      CANDIDATE: eb8c3aac401c8ded91a359368723e00c83376916
+      EXPECTED_PORTABLE: f0c3723b2c9a73040551494cc0272933eef6179ca7ea89cde1119aa58fc3953d
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: eb8c3aac401c8ded91a359368723e00c83376916
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50681982604
+          artifact-ids: 17389275646
+          path: distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify binaries and run exact native ownership acceptance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'Hosted runner required' }
+          python -m pip install --disable-pip-version-check playwright==1.55.0 pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Windows QA dependencies failed' }
+          $asset = @(Get-ChildItem distribution -Recurse -Filter You-Want-Download-0.5.38-Portable.exe)
+          $setup = @(Get-ChildItem distribution -Recurse -Filter You-Want-Download-0.5.38-x64-Setup.exe)
+          $ext = @(Get-ChildItem distribution -Recurse -Filter You-Want-Download-0.5.38-browser-windows-x64.zip)
+          if ($asset.Count -ne 1 -or $setup.Count -ne 1 -or $ext.Count -ne 1) { throw 'Expected exact three shipping assets' }
+          if ((Get-FileHash $asset[0].FullName).Hash.ToLowerInvariant() -ne $env:EXPECTED_PORTABLE) { throw 'Portable mismatch' }
+          if ((Get-FileHash $setup[0].FullName).Hash -ne 'a4cecec38dbb285d525ce1b8fd4ca1a84572c80bf3cc21298af73107d76fe0d8') { throw 'Setup mismatch' }
+          if ((Get-FileHash $ext[0].FullName).Hash -ne '7a9d460c543cb876aba6c47d7f67c97403d184db65d86ebe7dafc534cf055e86') { throw 'Extension mismatch' }
+          New-Item exact -ItemType Directory | Out-Null
+          $exe = 'exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item $asset[0].FullName $exe
+          $env:CANDIDATE | Set-Content exact/COMMIT.txt -Encoding ascii
+          "$env:EXPECTED_PORTABLE  YWD-Premium-V2-Portable-QA.exe" | Set-Content exact/SHA256SUMS.txt -Encoding ascii
+          Expand-Archive $ext[0].FullName extension
+          $chromeZip = Join-Path $env:RUNNER_TEMP nova-ownership-chrome.zip
+          Invoke-WebRequest 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.59/win64/chrome-win64.zip' -OutFile $chromeZip
+          if ((Get-FileHash $chromeZip).Hash -ne '111c3b64dde36b711af2b676d7a36ed224f7de9cce7f59690b272e5809b7716d') { throw 'Official Chrome for Testing archive mismatch' }
+          Expand-Archive $chromeZip chrome
+          $env:YWD_CHROME_FOR_TESTING = (Resolve-Path chrome/chrome-win64/chrome.exe).Path
+          $env:PYTHONPATH = (Resolve-Path candidate-source/tests).Path
+          $hostsFile = Join-Path $env:windir 'System32/drivers/etc/hosts'
+          $prior = [IO.File]::ReadAllBytes($hostsFile)
+          try {
+            [IO.File]::AppendAllText($hostsFile, "`r`n127.0.0.1 downloads.ywd-nova-qa.example # exact Nova QA`r`n")
+            if ("127.0.0.1" -notin [Net.Dns]::GetHostAddresses('downloads.ywd-nova-qa.example').IPAddressToString) { throw 'Fixture did not resolve to loopback' }
+            ./candidate-source/tests/nova_windows_isolated_native.ps1 -Executable $exe -Run {
+              python tests/exact-nova-ownership/windows_nova_exact_ownership.py --exe $exe --source candidate-source --native-helper extension/ywd-browser-host.exe --extension extension/browser-extension --out evidence
+            }
+          } finally {
+            [IO.File]::WriteAllBytes($hostsFile,$prior)
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-nova-windows-chrome-ownership
+          path: evidence
