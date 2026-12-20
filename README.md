@@ -18,46 +18,34 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 Version 2 has a compact Downloads toolbar, an adaptive Details panel, and a queue workspace that keeps files and scheduling accessible at small window sizes. The optional browser extension opens the independent native **Import from browser** window directly.
 
-## Windows screenshots
+## Windows screenshots (v0.5.38)
 
-| Original interface (default) | Version 2 Downloads, active transfers and live speed |
+| Original: Appearance | Version 2: Downloads |
 | --- | --- |
-| ![Original interface (default)](assets/v2-0.5.37/01-original.webp) | ![Version 2 Downloads, active transfers and live speed](assets/v2-0.5.37/02-downloads.webp) |
+| ![Original: Appearance](assets/nova-0.5.38/original-appearance.webp) | ![Version 2: Downloads](assets/nova-0.5.38/v2-downloads.webp) |
 
 <details>
-<summary>See more Windows screenshots</summary>
+<summary>More captures from the published Windows build</summary>
 
-| Expanded multipart archive and Details inspector | Queue files and schedule |
+| Expanded archive and Details | Queues and scheduling |
 | --- | --- |
-| ![Expanded multipart archive and Details inspector](assets/v2-0.5.37/03-details.webp) | ![Queue files and schedule](assets/v2-0.5.37/04-queues.webp) |
+| ![Expanded archive and Details](assets/nova-0.5.38/v2-details.webp) | ![Queues and scheduling](assets/nova-0.5.38/v2-queues.webp) |
 
-| Interface selector and six theme previews | Updates and installed version |
+| Native browser import | Compact Downloads at 800×560 |
 | --- | --- |
-| ![Interface selector and six theme previews](assets/v2-0.5.37/05-appearance.webp) | ![Updates and installed version](assets/v2-0.5.37/06-updates.webp) |
+| ![Native browser import](assets/nova-0.5.38/v2-import.webp) | ![Compact Downloads at 800×560](assets/nova-0.5.38/v2-compact.webp) |
 
-| Independent browser import with partial archive selection | Installed Chromium extension toolbar |
+| Version 2: six themes and interface selector | Updates |
 | --- | --- |
-| ![Independent browser import with partial archive selection](assets/v2-0.5.37/07-native-import.webp) | ![Installed Chromium extension toolbar](assets/v2-0.5.37/08-browser-toolbar.webp) |
-
-| Download Properties | Compact Downloads at 800×560 |
-| --- | --- |
-| ![Download Properties](assets/v2-0.5.37/09-file-properties.webp) | ![Compact Downloads at 800×560](assets/v2-0.5.37/10-compact.webp) |
-
-| Context menu near the window edge | General settings |
-| --- | --- |
-| ![Context menu near the window edge](assets/v2-0.5.37/11-context-menu.webp) | ![General settings](assets/v2-0.5.37/12-settings.webp) |
-
-| Compact queue scheduling |  |
-| --- | --- |
-| ![Compact queue scheduling](assets/v2-0.5.37/13-queue-schedule.webp) |  |
-
-These are Windows captures from the tested v0.5.37 portable build, using controlled links and the installed Chromium extension.
+| ![Version 2: six themes and interface selector](assets/nova-0.5.38/v2-settings.webp) | ![Updates](assets/nova-0.5.38/v2-updates.webp) |
 
 </details>
 
-### Idle performance with a large history
+### Download performance
 
-The downloader stops sending unchanged download-history snapshots when nothing is transferring. Progressive loading and virtualization are unchanged. In a [controlled pre-release Windows benchmark](https://github.com/kavianpcx/You-Want-Download/actions/runs/50071375972), median settled process-tree CPU with 10,000 paused downloads was **46.67% → 0.79% of one logical core**, comparing the clean public v0.5.36 with the approved candidate. Six valid paired runs used 30 seconds to settle and 60 seconds of sampling; results depend on the machine and workload.
+In the [controlled v0.5.38 connection tests](https://github.com/kavianpcx/You-Want-Download/actions/runs/50681982604), a 1 GB file on a server limited to four concurrent streams had median useful speed of about **102 MB/s with four connections**, **88 MB/s with Auto**, and **73 MB/s with 64 configured connections**. All three read the exact source payload size. These results are specific to the test server; Auto or a lower manual limit can help on constrained servers.
+
+Windows installers are not Authenticode-signed. Check [the release page](https://github.com/kavianpcx/You-Want-Download/releases/tag/v0.5.38) for package checksums and browser limitations.
 
 ## Download / install
 
