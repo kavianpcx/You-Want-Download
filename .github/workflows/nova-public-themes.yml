@@ -1,0 +1,40 @@
+name: Capture published Nova Original and Version 2 themes
+on:
+  push:
+    branches: [qa/nova-v0538-public-themes]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Capture actual themes with the exact public executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Windows dependencies failed' }
+          New-Item exact -ItemType Directory | Out-Null
+          $exe = 'exact/YWD-Premium-V2-Portable-QA.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.38/You-Want-Download-0.5.38-Portable.exe' -OutFile $exe
+          $digest = 'f0c3723b2c9a73040551494cc0272933eef6179ca7ea89cde1119aa58fc3953d'
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $digest) { throw 'Public portable hash mismatch' }
+          'eb8c3aac401c8ded91a359368723e00c83376916' | Set-Content exact/COMMIT.txt -Encoding ascii
+          "$digest  YWD-Premium-V2-Portable-QA.exe" | Set-Content exact/SHA256SUMS.txt -Encoding ascii
+          ./tests/nova_windows_isolated_native.ps1 -Executable $exe -Run {
+            python tests/capture_exact_themes.py $exe evidence
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v0538-all-themes
+          path: evidence
