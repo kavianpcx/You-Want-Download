@@ -237,10 +237,12 @@ def run(exe,helper,source,out,extension):
                 close_connection_dialog()
                 report['checks']['registered-unverified-standalone-host-echo']='pass'
 
-                context=pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
+                def open_existing_browser_profile():
+                    return pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
                   executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],
                   args=['--start-maximized','--no-default-browser-check','--no-first-run',
                     f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
+                context=open_existing_browser_profile()
                 try:
                     page=context.pages[0]
                     marker=page.locator(f'[{ATTR}="selection"]')
@@ -402,41 +404,43 @@ def run(exe,helper,source,out,extension):
 
                     # Exercise Chrome's native menu (not a synthetic extension
                     # event) for the separate single-link direct command.
-                    chrome=display('light')
-                    first=page.locator('main a').first
-                    first.click(button='right')
-                    expanded=set()
-                    def native_direct_command():
-                        candidates=[]
-                        for root in [chrome,*desktop.windows()]:
-                            try:
-                                if root.element_info.process_id!=chrome.element_info.process_id or not root.is_visible():
-                                    continue
-                                for item in [root,*root.descendants(control_type='MenuItem')]:
-                                    if item.element_info.control_type=='MenuItem' and item.is_visible() and item.is_enabled():
-                                        candidates.append((item,item.window_text()))
-                            except (COMError,KeyError):continue
-                        direct=next((it for it,label in candidates if label.startswith('Download with You Want Download')),None)
-                        if direct:return direct
-                        parent=next((it for it,label in candidates if label=='You Want Download'),None)
-                        if parent:
-                            key=tuple(parent.element_info.runtime_id or [parent.handle])
-                            if key not in expanded:
-                                try:parent.click_input();expanded.add(key)
-                                except (COMError,KeyError):pass
-                        return None
-                    command=wait(native_direct_command,'Native Chromium right-click direct link command missing',12)
-                    command.click_input()
-                    direct_modal=wait(lambda:next((w for w in desktop.windows(title=REVIEW) if w.is_visible() and
-                          psutil.Process(w.element_info.process_id).ppid()==app.pid),None),
-                          'Native right-click import did not arrive',15)
-                    pick(direct_modal,'qa-dataset.part001.rar',('CheckBox','Text','DataItem'),True,10)
-                    assert len(context.pages)==1
-                    direct_modal.set_focus()
-                    image=out/'native-right-click-single-link.png'
-                    direct_modal.capture_as_image().save(image)
-                    manifest.add_window(image,direct_modal,'native-right-click-single-link','classic','en')
-                    direct_modal.close()
+                    def native_single_link(label):
+                        chrome=display('light')
+                        first=page.locator('main a').first
+                        first.click(button='right')
+                        expanded=set()
+                        def native_direct_command():
+                            candidates=[]
+                            for root in [chrome,*desktop.windows()]:
+                                try:
+                                    if root.element_info.process_id!=chrome.element_info.process_id or not root.is_visible():
+                                        continue
+                                    for item in [root,*root.descendants(control_type='MenuItem')]:
+                                        if item.element_info.control_type=='MenuItem' and item.is_visible() and item.is_enabled():
+                                            candidates.append((item,item.window_text()))
+                                except (COMError,KeyError):continue
+                            direct=next((it for it,label in candidates if label.startswith('Download with You Want Download')),None)
+                            if direct:return direct
+                            parent=next((it for it,label in candidates if label=='You Want Download'),None)
+                            if parent:
+                                key=tuple(parent.element_info.runtime_id or [parent.handle])
+                                if key not in expanded:
+                                    try:parent.click_input();expanded.add(key)
+                                    except (COMError,KeyError):pass
+                            return None
+                        command=wait(native_direct_command,'Native Chromium right-click direct link command missing',12)
+                        command.click_input()
+                        direct_modal=wait(lambda:next((w for w in desktop.windows(title=REVIEW) if w.is_visible() and
+                              psutil.Process(w.element_info.process_id).ppid()==app.pid),None),
+                              'Native right-click import did not arrive',15)
+                        pick(direct_modal,'qa-dataset.part001.rar',('CheckBox','Text','DataItem'),True,10)
+                        assert len(context.pages)==1
+                        direct_modal.set_focus()
+                        image=out/(label+'.png')
+                        direct_modal.capture_as_image().save(image)
+                        manifest.add_window(image,direct_modal,label,'classic','en')
+                        direct_modal.close()
+                    native_single_link('native-right-click-single-link')
                     report['checks']['native-right-click-single-link']='pass'
                     assert not report['failures'], report['failures']
                 finally:context.close()
@@ -447,6 +451,25 @@ def run(exe,helper,source,out,extension):
                 connection_dialog('Check connection')
                 report['checks']['app-invalidates-proof-when-browser-exits']='pass'
                 close_connection_dialog()
+                # Restart the exact packaged desktop and headed Chromium using
+                # their existing disposable profiles and unchanged extension.
+                # No reload, reinstall, test-connection request or injected
+                # message is allowed before this first real browser command.
+                app.terminate()
+                app.wait(timeout=10)
+                app=subprocess.Popen([str(exe)],cwd=profile,env=env,
+                    stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                main=wait(lambda:next((w for w in desktop.windows(title=TITLE) if w.is_visible()
+                    and w.element_info.process_id==app.pid),None),'Exact app did not restart',35)
+                pick(main,'Search or paste a link',('Button',),True,25)
+                context=open_existing_browser_profile()
+                try:
+                    page=context.pages[0]
+                    native_single_link('first-native-import-after-browser-and-desktop-restart')
+                    report['checks']['first-browser-import-after-browser-and-desktop-restart-without-reload']='pass'
+                finally:
+                    context.close()
+
         except Exception as error:
             report['failures']['installed-chromium-native-handoff']=f'{type(error).__name__}: {error}'
             report['isolated_native_inbox_remaining']=(config/'browser-inbox'/'review.json').is_file()

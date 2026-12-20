@@ -1686,7 +1686,17 @@ func (e *Engine) recordRoute(j *Job, label string, n int64) {
 }
 
 func (e *Engine) assemble(ctx context.Context, j *Job) error {
-	if err := checkAssemblySpace(j.Directory, j.Total); err != nil {
+	required := j.Total
+	if required == nil {
+		// At assembly the transfer is finished, even when the server could
+		// not announce a size. Measure the parts without opening a new copy.
+		_, size, err := e.partialSizes(j, j.Parts)
+		if err != nil {
+			return err
+		}
+		required = &size
+	}
+	if err := checkAssemblySpace(j.Directory, *required, assemblyAvailableBytes); err != nil {
 		return err
 	}
 	out, err := os.CreateTemp(j.Directory, ".ywd-"+j.ID+"-assembling-*.tmp")
