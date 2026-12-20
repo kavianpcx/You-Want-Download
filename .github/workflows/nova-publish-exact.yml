@@ -1,0 +1,84 @@
+name: Publish validated YD Nova 0.5.38 exact assets
+on:
+  push:
+    branches: [release/ywd-v0538-exact-assets]
+permissions:
+  contents: read
+  actions: read
+concurrency: nova-v0538-publication
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE: eb8c3aac401c8ded91a359368723e00c83376916
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm exact source and acceptance before any public writes
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == "kavianpcx/You-Want-Download" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50681982604" |
+            jq -e --arg sha "$CANDIDATE" '.head_sha == $sha and .head_branch == "feat/ywd-v0538-stageb-preview" and .event == "push"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50681982604/jobs?per_page=100" |
+            jq -e '.jobs | length == 20 and (map(select(.id != 156394387620 and .id != 156394389445)) | length == 18 and all(.conclusion == "success"))' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50695148185" |
+            jq -e '.head_sha == "8c7d23476d93fca1b612611bc87e331afd2f90b2" and .head_branch == "qa/nova-v0538-exact-ownership" and .conclusion == "success"' >/dev/null
+          if git ls-remote --exit-code origin refs/tags/v0.5.38; then
+            echo "v0.5.38 already exists" >&2
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50681982604
+          artifact-ids: 17389275646,17389115454
+          merge-multiple: true
+          path: release
+      - name: Verify the exact bytes and generate the updater manifest
+        run: |
+          set -euo pipefail
+          cd release
+          cat > packages.sha256 <<'SUMS'
+          f0c3723b2c9a73040551494cc0272933eef6179ca7ea89cde1119aa58fc3953d  You-Want-Download-0.5.38-Portable.exe
+          a4cecec38dbb285d525ce1b8fd4ca1a84572c80bf3cc21298af73107d76fe0d8  You-Want-Download-0.5.38-x64-Setup.exe
+          b75aaa656ec61db1ab6feb59ab073f6a68148275086ca965d08173e0a66fce79  You-Want-Download-0.5.38-linux-amd64.deb
+          7a9d460c543cb876aba6c47d7f67c97403d184db65d86ebe7dafc534cf055e86  You-Want-Download-0.5.38-browser-windows-x64.zip
+          SUMS
+          sha256sum --strict -c packages.sha256
+          jq -e --arg sha "$CANDIDATE" '.commit == $sha and .runId == "50681982604" and (.assets | map(select(.name | endswith(".exe"))) | length == 2 and all(.authenticode == "NotSigned"))' nova-windows-receipt.json >/dev/null
+          python3 ../scripts/write-update-manifest.py 0.5.38 .
+          cp packages.sha256 SHA256SUMS.txt
+          sha256sum update-manifest.json >> SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
+      - name: Stage all approved assets and publish after checking the draft
+        run: |
+          set -euo pipefail
+          assets=(release/You-Want-Download-0.5.38-Portable.exe release/You-Want-Download-0.5.38-x64-Setup.exe release/You-Want-Download-0.5.38-linux-amd64.deb release/You-Want-Download-0.5.38-browser-windows-x64.zip release/update-manifest.json release/SHA256SUMS.txt)
+          if gh release view v0.5.38 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Refusing to overwrite an existing release" >&2
+            exit 1
+          fi
+          gh release create v0.5.38 "${assets[@]}" --draft --target "$CANDIDATE" --title "You Want Download v0.5.38: YD Nova" --notes-file docs/release-0.5.38.md
+          gh release view v0.5.38 --json isDraft,assets |
+            jq -e '.isDraft and (.assets | length == 6 and all(.size > 0))' >/dev/null
+          for item in "${assets[@]}"; do
+            name="${item##*/}"
+            gh release download v0.5.38 --pattern "$name" --output "$RUNNER_TEMP/nova-$name"
+            cmp -- "$item" "$RUNNER_TEMP/nova-$name"
+          done
+          gh release edit v0.5.38 --draft=false --latest
+          gh release view v0.5.38 --json isDraft,isPrerelease,url |
+            jq -e '(.isDraft | not) and (.isPrerelease | not)' >/dev/null
+          for item in "${assets[@]}"; do
+            name="${item##*/}"
+            curl --fail --location --retry 4 --retry-all-errors --silent --show-error \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.5.38/$name" -o "$RUNNER_TEMP/public-$name"
+            cmp -- "$item" "$RUNNER_TEMP/public-$name"
+          done
