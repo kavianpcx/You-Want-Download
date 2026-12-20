@@ -329,3 +329,61 @@ func TestBrowserHandoffReadyOnlyAfterExactDurableApproval(t *testing.T) {
 		t.Fatalf("committed recovery must never allow another browser action: %+v %v", got, err)
 	}
 }
+
+func TestBrowserHandoffRecordsTerminalStopBeforeRecoveringCommit(t *testing.T) {
+	e, p, c, now := testBrowserPreparation(t)
+	if err := e.prepareBrowserHandoff(now, p); err != nil {
+		t.Fatal(err)
+	}
+	c = approveForBrowserTest(t, e, c)
+	at := now.Add(3 * time.Second)
+	late := now.Add(10 * time.Minute)
+	if err := e.recordBrowserHandoffStop(late, c); err == nil {
+		t.Fatal("late first receipt accepted")
+	}
+	state := e.stateFile
+	e.stateFile = e.downloadDir
+	if err := e.recordBrowserHandoffStop(at, c); err == nil || !e.browserPreparations[0].StoppedAt.IsZero() {
+		t.Fatal("failed receipt write mutated the in-memory state")
+	}
+	e.stateFile = state
+	if err := e.recordBrowserHandoffStop(at, c); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.jobs) != 0 || len(e.signal) != 0 {
+		t.Fatal("terminal receipt alone started a transfer")
+	}
+	if err := e.AbortBrowserHandoff(p.Transaction); err == nil {
+		t.Fatal("abort discarded the only recovery receipt")
+	}
+	raw, err := os.ReadFile(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved downloadState
+	if err := json.Unmarshal(raw, &saved); err != nil || len(saved.Items) != 0 || len(saved.BrowserPreparations) != 1 {
+		t.Fatalf("read durable terminal receipt: %#v %v", saved, err)
+	}
+	restarted := New(state, e.downloadDir)
+	restarted.browserPreparations = saved.BrowserPreparations
+	approval := BrowserApproval{Token: c.ApprovalToken, ApprovedAt: c.ApprovedAt}
+	status, err := restarted.browserHandoffStatus(late, c.Transaction, c.Browser, c.DownloadID, c.URL, approval)
+	if err != nil || status.Ready || !status.BrowserStopped || status.CommittedJobID != "" {
+		t.Fatalf("wrong recovery status: %#v %v", status, err)
+	}
+	bad := c
+	bad.CancelledAt = bad.CancelledAt.Add(time.Nanosecond)
+	if _, err := restarted.commitBrowserHandoff(late, bad); err == nil {
+		t.Fatal("changed terminal event committed")
+	}
+	if _, err := restarted.commitBrowserHandoff(now.Add(browserHandoffRecoveryTTL), c); err == nil {
+		t.Fatal("expired recovery committed")
+	}
+	id, err := restarted.commitBrowserHandoff(late, c)
+	if err != nil || id == "" || len(restarted.jobs) != 1 {
+		t.Fatalf("could not recover exact stopped download: %q %v", id, err)
+	}
+	if replay, err := restarted.commitBrowserHandoff(late, c); err != nil || replay != id || len(restarted.jobs) != 1 {
+		t.Fatalf("duplicate commit after recovery: %q %v", replay, err)
+	}
+}

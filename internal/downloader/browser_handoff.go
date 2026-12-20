@@ -16,6 +16,7 @@ import (
 
 const browserHandoffTTL = 5 * time.Minute
 const browserHandoffLimit = 32
+const browserHandoffRecoveryTTL = 24 * time.Hour
 
 var browserHandoffID = regexp.MustCompile(`^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$`)
 var errBrowserHandoff = errors.New("browser handoff could not be verified")
@@ -46,18 +47,18 @@ type browserPreparation struct {
 	Stage       string
 	JobID       string
 	Approval    BrowserApproval
+	StoppedAt   time.Time `json:"stoppedAt,omitempty"`
 	Prefix      browserOwnedPrefix
 }
 
-// BrowserCancellation is a native trusted-controller fact, not a Browser
-// inbox message schema. A future caller must obtain the desktop user's
-// explicit final approval of this transaction and observe the exact same
-// extension-owned browser item after the actual cancel call.
 type BrowserApproval struct {
 	Token      string
 	ApprovedAt time.Time
 }
 
+// BrowserCancellation is a trusted native-controller fact, not a browser
+// inbox message schema. It requires explicit final desktop approval and
+// observation of the exact extension-owned item after the actual cancel call.
 type BrowserCancellation struct {
 	Transaction                                                                             string
 	Browser                                                                                 browserhandoff.BrowserIdentity
@@ -144,6 +145,9 @@ func (e *Engine) approveBrowserHandoff(now time.Time, tx string, browser browser
 				now.Before(old.Created) || !now.Before(old.Created.Add(browserHandoffTTL)) {
 				continue
 			}
+			if !old.StoppedAt.IsZero() {
+				return errBrowserHandoff
+			}
 			if old.Stage == "approved" {
 				approval = old.Approval
 				return nil
@@ -178,6 +182,7 @@ func (e *Engine) approveBrowserHandoff(now time.Time, tx string, browser browser
 type BrowserHandoffReadiness struct {
 	Ready          bool
 	CommittedJobID string
+	BrowserStopped bool
 	ExpiresAt      time.Time
 }
 
@@ -199,6 +204,12 @@ func (e *Engine) browserHandoffStatus(now time.Time, tx string, browser browserh
 		}
 		if p.Stage == "committed" && p.JobID != "" {
 			return BrowserHandoffReadiness{CommittedJobID: p.JobID}, nil
+		}
+		if !p.StoppedAt.IsZero() {
+			if !now.Before(p.StoppedAt) && now.Before(p.Created.Add(browserHandoffRecoveryTTL)) {
+				return BrowserHandoffReadiness{BrowserStopped: true}, nil
+			}
+			break
 		}
 		expiry := p.Created.Add(browserHandoffTTL)
 		if p.Stage != "approved" || now.Before(approval.ApprovedAt) || !now.Before(expiry) ||
@@ -223,7 +234,7 @@ func (e *Engine) browserHandoffStatus(now time.Time, tx string, browser browserh
 func (e *Engine) AbortBrowserHandoff(tx string) error {
 	return e.queueChange(func() error {
 		for i, old := range e.browserPreparations {
-			if old.Transaction != tx || old.Stage == "committed" {
+			if old.Transaction != tx || old.Stage == "committed" || !old.StoppedAt.IsZero() {
 				continue
 			}
 			if old.Stage == "aborted" {
@@ -240,6 +251,55 @@ func (e *Engine) AbortBrowserHandoff(tx string) error {
 	})
 }
 
+// RecordBrowserHandoffStop persists exact terminal evidence before a separate
+// commit attempt. It does not create work or signal the scheduler. Only a
+// trusted controller can use it; observing or pausing a browser is not enough.
+func (e *Engine) RecordBrowserHandoffStop(proof BrowserCancellation) error {
+	return e.recordBrowserHandoffStop(time.Now().UTC(), proof)
+}
+
+func (proof BrowserCancellation) validAt(now time.Time) bool {
+	return proof.ByExtension && proof.CancelCallSucceeded && proof.InterruptedEvent &&
+		proof.TerminalUserCancelled && proof.CannotResume && len(proof.ApprovalToken) == 32 &&
+		!proof.ApprovedAt.IsZero() && !proof.CancelledAt.Before(proof.ApprovedAt) &&
+		!proof.CancelledAt.After(now) && browserHandoffID.MatchString(proof.Transaction)
+}
+
+func (p browserPreparation) matchesStop(proof BrowserCancellation) bool {
+	return p.Transaction == proof.Transaction && p.DownloadID == proof.DownloadID &&
+		p.Browser == proof.Browser && p.Pin.URL == proof.URL &&
+		subtle.ConstantTimeCompare([]byte(p.Approval.Token), []byte(proof.ApprovalToken)) == 1 &&
+		p.Approval.ApprovedAt.Equal(proof.ApprovedAt) && !proof.ApprovedAt.Before(p.Created) &&
+		proof.CancelledAt.Before(p.Created.Add(browserHandoffTTL)) &&
+		(p.StoppedAt.IsZero() || p.StoppedAt.Equal(proof.CancelledAt))
+}
+
+func (e *Engine) recordBrowserHandoffStop(now time.Time, proof BrowserCancellation) error {
+	if !proof.validAt(now) {
+		return errBrowserHandoff
+	}
+	return e.queueChange(func() error {
+		for i, old := range e.browserPreparations {
+			if !old.matchesStop(proof) {
+				continue
+			}
+			if !old.StoppedAt.IsZero() && (old.Stage == "approved" || old.Stage == "committed") {
+				return nil
+			}
+			if old.Stage != "approved" || !now.Before(old.Created.Add(browserHandoffTTL)) {
+				return errBrowserHandoff
+			}
+			e.browserPreparations[i].StoppedAt = proof.CancelledAt
+			if err := e.saveLocked(); err != nil {
+				e.browserPreparations[i] = old
+				return err
+			}
+			return nil
+		}
+		return errBrowserHandoff
+	})
+}
+
 // CommitBrowserHandoff atomically stores the pinned desktop job and receipt
 // before releasing the scheduler. Returns the same ID on acknowledged replay.
 func (e *Engine) CommitBrowserHandoff(proof BrowserCancellation) (string, error) {
@@ -247,9 +307,7 @@ func (e *Engine) CommitBrowserHandoff(proof BrowserCancellation) (string, error)
 }
 
 func (e *Engine) commitBrowserHandoff(now time.Time, proof BrowserCancellation) (string, error) {
-	if !proof.ByExtension || !proof.CancelCallSucceeded || !proof.InterruptedEvent || !proof.TerminalUserCancelled || !proof.CannotResume ||
-		len(proof.ApprovalToken) != 32 || proof.ApprovedAt.IsZero() || proof.CancelledAt.Before(proof.ApprovedAt) || proof.CancelledAt.After(now) ||
-		!browserHandoffID.MatchString(proof.Transaction) {
+	if !proof.validAt(now) {
 		return "", errBrowserHandoff
 	}
 	var id string
@@ -259,21 +317,27 @@ func (e *Engine) commitBrowserHandoff(now time.Time, proof BrowserCancellation) 
 			if old.Transaction != proof.Transaction {
 				continue
 			}
-			if old.DownloadID != proof.DownloadID || old.Browser != proof.Browser || old.Pin.URL != proof.URL ||
-				old.Approval.Token != proof.ApprovalToken || !old.Approval.ApprovedAt.Equal(proof.ApprovedAt) ||
-				proof.ApprovedAt.Before(old.Created) || !proof.CancelledAt.Before(old.Created.Add(browserHandoffTTL)) {
+			if !old.matchesStop(proof) {
 				return errBrowserHandoff
 			}
 			if old.Stage == "committed" {
 				id = old.JobID
 				return nil
 			}
-			if old.Stage != "approved" || !now.Before(old.Created.Add(browserHandoffTTL)) || !old.Pin.valid() ||
+			expiry := old.Created.Add(browserHandoffTTL)
+			if !old.StoppedAt.IsZero() {
+				expiry = old.Created.Add(browserHandoffRecoveryTTL)
+			}
+			if old.Stage != "approved" || !now.Before(expiry) || !old.Pin.valid() ||
 				!browserHandoffNetworkAllowed(e.settings, old.Pin.URL) {
 				return errBrowserHandoff
 			}
 			id = strings.ReplaceAll(proof.Transaction, "-", "")
 			if _, err := e.findLocked(id); err == nil {
+				return errBrowserHandoff
+			}
+			info, err := os.Stat(old.Directory)
+			if err != nil || !info.IsDir() {
 				return errBrowserHandoff
 			}
 			target, err := e.targetForAddLocked(old.Directory, old.FileName, old.Pin.URL, "")
@@ -297,7 +361,7 @@ func (e *Engine) commitBrowserHandoff(now time.Time, proof BrowserCancellation) 
 			}
 			oldJobs := e.jobs
 			e.jobs = append([]*Job{job}, e.jobs...)
-			e.browserPreparations[i].Stage, e.browserPreparations[i].JobID = "committed", id
+			e.browserPreparations[i].Stage, e.browserPreparations[i].JobID, e.browserPreparations[i].StoppedAt = "committed", id, proof.CancelledAt
 			if err := e.saveLocked(); err != nil {
 				e.browserPreparations[i] = old
 				e.jobs = oldJobs
