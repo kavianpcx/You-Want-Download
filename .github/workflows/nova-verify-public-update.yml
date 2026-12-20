@@ -32,3 +32,30 @@ jobs:
         with:
           name: nova-public-updater-evidence
           path: evidence
+  installed:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run stock v0.5.37 installed updater against the public GitHub feed
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Windows dependencies failed' }
+          $exe = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.37-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.37/You-Want-Download-0.5.37-x64-Setup.exe' -OutFile $exe
+          python tests/windows_nova_public_installed.py --baseline $exe --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Public installed update verification failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nova-public-installed-updater-evidence
+          path: evidence
