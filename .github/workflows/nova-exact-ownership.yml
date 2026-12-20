@@ -57,16 +57,8 @@ jobs:
           Expand-Archive $chromeZip chrome
           $env:YWD_CHROME_FOR_TESTING = (Resolve-Path chrome/chrome-win64/chrome.exe).Path
           $env:PYTHONPATH = (Resolve-Path candidate-source/tests).Path
-          $hostsFile = Join-Path $env:windir 'System32/drivers/etc/hosts'
-          $prior = [IO.File]::ReadAllBytes($hostsFile)
-          try {
-            [IO.File]::AppendAllText($hostsFile, "`r`n127.0.0.1 downloads.ywd-nova-qa.example # exact Nova QA`r`n")
-            if ("127.0.0.1" -notin [Net.Dns]::GetHostAddresses('downloads.ywd-nova-qa.example').IPAddressToString) { throw 'Fixture did not resolve to loopback' }
-            ./candidate-source/tests/nova_windows_isolated_native.ps1 -Executable $exe -Run {
-              python tests/exact-nova-ownership/windows_nova_exact_ownership.py --exe $exe --source candidate-source --native-helper extension/ywd-browser-host.exe --extension extension/browser-extension --out evidence
-            }
-          } finally {
-            [IO.File]::WriteAllBytes($hostsFile,$prior)
+          ./candidate-source/tests/nova_windows_isolated_native.ps1 -Executable $exe -Run {
+            python tests/exact-nova-ownership/windows_nova_exact_ownership.py --exe $exe --source candidate-source --native-helper extension/ywd-browser-host.exe --extension extension/browser-extension --out evidence
           }
       - uses: actions/upload-artifact@v4
         if: always()

@@ -28,6 +28,7 @@ from windows_portable_capture import NativeManifest, record_region, require_expe
 LEGACY_PIN=('01fadbc7255514f2aad809b5f0268269c77c8b85',
             'c1ed73f5b21ffb68f015ec48417dd5cfc0b615956fe9940f39dd3af234806e72')
 from ownership_check import verify_packaged_ownership
+from ownership_payload import OwnershipFixture
 
 ORIGIN='chrome-extension://bbgoclldighafaailfbnaobahnoagabm/'
 ATTR='data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm'
@@ -151,8 +152,10 @@ def run(exe,helper,source,out,extension):
         'The verification is for one live Chromium process, not a claim about all profiles, stock Chrome channels, or Firefox.'])
     orig=screen_mode()
     app=None
-    with tempfile.TemporaryDirectory(prefix='ywd-clean-true-handoff-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
+    with tempfile.TemporaryDirectory(prefix='ywd-clean-true-handoff-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server, ThreadingHTTPServer(('127.0.0.1',0),OwnershipFixture) as ownership:
         Thread(target=server.serve_forever,daemon=True).start()
+        Thread(target=ownership.serve_forever,daemon=True).start()
+        fixture_proxy=f"http://127.0.0.1:{ownership.server_port}"
         profile=Path(tmp)
         local=profile/'Local'
         local.mkdir()
@@ -162,7 +165,7 @@ def run(exe,helper,source,out,extension):
         dst=profile/'Downloads';dst.mkdir()
         (config/'interface-design').write_text('v2\n')
         (config/'startup-choice-v1').write_text('dismissed\n')
-        write_json(config/'downloads.json',dict(items=[],settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst),autoPaste=False)))
+        write_json(config/'downloads.json',dict(items=[],settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst),autoPaste=False,proxyUrl=fixture_proxy)))
         # Every participant gets identical APPDATA/USERPROFILE. No startup or
         # empty-profile switching, no diagnostic browser args in WebView2.
         env=dict(os.environ,APPDATA=str(config.parent),LOCALAPPDATA=str(local),USERPROFILE=str(profile),
@@ -242,7 +245,7 @@ def run(exe,helper,source,out,extension):
                 def open_existing_browser_profile():
                     return pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
                   executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],
-                  args=['--start-maximized','--no-default-browser-check','--no-first-run',
+                  args=['--start-maximized','--no-default-browser-check','--no-first-run',f'--proxy-server={fixture_proxy}',
                     f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
                 context=open_existing_browser_profile()
                 try:
@@ -491,6 +494,7 @@ def run(exe,helper,source,out,extension):
                 subprocess.run(['taskkill','/pid',str(app.pid),'/t','/f'],capture_output=True,check=False)
             if orig:win32api.ChangeDisplaySettings(orig,0)
             server.shutdown()
+            ownership.shutdown()
 
 
 if __name__=='__main__':
