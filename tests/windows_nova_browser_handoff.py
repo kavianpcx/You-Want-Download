@@ -20,10 +20,10 @@ from playwright.sync_api import sync_playwright
 from comtypes import COMError
 import psutil
 from PIL import Image, ImageGrab
-from pywinauto import Desktop, mouse
+from pywinauto import Desktop, keyboard, mouse
 import win32api
 import win32con
-from windows_design_v2_qa import click, pick, screen_mode, wait
+from windows_design_v2_qa import click, clipboard, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
 
 LEGACY_PIN=('01fadbc7255514f2aad809b5f0268269c77c8b85',
@@ -160,7 +160,32 @@ def capture_review(review,out):
     review.capture_as_image().save(image)
     return image
 
-def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report):
+def stock_chrome_load_unpacked(context,desktop,browser_exe,extension,out,manifest,report):
+    page=context.pages[0]
+    page.goto('chrome://extensions/',wait_until='domcontentloaded')
+    page.bring_to_front()
+    # Chrome's documented developer test flow, only on the newly created
+    # disposable CI profile. Never set Chrome policy, write consent state,
+    # turn off protections, or ask branded Chrome to load via CLI.
+    page.locator('#devMode').click(timeout=10000)
+    page.locator('#loadUnpacked').click(timeout=10000)
+    picker=wait(lambda:next((w for w in desktop.windows(class_name='#32770') if
+        w.is_visible() and Path(psutil.Process(w.element_info.process_id).exe()).resolve()==browser_exe
+        and 'extension' in w.window_text().lower()),None),
+        'Chrome Load unpacked did not display its genuine folder picker',12)
+    picker.set_focus()
+    keyboard.send_keys('%d')
+    clipboard(picker,str(extension))
+    keyboard.send_keys('^v{ENTER}')
+    click(picker,'Select Folder',timeout=10)
+    item=page.locator('extensions-item').filter(has_text='You Want Download')
+    item.wait_for(state='visible',timeout=16000)
+    assert context.service_workers or context.wait_for_event('serviceworker',timeout=12000)
+    report['checks']['stock-chrome-documented-developer-install']='pass'
+    return page
+
+
+def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report,browser_exe,stock_chrome):
     def desktop_jobs():
         return json.loads((config/'downloads.json').read_text(encoding='utf-8-sig'))['items'] or []
 
@@ -174,10 +199,14 @@ def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,r
 
     page.goto(PREFIX+'/',wait_until='domcontentloaded')
     page.bring_to_front()
-    worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker',timeout=15000)
+    version=context.new_cdp_session(page).send('Browser.getVersion')
+    report['browser_version']=version['product']
+    worker=next((sw for sw in context.service_workers if sw.url.startswith(ORIGIN)),None)
+    if worker is None:
+        worker=context.wait_for_event('serviceworker',predicate=lambda sw:sw.url.startswith(ORIGIN),timeout=15000)
     assert worker.url.startswith(ORIGIN),worker.url
     chrome=wait(lambda:next((w for w in desktop.windows() if w.is_visible() and
-        psutil.Process(w.element_info.process_id).name().lower()=='chrome.exe' and
+        Path(psutil.Process(w.element_info.process_id).exe()).resolve()==browser_exe and
         any(label in w.window_text() for label in ('Chromium','Chrome','downloads.ywd-fixture.example'))),None),'Headed Chromium window not available',12)
     chrome.set_focus()
     top=chrome.rectangle().top
@@ -186,9 +215,19 @@ def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,r
     if action:
         action.click_input()
     else:
-        point=wait(lambda:extension_icon_point(chrome,extension/'appicon-16.png'),
-                   'Pinned genuine Chromium extension toolbar icon not found',10)
-        mouse.click(coords=point)
+        point=extension_icon_point(chrome,extension/'appicon-16.png')
+        if point:
+            mouse.click(coords=point)
+        elif stock_chrome:
+            click(chrome,'Extensions',('Button','MenuItem'),timeout=8)
+            control=wait(lambda:next((it for win in [chrome,*desktop.windows()] if win.is_visible()
+                and win.element_info.process_id==chrome.element_info.process_id for it in win.descendants()
+                if it.is_visible() and it.element_info.control_type in ('Button','MenuItem')
+                and it.window_text().startswith('You Want Download')),None),
+                'Installed extension action not available in Chrome Extensions menu',12)
+            control.click_input()
+        else:
+            raise AssertionError('Pinned genuine Chromium extension icon not found')
     # Observe the real installed extension; do not write storage, invoke its
     # handler, or intercept/replace native messages.
     wait(lambda:worker.evaluate("async () => { const [tab] = await chrome.tabs.query({active:true,currentWindow:true}); return Boolean(tab?.id && await chrome.action.getBadgeText({tabId:tab.id}) === 'ON'); }"),
@@ -200,6 +239,12 @@ def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,r
     review=wait(lambda:next((w for w in desktop.windows(title=REVIEW) if w.is_visible()
       and psutil.Process(w.element_info.process_id).ppid()==app.pid),None),'Actual native single review did not open',16)
     pick(review,'eligible.zip',('CheckBox','Text','DataItem'),True,10)
+    if stock_chrome:
+        proof_path=config/'browser-setup'/'native-connection-chrome.json'
+        proof=wait(lambda:proof_path.is_file() and json.loads(proof_path.read_text('utf-8')),
+                   'Missing Chrome process-attributed native receipt',8)
+        assert proof['pid']==chrome.element_info.process_id
+        report['checks']['stock-chrome-native-process-attribution']='pass'
     assert not desktop_jobs(), 'Download created before explicit native approval'
     assert not download_totals() and not download_events, f'Premature browser/desktop payload: {byte_counts()}'
     review.set_focus()
@@ -234,7 +279,7 @@ def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,r
     report['checks']['opaque-query-stays-browser-owned-with-no-desktop-job']='pass'
 
 
-def run(exe,helper,source,out,extension,ownership_only=False):
+def run(exe,helper,source,out,extension,ownership_only=False,stock_chrome=None):
     if os.name!='nt' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted':
         raise RuntimeError('Disposable hosted Windows CI only')
     commit, digest=require_expected_receipt(exe,LEGACY_PIN)
@@ -261,7 +306,7 @@ def run(exe,helper,source,out,extension,ownership_only=False):
         'The verification is for one live Chromium process, not a claim about all profiles, stock Chrome channels, or Firefox.'])
     if ownership_only:
         report['limits']=[
-            'Headed Playwright Chromium with the untouched bundled extension and portable on hosted Windows.',
+            ('Google-signed installed Chrome' if stock_chrome else 'Headed Playwright Chromium')+' with untouched bundled extension and portable on hosted Windows.',
             'Closed local HTTP proxy fixture, no public-server or arbitrary already-started download takeover claims.',
             'Explicit user-style confirmation in the real native download review.',
         ]
@@ -339,7 +384,7 @@ def run(exe,helper,source,out,extension,ownership_only=False):
                 assert fixture_exe.name.lower()=='chrome.exe',fixture_exe.name
                 fixture_install=local/'Chromium'/'Application'
                 shutil.copytree(fixture_exe.parent,fixture_install)
-                browser_exe=(fixture_install/fixture_exe.name).resolve(strict=True)
+                browser_exe=stock_chrome or (fixture_install/fixture_exe.name).resolve(strict=True)
                 # Discovery starts with the application; prepare the isolated runner installation first.
                 app=subprocess.Popen([str(exe)],cwd=profile,env=env,
                     stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
@@ -361,16 +406,19 @@ def run(exe,helper,source,out,extension,ownership_only=False):
                 report['checks']['registered-unverified-standalone-host-echo']='pass'
 
                 def open_existing_browser_profile():
+                    via_ui = stock_chrome is not None
+                    extension_args=[] if via_ui else [f'--load-extension={extension}',f'--disable-extensions-except={extension}']
                     return pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
-                  executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],
+                  executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],chromium_sandbox=via_ui,
                   args=[*([f'--proxy-server={server_url}'] if ownership_only else []),
-                    '--start-maximized','--no-default-browser-check','--no-first-run',
-                    f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
+                    '--start-maximized','--no-default-browser-check','--no-first-run',*extension_args])
                 context=open_existing_browser_profile()
                 try:
                     page=context.pages[0]
                     if ownership_only:
-                        ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report)
+                        if stock_chrome:
+                            page=stock_chrome_load_unpacked(context,desktop,browser_exe,extension,out,manifest,report)
+                        ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report,browser_exe,bool(stock_chrome))
                         write_json(out/'run-notes.json',report)
                         return
                     marker=page.locator(f'[{ATTR}="selection"]')
@@ -618,5 +666,8 @@ if __name__=='__main__':
     parser.add_argument('--out',required=True,type=lambda f:Path(f).resolve())
     parser.add_argument('--extension',required=True,type=lambda f:Path(f).resolve(strict=True))
     parser.add_argument('--ownership-only',action='store_true')
+    parser.add_argument('--stock-chrome',type=lambda f:Path(f).resolve(strict=True))
     args=parser.parse_args()
-    run(args.exe,args.native_helper,args.source,args.out,args.extension,args.ownership_only)
+    if args.stock_chrome and not args.ownership_only:
+        parser.error('--stock-chrome requires --ownership-only')
+    run(args.exe,args.native_helper,args.source,args.out,args.extension,args.ownership_only,args.stock_chrome)
