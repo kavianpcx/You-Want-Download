@@ -182,32 +182,29 @@ def stock_chrome_load_unpacked(context,desktop,browser_exe,extension,out,manifes
     page.locator('#loadUnpacked').click(timeout=10000)
     user32=ctypes.windll.user32
     user32.GetWindow.restype=ctypes.c_void_p
+    user32.FindWindowW.restype=ctypes.c_void_p
+    user32.GetForegroundWindow.restype=ctypes.c_void_p
+    win32=Desktop(backend='win32')
     def owned_picker():
-        for w in desktop.windows():
-            try:
-                if not w.is_visible() or w.handle==wnd.handle:
-                    continue
-                owner=user32.GetWindow(ctypes.c_void_p(w.handle),4)  # GW_OWNER
-                qualifies=owner==wnd.handle or w.element_info.process_id==wnd.element_info.process_id
-                if qualifies and any(c.window_text().casefold()=='select folder'
-                    for c in w.descendants(control_type='Button') if c.is_visible()):
-                    return w
-            except (COMError,psutil.Error):
-                continue
-        return None
+        hwnd=user32.FindWindowW('#32770','Select the extension directory.')
+        if not hwnd or not user32.IsWindowVisible(ctypes.c_void_p(hwnd)):
+            return None
+        owner=user32.GetWindow(ctypes.c_void_p(hwnd),4)  # GW_OWNER
+        pid=ctypes.c_ulong()
+        user32.GetWindowThreadProcessId(ctypes.c_void_p(hwnd),ctypes.byref(pid))
+        if owner!=wnd.handle and pid.value!=wnd.element_info.process_id and hwnd!=user32.GetForegroundWindow():
+            return None
+        return win32.window(handle=hwnd)
     try:
-        picker=wait(owned_picker,'Chrome Load unpacked did not expose a Select Folder dialog',12)
+        picker=wait(owned_picker,'Win32 Chrome extension directory dialog not found',12)
     except AssertionError:
-        (out/'stock-chrome-picker-diagnostic.png').parent.mkdir(parents=True,exist_ok=True)
         ImageGrab.grab().save(out/'stock-chrome-picker-diagnostic.png')
-        report['stock_chrome_visible_window_titles']=[
-            (w.element_info.class_name,w.window_text()) for w in desktop.windows() if w.is_visible()][:20]
         raise
+    # After the genuine file picker opens, its "Folder" edit owns focus.
+    # This is normal user-style paste and default Select Folder activation.
     picker.set_focus()
-    keyboard.send_keys('%d')
     clipboard(picker,str(extension))
     keyboard.send_keys('^v{ENTER}')
-    pick(picker,'Select Folder',timeout=10).click_input()
     item=page.locator('extensions-item').filter(has_text='You Want Download')
     item.wait_for(state='visible',timeout=16000)
     assert context.service_workers or context.wait_for_event('serviceworker',timeout=12000)
