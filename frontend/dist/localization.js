@@ -132,6 +132,7 @@
     "Retry body read (this attempt)": "دادهٔ خوانده‌شده در تلاش‌های مجدد",
     "Temporary files": "فایل‌های موقت",
     "Cleanup pending": "در انتظار پاک‌سازی",
+  'Automatic uses active IPv4 adapters, including VPNs. Select adapters only to limit which ones YWD uses.':'انتخاب خودکار از آداپتورهای فعال IPv4، از جمله VPN، استفاده می‌کند. فقط برای محدود کردن آداپتورها آن‌ها را انتخاب کنید.',
   'Adaptive connections':'اتصال‌های تطبیقی',
   'Start with fewer connections and use more only when useful speed improves. Never exceed the selected limit.':'با اتصال‌های کمتری شروع می‌شود و فقط در صورت بهبود سرعت مفید افزایش می‌یابد. از سقف انتخاب‌شده فراتر نمی‌رود.',
   'Connections per file':'اتصال‌ها برای هر فایل',

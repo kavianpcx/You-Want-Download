@@ -78,6 +78,7 @@ jobs:
           python tests/pasted_links_ui_smoke.py
           python tests/everyday_ui_smoke.py
           python tests/all_themes_ui_smoke.py
+          python tests/design_v2_settings_smoke.py
           python tests/updater_notice_ui_smoke.py
           python tests/updater_action_hit_targets_ui.py
           python tests/browser_single_review_ui_smoke.py

@@ -28,12 +28,13 @@
  manager.append(calendar);
  function setupClock(parent,hidden,label) {
    const row=el('div','clock-selectors'), selects=[];
+   row.dir='ltr';
    for(const [unit,count] of [['hour',24],['minute',60]]){
      const select=el('select');select.setAttribute('aria-label',label+' '+unit);
      for(let i=0;i<count;i++){const value=String(i).padStart(2,'0');select.append(option(value,value))}
      if(selects.length) row.append(el('span','clock-colon',':'));
      selects.push(select);row.append(select);
-     select.onchange=()=>hidden.value=selects.map(x=>x.value).join(':');
+     select.onchange=()=>{hidden.value=selects.map(x=>x.value).join(':');syncSchedulePreview();};
    }
    parent.append(row);
    return {
@@ -208,6 +209,39 @@
    }
    return [q?.scheduledAt&&'Starts '+localFormat.format(new Date(q.scheduledAt)),q?.stopAt&&'Stops '+localFormat.format(new Date(q.stopAt))].filter(Boolean).join(' · ')||'No schedule set.';
  }
+ const schedulePreview=byId('queue-timeline');
+ let schedulePreviewKey='';
+ function syncSchedulePreview(){
+   const start=startEnabled.checked?scheduleTime.value:'';
+   const stop=endEnabled.checked?endTime.value:'';
+   const key=start+'|'+stop;
+   if(key===schedulePreviewKey)return;
+   schedulePreviewKey=key;
+   const minutes=time=>{const [hour,minute]=time.split(':').map(Number);return hour*60+minute;};
+   const a=start?minutes(start):null,b=stop?minutes(stop):null;
+   const overnight=a!==null&&b!==null&&b<a;
+   const track=schedulePreview.querySelector('.queue-timeline-track');
+   const position=value=>value/14.4+'%';
+   const pieces=[];
+   if(a!==null&&b!==null&&a!==b){
+     for(const [from,to] of overnight?[[a,1440],[0,b]]:[[a,b]]){
+       if(from===to)continue;
+       const band=el('span','queue-timeline-band');
+       band.style.left=position(from);band.style.width=position(to-from);pieces.push(band);
+     }
+   }
+   for(const [kind,time,offset] of [['start',start,a],['stop',stop,b]]){
+     const label=schedulePreview.querySelector('[data-queue-event="'+kind+'"]');
+     label.hidden=offset===null;
+     label.querySelector('bdi').textContent=time;
+     if(offset===null)continue;
+     const marker=el('span','queue-timeline-marker');
+     marker.dataset.event=kind;marker.style.left=position(offset);pieces.push(marker);
+   }
+   track.replaceChildren(...pieces);
+   byId('queue-timeline-next').hidden=!overnight;
+   schedulePreview.hidden=a===null&&b===null;
+ }
  function updateScheduleMode(){
    const repeat=scheduleMode.checked;
    byId('queue-timezone').textContent=scheduleTimeZone();
@@ -222,6 +256,7 @@
    startControls.disable(!startEnabled.checked);
    endControls.disable(!endEnabled.checked);
    if(repeat||!settingTime)toggleCalendar(false);
+   syncSchedulePreview();
    byId('queue-schedule-note').textContent = !settingTime
      ? 'Enable a start, a stop, or both. The app must be open and awake to run the queue.'
      : repeat
@@ -241,7 +276,7 @@
    const initial=q?.retryLimit||0, key=JSON.stringify([q?.id,initial]);
    if(key!==retryKey){retryKey=key;retryEnabled.checked=initial>0;retryCount.value=String(initial||2)}
    const valid=Number.isInteger(retryCount.valueAsNumber)&&retryCount.valueAsNumber>=1&&retryCount.valueAsNumber<=10;
-   byId('queue-retry-settings').hidden=!api?.SetQueueRetryLimit;
+   byId('queue-advanced').hidden=!api?.SetQueueRetryLimit;
    retryEnabled.disabled=busy||!q;
    retryCount.closest('.queue-retry-row').hidden=!retryEnabled.checked&&!initial;
    retryCount.disabled=busy||!q||!retryEnabled.checked;

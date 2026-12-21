@@ -191,8 +191,8 @@
     <div class="setting-card"><div class="setting-info"><h2>Connections per download</h2><p>Applies when any download starts or resumes. If the server rejects parallel requests, the app checks whether one connection works.</p></div><select id="settings-segments" aria-label="Connections per download"><option>1</option><option>2</option><option>4</option><option>8</option><option>10</option><option>12</option><option>16</option><option>24</option><option>32</option><option>64</option></select></div>
     <div class="setting-card"><div class="setting-info"><h2>Adaptive connections</h2><p>Start with fewer connections and use more only when useful speed improves. Never exceed the selected limit.</p></div><label class="switch-label"><input id="settings-segments-auto" type="checkbox" aria-label="Adaptive connections"> Enabled</label></div>
     <div class="setting-card"><div class="setting-info"><h2>Use multiple Internet connections</h2><p>Spread downloads across up to 32 active IPv4 adapters, with up to 64 connections per file.</p></div><select id="settings-network-mode" aria-label="Network routing mode"><option value="system">System default</option><option value="combine">Combine adapters</option></select></div>
-    <div id="network-controls" class="network-controls" hidden><div class="setting-info"><h2 class="adapter-heading"><svg aria-hidden="true"><use href="#i-sliders"/></svg> Network adapters</h2><p>Connect your networks in the operating system first, for example Ethernet and Wi-Fi. Each Wi-Fi network needs its own adapter. Automatic is the default and uses the active IPv4 adapters, including VPNs. Only choose adapters below if you want to limit which networks the app may use. A file server without verified byte ranges may use only one adapter. Use System default if you need a proxy.</p></div><div id="network-adapters" class="adapter-list"></div><div class="adapter-toolbar"><button type="button" id="refresh-adapters" class="secondary-btn"><svg aria-hidden="true"><use href="#i-update"/></svg> Refresh adapters</button><button type="button" class="secondary-btn" id="auto-adapters">Use automatic selection</button><span id="network-adapter-summary" role="status"></span></div></div>
-    <p class="setting-foot">Combining requires direct connections and matching HTTP range responses. Disable the configured proxy to use it.</p>
+    <div id="network-controls" class="network-controls" hidden><div class="setting-info"><h2 class="adapter-heading"><svg aria-hidden="true"><use href="#i-sliders"/></svg> Network adapters</h2><p>Automatic uses active IPv4 adapters, including VPNs. Select adapters only to limit which ones YWD uses.</p></div><div id="network-adapters" class="adapter-list"></div><div class="adapter-toolbar"><button type="button" id="refresh-adapters" class="secondary-btn"><svg aria-hidden="true"><use href="#i-update"/></svg> Refresh adapters</button><button type="button" class="secondary-btn" id="auto-adapters">Use automatic selection</button><span id="network-adapter-summary" role="status"></span></div></div>
+    <p class="setting-foot" id="network-route-note">Combining requires direct connections and matching HTTP range responses. Disable the configured proxy to use it.</p>
    </div>
    <div class="setting-group" data-setting-group="save" hidden>
     <div class="setting-card path-card"><div class="setting-info"><h2>Default download folder</h2><p>Temporary parts and finished downloads go in the chosen folder.</p></div><div class="setting-path"><input id="settings-download-dir" aria-label="Default download directory" type="text" readonly><button type="button" class="secondary-btn" id="choose-download-dir"><svg aria-hidden="true"><use href="#i-folder"/></svg><span>Browse</span></button></div></div>
@@ -206,7 +206,7 @@
     <div class="setting-card"><div class="setting-info"><h2>Speed limit per file</h2><p>Shared across the file’s connections. Enter 0 for unlimited, or 64–1048576 KiB/s.</p></div><input class="speed-limit" type="number" id="settings-speed-limit" aria-label="Speed limit per file in KiB/s" min="0" max="1048576" value="0" required></div>
    </div>
    <div class="setting-group" data-setting-group="proxy" hidden>
-    <div class="setting-card path-card"><div class="setting-info"><h2>HTTP / HTTPS / SOCKS5 proxy</h2><p>Optional proxy URL for new transfers. Leave empty to use system environment proxy settings. Credentials are not stored.</p></div><div class="setting-path"><input id="settings-proxy" aria-label="Proxy URL" type="text" placeholder="socks5://127.0.0.1:1080"></div></div>
+    <div class="setting-card path-card"><div class="setting-info"><h2>HTTP / HTTPS / SOCKS5 proxy</h2><p>Optional proxy URL for new transfers. Leave empty to use system environment proxy settings. Credentials are not stored.</p></div><div class="setting-path"><input id="settings-proxy" aria-label="Proxy URL" type="text" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="socks5://127.0.0.1:1080"></div></div>
     <p class="setting-foot">Proxy settings apply to future or resumed downloads, not transfers already in progress.</p>
    </div>
    </div>
@@ -416,9 +416,21 @@
        </div>
       </div>
      </fieldset>
+     <div id="queue-timeline" hidden>
+      <div class="queue-timeline-key">
+       <span data-queue-event="start" hidden><span>Start</span> <bdi dir="ltr"></bdi></span>
+       <span data-queue-event="stop" hidden><span>Stop</span> <bdi dir="ltr"></bdi></span>
+       <span id="queue-timeline-next" hidden>Next day</span>
+      </div>
+      <div class="queue-timeline-scale" dir="ltr" aria-hidden="true">
+       <div class="queue-timeline-track"></div>
+       <div class="queue-timeline-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+      </div>
+     </div>
      <p id="queue-current" class="scheduler-current"></p>
      <p class="queue-note" id="queue-schedule-note">Uses the time zone shown below. The app can only start downloads while open and awake.</p>
      <p class="queue-note">Time zone <b id="queue-timezone"></b></p>
+     <details id="queue-advanced"><summary>Failed downloads</summary>
      <fieldset class="queue-retry-settings" id="queue-retry-settings">
       <legend>Failed downloads</legend>
       <label class="queue-retry-toggle"><input id="queue-retry-enabled" type="checkbox"> Retry temporary failures automatically</label>
@@ -429,6 +441,7 @@
       </div>
       <p class="queue-note">A dropped single-connection download gets one recovery attempt even with extra retries off. Permanent errors such as 404 are not retried.</p>
      </fieldset>
+     </details>
 
     </div>
     <div id="queue-files-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-files" hidden>

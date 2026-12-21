@@ -33,7 +33,7 @@
      const actions=by('queue-schedule-actions');
      // This initializer can precede queues.js. Do not insert placeholder text
      // when the scheduler's live control has not been constructed yet.
-     if(limit&&limit.parentElement!==schedulePane)by('queue-retry-settings').before(limit);
+     if(limit&&limit.parentElement!==schedulePane)by('queue-advanced').before(limit);
      if(actions.parentElement!==schedulePane){
        const focused=actions.contains(document.activeElement)?document.activeElement:null;
        schedulePane.append(actions);
@@ -96,34 +96,7 @@
      clearDrag();
    });
    manager.addEventListener('dragend',clearDrag);
-   const timeline=document.createElement('div');timeline.className='v2-queue-timeline';timeline.setAttribute('aria-hidden','true');
-   timeline.innerHTML='<div class="v2-timeline-track"></div><div class="v2-timeline-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>';
-   const schedule=by('queue-schedule-settings');
-   schedule?.querySelector('.scheduler-window')?.after(timeline);
-   timeline.after(by('queue-repeat-fields'));
-   const syncTimeline=()=>{
-     const clock=(id)=>[...by(id).querySelectorAll('select')].map(select=>Number(select.value));
-     const from=clock('queue-start-clock'),to=clock('queue-end-clock');
-     const start=(from[0]*60+from[1])/14.4,end=(to[0]*60+to[1])/14.4;
-     const begin=by('queue-start-enabled').checked,finish=by('queue-end-enabled').checked;
-     const spans=begin&&finish?(end<=start?[[start,100],[0,end]]:[[start,end]]):begin?[[start,100]]:finish?[[0,end]]:[];
-     timeline.hidden=spans.some(span=>span.some(v=>!Number.isFinite(v)));
-     const track=timeline.firstElementChild;
-     track.replaceChildren(...spans.map(([a,b])=>{
-       const item=document.createElement('span');item.style.left=a+'%';item.style.width=(b-a)+'%';return item;
-     }));
-     for(const [enabled,value,kind] of [[begin,start,'start'],[finish,end,'stop']]){
-       if(!enabled||!Number.isFinite(value))continue;
-       const marker=document.createElement('i');marker.className='v2-timeline-marker';
-       marker.dataset.marker=kind;marker.style.left=Math.max(0,Math.min(100,value))+'%';
-       track.append(marker);
-     }
-   };
-   schedule?.addEventListener('change',syncTimeline);
-   if(schedule) new MutationObserver(syncTimeline).observe(by('queue-summary'),{subtree:true,characterData:true,childList:true});
-   const startClock=by('queue-start-clock'), endClock=by('queue-end-clock');
-   for(const clock of [startClock,endClock])if(clock)new MutationObserver(syncTimeline).observe(clock,{subtree:true,childList:true});
-   syncTimeline();
+
  }
  window.addEventListener('ywd:design-v2',activate,{once:true});
  if(root.dataset.interfaceDesign==='v2')activate();

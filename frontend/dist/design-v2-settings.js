@@ -31,6 +31,12 @@
  'Change interface design?':['طراحی رابط تغییر کند؟','¿Cambiar el diseño?','Arayüz tasarımı değişsin mi?','هل تريد تغيير تصميم الواجهة؟','Changer le design ?','Oberfläche wechseln?','画面デザインを変更しますか？','디자인을 바꾸시겠어요?','更换界面设计？'],
  'Manage startup, clipboard, browser and language preferences.':['تنظیم راه‌اندازی، کلیپ‌بورد، مرورگر و زبان.','Configura el inicio, el portapapeles, el navegador y el idioma.','Başlangıç, pano, tarayıcı ve dil ayarlarını yönet.','اضبط بدء التشغيل والحافظة والمتصفح واللغة.','Gérez le démarrage, le presse-papiers, le navigateur et la langue.','Start, Zwischenablage, Browser und Sprache einstellen.','起動、クリップボード、ブラウザー、言語を設定します。','시작, 클립보드, 브라우저 및 언어를 설정합니다.','管理启动、剪贴板、浏览器和语言设置。'],
  'Used only when Separate software installers is enabled.':['فقط با فعال بودن جداسازی نصب‌کننده‌ها استفاده می‌شود.','Solo se usa si separas los instaladores.','Yalnızca yükleyicileri ayırma açıkken kullanılır.','يُستخدم فقط عند تفعيل فصل ملفات التثبيت.','Utilisé uniquement si les installateurs sont séparés.','Wird nur bei separaten Installationsdateien verwendet.','インストーラーの分離が有効な場合のみ使用します。','설치 프로그램 분리가 켜졌을 때만 사용합니다.','仅在启用安装程序分离时使用。'],
+ 'HTTP, HTTPS or SOCKS5. Credentials are not stored.':['HTTP، HTTPS یا SOCKS5. نام کاربری و رمز ذخیره نمی‌شوند.'],
+ 'Proxy URL':['نشانی پراکسی'],
+ 'System default checks proxy environment variables when no URL is entered.':['در حالت پیش‌فرض سیستم، اگر نشانی وارد نشود، متغیرهای محیطی پراکسی بررسی می‌شوند.'],
+ 'Select System default routing before applying a proxy.':['قبل از اعمال پراکسی، مسیریابی پیش‌فرض سیستم را انتخاب کنید.'],
+ 'Enter an HTTP, HTTPS or SOCKS5 URL without credentials.':['یک نشانی HTTP، HTTPS یا SOCKS5 بدون نام کاربری یا رمز وارد کنید.'],
+ 'Adaptive connections':['اتصال‌های تطبیقی'],
  'Proxy configured; connection not verified.':['پراکسی تنظیم شده؛ اتصال تأیید نشده است.','Proxy configurado; conexión sin verificar.','Proxy ayarlandı; bağlantı doğrulanmadı.','تم ضبط الوكيل؛ لم يُتحقق من الاتصال.','Proxy configuré ; connexion non vérifiée.','Proxy konfiguriert; Verbindung nicht geprüft.','プロキシ設定済み。接続は未確認です。','프록시 구성됨. 연결은 확인되지 않았습니다.','已配置代理，连接未验证。'],
  'Increase':['افزایش','Aumentar','Artır','زيادة','Augmenter','Erhöhen','増やす','늘리기','增加'],
  'Decrease':['کاهش','Reducir','Azalt','خفض','Diminuer','Verringern','減らす','줄이기','减少'],
@@ -357,29 +363,50 @@
 
   const proxy=by('settings-proxy'), proxyDraft=proxy.cloneNode();proxyDraft.id='v2-proxy-draft';proxyDraft.dir='ltr';
   proxy.hidden=true;proxy.after(proxyDraft);proxyDraft.value=proxy.value;
+  const proxyRow=controls('v2-proxy-draft');proxyRow.classList.add('v2-network-proxy-row');
+  own(proxyRow.querySelector('h2'),'Proxy URL');
+  own(proxyRow.querySelector('.setting-info p'),'HTTP, HTTPS or SOCKS5. Credentials are not stored.');
   const mode=by('settings-network-mode');
   const proxyState=own(node('p',null,'v2-proxy-configured'),'Proxy configured; connection not verified.');
-  controls('v2-proxy-draft').append(proxyState);
-  let proxyDirty=false;
+  proxyState.id='v2-proxy-state';
+  const proxyFeedback=node('p',null,'v2-proxy-feedback');proxyFeedback.id='v2-proxy-feedback';
+  proxyFeedback.setAttribute('role','status');
+  proxyDraft.setAttribute('aria-describedby',proxyState.id+' '+proxyFeedback.id);
+  proxyRow.append(proxyState,proxyFeedback);
+  let proxyDirty=false, proxyApplying=false;
   const refreshProxy=()=>{if(!proxyDirty&&document.activeElement!==proxyDraft)proxyDraft.value=proxy.value;
-   proxyState.hidden=!proxy.value.trim();
+   const stateCopy=proxy.value.trim()?'Proxy configured; connection not verified.':'System default checks proxy environment variables when no URL is entered.';
+   own(proxyState,stateCopy).textContent=local(stateCopy);
    const opt=mode.querySelector('[value=combine]');if(opt){opt.disabled=Boolean(proxy.value.trim());mode.dispatchEvent(new Event('ywd:select-refresh'));}
   };
-  proxyDraft.after(button('Apply',async ()=>{
-   proxyDraft.setCustomValidity('');const value=proxyDraft.value.trim();
+  const showProxyFeedback=message=>{proxyFeedback.textContent=local(message);proxyDraft.toggleAttribute('aria-invalid',Boolean(message));};
+  const applyProxy=own(button('Apply',async ()=>{
+   if(proxyApplying)return;
+   showProxyFeedback('');
+   const value=proxyDraft.value.trim();
    if(value){
     try{const u=new URL(value);if(!['http:','https:','socks5:'].includes(u.protocol)||!u.hostname||u.username||u.password)throw Error();}
-    catch{proxyDraft.setCustomValidity('Enter an HTTP, HTTPS or SOCKS5 URL without credentials.');proxyDraft.reportValidity();proxyDraft.setCustomValidity('');return;}
+    catch{showProxyFeedback('Enter an HTTP, HTTPS or SOCKS5 URL without credentials.');proxyDraft.focus();return;}
    }
-   clearTimeout(saveTimer);
-   await automaticSave;
-   const old=proxy.value, oldMode=mode.value;proxy.value=value;
-   if(value&&mode.value==='combine')mode.value='system';
-   if(!(await saveSettings())){proxy.value=old;mode.value=oldMode;}
-   else proxyDirty=false;
-   refreshProxy();
-  },'primary-btn'));
-  proxyDraft.addEventListener('input',()=>{proxyDirty=true;proxyDraft.setCustomValidity('')});
+   proxyApplying=true;applyProxy.disabled=true;
+   try{
+    clearTimeout(saveTimer);
+    await automaticSave;
+    if(value&&mode.value==='combine'){
+     showProxyFeedback('Select System default routing before applying a proxy.');
+     return;
+    }
+    const previous=proxy.value;proxy.value=value;
+    if(!(await saveSettings()))proxy.value=previous;
+    else proxyDirty=false;
+    refreshProxy();
+   }finally{proxyApplying=false;applyProxy.disabled=false;}
+  },'primary-btn'),'Apply');
+  proxyDraft.after(applyProxy);
+  proxyDraft.addEventListener('keydown',event=>{
+   if(event.key==='Enter'&&!event.isComposing){event.preventDefault();applyProxy.click();}
+  });
+  proxyDraft.addEventListener('input',()=>{proxyDirty=true;showProxyFeedback('');});
   const speed=by('settings-speed-limit'), speedControl=node('div',null,'v2-speed-control'), speedToggle=node('input');speedToggle.type='checkbox';speedToggle.setAttribute('aria-label','Speed limit per file');
   const speedLabel=node('label','KiB/s','v2-speed-label');speedLabel.prepend(speedToggle);
   speed.before(speedControl);speedControl.append(speed,speedLabel);
@@ -460,11 +487,13 @@
    ['v2-settings-language','languages','globe'],['settings-segments','network','sliders'],['settings-concurrency','queue'],
    ['settings-retries','refresh','update'],['settings-speed-limit','gauge','active'],['settings-download-dir','folder'],
    ['settings-separate-programs','file-programs','file'],['settings-programs-dir','folder'],
-   ['v2-proxy-draft','shield','link'],['settings-network-mode','wifi','sliders']
+   ['settings-segments-auto','network','sliders']
   ]){
    const control=by(id), row=control?.closest('.setting-card');
    if(!row)continue;
-   const graphic=sharedIcon(glyph,fallback);graphic.classList.add('v2-setting-row-icon');row.prepend(graphic);
+   if(id!=='settings-segments-auto'){
+    const graphic=sharedIcon(glyph,fallback);graphic.classList.add('v2-setting-row-icon');row.prepend(graphic);
+   }
    const toggled=row.querySelector('input[type="checkbox"]');
    if(toggled){
     row.classList.add('v2-setting-toggle-row');toggled.setAttribute('role','switch');
@@ -481,6 +510,7 @@
    block.setAttribute('aria-labelledby',id);head.append(sharedIcon(iconName),title);
    const rows=node('div',null,'v2-setting-cluster-rows');
    entries[0].before(block);block.append(head,rows);rows.append(...entries);
+   return title;
   };
   cards('general','play','Startup & behavior',[controls('start-on-sign-in'),controls('settings-autopaste')]);
   cards('general','puzzle','Browser integration',[controls('browser-ext-setup')]);
@@ -489,7 +519,11 @@
   cards('save','folder','Download location',[controls('settings-download-dir')]);
   cards('save','file-programs','Installer routing',[controls('settings-separate-programs'),controls('settings-programs-dir')]);
   cards('proxy','shield','Proxy connection',[controls('v2-proxy-draft'),repeatedProxyNote].filter(Boolean));
-  cards('proxy','wifi','Network routing',[controls('settings-network-mode'),by('network-controls')]);
+  const adaptiveRow=controls('settings-segments-auto');
+  const adaptiveTitle=cards('proxy','network','Adaptive connections',[adaptiveRow]);
+  adaptiveRow.querySelector('h2').remove();
+  by('settings-segments-auto').setAttribute('aria-labelledby',adaptiveTitle.id);
+  cards('proxy','wifi','Network routing',[controls('settings-network-mode'),by('network-controls'),by('network-route-note')]);
   speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());labels();paintSection();
  }
  function modernQueueWorkspace(){
@@ -533,10 +567,6 @@
   toolbar.before(filesGroup);filesGroup.append(toolbar,files);
   if(importButton)toolbar.append(importButton);
 
-  // The chosen interval is easier to scan before repeat-day choices.
-  const days=by('queue-repeat-fields');
-  const timeline=manager.querySelector('.v2-queue-timeline');
-  if(timeline&&days)timeline.after(days);
   const retry=by('queue-retry-count');
   if(retry){
    const wrap=node('div',null,'queue-stepper v2-queue-retry-stepper');

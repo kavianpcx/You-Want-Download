@@ -344,3 +344,26 @@
 .queue-context-assignment #assignment-queues{gap:3px;max-height:137px}
 .queue-context-assignment :is(#assignment-queues,#assignment-new) button{font-size:11px;min-height:26px;padding:4px 6px}
 .queue-context-assignment #assignment-name{min-height:29px;font-size:12px;padding:4px 6px}
+
+/* Schedule preview is chronological in both directions. Labels outside the
+   scale follow the app language, while each HH:mm stays left-to-right. */
+#queue-timeline:not([hidden]){display:grid;gap:8px;margin-block:12px;padding:10px 12px;border:1px solid var(--border,#43546b);border-radius:8px}
+.queue-timeline-key{display:flex;flex-wrap:wrap;gap:5px 14px;font-size:12px;line-height:1.45}
+.queue-timeline-key bdi,.queue-timeline-labels{font-variant-numeric:tabular-nums}
+.queue-timeline-key [data-queue-event]:not([hidden]){display:inline-flex;align-items:center;gap:5px}
+.queue-timeline-key [data-queue-event]::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.queue-timeline-key [data-queue-event=stop]::before{border-radius:1px;background:var(--text)}
+#queue-timeline-next{color:var(--muted)}
+.queue-timeline-scale{min-inline-size:0}
+.queue-timeline-track{position:relative;height:7px;margin:3px 4px 8px;border-radius:5px;background:color-mix(in srgb,var(--muted) 32%,transparent)}
+.queue-timeline-band,.queue-timeline-marker{position:absolute;background:var(--accent);inset-block:0;border-radius:4px}
+.queue-timeline-marker{width:7px;height:13px;top:50%;transform:translate(-50%,-50%);border:1px solid var(--text)}
+.queue-timeline-marker[data-event=stop]{width:5px;background:var(--text);border-radius:1px}
+.queue-timeline-labels{display:flex;justify-content:space-between;gap:2px;color:var(--muted);font-size:10px;white-space:nowrap}
+#queue-advanced:not([hidden]){margin-block:12px 0}
+#queue-advanced summary{cursor:pointer;padding:7px 0;font-weight:600}
+#queue-advanced summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+html[data-interface-design=v2] #queues-dialog.empty-queues #queue-sidebar{align-items:center;text-align:center;padding-block:18px}
+html[data-interface-design=v2] #queues-dialog.empty-queues #queue-empty-intro{flex-direction:column;gap:8px}
+html[data-interface-design=v2] #queues-dialog.empty-queues .queue-empty-copy p{max-inline-size:30ch}
+html[data-interface-design=v2] #queues-dialog.empty-queues #queue-new{justify-self:center}

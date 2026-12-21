@@ -201,6 +201,12 @@ def run(port):
 
         clock("Start","23","15")
         clock("End","02","30")
+        timeline = manager.locator("#queue-timeline")
+        expect(timeline.locator(".queue-timeline-band")).to_have_count(2)
+        expect(timeline.locator('[data-queue-event="start"] bdi')).to_have_text("23:15")
+        expect(timeline.locator('[data-queue-event="stop"] bdi')).to_have_text("02:30")
+        expect(timeline.locator("#queue-timeline-next")).to_be_visible()
+        assert timeline.locator(".queue-timeline-scale").evaluate("el=>getComputedStyle(el).direction") == "ltr"
         manager.get_by_role("button", name="Save schedule").click()
         expect(manager.get_by_text("Schedule saved.")).to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == [
@@ -215,6 +221,9 @@ def run(port):
         for day in ("Monday","Friday"):
             manager.get_by_role("checkbox", name=day).check()
         clock("End","20","45")
+        expect(timeline.locator(".queue-timeline-band")).to_have_count(0)
+        expect(timeline.locator(".queue-timeline-marker")).to_have_count(1)
+        expect(timeline.locator('[data-queue-event="stop"] bdi')).to_have_text("20:45")
         manager.get_by_role("button", name="Save schedule").click()
         expect(manager.get_by_text("Weekly schedule saved.")).to_be_visible()
         assert page.evaluate("test.calls.at(-1)") == [
@@ -222,6 +231,9 @@ def run(port):
         ]
         manager.get_by_role("button", name="Clear schedule").click()
         retry = manager.get_by_role("checkbox", name="Retry temporary failures automatically")
+        expect(retry).not_to_be_visible()
+        manager.locator("#queue-advanced > summary").click()
+        expect(retry).to_be_visible()
         retries = manager.get_by_role("spinbutton", name="Retries per file")
         save_retry = manager.get_by_role("button", name="Save retry settings")
         expect(retries).not_to_be_visible()
