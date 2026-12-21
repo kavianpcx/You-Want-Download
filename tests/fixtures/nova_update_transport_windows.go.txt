@@ -19,8 +19,7 @@ type novaTestUpdateTransport struct {
 func (t novaTestUpdateTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.Method != "GET" || req.URL.String() != latestManifestURL &&
 		req.URL.String() != releaseURL+"/download/v0.5.39/"+manifestName &&
-		req.URL.String() != releaseURL+"/download/v0.5.39/You-Want-Download-0.5.39-x64-Setup.exe" &&
-		req.URL.String() != releaseURL+"/download/v0.5.39/You-Want-Download-0.5.39-Portable.exe" {
+		req.URL.String() != releaseURL+"/download/v0.5.39/You-Want-Download-0.5.39-x64-Setup.exe" {
 		return nil, errors.New("unexpected request in isolated Nova update QA")
 	}
 	mapped := req.Clone(req.Context())
