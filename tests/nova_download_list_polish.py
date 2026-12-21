@@ -35,6 +35,15 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=BASE 
                             if(theme==='classic') delete document.documentElement.dataset.theme;
                             else document.documentElement.dataset.theme=theme;
                         }""", theme)
+                        if theme == "cute":
+                            # An accessibility name or tooltip is not a visible caption.
+                            add = page.locator("#new-download > span")
+                            assert add.evaluate("""label => {
+                                const box = label.getBoundingClientRect(), style = getComputedStyle(label);
+                                const button = label.parentElement.getBoundingClientRect();
+                                return box.width > 8 && style.clipPath === 'none' &&
+                                    box.left >= button.left && box.right <= button.right;
+                            }"""), (mode, theme, language, width, "Add URL caption")
                         b = track.bounding_box()
                         assert b and b["height"] == 4 and 0 < b["width"] <= cap, (mode, theme, language, width, b)
                         before = mark.bounding_box()
