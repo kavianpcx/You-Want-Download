@@ -51,13 +51,15 @@
    for(const node of document.querySelectorAll('[data-ywd-file-icon-target]')){
      const state=rendered.get(node);
      if(!state?.ext)continue;
-     const b=node.getBoundingClientRect();
-     if(!b.width||!b.height||b.right<=0||b.bottom<=0||b.left>=innerWidth||b.top>=innerHeight)continue;
      const entry=records.get(keyOf(state.ext,size));
      // Join an association/DPI refresh already started by another visible
      // tile of this type. Lookup de-duplicates the RPC; every tile must repaint.
      if(entry?.pending&&!fresh&&state.size===size&&node.dataset.iconState==='pending')continue;
      if(!fresh&&state.size===size&&entry?.until>performance.now())continue;
+     // Fresh cached icons cannot change this pass; avoid requesting layout
+     // for them on the idle association timer.
+     const b=node.getBoundingClientRect();
+     if(!b.width||!b.height||b.right<=0||b.bottom<=0||b.left>=innerWidth||b.top>=innerHeight)continue;
      if(!remaining--)break;
      render(node,state.name,state.type,state.fallback,{refresh:fresh,keepCurrent:true});
    }

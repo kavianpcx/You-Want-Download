@@ -64,6 +64,10 @@ def run(page, base):
     for target in ['.brand-icon','.window-app-icon']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::after').content") == 'none'
         expect(page.locator(target+' > img')).to_have_attribute('src','application-brand.png')
+        assert 'application-brand-pink.svg' in page.locator(target+' > img').evaluate(
+            'el=>getComputedStyle(el).content'
+        ), target
+
     for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     assert colors['matrix'] == '#000' and len(set(colors.values())) == 4, colors
@@ -78,7 +82,12 @@ def run(page, base):
     panel.locator('input[value=cute]').check()
     save = page.get_by_role('button', name='Save settings')
     expect(save).to_have_attribute('title','Save settings')
-    assert save.evaluate("el=>getComputedStyle(el.querySelector('span')).clipPath") == 'inset(50%)'
+    expect(save.locator("span")).to_have_text("Save settings", ignore_case=True)
+    assert save.evaluate("""el=>{
+      const label=el.querySelector('span'), rect=label.getBoundingClientRect(), button=el.getBoundingClientRect();
+      return getComputedStyle(label).clipPath==='none' && rect.width>0 && rect.height>0 &&
+          rect.left>=button.left && rect.right<=button.right;
+    }"""), "Pink must retain a visible Save settings label inside its button"
     assert page.locator('#new-download').evaluate("el=>getComputedStyle(el.querySelector('span')).clipPath") == 'inset(50%)'
     assert icons['classic'] == icons['light'] == 'none', icons
     assert icons['cinema'] != 'none' and icons['cute'] not in ['none', icons['cinema']], icons
