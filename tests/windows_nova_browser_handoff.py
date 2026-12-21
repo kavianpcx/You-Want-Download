@@ -14,6 +14,7 @@ import tempfile
 from threading import Thread
 import time
 import winreg
+from nova_first_click_ownership import PREFIX, SIZE, SHA256, Server as OwnershipFixture, counts, lock
 
 from playwright.sync_api import sync_playwright
 from comtypes import COMError
@@ -122,7 +123,87 @@ def extension_icon_point(wnd, path):
     return best[1] if best[0]>=.68 else None
 
 
-def run(exe,helper,source,out,extension):
+
+def capture_review(review,out):
+    image=out/'ownership-real-native-review.png'
+    review.capture_as_image().save(image)
+    return image
+
+def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report):
+    def desktop_jobs():
+        return json.loads((config/'downloads.json').read_text(encoding='utf-8-sig'))['items'] or []
+
+    def byte_counts():
+        with lock:
+            return {f'{owner} {path}': count for (owner,path),count in sorted(counts.items())}
+
+    def download_totals():
+        with lock:
+            return dict(counts)
+
+    page.goto(PREFIX+'/',wait_until='domcontentloaded')
+    page.bring_to_front()
+    worker=context.service_workers[0] if context.service_workers else context.wait_for_event('serviceworker',timeout=15000)
+    assert worker.url.startswith(ORIGIN),worker.url
+    chrome=wait(lambda:next((w for w in desktop.windows() if w.is_visible() and
+        psutil.Process(w.element_info.process_id).name().lower()=='chrome.exe' and
+        any(label in w.window_text() for label in ('Chromium','Chrome','downloads.ywd-fixture.example'))),None),'Headed Chromium window not available',12)
+    chrome.set_focus()
+    top=chrome.rectangle().top
+    action=next((it for it in chrome.descendants() if it.is_visible() and it.rectangle().top < top+105
+                 and 'you want download' in it.window_text().lower()),None)
+    if action:
+        action.click_input()
+    else:
+        point=wait(lambda:extension_icon_point(chrome,extension/'appicon-16.png'),
+                   'Pinned genuine Chromium extension toolbar icon not found',10)
+        mouse.click(coords=point)
+    # Observe the real installed extension; do not write storage, invoke its
+    # handler, or intercept/replace native messages.
+    wait(lambda:worker.evaluate("async () => { const [tab] = await chrome.tabs.query({active:true,currentWindow:true}); return Boolean(tab?.id && await chrome.action.getBadgeText({tabId:tab.id}) === 'ON'); }"),
+      'Tab did not opt in through native toolbar click',12)
+    page.bring_to_front()
+    download_events=[]
+    page.on('download',lambda event:download_events.append(event.suggested_filename))
+    page.locator('#eligible').click()
+    review=wait(lambda:next((w for w in desktop.windows(title=REVIEW) if w.is_visible()
+      and psutil.Process(w.element_info.process_id).ppid()==app.pid),None),'Actual native single review did not open',16)
+    pick(review,'eligible.zip',('CheckBox','Text','DataItem'),True,10)
+    assert not desktop_jobs(), 'Download created before explicit native approval'
+    assert not download_totals() and not download_events, f'Premature browser/desktop payload: {byte_counts()}'
+    review.set_focus()
+    manifest.add_window(capture_review(review,out),review,'ownership-real-native-review','classic','en')
+    start=wait(lambda:next((c for c in review.descendants(control_type='Button')
+      if c.is_visible() and c.is_enabled() and c.window_text() in ('Start download','Start selected now')),None),
+      'No enabled start action in genuine native browser review',12)
+    start.click_input()
+    target=dst/'eligible.zip'
+    wait(lambda:target.is_file() and target.stat().st_size==SIZE,'Desktop did not publish fixture payload',40)
+    wait(lambda:len(desktop_jobs())==1 and desktop_jobs()[0].get('downloaded')==SIZE,
+         'Exactly one completed desktop job was not persisted',15)
+    assert sha256(target.read_bytes()).hexdigest()==SHA256
+    assert desktop_jobs()[0]['url']==PREFIX+'/eligible.zip'
+    chrome.set_focus()
+    page.bring_to_front()
+    with page.expect_download(timeout=12000) as downloaded:
+        page.locator('#signed').click()
+    signed=downloaded.value
+    assert signed.suggested_filename=='browser.zip'
+    assert sha256(signed.path().read_bytes()).hexdigest()==SHA256
+    page.wait_for_timeout(500) # collect any buffered download event before final accounting
+    totals=download_totals()
+    report['ownership_observed']=dict(bytes=byte_counts(),browser_download_events=download_events,
+      desktop_jobs=len(desktop_jobs()),sha256=SHA256)
+    assert set(totals)=={('desktop','/eligible.zip'),('browser','/browser.zip')}, report['ownership_observed']
+    assert SIZE<=totals['desktop','/eligible.zip']<=SIZE+1, report['ownership_observed']
+    assert totals['browser','/browser.zip']==SIZE and download_events==['browser.zip'], report['ownership_observed']
+    assert len(desktop_jobs())==1, report['ownership_observed']
+    assert not (dst/'browser.zip').exists()
+    report['checks']['eligible-one-click-one-native-job-and-no-browser-payload']='pass'
+    report['checks']['opaque-query-stays-browser-owned-with-no-desktop-job']='pass'
+
+
+def run(exe,helper,source,out,extension,ownership_only=False):
     if os.name!='nt' or os.getenv('RUNNER_ENVIRONMENT')!='github-hosted':
         raise RuntimeError('Disposable hosted Windows CI only')
     commit, digest=require_expected_receipt(exe,LEGACY_PIN)
@@ -147,9 +228,16 @@ def run(exe,helper,source,out,extension):
         'Controlled selected URLs on loopback. Native import authentic; nothing submitted for download.',
         'The isolated QA browser plus exact package helper are staged in a recognized Chromium layout to exercise OS attribution; shipping setup never copies or installs Chromium.',
         'The verification is for one live Chromium process, not a claim about all profiles, stock Chrome channels, or Firefox.'])
+    if ownership_only:
+        report['limits']=[
+            'Headed Playwright Chromium with the untouched bundled extension and portable on hosted Windows.',
+            'Closed local HTTP proxy fixture, no public-server or arbitrary already-started download takeover claims.',
+            'Explicit user-style confirmation in the real native download review.',
+        ]
+        counts.clear()
     orig=screen_mode()
     app=None
-    with tempfile.TemporaryDirectory(prefix='ywd-clean-true-handoff-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
+    with tempfile.TemporaryDirectory(prefix='ywd-clean-true-handoff-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),OwnershipFixture if ownership_only else Fixture) as server:
         Thread(target=server.serve_forever,daemon=True).start()
         profile=Path(tmp)
         local=profile/'Local'
@@ -160,7 +248,11 @@ def run(exe,helper,source,out,extension):
         dst=profile/'Downloads';dst.mkdir()
         (config/'interface-design').write_text('v2\n')
         (config/'startup-choice-v1').write_text('dismissed\n')
-        write_json(config/'downloads.json',dict(items=[],settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst),autoPaste=False)))
+        server_url=f'http://127.0.0.1:{server.server_port}'
+        settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst),autoPaste=False)
+        if ownership_only:
+            settings.update(proxyUrl=server_url, separatePrograms=False)
+        write_json(config/'downloads.json',dict(items=[],settings=settings))
         # Every participant gets identical APPDATA/USERPROFILE. No startup or
         # empty-profile switching, no diagnostic browser args in WebView2.
         env=dict(os.environ,APPDATA=str(config.parent),LOCALAPPDATA=str(local),USERPROFILE=str(profile),
@@ -240,11 +332,15 @@ def run(exe,helper,source,out,extension):
                 def open_existing_browser_profile():
                     return pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
                   executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],
-                  args=['--start-maximized','--no-default-browser-check','--no-first-run',
+                  args=[*([f'--proxy-server={server_url}'] if ownership_only else []),
+                    '--start-maximized','--no-default-browser-check','--no-first-run',
                     f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
                 context=open_existing_browser_profile()
                 try:
                     page=context.pages[0]
+                    if ownership_only:
+                        ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report)
+                        return
                     marker=page.locator(f'[{ATTR}="selection"]')
                     def display(mode):
                         page.goto(server_url+'/'+mode,wait_until='domcontentloaded')
@@ -489,5 +585,6 @@ if __name__=='__main__':
     parser.add_argument('--source',required=True,type=lambda f:Path(f).resolve(strict=True))
     parser.add_argument('--out',required=True,type=lambda f:Path(f).resolve())
     parser.add_argument('--extension',required=True,type=lambda f:Path(f).resolve(strict=True))
+    parser.add_argument('--ownership-only',action='store_true')
     args=parser.parse_args()
-    run(args.exe,args.native_helper,args.source,args.out,args.extension)
+    run(args.exe,args.native_helper,args.source,args.out,args.extension,args.ownership_only)

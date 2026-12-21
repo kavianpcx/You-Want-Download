@@ -1,0 +1,70 @@
+name: Verify exact v0.5.39 browser download ownership
+on:
+  push:
+    branches: [qa/ywd-v0539-exact-browser-ownership]
+    paths:
+      - .github/workflows/nova-exact-browser-ownership.yml
+      - tests/windows_nova_browser_handoff.py
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-windows-ownership:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    env:
+      CANDIDATE: '3e5e805bf73dc3dc74af2192561ca4a5837ed3dc'
+      EXPECTED_PORTABLE: '5df99f60d267c64bd346da6aff571ac8c9c6b0ec1f9056c39cfbaf0082a70d79'
+      EXPECTED_BROWSER: '34e6f43599754b0c969152f3fcb7351b67149769331124bba839806f05faf8ab'
+      EXPECTED_HELPER: 'b177480effcbde6544fec17af9e4e6e802fcc52f20c69f64a8c6b6dc7d96118a'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: '3e5e805bf73dc3dc74af2192561ca4a5837ed3dc'
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: exact-win
+          run-id: 50815567384
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        name: Verify unchanged distribution and stage the genuine browser bundle
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $receipt = Get-Content exact-win/nova-windows-receipt.json -Raw | ConvertFrom-Json
+          if ($receipt.commit -cne $env:CANDIDATE -or [string]$receipt.runId -cne '50815567384') {
+            throw 'Unexpected artifact identity'
+          }
+          $exe = 'exact-win/You-Want-Download-0.5.39-Portable.exe'
+          $bundle = 'exact-win/You-Want-Download-0.5.39-browser-windows-x64.zip'
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:EXPECTED_PORTABLE) { throw 'Unexpected executable SHA' }
+          if ((Get-FileHash $bundle -Algorithm SHA256).Hash -ne $env:EXPECTED_BROWSER) { throw 'Unexpected extension ZIP SHA' }
+          Expand-Archive $bundle -DestinationPath exact-win/browser
+          if ((Get-FileHash exact-win/browser/ywd-browser-host.exe -Algorithm SHA256).Hash -ne $env:EXPECTED_HELPER) { throw 'Unexpected native helper SHA' }
+          Copy-Item $exe exact-win/YWD-Premium-V2-Portable-QA.exe
+          Set-Content -Encoding ascii exact-win/SHA256SUMS.txt "$env:EXPECTED_PORTABLE  YWD-Premium-V2-Portable-QA.exe"
+          Set-Content -Encoding ascii exact-win/COMMIT.txt $env:CANDIDATE
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Headed Chromium not available' }
+      - shell: pwsh
+        name: Test actual one-click transfer and browser-only fallback
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable exact-win/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_browser_handoff.py --ownership-only --exe exact-win/YWD-Premium-V2-Portable-QA.exe --source candidate-source --native-helper exact-win/browser/ywd-browser-host.exe --extension exact-win/browser/browser-extension --out ownership-evidence
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-v0539-browser-ownership
+          path: ownership-evidence/
+          if-no-files-found: ignore
