@@ -163,6 +163,11 @@ def run(browser, url):
             page.locator('.nav-btn[data-view="updates"]').click()
             fits(page, "#updates-screen")
             fits(page, "#check-update")
+            assert page.locator("#check-update > span").evaluate("""label => {
+                const b=label.getBoundingClientRect(), button=label.parentElement.getBoundingClientRect();
+                return b.width > 20 && b.height > 8 && getComputedStyle(label).clipPath === 'none' &&
+                    b.left >= button.left && b.right <= button.right;
+            }"""), (theme, width, 'visible Check for updates caption')
             page.locator('.nav-btn[data-view="all"]').click()
             archive = page.get_by_role("row", name="Sample.RAR", exact=False)
             expect(archive.locator(".file-icon img")).to_be_visible()
