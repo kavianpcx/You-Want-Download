@@ -11,7 +11,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
-from threading import Thread
+from threading import Thread, Timer
 import time
 import winreg
 from nova_first_click_ownership import PREFIX, SIZE, SHA256, Server as OwnershipFixture, counts, lock
@@ -122,6 +122,37 @@ def extension_icon_point(wnd, path):
                     best=(score,(left+x0+size//2,top+y0+size//2))
     return best[1] if best[0]>=.68 else None
 
+
+
+@contextmanager
+def ownership_playwright(report, bounded):
+    """Bound Windows driver pipe teardown; never relax transfer assertions."""
+    children_before={p.pid for p in psutil.Process().children()}
+    timer=None
+    try:
+        with sync_playwright() as pw:
+            try:
+                yield pw
+            finally:
+                if bounded:
+                    def stop_lingering_driver():
+                        for proc in psutil.Process().children():
+                            try:
+                                cmd=proc.cmdline()
+                                if (proc.pid not in children_before and 'run-driver' in cmd
+                                    and any(Path(arg).name=='cli.js' and 'playwright' in arg.lower() for arg in cmd)):
+                                    report['driver_teardown']='scoped driver termination after 8 s'
+                                    proc.kill()
+                            except (psutil.NoSuchProcess,psutil.AccessDenied):
+                                continue
+                    report['driver_teardown']='normal'
+                    timer=Timer(8,stop_lingering_driver)
+                    timer.daemon=True
+                    timer.start()
+    finally:
+        if timer is not None:
+            timer.cancel()
+            timer.join(timeout=2)
 
 
 def capture_review(review,out):
@@ -303,7 +334,7 @@ def run(exe,helper,source,out,extension,ownership_only=False):
             def close_connection_dialog():
                 click(main,'Close browser setup')
                 click(main,'All downloads')
-            with temporary_native_registration(native_manifest), sync_playwright() as pw:
+            with temporary_native_registration(native_manifest), ownership_playwright(report,ownership_only) as pw:
                 fixture_exe=Path(pw.chromium.executable_path).resolve(strict=True)
                 assert fixture_exe.name.lower()=='chrome.exe',fixture_exe.name
                 fixture_install=local/'Chromium'/'Application'
@@ -340,6 +371,7 @@ def run(exe,helper,source,out,extension,ownership_only=False):
                     page=context.pages[0]
                     if ownership_only:
                         ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report)
+                        write_json(out/'run-notes.json',report)
                         return
                     marker=page.locator(f'[{ATTR}="selection"]')
                     def display(mode):
