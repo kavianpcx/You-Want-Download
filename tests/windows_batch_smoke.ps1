@@ -27,7 +27,7 @@ import threading
 import time
 import winreg
 
-from pywinauto import Desktop
+from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 import win32clipboard
 import win32con
@@ -694,8 +694,12 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             screenshot(queue_window, "windows-new-empty-queue.png")
             pick(queue_window, "Schedule", {"TabItem", "Button"}, timeout=30).click_input()
             pick(queue_window, "Start downloads at", {"CheckBox"}, timeout=30).click_input()
+            start_hour = pick(queue_window, "Start hour", {"ComboBox", "Button"}, timeout=30)
+            # Original in-window details may require vertical scrolling at
+            # hosted desk size, unlike the retired standalone companion.
+            mid = start_hour.rectangle().mid_point()
+            mouse.scroll(coords=(mid.x, mid.y), wheel_dist=-2)
             pick(queue_window, "Stop downloads at", {"CheckBox"}, timeout=30).click_input()
-            pick(queue_window, "Start hour", {"ComboBox", "Button"}, timeout=30)
             pick(queue_window, "End hour", {"ComboBox", "Button"}, timeout=30)
             assert snapshot_requests() == before_queue, "Viewing schedule initiated a transfer"
             screenshot(queue_window, "windows-queue-schedule.png")

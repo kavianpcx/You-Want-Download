@@ -332,6 +332,7 @@ def main(exe, out, native_helper):
                 if queued:
                     assert all(j.get('queueHeld') and j.get('queueId')==queue['id'] for j in sample.values()),sample
                     press(w,'Queues')
+                    press(w,'Open queue: '+queue['name'])
                     press(w,'Start queue')
                     wait(lambda:(x:=rows(names)) and all(not j.get('queueHeld') for j in x.values()),'Queue release never persisted',16)
                     press(w,'All downloads')
