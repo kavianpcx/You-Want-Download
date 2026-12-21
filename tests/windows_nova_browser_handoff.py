@@ -315,7 +315,7 @@ def run(exe,helper,source,out,extension,ownership_only=False,stock_chrome=None):
     app=None
     with tempfile.TemporaryDirectory(prefix='ywd-clean-true-handoff-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),OwnershipFixture if ownership_only else Fixture) as server:
         Thread(target=server.serve_forever,daemon=True).start()
-        profile=Path(tmp)
+        profile=Path(tmp).resolve(strict=True)
         local=profile/'Local'
         local.mkdir()
         local=local.resolve(strict=True)  # Windows runner TEMP can use an 8.3 parent alias.
@@ -406,12 +406,24 @@ def run(exe,helper,source,out,extension,ownership_only=False,stock_chrome=None):
                 report['checks']['registered-unverified-standalone-host-echo']='pass'
 
                 def open_existing_browser_profile():
-                    via_ui = stock_chrome is not None
-                    extension_args=[] if via_ui else [f'--load-extension={extension}',f'--disable-extensions-except={extension}']
+                    if stock_chrome:
+                        # Keep Windows' actual profile roots so Chrome can validate
+                        # that this dedicated absolute user data path is non-default.
+                        # APPDATA continues to route our native host to its test profile.
+                        stock_env=dict(os.environ,APPDATA=str(config.parent))
+                        for key in ('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS','WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER'):
+                            stock_env.pop(key,None)
+                        stock_data=chrome_profile.resolve(strict=True)
+                        assert os.path.commonpath([stock_data,profile])==str(profile)
+                        return pw.chromium.launch_persistent_context(str(stock_data),headless=False,no_viewport=True,
+                          env=stock_env,executable_path=str(browser_exe),ignore_default_args=True,chromium_sandbox=True,
+                          timeout=30000,args=[f'--user-data-dir={stock_data}','--remote-debugging-pipe',
+                          f'--proxy-server={server_url}','--start-maximized','--no-default-browser-check','--no-first-run','about:blank'])
                     return pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
-                  executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],chromium_sandbox=via_ui,
+                  executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],
                   args=[*([f'--proxy-server={server_url}'] if ownership_only else []),
-                    '--start-maximized','--no-default-browser-check','--no-first-run',*extension_args])
+                    '--start-maximized','--no-default-browser-check','--no-first-run',
+                    f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
                 context=open_existing_browser_profile()
                 try:
                     page=context.pages[0]
