@@ -137,7 +137,14 @@
 .queue-file-name svg{width:15px;height:15px;color:#90b8ef;vertical-align:middle;margin-inline-end:6px}
 .queue-file-table .queue-member-actions{justify-content:flex-end}
 .queue-file-table .queue-member-actions button{min-width:25px;height:28px;padding:0 5px}
+.queue-file-icon{display:inline-grid;place-items:center;inline-size:18px;block-size:18px;margin-inline-end:6px;vertical-align:middle}
+.queue-file-name .queue-file-icon :is(svg,img){inline-size:16px;block-size:16px;margin:0;object-fit:contain}
 .queue-file-table .queue-file-empty{color:var(--muted);padding:14px 9px}
+.queue-file-empty-content{display:flex;align-items:center;justify-content:center;gap:8px;min-block-size:56px;padding:4px;text-align:start;white-space:normal}
+.queue-file-empty-icon{display:grid;place-items:center;flex:none;inline-size:26px;block-size:26px;border-radius:6px;background:var(--accent-bg);color:var(--accent)}
+.queue-file-empty-icon svg{inline-size:15px;block-size:15px}
+html[data-interface-design=v2] .queue-file-empty-content{min-block-size:74px;gap:10px}
+html[data-interface-design=v2] .queue-file-empty-icon{inline-size:30px;block-size:30px;border-radius:8px}
 .queue-retry-settings:not([hidden]){border-top:1px solid #43546b;padding-top:6px;margin-top:8px}
 .queue-retry-settings[hidden]{display:none}
 .queue-retry-toggle,.queue-retry-row{display:flex!important;gap:8px;align-items:center;flex-wrap:wrap}

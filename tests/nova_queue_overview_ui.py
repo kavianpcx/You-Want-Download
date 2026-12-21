@@ -22,6 +22,7 @@ def run(browser, url):
               const state={{queues,items,version:'0.5.39',settings:{{concurrency:3,segments:4,interfaces:[],networkMode:'system'}}}};
               let created=0;
               window.go={{main:{{App:{{InterfaceDesign:async()=>"{mode}",State:async()=>state,
+                DownloadTypeIconAt:async ext=>ext==='zip'?'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZsAAAAASUVORK5CYII=':'',
                 CreateQueue:async name=>{{const id='new'+created++;queues.push({{id,name,concurrency:1}});return id;}},
                 RenameQueue:async(id,name)=>{{queues.find(q=>q.id===id).name=name;}},
                 DeleteQueue:async id=>{{queues.splice(queues.findIndex(q=>q.id===id),1);}},
@@ -55,6 +56,11 @@ def run(browser, url):
                 card.locator(".queue-overview-card-open").press("Enter")
                 expect(page.locator("#queues-dialog")).to_be_visible()
                 expect(page.locator("#queue-selected-name")).to_have_text("Renamed queue")
+                if not page.locator("#queue-files-panel").is_visible():
+                    page.locator("#queue-tab-files").click()
+                glyph = page.locator("#queue-jobs [data-native-file-icon=zip] img")
+                expect(glyph).to_be_visible()
+                assert glyph.evaluate("img => img.complete && img.naturalWidth > 0")
                 page.locator("#queue-overview-back").click()
                 expect(overview).to_be_visible()
                 expect(card.locator(".queue-overview-card-open")).to_be_focused()
@@ -70,6 +76,12 @@ def run(browser, url):
             overview.locator("#queue-overview-name").fill("Fresh queue")
             overview.get_by_role("button", name="Create",exact=True).click()
             expect(overview.get_by_text("Fresh queue", exact=True)).to_be_visible()
+            overview.get_by_role("button", name="Open queue: Fresh queue").click()
+            if not page.locator("#queue-files-panel").is_visible():
+                page.locator("#queue-tab-files").click()
+            empty = page.locator("#queue-jobs .queue-file-empty")
+            expect(empty).to_contain_text("No downloads in this queue yet.")
+            expect(empty.locator(".queue-file-empty-icon svg")).to_be_visible()
             assert not errors, (mode,count,errors)
             page.close()
             print(f"PASS: {mode}, {count} queues, overflow and keyboard navigation/management", flush=True)

@@ -877,8 +877,9 @@
        name.scope='row';const type=fileType(job.fileName);
        const modern=manager.classList.contains('v2-queues-page');
        const fallback=()=>icon(type==='other'?'file':'file-'+type);
-       const glyph=modern?el('span','v2-queue-file-icon'):fallback(),title=filenameLabel('span','',job.fileName);
-       if(modern){if(window.ywdFileIcons)window.ywdFileIcons.render(glyph,job.fileName,type,fallback);else glyph.append(fallback());}
+       const glyph=el('span',modern?'v2-queue-file-icon':'queue-file-icon'),title=filenameLabel('span','',job.fileName);
+       glyph.setAttribute('aria-hidden','true');
+       if(window.ywdFileIcons)window.ywdFileIcons.render(glyph,job.fileName,type,fallback);else glyph.append(fallback());
        if(modern){
          const grip=el('span','v2-queue-grip');grip.append(icon('grip'));grip.setAttribute('aria-hidden','true');
          const info=el('span','v2-queue-member-label');info.append(title);
@@ -908,8 +909,11 @@
      });
      members.replaceChildren(...memberRows.map(x=>x.row));
      if(!downloads.length){
-       const row=el('tr'),empty=el('td','queue-file-empty',q?'No downloads in this queue yet.':'Choose a queue to see its downloads.');
-       empty.colSpan=5;row.append(empty);members.append(row);
+       const row=el('tr'),empty=el('td','queue-file-empty');
+       const content=el('div','queue-file-empty-content'),glyph=el('span','queue-file-empty-icon');
+       glyph.append(icon('queue'));glyph.setAttribute('aria-hidden','true');
+       content.append(glyph,el('span','',q?'No downloads in this queue yet.':'Choose a queue to see its downloads.'));
+       empty.append(content);empty.colSpan=5;row.append(empty);members.append(row);
      }
    }
    for(const [i,job] of downloads.entries()){
