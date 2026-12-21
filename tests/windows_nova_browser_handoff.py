@@ -280,12 +280,6 @@ def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,r
     review=wait(lambda:next((w for w in desktop.windows(title=REVIEW) if w.is_visible()
       and psutil.Process(w.element_info.process_id).ppid()==app.pid),None),'Actual native single review did not open',16)
     pick(review,'eligible.zip',('CheckBox','Text','DataItem'),True,10)
-    if stock_chrome:
-        proof_path=config/'browser-setup'/'native-connection-chrome.json'
-        proof=wait(lambda:proof_path.is_file() and json.loads(proof_path.read_text('utf-8')),
-                   'Missing Chrome process-attributed native receipt',8)
-        assert proof['pid']==chrome.element_info.process_id
-        report['checks']['stock-chrome-native-process-attribution']='pass'
     assert not desktop_jobs(), 'Download created before explicit native approval'
     assert not download_totals() and not download_events, f'Premature browser/desktop payload: {byte_counts()}'
     review.set_focus()
@@ -318,6 +312,36 @@ def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,r
     assert not (dst/'browser.zip').exists()
     report['checks']['eligible-one-click-one-native-job-and-no-browser-payload']='pass'
     report['checks']['opaque-query-stays-browser-owned-with-no-desktop-job']='pass'
+    if stock_chrome:
+        # Receipt creation is a separate explicit native-host-v1 probe,
+        # not a side effect of a regular successfully reviewed link.
+        chrome.set_focus()
+        chrome_bound=chrome.rectangle().top
+        toolbar=next((it for it in chrome.descendants() if it.is_visible()
+            and it.rectangle().top < chrome_bound+105 and 'you want download' in it.window_text().lower()),None)
+        if toolbar:
+            toolbar.click_input(button='right')
+        else:
+            point=wait(lambda:extension_icon_point(chrome,extension/'appicon-16.png'),
+                       'Chrome action unavailable for independent connection proof',8)
+            mouse.click(button='right',coords=point)
+        def menu_test():
+            for win in [chrome,*desktop.windows()]:
+                try:
+                    if win.is_visible() and win.element_info.process_id==chrome.element_info.process_id:
+                        for item in win.descendants(control_type='MenuItem'):
+                            if item.is_visible() and item.window_text()=='Test desktop connection':
+                                return item
+                except (COMError,psutil.Error):
+                    continue
+            return None
+        wait(menu_test,'Stock Chrome native test connection menu unavailable',8).click_input()
+        proof_path=config/'browser-setup'/'native-connection-chrome.json'
+        proof=wait(lambda:proof_path.is_file() and json.loads(proof_path.read_text('utf-8')),
+                   'Missing Chrome process-attributed receipt after explicit connection test',8)
+        assert proof['pid']==chrome.element_info.process_id
+        report['checks']['stock-chrome-native-process-attribution']='pass'
+
 
 
 def run(exe,helper,source,out,extension,ownership_only=False,stock_chrome=None):
