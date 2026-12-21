@@ -433,6 +433,9 @@ jobs:
       - name: Verify native cleanup consent, locked files and retained data
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_nova_cleanup.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Cleanup
+      - name: Verify genuine scheduled transfer starts and stops in both interfaces
+        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0539-preview' && steps.nova-native-ready.outcome == 'success' }}
+        run: python tests/windows_nova_scheduled_transfer.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Queue/Scheduled-Transfer.json
       - name: Record natural startup from the exact packaged app
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_premium_natural_startup.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Startup --records 10000
