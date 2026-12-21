@@ -424,22 +424,24 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-secti
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table{
  table-layout:fixed;min-inline-size:0;inline-size:100%;border-spacing:0;border-collapse:separate
 }
-html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table th:first-child{width:auto}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table{min-inline-size:460px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table th:first-child{inline-size:auto}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table thead th{padding:8px 6px;background:var(--v2-surface);font-weight:400}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs tr{background:none}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs tr:not(:has(.queue-file-empty)):is(:hover,:focus-within){background:var(--v2-hover)}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs tr>:is(th,td){
  border:0;border-block-end:1px solid var(--v2-border);border-radius:0;padding:8px 6px;min-inline-size:0
 }
-html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-label{width:calc(100% - 58px)}
-html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-label>span{font:400 14px/1.35 var(--v2-font)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-label{inline-size:calc(100% - 58px);box-sizing:border-box}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-label>*{min-inline-size:0}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-label>span{font:400 13px/1.35 var(--v2-font)}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-domain{font:400 12px/1.35 var(--v2-font);color:var(--v2-secondary)}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-file-icon{inline-size:30px;block-size:30px}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-file-icon :is(svg,img){inline-size:25px;block-size:25px}
-html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(2){width:74px}
-html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(3){width:107px;white-space:normal}
-html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(4){width:65px}
-html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(5){width:96px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(2){inline-size:78px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(3){inline-size:96px;white-space:normal;overflow-wrap:anywhere}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(4){display:table-cell;inline-size:77px;white-space:normal;overflow-wrap:anywhere}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(5){inline-size:90px}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-status{font-weight:400;font-variant-numeric:tabular-nums}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-member-actions button{
  min-inline-size:24px;min-block-size:28px;padding:0;border-color:transparent;background:transparent
@@ -473,11 +475,9 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-retry
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-retry-stepper #queue-retry-count::-webkit-inner-spin-button{appearance:none}
 @media(min-width:1100px){
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-work:not([hidden]){
-  grid-template-columns:minmax(0,1.55fr) minmax(310px,1fr);gap:16px
+  grid-template-columns:minmax(0,1fr) clamp(310px,30%,390px);gap:16px
  }
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-header{padding:4px 0 0}
- html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-files-panel{min-block-size:250px}
- html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .queue-file-table :is(th,td):nth-child(4){display:none}
 }
 @media(max-height:650px){
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace>.scheduler-shell{padding-block-start:8px;gap:6px}
@@ -671,9 +671,12 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-timel
 }
 @media(min-width:1100px){
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-files-group{grid-column:1;grid-row:2;position:relative}
- html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-files-toolbar{position:absolute;inset-block-start:0;inset-inline-end:0}
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-files-toolbar{
+  align-self:flex-end;padding:0;max-inline-size:100%
+ }
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-files-toolbar:has(#queue-show-existing[hidden]){display:none}
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-files-panel .v2-queue-section-title{
-  min-block-size:44px;display:flex;align-items:center;margin:0;padding-inline-end:146px
+  min-block-size:30px;display:flex;align-items:center;margin:0;overflow-wrap:anywhere
  }
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel{grid-column:2;grid-row:2;max-block-size:100%;align-self:stretch}
 }

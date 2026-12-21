@@ -367,3 +367,27 @@ html[data-interface-design=v2] #queues-dialog.empty-queues #queue-sidebar{align-
 html[data-interface-design=v2] #queues-dialog.empty-queues #queue-empty-intro{flex-direction:column;gap:8px}
 html[data-interface-design=v2] #queues-dialog.empty-queues .queue-empty-copy p{max-inline-size:30ch}
 html[data-interface-design=v2] #queues-dialog.empty-queues #queue-new{justify-self:center}
+
+
+/* Put the two 28px handles on opposite sides of the axis so equal or
+   nearly equal time selections remain independently operable. */
+.queue-timeline-track{margin-block:28px 30px}
+.queue-timeline-bands{position:absolute;inset:0;pointer-events:none}
+.queue-timeline-marker,.queue-timeline-marker[data-event=stop]{
+ width:28px;height:28px;border:0;background:transparent;display:grid;place-items:center;
+ transform:translateX(-50%);cursor:ew-resize;touch-action:none
+}
+.queue-timeline-marker[hidden]{display:none}
+.queue-timeline-marker[data-event=start]{top:-27px}
+.queue-timeline-marker[data-event=stop]{top:6px}
+.queue-timeline-marker::before{content:"";width:12px;height:12px;border:1px solid var(--text);border-radius:50%;background:var(--accent)}
+.queue-timeline-marker[data-event=stop]::before{border-radius:2px;background:var(--text)}
+.queue-timeline-marker:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.queue-timeline-marker[aria-disabled=true]{cursor:default}
+
+.queue-timeline-bands{inset-block:-4px}
+.queue-timeline-band{pointer-events:auto;cursor:grab;touch-action:none;background:transparent}
+.queue-timeline-band[hidden]{display:none}
+.queue-timeline-band::before{content:"";position:absolute;inset:4px 0;background:var(--accent);border-radius:4px}
+.queue-timeline-band:active{cursor:grabbing}
+.queue-timeline-band:focus-visible{outline:2px solid var(--text);outline-offset:1px}

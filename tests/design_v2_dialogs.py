@@ -40,6 +40,7 @@ def main():
                     page.add_style_tag(url="design-v2-dialogs.css")
                     page.add_script_tag(url="design-v2-dialogs.js")
                 page.locator("#open-named-queues").click()
+                page.locator(".queue-overview-card-open").first.click()
                 expect(page.locator("#queues-dialog[open]")).to_be_visible()
                 assert not page.locator("#queues-dialog").evaluate("el=>el.matches(':modal')")
                 expect(page.locator("#queue-selected-name")).to_have_text("Night transfers")
@@ -51,7 +52,7 @@ def main():
                 page.locator("#queue-end-enabled").check()
                 page.locator("#queue-start-clock select").first.select_option("23", force=True)
                 page.locator("#queue-end-clock select").first.select_option("05", force=True)
-                expect(page.locator(".v2-timeline-track > span")).to_have_count(2)
+                expect(page.locator(".queue-timeline-band:visible")).to_have_count(2)
                 expect(page.locator(".v2-timeline-marker")).to_have_count(2)
                 page.locator("#queue-tab-files").click()
                 assert page.evaluate("""() => {

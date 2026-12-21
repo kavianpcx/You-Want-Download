@@ -404,10 +404,10 @@ function renderView(next){
  }
  const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting or paused',
   completed:'Completed',error:'Failed'};
- const isLibrary=view!=='settings'&&view!=='updates'&&view!=='queues';
+ const isLibrary=view!=='settings'&&view!=='updates'&&view!=='queues'&&view!=='queue-overview';
  $('page-title').textContent=labels[view]||'Downloads';
  $('page-title').closest('.toolbar').hidden=!isLibrary;
- for(const sec of ['downloads','settings','updates']){
+ for(const sec of ['downloads','settings','updates','queue-overview']){
   const pane=$(sec+'-screen');
   const active=sec==='downloads'?isLibrary:sec===view;
   pane.hidden=!active;pane.classList.toggle('active-screen',active);
@@ -415,15 +415,22 @@ function renderView(next){
  if(view==='settings'&&previous!=='settings'){
   hydrateSettings();$('settings-scroll').scrollTop=0;if(!isV2()||['proxy','connection'].includes(settingsTab))void loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting();
  }
+ if(next==='queue-overview')window.ywdQueueOverview?.render();
  if(document.documentElement.dataset.interfaceDesign==='v2'){
   document.documentElement.dataset.v2View=next;
   const queueBtn=$('open-named-queues');
-  queueBtn.classList.toggle('selected',next==='queues');
+  queueBtn.classList.toggle('selected',next==='queues'||next==='queue-overview');
   if(next==='queues'){
    queueBtn.setAttribute('aria-current','page');
    window.ywdDesignV2Queues?.open(window.ywdDesignV2QueueTarget||'',{routed:true});
    window.ywdDesignV2QueueTarget='';
-  }else {queueBtn.removeAttribute('aria-current');window.ywdDesignV2Queues?.close({routed:true})}
+  }else {window.ywdDesignV2Queues?.close({routed:true});if(next==='queue-overview'){queueBtn.classList.add('selected');queueBtn.setAttribute('aria-current','page');}else queueBtn.removeAttribute('aria-current');}
+ }
+ if(!isV2()){
+  const queueBtn=$('open-named-queues');
+  queueBtn.classList.toggle('selected',next==='queues'||next==='queue-overview');
+  if(next==='queues'||next==='queue-overview')queueBtn.setAttribute('aria-current','page');else queueBtn.removeAttribute('aria-current');
+  if(next!=='queues')window.ywdOriginalQueuePage?.close();
  }
  renderList();
 }

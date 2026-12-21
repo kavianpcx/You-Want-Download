@@ -67,6 +67,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
    p.evaluate("report('Settings saved.','success')")
    expect(p.locator('#toast-copy')).to_have_text({'en':'Settings saved.','fa':'تنظیمات ذخیره شد.','ar':'حُفظت الإعدادات.'}[lang])
    p.locator('#open-named-queues').click()
+   p.locator(".queue-overview-card-open").first.click()
    p.locator('#queues-dialog[open]').wait_for()
    expect(p.locator('#queue-selected-name')).to_have_text('Night transfers')
    expect(p.locator('#queue-list')).to_be_hidden()

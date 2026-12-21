@@ -370,3 +370,34 @@ html[data-interface-design="v2"] #details :is(#detail-path,#detail-url){
 @media (max-width:380px){
  #download-properties .properties-body .properties-transfer{grid-template-columns:minmax(0,1fr)}
 }
+
+/* Original: preserve the 48px virtual list contract and its column layout.
+   A quieter, shorter track leaves the filename and exact byte figures in front. */
+html:not([data-interface-design="v2"]) #download-list .download-row .file-text strong{
+ font-weight:600;line-height:1.35;
+}
+html:not([data-interface-design="v2"]) #download-list .download-row .file-text small{
+ color:var(--muted);line-height:1.3;
+}
+html:not([data-interface-design="v2"]) #download-list .download-row .bar-track{
+ block-size:4px;max-inline-size:220px;
+}
+html:not([data-interface-design="v2"]) #download-list .download-row .progress-description{
+ max-inline-size:220px;margin-block-start:4px;line-height:1.25;
+}
+html:not([data-interface-design="v2"]) #download-list .download-row[aria-selected="true"]{
+ background:var(--accent-bg);color:var(--text);box-shadow:none;
+ border-inline-start:2px solid var(--accent);
+ padding-inline-start:calc(var(--original-list-row-inset, 12px) - 2px);
+}
+@media (max-width:895px){
+ html:not([data-interface-design="v2"]) #download-list .download-row{--original-list-row-inset:9px}
+}
+html:not([data-interface-design="v2"]) #download-list .download-row:focus-visible{
+ outline:2px solid var(--accent);outline-offset:-2px;
+}
+@media(forced-colors:active){
+ html:not([data-interface-design="v2"]) #download-list .download-row[aria-selected="true"]{
+  border-inline-start-color:Highlight;
+ }
+}

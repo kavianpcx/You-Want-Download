@@ -53,7 +53,7 @@ def exercise(port):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.add_init_script(BRIDGE)
         page.goto(f"http://127.0.0.1:{port}/")
-        page.get_by_role("button", name="Queues",exact=True).click()
+        page.evaluate("window.openYwdQueues()")
         manager=page.get_by_role("dialog",name="Queues",exact=True)
         manager.get_by_role("tab",name="Files in the queue").click()
         launch=manager.get_by_role("button",name="Add downloads",exact=True)

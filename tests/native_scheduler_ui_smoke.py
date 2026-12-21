@@ -61,7 +61,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=DIST)) as ser
         page.add_init_script(BRIDGE)
         base=f'http://127.0.0.1:{server.server_port}'
         page.goto(base)
-        page.get_by_role('button',name='Queues',exact=True).click()
+        page.evaluate("window.openYwdQueues()")
         page.wait_for_function('fixture.opened.length===1')
         expect(page.locator('#queues-dialog')).not_to_be_visible()
         expect(page.locator('#downloads-screen')).to_be_visible()

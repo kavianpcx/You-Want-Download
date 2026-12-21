@@ -112,7 +112,7 @@ def run(port):
         page.goto(f"http://127.0.0.1:{port}/")
         manager = page.get_by_role("dialog", name="Queues")
         open_queues = page.get_by_role("button", name="Queues", exact=True)
-        open_queues.click()
+        page.evaluate("window.openYwdQueues()")
         expect(manager.get_by_role("tab", name="Schedule")).not_to_be_visible()
         expect(manager.get_by_role("button", name="Start selected queue")).not_to_be_visible()
         expect(manager.get_by_role("heading", name="No queues yet")).to_be_visible()
@@ -171,7 +171,7 @@ def run(port):
 
         assert page.evaluate("test.items.find(j=>j.id==='two').downloaded")==2048
         expect(parent_menu).not_to_be_visible()
-        open_queues.click()
+        page.evaluate("window.openYwdQueues()")
         expect(manager.get_by_text("2 held · 2 total")).to_be_visible()
         edit = manager.get_by_role("button", name="Rename queue: Work files")
         expect(edit.locator("svg use")).to_have_attribute("href","#i-queue-edit")
@@ -202,7 +202,7 @@ def run(port):
         clock("Start","23","15")
         clock("End","02","30")
         timeline = manager.locator("#queue-timeline")
-        expect(timeline.locator(".queue-timeline-band")).to_have_count(2)
+        expect(timeline.locator(".queue-timeline-band:visible")).to_have_count(2)
         expect(timeline.locator('[data-queue-event="start"] bdi')).to_have_text("23:15")
         expect(timeline.locator('[data-queue-event="stop"] bdi')).to_have_text("02:30")
         expect(timeline.locator("#queue-timeline-next")).to_be_visible()
@@ -221,8 +221,8 @@ def run(port):
         for day in ("Monday","Friday"):
             manager.get_by_role("checkbox", name=day).check()
         clock("End","20","45")
-        expect(timeline.locator(".queue-timeline-band")).to_have_count(0)
-        expect(timeline.locator(".queue-timeline-marker")).to_have_count(1)
+        expect(timeline.locator(".queue-timeline-band:visible")).to_have_count(0)
+        expect(timeline.locator(".queue-timeline-marker:visible")).to_have_count(1)
         expect(timeline.locator('[data-queue-event="stop"] bdi')).to_have_text("20:45")
         manager.get_by_role("button", name="Save schedule").click()
         expect(manager.get_by_text("Weekly schedule saved.")).to_be_visible()

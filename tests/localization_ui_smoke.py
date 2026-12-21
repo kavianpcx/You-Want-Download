@@ -64,7 +64,7 @@ def run(port):
         assert page.locator('#properties-name').input_value()=='Settings'
         page.locator('#properties-close').click()
         # A late-created queue dialog and queue with a name matching an English label.
-        page.locator('#open-named-queues').click()
+        page.evaluate("window.openYwdQueues()")
         expect(page.locator('#queues-heading')).to_have_text('صف‌ها')
         expect(page.locator('.scheduler-queue-name')).to_have_text('Downloads')
         expect(page.locator('#queue-selected-name')).to_have_text('Downloads')

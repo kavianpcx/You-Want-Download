@@ -242,7 +242,7 @@ html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history
 }
 html[data-interface-design="v2"] #downloads-screen :is(.file-cell,.v2-package-name){grid-area:1/1;min-inline-size:0}
 html[data-interface-design="v2"] #downloads-screen .v2-card-transfer{
- grid-area:2/1;margin-inline-start:69px;gap:0;align-self:start
+ grid-area:2/1;margin-inline-start:69px;gap:0;align-self:start;max-inline-size:272px
 }
 html[data-interface-design="v2"] #downloads-screen .v2-card-transfer :is(.progress-description,.v2-card-progress-text){display:none}
 /* Keep the rail's layout slot, but no empty track on idle or terminal rows. */
@@ -293,7 +293,7 @@ html[data-interface-design="v2"] .v2-package-meta{
 html[data-interface-design="v2"] #downloads-screen .download-row .file-text small{margin-block-start:1px}
 html[data-interface-design="v2"] #downloads-screen .multipart-prefix{flex-grow:0}
 html[data-interface-design="v2"] .v2-card-transfer{display:grid;min-inline-size:0;gap:5px}
-html[data-interface-design="v2"] .v2-card-transfer .bar-track{height:6px;background:var(--v2-hover)}
+html[data-interface-design="v2"] #downloads-screen .v2-card-transfer .bar-track{block-size:4px;background:var(--v2-hover)}
 html[data-interface-design="v2"] #downloads-screen [data-v2-progress=active] .bar-fill{background:var(--v2-graph)}
 html[data-interface-design="v2"] #downloads-screen [data-v2-progress=retained] .bar-fill{
  background:color-mix(in srgb,var(--v2-graph) 45%,var(--v2-secondary));transition:none
@@ -328,7 +328,7 @@ html[data-interface-design="v2"] #downloads-screen .v2-state-pill>span{min-inlin
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill svg{display:none}
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill.downloading{--v2-card-state:var(--v2-graph)}
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill.completed{--v2-card-state:var(--v2-success)}
-html[data-interface-design="v2"] #downloads-screen .v2-state-pill:is(.paused,.queued,.held){--v2-card-state:var(--v2-warning)}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill:is(.paused,.held){--v2-card-state:var(--v2-warning)}
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill.error{--v2-card-state:var(--v2-error)}
 html[data-interface-design="v2"] .download-row:has(.status-chip.completed) .bar-fill{background:var(--v2-success)}
 html[data-interface-design="v2"] .download-row:has(.status-chip.paused) .bar-fill{background:var(--v2-warning)}

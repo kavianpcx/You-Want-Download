@@ -62,6 +62,7 @@ def main():
             queues=browser.new_page(viewport={"width":1440,"height":900})
             preflight(queues,url,QUEUE_BRIDGE)
             queues.locator('#open-named-queues').click()
+            queues.locator(".queue-overview-card-open").first.click()
             expect(queues.locator('#queues-dialog[open]')).to_be_visible()
             assert style(queues,'.scheduler-header h2') [0:2] == [28,600]
             assert style(queues,'.scheduler-choice label')[0:2] == [13,400]

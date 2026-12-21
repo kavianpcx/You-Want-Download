@@ -35,7 +35,7 @@ def check(page, base):
     }}};
     """)
     page.goto(base)
-    page.get_by_role("button", name="Queues", exact=True).click()
+    page.evaluate("window.openYwdQueues()")
     dialog = page.get_by_role("dialog", name="Queues")
     once = dialog.get_by_role("radio", name="Once")
     repeat = dialog.get_by_role("radio", name="Repeat on selected days")

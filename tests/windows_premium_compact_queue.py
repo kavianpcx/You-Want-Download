@@ -97,6 +97,7 @@ def verify(exe,out,commit):
                     assert abs(outer.width()-width)<=2 and abs(outer.height()-height)<=2, rect_box(outer)
                     w.set_focus()
                     pick(w,'Queues',('Button',),False,12).click_input()
+                    pick(w,'Open queue: '+QUEUE,('Button',),True,8).click_input()
                     pick(w,'Select queue',('ComboBox','Button'),False,8)
                     def tab(name,mode):
                         pick(w,name,('TabItem','Button'),False,8).click_input()

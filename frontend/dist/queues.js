@@ -55,7 +55,8 @@
  });
  let queueListKey='', scheduleKey='', calendarDate=null, calendarTopLayer=false;
  const currentQueue=()=>available.find(x=>x.id===managerPicker.value);
- const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&matchMedia('(min-width:1100px)').matches;
+ const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&matchMedia('(min-width:1100px)').matches||
+   manager.classList.contains('queue-original-page')&&matchMedia('(min-width:1280px)').matches;
  let currentTab=0;
  const scheduleTimeZone=()=>scheduleMode.checked?(currentQueue()?.weeklySchedule?.timeZone||scheduleZone):scheduleZone;
 
@@ -84,6 +85,7 @@
    };
  });
  matchMedia('(min-width:1100px)').addEventListener('change',()=>{if(manager.classList.contains('v2-queues-page'))showTab(currentTab)});
+ matchMedia('(min-width:1280px)').addEventListener('change',()=>{if(manager.classList.contains('queue-original-page'))showTab(currentTab)});
  const queueRows=new Map();
  const modernWorkspace=()=>manager.classList.contains('v2-queues-page');
  function selectedQueueButton(){
@@ -210,35 +212,169 @@
    return [q?.scheduledAt&&'Starts '+localFormat.format(new Date(q.scheduledAt)),q?.stopAt&&'Stops '+localFormat.format(new Date(q.stopAt))].filter(Boolean).join(' · ')||'No schedule set.';
  }
  const schedulePreview=byId('queue-timeline');
- let schedulePreviewKey='';
+ const previewTrack=schedulePreview.querySelector('.queue-timeline-track');
+ const previewBands=el('div','queue-timeline-bands');
+ const bands=[el('span','queue-timeline-band'),el('span','queue-timeline-band')];
+ previewBands.append(...bands);
+ bands[0].setAttribute('role','slider');
+ bands[0].setAttribute('aria-label','Move scheduled interval');
+ bands[0].setAttribute('aria-valuemin','0');
+ bands[0].setAttribute('aria-valuemax','1439');
+ bands[1].setAttribute('aria-hidden','true');
+ previewTrack.append(previewBands);
+ const position=value=>value/14.4+'%';
+ const minutes=time=>{const [hour,minute]=time.split(':').map(Number);return hour*60+minute;};
+ const dragTime=value=>[Math.floor(value/60),value%60].map(n=>String(n).padStart(2,'0')).join(':');
+ const clampMinute=value=>Math.max(0,Math.min(1439,value));
+ let schedulePreviewKey='', timelineDrag=null;
+ const previewEdges=[
+   {kind:'start',toggle:startEnabled,clock:scheduleTime,controls:startControls},
+   {kind:'stop',toggle:endEnabled,clock:endTime,controls:endControls}
+ ];
+ for(const edge of previewEdges){
+   const {kind}=edge;
+   edge.caption=schedulePreview.querySelector('[data-queue-event="'+kind+'"]');
+   edge.handle=el('span','queue-timeline-marker');
+   edge.handle.dataset.event=kind;
+   edge.handle.hidden=true;
+   edge.handle.tabIndex=-1;
+   edge.handle.setAttribute('role','slider');
+   edge.handle.setAttribute('aria-label',kind==='start'?'Start time':'Stop time');
+   edge.handle.setAttribute('aria-valuemin','0');
+   edge.handle.setAttribute('aria-valuemax','1439');
+   previewTrack.append(edge.handle);
+   edge.handle.addEventListener('keydown',event=>{
+     if(edge.handle.tabIndex===-1||timelineDrag||event.altKey||event.ctrlKey||event.metaKey)return;
+     const old=minutes(edge.clock.value), step=event.shiftKey?15:1;
+     const targets={ArrowLeft:old-step,ArrowDown:old-step,ArrowRight:old+step,ArrowUp:old+step,PageDown:old-60,PageUp:old+60,Home:0,End:1439};
+     if(!Object.hasOwn(targets,event.key))return;
+     event.preventDefault();
+     setDraftMinute(edge,targets[event.key]);
+   });
+   edge.handle.addEventListener('pointerdown',event=>{
+     if(busy||edge.handle.tabIndex===-1||!event.isPrimary||event.button!==0||timelineDrag)return;
+     const bounds=previewTrack.getBoundingClientRect();
+     if(!bounds.width)return;
+     event.preventDefault();
+     edge.handle.focus({preventScroll:true});
+     edge.handle.setPointerCapture(event.pointerId);
+     timelineDrag={edge,id:event.pointerId,original:edge.clock.value,x:event.clientX,width:bounds.width,queue:managerPicker.value};
+   });
+   edge.handle.addEventListener('pointermove',event=>{
+     if(timelineDrag?.id!==event.pointerId||timelineDrag.edge!==edge||!sameTimelineDraft(timelineDrag))return;
+     const {x,width,original}=timelineDrag;
+     setDraftMinute(edge,minutes(original)+Math.round((event.clientX-x)*1440/width));
+   });
+   edge.handle.addEventListener('pointerup',event=>{
+     if(timelineDrag?.id===event.pointerId&&timelineDrag.edge===edge)finishTimelineDrag(false);
+   });
+   for(const kind of ['pointercancel','lostpointercapture']){
+     edge.handle.addEventListener(kind,event=>{
+       if(timelineDrag?.id===event.pointerId&&timelineDrag.edge===edge)finishTimelineDrag(true);
+     });
+   }
+ }
+ function interval(){
+   if(!previewEdges.every(edge=>edge.toggle.checked&&edge.clock.value))return null;
+   const values=previewEdges.map(edge=>minutes(edge.clock.value));
+   return values[0]===values[1]?null:values;
+ }
+ function rotateInterval(values,delta){
+   const wrap=minute=>(minute%1440+1440)%1440;
+   for(const [index,edge] of previewEdges.entries())edge.controls.set(dragTime(wrap(values[index]+delta)));
+   syncSchedulePreview();
+ }
+ for(const band of bands){
+   band.addEventListener('pointerdown',event=>{
+     if(busy||!event.isPrimary||event.button!==0||timelineDrag)return;
+     const values=interval(),width=previewTrack.getBoundingClientRect().width;
+     if(!values||!width)return;
+     event.preventDefault();
+     bands[0].focus({preventScroll:true});
+     // Capture on the persistent scale node, not a band that may be hidden
+     // after an overnight interval is moved across the day boundary.
+     previewTrack.setPointerCapture(event.pointerId);
+     timelineDrag={handle:previewTrack,id:event.pointerId,values,x:event.clientX,width,queue:managerPicker.value};
+   });
+ }
+ previewTrack.addEventListener('pointermove',event=>{
+   const drag=timelineDrag;
+   if(drag?.id!==event.pointerId||!drag.values||!sameTimelineDraft(drag))return;
+   rotateInterval(drag.values,Math.round((event.clientX-drag.x)*1440/drag.width));
+ });
+ previewTrack.addEventListener('pointerup',event=>{
+   if(timelineDrag?.id===event.pointerId&&timelineDrag.values)finishTimelineDrag(false);
+ });
+ for(const type of ['pointercancel','lostpointercapture']){
+   previewTrack.addEventListener(type,event=>{
+     if(timelineDrag?.id===event.pointerId&&timelineDrag.values)finishTimelineDrag(true);
+   });
+ }
+ bands[0].addEventListener('keydown',event=>{
+   if(busy||timelineDrag||event.altKey||event.ctrlKey||event.metaKey)return;
+   const values=interval();
+   if(!values)return;
+   const step=event.shiftKey?15:1;
+   const offsets={ArrowLeft:-step,ArrowDown:-step,ArrowRight:step,ArrowUp:step,PageDown:-60,PageUp:60,Home:-values[0],End:1439-values[0]};
+   if(!Object.hasOwn(offsets,event.key))return;
+   event.preventDefault();rotateInterval(values,offsets[event.key]);
+ });
+ function sameTimelineDraft(drag){
+   return manager.open&&managerPicker.value===drag.queue&&(drag.edge?drag.edge.toggle.checked:!!interval());
+ }
+ function finishTimelineDrag(restore){
+   const drag=timelineDrag;
+   if(!drag)return;
+   timelineDrag=null;
+   if(restore&&sameTimelineDraft(drag)){
+     if(drag.edge)setDraftMinute(drag.edge,minutes(drag.original));
+     else rotateInterval(drag.values,0);
+   }
+   const handle=drag.edge?.handle||drag.handle;
+   if(handle.hasPointerCapture(drag.id))handle.releasePointerCapture(drag.id);
+ }
+ function setDraftMinute(edge,value){
+   const time=dragTime(clampMinute(value));
+   if(edge.clock.value===time)return;
+   edge.controls.set(time);syncSchedulePreview();
+ }
+ manager.addEventListener('keydown',event=>{
+   if(event.key!=='Escape'||!timelineDrag)return;
+   event.preventDefault();event.stopPropagation();finishTimelineDrag(true);
+ },true);
+ manager.addEventListener('close',()=>finishTimelineDrag(false));
  function syncSchedulePreview(){
-   const start=startEnabled.checked?scheduleTime.value:'';
-   const stop=endEnabled.checked?endTime.value:'';
-   const key=start+'|'+stop;
+   if(timelineDrag&&(!sameTimelineDraft(timelineDrag)||busy))finishTimelineDrag(false);
+   const times=previewEdges.map(edge=>edge.toggle.checked?edge.clock.value:'');
+   const [a,b]=times.map(time=>time?minutes(time):null);
+   const key=times.join('|')+'|'+busy;
    if(key===schedulePreviewKey)return;
    schedulePreviewKey=key;
-   const minutes=time=>{const [hour,minute]=time.split(':').map(Number);return hour*60+minute;};
-   const a=start?minutes(start):null,b=stop?minutes(stop):null;
    const overnight=a!==null&&b!==null&&b<a;
-   const track=schedulePreview.querySelector('.queue-timeline-track');
-   const position=value=>value/14.4+'%';
-   const pieces=[];
-   if(a!==null&&b!==null&&a!==b){
-     for(const [from,to] of overnight?[[a,1440],[0,b]]:[[a,b]]){
-       if(from===to)continue;
-       const band=el('span','queue-timeline-band');
-       band.style.left=position(from);band.style.width=position(to-from);pieces.push(band);
-     }
+   const ranges=a===null||b===null||a===b?[]
+     :(overnight?[[a,1440],[0,b]]:[[a,b]]).filter(([from,to])=>from<to);
+   for(const [index,band] of bands.entries()){
+     const range=ranges[index];
+     band.hidden=!range;
+     if(range){band.style.left=position(range[0]);band.style.width=position(range[1]-range[0]);}
    }
-   for(const [kind,time,offset] of [['start',start,a],['stop',stop,b]]){
-     const label=schedulePreview.querySelector('[data-queue-event="'+kind+'"]');
-     label.hidden=offset===null;
-     label.querySelector('bdi').textContent=time;
+   bands[0].tabIndex=ranges.length&&!busy?0:-1;
+   bands[0].setAttribute('aria-disabled',String(busy));
+   if(ranges.length){
+     bands[0].setAttribute('aria-valuenow',String(a));
+     bands[0].setAttribute('aria-valuetext',times.join(' – '));
+   }
+   for(const [i,offset] of [a,b].entries()){
+     const {caption,handle}=previewEdges[i];
+     caption.hidden=handle.hidden=offset===null;
+     caption.querySelector('bdi').textContent=times[i];
+     handle.tabIndex=offset===null||busy?-1:0;
+     handle.setAttribute('aria-disabled',String(busy));
      if(offset===null)continue;
-     const marker=el('span','queue-timeline-marker');
-     marker.dataset.event=kind;marker.style.left=position(offset);pieces.push(marker);
+     handle.style.left=position(offset);
+     handle.setAttribute('aria-valuenow',String(offset));
+     handle.setAttribute('aria-valuetext',times[i]);
    }
-   track.replaceChildren(...pieces);
    byId('queue-timeline-next').hidden=!overnight;
    schedulePreview.hidden=a===null&&b===null;
  }
@@ -430,25 +566,26 @@
  deletePrompt.setAttribute('aria-labelledby','queue-delete-heading');
  deletePrompt.innerHTML='<div class="dialog-content"><h2 id="queue-delete-heading">Delete queue?</h2><p id="queue-delete-description"></p><p id="queue-delete-feedback" class="queue-feedback" role="status"></p><div class="dialog-buttons"><button id="queue-delete-cancel" class="secondary-btn">Cancel</button><button id="queue-delete-confirm" class="primary-btn">Delete queue</button></div></div>';
  document.body.append(deletePrompt);
- byId('queue-delete-cancel').onclick=()=>deletePrompt.close();
- let deleteID='';
- function promptDelete(q){
+ byId('queue-delete-cancel').onclick=()=>{deletePrompt.close();overviewDeleteInvoker?.focus()};
+ let deleteID='', overviewDeleteInvoker=null;
+ window.ywdConfirmQueueOverviewDelete=(id,focus)=>promptDelete(available.find(q=>q.id===id),focus);
+ function promptDelete(q,invoker=null){
    if(!q||busy)return;
-   deleteID=q.id;
+   deleteID=q.id;overviewDeleteInvoker=invoker;
    byId('queue-delete-description').textContent=`Delete “${q.name}” and its schedule? Downloads and partial progress will stay in the app.`;
    byId('queue-delete-feedback').textContent='';
    deletePrompt.showModal();byId('queue-delete-cancel').focus();
  };
  byId('queue-delete-confirm').onclick=async()=>{
    if(busy||!deleteID)return;
-   const id=deleteID,confirm=byId('queue-delete-confirm');confirm.disabled=true;
+   const id=deleteID,confirm=byId('queue-delete-confirm'),invoker=overviewDeleteInvoker;confirm.disabled=true;
    busy=true;let deleted=false;
    try {
      await call('DeleteQueue',id);
      deletePrompt.close();toggleCreate(false);await refreshFromBackend();
      setFeedback(manager,'Queue deleted. Downloads kept.');deleted=true;
    }catch(error){byId('queue-delete-feedback').textContent=error?.message||String(error)}
-   finally{confirm.disabled=false;busy=false;renderManager();if(deleted)selectedQueueButton().focus()}
+   finally{confirm.disabled=false;busy=false;renderManager();if(deleted&&invoker){byId('queue-overview-new').focus();window.ywdDesignV2UpdateShell?.();}else if(deleted)selectedQueueButton()?.focus()}
  };
 
  const assignment=document.createElement('dialog');
@@ -953,6 +1090,7 @@
    state.queues=nextQueues;
    jobs=nextJobs;jobsVersion++;
    if (manager.open) renderManager();
+   window.ywdQueueOverview?.render();
  }
  window.syncNamedQueueState=sync;
  sync(state);
@@ -1096,10 +1234,10 @@
    sync(next);
  }
  async function openManager(id='') {
-   if(busy||document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
+   if(busy||document.querySelector('dialog[open]:not(#queues-dialog)'))return;
    if(manager.open){
      // The always-visible V2 queue rail must switch the current page in place.
-     if(id&&manager.classList.contains('v2-queues-page')&&available.some(q=>q.id===id))selectQueue(id);
+     if(id&&available.some(q=>q.id===id))selectQueue(id);
      return;
    }
    selectedQueue=id||selectedQueue;
@@ -1108,6 +1246,7 @@
    scheduleKey='';toggleCalendar(false);showTab(id||modernWorkspace()?1:0);
    setFeedback(manager,'');
    managerPicker.value=available.some(q=>q.id===selectedQueue)?selectedQueue:'';
+   overviewBack.hidden=!!queueCompanion||!(originalInline||modernWorkspace());
    manager.showModal();
    renderManager();
    await run(manager,async()=>{
@@ -1196,7 +1335,26 @@
  }
  window.openYwdQueues=openScheduler;
  window.openYwdQueuesInline=openManager;
- byId('open-named-queues').onclick=()=>openScheduler();
+ let originalInline = false;
+ window.ywdOriginalQueuePage = {
+   async open(id){
+     if(manager.open&&!originalInline)manager.close();
+     if(!originalInline){
+       document.querySelector('.main').append(manager);
+       manager.classList.add('queue-original-page');
+       manager.setAttribute('role','region');
+       manager.showModal=()=>manager.show();
+       manager.querySelector('[data-queue-dismiss]').hidden=true;
+       originalInline=true;
+     }
+     return openManager(id);
+   },
+   close(){if(originalInline&&manager.open)manager.close();}
+ };
+ byId('open-named-queues').onclick=()=>window.ywdQueueOverview?.open();
+ const overviewBack=byId('queue-overview-back');
+ overviewBack.onclick=()=>window.ywdQueueOverview?.open(true);
+ overviewBack.hidden=!!queueCompanion;
  manager.querySelectorAll('[data-queue-dismiss]').forEach(button=>button.onclick=()=>{if(!busy)manager.close()});
  manager.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
  if(queueCompanion){

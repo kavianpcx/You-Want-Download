@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="theme-glyphs.js"></script><script defer src="locale-copy.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="design-v2-locales.js"></script><script defer src="design-v2.js"></script><script defer src="design-v2-downloads.js"></script><script defer src="design-v2-settings.js"></script><script defer src="design-v2-dialogs.js"></script><script defer src="file-icons.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script><script defer src="temporary-cleanup.js"></script><link rel="stylesheet" href="temporary-cleanup.css"><link rel="stylesheet" href="design-v2.css"><link rel="stylesheet" href="design-v2-system.css"><link rel="stylesheet" href="design-v2-downloads.css"><link rel="stylesheet" href="design-v2-settings.css"><link rel="stylesheet" href="design-v2-dialogs.css"><link rel="stylesheet" href="application-brand.css"><link rel="stylesheet" href="design-v2-overlays.css"><link rel="stylesheet" href="design-v2-scrollbars.css"><link rel="stylesheet" href="browser-setup.css"></head>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self'; img-src 'self' data:; object-src 'none'; connect-src 'none'; frame-src 'none';"><title>You Want Download</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="settings-chrome.css"><link rel="stylesheet" href="download-list.css"><link rel="stylesheet" href="queues.css"><link rel="stylesheet" href="paste.css"><link rel="stylesheet" href="updates.css"><link rel="stylesheet" href="appearance-controls.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="appearance.css"><script src="appearance.js"></script><script defer src="theme-glyphs.js"></script><script defer src="locale-copy.js"></script><script defer src="localization.js"></script><script defer src="updates.js"></script><script defer src="browser-setup.js"></script><script defer src="design-v2-locales.js"></script><script defer src="design-v2.js"></script><script defer src="design-v2-downloads.js"></script><script defer src="design-v2-settings.js"></script><script defer src="design-v2-dialogs.js"></script><script defer src="file-icons.js"></script><script defer src="app.js"></script><script defer src="paste.js"></script><script defer src="queue-overview.js"></script><script defer src="queues.js"></script><script defer src="startup-prompt.js"></script><script defer src="temporary-cleanup.js"></script><link rel="stylesheet" href="temporary-cleanup.css"><link rel="stylesheet" href="design-v2.css"><link rel="stylesheet" href="design-v2-system.css"><link rel="stylesheet" href="design-v2-downloads.css"><link rel="stylesheet" href="design-v2-settings.css"><link rel="stylesheet" href="design-v2-dialogs.css"><link rel="stylesheet" href="application-brand.css"><link rel="stylesheet" href="design-v2-overlays.css"><link rel="stylesheet" href="design-v2-scrollbars.css"><link rel="stylesheet" href="browser-setup.css"><link rel="stylesheet" href="queue-overview.css"></head>
 <body>
 <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
@@ -213,6 +213,21 @@
    <div class="setting-savebar"><span id="settings-saved-hint" role="status">Settings apply to new downloads.</span><button type="submit" class="primary-btn save-settings" title="Save settings"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save settings</span></button></div>
   </form>
  </section>
+  <section id="queue-overview-screen" class="screen queue-overview-screen" hidden aria-labelledby="queue-overview-title">
+   <header class="queue-overview-heading">
+    <div><h1 id="queue-overview-title" tabindex="-1">Queues</h1><p>Group downloads and manage when they run.</p></div>
+    <button id="queue-overview-new" class="primary-btn" type="button" aria-controls="queue-overview-create" aria-expanded="false"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>New queue</span></button>
+   </header>
+   <form id="queue-overview-create" hidden>
+    <label for="queue-overview-name">Queue name</label>
+    <div class="queue-overview-form-actions"><input id="queue-overview-name" required maxlength="80" autocomplete="off" dir="auto">
+    <button class="primary-btn" type="submit"><span>Create</span></button>
+    <button id="queue-overview-cancel" class="secondary-btn" type="button">Cancel</button></div>
+   </form>
+   <p id="queue-overview-feedback" role="status"></p>
+   <div id="queue-overview-empty" hidden><svg aria-hidden="true"><use href="#i-queue"/></svg><h2>No queues yet</h2><p>Create a queue to group downloads and run them together.</p></div>
+   <ul id="queue-overview-list" class="queue-overview-list"></ul>
+  </section>
    <section id="updates-screen" class="screen updates-screen" hidden>
     <div class="screen-heading"><h1>Updates</h1><p>Check for new versions from the official You Want Download releases.</p></div>
     <div class="update-card"><div class="update-icon"><svg><use href="#i-update"/></svg></div>
@@ -351,6 +366,7 @@
 <dialog id="queues-dialog" class="queue-dialog queue-scheduler" aria-labelledby="queues-heading">
  <div class="dialog-content scheduler-shell">
   <div class="dialog-head scheduler-header">
+   <button id="queue-overview-back" class="secondary-btn" type="button" hidden>Back to Queues</button>
    <div><h2 id="queues-heading">Queues</h2><p>Choose a queue, set when it starts, and order its downloads.</p></div>
    <button type="button" class="icon-btn" data-queue-dismiss aria-label="Close queues"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
@@ -422,9 +438,9 @@
        <span data-queue-event="stop" hidden><span>Stop</span> <bdi dir="ltr"></bdi></span>
        <span id="queue-timeline-next" hidden>Next day</span>
       </div>
-      <div class="queue-timeline-scale" dir="ltr" aria-hidden="true">
+      <div class="queue-timeline-scale" dir="ltr">
        <div class="queue-timeline-track"></div>
-       <div class="queue-timeline-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
+       <div class="queue-timeline-labels" aria-hidden="true"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span></div>
       </div>
      </div>
      <p id="queue-current" class="scheduler-current"></p>
