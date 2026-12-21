@@ -188,16 +188,27 @@ def capture(exe,out,rows=NUM_ROWS):
         try:
             backdrop_code=(
                 f'import tkinter as t; r=t.Tk(); r.title({BACKDROP!r}); '
-                'r.configure(bg="#162135"); r.attributes("-fullscreen",True); r.mainloop()')
-            backdrop=subprocess.Popen([str(Path(sys.executable).with_name('pythonw.exe')),'-c',backdrop_code])
+                'r.configure(bg="#162135"); r.attributes("-fullscreen",True); '
+                'r.update(); r.lift(); r.focus_force(); r.mainloop()')
+            backdrop=subprocess.Popen([sys.executable,'-c',backdrop_code],
+                creationflags=subprocess.CREATE_NO_WINDOW,stdout=log,stderr=log)
             blank=None
             deadline=time.monotonic()+10
-            while time.monotonic()<deadline:
-                h=win32gui.FindWindow(None,BACKDROP)
-                if h and win32gui.IsWindowVisible(h) and win32gui.GetForegroundWindow()==h:
-                    blank=h;break
+            capture_box=(work.left,work.top,work.right,work.bottom)
+            while time.monotonic()<deadline and backdrop.poll() is None:
+                h=win32gui.GetForegroundWindow()
+                if h and win32gui.IsWindowVisible(h) and win32gui.GetWindowText(h)==BACKDROP and (
+                        win32process.GetWindowThreadProcessId(h)[1]==backdrop.pid):
+                    # Check the observable pixels, not just focus/title.
+                    probe=ImageGrab.grab(bbox=capture_box).convert('RGB')
+                    if probe.getextrema()==((22,22),(33,33),(53,53)):
+                        blank=h
+                        break
                 time.sleep(.025)
-            if not blank:raise RuntimeError('Verified blank foreground backdrop was unavailable')
+            result['blank_backdrop_pixels_verified']=blank is not None
+            if not blank:
+                result['blank_backdrop_process_exit']=backdrop.poll()
+                raise RuntimeError('Verified blank foreground backdrop was unavailable')
             w,h=work.right-work.left,work.bottom-work.top
             w-=w%2;h-=h%2
             record=subprocess.Popen([ffmpeg,'-y','-loglevel','warning','-stats_period','0.1',
