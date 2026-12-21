@@ -432,7 +432,17 @@ def run(exe,out):
                     stalled=wait(zero,'Actual transfer speed never reached 0 B/s during the held response',9)
                     screenshot('native-active-during-stall')
                     while time.monotonic()-clock<5:time.sleep(.12)
-                    stalled_late=zero()
+                    retry_until=time.monotonic()+1.5
+                    while True:
+                        try:
+                            stalled_late=zero()
+                            break
+                        except KeyError as error:
+                            # UIA may briefly retire a descendant during enumeration.
+                            # Only retry this missing-control-type error, not a missing rail.
+                            if error.args!=(None,) or time.monotonic()>=retry_until:
+                                raise
+                            time.sleep(.10)
                     assert stalled_late,'Active progress or the actual zero-rate state disappeared in the stall'
                     stall_seconds=time.monotonic()-clock
                     assert server.sent==bytes_before, ('Server wrote during deliberate stall', bytes_before, server.sent)

@@ -356,17 +356,32 @@ def run(exe,out):
                             wnd=wait_for_omnibox(desk,image,onboarding)
                             assert wait(clipboard_text,'Address missing after browser onboarding',5)==expected
                             wnd.set_focus()
-                            if 'extensions' in wnd.window_text().lower():
+                            old_caption = wnd.window_text().lower()
+                            if 'extensions' in old_caption or "what's new" in old_caption:
                                 # The warm check must navigate again; it can't
                                 # inherit the cold Extensions tab as a pass.
                                 send_keys('^t',pause=.12)
-                                wait(lambda:'extensions' not in wnd.window_text().lower(),
-                                     f'{bid} {phase}: could not leave the existing Extensions tab',7)
+                                wait(lambda: wnd.window_text().lower()!=old_caption and
+                                     'extensions' not in wnd.window_text().lower(),
+                                     f'{bid} {phase}: browser did not open a new tab',7)
                             # The operator's documented browser action: paste the actual copied
                             # text. The test does not send an alternative target or change policy.
-                            send_keys('^l',pause=.12)
-                            send_keys('^v',pause=.12)
-                            send_keys('{ENTER}',pause=.12)
+                            def paste_in_foreground():
+                                wnd.set_focus()
+                                if ctypes.windll.user32.GetForegroundWindow()!=wnd.handle:
+                                    return False
+                                if clipboard_text()!=expected:
+                                    # Retry only while the app-copied URL remains on the clipboard.
+                                    raise AssertionError('The copied browser address changed before navigation')
+                                send_keys('^l',pause=.12)
+                                send_keys('^v',pause=.12)
+                                # New browser tabs can replace the focused pane as they finish
+                                # opening. Check the actual foreground before committing Enter.
+                                if ctypes.windll.user32.GetForegroundWindow()!=wnd.handle:
+                                    return False
+                                send_keys('{ENTER}',pause=.12)
+                                return True
+                            wait(paste_in_foreground,f'{bid} {phase}: browser did not retain keyboard focus',5)
                             addressed = wnd.handle
                             def opened_extensions():
                                 return next((w for w in current_windows(desk,image)
