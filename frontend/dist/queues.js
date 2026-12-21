@@ -453,7 +453,11 @@
    }
    const margin=8,gap=5;
    const leftLimit=Math.max(margin,dialog.left+margin),rightLimit=Math.min(innerWidth-margin,dialog.right-margin);
-   const upper=Math.max(margin,dialog.top+margin),lower=Math.min(innerHeight-margin,dialog.bottom-margin);
+   // The top-layer popover must not intercept compact Schedule/Files tabs.
+   const tabBottom=Math.max(0,...queueTabs.map(tab=>tab.getBoundingClientRect().bottom));
+   const upper=Math.max(margin,dialog.top+margin,tabBottom+gap),lower=Math.min(innerHeight-margin,dialog.bottom-margin);
+   calendar.style.maxHeight=Math.max(0,lower-upper)+'px';
+   calendar.style.overflowY='auto';
    const {width,height}=calendar.getBoundingClientRect();
    const left=Math.max(leftLimit,Math.min(anchor.left,rightLimit-width));
    const below=lower-anchor.bottom-gap,above=anchor.top-upper-gap;
