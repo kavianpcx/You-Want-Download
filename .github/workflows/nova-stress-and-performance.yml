@@ -1,12 +1,19 @@
 name: Nova exact-package stress and performance
 on:
   workflow_call:
+    inputs:
+      candidate-version:
+        description: Validated release version matching the exact same-run package
+        type: string
+        required: true
 permissions:
   contents: read
   actions: read
+env:
+  VERSION: ${{ inputs.candidate-version }}
 jobs:
   mixed-desktop:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ywd-v0539-preview'
     runs-on: windows-latest
     timeout-minutes: 145
     steps:
@@ -27,7 +34,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check psutil==7.0.0 pywin32==311 pywinauto==0.6.9 pillow==11.3.0
           if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
-          $assets = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-Portable.exe -Recurse)
+          $assets = @(Get-ChildItem candidate-distribution -Filter "You-Want-Download-$env:VERSION-Portable.exe" -Recurse)
           if ($assets.Count -ne 1) { throw 'Wrong candidate artifact contents' }
           $name = 'YWD-Premium-V2-Portable-QA.exe'
           $testExe = Join-Path $env:RUNNER_TEMP $name
@@ -36,7 +43,7 @@ jobs:
           $env:EXPECTED_PORTABLE = (Get-FileHash $assets[0].FullName).Hash.ToLowerInvariant()
           Set-Content -Encoding ascii (Join-Path $env:RUNNER_TEMP 'COMMIT.txt') $env:CANDIDATE
           Set-Content -Encoding ascii (Join-Path $env:RUNNER_TEMP 'SHA256SUMS.txt') "$env:EXPECTED_PORTABLE  $name"
-          $bundles = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-browser-windows-x64.zip -Recurse)
+          $bundles = @(Get-ChildItem candidate-distribution -Filter "You-Want-Download-$env:VERSION-browser-windows-x64.zip" -Recurse)
           if ($bundles.Count -ne 1) { throw 'Wrong candidate browser-bundle contents' }
           $browserDest = Join-Path $env:RUNNER_TEMP nova-browser-stress
           Expand-Archive -LiteralPath $bundles[0].FullName -DestinationPath $browserDest
@@ -51,13 +58,14 @@ jobs:
           path: evidence
           if-no-files-found: warn
   paired-settled-idle:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ywd-v0539-preview'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         dataset: [100, 1000, 5000, 10000]
+        interface: [original, v2]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -73,29 +81,30 @@ jobs:
         shell: pwsh
         env:
           DATASET: ${{ matrix.dataset }}
+          DESIGN: ${{ matrix.interface }}
           PYTHONUTF8: '1'
         run: |
           python -m pip install --disable-pip-version-check psutil==7.0.0 pywinauto==0.6.9
           if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
-          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.37-Portable.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.37/You-Want-Download-0.5.37-Portable.exe' -OutFile $old
-          $assets = @(Get-ChildItem candidate-distribution -Filter You-Want-Download-0.5.38-Portable.exe -Recurse)
+          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.38-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.38/You-Want-Download-0.5.38-Portable.exe' -OutFile $old
+          $assets = @(Get-ChildItem candidate-distribution -Filter "You-Want-Download-$env:VERSION-Portable.exe" -Recurse)
           if ($assets.Count -ne 1) { throw 'Wrong candidate artifact contents' }
           $newHash = (Get-FileHash $assets[0].FullName).Hash.ToLowerInvariant()
           # At 10k, hosted WebView process rotation can invalidate multiple
           # entire pairs. Permit two more paired attempts, never fewer valid
           # pairs or mixing membership across the timed windows.
           $extra = if ($env:DATASET -eq '10000') { 4 } else { 2 }
-          python tests/windows_settled_idle.py --baseline $old --baseline-tag v0.5.37 --baseline-sha256 610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941 --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset $env:DATASET --pairs 3 --extra-attempts $extra --out evidence
+          python tests/windows_settled_idle.py --baseline $old --baseline-tag v0.5.38 --baseline-sha256 f0c3723b2c9a73040551494cc0272933eef6179ca7ea89cde1119aa58fc3953d --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset $env:DATASET --design $env:DESIGN --pairs 3 --extra-attempts $extra --out evidence
           if ($LASTEXITCODE -ne 0) { throw 'Insufficient valid native measurements' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: nova-stageb-settled-idle-${{ matrix.dataset }}
+          name: nova-stageb-settled-idle-${{ matrix.interface }}-${{ matrix.dataset }}
           path: evidence
           if-no-files-found: warn
   connection-matrix:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ywd-v0539-preview'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -108,7 +117,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 271adeee80f53a24ff032789d28b6c4714854b25
+          ref: eb8c3aac401c8ded91a359368723e00c83376916
           path: comparison-baseline
           persist-credentials: false
       - uses: actions/setup-go@v5
@@ -123,14 +132,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p benchmark-evidence
-          cp internal/downloader/nova_matrix_test.go comparison-baseline/internal/downloader/nova_matrix_test.go
-          printf 'package downloader\nfunc setNewTransferLayout(*Job) {}\nfunc prepareTransferCache(*Job) error { return nil }\n' > comparison-baseline/internal/downloader/nova_baseline_layout_test.go
           for run in 1 2 3; do
             export YWD_NOVA_REPETITIONS=1
             if ((run % 2)); then order=(baseline candidate); else order=(candidate baseline); fi
             for which in "${order[@]}"; do
               if [[ "$which" == baseline ]]; then
-                (cd comparison-baseline && YWD_NOVA_AUTO=0 go test -timeout 10m -run '^TestNovaConnectionMatrix$' -v -count=1 ./internal/downloader) | tee "benchmark-evidence/${which}-${run}.log"
+                (cd comparison-baseline && YWD_NOVA_AUTO=1 YWD_NOVA_REQUIRE_VERIFIED=1 go test -timeout 10m -run '^TestNovaConnectionMatrix$' -v -count=1 ./internal/downloader) | tee "benchmark-evidence/${which}-${run}.log"
               else
                 YWD_NOVA_AUTO=1 YWD_NOVA_REQUIRE_VERIFIED=1 go test -timeout 10m -run '^TestNovaConnectionMatrix$' -v -count=1 ./internal/downloader | tee "benchmark-evidence/${which}-${run}.log"
               fi

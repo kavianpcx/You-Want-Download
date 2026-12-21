@@ -60,7 +60,7 @@ jobs:
           node --check frontend/dist/paste.js
           node --check frontend/dist/updates.js
           node --check frontend/dist/browser-setup.js
-          node --test tests/browser_extension_test.mjs
+          node --test tests/browser_extension_test.mjs tests/nova_browser_catalog_test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -207,7 +207,7 @@ jobs:
           Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
           Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
       - name: Record exact Windows package sizes, signatures and hashes
-        if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+        if: (github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' || github.ref == 'refs/heads/feat/ywd-v0539-preview')
         shell: pwsh
         run: |
           $setup = Get-Item "release/You-Want-Download-$env:VERSION-x64-Setup.exe"
@@ -217,7 +217,8 @@ jobs:
           }
           $limitOK = $setup.Length -le 7500000
           @{ commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; setupBudgetBytes=7500000;
-             priorSetupBytes=6792061; priorPortableBytes=18017792; setupWithinBudget=$limitOK; assets=$receipts } |
+             priorSetupBytes=$(if ($env:VERSION -eq '0.5.39') { 6193920 } else { 6792061 });
+             priorPortableBytes=$(if ($env:VERSION -eq '0.5.39') { 18251264 } else { 18017792 }); setupWithinBudget=$limitOK; assets=$receipts } |
             ConvertTo-Json -Depth 4 | Set-Content release/nova-windows-receipt.json -Encoding UTF8
           Write-Host "Setup.exe: $($setup.Length) bytes (budget 7500000; within budget: $limitOK)."
           if (-not $limitOK) { Write-Warning 'Setup exceeds the owner budget; not ready to ship.' }
@@ -261,7 +262,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Verify and package the unsigned Firefox review artifact
-        if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+        if: (github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' || github.ref == 'refs/heads/feat/ywd-v0539-preview')
         shell: pwsh
         run: |
           python tests/firefox_extension_package_test.py
@@ -269,7 +270,7 @@ jobs:
           python scripts/build-firefox-extension.py --output firefox-review
           if ($LASTEXITCODE -ne 0) { throw 'Firefox review archive build failed' }
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview'
+        if: (github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' || github.ref == 'refs/heads/feat/ywd-v0539-preview')
         with:
           name: nova-stageb-firefox-unsigned-review
           path: firefox-review/*.zip
@@ -332,7 +333,7 @@ jobs:
           if-no-files-found: ignore
       - name: Prepare exact Nova portable for native QA
         id: nova-native-ready
-        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' && steps.windows-package.outcome == 'success' }}
+        if: ${{ !cancelled() && (github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' || github.ref == 'refs/heads/feat/ywd-v0539-preview') && steps.windows-package.outcome == 'success' }}
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
@@ -429,7 +430,7 @@ jobs:
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_premium_uia_gallery.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Native-Gallery
       - uses: actions/upload-artifact@v4
-        if: ${{ always() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' }}
+        if: ${{ always() && (github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' || github.ref == 'refs/heads/feat/ywd-v0539-preview') }}
         with:
           name: nova-native-evidence
           path: nova-native/evidence/
@@ -505,12 +506,14 @@ jobs:
       artifact-name: you-want-download-windows-x64
       artifact-id: ${{ needs.windows-release.outputs.package-artifact-id }}
   nova-stress-and-performance:
-    if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' && needs.windows-release.outputs.package-artifact-id != '' }}
-    needs: [windows-release]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0539-preview' && needs.windows-release.outputs.package-artifact-id != '' }}
+    needs: [engine, windows-release]
     permissions:
       contents: read
       actions: read
     uses: ./.github/workflows/nova-stress-and-performance.yml
+    with:
+      candidate-version: ${{ needs.engine.outputs.version }}
   release:
     name: Publish tested Windows and Linux release
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)

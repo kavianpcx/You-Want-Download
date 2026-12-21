@@ -63,13 +63,13 @@ def file_sha(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def isolated_environment(root, count):
+def isolated_environment(root, count, design):
     # Independently warmed per-variant profile, retaining ordinary caching.
     config = root / "Roaming" / "YouWantDownload"
     config.mkdir(parents=True)
     (root / "Downloads").mkdir()
     (config / "startup-choice-v1").write_text("dismissed\n", encoding="utf-8")
-    (config / "interface-design").write_text("v2\n", encoding="utf-8")
+    (config / "interface-design").write_text(design + "\n", encoding="utf-8")
     jobs = []
     for i in range(count):
         name = f"Idle fixture {i:05d}.zip"
@@ -198,8 +198,10 @@ def report_benchmark(args):
                 )
                 hydration_text = any(re.search(r"loading (?:more downloads|download history)|could not load.*history", s, re.I)
                                      for s in labels)
-                if visible_content and (summary or count_text) and not hydration_text:
-                    return window, dict(visible_summary=summary, ui_a_total=count_text)
+                design_label = "Tasks" if args.design == "original" else "Search or paste a link"
+                mode_verified = any(label.strip() == design_label for label in labels)
+                if visible_content and (summary or count_text) and not hydration_text and mode_verified:
+                    return window, dict(visible_summary=summary, ui_a_total=count_text, design_label=design_label)
             time.sleep(.25)
         raise InvalidSample(f"Native full-history count, nonloading state and visible content not verified: {last[:100]}")
 
@@ -216,7 +218,7 @@ def report_benchmark(args):
 
     result = {
         "schema": 1, "candidate_commit": args.candidate_commit, "public_tag": args.baseline_tag,
-        "binary_sha256": hashes, "fixture_history_rows": args.dataset, "design": "v2",
+        "binary_sha256": hashes, "fixture_history_rows": args.dataset, "design": args.design,
         "setup": {
             "runner": os.environ.get("ImageOS"), "runner_image": os.environ.get("ImageVersion"),
             "github_run_id": os.environ.get("GITHUB_RUN_ID"), "os": platform.platform(),
@@ -313,7 +315,7 @@ def report_benchmark(args):
     pairs = []
     with tempfile.TemporaryDirectory(prefix="ywd-settled-pair-", ignore_cleanup_errors=True) as scratch:
         root = Path(scratch)
-        data = {who: isolated_environment(root / who, args.dataset) for who in executable}
+        data = {who: isolated_environment(root / who, args.dataset, args.design) for who in executable}
         for who, exe in executable.items():
             try:
                 result["priming"][who] = run(exe, *data[who], prime=True)
@@ -362,6 +364,7 @@ def main():
     parser.add_argument("--baseline-tag", default=PUBLIC_TAG)
     parser.add_argument("--candidate-commit", required=True)
     parser.add_argument("--candidate-sha256", required=True)
+    parser.add_argument("--design", choices=["original", "v2"], default="v2")
     parser.add_argument("--dataset", required=True, type=int, choices=[0, 100, 1000, 5000, 10000])
     parser.add_argument("--pairs", type=int, default=6)
     parser.add_argument("--extra-attempts", type=int, default=2)
