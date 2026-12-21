@@ -54,7 +54,7 @@ func refreshPreparedBrowserExtension() {
 }
 
 func (a *App) BrowserSetupChoices() []browsersetup.Browser {
-	return append(browsersetup.Browsers(), browsersetup.ManualChoice)
+	return append(browsersetup.Choices(), browsersetup.ManualChoice)
 }
 
 func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, error) {

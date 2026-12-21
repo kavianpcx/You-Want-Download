@@ -30,6 +30,7 @@ type Browser struct {
 	Engine      string `json:"engine"`
 	Channel     string `json:"channel,omitempty"`
 	Installed   bool   `json:"installed"`
+	Preferred   bool   `json:"preferred,omitempty"`
 	SetupURL    string `json:"setupURL,omitempty"`
 	InstallMode string `json:"installMode"`
 }

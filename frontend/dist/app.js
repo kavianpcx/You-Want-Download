@@ -63,10 +63,16 @@ function closeSelect(control,restoreFocus=false) {
  for(const option of popup.querySelectorAll('[role="option"]'))option.classList.remove('is-active');
  if(restoreFocus)trigger.focus();
 }
+function updateSelectBrand(select, control, item) {
+ if(select.id!=='browser-setup-browser')return;
+ const trigger=control.querySelector('.select-trigger');
+ trigger.dataset.browserBrand=item?.dataset.browserBrand||'';
+}
 function selectOption(select, option, emit=true) {
  select.value=option.dataset.value;
  const control=customSelects.get(select);
  control.querySelector('.select-value').textContent=option.textContent;
+ updateSelectBrand(select,control,option);
  // The open listbox is portaled to the dialog or body, not kept under the control.
  for(const item of control._selectPopup.querySelectorAll('[role="option"]')){
    item.setAttribute('aria-selected',String(item===option));
@@ -84,6 +90,7 @@ function syncCustomSelect(select) {
  const options=[...control._selectPopup.querySelectorAll('[role="option"]')];
  const selected=options.find(option=>option.dataset.value===select.value)||options[0];
  control.querySelector('.select-value').textContent=selected?.textContent||'';
+ updateSelectBrand(select,control,selected);
  for(const option of options)option.setAttribute('aria-selected',String(option===selected));
  const trigger=control.querySelector('.select-trigger');
  trigger.disabled=select.disabled||!options.some(option=>option.getAttribute('aria-disabled')!=='true');
@@ -134,6 +141,7 @@ function enhanceSelects(root=document) {
        item.setAttribute('role','option');
        item.setAttribute('aria-disabled',String(option.disabled));
        item.dataset.value=option.value;
+       if(select.id==='browser-setup-browser')item.dataset.browserBrand=option.value;
        item.textContent=option.textContent;
        item.id=popup.id+'-option-'+i;
        item.addEventListener('pointerdown',event=>event.preventDefault());

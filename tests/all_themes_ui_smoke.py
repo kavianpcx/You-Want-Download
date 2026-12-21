@@ -41,6 +41,7 @@ def run(browser, url):
             page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(url) else route.abort())
             page.add_init_script(
                 BRIDGE + f'\nlocalStorage.setItem("ywd.appearance.v1", JSON.stringify({{theme:"{theme}",language:"en"}}));'
+                "\nwindow.go.main.App.InterfaceDesign = async () => 'original';"
             )
             page.goto(url + "?existing&system-icons")
             for selector, size in ((".brand-icon", 32), (".window-app-icon", 19)):
@@ -105,6 +106,19 @@ def run(browser, url):
                 assert page.locator("#settings-scroll").evaluate("el => el.scrollWidth <= el.clientWidth + 1"), tab
                 for checkbox in page.locator("#settings-scroll input:is([type=checkbox],[type=radio]):visible").all():
                     assert checkbox.evaluate("el=>getComputedStyle(el).appearance") == "none", tab
+            page.locator('[data-settings-tab="appearance"]').click()
+            fits(page, "#appearance-settings")
+            fits(page, ".setting-savebar")
+            save_caption = page.locator(".save-settings > span")
+            assert save_caption.evaluate("""el => {
+                const b = el.getBoundingClientRect();
+                const style = getComputedStyle(el);
+                return b.width > 35 && b.height > 8 && style.clipPath === 'none';
+            }"""), (theme, width, 'visible Save settings label')
+            assert page.locator('#settings-scroll').evaluate(
+                "el => el.scrollWidth <= el.clientWidth + 1"), (theme, width)
+            if width == 1440:
+                assert page.locator("#settings-form").bounding_box()["width"] > 900, theme
             page.locator('.nav-btn[data-view="updates"]').click()
             fits(page, "#updates-screen")
             fits(page, "#check-update")

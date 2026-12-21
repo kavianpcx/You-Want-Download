@@ -67,3 +67,10 @@
 /* Settings descriptions stay readable at the supported minimum window size. */
 .settings-screen .setting-info h2{font-size:14px}
 .settings-screen .setting-info p,.settings-screen .settings-tab{font-size:12px}
+
+
+/* Original: give the theme cards room without stretching unrelated form tabs.
+   Keep the same bounded width for the navigation, scroll panel and save bar. */
+html:not([data-interface-design="v2"]) .settings-screen:has([data-setting-group="appearance"]:not([hidden])) > :is(.setting-tabs,#settings-form){
+ max-width:1100px;
+}

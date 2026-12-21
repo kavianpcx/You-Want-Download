@@ -292,20 +292,34 @@ func TestBundledChromiumIdentityCannotBeReplaced(t *testing.T) {
 func TestAdapterInstallationClaims(t *testing.T) {
 	seen := map[string]bool{}
 	for _, a := range supported {
-		if a.ID == "" || seen[a.ID] || len(a.paths) == 0 || a.SetupURL == "" {
+		if a.ID == "" || seen[a.ID] || len(a.paths) == 0 || (a.SetupURL == "" && a.InstallMode != DetectionOnly) {
 			t.Fatalf("invalid or duplicate browser descriptor: %+v", a)
 		}
 		seen[a.ID] = true
-		if a.Engine == "gecko" && (a.InstallMode != SignedXPIUnavailable || a.hostKey != "") {
+		if a.Engine == "gecko" && ((a.InstallMode != SignedXPIUnavailable && a.InstallMode != DetectionOnly) || a.hostKey != "") {
 			t.Fatalf("unsigned Gecko adapter claims install availability: %+v", a)
 		}
 		if (a.InstallMode == GuidedLocal) != (a.hostKey != "") {
 			t.Fatalf("guided installation and a native host key must come together: %+v", a)
 		}
 	}
-	for _, id := range []string{"chrome-beta", "edge-dev", "firefox-esr", "librewolf", "opera-gx"} {
+	for _, id := range []string{"chrome-beta", "edge-dev", "firefox-esr", "librewolf", "opera-gx", "arc", "tor"} {
 		if !seen[id] {
 			t.Errorf("missing candidate %s", id)
+		}
+	}
+}
+
+func TestCatalogSeparatesRecognizedAndInstalled(t *testing.T) {
+	edge, _ := Info("edge")
+	edge.Installed = true
+	choices := catalogWithDetected([]Browser{edge})
+	if len(choices) != len(supported) || choices[0] != edge {
+		t.Fatalf("installed Edge was not listed first: %+v", choices)
+	}
+	for _, b := range choices[1:] {
+		if b.Installed || b.ID == "edge" {
+			t.Fatalf("recognized catalog entry was misclassified: %+v", b)
 		}
 	}
 }

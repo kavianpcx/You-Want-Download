@@ -1,0 +1,7 @@
+# Browser identification assets
+
+These marks identify the selected third-party browser; their appearance does not imply affiliation, approval, or extension compatibility. The original brands remain the property of their respective owners; the project's MIT license does not apply to third-party marks.
+
+- Chrome, Chromium, Edge, Brave, Vivaldi, Opera, Opera GX, Yandex, Epic, Firefox Developer Edition, Firefox Nightly, Tor, and the bundled channel variants use unmodified 48-pixel files from [Browser Logos](https://github.com/alrra/browser-logos/tree/58881b84c4d73adc03c06fa2c275a7abee02d935/src). See its [legal notice](https://github.com/alrra/browser-logos/blob/58881b84c4d73adc03c06fa2c275a7abee02d935/README.md#legal) and [repository license](https://github.com/alrra/browser-logos/blob/58881b84c4d73adc03c06fa2c275a7abee02d935/LICENSE.txt). Channels with identical product branding can share assets.
+- The Firefox application icon is Mozilla's unmodified [48-pixel official desktop icon](https://github.com/mozilla-firefox/firefox/blob/main/browser/branding/official/default48.png), subject to Mozilla's [trademark policy](https://www.mozilla.org/foundation/trademarks/policy/). It identifies Firefox and Firefox ESR, not third-party derivatives.
+- `generic.svg` is an original neutral window symbol and is used provisionally where this build has no verified vendor artwork. It is not a claim of brand parity.

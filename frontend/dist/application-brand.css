@@ -1,5 +1,4 @@
-/* The approved 512px Concept B application artwork. Brand pixels are not theme
-   glyphs: never recolor, crop or surround the artwork with a second tile. */
+/* Keep the internal logo box stable across interfaces and palettes. */
 html[data-theme] :is(.window-app-icon,.brand-icon,.review-mark).app-brand,
 :is(.window-app-icon,.brand-icon,.review-mark).app-brand{
  box-sizing:border-box;inline-size:var(--app-brand-size);block-size:var(--app-brand-size);
@@ -20,3 +19,12 @@ html[data-theme] :is(.window-app-icon,.brand-icon,.review-mark).app-brand::after
  display:block;inline-size:100%;block-size:100%;object-fit:contain;object-position:center;
  pointer-events:none;user-select:none;
 }
+
+/* Internal only: keep same box and static PNG fallback, with no asset swap JS. */
+html{--nova-ui-brand:url("application-brand-classic.svg")}
+html[data-theme=cinema]{--nova-ui-brand:url("application-brand-cinema.svg")}
+html[data-theme=light]{--nova-ui-brand:url("application-brand-light.svg")}
+html[data-theme=cute]{--nova-ui-brand:url("application-brand-pink.svg")}
+html[data-theme=matrix]{--nova-ui-brand:url("application-brand-matrix.svg")}
+html[data-theme=black]{--nova-ui-brand:url("application-brand-pure-black.svg")}
+.app-brand>img{content:var(--nova-ui-brand,url("application-brand.png"))}

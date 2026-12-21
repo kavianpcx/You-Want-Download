@@ -8,3 +8,19 @@ Concept B is the approved YD mark for You Want Download. The nine source SVGs he
 - System tray: 16/32/64 px approved light and dark tray PNGs converted pixel-for-pixel into the Win32 icon bitmap layout. Windows shell contrast determines the rendition; the full-color app icon is the fallback and is also retained for update notifications.
 
 Build validation checks the approved SHA-256 hashes for the desktop and browser art and all three ICOs. Native tests exercise Windows HICON creation separately, including transparent monochrome resources. Artwork source and visual mockups are not native QA evidence; full-size Stage A PNGs stay out of the application bundle.
+
+### Internal theme identities
+
+The Windows executable, installer and external distribution retain the approved
+master artwork. The title bar, sidebar and browser review window use six offline
+SVG variants from `frontend/dist/application-brand-*.svg`. The same responsive
+vector supplies compact and regular internal sizes without changing their layout.
+The original raster remains the markup fallback. Pink (`cute`) and Pure Black
+(`black`) retain their existing preference identifiers. External browser,
+Windows file-type and third-party logos do not use these tokens.
+
+Regenerate or validate the internal SVGs from the approved editable master with
+`python3 scripts/generate_nova_internal_brand.py [--check]`. The generator keeps
+both approved silhouette paths; surfaces, palette and selective details vary.
+These six first-pass internal variants do not imply a complete replacement
+internal glyph family or native small-size visual acceptance.

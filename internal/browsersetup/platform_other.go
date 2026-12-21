@@ -8,6 +8,8 @@ import (
 	"runtime"
 )
 
+func Choices() []Browser { return Browsers() }
+
 func Browsers() []Browser { return []Browser{} }
 func Locate(string) (string, string, error) {
 	return "", "", errors.New("in-app extension setup is available on Windows")

@@ -214,18 +214,18 @@ html[data-theme="cute"] :is(.app-menu .menu:nth-child(5)>summary,.app-menu butto
 html[data-theme="cute"] :is(.app-menu .menu:nth-child(5)>summary,.app-menu button[data-command="repository"],.settings-tab[data-settings-tab="general"],.settings-tab[data-settings-tab="connection"],#refresh-adapters,.settings-tab[data-settings-tab="save"],#queue-create-form button[type=submit],.settings-tab[data-settings-tab="downloads"],#queue-tab-files,.settings-tab[data-settings-tab="proxy"],#queue-tab-schedule)::before{content:"";display:inline-block;width:15px;height:15px;flex:0 0 15px;background:currentColor;mask:var(--pink-detail-icon) center/contain no-repeat;}
 }
 
-/* Icons replace visual action captions only in Pink; accessible names remain. */
+/* Some Pink quick actions use icon-only treatment; form submission keeps its visible caption. */
 @media (forced-colors:none){
- html[data-theme="cute"] :is(#new-download,.save-settings,#check-update,#browse-directory,#action-resume,#action-pause,#queue-start,#queue-stop,#paste-start){
+ html[data-theme="cute"] :is(#new-download,#check-update,#browse-directory,#action-resume,#action-pause,#queue-start,#queue-stop,#paste-start){
   position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:36px;min-width:40px;padding-inline:8px;
  }
- html[data-theme="cute"] :is(#new-download,.save-settings,#check-update,#browse-directory,#action-resume,#action-pause,#queue-start,#queue-stop,#paste-start)>span{
+ html[data-theme="cute"] :is(#new-download,#check-update,#browse-directory,#action-resume,#action-pause,#queue-start,#queue-stop,#paste-start)>span{
   position:absolute;width:1px;height:1px;overflow:hidden;white-space:nowrap;clip-path:inset(50%);padding:0;margin:-1px;border:0;
  }
  html[data-theme="cute"] #new-download>kbd{display:none}
  html[data-theme="cute"] :is(#action-resume,#action-pause)>svg{width:20px;height:20px}
- html[data-theme="cute"] :is(#new-download,.save-settings,#check-update,#browse-directory)::before{width:20px;height:20px;flex-basis:20px}
- html[data-theme="cute"] :is(#new-download,.save-settings,#check-update,#browse-directory,#action-resume,#action-pause,#queue-start,#queue-stop,#paste-start)[title]:focus-visible::after{
+ html[data-theme="cute"] :is(#new-download,#check-update,#browse-directory)::before{width:20px;height:20px;flex-basis:20px}
+ html[data-theme="cute"] :is(#new-download,#check-update,#browse-directory,#action-resume,#action-pause,#queue-start,#queue-stop,#paste-start)[title]:focus-visible::after{
   content:attr(title);position:absolute;z-index:2;bottom:calc(100% + 5px);right:0;
   padding:4px 7px;border:1px solid var(--cute-control-border);border-radius:6px;white-space:nowrap;
   font-size:11px;background:var(--panel);color:var(--text);pointer-events:none;

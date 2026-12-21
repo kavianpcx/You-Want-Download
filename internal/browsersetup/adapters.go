@@ -47,6 +47,8 @@ var supported = []adapter{
 	chromium("thorium", "Thorium", "", chromePage, "", DetectionOnly, `Thorium\Application\thorium.exe`, `Thorium\thorium.exe`),
 	chromium("ungoogled-chromium", "ungoogled-chromium", "", chromePage, "", DetectionOnly, `ungoogled-chromium\chrome.exe`, `ungoogled-chromium\Application\chrome.exe`),
 	chromium("epic", "Epic Privacy Browser", "", chromePage, "", DetectionOnly, `Epic Privacy Browser\Application\epic.exe`, `Epic Privacy Browser\Application\chrome.exe`),
+	chromium("arc", "Arc", "", "", "", DetectionOnly, `Arc\Application\Arc.exe`, `The Browser Company\Arc\Arc.exe`),
+	adapter{Browser: Browser{ID: "tor", Name: "Tor Browser", Engine: "gecko", InstallMode: DetectionOnly}, paths: []string{`Tor Browser\Browser\firefox.exe`, `Programs\Tor Browser\Browser\firefox.exe`}},
 	gecko("firefox", "Mozilla Firefox", "", `Mozilla Firefox\firefox.exe`, `Programs\Mozilla Firefox\firefox.exe`),
 	gecko("firefox-esr", "Mozilla Firefox ESR", "ESR", `Mozilla Firefox ESR\firefox.exe`),
 	gecko("firefox-developer", "Firefox Developer Edition", "Developer Edition", `Firefox Developer Edition\firefox.exe`),
@@ -80,4 +82,21 @@ func ExtensionsPage(id string) (string, error) {
 		return a.SetupURL, nil
 	}
 	return "", errors.New("unsupported browser")
+}
+
+// catalogWithDetected keeps recognized browsers discoverable without
+// granting any capability or marking an unobserved installation as present.
+func catalogWithDetected(detected []Browser) []Browser {
+	choices := make([]Browser, 0, len(supported))
+	seen := make(map[string]bool, len(detected))
+	for _, b := range detected {
+		choices = append(choices, b)
+		seen[b.ID] = true
+	}
+	for _, a := range supported {
+		if !seen[a.ID] {
+			choices = append(choices, a.Browser)
+		}
+	}
+	return choices
 }

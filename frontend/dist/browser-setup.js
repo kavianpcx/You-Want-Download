@@ -85,6 +85,7 @@
  let busy=false, loading=false, showManual=false, choices=[], selection='', revision=0, focusFrom=null, checking=null;
  try { selection=localStorage.getItem(storageKey)||''; } catch {}
  const active=()=>choices.find(c=>c.id===browser.value);
+ const unavailable=c=>c?.id!=='manual'&&c?.installed===false;
  const errorText=e=>e?.message||String(e);
  function showStatus(target,message,state){
   target.textContent=message;
@@ -96,6 +97,7 @@
   const choice=active(), record=statuses.get(browser.value), item=prepared.get(browser.value);
   const phase=setupStates.get(browser.value);
   if(!choice)return setStatus('No supported browser was found. You can still prepare the extension manually.');
+  if(unavailable(choice))return setStatus('Installation not detected. Install this browser before setting up its extension.');
   if(record?.connected===true)return setStatus('Browser connection verified.','success');
   if(record?.state==='repair-required')return setStatus('The desktop connector needs repair. Run setup again.','warning');
   if(phase==='awaiting-browser')return setStatus('Finish installing in your browser, then test the desktop connection.');
@@ -108,7 +110,7 @@
  function toggleControls(){
   const choice=active(), item=prepared.get(browser.value), record=statuses.get(browser.value);
   const phase=setupStates.get(browser.value), hasSetup=!!(api?.SetupBrowserExtension||api?.PrepareBrowserExtension);
-  const unsupported=['detection-only','signed-xpi-unavailable'].includes(choice?.installMode);
+  const unsupported=['detection-only','signed-xpi-unavailable'].includes(choice?.installMode)||unavailable(choice);
   const page=unsupported?'':item?.page||choice?.setupURL||choice?.page||'';
   d.dataset.browserChoice=choice?.id||'';
   browser.disabled=loading||busy||!choices.length;
@@ -135,7 +137,7 @@
   portable.disabled=busy;
   prepareManual.hidden=!choice||unsupported||!!item?.directory||!api?.PrepareBrowserExtension;
   prepareManual.disabled=busy;
-  next.textContent=choice?.installMode==='signed-xpi-unavailable'?'A signed Firefox extension is not available. The Chromium package cannot be used with Firefox.':
+  next.textContent=unavailable(choice)?'Installation not detected in a recognized location.':choice?.installMode==='signed-xpi-unavailable'?'A signed Firefox extension is not available. The Chromium package cannot be used with Firefox.':
     unsupported?'This browser is detected, but compatible extension setup is not available.':
     item?.directory?'Use the prepared folder below.':
     choice?.id==='manual'?'Choose Prepare extension folder first.':'Choose Set up extension first to prepare the bundled extension.';
@@ -155,7 +157,7 @@
  }
  async function verify({report=false}={}){
   const id=browser.value, version=revision;
-  if(!id||id==='manual'||!d.open||!api?.BrowserSetupStatus)return;
+  if(!id||id==='manual'||unavailable(active())||!d.open||!api?.BrowserSetupStatus)return;
   if(checking?.id===id&&checking?.version===version)return checking.promise;
   const promise=(async()=>{
    try {
@@ -188,17 +190,18 @@
   setStatus('Checking for browsers…');
   toggleControls();
   try{
-   const detected=(await api?.BrowserSetupChoices?.()||[]).filter(c=>c?.id&&c?.name&&c.installed!==false);
+   const detected=(await api?.BrowserSetupChoices?.()||[]).filter(c=>c?.id&&c?.name);
    if(version!==revision||!d.open)return;
-   choices=detected.length?detected:[manualChoice()];
+   choices=[...detected.filter(c=>c.id!=='manual'&&!unavailable(c)),
+    ...detected.filter(unavailable), detected.find(c=>c.id==='manual')||manualChoice()];
    for(const choice of choices){
     const option=document.createElement('option');
-    option.textContent=choice.name;
+    option.textContent=unavailable(choice)?choice.name+' — Not detected':choice.name;
     option.value=choice.id;
     browser.append(option);
    }
    if(choices.some(c=>c.id===selection))browser.value=selection;
-   else if(choices.some(c=>c.id==='chrome'))browser.value='chrome';
+   else browser.value=choices.find(c=>c.preferred===true&&!unavailable(c))?.id||choices.find(c=>c.id!=='manual'&&!unavailable(c))?.id||'manual';
    statusForSelection();
   }catch(e){if(version===revision)setStatus('Could not check installed browsers: '+errorText(e),'warning')}
   finally{if(version===revision){loading=false;toggleControls();void verify()}}
@@ -226,7 +229,7 @@
  }
  button.addEventListener('click',()=>{
   const choice=active(), id=choice?.id;
-  if(!id)return;
+  if(!id||unavailable(choice))return;
   const record=statuses.get(id), item=prepared.get(id);
   if(record?.connected===true){d.close();return;}
   if(api?.BrowserSetupStatus&&record?.state!=='repair-required'&&(setupStates.get(id)==='awaiting-browser'||record?.registered||item?.nativeHandoff)){

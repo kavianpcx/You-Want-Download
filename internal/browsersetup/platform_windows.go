@@ -181,6 +181,44 @@ func registeredBrowserPath(b adapter, paths []string) string {
 	return ""
 }
 
+// defaultBrowserAdapter uses only fixed recognized HTTP association IDs.
+// It never loads an executable or treats a user association as install proof.
+func defaultBrowserAdapter() string {
+	key, err := registry.OpenKey(registry.CURRENT_USER,
+		`Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice`, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer key.Close()
+	id, _, err := key.GetStringValue("ProgId")
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(id) {
+	case "chromehtml":
+		return "chrome"
+	case "msedgehtm":
+		return "edge"
+	case "bravehtml":
+		return "brave"
+	case "vivaldihtm", "vivaldihtml":
+		return "vivaldi"
+	case "chromiumhtm", "chromiumhtml":
+		return "chromium"
+	default:
+		return ""
+	}
+}
+
+func Choices() []Browser {
+	detected := Browsers()
+	id := defaultBrowserAdapter()
+	for i := range detected {
+		detected[i].Preferred = id == detected[i].ID && detected[i].InstallMode == GuidedLocal
+	}
+	return catalogWithDetected(detected)
+}
+
 func Browsers() []Browser {
 	exes := map[string]bool{}
 	for _, b := range supported {

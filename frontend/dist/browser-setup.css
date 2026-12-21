@@ -25,18 +25,44 @@
 .browser-setup-dialog .browser-setup-head h2{font-size:20px;line-height:1.2}
 .browser-setup-dialog .browser-setup-picker{display:grid;gap:7px}
 .browser-setup-dialog .browser-setup-picker .select-trigger{position:relative;min-height:37px;padding-inline-start:34px}
-.browser-setup-dialog .browser-setup-picker .select-trigger::before{
- content:"";position:absolute;inset-inline-start:10px;inset-block-start:50%;translate:0 -50%;
- width:14px;height:14px;border:1px solid currentColor;border-radius:50%;
- background:linear-gradient(90deg,transparent 46%,currentColor 46% 54%,transparent 54%),
-            linear-gradient(0deg,transparent 46%,currentColor 46% 54%,transparent 54%);
- opacity:.65
+/* Bundled brand references are multicolor. Never tint them with the current
+   theme; unmatched vendors keep an explicitly generic browser silhouette. */
+.browser-setup-dialog :is(.select-trigger,.select-option)[data-browser-brand]::before{
+ content:"";width:18px;height:18px;pointer-events:none;
+ background:var(--browser-brand-image,url("browser-icons/generic.svg")) center / contain no-repeat;
 }
-.browser-setup-dialog[data-browser-choice=chrome] .browser-setup-picker .select-trigger::before{
- width:18px;height:18px;border:0;opacity:1;
- background:radial-gradient(circle,#4285f4 0 32%,#fff 34% 41%,transparent 44%),
-            conic-gradient(from -25deg,#ea4335 0 33.3%,#fbbc04 33.3% 66.6%,#34a853 66.6%)
+.browser-setup-dialog .select-trigger[data-browser-brand]::before{
+ position:absolute;inset-inline-start:10px;inset-block-start:50%;translate:0 -50%;
 }
+.browser-setup-dialog .select-option[data-browser-brand]{
+ display:flex;align-items:center;gap:8px;
+}
+.browser-setup-dialog .select-option[data-browser-brand]::before{display:block;flex:0 0 18px}
+.browser-setup-dialog [data-browser-brand="brave"]{--browser-brand-image:url("browser-icons/brave.png")}
+.browser-setup-dialog [data-browser-brand="brave-beta"]{--browser-brand-image:url("browser-icons/brave-beta.png")}
+.browser-setup-dialog [data-browser-brand="brave-dev"]{--browser-brand-image:url("browser-icons/brave.png")}
+.browser-setup-dialog [data-browser-brand="brave-nightly"]{--browser-brand-image:url("browser-icons/brave-nightly.png")}
+.browser-setup-dialog [data-browser-brand="chrome"]{--browser-brand-image:url("browser-icons/chrome.png")}
+.browser-setup-dialog [data-browser-brand="chrome-beta"]{--browser-brand-image:url("browser-icons/chrome-beta.png")}
+.browser-setup-dialog [data-browser-brand="chrome-canary"]{--browser-brand-image:url("browser-icons/chrome-canary.png")}
+.browser-setup-dialog [data-browser-brand="chrome-dev"]{--browser-brand-image:url("browser-icons/chrome-dev.png")}
+.browser-setup-dialog [data-browser-brand="chromium"]{--browser-brand-image:url("browser-icons/chromium.png")}
+.browser-setup-dialog [data-browser-brand="edge"]{--browser-brand-image:url("browser-icons/edge.png")}
+.browser-setup-dialog [data-browser-brand="edge-beta"]{--browser-brand-image:url("browser-icons/edge-beta.png")}
+.browser-setup-dialog [data-browser-brand="edge-canary"]{--browser-brand-image:url("browser-icons/edge-canary.png")}
+.browser-setup-dialog [data-browser-brand="edge-dev"]{--browser-brand-image:url("browser-icons/edge-dev.png")}
+.browser-setup-dialog [data-browser-brand="epic"]{--browser-brand-image:url("browser-icons/epic.png")}
+.browser-setup-dialog [data-browser-brand="firefox"]{--browser-brand-image:url("browser-icons/firefox.png")}
+.browser-setup-dialog [data-browser-brand="firefox-developer"]{--browser-brand-image:url("browser-icons/firefox-developer-edition.png")}
+.browser-setup-dialog [data-browser-brand="firefox-developer-edition"]{--browser-brand-image:url("browser-icons/firefox-developer-edition.png")}
+.browser-setup-dialog [data-browser-brand="firefox-esr"]{--browser-brand-image:url("browser-icons/firefox.png")}
+.browser-setup-dialog [data-browser-brand="firefox-nightly"]{--browser-brand-image:url("browser-icons/firefox-nightly.png")}
+.browser-setup-dialog [data-browser-brand="opera"]{--browser-brand-image:url("browser-icons/opera.png")}
+.browser-setup-dialog [data-browser-brand="opera-gx"]{--browser-brand-image:url("browser-icons/opera-gx.png")}
+.browser-setup-dialog [data-browser-brand="tor"]{--browser-brand-image:url("browser-icons/tor.png")}
+.browser-setup-dialog [data-browser-brand="vivaldi"]{--browser-brand-image:url("browser-icons/vivaldi.png")}
+.browser-setup-dialog [data-browser-brand="vivaldi-snapshot"]{--browser-brand-image:url("browser-icons/vivaldi-snapshot.png")}
+.browser-setup-dialog [data-browser-brand="yandex"]{--browser-brand-image:url("browser-icons/yandex.png")}
 .browser-setup-dialog .browser-setup-status::before{content:"";flex:0 0 8px;height:8px;border-radius:50%;align-self:center;background:currentColor}
 .browser-setup-dialog .browser-setup-status[data-setup-tone=success]::before{background:var(--good,#4fb879)}
 .browser-setup-dialog .browser-setup-status[data-setup-tone=warning]::before{background:var(--warning,#d59a56)}
