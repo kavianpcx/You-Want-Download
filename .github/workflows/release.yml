@@ -187,7 +187,14 @@ jobs:
           $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (-not $vs) { throw 'MSVC x86 SDK was not found' }
           $dev = Join-Path $vs 'VC/Auxiliary/Build/vcvars32.bat'
-          cmd.exe /s /c "`"`"$dev`" > nul && cl /nologo /W4 /O1 /LD /MT nova-controls.c /link /OUT:nova-controls.dll user32.lib gdi32.lib comctl32.lib`""
+          @"
+          @echo off
+          call "$dev" > nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /O1 /LD /MT nova-controls.c /link /OUT:nova-controls.dll user32.lib gdi32.lib comctl32.lib
+          exit /b %errorlevel%
+          "@ | Set-Content -Encoding ascii nova-build-controls.cmd
+          & cmd.exe /d /c nova-build-controls.cmd
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path nova-controls.dll -PathType Leaf)) { throw 'Nova installer native controls build failed' }
           & 'C:\Program Files (x86)\NSIS\makensis.exe' "/DAPP_VERSION=$version" installer.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed' }
