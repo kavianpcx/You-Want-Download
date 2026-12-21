@@ -248,6 +248,8 @@ Function ${Prefix}NovaOutcome
     StrCpy $NovaErrorExpanded 0
     ShowWindow $NovaErrorDetails ${SW_HIDE}
   ${EndIf}
+  GetDlgItem $0 $HWNDPARENT 1
+  ShowWindow $0 ${SW_SHOW}
   nsDialogs::Show
   ${NSD_FreeBitmap} $NovaBitmap
 FunctionEnd

@@ -108,7 +108,15 @@ static LRESULT CALLBACK control(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR
     case WM_NCDESTROY:
         RemoveWindowSubclass(w,control,token);break;
     case WM_SETTEXT:case WM_SETFONT:case WM_SETFOCUS:case WM_KILLFOCUS:
-    case BM_SETCHECK:case BM_SETSTATE:case WM_ENABLE:case WM_UPDATEUISTATE:
+    case WM_ENABLE: {
+        /* BUTTON may draw its stock frame synchronously on enable changes.
+           Keep the notification and paired native state; repaint our actual
+           disabled/enabled state before the next page frame is presented. */
+        LRESULT r=DefSubclassProc(w,msg,wp,lp);
+        RedrawWindow(w,NULL,NULL,RDW_INVALIDATE|RDW_UPDATENOW);
+        return r;
+    }
+    case BM_SETCHECK:case BM_SETSTATE:case WM_UPDATEUISTATE:
     case WM_LBUTTONUP:case WM_LBUTTONDOWN:case WM_KEYUP:case WM_KEYDOWN:
     case WM_CAPTURECHANGED: {
         LRESULT r=DefSubclassProc(w,msg,wp,lp);

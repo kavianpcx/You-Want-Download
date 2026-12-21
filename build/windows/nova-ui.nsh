@@ -228,6 +228,12 @@ Function ${P}NovaLogo
 FunctionEnd
 
 Function ${P}NovaProgress
+  ; NSIS disables these on instfiles, so they cannot perform any action.
+  ; Do not show the previous page's actions on the working screen.
+  GetDlgItem $R0 $HWNDPARENT 1
+  ShowWindow $R0 ${SW_HIDE}
+  GetDlgItem $R0 $HWNDPARENT 2
+  ShowWindow $R0 ${SW_HIDE}
   FindWindow $NovaDlg "#32770" "" $HWNDPARENT
   ${If} $NovaDlg == 0
     Return
