@@ -267,9 +267,11 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                     win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
                 window.set_focus()
                 report["checks"]["opened_exact_install_folder"] = True
-            button(window, "Close" if absent_error else "Finish").click_input()
-            rc = proc.wait(timeout=25)
-            assert (rc != 0) == bool(absent_error), f"{scenario} unexpected exit: {rc}"
+        # Stop the desktop recorder before the test window disappears.
+        # This prevents unrelated runner windows from entering the evidence.
+        button(window, "Close" if absent_error else "Finish").click_input()
+        rc = proc.wait(timeout=25)
+        assert (rc != 0) == bool(absent_error), f"{scenario} unexpected exit: {rc}"
         video_receipt(out, report, scenario)
         report["checks"][scenario] = dict(exit=rc, startup_to_welcome_seconds=round(visible_time, 3),
             install_to_outcome_seconds=round(outcome_time, 3))
@@ -279,13 +281,14 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             proc.wait(timeout=10)
 
 
-def ui_uninstall(target, out, report):
+def ui_uninstall(target, out, report, *, locked_app=False):
     exe = target / "Uninstall.exe"
     assert exe.is_file()
     desktop = Desktop(backend="win32")
     known = {w.handle for w in desktop.windows(class_name="#32770")}
     proc = subprocess.Popen([str(exe)])
-    scenario = "candidate-interactive-uninstall"
+    scenario = "candidate-locked-uninstall" if locked_app else "candidate-interactive-uninstall"
+    heading = "Uninstallation failed" if locked_app else "Uninstallation completed"
     try:
         def find():
             for candidate in desktop.windows(class_name="#32770"):
@@ -301,19 +304,29 @@ def ui_uninstall(target, out, report):
             start = time.monotonic()
             button(window, "Uninstall").click_input()
             def complete():
-                marker = window.child_window(title="Uninstallation completed", class_name="Static")
+                marker = window.child_window(title=heading, class_name="Static")
                 if marker.exists(timeout=0) and marker.is_visible():
                     return True
                 progress_evidence(out, report, window, scenario)
                 return False
-            until(complete, "Actual uninstall completion not observed", 45, interval=.02)
+            until(complete, "Actual uninstall outcome not observed", 45, interval=.02)
             elapsed = time.monotonic() - start
-            capture(out, report, window, scenario+"-success")
-            button(window, "Finish").click_input()
-            until(lambda: not window.exists(timeout=0), "Uninstaller stayed open after Finish")
-        assert proc.wait(timeout=25) == 0
-        assert not (target/EXE).exists() and not exe.exists()
-        assert readreg(UNINSTALL, "InstallLocation") is None
+            capture(out, report, window, scenario+("-error" if locked_app else "-success"))
+            if locked_app:
+                label(window, "Close You Want Download and run Uninstall again.")
+                button(window, "Show technical details").click_input()
+                button(window, "Hide technical details")
+                capture(out, report, window, scenario+"-technical-details")
+        button(window, "Close" if locked_app else "Finish").click_input()
+        until(lambda: not window.exists(timeout=0), "Uninstaller stayed open after final action")
+        if locked_app:
+            proc.wait(timeout=25)
+            assert (target/EXE).is_file() and exe.is_file(), "Failed uninstall removed the installation"
+            assert Path(readreg(UNINSTALL, "InstallLocation")).resolve() == target.resolve()
+        else:
+            assert proc.wait(timeout=25) == 0
+            assert not (target/EXE).exists() and not exe.exists()
+            assert readreg(UNINSTALL, "InstallLocation") is None
         video_receipt(out, report, scenario)
         report["checks"][scenario] = dict(remove_to_outcome_seconds=round(elapsed, 3))
     finally:
@@ -400,6 +413,11 @@ def main():
                     setup_scenario(candidate, fresh, args.out, report, "candidate-fresh", open_folder=True)
                 installed(fresh, VERSION)
                 assert digest(fresh/EXE) == image(portable)["sha256"]
+                fresh_receipt = owned_files(fresh)
+                with held_without_delete(fresh/EXE):
+                    ui_uninstall(fresh, args.out, report, locked_app=True)
+                assert owned_files(fresh) == fresh_receipt, "Failed uninstall modified owned files"
+                assert digest(downloaded) == preserve[downloaded], "Failed uninstall altered the existing download"
                 ui_uninstall(fresh, args.out, report)
                 baseline_start = time.monotonic()
                 run_setup(baseline, install, BASELINE_VERSION)
