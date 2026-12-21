@@ -44,7 +44,7 @@ static void paint(HWND w,HDC dc,UINT_PTR kind,DWORD_PTR data) {
     if(focused)border=RGB(157,195,255);
     if(check) {
         RECT box; int size=px(17,dpi);
-        box.left=rtl?r.right-size-px(1,dpi):px(1,dpi);
+        box.left=rtl?r.right-size-px(4,dpi):px(4,dpi);
         box.right=box.left+size;
         box.top=(r.bottom-size)/2;box.bottom=box.top+size;
         if ((state&3)==BST_CHECKED && enabled) {bg=RGB(41,96,203);if(!focused)border=RGB(105,162,255);}
@@ -57,7 +57,7 @@ static void paint(HWND w,HDC dc,UINT_PTR kind,DWORD_PTR data) {
             SelectObject(dc,old);DeleteObject(pen);
         }
         if(rtl)tr.right=box.left-px(8,dpi);else tr.left=box.right+px(8,dpi);
-        focus=tr; InflateRect(&focus,0,-px(3,dpi));
+        focus=box; InflateRect(&focus,px(3,dpi),px(3,dpi));
     } else {
         panel(dc,r,bg,border,px(15,dpi));
         InflateRect(&tr,-px(8,dpi),0);
@@ -72,7 +72,16 @@ static void paint(HWND w,HDC dc,UINT_PTR kind,DWORD_PTR data) {
                 (check?(rtl?DT_RIGHT:DT_LEFT):DT_CENTER)|(ui&UISF_HIDEACCEL?DT_HIDEPREFIX:0));
         if(old)SelectObject(dc,old);
     }
-    if(focused && !(ui&UISF_HIDEFOCUS)) DrawFocusRect(dc,&focus);
+    if(focused && !(ui&UISF_HIDEFOCUS)) {
+        if(check) {
+            HPEN pen=CreatePen(PS_SOLID,1,RGB(157,195,255));
+            HGDIOBJ old_pen=SelectObject(dc,pen);
+            HGDIOBJ old_brush=SelectObject(dc,GetStockObject(NULL_BRUSH));
+            int radius=px(8,dpi);
+            RoundRect(dc,focus.left,focus.top,focus.right,focus.bottom,radius,radius);
+            SelectObject(dc,old_brush);SelectObject(dc,old_pen);DeleteObject(pen);
+        } else DrawFocusRect(dc,&focus);
+    }
 }
 static LRESULT CALLBACK control(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR token, DWORD_PTR data) {
     UINT_PTR kind=data&3u;

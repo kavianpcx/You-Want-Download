@@ -1,4 +1,4 @@
-!include "LogicLib.nsh"
+﻿!include "LogicLib.nsh"
 !include "WinVer.nsh"
 !include "nova-ui.nsh"
 !define YWD_UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\YouWantDownload"
@@ -213,27 +213,30 @@ Function ${Prefix}NovaOutcome
   !insertmacro NovaButton $0 1
   ${If} $NovaFailure == ""
     ${NSD_SetText} $0 "&Finish"
-    !insertmacro NovaText 19% 9% 76% 7% "COMPLETED" ${NOVA_GREEN} $NovaBodyFont
+    !insertmacro NovaText 19% 9% 76% 7% "✓  COMPLETED" ${NOVA_GREEN} $NovaBodyFont
     !insertmacro NovaText 19% 18% 76% 14% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
     !insertmacro NovaText 19% 33% 76% 15% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
     !if "${Prefix}" == ""
-      !insertmacro NovaText 5% 51% 90% 8% "Installation location  /  Version ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
-      ${NSD_CreateText} 5% 63% 90% 6% "$INSTDIR"
+      !insertmacro NovaText 5% 48% 90% 8% "Installation location  /  Version ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
+      ${NSD_CreateText} 5% 58% 90% 7% "$INSTDIR"
       Pop $R0
       !insertmacro NovaColorField $R0
       SendMessage $R0 ${EM_SETREADONLY} 1 0
-      ${NSD_CreateCheckbox} 5% 80% 56% 11% "&Launch You Want Download"
+      ${NSD_CreateCheckbox} 5% 73% 56% 10% "&Launch You Want Download"
       Pop $NovaLaunch
       !insertmacro NovaCheckbox $NovaLaunch
       ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
-      ${NSD_CreateButton} 62% 80% 33% 11% "&Open Install Folder"
+      ${NSD_CreateButton} 62% 73% 33% 10% "&Open Install Folder"
       Pop $R0
       !insertmacro NovaButton $R0 0
       ${NSD_OnClick} $R0 NovaOpenFolder
+    !else
+      !insertmacro NovaText 19% 54% 76% 9% "Preserved on this computer" ${NOVA_FG} $NovaBodyFont
+      !insertmacro NovaText 19% 65% 76% 11% "Downloaded files · history · queues · settings" ${NOVA_DIM} $NovaBodyFont
     !endif
   ${Else}
     ${NSD_SetText} $0 "&Close"
-    !insertmacro NovaText 19% 9% 76% 7% "ACTION REQUIRED" ${NOVA_RED} $NovaBodyFont
+    !insertmacro NovaText 19% 9% 76% 7% "!  ACTION REQUIRED" ${NOVA_RED} $NovaBodyFont
     !insertmacro NovaText 19% 18% 76% 14% "${FailureTitle}" ${NOVA_FG} $NovaHeadingFont
     !insertmacro NovaText 5% 42% 90% 18% "$NovaFailure" ${NOVA_DIM} $NovaBodyFont
     ${NSD_CreateButton} 5% 63% 34% 11% "Show technical details"
@@ -264,7 +267,7 @@ FunctionEnd
 !macroend
 
 !insertmacro NovaOutcomePage "" "Installation completed" "You Want Download is ready to use on this Windows account." "Installation failed"
-!insertmacro NovaOutcomePage "un." "Uninstallation completed" "The application was removed. Downloads, history, queues and settings were kept." "Uninstallation failed"
+!insertmacro NovaOutcomePage "un." "Uninstallation completed" "The application and its shortcuts were removed." "Uninstallation failed"
 
 Function NovaFinish
   ${If} $NovaFailure == ""
