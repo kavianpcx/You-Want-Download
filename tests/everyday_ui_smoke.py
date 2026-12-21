@@ -842,13 +842,14 @@ def run(port):
             page.on('request',lambda request: remote.append(request.url) if not request.url.startswith(base) else None)
             page.add_init_script(BRIDGE)
             try:
+                label = case.__module__ if case.__name__ == 'run' else case.__name__
                 case(page,base)
                 assert not errors,errors
                 assert not remote,remote
-                print('PASS:',case.__name__)
+                print('PASS:',label)
             except Exception as error:
-                fails.append(case.__name__)
-                print('FAIL:',case.__name__,error)
+                fails.append(label)
+                print('FAIL:',label,repr(error))
             finally:
                 page.close()
         browser.close()

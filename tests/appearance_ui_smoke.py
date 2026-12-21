@@ -88,7 +88,10 @@ def run(page, base):
       return getComputedStyle(label).clipPath==='none' && rect.width>0 && rect.height>0 &&
           rect.left>=button.left && rect.right<=button.right;
     }"""), "Pink must retain a visible Save settings label inside its button"
-    assert page.locator('#new-download').evaluate("el=>getComputedStyle(el.querySelector('span')).clipPath") == 'inset(50%)'
+    assert page.locator('#new-download > span').evaluate("""label => {
+        const style = getComputedStyle(label);
+        return style.clipPath === 'none' && style.display !== 'none';
+    }"""), "Pink primary Add URL caption must not be visually hidden"
     assert icons['classic'] == icons['light'] == 'none', icons
     assert icons['cinema'] != 'none' and icons['cute'] not in ['none', icons['cinema']], icons
     assert page.evaluate("CSS.supports('scrollbar-width: thin') && [...document.querySelectorAll('.settings-screen, .main, #settings-form')].some(el=>getComputedStyle(el).scrollbarWidth==='thin')")
