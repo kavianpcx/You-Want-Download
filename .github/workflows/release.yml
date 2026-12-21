@@ -182,6 +182,13 @@ jobs:
           $version = $env:VERSION
           Copy-Item 'build/bin/You-Want-Download.exe' "release/You-Want-Download-$version-Portable.exe"
           Push-Location build/windows
+          # NSIS is a 32-bit process even when its application payload is x64.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC x86 SDK was not found' }
+          $dev = Join-Path $vs 'VC/Auxiliary/Build/vcvars32.bat'
+          cmd.exe /s /c "`"`"$dev`" > nul && cl /nologo /W4 /O1 /LD /MT nova-controls.c /link /OUT:nova-controls.dll user32.lib gdi32.lib comctl32.lib`""
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path nova-controls.dll -PathType Leaf)) { throw 'Nova installer native controls build failed' }
           & 'C:\Program Files (x86)\NSIS\makensis.exe' "/DAPP_VERSION=$version" installer.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed' }
           Pop-Location

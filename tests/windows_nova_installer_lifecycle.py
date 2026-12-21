@@ -6,6 +6,7 @@ from ctypes import wintypes
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +16,7 @@ import winreg
 
 from pywinauto import Desktop
 import pywintypes
+import win32api
 import win32gui
 import win32con
 import win32file
@@ -32,13 +34,13 @@ USER32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 USER32.GetDpiForWindow.argtypes = [wintypes.HWND]
 
 
-def until(predicate, description, seconds=30):
+def until(predicate, description, seconds=30, interval=0.10):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
         value = predicate()
         if value:
             return value
-        time.sleep(0.10)
+        time.sleep(interval)
     raise AssertionError(description)
 
 
@@ -48,7 +50,7 @@ def nsis(setup, target):
 
 
 def button(window, caption):
-    control = window.child_window(title_re=r"(?:&)?"+caption, class_name="Button")
+    control = window.child_window(title_re="^" + "".join("&?" + re.escape(c) for c in caption) + "$", class_name="Button")
     control.wait("visible enabled", timeout=30)
     return control
 
@@ -68,7 +70,11 @@ def geometry(window):
     desktop = [USER32.GetSystemMetrics(0), USER32.GetSystemMetrics(1)]
     if desktop[0] * 96 / dpi >= 840 and desktop[1] * 96 / dpi >= 640:
         assert all(abs(n - expected) <= 5 for n, expected in zip(logical, [760, 520])), logical
-    return dict(client_px=[client.right, client.bottom], logical_px=logical, dpi=dpi,
+    work = win32api.GetMonitorInfo(win32api.MonitorFromWindow(window.handle, 2))["Work"]
+    outer = window.rectangle()
+    assert (work[0]-8 <= outer.left < outer.right <= work[2]+8 and
+            work[1]-8 <= outer.top < outer.bottom <= work[3]+8), (str(outer), work)
+    return dict(monitor_work_area_px=work, client_px=[client.right, client.bottom], logical_px=logical, dpi=dpi,
                 desktop_px=desktop, resizable=False, maximizable=False)
 
 
@@ -125,6 +131,52 @@ def capture(out, report, dialog, scenario):
     report["screenshots"].append(dict(name=image.name, sha256=digest(image), **geometry(dialog)))
 
 
+def progress_evidence(out, report, dialog, scenario):
+    """Observe the genuine NSIS progress control; never slow down installation."""
+    progress = dialog.child_window(class_name="msctls_progress32", control_id=1004)
+    if scenario in report["progress"]:
+        return
+    try:
+        if not progress.exists(timeout=0) or not progress.is_visible():
+            return
+        position = int(win32gui.SendMessage(progress.handle, 0x408, 0, 0))  # PBM_GETPOS
+        maximum = int(win32gui.SendMessage(progress.handle, 0x407, 0, 0))   # PBM_GETRANGE
+        receipt = {"observed_native_control": True, "position": position, "maximum": maximum}
+        report["progress"][scenario] = receipt
+        capture(out, report, dialog, scenario+"-progress")
+        receipt["screenshot"] = scenario+"-progress.png"
+    except (pywintypes.error, RuntimeError, AssertionError) as error:
+        # The real progress page can close between discovering it and capture.
+        report["progress"][scenario] = {"observed_native_control": True,
+                                       "screenshot_unavailable": type(error).__name__}
+
+
+def inspect_welcome_controls(out, report, dialog, destination, target, scenario):
+    from pywinauto.keyboard import send_keys
+    from pywinauto import mouse
+
+    destination.click_input()
+    send_keys("^a")
+    capture(out, report, dialog, scenario+"-path-keyboard-focus")
+    assert Path(destination.window_text()).resolve() == target.resolve()
+    # Inspect activation of the desktop option using the actual keyboard. Restore
+    # its original preference so this visual test does not alter installation defaults.
+    box = button(dialog, "Create a desktop shortcut").wrapper_object()
+    original = box.get_check_state()
+    box.set_focus()
+    send_keys("{SPACE}")
+    until(lambda: box.get_check_state() != original, "Space did not toggle desktop shortcut", 3)
+    capture(out, report, dialog, scenario+"-desktop-keyboard-focus")
+    send_keys("{SPACE}")
+    until(lambda: box.get_check_state() == original, "Desktop shortcut option was not restored", 3)
+    browse = button(dialog, "Browse...")
+    mid = browse.rectangle().mid_point()
+    mouse.move(coords=(mid.x, mid.y))
+    time.sleep(.15)
+    capture(out, report, dialog, scenario+"-browse-hover")
+    report["checks"]["desktop_checkbox_keyboard_activation"] = True
+
+
 def record(out, dialog, scenario):
     rect = dialog.rectangle()
     desktop_width, desktop_height = USER32.GetSystemMetrics(0), USER32.GetSystemMetrics(1)
@@ -175,6 +227,8 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
         capture(out, report, window, scenario+"-welcome")
         visible_time = time.monotonic() - started
         with record(out, window, scenario):
+            if scenario == "candidate-fresh":
+                inspect_welcome_controls(out, report, window, destination, target, scenario)
             install = button(window, "Install")
             clicked = time.monotonic()
             install.click_input()
@@ -192,8 +246,9 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                                    if ctrl.class_name() == "Static" and ctrl.is_visible() and ctrl.window_text()]
                         if notices:
                             return "Unexpected modal: " + " ".join(notices)
+                progress_evidence(out, report, window, scenario)
 
-            actual = until(visible_outcome, "No installer completion, failure, or modal appeared", 45)
+            actual = until(visible_outcome, "No installer completion, failure, or modal appeared", 45, interval=.02)
             outcome_time = time.monotonic() - clicked
             capture(out, report, window, scenario+"-result")
             report["checks"][scenario+"-outcome"] = actual
@@ -245,7 +300,13 @@ def ui_uninstall(target, out, report):
         with record(out, window, scenario):
             start = time.monotonic()
             button(window, "Uninstall").click_input()
-            label(window, "Uninstallation completed")
+            def complete():
+                marker = window.child_window(title="Uninstallation completed", class_name="Static")
+                if marker.exists(timeout=0) and marker.is_visible():
+                    return True
+                progress_evidence(out, report, window, scenario)
+                return False
+            until(complete, "Actual uninstall completion not observed", 45, interval=.02)
             elapsed = time.monotonic() - start
             capture(out, report, window, scenario+"-success")
             button(window, "Finish").click_input()
@@ -317,7 +378,9 @@ def main():
     image = lambda p: {"sha256": digest(p), "bytes": p.stat().st_size}
     report = dict(passed=False, candidate_commit=os.getenv("GITHUB_SHA"), ci_run_id=os.getenv("GITHUB_RUN_ID"),
                   runner=platform.platform(), setup=image(setup), baseline_setup=image(baseline),
-                  portable=image(portable), checks={}, screenshots=[], videos=[])
+                  portable=image(portable), checks={}, screenshots=[], videos=[], progress={},
+                  evidence_limits=["DPI recorded as measured on hosted Windows; other scales not implied.",
+                                   "Fast progress may finish before a real frame can be observed."])
     try:
         with tempfile.TemporaryDirectory(prefix="nova lifecycle ", ignore_cleanup_errors=True) as folder:
             root = Path(folder)

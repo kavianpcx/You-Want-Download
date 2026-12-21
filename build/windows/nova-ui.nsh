@@ -4,12 +4,12 @@
 !include "FileFunc.nsh"
 !include "WinMessages.nsh"
 
-!define NOVA_BG 081525
-!define NOVA_FG F4F7FC
-!define NOVA_DIM A7B8CF
-!define NOVA_BLUE 53B3FF
-!define NOVA_GREEN 52D69A
-!define NOVA_RED FF8791
+!define NOVA_BG 0D1420
+!define NOVA_FG F1F5F9
+!define NOVA_DIM A2B0C3
+!define NOVA_BLUE 86B5FF
+!define NOVA_GREEN 36C98B
+!define NOVA_RED FF8891
 Var NovaDlg
 Var NovaWidth
 Var NovaHeight
@@ -42,16 +42,20 @@ Var NovaErrorDetails
 
 !macro NovaColorField hwnd
   ${If} $NovaContrast == 0
-    SetCtlColors ${hwnd} ${NOVA_FG} 122840
+    SetCtlColors ${hwnd} ${NOVA_FG} 192638
   ${EndIf}
   SendMessage ${hwnd} ${WM_SETFONT} $NovaBodyFont 1
 !macroend
 
-!macro NovaCheckbox hwnd
-  ${If} $NovaContrast == 0
-    SetCtlColors ${hwnd} ${NOVA_FG} ${NOVA_BG}
-  ${EndIf}
+!macro NovaButton hwnd role
   SendMessage ${hwnd} ${WM_SETFONT} $NovaBodyFont 1
+  ${If} $NovaContrast == 0
+    System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p ${hwnd}, i ${role}) i'
+  ${EndIf}
+!macroend
+
+!macro NovaCheckbox hwnd
+  !insertmacro NovaButton ${hwnd} 3
 !macroend
 
 !macro NovaLayoutFunctions P
@@ -133,11 +137,11 @@ Function ${P}NovaInit
     ${If} $0 != 0
       System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 19,*i 1,i 4)'
     ${EndIf}
-    System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 35,*i 0x301D0D,i 4)'
-    System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 36,*i 0xFCF7F4,i 4)'
-    SetCtlColors $HWNDPARENT ${NOVA_FG} 0D1D30
+    System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 35,*i 0x2D1E13,i 4)'
+    System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 36,*i 0xF9F5F1,i 4)'
+    SetCtlColors $HWNDPARENT ${NOVA_FG} 131E2D
   ${EndIf}
-  IntOp $0 $NovaDPI * 66
+  IntOp $0 $NovaDPI * 72
   IntOp $0 $0 / 96
   IntOp $NovaBodyHeight $NovaHeight - $0
   GetDlgItem $1 $HWNDPARENT 1018
@@ -147,10 +151,12 @@ Function ${P}NovaInit
   IntOp $2 $2 / 96
   IntOp $3 $NovaDPI * 40
   IntOp $3 $3 / 96
-  IntOp $4 $NovaDPI * 24
+  IntOp $4 $NovaDPI * 28
   IntOp $4 $4 / 96
-  IntOp $5 $NovaHeight - $3
-  IntOp $5 $5 - $4
+  IntOp $5 $NovaDPI * 16
+  IntOp $5 $5 / 96
+  IntOp $5 $NovaHeight - $5
+  IntOp $5 $5 - $3
   IntOp $6 $NovaWidth - $4
   IntOp $6 $6 - $2
   GetDlgItem $0 $HWNDPARENT 1
@@ -178,8 +184,12 @@ Function ${P}NovaInit
   CreateFont $NovaBodyFont "Segoe UI" 10 400
   GetDlgItem $0 $HWNDPARENT 1
   GetDlgItem $1 $HWNDPARENT 2
-  SendMessage $0 ${WM_SETFONT} $NovaBodyFont 1
-  SendMessage $1 ${WM_SETFONT} $NovaBodyFont 1
+  ${If} $NovaContrast == 0
+    InitPluginsDir
+    File /oname=$PLUGINSDIR\nova-controls.dll "nova-controls.dll"
+  ${EndIf}
+  !insertmacro NovaButton $0 1
+  !insertmacro NovaButton $1 0
 FunctionEnd
 
 Function ${P}NovaPage
@@ -193,20 +203,18 @@ Function ${P}NovaPage
 FunctionEnd
 
 Function ${P}NovaLogo
-  ; Artwork is the approved vector exported at 160px on the matched navy canvas.
-  ; A square pixel box derived from client height preserves the logo aspect ratio.
+  ; Approved vector rasterized onto the exact shared dark canvas.
   ${If} $NovaContrast != 0
     Return
   ${EndIf}
   InitPluginsDir
   File /oname=$PLUGINSDIR\nova-logo.bmp "yd-installer-brand.bmp"
-  IntOp $R4 $NovaBodyHeight * 28
-  IntOp $R4 $R4 / 100
+  IntOp $R4 $NovaDPI * 72
   ${If} $NovaLayout == "compact"
-    IntOp $R4 $NovaBodyHeight * 20
-    IntOp $R4 $R4 / 100
+    IntOp $R4 $NovaDPI * 54
   ${EndIf}
-  ${NSD_CreateBitmap} 5% 10% $R4 $R4 ""
+  IntOp $R4 $R4 / 96
+  ${NSD_CreateBitmap} 5% 9% $R4 $R4 ""
   Pop $R1
   ${NSD_SetStretchedBitmap} $R1 "$PLUGINSDIR\nova-logo.bmp" $NovaBitmap
 FunctionEnd
@@ -226,14 +234,14 @@ Function ${P}NovaProgress
   IntOp $1 $1 / 100
   IntOp $2 $NovaBodyHeight * 31
   IntOp $2 $2 / 100
-  IntOp $3 $NovaDPI * 12
+  IntOp $3 $NovaDPI * 8
   IntOp $3 $3 / 96
   GetDlgItem $R0 $NovaDlg 1004
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
   ${If} $NovaContrast == 0
     System::Call 'uxtheme::SetWindowTheme(p $R0,w " ",w " ")'
-    SendMessage $R0 0x409 0 0xF57C16
-    SendMessage $R0 0x2001 0 0x462B15
+    SendMessage $R0 0x409 0 0xF67834
+    SendMessage $R0 0x2001 0 0x382619
   ${EndIf}
   IntOp $2 $NovaBodyHeight * 15
   IntOp $2 $2 / 100
@@ -255,9 +263,9 @@ Function ${P}NovaProgress
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
   SendMessage $R0 ${WM_SETFONT} $NovaBodyFont 1
   ${If} $NovaContrast == 0
-    SendMessage $R0 0x1001 0 0x301D0D ; LVM_SETBKCOLOR
+    SendMessage $R0 0x1001 0 0x2D1E13 ; LVM_SETBKCOLOR
     SendMessage $R0 0x1024 0 0xCFC6AE ; LVM_SETTEXTCOLOR
-    SendMessage $R0 0x1026 0 0x301D0D ; LVM_SETTEXTBKCOLOR
+    SendMessage $R0 0x1026 0 0x2D1E13 ; LVM_SETTEXTBKCOLOR
   ${EndIf}
 FunctionEnd
 !macroend
