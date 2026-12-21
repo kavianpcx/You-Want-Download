@@ -518,7 +518,7 @@
   cards('downloads','download','Transfer defaults',[controls('settings-concurrency'),controls('settings-segments'),controls('settings-speed-limit')]);
   cards('save','folder','Download location',[controls('settings-download-dir')]);
   cards('save','file-programs','Installer routing',[controls('settings-separate-programs'),controls('settings-programs-dir')]);
-  cards('proxy','shield','Proxy connection',[controls('v2-proxy-draft'),repeatedProxyNote].filter(Boolean));
+  cards('proxy','shield','Proxy connection',[controls('v2-proxy-draft'),by('proxy-test-card'),repeatedProxyNote].filter(Boolean));
   const adaptiveRow=controls('settings-segments-auto');
   const adaptiveTitle=cards('proxy','network','Adaptive connections',[adaptiveRow]);
   adaptiveRow.querySelector('h2').remove();

@@ -32,6 +32,24 @@ def run(base):
         settings.get_by_role('searchbox', name='Search settings').fill('')
         expect(settings.get_by_role('region', name='Startup & behavior')).to_be_visible()
         settings.close()
+        for v2 in (False, True):
+            page = shell(base, browser, v2)
+            page.evaluate("""() => {
+                window.proxyCalls = [];
+                window.go.main.App.TestProxyConnection = async address => {
+                    window.proxyCalls.push(address);
+                    return address.endsWith('1080') ? 'success' : 'timeout';
+                };
+            }""")
+            page.get_by_role('tab', name='Network', exact=True).click() if v2 else page.locator('[data-settings-tab=proxy]').click()
+            ip = page.locator('#v2-proxy-draft' if v2 else '#settings-proxy')
+            result = page.locator('#proxy-test-result')
+            for port, message in ((1080, 'This proxy reached github.com. Nothing was saved.'), (1081, 'The test timed out. Check the proxy address and try again.')):
+                ip.fill(f'socks5://127.0.0.1:{port}')
+                page.get_by_role('button', name='Test connection', exact=True).click()
+                expect(result).to_have_text(message)
+            assert page.evaluate('window.proxyCalls') == ['socks5://127.0.0.1:1080', 'socks5://127.0.0.1:1081']
+            page.close()
         queue = browser.new_page(viewport=dict(width=800, height=560))
         queue.add_init_script(fixture + '''
           test.items.push(...Array.from({length:3},(_,index)=>({...test.items[0],

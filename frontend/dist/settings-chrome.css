@@ -74,3 +74,7 @@
 html:not([data-interface-design="v2"]) .settings-screen:has([data-setting-group="appearance"]:not([hidden])) > :is(.setting-tabs,#settings-form){
  max-width:1100px;
 }
+
+#proxy-test-result:empty{display:none}
+#proxy-test-card{flex-wrap:wrap;gap:8px 14px}
+#test-proxy-connection{flex:none;white-space:normal}
