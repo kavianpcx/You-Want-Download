@@ -2,7 +2,7 @@
 .queue-overview-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-block-end:20px;}
 .queue-overview-heading h1{font-size:23px;line-height:1.2;font-weight:600;margin:0;}
 .queue-overview-heading p{color:var(--muted);font-size:13px;margin:6px 0 0;}
-.queue-overview-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,246px),1fr));gap:12px;list-style:none;padding:0;margin:0;align-items:start;}
+.queue-overview-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,246px),1fr));gap:12px;list-style:none;padding:0;margin:0;align-items:start;}
 .queue-overview-card{display:grid;grid-template-columns:minmax(0,1fr);position:relative;min-inline-size:0;border:1px solid var(--line);border-radius:8px;background:var(--panel);}
 .queue-overview-card:hover{border-color:var(--accent);}
 .queue-overview-card-open{display:grid;gap:7px;min-inline-size:0;text-align:start;padding:16px;border:0;border-radius:inherit;color:var(--text);background:transparent;}

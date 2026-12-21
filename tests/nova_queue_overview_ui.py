@@ -40,6 +40,10 @@ def run(browser, url):
             assert overview.evaluate("el=>el.scrollWidth<=el.clientWidth+1")
             if count:
                 card = cards.first
+                if count == 1:
+                    # At a normal desktop width a single queue keeps the same
+                    # column width as a full grid instead of becoming a banner.
+                    assert card.evaluate("el=>el.getBoundingClientRect().width") < 420
                 expect(card.locator(".queue-card-stats")).to_have_text("1 file · 2.00 KB")
                 expect(card.locator(".queue-card-progress")).not_to_be_visible()
                 card.locator("summary").click()

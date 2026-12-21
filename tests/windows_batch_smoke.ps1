@@ -659,35 +659,26 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
 
             before_queue = snapshot_requests()
             pick(window, "Queues", {"Button"}, timeout=30).click_input()
-            queue_window = Desktop(backend="uia").window(title="You Want Download - Queues")
-            queue_window.wait("visible", timeout=40)
-            assert queue_window.handle != window.handle, "Queues must be a separate top-level window"
-            assert queue_window.element_info.process_id != app.pid, "Queues must be owned by the independent companion process"
-            queue_user32 = ctypes.windll.user32
-            queue_user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
-            queue_user32.GetAncestor.restype = ctypes.c_void_p
-            assert queue_user32.GetAncestor(queue_window.handle, 3) == queue_window.handle
-            assert window.exists(), "Queues replaced the main downloads list"
+            # v0.5.39 deliberately replaces the primary companion-window route
+            # with Overview → Details in the existing app window.
+            queue_window = window
             pick(queue_window, "No queues yet", {"Text", "Group", "Pane"}, timeout=30)
-            compact_queue_width = queue_window.rectangle().width()
-            compact_queue_height = queue_window.rectangle().height()
-            screenshot(queue_window, "windows-queues-compact.png")
+            screenshot(queue_window, "windows-queues-empty-overview.png")
             pick(queue_window, "New queue", {"Button"}, timeout=30).click_input()
             queue_name = pick(queue_window, "Queue name", {"Edit"}, timeout=30)
             queue_name.click_input()
             send_keys("Later", with_spaces=True)
             pick(queue_window, "Create", {"Button"}, timeout=30).click_input()
-            pick(queue_window, "Queue created.", {"Text"}, timeout=30, prefix=True)
-            wait_for(lambda: queue_window.rectangle().width() > compact_queue_width * 1.65
-                     and queue_window.rectangle().height() > compact_queue_height * 1.55,
-                     "Native Queues did not expand from the compact first-queue window")
+            queue_card = pick(queue_window, "Open queue: Later", {"Button"}, timeout=30)
+            assert not Desktop(backend="uia").window(title="You Want Download - Queues").exists(timeout=0)
+            screenshot(queue_window, "windows-queues-overview.png")
+            queue_card.click_input()
+            pick(queue_window, "Back to Queues", {"Button"}, timeout=30)
             pick(queue_window, "No downloads in this queue yet.", {"DataItem", "Custom", "ListItem", "Text"}, timeout=30)
             assert pick(queue_window, "Add downloads", {"Button"}).is_enabled()
-            rename_icon = pick(queue_window, "Rename queue: Later", {"Button"})
-            delete_icon = pick(queue_window, "Delete queue: Later", {"Button"})
-            queue_header = pick(queue_window, "Files in the queue", {"TabItem", "Button"}, timeout=30)
-            assert rename_icon.rectangle().right < queue_header.rectangle().left
-            assert delete_icon.rectangle().right < queue_header.rectangle().left
+            pick(queue_window, "Rename queue: Later", {"Button"})
+            pick(queue_window, "Delete queue: Later", {"Button"})
+            pick(queue_window, "Files in the queue", {"TabItem", "Button"}, timeout=30)
             pick(queue_window, "Add downloads", {"Button"}).click_input()
             pick(queue_window, "Import downloads", {"Text", "Group", "Pane"}, timeout=30)
             import_action = pick(queue_window, "Import selected", {"Button"}, timeout=30)
@@ -708,10 +699,10 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(queue_window, "End hour", {"ComboBox", "Button"}, timeout=30)
             assert snapshot_requests() == before_queue, "Viewing schedule initiated a transfer"
             screenshot(queue_window, "windows-queue-schedule.png")
-            print("PASS Windows Queues → New queue and Schedule controls without starting transfers", flush=True)
-            pick(queue_window, "Close queues", {"Button"}, timeout=30).click_input()
-            queue_window.wait_not("visible", timeout=15)
-            assert window.exists() and app.poll() is None, "Closing Queues closed the main application"
+            pick(queue_window, "Back to Queues", {"Button"}, timeout=30).click_input()
+            pick(queue_window, "Open queue: Later", {"Button"}, timeout=30)
+            assert window.exists() and app.poll() is None and snapshot_requests() == before_queue
+            print("PASS Windows queue overview, creation, details, schedule and back without starting transfers", flush=True)
             before_review = snapshot_requests()
             origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
             review_title = "You Want Download - Review browser downloads"
