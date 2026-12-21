@@ -430,6 +430,9 @@ jobs:
       - name: Capture the exact native responsive app, themes and RTL
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' }}
         run: python tests/windows_premium_uia_gallery.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Native-Gallery
+      - name: Capture actual Appearance and Network in both interfaces and all six themes
+        if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0539-preview' && steps.nova-native-ready.outcome == 'success' }}
+        run: python tests/windows_nova_theme_network_gallery.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe nova-native/evidence/Theme-Network
       - uses: actions/upload-artifact@v4
         if: ${{ always() && (github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' || github.ref == 'refs/heads/feat/ywd-v0539-preview') }}
         with:

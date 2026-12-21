@@ -198,9 +198,10 @@ def report_benchmark(args):
                 )
                 hydration_text = any(re.search(r"loading (?:more downloads|download history)|could not load.*history", s, re.I)
                                      for s in labels)
-                design_label = "Tasks" if args.design == "original" else "Search or paste a link"
-                mode_verified = any(label.strip() == design_label for label in labels)
-                if visible_content and (summary or count_text) and not hydration_text and mode_verified:
+                expected_design_labels = ({"Tasks"} if args.design == "original" else
+                    {"Search or paste a link", "Search or paste a link (Ctrl+K)"})
+                design_label = next((label.strip() for label in labels if label.strip() in expected_design_labels), "")
+                if visible_content and (summary or count_text) and not hydration_text and design_label:
                     return window, dict(visible_summary=summary, ui_a_total=count_text, design_label=design_label)
             time.sleep(.25)
         raise InvalidSample(f"Native full-history count, nonloading state and visible content not verified: {last[:100]}")
@@ -323,7 +324,7 @@ def report_benchmark(args):
                 result["priming"][who] = {"error": str(exc)}
                 result["conclusion"] = "inconclusive: could not independently prime both clean variants"
                 save()
-                raise SystemExit(result["conclusion"]) from exc
+                raise SystemExit(f'{result["conclusion"]} ({who}): {exc}') from exc
         for i in range(args.pairs + args.extra_attempts):
             order = ["public", "candidate"] if len(pairs) % 2 == 0 else ["candidate", "public"]
             pair = dict(attempt=i + 1, order=order)
