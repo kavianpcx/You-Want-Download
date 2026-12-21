@@ -33,3 +33,35 @@
 #remove-download-dialog{width:min(420px,calc(100vw - 28px))}
 #remove-download-message{overflow-wrap:anywhere}
 #remove-download-note{color:var(--muted)}
+
+/* Each preview owns its palette and asset. Changing the active theme must
+   not recolor the other five cards. These miniatures are decorative only. */
+.swatch-classic{--swatch-brand:url("application-brand-classic.svg")}
+.swatch-cinema{--swatch-brand:url("application-brand-cinema.svg")}
+.swatch-light{--swatch-brand:url("application-brand-light.svg")}
+.swatch-cute{--swatch-brand:url("application-brand-pink.svg")}
+.swatch-matrix{--swatch-brand:url("application-brand-matrix.svg")}
+.swatch-black{--swatch-brand:url("application-brand-pure-black.svg")}
+.appearance-swatch{
+ position:relative;overflow:hidden;
+ border-color:color-mix(in srgb,var(--swatch-accent) 54%,var(--swatch-bg));
+}
+.appearance-swatch::before{
+ content:"";position:absolute;z-index:1;pointer-events:none;
+ background:var(--swatch-brand) center / contain no-repeat;
+}
+html:not([data-interface-design=v2]) .appearance-swatch{
+ inline-size:min(100%,104px);block-size:28px;
+ background:
+  linear-gradient(var(--swatch-accent),var(--swatch-accent)) right 6px bottom 5px / 22% 4px no-repeat,
+  linear-gradient(color-mix(in srgb,var(--swatch-accent) 44%,var(--swatch-bg)),color-mix(in srgb,var(--swatch-accent) 44%,var(--swatch-bg))) right 6px top 5px / 46% 4px no-repeat,
+  var(--swatch-bg);
+}
+html:not([data-interface-design=v2]) .appearance-swatch::before{
+ inline-size:19px;block-size:19px;inset-block-start:4px;inset-inline-start:5px;
+}
+html[dir=rtl]:not([data-interface-design=v2]) .appearance-swatch{background-position:left 6px bottom 5px,left 6px top 5px,center}
+html[data-interface-design=v2] .appearance-swatch::before{
+ inline-size:18px;block-size:18px;inset-block-end:4px;inset-inline-end:5px;
+}
+.appearance-choice:has(>input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}

@@ -19,12 +19,12 @@ import psutil
 from pywinauto import Desktop, mouse
 from windows_design_v2_qa import pick, click, wait
 
-VERSION = "0.5.38"
-BASELINE_VERSION = "0.5.37"
+VERSION = "0.5.39"
+BASELINE_VERSION = "0.5.38"
 BASELINE_CHECK_CACHE_SECONDS = 15
-BASELINE_SETUP_SHA = "43bbf4d0fe765c04aa5fe04fac0c8e90c213d80afa7096a90a5339ad584b52a6"
-BASELINE_EXE_SHA = "610702c7306083123240ef9019fbe646bd3cc3e0b37845633a9c27eba7e23941"
-BASELINE_SETUP_BYTES = 6792061
+BASELINE_SETUP_SHA = "a4cecec38dbb285d525ce1b8fd4ca1a84572c80bf3cc21298af73107d76fe0d8"
+BASELINE_EXE_SHA = "f0c3723b2c9a73040551494cc0272933eef6179ca7ea89cde1119aa58fc3953d"
+BASELINE_SETUP_BYTES = 6193920
 MAXIMUM_SETUP_BYTES = 7500000
 FILE_NAME = "Nova interrupted update transfer.bin"
 FILE_ID = "nova-stageb-update-active"
@@ -103,7 +103,7 @@ def profile(root):
 
 
 def wait_out_baseline_update_check_cache(offer_seen_at):
-    # Stock v0.5.37 CheckGate uses the same cached answer for startup and
+    # Stock v0.5.38 CheckGate uses the same cached answer for startup and
     # explicit checks until 15s after the network result completed. A visible
     # startup offer is after that completion. Wait only the remaining time
     # (with a small margin) when requiring a second actual HTTP request.
@@ -386,7 +386,7 @@ def verify(args, out, report, temp):
       try:
         # First use the exact previously published installer and verify matching stock EXE.
         run_setup(args.baseline,app_dir,BASELINE_VERSION)
-        assert digest(exe)==BASELINE_EXE_SHA,"Baseline Setup did not install the verified public v0.5.37 bytes"
+        assert digest(exe)==BASELINE_EXE_SHA,"Baseline Setup did not install the verified public v0.5.38 bytes"
         check_shortcuts(app_dir)
         registered = readreg(UNINSTALL, 'InstallLocation')
         long_parent = win32api.GetLongPathName(str(app_dir))
@@ -395,7 +395,7 @@ def verify(args, out, report, temp):
             "registered_baseline": registered, "long_win32": long_parent,
             "eight_dot_three_alias_exercised": os.path.normcase(registered) != os.path.normcase(long_parent),
         }
-        mark("verified_public_v0537_install",{"setup_sha256":BASELINE_SETUP_SHA,"installed_sha256":BASELINE_EXE_SHA})
+        mark("verified_public_v0538_install",{"setup_sha256":BASELINE_SETUP_SHA,"installed_sha256":BASELINE_EXE_SHA})
 
         # Only the installed baseline executable in this disposable folder is then
         # exchanged for the pinned source rebuild. Registry/install identity/profile
@@ -411,7 +411,7 @@ def verify(args, out, report, temp):
             pick(old,"Select "+name,("CheckBox","DataItem","Text"),True,25)
         action(old,"Updates")
         # Settle the one real background lookup before the manual check. In
-        # stock v0.5.37 it can otherwise arrive *after* the active-transfer
+        # stock v0.5.38 it can otherwise arrive *after* the active-transfer
         # block and restore the offer, replacing Retry with Download/install.
         verified_offer="A verified update is available to install."
         offer_title="Update v"+VERSION+" is available"
@@ -467,7 +467,7 @@ def verify(args, out, report, temp):
         assert paused["downloaded"]==INITIAL<len(DATA),paused
         expected["items"][-1]=paused
         action(old,"Updates")
-        # v0.5.37's V2 controller labels an eligible action Retry after the
+        # v0.5.38's V2 controller labels an eligible action Retry after the
         # active-download gate surfaces a recoverable failure. It retains the
         # already verified offer; the user need not check/download it anew.
         install=pick(old,"Retry",("Button",),False,14)
@@ -607,7 +607,7 @@ def main():
                 candidate={"version":VERSION,
                            "setup_bytes":args.setup.stat().st_size,"setup_sha256":digest(args.setup),
                            "portable_bytes":args.portable.stat().st_size,"portable_sha256":digest(args.portable)},
-                transport_scope="The exact public installer is verified before substituting the pinned v0.5.37 "
+                transport_scope="The exact public installer is verified before substituting the pinned v0.5.38 "
                   "fixture-only updater transport. Candidate uses exact distribution bytes; GitHub production "
                   "feed, account and TLS certificate trust store never touched.")
     try:

@@ -34,7 +34,7 @@ from windows_nova_installer_upgrade import (
 
 BASELINE_ASSET = f"You-Want-Download-{BASELINE_VERSION}-Portable.exe"
 PORTABLE_ASSET = f"You-Want-Download-{VERSION}-Portable.exe"
-BASELINE_BYTES = 18_017_792
+BASELINE_BYTES = 18_251_264
 
 def hosted():
     return (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true"
@@ -135,8 +135,11 @@ def prepare_packaged_chrome(wnd, desktop, cfg):
         helper = Path(packet["path"]).resolve(strict=True)
         assert helper.is_file() and helper.is_relative_to(cfg.resolve(strict=True)), helper
         prepared = packet_path.parent / "browser-extension" / "manifest.json"
-        assert json.loads(prepared.read_text(encoding="utf-8-sig"))["version"] == VERSION
-        return {"helper_sha256": digest(helper), "extension_version": VERSION,
+        # The exact bundled extension has its own lifecycle, independent of the app.
+        extension_version = json.loads(prepared.read_text(encoding="utf-8-sig"))["version"]
+        manifest = Path(__file__).resolve().parents[1] / "browser-extension" / "manifest.json"
+        assert extension_version == json.loads(manifest.read_text(encoding="utf-8"))["version"]
+        return {"helper_sha256": digest(helper), "extension_version": extension_version,
                 "stock_chrome_launched": True, "copied_address": "chrome://extensions/",
                 "native_messaging_session_verified": False}
     finally:
@@ -228,7 +231,7 @@ def upgrade(args, root, report):
             for name in (FILE_NAME, "Upgrade completed proof.bin", "Upgrade queued proof.zip"):
                 pick(old, "Select " + name, ("CheckBox", "DataItem", "Text"), True, 25)
             action(old, "Updates")
-            # Stock v0.5.37 checks on startup. When its offer arrives, the
+            # Stock v0.5.38 checks on startup. When its offer arrives, the
             # newly visible Install control moves the Check button. Do not
             # click stale coordinates while that presentation is changing.
             verified_offer = "A verified update is available to install."
@@ -367,7 +370,7 @@ def main():
         baseline={"version": BASELINE_VERSION, "bytes": args.baseline.stat().st_size, "sha256": digest(args.baseline)},
         candidate={"version": VERSION, "portable_bytes": args.portable.stat().st_size, "portable_sha256": digest(args.portable)},
         limitations=["Disposable stock Windows runner; no user machine or removable storage qualification.",
-            "Public v0.5.37 portable runs stock, then pinned v0.5.37 source with fixture transport only exercises the same updater.",
+            "Public v0.5.38 portable runs stock, then pinned v0.5.38 source with fixture transport only exercises the same updater.",
             "Candidate executable is exact and unmodified. No production feed or TLS settings changed.",
             "Fresh Portable launches real stock Chrome and registers the scoped host via UI; extension permission, native messaging and browser traffic require the separate browser gate."])
     try:

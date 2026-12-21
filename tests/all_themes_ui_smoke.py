@@ -109,6 +109,15 @@ def run(browser, url):
             page.locator('[data-settings-tab="appearance"]').click()
             appearance = page.locator("#appearance-settings")
             expect(appearance).to_be_visible()
+            for theme_id, asset_name in (
+                ("classic", "classic"), ("cinema", "cinema"), ("light", "light"),
+                ("cute", "pink"), ("matrix", "matrix"), ("black", "pure-black"),
+            ):
+                swatch = appearance.locator(f".swatch-{theme_id}")
+                assert swatch.evaluate(
+                    "(el, file)=>getComputedStyle(el,'::before').backgroundImage.includes(file)",
+                    f"application-brand-{asset_name}.svg"
+                ), (theme, width, theme_id, "preview keeps its own logo")
             assert appearance.evaluate("""el => {
                 const b=el.getBoundingClientRect(), scroll=document.querySelector('#settings-scroll');
                 const s=scroll.getBoundingClientRect();

@@ -496,7 +496,7 @@ jobs:
           path: release/*.deb
           if-no-files-found: error
   nova-installer-qa:
-    if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' && needs.windows-release.outputs.package-artifact-id != '' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/feat/ywd-v0539-preview' && needs.windows-release.outputs.package-artifact-id != '' }}
     needs: [windows-release]
     permissions:
       contents: read
