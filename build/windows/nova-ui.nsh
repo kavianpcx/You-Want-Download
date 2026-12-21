@@ -45,6 +45,13 @@ Var NovaErrorDetails
     SetCtlColors ${hwnd} ${NOVA_FG} 192638
   ${EndIf}
   SendMessage ${hwnd} ${WM_SETFONT} $NovaBodyFont 1
+  ; Use the native single-line edit's margins without changing its text model,
+  ; accessibility, Unicode behavior or read-only selection.
+  IntOp $R1 $NovaDPI * 8
+  IntOp $R1 $R1 / 96
+  IntOp $R2 $R1 << 16
+  IntOp $R2 $R2 | $R1
+  SendMessage ${hwnd} 0x00D3 3 $R2 ; EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN
 !macroend
 
 !macro NovaButton hwnd role

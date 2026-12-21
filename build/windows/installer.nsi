@@ -161,10 +161,10 @@ Function NovaWelcome
   !insertmacro NovaText 19% 18% 76% 14% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaText 19% 33% 76% 10% "A lightweight download manager for Windows." ${NOVA_DIM} $NovaBodyFont
   !insertmacro NovaText 5% 48% 90% 8% "Installation location" ${NOVA_FG} $NovaBodyFont
-  ${NSD_CreateText} 5% 58% 69% 12% "$INSTDIR"
+  ${NSD_CreateText} 5% 61% 69% 6% "$INSTDIR"
   Pop $NovaPath
   !insertmacro NovaColorField $NovaPath
-  ${NSD_CreateButton} 76% 58% 19% 12% "&Browse..."
+  ${NSD_CreateButton} 76% 60% 19% 8% "&Browse..."
   Pop $0
   !insertmacro NovaButton $0 0
   ${NSD_OnClick} $0 NovaBrowse
@@ -218,7 +218,7 @@ Function ${Prefix}NovaOutcome
     !insertmacro NovaText 19% 33% 76% 15% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
     !if "${Prefix}" == ""
       !insertmacro NovaText 5% 51% 90% 8% "Installation location  /  Version ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
-      ${NSD_CreateText} 5% 61% 90% 12% "$INSTDIR"
+      ${NSD_CreateText} 5% 63% 90% 6% "$INSTDIR"
       Pop $R0
       !insertmacro NovaColorField $R0
       SendMessage $R0 ${EM_SETREADONLY} 1 0
@@ -282,7 +282,7 @@ Function un.NovaConfirm
   !insertmacro NovaText 19% 18% 76% 14% "Uninstall You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaText 5% 43% 90% 16% "Remove the application and its shortcuts. Downloads, history, queues and settings will be kept." ${NOVA_DIM} $NovaBodyFont
   !insertmacro NovaText 5% 61% 90% 8% "Installation location  /  Version $NovaUninstallVersion" ${NOVA_BLUE} $NovaBodyFont
-  ${NSD_CreateText} 5% 71% 90% 12% "$INSTDIR"
+  ${NSD_CreateText} 5% 73% 90% 6% "$INSTDIR"
   Pop $R0
   !insertmacro NovaColorField $R0
   SendMessage $R0 ${EM_SETREADONLY} 1 0
