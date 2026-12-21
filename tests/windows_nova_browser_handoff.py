@@ -200,14 +200,28 @@ def stock_chrome_load_unpacked(context,desktop,browser_exe,extension,out,manifes
     except AssertionError:
         ImageGrab.grab().save(out/'stock-chrome-picker-diagnostic.png')
         raise
-    # After the genuine file picker opens, its "Folder" edit owns focus.
-    # This is normal user-style paste and default Select Folder activation.
-    picker.set_focus()
-    clipboard(picker,str(extension))
-    keyboard.send_keys('^v{ENTER}')
-    item=page.locator('extensions-item').filter(has_text='You Want Download')
-    item.wait_for(state='visible',timeout=16000)
-    assert context.service_workers or context.wait_for_event('serviceworker',timeout=12000)
+    # The observed native picker contains a bottom "Folder" edit and
+    # an IDOK button. Fill the actual edit directly before OK.
+    try:
+        box=picker.wrapper_object()
+        boundary=box.rectangle()
+        edits=[e for e in box.descendants(class_name='Edit') if e.is_visible()
+               and e.rectangle().top>boundary.top+boundary.height()//2]
+        assert edits,'Observed Chrome folder path input missing'
+        path_field=max(edits,key=lambda e:e.rectangle().top)
+        path_field.set_edit_text(str(extension))
+        assert path_field.window_text()==str(extension),'Folder input did not retain the exact bundle path'
+        okay=picker.child_window(control_id=1,class_name='Button')
+        okay.click_input()
+        identity=ORIGIN.split('/')[2]
+        worker=next((x for x in context.service_workers if x.url.startswith(ORIGIN)),None)
+        if not worker:
+            worker=context.wait_for_event('serviceworker',predicate=lambda x:x.url.startswith(ORIGIN),timeout=12000)
+        item=page.locator('extensions-item#'+identity).or_(page.get_by_text('You Want Download',exact=True))
+        item.first.wait_for(state='visible',timeout=8000)
+    except Exception:
+        ImageGrab.grab().save(out/'stock-chrome-install-diagnostic.png')
+        raise
     report['checks']['stock-chrome-documented-developer-install']='pass'
     return page
 
