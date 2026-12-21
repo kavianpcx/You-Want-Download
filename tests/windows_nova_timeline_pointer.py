@@ -85,7 +85,33 @@ def verify(exe, out, mode):
                 moved_end=value(end)
                 assert moved_end-moved==last-first and saved()==("08:30","14:00")
                 w.capture_as_image().save(out/(mode+"-timeline-after-drag.png"))
-                pick(w,"Save schedule",timeout=8).click_input()
+                def save_control():
+                    # In Original the footer can be visibly present while
+                    # WebView2's IsOffscreen lags after scrolling. Match the
+                    # named UIA Button and require actual in-window bounds.
+                    for control in w.descendants(control_type="Button"):
+                        caption = " ".join(control.element_info.name.casefold().split())
+                        if "save schedule" not in caption:
+                            continue
+                        r = control.rectangle()
+                        if (r.width()>12 and r.height()>12 and outer.left+3<r.left<r.right<outer.right-3
+                                and outer.top+35<r.top<r.bottom<outer.bottom-3 and control.is_enabled()):
+                            return control
+                pane = slider(band).rectangle().mid_point()
+                for _ in range(10):
+                    save = save_control()
+                    if save:
+                        break
+                    mouse.scroll(coords=(pane.x,pane.y),wheel_dist=-1)
+                    time.sleep(.16)
+                else:
+                    (out/(mode+"-save-uia.json")).write_text(json.dumps([
+                        dict(name=x.element_info.name,rectangle=str(x.rectangle()),visible=x.is_visible())
+                        for x in w.descendants(control_type="Button")
+                    ],indent=2),encoding="utf-8")
+                    w.capture_as_image().save(out/(mode+"-save-unavailable.png"))
+                    raise AssertionError("Named Save schedule Button never reached the visible window")
+                save.click_input()
                 wait(lambda: saved()==(clock(moved),clock(moved_end)),"Pointer changes did not survive Save",16)
             assert clip.is_file() and clip.stat().st_size>4096
             return dict(interface=mode, start_drag_minutes=first-510, stop_drag_minutes=last-840,
