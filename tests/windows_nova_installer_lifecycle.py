@@ -133,22 +133,44 @@ def capture(out, report, dialog, scenario):
 
 def progress_evidence(out, report, dialog, scenario):
     """Observe the genuine NSIS progress control; never slow down installation."""
-    progress = dialog.child_window(class_name="msctls_progress32", control_id=1004)
     if scenario in report["progress"]:
         return
+    heading = ("Uninstalling" if "uninstall" in scenario else "Installing") + " You Want Download"
+    # Direct HWND enumeration avoids repeated pywinauto tree queries while the
+    # native progress page is alive; look for its specific title and control.
+    controls = []
+    def visit(hwnd, items):
+        if win32gui.IsWindowVisible(hwnd):
+            items.append(hwnd)
+        return True
     try:
-        if not progress.exists(timeout=0) or not progress.is_visible():
+        win32gui.EnumChildWindows(dialog.handle, visit, controls)
+        if not any(win32gui.GetClassName(hwnd) == "Static"
+                   and win32gui.GetWindowText(hwnd) == heading for hwnd in controls):
             return
-        position = int(win32gui.SendMessage(progress.handle, 0x408, 0, 0))  # PBM_GETPOS
-        maximum = int(win32gui.SendMessage(progress.handle, 0x407, 0, 0))   # PBM_GETRANGE
+        hwnd = next((hwnd for hwnd in controls
+                     if win32gui.GetClassName(hwnd) == "msctls_progress32"
+                     and win32gui.GetDlgCtrlID(hwnd) == 1004), None)
+        if not hwnd:
+            return
+        position = int(win32gui.SendMessage(hwnd, 0x408, 0, 0))  # PBM_GETPOS
+        maximum = int(win32gui.SendMessage(hwnd, 0x407, 0, 0))   # PBM_GETRANGE
         receipt = {"observed_native_control": True, "position": position, "maximum": maximum}
         report["progress"][scenario] = receipt
+        # The result page might replace this one during GDI capture. Verify
+        # that the same progress HWND still exists and is visible afterward.
         capture(out, report, dialog, scenario+"-progress")
-        receipt["screenshot"] = scenario+"-progress.png"
+        if not win32gui.IsWindow(hwnd) or not win32gui.IsWindowVisible(hwnd):
+            report["screenshots"].pop()
+            (out / (scenario+"-progress.png")).unlink(missing_ok=True)
+            receipt["screenshot_unavailable"] = "page changed during capture"
+        else:
+            receipt["screenshot"] = scenario+"-progress.png"
     except (pywintypes.error, RuntimeError, AssertionError) as error:
-        # The real progress page can close between discovering it and capture.
-        report["progress"][scenario] = {"observed_native_control": True,
-                                       "screenshot_unavailable": type(error).__name__}
+        # A disappearing child is not proof of progress unless already read.
+        receipt = report["progress"].get(scenario)
+        if receipt is not None:
+            receipt["screenshot_unavailable"] = type(error).__name__
 
 
 def inspect_welcome_controls(out, report, dialog, destination, target, scenario):
@@ -308,11 +330,9 @@ def ui_uninstall(target, out, report, *, locked_app=False):
             start = time.monotonic()
             button(window, "Uninstall").click_input()
             def complete():
-                marker = window.child_window(title=heading, class_name="Static")
-                if marker.exists(timeout=0) and marker.is_visible():
-                    return True
                 progress_evidence(out, report, window, scenario)
-                return False
+                marker = window.child_window(title=heading, class_name="Static")
+                return marker.exists(timeout=0) and marker.is_visible()
             until(complete, "Actual uninstall outcome not observed", 45, interval=.02)
             elapsed = time.monotonic() - start
             capture(out, report, window, scenario+("-error" if locked_app else "-success"))

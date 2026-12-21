@@ -15,7 +15,7 @@ from windows_premium_compact_queue import QUEUE, install_fixture
 
 THEMES = (('Classic','classic'), ('Cinema','cinema'), ('Light','light'),
           ('Pink','cute'), ('Matrix','matrix'), ('Pure Black','black'))
-PAGES = ('Appearance', 'Network', 'Downloads', 'Queue-Overview', 'Queue-Details')
+PAGES = ('Appearance', 'Network', 'Downloads', 'Updates', 'Queue-Overview', 'Queue-Details')
 
 
 
@@ -117,6 +117,9 @@ def capture(exe, root):
                             snapshot(display_key,'Network')
                             leave_settings_for_downloads()
                             snapshot(display_key,'Downloads')
+                            invoke('Updates',('Button',))
+                            pick(win,'Check for updates',('Button',),False,8)
+                            snapshot(display_key,'Updates')
                             invoke('Queues',('Button',))
                             pick(win,'Open queue: '+QUEUE,('Button',),False,8)
                             snapshot(display_key,'Queue-Overview')

@@ -12,6 +12,10 @@ on:
         description: Publish tested Windows and Linux version from main
         type: boolean
         default: false
+      extended_endurance:
+        description: Run the extended desktop workload for a known engine risk (preview branch only)
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -540,6 +544,7 @@ jobs:
     uses: ./.github/workflows/nova-stress-and-performance.yml
     with:
       candidate-version: ${{ needs.engine.outputs.version }}
+      extended-endurance: ${{ github.event_name == 'workflow_dispatch' && inputs.extended_endurance == true }}
   release:
     name: Publish tested Windows and Linux release
     if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)

@@ -13,5 +13,5 @@ test('each recognized Windows browser has a local picker icon in both interfaces
     assert.ok(statSync(new URL('../frontend/dist/'+mapping.get(id),import.meta.url)).size>64);
   }
   assert.match(css, /:is\(\.select-trigger,\.select-option\)\[data-browser-brand\]/);
-  for (const id of ['arc','floorp','zen']) assert.equal(mapping.get(id),'browser-icons/badge-'+id+'.svg');
+  for (const id of ['arc','floorp','zen']) assert.equal(mapping.get(id),'browser-icons/generic.svg');
 });

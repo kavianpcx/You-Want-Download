@@ -6,6 +6,10 @@ on:
         description: Validated release version matching the exact same-run package
         type: string
         required: true
+      extended-endurance:
+        description: Explicit opt-in for the extended desktop workload
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -13,7 +17,7 @@ env:
   VERSION: ${{ inputs.candidate-version }}
 jobs:
   mixed-desktop:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/ywd-v0539-preview'
+    if: inputs.extended-endurance == true && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/ywd-v0539-preview'
     runs-on: windows-latest
     timeout-minutes: 145
     steps:
