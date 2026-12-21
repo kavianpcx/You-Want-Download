@@ -163,12 +163,6 @@ html[data-theme="cute"] :is(
   input[type=text],input[type=url],input[type=time],input[type=date],input[type=datetime-local],input[type=number],
   textarea
 ){border-color:var(--cute-control-border)}
-html[data-theme="cute"] :is(.settings-screen input[type=checkbox],.settings-screen input[type=radio]):not(:checked){
-  background:var(--theme-input);border-color:var(--cute-control-border)
-}
-html[data-theme="cute"] :is(.settings-screen input[type=checkbox],.settings-screen input[type=radio]):checked{
-  color:var(--theme-on-action)
-}
 html[data-theme="cute"] :is(.settings-tab:hover,.select-option.is-active,.select-trigger:hover){
   background:var(--theme-hover);color:var(--text)
 }

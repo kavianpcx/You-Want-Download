@@ -10,12 +10,12 @@
 /* Native input semantics, keyboard activation, disabled state and form values stay intact. */
 .settings-screen :is(input[type=checkbox],input[type=radio]){
  appearance:none;-webkit-appearance:none;display:inline-grid;place-items:center;box-sizing:border-box;
- width:16px;height:16px;flex:0 0 16px;margin:0;background:#141e2c;color:#101927;border:1px solid #637790;border-radius:4px;
+ width:16px;height:16px;flex:0 0 16px;margin:0;background:var(--theme-control-surface);color:var(--theme-control-mark);border:1px solid var(--theme-control-boundary);border-radius:4px;
  cursor:pointer;vertical-align:middle
 }
 .settings-screen input[type=radio]{border-radius:50%}
 .settings-screen :is(input[type=checkbox],input[type=radio]):hover:not(:disabled){border-color:var(--accent)}
-.settings-screen :is(input[type=checkbox],input[type=radio]):checked{background:var(--accent);border-color:var(--accent)}
+.settings-screen :is(input[type=checkbox],input[type=radio]):checked{background:var(--theme-control-selected-fill);border-color:var(--theme-control-selected-boundary)}
 .settings-screen input[type=checkbox]:checked::after{content:"";width:7px;height:4px;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
 .settings-screen input[type=radio]:checked::after{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .settings-screen :is(input[type=checkbox],input[type=radio]):disabled{opacity:.5;cursor:not-allowed}

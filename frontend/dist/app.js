@@ -846,7 +846,7 @@ function paintDownloadWindow(){
     downloading:['download','No active downloads'],completed:['v2-done','No completed downloads'],
     error:['alert','No failed downloads'],queued:['clock','No waiting downloads']
    }[view];
-   empty.append(icon(v2Empty?.[0]||'download'),
+   empty.append(icon(!v2Empty || v2Empty[0]==='download' ? 'nova-empty' : v2Empty[0]),
     el('strong','',v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet')));
    if(!v2Empty)empty.append(el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
    const btn=el('button','secondary-btn',v2Empty?'All downloads':filtersOn?'Clear search and file type':'Add download');

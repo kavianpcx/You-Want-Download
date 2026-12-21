@@ -1,4 +1,13 @@
 /* Shared desktop and companion-window theme tokens. */
+/* Form controls use independent surface, boundary and mark tokens.
+   Theme action fills cannot also serve as the boundary on every surface. */
+:root{
+ --theme-control-surface:var(--theme-input,#141e2c);
+ --theme-control-boundary:var(--dim,#65758e);
+ --theme-control-selected-boundary:var(--accent,#6ea8ff);
+ --theme-control-selected-fill:var(--theme-action,#8bbaff);
+ --theme-control-mark:var(--theme-on-action,#101927);
+}
 html[data-theme="cinema"] {
   color-scheme: dark;
   --bg:#000; --rail:#000; --panel:#090909; --panel2:#111; --line:#424242;

@@ -107,8 +107,40 @@ def run(browser, url):
                 for checkbox in page.locator("#settings-scroll input:is([type=checkbox],[type=radio]):visible").all():
                     assert checkbox.evaluate("el=>getComputedStyle(el).appearance") == "none", tab
             page.locator('[data-settings-tab="appearance"]').click()
-            fits(page, "#appearance-settings")
+            appearance = page.locator("#appearance-settings")
+            expect(appearance).to_be_visible()
+            assert appearance.evaluate("""el => {
+                const b=el.getBoundingClientRect(), scroll=document.querySelector('#settings-scroll');
+                const s=scroll.getBoundingClientRect();
+                return b.left >= s.left-1 && b.right <= s.right+1 && scroll.scrollWidth <= scroll.clientWidth+1;
+            }"""), (theme, width, 'appearance horizontal bounds')
+            # The compact panel is intentionally scrollable. Verify that its
+            # last control can be brought above the pinned Save footer.
+            last_choice = appearance.locator('input[name="app-language"]').last
+            last_choice.scroll_into_view_if_needed()
+            assert last_choice.evaluate("""el => {
+                const b=el.getBoundingClientRect(), screen=document.querySelector('#settings-scroll').getBoundingClientRect();
+                const footer=document.querySelector('.setting-savebar').getBoundingClientRect();
+                return b.top >= screen.top-1 && b.bottom <= Math.min(screen.bottom,footer.top)+1;
+            }"""), (theme, width, 'last appearance control reachable')
             fits(page, ".setting-savebar")
+            assert page.locator('#appearance-settings input[name="app-theme"]:checked').evaluate(r"""el => {
+                const relative = rgb => rgb.match(/[\d.]+/g).slice(0, 3).map(Number)
+                    .map((x, i) => {
+                        x /= 255;
+                        return [.2126,.7152,.0722][i] *
+                            (x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
+                    }).reduce((a,b) => a+b);
+                const contrast = (a,b) => {
+                    const x=relative(a), y=relative(b);
+                    return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+                };
+                const other = el.closest('fieldset').querySelector('input:not(:checked)');
+                const checked = getComputedStyle(el), neutral = getComputedStyle(other);
+                const surface = getComputedStyle(other.closest('label')).backgroundColor;
+                return contrast(checked.color,checked.backgroundColor) >= 3 &&
+                    contrast(neutral.borderTopColor,surface) >= 3;
+            }"""), (theme, width, 'visible form selection indicator')
             save_caption = page.locator(".save-settings > span")
             assert save_caption.evaluate("""el => {
                 const b = el.getBoundingClientRect();

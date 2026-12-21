@@ -60,7 +60,7 @@ jobs:
           node --check frontend/dist/paste.js
           node --check frontend/dist/updates.js
           node --check frontend/dist/browser-setup.js
-          node --test tests/browser_extension_test.mjs tests/nova_browser_catalog_test.mjs
+          node --test tests/browser_extension_test.mjs tests/nova_browser_catalog_test.mjs tests/nova_browser_icons_test.mjs tests/nova_theme_glyphs_test.mjs
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

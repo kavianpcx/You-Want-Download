@@ -38,6 +38,9 @@
  display:flex;align-items:center;gap:8px;
 }
 .browser-setup-dialog .select-option[data-browser-brand]::before{display:block;flex:0 0 18px}
+.browser-setup-dialog [data-browser-brand="arc"]{--browser-brand-image:url("browser-icons/badge-arc.svg")}
+.browser-setup-dialog [data-browser-brand="floorp"]{--browser-brand-image:url("browser-icons/badge-floorp.svg")}
+.browser-setup-dialog [data-browser-brand="zen"]{--browser-brand-image:url("browser-icons/badge-zen.svg")}
 .browser-setup-dialog [data-browser-brand="brave"]{--browser-brand-image:url("browser-icons/brave.png")}
 .browser-setup-dialog [data-browser-brand="brave-beta"]{--browser-brand-image:url("browser-icons/brave-beta.png")}
 .browser-setup-dialog [data-browser-brand="brave-dev"]{--browser-brand-image:url("browser-icons/brave.png")}
@@ -62,6 +65,10 @@
 .browser-setup-dialog [data-browser-brand="tor"]{--browser-brand-image:url("browser-icons/tor.png")}
 .browser-setup-dialog [data-browser-brand="vivaldi"]{--browser-brand-image:url("browser-icons/vivaldi.png")}
 .browser-setup-dialog [data-browser-brand="vivaldi-snapshot"]{--browser-brand-image:url("browser-icons/vivaldi-snapshot.png")}
+.browser-setup-dialog [data-browser-brand="librewolf"]{--browser-brand-image:url("browser-icons/librewolf.svg")}
+.browser-setup-dialog [data-browser-brand="thorium"]{--browser-brand-image:url("browser-icons/thorium.png")}
+.browser-setup-dialog [data-browser-brand="ungoogled-chromium"]{--browser-brand-image:url("browser-icons/chromium.png")}
+.browser-setup-dialog [data-browser-brand="waterfox"]{--browser-brand-image:url("browser-icons/waterfox.png")}
 .browser-setup-dialog [data-browser-brand="yandex"]{--browser-brand-image:url("browser-icons/yandex.png")}
 .browser-setup-dialog .browser-setup-status::before{content:"";flex:0 0 8px;height:8px;border-radius:50%;align-self:center;background:currentColor}
 .browser-setup-dialog .browser-setup-status[data-setup-tone=success]::before{background:var(--good,#4fb879)}
