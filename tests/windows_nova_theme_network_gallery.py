@@ -41,7 +41,7 @@ def capture(exe, root):
             manifest.flush()
             with tempfile.TemporaryDirectory(prefix='nova-themes-',ignore_cleanup_errors=True) as scratch:
                 profile=Path(scratch)
-                cfg,names=install_fixture(profile)
+                cfg,_=install_fixture(profile)
                 (cfg/'interface-design').write_text(flag+'\n',encoding='ascii')
                 env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),
                          USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
@@ -61,6 +61,24 @@ def capture(exe, root):
                             control.iface_invoke.Invoke()
                         except Exception:
                             control.click_input()
+                    def leave_settings_for_downloads():
+                        invoke('All downloads',('Button',))
+                        def next_control():
+                            search = None
+                            for c in win.descendants():
+                                if not c.is_visible() or not c.is_enabled():
+                                    continue
+                                label = c.window_text()
+                                if label == 'Save and leave' and c.element_info.control_type == 'Button':
+                                    return (c, True)
+                                if label == 'Search downloads' and c.element_info.control_type == 'Edit':
+                                    search = (c, False)
+                            return search
+                        _, blocked = wait(next_control, 'Neither download search nor save confirmation appeared', 8)
+                        if blocked:
+                            invoke('Save and leave', ('Button',))
+                        search=pick(win,'Search downloads',('Edit',),False,8)
+                        assert search.is_enabled(), 'Downloads remains blocked by a dialog'
                     def appearance():
                         invoke('Settings',('Button',))
                         invoke('Appearance',('TabItem','Button'))
@@ -97,8 +115,7 @@ def capture(exe, root):
                             pick(win,'Adaptive connections',('Text','Group','Header','CheckBox','Button'),True,8)
                             time.sleep(.25)
                             snapshot(display_key,'Network')
-                            invoke('All downloads',('Button',))
-                            pick(win,names[0],('Text','DataItem','Hyperlink','Button'),False,8)
+                            leave_settings_for_downloads()
                             snapshot(display_key,'Downloads')
                             invoke('Queues',('Button',))
                             pick(win,'Open queue: '+QUEUE,('Button',),False,8)
@@ -108,6 +125,15 @@ def capture(exe, root):
                             snapshot(display_key,'Queue-Details')
                         except Exception as error:
                             errors.append({'interface':folder,'theme':key,'error':str(error)})
+                            win.capture_as_image().save(out/f'diagnostic-{key}.png')
+                            write_json(out/f'diagnostic-{key}-controls.json',
+                                       [{'type':c.element_info.control_type,'name':c.window_text()}
+                                        for c in win.descendants() if c.is_visible()])
+                            # Recover only through the actual dialog flow, without discarding the preview theme.
+                            dialogs = [c for c in win.descendants(control_type='Button')
+                                       if c.is_visible() and c.window_text() == 'Save and leave']
+                            if dialogs:
+                                dialogs[0].click_input()
                 except Exception as error:
                     errors.append({'interface':folder,'error':str(error)})
                     if win is not None:
