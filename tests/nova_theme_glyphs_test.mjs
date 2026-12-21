@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 
 test('six palettes replace only owned SVG symbols and skip unchanged preference', () => {
-  const owned = ['i-download-library','i-queue','i-download','i-check','i-alert','i-nova-empty'];
+  const owned = ['i-download-library','i-queue','i-download','i-check','i-alert','i-nova-empty','i-settings','i-network','i-clock','i-folder'];
   const symbols = Object.fromEntries(owned.map(id=>[id,{replaceChildren(path){this.d=path.d}}]));
   const external = {d:'untouched'};
   const root = {dataset:{}};

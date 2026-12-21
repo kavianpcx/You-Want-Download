@@ -36,6 +36,38 @@
       'M4 12h2v2h2v2h2v-2h2v-2h2v-2h2V8h2V6h2',
       'M5 13l4 4 10-10'
     ],
+    settings:[
+      'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',
+      'M3 5h18M3 12h18M3 19h18M7 3v4m10 3v4M9 17v4',
+      'M5 6h14M5 12h14M5 18h14M9 4v4m6 2v4m-4 2v4',
+      'M5 6h14M5 12h14M5 18h14M9 6a1 1 0 1 0-2 0 1 1 0 1 0 2 0zm8 6a1 1 0 1 0-2 0 1 1 0 1 0 2 0zm-5 6a1 1 0 1 0-2 0 1 1 0 1 0 2 0z',
+      'M3 6h4m4 0h10M3 12h11m4 0h3M3 18h6m4 0h8M7 4h4v4H7zm7 6h4v4h-4zm-5 6h4v4H9z',
+      'M6 6h12m-12 6h12M6 18h12M8 4v4m8 2v4m-5 2v4'
+    ],
+    network:[
+      'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
+      'M10 3h4l2 2-2 3h-4L8 5zM4 16h4l2 2-2 3H4l-2-3zm12 0h4l2 2-2 3h-4l-2-3zm-4-8v4M6 16v-4h12v4',
+      'M12 4v6M6 17v-5h12v5M10 4h4m-10 15h4m8 0h4',
+      'M9 6a3 3 0 1 1 6 0 3 3 0 1 1-6 0zm-6 12a3 3 0 1 1 6 0 3 3 0 1 1-6 0zm12 0a3 3 0 1 1 6 0 3 3 0 1 1-6 0zm-3-9v3M6 15v-3h12v3',
+      'M9 3h6v6H9zM3 16h6v5H3zM15 16h6v5h-6zM12 9v4M6 16v-3h12v3',
+      'M12 4v7M6 19v-8h12v8M10 4h4M4 19h4m8 0h4'
+    ],
+    clock:[
+      'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l4 2',
+      'M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 7v5l4 2',
+      'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm0 4v4l3 2',
+      'M8 4h8q4 0 4 4v8q0 4-4 4H8q-4 0-4-4V8q0-4 4-4zm4 4v4l3 2',
+      'M7 3h10v2h2v2h2v10h-2v2h-2v2H7v-2H5v-2H3V7h2V5h2zM12 7v5h4',
+      'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 5v4h4'
+    ],
+    folder:[
+      'M3 6h7l2 3h9v11H3z',
+      'M3 6h6l3 3h7l2 2v7l-2 2H3z',
+      'M4 7h6l2 2h8v10H4z',
+      'M4 8q0-2 2-2h3l3 3h6q2 0 2 2v6q0 2-2 2H6q-2 0-2-2z',
+      'M3 6h7v2h2v2h9v10H3zM6 16h6',
+      'M4 7h6l2 2h8v10H4zM4 12h16'
+    ],
     alert:[
       'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v6m0 4h.1',
       'M8 3h8l5 5v8l-5 5H8l-5-5V8zM12 7v6m0 4h.1',
@@ -47,7 +79,7 @@
   };
   const names = ['classic','cinema','light','cute','matrix','black'];
   const aliases = {library:['i-download-library'], queue:['i-queue'], download:['i-download'],
-                   complete:['i-check'], alert:['i-alert']};
+                   complete:['i-check'], alert:['i-alert'], settings:['i-settings'], network:['i-network'], clock:['i-clock'], folder:['i-folder']};
   const empty = ['M4 15h5l2 2h2l2-2h5v5H4z','M3 14h6l2 2h2l2-2h6l-2 6H5z',
                  'M4 14h5l2 2h2l2-2h5v5H4z','M4 15h5l2 2h2l2-2h5v3q0 2-2 2H6q-2 0-2-2z',
                  'M3 14h6v2h6v-2h6v6H3z','M4 14v6h16v-6m-16 0h5l2 2h2l2-2h5'];
