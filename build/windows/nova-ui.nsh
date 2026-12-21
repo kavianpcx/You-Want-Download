@@ -216,7 +216,8 @@ Function ${P}NovaLogo
   ${EndIf}
   InitPluginsDir
   File /oname=$PLUGINSDIR\nova-logo.bmp "yd-installer-brand.bmp"
-  IntOp $R4 $NovaDPI * 72
+  ; The approved master includes transparent padding around the mark.
+  IntOp $R4 $NovaDPI * 88
   ${If} $NovaLayout == "compact"
     IntOp $R4 $NovaDPI * 54
   ${EndIf}
@@ -239,7 +240,37 @@ Function ${P}NovaProgress
   IntOp $0 $0 / 100
   IntOp $1 $NovaWidth * 88
   IntOp $1 $1 / 100
-  IntOp $2 $NovaBodyHeight * 31
+  ; IDC_INTROTEXT is rewritten repeatedly by NSIS as operations advance.
+  ; A transparent background leaves the previous glyphs in the child
+  ; surface. Give the operation control an opaque page-colored brush and
+  ; reserve a separate, fixed native label for the screen heading.
+  IntOp $2 $NovaBodyHeight * 14
+  IntOp $2 $2 / 100
+  IntOp $3 $NovaDPI * 38
+  IntOp $3 $3 / 96
+  !if "${P}" == ""
+    StrCpy $R4 "Installing You Want Download"
+  !else
+    StrCpy $R4 "Uninstalling You Want Download"
+  !endif
+  System::Call 'user32::CreateWindowExW(i 0,w "Static",w "$R4",i 0x50000000,i r0,i r2,i r1,i r3,p $NovaDlg,p 0,p 0,p 0)p.R0'
+  ${If} $R0 != 0
+    SendMessage $R0 ${WM_SETFONT} $NovaHeadingFont 1
+    ${If} $NovaContrast == 0
+      SetCtlColors $R0 ${NOVA_FG} ${NOVA_BG}
+    ${EndIf}
+  ${EndIf}
+  IntOp $2 $NovaBodyHeight * 28
+  IntOp $2 $2 / 100
+  IntOp $3 $NovaDPI * 24
+  IntOp $3 $3 / 96
+  GetDlgItem $R0 $NovaDlg 1006
+  System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
+  ${If} $NovaContrast == 0
+    SetCtlColors $R0 ${NOVA_DIM} ${NOVA_BG}
+  ${EndIf}
+  SendMessage $R0 ${WM_SETFONT} $NovaBodyFont 1
+  IntOp $2 $NovaBodyHeight * 38
   IntOp $2 $2 / 100
   IntOp $3 $NovaDPI * 8
   IntOp $3 $3 / 96
@@ -250,21 +281,21 @@ Function ${P}NovaProgress
     SendMessage $R0 0x409 0 0xF67834
     SendMessage $R0 0x2001 0 0x382619
   ${EndIf}
-  IntOp $2 $NovaBodyHeight * 15
-  IntOp $2 $2 / 100
-  IntOp $3 $NovaDPI * 42
-  IntOp $3 $3 / 96
-  GetDlgItem $R0 $NovaDlg 1006
-  System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
-  ${If} $NovaContrast == 0
-    SetCtlColors $R0 ${NOVA_FG} transparent
-  ${EndIf}
-  SendMessage $R0 ${WM_SETFONT} $NovaHeadingFont 1
   GetDlgItem $R0 $NovaDlg 1031
   ShowWindow $R0 ${SW_HIDE}
-  IntOp $2 $NovaBodyHeight * 41
+  ; Use the existing NSIS command and log rather than duplicating status.
+  IntOp $2 $NovaBodyHeight * 45
   IntOp $2 $2 / 100
-  IntOp $3 $NovaBodyHeight * 53
+  IntOp $3 $NovaDPI * 34
+  IntOp $3 $3 / 96
+  IntOp $R3 $NovaDPI * 152
+  IntOp $R3 $R3 / 96
+  GetDlgItem $R0 $NovaDlg 1027
+  System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i $R3,i r3,i 0x14)'
+  !insertmacro NovaButton $R0 0
+  IntOp $2 $NovaBodyHeight * 57
+  IntOp $2 $2 / 100
+  IntOp $3 $NovaBodyHeight * 37
   IntOp $3 $3 / 100
   GetDlgItem $R0 $NovaDlg 1016
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'

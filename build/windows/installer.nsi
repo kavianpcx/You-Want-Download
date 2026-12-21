@@ -32,8 +32,8 @@ Unicode true
 ManifestDPIAware true
 SetCompressor /SOLID lzma
 AutoCloseWindow true
-ShowInstDetails show
-ShowUninstDetails show
+ShowInstDetails hide
+ShowUninstDetails hide
 BrandingText " "
 SetFont "Segoe UI" 9
 InstallColors /windows
@@ -159,25 +159,25 @@ Function NovaWelcome
   Call NovaLogo
   !insertmacro NovaText 19% 9% 76% 7% "SETUP  /  VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
   !insertmacro NovaText 19% 18% 76% 14% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
-  !insertmacro NovaText 19% 33% 76% 10% "A lightweight download manager for Windows." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaText 5% 48% 90% 8% "Installation location" ${NOVA_FG} $NovaBodyFont
-  ${NSD_CreateText} 5% 61% 69% 6% "$INSTDIR"
+  !insertmacro NovaText 19% 29% 76% 10% "A lightweight download manager for Windows." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaText 5% 43% 90% 8% "Installation location" ${NOVA_FG} $NovaBodyFont
+  ${NSD_CreateText} 5% 53% 69% 6% "$INSTDIR"
   Pop $NovaPath
   !insertmacro NovaColorField $NovaPath
-  ${NSD_CreateButton} 76% 60% 19% 8% "&Browse..."
+  ${NSD_CreateButton} 76% 52% 19% 8% "&Browse..."
   Pop $0
   !insertmacro NovaButton $0 0
   ${NSD_OnClick} $0 NovaBrowse
-  ${NSD_CreateCheckbox} 5% 72% 45% 9% "Create a &desktop shortcut"
+  ${NSD_CreateCheckbox} 5% 66% 45% 9% "Create a &desktop shortcut"
   Pop $NovaDesktop
   !insertmacro NovaCheckbox $NovaDesktop
   ${NSD_SetState} $NovaDesktop $DesktopChoice
-  ${NSD_CreateCheckbox} 51% 72% 44% 9% "&Launch after installation"
+  ${NSD_CreateCheckbox} 51% 66% 44% 9% "&Launch after installation"
   Pop $NovaLaunch
   !insertmacro NovaCheckbox $NovaLaunch
   ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
-  !insertmacro NovaText 5% 83% 90% 8% "Start Menu shortcut included. Downloads, history, queues and settings are kept." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaText 5% 92% 90% 7% "" ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaText 5% 77% 90% 8% "Start Menu shortcut included. Downloads, history, queues and settings are kept." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaText 5% 87% 90% 7% "" ${NOVA_DIM} $NovaBodyFont
   StrCpy $NovaDisk $R0
   ${NSD_OnChange} $NovaPath NovaPathChanged
   Call NovaDiskSpace
