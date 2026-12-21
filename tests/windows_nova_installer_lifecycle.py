@@ -178,11 +178,15 @@ def inspect_welcome_controls(out, report, dialog, destination, target, scenario)
 
 
 def record(out, dialog, scenario):
-    rect = dialog.rectangle()
+    frame = wintypes.RECT()
+    dwm = ctypes.WinDLL("dwmapi", use_last_error=True)
+    visible_frame = dwm.DwmGetWindowAttribute(ctypes.c_void_p(dialog.handle), 9, ctypes.byref(frame), ctypes.sizeof(frame))
+    rect = frame if visible_frame == 0 else dialog.rectangle()
     desktop_width, desktop_height = USER32.GetSystemMetrics(0), USER32.GetSystemMetrics(1)
-    # Keep persistent titles, choices, and terminal state in one real clip.
-    left, top = max(0, rect.left - 10), max(0, rect.top - 10)
-    right, bottom = min(desktop_width, rect.right + 10), min(desktop_height, rect.bottom + 10)
+    # Capture inside the visible frame so invisible DWM borders and any
+    # runner desktop behind the window never become part of the recording.
+    left, top = max(0, rect.left + 5), max(0, rect.top + 5)
+    right, bottom = min(desktop_width, rect.right - 5), min(desktop_height, rect.bottom - 5)
     return record_region(out / (scenario + ".mp4"), (left, top, right-left, bottom-top), 2)
 
 
@@ -258,15 +262,15 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
                 capture(out, report, window, scenario+"-technical-details")
-            if open_folder:
-                # Evidence of the actual Shell dispatch, not just of the button.
-                before = explorer_windows(target)
-                button(window, "Open Install Folder").click_input()
-                handles = until(lambda: explorer_windows(target)-before, "Expected Explorer at actual installation path")
-                for hwnd in handles:
-                    win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
-                window.set_focus()
-                report["checks"]["opened_exact_install_folder"] = True
+        if open_folder:
+            # Evidence of the actual Shell dispatch, not just of the button.
+            before = explorer_windows(target)
+            button(window, "Open Install Folder").click_input()
+            handles = until(lambda: explorer_windows(target)-before, "Expected Explorer at actual installation path")
+            for hwnd in handles:
+                win32gui.PostMessage(hwnd, win32con.WM_CLOSE, 0, 0)
+            window.set_focus()
+            report["checks"]["opened_exact_install_folder"] = True
         # Stop the desktop recorder before the test window disappears.
         # This prevents unrelated runner windows from entering the evidence.
         button(window, "Close" if absent_error else "Finish").click_input()
