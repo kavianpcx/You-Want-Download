@@ -10,7 +10,7 @@ import tempfile
 import time
 
 from windows_design_v2_qa import wait
-from windows_nova_installer_upgrade import partial_server
+from windows_nova_installer_upgrade import DATA, INITIAL, partial_server
 
 
 def snapshot(path):
@@ -33,7 +33,9 @@ def run(exe, design, receipt):
         db = data / "downloads.json"
         now = datetime.now(timezone.utc)
         start = now + timedelta(seconds=25)
-        end = now + timedelta(seconds=65)
+        # Stop while the fixture is still stalled, before the independent
+        # 30-second transport watchdog can interrupt it on its own.
+        end = start + timedelta(seconds=20)
         name = "scheduled-fixture.bin"
         final = dest / name
         db.write_text(json.dumps({
@@ -60,8 +62,21 @@ def run(exe, design, receipt):
             assert prefix_sent.wait(timeout=43), "No real HTTP payload by scheduled start"
             observed_start = datetime.now(timezone.utc)
             assert observed_start >= start - timedelta(seconds=1), (observed_start,start)
-            partial = wait(lambda: job().get("downloaded",0), "No persisted partial bytes", 12)
-            assert partial>0 and not final.exists(), "Expected interrupted, not a fully downloaded fixture"
+            # Active progress is in memory; the engine does not rewrite
+            # downloads.json on every write. Check the real partial file
+            # before stop and require durable metadata after stop.
+            def committed_prefix():
+                for folder in (dest, dest / ".ywd-cache" / "scheduled-fixture"):
+                    for path in folder.glob(".ywd-scheduled-fixture-*.part"):
+                        try:
+                            if path.stat().st_size == INITIAL and path.read_bytes() == DATA[:INITIAL]:
+                                return path
+                        except OSError:
+                            continue
+                return None
+            part = wait(committed_prefix, "Exact partial payload did not reach disk", 10)
+            assert datetime.now(timezone.utc) < end, "Did not verify an in-flight partial before cutoff"
+            assert not final.exists(), "Expected interrupted, not a fully downloaded fixture"
             def stopped():
                 state=job()
                 if state.get("queueHeld") and state.get("status") in ("held","paused") and state.get("downloaded",0)>0:
@@ -70,7 +85,8 @@ def run(exe, design, receipt):
             state=wait(stopped,"Scheduled stop never returned the running download to held",55)
             observed_stop=datetime.now(timezone.utc)
             assert observed_stop >= end-timedelta(seconds=1), (observed_stop,end)
-            assert 0<state["downloaded"]<state["total"] and not final.exists(), "Stop lost partial or published incomplete data"
+            assert state["downloaded"] == INITIAL < state["total"] == len(DATA)
+            assert part.read_bytes() == DATA[:INITIAL] and not final.exists(), "Stop lost partial or published incomplete data"
             with lock:
                 request_count=len(requests)
             time.sleep(3)

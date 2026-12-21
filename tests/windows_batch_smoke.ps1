@@ -707,6 +707,10 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(queue_window, "Open queue: Later", {"Button"}, timeout=30)
             assert window.exists() and app.poll() is None and snapshot_requests() == before_queue
             print("PASS Windows queue overview, creation, details, schedule and back without starting transfers", flush=True)
+            # Review opens in a companion and does not change the main view.
+            # The next assertions inspect actual download rows, not queue cards.
+            pick(window, "All downloads", {"Button"}, timeout=30).click_input()
+            pick(window, "Select " + slow_name, {"CheckBox"}, timeout=30)
             before_review = snapshot_requests()
             origin = "chrome-extension://bbgoclldighafaailfbnaobahnoagabm/"
             review_title = "You Want Download - Review browser downloads"
