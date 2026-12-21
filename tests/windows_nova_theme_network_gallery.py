@@ -1,4 +1,4 @@
-"""Capture six themes and Network in Original and V2 from the exact packaged Windows executable."""
+"""Capture key pages across all six themes using the exact packaged Windows executable."""
 import ctypes
 import os
 from pathlib import Path
@@ -9,12 +9,13 @@ import time
 
 from pywinauto import Desktop, mouse
 import win32api
-from windows_design_v2_qa import click, pick, screen_mode, wait
+from windows_design_v2_qa import pick, screen_mode, wait
 from windows_portable_capture import NativeManifest, require_expected_receipt, write_json
-from windows_premium_compact_queue import install_fixture
+from windows_premium_compact_queue import QUEUE, install_fixture
 
 THEMES = (('Classic','classic'), ('Cinema','cinema'), ('Light','light'),
           ('Pink','cute'), ('Matrix','matrix'), ('Pure Black','black'))
+PAGES = ('Appearance', 'Network', 'Downloads', 'Queue-Overview', 'Queue-Details')
 
 
 
@@ -40,7 +41,7 @@ def capture(exe, root):
             manifest.flush()
             with tempfile.TemporaryDirectory(prefix='nova-themes-',ignore_cleanup_errors=True) as scratch:
                 profile=Path(scratch)
-                cfg,_=install_fixture(profile)
+                cfg,names=install_fixture(profile)
                 (cfg/'interface-design').write_text(flag+'\n',encoding='ascii')
                 env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),
                          USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
@@ -60,17 +61,22 @@ def capture(exe, root):
                             control.iface_invoke.Invoke()
                         except Exception:
                             control.click_input()
-                    invoke('Settings',('Button',))
-                    invoke('Appearance',('TabItem','Button'))
+                    def appearance():
+                        invoke('Settings',('Button',))
+                        invoke('Appearance',('TabItem','Button'))
                     def snapshot(key, page):
                         client = win.rectangle()
                         path = out/key/page/f'{client.width()}x{client.height()}.png'
                         path.parent.mkdir(parents=True,exist_ok=True)
-                        win.capture_as_image().save(path)
+                        im = win.capture_as_image().convert('RGB')
+                        if not im.getbbox() or all(a == b for a,b in im.getextrema()):
+                            raise AssertionError(f'Blank capture: {folder} {key} {page}')
+                        im.save(path)
                         manifest.add_window(path,win,folder+' '+page,key,'en')
                         manifest.flush()
                     for title,key in THEMES:
                         try:
+                            appearance()
                             radio=pick(win,title,('RadioButton',),True,8)
                             try:
                                 radio.iface_scroll_item.ScrollIntoView()
@@ -91,7 +97,15 @@ def capture(exe, root):
                             pick(win,'Adaptive connections',('Text','Group','Header','CheckBox','Button'),True,8)
                             time.sleep(.25)
                             snapshot(display_key,'Network')
-                            invoke('Appearance',('TabItem','Button'))
+                            invoke('All downloads',('Button',))
+                            pick(win,names[0],('Text','DataItem','Hyperlink','Button'),False,8)
+                            snapshot(display_key,'Downloads')
+                            invoke('Queues',('Button',))
+                            pick(win,'Open queue: '+QUEUE,('Button',),False,8)
+                            snapshot(display_key,'Queue-Overview')
+                            invoke('Open queue: '+QUEUE,('Button',))
+                            pick(win,'Start hour',('ComboBox','Button'),True,8)
+                            snapshot(display_key,'Queue-Details')
                         except Exception as error:
                             errors.append({'interface':folder,'theme':key,'error':str(error)})
                 except Exception as error:
@@ -108,13 +122,14 @@ def capture(exe, root):
                     subprocess.run(['taskkill','/PID',str(process.pid),'/T','/F'],
                                    capture_output=True,check=False)
                     manifest.flush()
-            if len(manifest.entries) != 12:
-                errors.append({'interface':folder,'captured':len(manifest.entries),'expected':12})
+            expected=len(THEMES)*len(PAGES)
+            if len(manifest.entries) != expected:
+                errors.append({'interface':folder,'captured':len(manifest.entries),'expected':expected})
     finally:
         if original_mode:
             win32api.ChangeDisplaySettings(original_mode,0)
     write_json(root/'result.json',{'candidate':commit,'portable_sha256':sha,
-                                  'expected_pngs':24,'errors':errors})
+                                  'pages':list(PAGES),'expected_pngs':2*len(THEMES)*len(PAGES),'errors':errors})
     assert not errors,errors
 
 
