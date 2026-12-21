@@ -167,17 +167,47 @@ def stock_chrome_load_unpacked(context,desktop,browser_exe,extension,out,manifes
     # Chrome's documented developer test flow, only on the newly created
     # disposable CI profile. Never set Chrome policy, write consent state,
     # turn off protections, or ask branded Chrome to load via CLI.
+    def chrome_window():
+        for w in desktop.windows():
+            try:
+                if w.is_visible() and Path(psutil.Process(w.element_info.process_id).exe()).resolve()==browser_exe:
+                    if w.element_info.class_name=='Chrome_WidgetWin_1':
+                        return w
+            except (COMError,psutil.Error):
+                continue
+        return None
+    wnd=wait(chrome_window,'Signed Chrome foreground window unavailable',10)
+    wnd.set_focus()
     page.locator('#devMode').click(timeout=10000)
     page.locator('#loadUnpacked').click(timeout=10000)
-    picker=wait(lambda:next((w for w in desktop.windows(class_name='#32770') if
-        w.is_visible() and Path(psutil.Process(w.element_info.process_id).exe()).resolve()==browser_exe
-        and 'extension' in w.window_text().lower()),None),
-        'Chrome Load unpacked did not display its genuine folder picker',12)
+    user32=ctypes.windll.user32
+    user32.GetWindow.restype=ctypes.c_void_p
+    def owned_picker():
+        for w in desktop.windows():
+            try:
+                if not w.is_visible() or w.handle==wnd.handle:
+                    continue
+                owner=user32.GetWindow(ctypes.c_void_p(w.handle),4)  # GW_OWNER
+                qualifies=owner==wnd.handle or w.element_info.process_id==wnd.element_info.process_id
+                if qualifies and any(c.window_text().casefold()=='select folder'
+                    for c in w.descendants(control_type='Button') if c.is_visible()):
+                    return w
+            except (COMError,psutil.Error):
+                continue
+        return None
+    try:
+        picker=wait(owned_picker,'Chrome Load unpacked did not expose a Select Folder dialog',12)
+    except AssertionError:
+        (out/'stock-chrome-picker-diagnostic.png').parent.mkdir(parents=True,exist_ok=True)
+        ImageGrab.grab().save(out/'stock-chrome-picker-diagnostic.png')
+        report['stock_chrome_visible_window_titles']=[
+            (w.element_info.class_name,w.window_text()) for w in desktop.windows() if w.is_visible()][:20]
+        raise
     picker.set_focus()
     keyboard.send_keys('%d')
     clipboard(picker,str(extension))
     keyboard.send_keys('^v{ENTER}')
-    click(picker,'Select Folder',timeout=10)
+    pick(picker,'Select Folder',timeout=10).click_input()
     item=page.locator('extensions-item').filter(has_text='You Want Download')
     item.wait_for(state='visible',timeout=16000)
     assert context.service_workers or context.wait_for_event('serviceworker',timeout=12000)
