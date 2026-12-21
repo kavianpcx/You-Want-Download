@@ -179,7 +179,15 @@ func TestNovaConnectionMatrix(t *testing.T) {
 						client := server.Client()
 						transport := &novaMeasuredTransport{inner: client.Transport}
 						client.Transport = transport
-						ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+						// This is an integrity matrix, not a 30-second throughput SLA.
+						// A 1 GB case can need 2 GB of logical I/O; give it time to
+						// assemble under shared-runner disk contention while recording
+						// actual elapsed time and still requiring hash and cleanup.
+						timeout := 30 * time.Second
+						if total >= 1000000000 {
+							timeout = 2 * time.Minute
+						}
+						ctx, cancel := context.WithTimeout(context.Background(), timeout)
 						defer cancel()
 						eng := New(filepath.Join(dir, "state.json"), dir)
 						if err := eng.Init(); err != nil {

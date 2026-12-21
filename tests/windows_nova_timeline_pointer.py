@@ -85,6 +85,18 @@ def verify(exe, out, mode):
                 moved_end=value(end)
                 assert moved_end-moved==last-first and saved()==("08:30","14:00")
                 w.capture_as_image().save(out/(mode+"-timeline-after-drag.png"))
+                def named_save():
+                    for control in w.descendants(control_type="Button"):
+                        caption = " ".join(control.element_info.name.casefold().split())
+                        if caption == "save schedule" and control.is_enabled():
+                            return control
+                clipped = wait(named_save, "Save schedule missing from the accessibility tree", 6)
+                try:
+                    clipped.iface_scroll_item.ScrollIntoView()
+                except Exception:
+                    # Focusing a real WebView2 control uses the browser's own
+                    # scroll-to-focused-element behavior; it does not save.
+                    clipped.set_focus()
                 def save_control():
                     # In Original the footer can be visibly present while
                     # WebView2's IsOffscreen lags after scrolling. Match the
@@ -97,12 +109,15 @@ def verify(exe, out, mode):
                         if (r.width()>12 and r.height()>12 and outer.left+3<r.left<r.right<outer.right-3
                                 and outer.top+35<r.top<r.bottom<outer.bottom-3 and control.is_enabled()):
                             return control
-                pane = slider(band).rectangle().mid_point()
+                # Wheel over the side of the panel, not the interactive rail, which
+                # may consume pointer input. The fixture still requires a real click.
+                pane = slider(band).rectangle()
+                scroll_at=(min(outer.right-30, pane.right+10), max(outer.top+90, min(outer.bottom-70, pane.top)))
                 for _ in range(10):
                     save = save_control()
                     if save:
                         break
-                    mouse.scroll(coords=(pane.x,pane.y),wheel_dist=-1)
+                    mouse.scroll(coords=scroll_at,wheel_dist=-2)
                     time.sleep(.16)
                 else:
                     (out/(mode+"-save-uia.json")).write_text(json.dumps([
