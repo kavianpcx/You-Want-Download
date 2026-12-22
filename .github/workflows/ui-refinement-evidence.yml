@@ -20,12 +20,14 @@ jobs:
           node-version: '22'
       - name: Install Chromium and Playwright for real renderer interactions
         run: |
-          python -m pip install --disable-pip-version-check playwright==1.51.0 pillow
+          python -m pip install --disable-pip-version-check playwright==1.55.0 pillow==11.3.0
           python -m playwright install --with-deps chromium
       - name: Validate changed UI modules and run focused behavioral suites
         shell: bash
         run: |
           set -euo pipefail
+          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          export CHROMIUM="$CHROMIUM_EXECUTABLE"
           for script in frontend/dist/*.js native-review/*.js; do node --check "$script"; done
           node --test tests/browser_extension_test.mjs tests/nova_browser_catalog_test.mjs tests/nova_browser_icons_test.mjs tests/nova_theme_glyphs_test.mjs
           python tests/ui_smoke.py
@@ -63,6 +65,8 @@ jobs:
           python tests/settings_scroll_ui_smoke.py
           python tests/design_selector_polish_smoke.py
   package:
+    # CI-harness-only correction: the exact previous package is unchanged.
+    if: ${{ !contains(github.event.head_commit.message, '[renderer-only]') }}
     name: Build exact isolated Windows UI review candidate
     runs-on: windows-latest
     timeout-minutes: 18
