@@ -1,0 +1,37 @@
+name: Verify stock public You Want Download v0.5.39 updater
+on:
+  push:
+    branches: [qa/ywd-v0539-public-updater]
+permissions:
+  contents: read
+jobs:
+  public-windows-update:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [installed, portable]
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check stock public in-app updater and exact release bytes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0
+          if ($LASTEXITCODE -ne 0) { throw 'Windows dependencies failed' }
+          python tests/windows_public_update_0539.py --mode '${{ matrix.mode }}' --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Public update verification failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v0539-public-update-${{ matrix.mode }}
+          path: evidence/
+          if-no-files-found: error
