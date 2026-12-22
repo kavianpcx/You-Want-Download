@@ -168,7 +168,15 @@ def run(page, url, interface):
     expect(palette).to_be_visible()
     search=palette.get_by_role('combobox');fill_value(search,'Open Media' if interface=='original' else 'Media')
     if interface=='original':
-        search.press('ArrowDown');expect(palette.get_by_role('option',name='Open Media')).to_have_attribute('aria-selected','true')
+        # Explicit matching operations precede the general library-search fallback.
+        # Both remain reachable by keyboard, without changing scope or starting a transfer.
+        operation=palette.get_by_role('option',name='Open Media',exact=False)
+        fallback=palette.get_by_role('option',name='Search downloads',exact=False)
+        expect(operation).to_have_attribute('aria-selected','true')
+        search.press('ArrowDown');expect(operation).to_have_attribute('aria-selected','false')
+        expect(fallback).to_have_attribute('aria-selected','true')
+        search.press('ArrowUp');expect(fallback).to_have_attribute('aria-selected','false')
+        expect(operation).to_have_attribute('aria-selected','true')
     else:
         expect(palette.get_by_role('option',name='Media Tools')).to_have_attribute('aria-selected','true')
     search.press('Enter');expect(page.locator('#next-heading')).to_have_text('Media')

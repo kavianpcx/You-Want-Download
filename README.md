@@ -20,7 +20,30 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 Version 2 has a compact Downloads toolbar, an adaptive Details panel, and a queue workspace that keeps files and scheduling accessible at small window sizes. The optional browser extension opens the independent native **Import from browser** window directly.
 
-## Windows screenshots (v0.5.38)
+## Windows screenshots — v0.6.0 development candidate
+
+Genuine full-resolution native Windows captures from candidate [`85d57a4`](https://github.com/kavianpcx/You-Want-Download/actions/runs/51003352237), using a disposable QA library (example file names and loopback source). These are candidate screenshots, not proof that the full release acceptance has passed.
+
+| Original: Downloads | Premium Version 2: Downloads |
+| --- | --- |
+| ![Original compact download table](assets/ywd-0.6.0-candidate/original-downloads.png) | ![Premium Version 2 download list](assets/ywd-0.6.0-candidate/v2-downloads.png) |
+
+| Queue timeline and settings | Interface and six-theme gallery |
+| --- | --- |
+| ![Queue scheduling](assets/ywd-0.6.0-candidate/v2-queues.png) | ![Theme and interface selector](assets/ywd-0.6.0-candidate/v2-appearance.png) |
+
+A genuine authorized media transfer completed from the [Wikimedia Commons Big Buck Bunny clip](https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The candidate verified the publisher SHA-1 and independently computed SHA-256. This is proof of one verified source, not a universal media-provider claim.
+
+![Completed licensed media file in Premium Version 2](assets/ywd-0.6.0-candidate/v2-licensed-media-completed.png)
+
+### New-generation candidate features
+
+- Optional Media workspace and Smart Add URL use a common link classification and explicit review path. Supported source formats are verified before admission; optional trusted tools are separate from base installation. Protected media, universal service support, arbitrary subtitles and live recording are not advertised.
+- Virtual collections, tags and supported direct-download rules organize records without moving or deleting user files. Batch media review shows inspected items, selected items and source limits explicitly.
+- Four traffic modes, real priority scheduling, per-file limits, weekly scheduling, configurable Original columns/toolbar, and optional Mini Mode. A traffic profile is not a system-wide bandwidth quota or gaming latency optimizer.
+- Eligible browser link clicks can open one native desktop confirmation by default. Explicit Automatic or Browser-only interception preferences are available; opaque or unsupported requests retain a safe fallback. Browser-specific installation restrictions still apply.
+
+## Historical Windows screenshots (v0.5.38)
 
 | Original: Appearance | Version 2: Downloads |
 | --- | --- |

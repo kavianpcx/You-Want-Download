@@ -169,7 +169,8 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
             return root and user32.GetAncestor(user32.GetForegroundWindow(),2)==root and w.is_visible()
         wait(foreground,'Actual evidence window did not regain foreground: '+name,12)
         if visible_filename:
-            pick(w,visible_filename,('Text','DataItem','Button','ListItem'),True,15)
+            # Native row filename is exposed through its exact accessible selection label.
+            pick(w,'Select '+visible_filename,('CheckBox',),False,15)
         wait(foreground,'Actual evidence window lost foreground: '+name,8)
         frame=w.capture_as_image()
         assert user32.GetAncestor(user32.GetForegroundWindow(),2)==root,'Evidence foreground changed during capture'

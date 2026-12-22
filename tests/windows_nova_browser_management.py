@@ -560,39 +560,71 @@ def run(exe,out):
                             onboarding=result.setdefault(f'{phase}_onboarding_actions', [])
                             wnd=wait_for_omnibox(desk,image,onboarding)
                             assert wait(clipboard_text,'Address missing after browser onboarding',5)==expected
-                            wnd.set_focus()
-                            old_caption = wnd.window_text().lower()
-                            if 'extensions' in old_caption or "what's new" in old_caption:
-                                # The warm check must navigate again; it can't
-                                # inherit the cold Extensions tab as a pass.
-                                send_keys('^t',pause=.12)
-                                wait(lambda: wnd.window_text().lower()!=old_caption and
-                                     'extensions' not in wnd.window_text().lower(),
-                                     f'{bid} {phase}: browser did not open a new tab',7)
-                            # The operator's documented browser action: paste the actual copied
-                            # text. The test does not send an alternative target or change policy.
-                            def paste_in_foreground():
-                                wnd.set_focus()
-                                if ctypes.windll.user32.GetForegroundWindow()!=wnd.handle:
-                                    return False
-                                if clipboard_text()!=expected:
-                                    # Retry only while the app-copied URL remains on the clipboard.
-                                    raise AssertionError('The copied browser address changed before navigation')
-                                send_keys('^l',pause=.12)
-                                send_keys('^v',pause=.12)
-                                # New browser tabs can replace the focused pane as they finish
-                                # opening. Check the actual foreground before committing Enter.
-                                if ctypes.windll.user32.GetForegroundWindow()!=wnd.handle:
-                                    return False
-                                send_keys('{ENTER}',pause=.12)
-                                return True
-                            wait(paste_in_foreground,f'{bid} {phase}: browser did not retain keyboard focus',5)
-                            addressed = wnd.handle
+                            addressed=wnd.handle
+                            navigation_receipts=result.setdefault(f'{phase}_browser_navigation',[])
                             def opened_extensions():
                                 return next((w for w in current_windows(desk,image)
                                     if w.handle==addressed and 'extensions' in w.window_text().lower()),None)
-                            wnd=wait(opened_extensions,
-                                f'{bid} {phase}: browser did not reach Extensions after user paste',30)
+                            def fresh_tab_and_paste():
+                                # Always navigate a fresh actual browser tab, not
+                                # an existing Extensions tab from a prior phase.
+                                wnd.set_focus()
+                                assert ctypes.windll.user32.GetForegroundWindow()==addressed
+                                assert clipboard_text()==expected,'Original app-copied URL is no longer available'
+                                send_keys('^t',pause=.12)
+                                def active_new_tab():
+                                    return (ctypes.windll.user32.GetForegroundWindow()==addressed and
+                                            'new tab' in wnd.window_text().lower())
+                                wait(active_new_tab,f'{bid} {phase}: fresh New Tab did not become active',8)
+                                time.sleep(.65)
+                                assert active_new_tab(),'Late browser startup tab replaced the new tab before paste'
+                                assert clipboard_text()==expected
+                                send_keys('^l',pause=.12)
+                                send_keys('^v',pause=.12)
+                                assert active_new_tab(),'New Tab lost active foreground during paste'
+                                # Inspect the actual pasted omnibox text BEFORE
+                                # Enter. Use its visible focused UIA Value when
+                                # available, otherwise genuine select/copy readback.
+                                readback=None
+                                for c in wnd.descendants(control_type='Edit'):
+                                    try:
+                                        name=c.window_text().lower()
+                                        if (c.is_visible() and c.element_info.element.CurrentHasKeyboardFocus and
+                                            any(label in name for label in ('address and search bar','address or search bar','search or enter web address'))):
+                                            readback=c.iface_value.CurrentValue
+                                            break
+                                    except Exception:continue
+                                method='native omnibox UIA value'
+                                if not readback:
+                                    method='native focused omnibox select/copy readback'
+                                    sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+                                    send_keys('^a',pause=.12);send_keys('^c',pause=.12)
+                                    wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
+                                         'Pasted address did not produce fresh native readback',4)
+                                    readback=wait(clipboard_text,'Pasted omnibox text unavailable',4)
+                                navigation_receipts.append({'active_tab':wnd.window_text(),'readback_method':method,'address_before_enter':readback})
+                                assert readback.rstrip('/')==expected.rstrip('/'),'Actual pasted omnibox text differs from app copy'
+                                assert clipboard_text().rstrip('/')==expected.rstrip('/')
+                                assert active_new_tab(),'Native browser tab changed before Enter'
+                                send_keys('{ENTER}',pause=.12)
+                            for navigation_attempt in range(2):
+                                try:
+                                    fresh_tab_and_paste()
+                                    wnd=wait(opened_extensions,
+                                        f'{bid} {phase}: browser did not reach Extensions after verified user paste',12)
+                                    break
+                                except AssertionError as navigation_error:
+                                    caption=wnd.window_text().lower()
+                                    navigation_receipts.append({'observed_failed_tab':wnd.window_text(),'error':str(navigation_error)})
+                                    # One deliberate replay only for observed late
+                                    # startup/New Tab state, with exact original
+                                    # copied URL still available. No extra setup,
+                                    # application copy/open action, or policy change.
+                                    if (navigation_attempt!=0 or not any(x in caption for x in ("what's new",'new tab'))
+                                        or clipboard_text().rstrip('/')!=expected.rstrip('/')):raise
+                                    wnd.set_focus()
+                                    assert ctypes.windll.user32.GetForegroundWindow()==addressed
+                            assert 'extensions' in wnd.window_text().lower()
                             # A first-run overlay can arrive after navigation.
                             # Independently re-read the actual address bar after
                             # the visible onboarding is dismissed; never accept
