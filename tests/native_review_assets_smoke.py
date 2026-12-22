@@ -149,9 +149,34 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         }""")
         footer=page.locator('footer')
         bottom=footer.bounding_box()
+        primary_before=page.locator('#primary').bounding_box()
+        line_height=page.locator('#primary .review-action-caption').evaluate('el=>parseFloat(getComputedStyle(el).lineHeight)')
         assert bottom['y']+bottom['height']<=400
+        def assert_footer_reachable():
+            # The queue caption can wrap differently with platform fonts; its
+            # footer height may change. The bottom and horizontal anchors must
+            # remain stable, the list/options must not overlap it, and every
+            # footer control must remain entirely visible and hit-testable.
+            geometry=footer.bounding_box()
+            assert abs(geometry['y']+geometry['height']-bottom['y']-bottom['height'])<=1, (bottom,geometry)
+            assert abs(geometry['x']-bottom['x'])<=1 and abs(geometry['width']-bottom['width'])<=1, (bottom,geometry)
+            assert abs(geometry['height']-bottom['height'])<=line_height+2, (bottom,geometry)
+            assert abs(page.locator('#primary').bounding_box()['height']-primary_before['height'])<=line_height+2, primary_before
+            assert footer.evaluate("""el => {
+                const f=el.getBoundingClientRect(), within=(r,p)=>r.top>=p.top-1 && r.left>=p.left-1 && r.right<=p.right+1 && r.bottom<=p.bottom+1;
+                const bounds={top:0,left:0,right:innerWidth,bottom:innerHeight};
+                const options=document.querySelector('.review-options').getBoundingClientRect();
+                const list=document.querySelector('.review-list').getBoundingClientRect();
+                const controls=[...el.querySelectorAll('.review-selection,#cancel,#primary')];
+                return within(f,bounds) && list.height>=78-1 && list.bottom<=options.top+1 && options.bottom<=f.top+1 &&
+                    controls.every(node=>{
+                        const r=node.getBoundingClientRect(),hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);
+                        return within(r,bounds) && r.left>=f.left-1 && r.right<=f.right+1 && r.top>=f.top-1 && r.width>0 && r.height>0 && node.contains(hit) && node.scrollHeight<=node.clientHeight+1 && node.scrollWidth<=node.clientWidth+1;
+                    }) && controls.every((node,i)=>i===0||controls[i-1].getBoundingClientRect().right<=node.getBoundingClientRect().left+1);
+            }"""), geometry
+        assert_footer_reachable()
         page.get_by_role('checkbox',name='Add to queue').check()
-        assert footer.bounding_box()==bottom
+        assert_footer_reachable()
         assert page.locator('.queue-field > .inline').evaluate("e=>getComputedStyle(e).textAlign")=='left'
         assert page.locator('#queue-picker').evaluate("e=>getComputedStyle(e).textAlignLast")=='center'
         assert page.locator('#queue-picker').evaluate("e=>[e,e.querySelector('selectedcontent'),...e.options].filter(Boolean).every(x=>getComputedStyle(x).fontWeight==='400')")
@@ -170,7 +195,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
             assert not picker.evaluate("e=>e.matches(':open')")
         viewport.evaluate('e=>e.scrollTop=e.scrollHeight')
         assert viewport.evaluate('e=>e.scrollTop>0')
-        assert footer.bounding_box()==bottom
+        assert_footer_reachable()
 
         page.goto(f'http://127.0.0.1:{server.server_port}/?mixed')
         expect(page.get_by_role('heading',name='Review browser downloads')).to_be_visible()
