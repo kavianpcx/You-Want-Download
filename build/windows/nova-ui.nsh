@@ -321,7 +321,9 @@ Function ${P}NovaProgress
     ${If} $R0 != 0
     ${AndIf} $R4 != 0
       SendMessage $R0 0x0172 0 $R4 $NovaProgressBitmap
-      ${IfThen} $NovaProgressBitmap != 0 ${|} System::Call 'gdi32::DeleteObject(p $NovaProgressBitmap)' ${|}
+      ${If} $NovaProgressBitmap != 0
+        System::Call 'gdi32::DeleteObject(p $NovaProgressBitmap)'
+      ${EndIf}
       StrCpy $NovaProgressBitmap $R4
     ${ElseIf} $R4 != 0
       System::Call 'gdi32::DeleteObject(p $R4)'
