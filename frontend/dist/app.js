@@ -448,7 +448,13 @@ function renderView(next){
  }
  renderList();
 }
-function renderCounts(){for(const s of ['all','downloading','completed','error'])$('cnt-'+s).textContent=historyTotalsUnknown()?'—':count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
+function syncBulkTransferAvailability(){
+ const known=!historyTotalsUnknown();
+ const pause=document.querySelector('[data-command="pause-all"]'),resume=document.querySelector('[data-command="resume-all"]');
+ pause.disabled=!known||!state.items.some(i=>!i.queueHeld&&['queued','downloading'].includes(i.status));
+ resume.disabled=!known||!state.items.some(i=>!i.queueHeld&&i.status==='paused');
+}
+function renderCounts(){syncBulkTransferAvailability();for(const s of ['all','downloading','completed','error'])$('cnt-'+s).textContent=historyTotalsUnknown()?'—':count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
 function closeDetails(){
  clearTimeout(detailsTimer);
  detailsID=deferredDetailsFor=null;

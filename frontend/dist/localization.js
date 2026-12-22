@@ -460,7 +460,7 @@
   'Update now':'به‌روزرسانی',
   'Updates':'به‌روزرسانی‌ها',
   'Use automatic selection':'انتخاب خودکار',
-  'Use multiple Internet connections':'استفاده از چند اتصال اینترنت',
+  'Routing mode':'شیوهٔ مسیریابی',
   'Use saved download folders':'استفاده از پوشه‌های ذخیره‌شده',
   'Use the filename from the link':'استفاده از نام فایل موجود در لینک',
   'Uses the time zone shown below. The app can only start downloads while open and awake.':'از منطقهٔ زمانی زیر استفاده می‌شود. زمان‌بندی فقط وقتی اجرا می‌شود که برنامه باز و دستگاه بیدار باشد.',
@@ -513,7 +513,7 @@
   'Update verified. Closing the app to install.':'به‌روزرسانی تأیید شد. برنامه برای نصب بسته می‌شود.',
   'Downloading missing bytes from the alternate server and verifying the complete file.':'در حال دریافت بخش‌های باقی‌مانده از سرور جایگزین و بررسی صحت کل فایل.',
   'Applies when any download starts or resumes. If the server rejects parallel requests, the app checks whether one connection works.':'هنگام شروع یا ازسرگیری هر دانلود اعمال می‌شود. اگر سرور درخواست‌های موازی را رد کند، برنامه دانلود با یک اتصال را بررسی می‌کند.',
-  'Spread downloads across up to 32 active IPv4 adapters, with up to 64 connections per file.':'دانلودها را بین حداکثر ۳۲ آداپتور فعال IPv4، با حداکثر ۶۴ اتصال برای هر فایل، توزیع کنید.',
+  'System default uses OS routing. Combine adapters may distribute eligible connections across up to 32 active IPv4 adapters, with up to 64 connections per file.':'پیش‌فرض سیستم از مسیریابی سیستم‌عامل استفاده می‌کند. ترکیب آداپتورها می‌تواند اتصال‌های واجد شرایط را بین حداکثر ۳۲ آداپتور فعال IPv4، با حداکثر ۶۴ اتصال برای هر فایل، توزیع کند.',
   'Download with one connection':'دانلود با یک اتصال',
   'Connections are locked after a transfer begins. To change them, add the URL again with a new setting.':'پس از شروع دانلود، تعداد اتصال‌ها قابل تغییر نیست. برای تغییر، لینک را دوباره با تنظیم جدید اضافه کنید.',
  }));

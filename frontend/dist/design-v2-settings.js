@@ -492,7 +492,7 @@
   ]){
    const control=by(id), row=control?.closest('.setting-card');
    if(!row)continue;
-   if(id!=='settings-segments-auto'){
+   if(!['settings-segments-auto','browser-ext-setup','v2-settings-language'].includes(id)){
     const graphic=sharedIcon(glyph,fallback);graphic.classList.add('v2-setting-row-icon');row.prepend(graphic);
    }
    const toggled=row.querySelector('input[type="checkbox"]');

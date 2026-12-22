@@ -76,6 +76,7 @@ jobs:
       - name: Exercise menus, clipboard prefill, settings tabs, queue controls, and shortcuts
         run: |
           python tests/ui_smoke.py
+          python tests/nova_browser_onboarding_helper_test.py
           python tests/queues_ui_smoke.py
           python tests/nova_queue_overview_ui.py
           python tests/queue_calendar_ui_smoke.py
@@ -84,6 +85,7 @@ jobs:
           python tests/everyday_ui_smoke.py
           python tests/all_themes_ui_smoke.py
           python tests/design_v2_settings_smoke.py
+          python tests/design_v2_downloads.py
           python tests/nova_download_list_polish.py
           python tests/updater_notice_ui_smoke.py
           python tests/updater_action_hit_targets_ui.py
@@ -119,6 +121,8 @@ jobs:
           go-version: '1.24.x'
       - name: Run downloader tests
         run: go test -v -count=1 ./internal/downloader ./internal/updater ./internal/browserhandoff ./internal/browserinbox ./internal/browsersetup ./internal/startup ./internal/fileicons ./internal/tray ./cmd/ywd-browser-host
+      - name: Verify global Resume only releases eligible paused downloads
+        run: go test -v -count=1 -run TestResumeAllDoesNotReleaseOrBlockOnHeldQueue .
   windows-release:
     name: Build Windows release assets
     if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/feat/ywd-v'))) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish)

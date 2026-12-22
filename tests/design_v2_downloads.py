@@ -39,6 +39,37 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         page.route('**/*',route)
         page.goto(url)
         expect(page.locator('.v2-transfer-hero')).to_be_visible()
+        pause_all=page.locator('.v2-transfer-actions').get_by_role('button',name='Pause all')
+        resume_paused=page.locator('.v2-transfer-actions').get_by_role('button',name='Resume paused')
+        backing_pause=page.locator('[data-command="pause-all"]')
+        backing_resume=page.locator('[data-command="resume-all"]')
+        page.evaluate('''() => {
+          window.savedBulkFixture=fixture.jobs;
+          fixture.jobs=[{id:'held-scheduled',fileName:'Held.zip',status:'held',queueHeld:true}];
+          window.go.main.App.PauseAll=async()=>fixture.calls.push(['bulk-pause']);
+          window.go.main.App.ResumeAll=async()=>fixture.calls.push(['bulk-resume']);
+          fixture.emit();
+        }''')
+        for action in (pause_all,resume_paused,backing_pause,backing_resume):expect(action).to_be_disabled()
+        page.evaluate('''() => {
+          fixture.jobs.push({id:'paused-alone',fileName:'Paused.zip',status:'paused'},
+                            {id:'held-queued',fileName:'Held queued.zip',status:'queued',queueHeld:true});
+          fixture.emit();
+        }''')
+        expect(pause_all).to_be_disabled()
+        expect(resume_paused).to_be_enabled()
+        expect(backing_resume).to_be_enabled()
+        resume_paused.click()
+        page.wait_for_function("fixture.calls.some(c=>c[0]==='bulk-resume')")
+        page.evaluate('''() => {
+          fixture.jobs.push({id:'ready-alone',fileName:'Ready.zip',status:'queued'});
+          fixture.emit();
+        }''')
+        expect(pause_all).to_be_enabled()
+        expect(backing_pause).to_be_enabled()
+        pause_all.click()
+        page.wait_for_function("fixture.calls.some(c=>c[0]==='bulk-pause')")
+        page.evaluate("fixture.jobs=window.savedBulkFixture;fixture.emit()")
         page.evaluate("""() => {
             for(let i=1;i<=3;i++)fixture.jobs.push({id:'linux-'+i,fileName:'Ubuntu Offline Image.part0'+i+'.rar',
                 url:'https://fixture.example/series/image'+i,directory:'/downloads',status:'downloading',total:200000,downloaded:100000,speed:5000});

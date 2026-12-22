@@ -86,6 +86,7 @@ def current_windows(desktop,image):
 # This only dismisses visible, non-authentication browser onboarding controls
 # in the disposable runner profile. No browser policy/profile files are changed.
 ONBOARDING_ACTIONS = (
+    'Start without your data',
     'Stay signed out', 'Continue without signing in', 'Continue without data', 'Not now',
     'Skip', 'No, thanks', 'Continue', 'Next', 'Done', 'Finish',
     'Start browsing', 'Confirm and start browsing', 'Continue without my data',
@@ -133,6 +134,18 @@ def disable_first_run_option(wnd, candidates, option):
     return 'unknown'
 
 
+def edge_onboarding_active(wnd):
+    # A genuine browser tab can sit behind Edge's first-run modal;
+    # neither its caption nor its omnibox is actionable while obstructed.
+    labels={c.window_text() for c in wnd.descendants()
+            if c.is_visible() and c.element_info.control_type in ('Button','Text','Header')}
+    return ('Start without your data' in labels
+            or 'Make browsing feel familiar' in labels
+            or any(s.startswith('Welcome to Microsoft Edge,') for s in labels)
+            or any(s in labels for s in ('Stay signed out','Continue without signing in',
+                   'Continue without my data','Continue without signing in or syncing')))
+
+
 def wait_for_omnibox(desktop, image, report):
     seen = {}
 
@@ -141,6 +154,8 @@ def wait_for_omnibox(desktop, image, report):
         foreground = ctypes.windll.user32.GetForegroundWindow()
         windows.sort(key=lambda w: w.handle != foreground)
         for wnd in windows:
+            if image=='msedge.exe' and edge_onboarding_active(wnd):
+                continue
             if any(c.is_visible() and any(label in c.window_text().lower() for label in (
                     'address and search bar', 'address or search bar', 'search or enter web address'))
                     for c in wnd.descendants(control_type='Edit')):
@@ -388,7 +403,24 @@ def run(exe,out):
                                     if w.handle==addressed and 'extensions' in w.window_text().lower()),None)
                             wnd=wait(opened_extensions,
                                 f'{bid} {phase}: browser did not reach Extensions after user paste',30)
-                            address=native_address(wnd)
+                            # A first-run overlay can arrive after navigation.
+                            # Independently re-read the actual address bar after
+                            # the visible onboarding is dismissed; never accept
+                            # the Extensions title alone or a stale clipboard.
+                            def read_address():
+                                if image=='msedge.exe' and edge_onboarding_active(wnd):
+                                    ready=wait_for_omnibox(desk,image,onboarding)
+                                    assert ready.handle==addressed and 'extensions' in ready.window_text().lower(), (
+                                        'First-run onboarding displaced the addressed Extensions tab')
+                                return native_address(wnd)
+                            try:
+                                address=read_address()
+                            except AssertionError:
+                                if image!='msedge.exe' or not edge_onboarding_active(wnd):
+                                    raise
+                                address=read_address()
+                            if image=='msedge.exe':
+                                assert not edge_onboarding_active(wnd), 'First-run overlay obscures Extensions'
                             assert address.rstrip('/')==expected.rstrip('/'),(bid,phase,address)
                             img=out/f'{bid}-{phase}-genuine-extensions.png';wnd.capture_as_image().save(img)
                             manifest.add_window(img,wnd,f'{bid} genuine Windows Extensions via manual paste ({phase})','browser default','en')

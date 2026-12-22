@@ -283,7 +283,9 @@ func (a *App) ResumeAll() error {
 		return errors.New("the app is restarting to install an update")
 	}
 	for _, j := range a.engine.Snapshot().Items {
-		if j.Status == "paused" {
+		// A persisted queue-held item is never part of a global resume,
+		// even if a legacy record also carries the paused status.
+		if !j.QueueHeld && j.Status == "paused" {
 			if err := a.engine.Resume(j.ID); err != nil {
 				return err
 			}

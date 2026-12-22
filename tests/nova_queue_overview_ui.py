@@ -155,10 +155,35 @@ def original_pointer_reorder(browser, url):
     print("PASS: Original drag marker, drop, persisted order through MoveQueueJob and refreshed rows",flush=True)
 
 
+def original_table_height(browser,url):
+    page=browser.new_page(viewport={"width":1440,"height":900})
+    page.add_init_script("""(() => {
+      const jobs=Array.from({length:6},(_,i)=>({id:"row"+i,fileName:"File "+i+".zip",queueId:"q",queueHeld:true,status:"held",total:100,queuePosition:i+1}));
+      window.go={main:{App:{
+        InterfaceDesign:async()=>"original",
+        State:async()=>({queues:[{id:"q",name:"Desktop space fixture",concurrency:1}],items:jobs,version:"0.5.39",settings:{concurrency:3,segments:4,interfaces:[],networkMode:"system"}})
+      }}};
+    })();""")
+    page.goto(url)
+    page.evaluate("window.ywdStartupReady")
+    page.locator("#open-named-queues").click()
+    page.locator(".queue-overview-card-open").click()
+    if not page.locator("#queue-files-panel").is_visible():
+        page.locator("#queue-tab-files").click()
+    expect(page.locator("#queue-jobs tr[data-queue-member]")).to_have_count(6)
+    scroll=page.locator(".queue-table-scroll")
+    metrics=scroll.evaluate("el=>({client:el.clientHeight,scroll:el.scrollHeight})")
+    assert metrics['client']>=metrics['scroll']-1, metrics
+    assert scroll.evaluate("el=>el.getBoundingClientRect().bottom<=document.querySelector('.scheduler-footer').getBoundingClientRect().top"), metrics
+    page.close()
+    print("PASS: Original six queue file rows visible without unnecessary nested scroll at 1440x900",flush=True)
+
+
 def run(browser, url):
     queue_schedule_contrast(browser, url)
     queue_actions(browser,url)
     original_pointer_reorder(browser,url)
+    original_table_height(browser,url)
     for mode in ("original", "v2"):
         for count in (0, 1, 5, 20, 100):
             page = browser.new_page(viewport={"width":800 if count % 2 == 0 else 1440, "height":720})

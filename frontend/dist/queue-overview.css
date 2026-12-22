@@ -55,6 +55,7 @@ html[data-interface-design=v2] .queue-overview-card:hover{border-color:var(--v2-
  #queues-dialog.queue-original-page .scheduler-tabs{grid-area:tabs;}
  #queues-dialog.queue-original-page #queue-schedule-panel{grid-area:schedule;}
  #queues-dialog.queue-original-page #queue-files-panel{grid-area:files;}
+ #queues-dialog.queue-original-page .queue-table-scroll{max-block-size:max(215px,calc(100vh - 424px));}
 }
 
 /* Back belongs to the page heading, not its text. A balanced week grid

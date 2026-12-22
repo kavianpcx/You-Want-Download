@@ -379,10 +379,14 @@ Section "Install" YWD_INSTALL_SECTION
     StrCpy $NovaFailure "Setup could not create a staging folder."
     Goto Failed
   ${EndIf}
-  DetailPrint "Extracting application files..."
   SetOutPath "$StageDir"
+  DetailPrint "Installing application files..."
+  ; Keep the native extraction filenames in Show details. The visible
+  ; status describes the real phase; NSIS still owns the live progress.
+  SetDetailsPrint listonly
   ClearErrors
   File "..\bin\You-Want-Download.exe"
+  SetDetailsPrint both
   ${If} ${Errors}
     StrCpy $NovaFailure "Setup could not extract the application. Check the drive and available space."
     Goto Rollback

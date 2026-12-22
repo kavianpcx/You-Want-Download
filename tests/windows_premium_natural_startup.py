@@ -193,17 +193,44 @@ def capture(exe,out,rows=NUM_ROWS):
             backdrop=subprocess.Popen([sys.executable,'-c',backdrop_code],
                 creationflags=subprocess.CREATE_NO_WINDOW,stdout=log,stderr=log)
             blank=None
-            deadline=time.monotonic()+10
+            backdrop_hwnd=None
+            demoted=False
+            deadline=time.monotonic()+15
             capture_box=(work.left,work.top,work.right,work.bottom)
+            # Foreground activation can be denied on the runner while the
+            # browser or another window owns focus. Locate the exact fixture
+            # HWND by PID/title, temporarily raise it, and verify unobstructed
+            # pixels again AFTER removing topmost before launching the app.
             while time.monotonic()<deadline and backdrop.poll() is None:
-                h=win32gui.GetForegroundWindow()
-                if h and win32gui.IsWindowVisible(h) and win32gui.GetWindowText(h)==BACKDROP and (
-                        win32process.GetWindowThreadProcessId(h)[1]==backdrop.pid):
-                    # Check the observable pixels, not just focus/title.
-                    probe=ImageGrab.grab(bbox=capture_box).convert('RGB')
-                    if probe.getextrema()==((22,22),(33,33),(53,53)):
-                        blank=h
-                        break
+                if not backdrop_hwnd:
+                    found=[]
+                    def locate(w,_):
+                        if (win32gui.IsWindowVisible(w) and win32gui.GetWindowText(w)==BACKDROP
+                                and win32process.GetWindowThreadProcessId(w)[1]==backdrop.pid):
+                            found.append(w)
+                    win32gui.EnumWindows(locate,None)
+                    backdrop_hwnd=found[0] if found else None
+                foreground=win32gui.GetForegroundWindow()
+                result['last_blank_foreground']={'title':win32gui.GetWindowText(foreground),
+                    'pid':win32process.GetWindowThreadProcessId(foreground)[1]} if foreground else None
+                if backdrop_hwnd:
+                    result['last_blank_backdrop_bounds']=list(win32gui.GetWindowRect(backdrop_hwnd))
+                    probe=ImageGrab.grab(bbox=capture_box,all_screens=True).convert('RGB')
+                    extrema=probe.getextrema()
+                    result['last_blank_probe_extrema']=extrema
+                    if foreground==backdrop_hwnd and extrema==((22,22),(33,33),(53,53)):
+                        if demoted and not (win32gui.GetWindowLong(backdrop_hwnd,-20)&8):
+                            blank=backdrop_hwnd
+                            result['blank_backdrop_demoted_verified']=True
+                            break
+                        win32gui.SetWindowPos(backdrop_hwnd,-2,0,0,0,0,0x0043)
+                        demoted=True
+                        time.sleep(.1)
+                        continue
+                    demoted=False
+                    win32gui.SetWindowPos(backdrop_hwnd,-1,0,0,0,0,0x0043)
+                    try:win32gui.SetForegroundWindow(backdrop_hwnd)
+                    except Exception:pass
                 time.sleep(.025)
             result['blank_backdrop_pixels_verified']=blank is not None
             if not blank:

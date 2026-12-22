@@ -171,7 +171,10 @@
  figures.append(summary,etaMetric);
  progressMetric.append(progressHeading,bar,figures);
  const actions=el('div','v2-transfer-actions');
- actions.append($('new-download'),command('Pause all','pause',()=>document.querySelector('[data-command="pause-all"]').click()),command('Resume all','play',()=>document.querySelector('[data-command="resume-all"]').click()));
+ const sourcePause=document.querySelector('[data-command="pause-all"]'),sourceResume=document.querySelector('[data-command="resume-all"]');
+ const pauseAll=command('Pause all','pause',()=>sourcePause.click()),resumeAll=command('Resume paused','play',()=>sourceResume.click());
+ pauseAll.disabled=resumeAll.disabled=true;
+ actions.append($('new-download'),pauseAll,resumeAll);
  const top=el('div','v2-download-top');
  const heading=el('header','v2-download-heading');
  const workspaceSummary=el('p','v2-download-summary','');
@@ -885,6 +888,8 @@
  };
  renderCounts=function(){
    originalRenderCounts();
+   pauseAll.disabled=sourcePause.disabled;
+   resumeAll.disabled=sourceResume.disabled;
    const waiting=typeof historyPending==='function'&&historyPending();
    const counts={all:state.items.length}, active=blankTotals();let activeCount=0;
   for(const item of state.items){
