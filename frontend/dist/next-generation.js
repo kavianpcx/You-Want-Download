@@ -283,7 +283,7 @@
   let parent=document.querySelector('.v2-global-status');
   const nativeFooter=document.querySelector('.bottom-row');
   if(!parent&&root.dataset.interfaceDesign!=='v2'&&nativeFooter){parent=nativeFooter;nativeFooter.classList.add('next-original-status');document.querySelector('.main').append(nativeFooter)}
-  if(parent){parent.append(mode);void loadTraffic()}
+  if(parent&&mode.parentElement!==parent){parent.append(mode);void loadTraffic()}
  }
  window.ywdNextCommands=()=>[...(isV2()?[]:[{label:'Open Media',group:'Tools',run:()=>switchView('media')},{label:'Open Collections',group:'Library',run:()=>switchView('collections')}]),{label:'Create collection',group:'Library',run:()=>switchView('collections',()=>editCollection())},...modeChoices.map(([v,t])=>({label:'Traffic: '+t,group:'Traffic mode',run:()=>{mode.value=v;mode.dispatchEvent(new Event('change'))}})),...collections.map(c=>({label:c.name,group:'Collection',userData:true,run:()=>openCollection(c)})),...(state.queues||[]).map(q=>({label:q.name,group:'Queue',userData:true,run:()=>{if(isV2()){window.ywdDesignV2QueueTarget=q.id;switchView('queues')}else switchView('queues',()=>window.ywdOriginalQueuePage?.open(q.id))}}))];
  window.ywdNextNavigate=next=>{
@@ -297,8 +297,15 @@
   if(next==='collections'){heading.textContent='Collections';desc.textContent='Organize your library with manual or smart collections.';void loadCollections()}
  };
  document.querySelectorAll('.nav-btn[data-view]').forEach(b=>b.addEventListener('click',()=>window.ywdNextClearCollection(),true));
- window.addEventListener('ywd:interface-ready',()=>{mountTraffic();void loadCollections()},{once:true});
- Promise.resolve(window.ywdStartupReady).then(()=>{mountTraffic();void loadCollections()}).catch(()=>{});
+ // The interface-ready event may fire before these scripts load, or
+ // while the native bridge is still resolving the saved interface.
+ // Both boot paths are needed, but one boot must not request the entire
+ // collection catalogue twice. Explicit navigation/edit refreshes below
+ // intentionally remain independent of this boot-only guard.
+ let bootCollectionsRequested=false;
+ function mountInitial(){mountTraffic();if(!bootCollectionsRequested){bootCollectionsRequested=true;void loadCollections()}}
+ window.addEventListener('ywd:interface-ready',mountInitial,{once:true});
+ Promise.resolve(window.ywdStartupReady).then(mountInitial).catch(()=>{});
  // Original uses its own compact native-style command list. The View menu also
  // exposes it explicitly; shortcut knowledge is not required.
  function openOriginalCommands(source=document.activeElement){

@@ -706,7 +706,13 @@ func (m *Manager) startProcessorLocked(j *Job) {
 	j.UpdatedAt = nowString()
 	if e := m.saveLocked(); e != nil {
 		j.State = "failed"
-		j.Error = "Could not save processing intent; source files retained."
+		j.Error = "Could not save processing intent; source files retained. " + boundedText(e.Error(), 400)
+		j.UpdatedAt = nowString()
+		// If the atomic journal could not be committed, do not launch
+		// processing. Record the failure durably if the transient lock has
+		// cleared; otherwise keep the old recoverable on-disk snapshot and
+		// expose the actual filesystem failure in the current UI.
+		_ = m.saveLocked()
 		return
 	}
 	copy := cloneJob(*j)

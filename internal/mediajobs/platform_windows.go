@@ -2,8 +2,10 @@ package mediajobs
 
 import (
 	"errors"
-	"golang.org/x/sys/windows"
 	"os"
+	"time"
+
+	"golang.org/x/sys/windows"
 )
 
 func isWindows() bool { return true }
@@ -23,5 +25,19 @@ func replaceState(from, to string) error {
 	if e != nil {
 		return e
 	}
-	return windows.MoveFileEx(a, b, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+	// Windows can transiently deny replacement while a backup, scanner or
+	// other reader holds a handle to either file. Retry the same atomic
+	// operation within a short bound. Never unlink the durable old state
+	// before replacing it, or report a failed replacement as committed.
+	for _, delay := range [...]time.Duration{0, 10, 25, 50, 100, 200, 400, 800} {
+		if delay > 0 {
+			time.Sleep(delay * time.Millisecond)
+		}
+		e = windows.MoveFileEx(a, b, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+		if !errors.Is(e, windows.ERROR_SHARING_VIOLATION) && !errors.Is(e, windows.ERROR_LOCK_VIOLATION) &&
+			!errors.Is(e, windows.ERROR_ACCESS_DENIED) {
+			return e
+		}
+	}
+	return e
 }

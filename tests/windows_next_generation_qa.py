@@ -19,6 +19,7 @@ import win32api
 from windows_design_v2_qa import click, clipboard, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest,require_expected_receipt,write_json
 from windows_premium_compact_queue import install_fixture
+from native_uia_retry import descendants,read_uia
 
 
 def run(exe,out):
@@ -73,9 +74,11 @@ def run(exe,out):
                         # then require visibility before acting. Never use DOM injection.
                         surface=scope or w
                         def find_any():
-                            matches=[c for c in surface.descendants() if c.element_info.control_type in kinds and
-                                    (c.window_text()==label or prefix and c.window_text().startswith(label))]
-                            return next((c for c in matches if c.is_visible()),None) or next(iter(matches),None)
+                            def scan():
+                                matches=[c for c in surface.descendants() if c.element_info.control_type in kinds and
+                                        (c.window_text()==label or prefix and c.window_text().startswith(label))]
+                                return next((c for c in matches if c.is_visible()),None) or next(iter(matches),None)
+                            return read_uia(scan)
                         target=find_any()
                         if target is None:
                             # Offscreen AX descendants are not guaranteed to be enumerated
@@ -110,7 +113,7 @@ def run(exe,out):
                         # Unique scoped action under the exact card/fieldset title.
                         node=control(title,kind);parent=node.parent()
                         for _ in range(6):
-                            matches=[c for c in parent.descendants(control_type='Button') if c.is_visible() and c.window_text()==action]
+                            matches=[c for c in descendants(parent,control_type='Button') if c.is_visible() and c.window_text()==action]
                             if len(matches)==1:return parent
                             parent=parent.parent()
                         raise AssertionError('Unique scoped '+action+' absent for '+title)
@@ -126,7 +129,7 @@ def run(exe,out):
                     # Metadata-only Spotify branch does not open its source or request protected streams.
                     enter('Media URL','https://open.spotify.com/track/fixture');click(w,'Inspect link',('Button',),False,8)
                     pick(w,'Open in Spotify',('Button',),False,12)
-                    assert not any(c.window_text()=='Download media' and c.is_visible() and c.is_enabled() for c in w.descendants()),'Spotify incorrectly offers protected media download'
+                    assert not any(c.window_text()=='Download media' and c.is_visible() and c.is_enabled() for c in descendants(w)),'Spotify incorrectly offers protected media download'
                     shot('spotify-metadata-only');case['spotify_no_download']='pass'
                     # Clear the metadata preview before opening tools. The P4 native
                     # screenshot places the collapsed optional-tools heading near the
@@ -134,14 +137,14 @@ def run(exe,out):
                     # Keep the actual visibility assertion after ordinary scrolling. Clearing is a real
                     # ordinary edit and must remove the obsolete result before continuing.
                     url_field=control('Media URL',('Edit',));url_field.click_input();send_keys('^a{BACKSPACE}',pause=.08)
-                    wait(lambda:not any(c.window_text()=='Open in Spotify' and c.is_visible() for c in w.descendants()),'Obsolete media result not cleared',8)
+                    wait(lambda:not any(c.window_text()=='Open in Spotify' and c.is_visible() for c in descendants(w)),'Obsolete media result not cleared',8)
                     # No remote source extraction and no tool download/install in this lane.
                     act('Optional media components',disclosure);text_found('yt-dlp')
                     try:
                         control('Review install',('Button',));shot('optional-media-component-status-no-install');text_found('FFmpeg')
                     except Exception:
                         shot('optional-component-control-not-found-diagnostic')
-                        case['optional_component_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible()) for c in w.descendants() if c.window_text()][:180]
+                        case['optional_component_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible()) for c in descendants(w) if c.window_text()][:180]
                         raise
                     act('Optional media components',disclosure)
                     # Exact component availability / launch route only. Opening a review
@@ -161,7 +164,7 @@ def run(exe,out):
                     enter('Name','Fixture documents');click(w,'Save collection',('Button',),False,8)
                     pick(w,'Fixture documents',('Text','Heading','Header'),False,8);shot('created-collection');case['collection_create']='pass'
                     for title,filename,case_id in [('Fixture tag',names[0],'tag_view'),('Fixture category',names[1],'category_view')]:
-                        scope=container(title,'View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in scope.descendants(control_type='Button')),'Built-in named view offers destructive collection action'
+                        scope=container(title,'View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in descendants(scope,control_type='Button')),'Built-in named view offers destructive collection action'
                         act('View downloads',scope=scope);text_found('Collection: '+title)
                         # WebView2 can flatten table-cell static text into the
                         # accessibility row. Every real row exposes an exact
@@ -173,14 +176,14 @@ def run(exe,out):
                             for other in names:
                                 if other!=filename:
                                     assert not any(c.window_text()=='Select '+other and c.is_visible()
-                                                   for c in w.descendants(control_type='CheckBox')), 'Unexpected file in filtered collection: '+other
+                                                   for c in descendants(w,control_type='CheckBox')), 'Unexpected file in filtered collection: '+other
                         except Exception:
                             shot(case_id+'-row-control-diagnostic')
-                            case[case_id+'_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible()) for c in w.descendants() if c.window_text()][:180]
+                            case[case_id+'_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible()) for c in descendants(w) if c.window_text()][:180]
                             raise
                         shot(case_id+'-filtered')
                         verify_held();case[case_id]='pass';act('Show all downloads');nav('Collections')
-                    built=container('Large files','View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in built.descendants(control_type='Button')),'Virtual view offers Delete'
+                    built=container('Large files','View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in descendants(built,control_type='Button')),'Virtual view offers Delete'
                     act('View downloads',scope=built);text_found('Collection: Large files');shot('virtual-large-files-empty');verify_held();case['virtual_view']='pass';act('Show all downloads');nav('Collections')
                     # Rules are real persisted settings; preview deliberately never creates a job.
                     act('Smart rules');act('New rule');enter('Name','Fixture ZIP rule');enter('File extensions (comma separated)','zip');enter('Tags','Fixture reviewed')
@@ -193,7 +196,7 @@ def run(exe,out):
                     text_found('Bandwidth and traffic modes');custom=control('Custom limits',('Group','Text','Heading','Header'))
                     custom_group=custom if custom.element_info.control_type=='Group' else custom.parent()
                     for _ in range(4):
-                        if len([c for c in custom_group.descendants() if c.window_text()=='Per-file ceiling (KiB/s; 0 = unlimited)' and c.element_info.control_type in ('Edit','Spinner')])==1:break
+                        if len([c for c in descendants(custom_group) if c.window_text()=='Per-file ceiling (KiB/s; 0 = unlimited)' and c.element_info.control_type in ('Edit','Spinner')])==1:break
                         custom_group=custom_group.parent()
                     enter('Per-file ceiling (KiB/s; 0 = unlimited)','128',('Edit','Spinner'),scope=custom_group)
                     act('Apply traffic limits');wait(lambda:json.loads(db.read_text()).get('trafficProfiles',{}).get('custom',{}).get('speedLimitKiB')==128,'Custom traffic profile not saved',10)
@@ -221,7 +224,7 @@ def run(exe,out):
                         act('View',disclosure);act('Customize toolbar…');text_found('Customize Original toolbar');shot('original-toolbar-options');act('Cancel');verify_held();case['original_toolbar']='pass'
                     else:
                         resize(800,560);nav('All downloads');row=control(names[0],('Text','DataItem','ListItem','Group'),prefix=True);row.click_input();time.sleep(.2)
-                        if not any(c.window_text()=='Close details' and c.is_visible() for c in w.descendants(control_type='Button')):send_keys('{ENTER}',pause=.12)
+                        if not any(c.window_text()=='Close details' and c.is_visible() for c in descendants(w,control_type='Button')):send_keys('{ENTER}',pause=.12)
                         control('Close details',('Button',));shot('premium-compact-details-inspector');act('Close details');verify_held();case['compact_inspector']='pass'
                     # Genuine native mini window: global command, real HWND,
                     # measured DPI, topmost extended style, and restoration.
@@ -250,12 +253,12 @@ def run(exe,out):
                     # not a generic Delete control that could target another collection.
                     title=pick(w,'Fixture documents',('Text','Heading','Header'),False,8);card=title.parent()
                     for _ in range(4):
-                        candidates=[c for c in card.descendants(control_type='Button') if c.is_visible() and c.window_text()=='Delete']
+                        candidates=[c for c in descendants(card,control_type='Button') if c.is_visible() and c.window_text()=='Delete']
                         if len(candidates)==1:break
                         card=card.parent()
                     assert len(candidates)==1,'Created collection Delete action not uniquely scoped'
                     candidates[0].click_input();click(w,'Delete collection',('Button',),False,8)
-                    wait(lambda:not any(c.window_text()=='Fixture documents' and c.is_visible() for c in w.descendants()),'Deleted collection still present',8)
+                    wait(lambda:not any(c.window_text()=='Fixture documents' and c.is_visible() for c in descendants(w)),'Deleted collection still present',8)
                     after=json.loads(db.read_text());assert {i['id'] for i in after['items']}=={i['id'] for i in initial['items']}
                     assert all(i['queueHeld'] for i in after['items']),'Mode or collection action unintentionally released held downloads'
                     case['restart_nondestructive_delete']='pass';shot('deleted-collection')

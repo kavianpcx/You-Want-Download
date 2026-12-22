@@ -195,7 +195,7 @@ def watch_state(path, job_id, done, trace, output):
             state = j['state']
             if state != last:
                 trace.append(dict(state=state, elapsed_seconds=round(time.monotonic()-origin,4),
-                                  output_present=output.exists(), receipt_present=bool(j.get('receipt'))))
+                                  output_present=output.exists(), receipt_present=bool(j.get('receipt')),error=j.get('error','')))
                 last = state
             if state in ('completed','failed','cancelled'):
                 return
@@ -275,7 +275,23 @@ def run(exe,out):
                                 assert output.is_file() and output.stat().st_size==receipt['sizeBytes'] and digest(output)==receipt['sha256']
                                 locate_card_action(w,record['title'],'Open output');shot(w,record['mode']+'-completed')
                         except Exception as exc:
-                            pending['status']='failed';pending['error']=str(exc);raise
+                            pending['status']='failed';pending['error']=str(exc)
+                            # The durable journal can remain in its previous
+                            # safe state if a transition failed to persist.
+                            # Record both that snapshot and the UI's exact
+                            # error, rather than a timeout with no explanation.
+                            try:
+                                row=next(x for x in read_shared_json(state_path)['jobs'] if x['id']==job_id)
+                                pending['failure_durable_state']={k:row.get(k) for k in ('id','state','error','updatedAt','receipt')}
+                                pending['failure_output_present']=output.exists()
+                            except Exception as detail:
+                                pending['failure_durable_read_error']=str(detail)
+                            try:
+                                shot(w,record['mode']+'-failure')
+                                pending['failure_uia_visible_text']=[(c.element_info.control_type,c.window_text()) for c in w.descendants() if c.is_visible() and c.window_text()][:180]
+                            except Exception as detail:
+                                pending['failure_ui_read_error']=str(detail)
+                            raise
                         finally:
                             done.set();watcher.join(timeout=3)
                         if not trace or trace[-1]['state']!='completed':trace.append(dict(state='completed',output_present=output.exists(),receipt_present=True))

@@ -52,7 +52,8 @@ def public_sse_reference():
             eligible=sse_metadata(res.status,res.geturl(),h) and not duplicate
             metadata.append({'method':method,'status':res.status,'mime':h.get('Content-Type'),
                              'length':h.get('Content-Length'),'vary_present':h.get('Vary') is not None,
-                             'eligible_headers':eligible})
+                             'eligible_headers':eligible,'etag_present':h.get('ETag') is not None,
+                             'etag_sha256':sha256(h.get('ETag','').encode()).hexdigest() if h.get('ETag') else None})
             if method=='GET':
                 actual=res.read(SSE_BYTES+1)
                 if actual!=expected:
@@ -201,7 +202,8 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
             browser_head=page.evaluate('''async u=>{const c=new AbortController();const timer=setTimeout(()=>c.abort(),3500);try{const r=await fetch(u,{method:'HEAD',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:c.signal});return {status:r.status,url:r.url,redirected:r.redirected,headers:Object.fromEntries(r.headers.entries())};}finally{clearTimeout(timer)}}''',SSE_FILE)
             eligible=not browser_head['redirected'] and sse_metadata(browser_head['status'],browser_head['url'],browser_head['headers'])
             fixture_record['anonymous_browser_head']={'status':browser_head['status'],'eligible_headers':eligible,
-                'length':browser_head['headers'].get('content-length'),'mime':browser_head['headers'].get('content-type')}
+                'length':browser_head['headers'].get('content-length'),'mime':browser_head['headers'].get('content-type'),
+                'etag_sha256':sha256(browser_head['headers'].get('etag','').encode()).hexdigest() if browser_head['headers'].get('etag') else None}
             if not eligible:
                 report['checks']['direct-sse-public-source']='not-eligible-browser-headers'
                 report['limits'].append('Official SSE direct fixture is not eligible in the actual browser; no positive native capture asserted.')
@@ -223,19 +225,150 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
         assert len(modal_now())==1 and len(observed)==start_browser_events and history(db)==start_history, 'Eligible click did not create exactly one review without transfers'
         capture_window(public,'direct-sse-official-source-native-import')
         action=wait(lambda:next((c for c in public.descendants(control_type='Button') if c.is_visible() and c.is_enabled() and c.window_text() in ('Start download','Start 1 download','Start selected now')),None),'Explicit native confirmation action missing',12)
-        action.click_input()
-        target=profile/'Downloads'/'1k.bin'
-        wait(lambda:target.is_file() and target.read_bytes()==expected,'Exact authorized SSE desktop file did not complete',40)
-        def completed():
-            rows=json.loads(db.read_text('utf-8'))['items']
-            new=[j for j in rows if j['id'] not in start_history]
-            return len(new)==1 and new[0].get('status')=='completed' and new[0].get('downloaded')==SSE_BYTES and Path(new[0]['target']).resolve()==target.resolve()
-        wait(completed,'Expected exactly one completed native SSE download entry',12)
-        wait(lambda:not modal_now(),'Native SSE review remained open after acceptance',10)
-        assert len(observed)==start_browser_events and len(history(db)-start_history)==1,'Browser or duplicate desktop completion occurred'
-        fixture_record['native_file_sha256']=sha256(target.read_bytes()).hexdigest()
-        fixture_record['native_completed_history_entries']=1
-        fixture_record['browser_download_events']=len(observed)-start_browser_events
+        # Record the actual durable native capture identity before confirming.
+        # The profile is disposable and this is the one exact public fixture;
+        # never export other records or arbitrary URLs.
+        from windows_next_mediajobs_qa import read_shared_json
+        import pywintypes
+        captures=config/'browser-inbox'/'captures'
+        capture_path=None
+        capture_record=None
+        for path in captures.glob('*.json'):
+            try:item=read_shared_json(path)
+            except (OSError,ValueError,pywintypes.error):continue
+            if item.get('url')==SSE_FILE:
+                capture_path=path;capture_record=item;break
+        assert capture_path is not None,'Eligible native review has no matching durable capture identity'
+        fixture_record['native_capture_before_confirm']={
+            'id':capture_record.get('id'),'mode':capture_record.get('mode'),
+            'length':capture_record.get('length'),'mime':capture_record.get('mime'),'attachment':capture_record.get('attachment'),
+            'etag_sha256':sha256(capture_record['etag'].encode()).hexdigest() if capture_record.get('etag') else None,
+            'matches_browser_etag':capture_record.get('etag')==browser_head['headers'].get('etag')
+        }
+        def capture_decision():
+            fields={}
+            for suffix in ('.decision','.final'):
+                path=Path(str(capture_path)+suffix)
+                if path.is_file():
+                    try:item=read_shared_json(path)
+                    except (OSError,ValueError,pywintypes.error):continue
+                    fields[suffix[1:]]={k:item.get(k) for k in ('state','jobId')}
+            return fields
+        def snapshot():
+            state=read_shared_json(db);rows=[j for j in state['items'] if j['id'] not in start_history]
+            receipts=[{k:r.get(k) for k in ('id','jobId','digest','at')} for r in state.get('browserCaptureAdmissions',[]) if r.get('id')==capture_record['id']]
+            result=[]
+            for row in rows:
+                path=Path(row.get('target',''))
+                # Paths in evidence are relativized to the isolated profile.
+                try:display=str(path.resolve().relative_to(profile.resolve()))
+                except (OSError,ValueError):display='<outside isolated profile>/' + path.name
+                item={k:row.get(k) for k in ('id','status','fileName','downloaded','total','error','queueHeld','queueId','priority')}
+                item.update(target=display,destination_matches=path.parent.resolve()==(profile/'Downloads').resolve(),
+                    source_matches=row.get('url')==SSE_FILE,has_capture_pin=bool(row.get('browserCapture')),
+                    file_exists=path.is_file(),actual_bytes=path.stat().st_size if path.is_file() else None)
+                result.append(item)
+            return rows,{'rows':result,'decisions':capture_decision(),'receipts':receipts,'browser_events':len(observed)-start_browser_events}
+        fixture_record['native_confirmation_trace']=[]
+        end=time.monotonic()+40;row=None;last=None
+        try:
+            # Use the actual accessible confirmation control, not a direct
+            # application bridge call. A coordinate click can be delivered to
+            # the background Chromium window if the native child has not yet
+            # acquired foreground focus. Prove the real Win32 foreground and
+            # browser-rendered button focus before issuing a keyboard action.
+            # If this UIA provider cannot expose keyboard focus, Invoke is the
+            # standard visible-button accessibility action. Exactly one
+            # confirmation is sent; no second click or hidden backend retry.
+            import ctypes
+            from ctypes import wintypes
+            from pywinauto.keyboard import send_keys
+            user32=ctypes.windll.user32
+            user32.GetForegroundWindow.restype=wintypes.HWND
+            user32.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT]
+            user32.GetAncestor.restype=wintypes.HWND
+            expected_root=user32.GetAncestor(public.handle,2)
+            for _ in range(3):
+                public.set_focus();time.sleep(.12)
+                if user32.GetAncestor(user32.GetForegroundWindow(),2)==expected_root:break
+            assert expected_root and user32.GetAncestor(user32.GetForegroundWindow(),2)==expected_root,'Native Import did not acquire real foreground focus'
+            action=wait(lambda:next((c for c in public.descendants(control_type='Button') if c.is_visible() and c.is_enabled() and c.window_text() in ('Start download','Start 1 download','Start selected now')),None),'Visible native confirmation no longer available',5)
+            focused=False
+            try:
+                action.set_focus()
+                def focused_now():
+                    return bool(action.element_info.element.CurrentHasKeyboardFocus)
+                deadline=time.monotonic()+2
+                while time.monotonic()<deadline:
+                    if focused_now():focused=True;break
+                    time.sleep(.10)
+            except Exception:
+                # Some WebView2 UIA versions lack this element property.
+                focused=False
+            label=action.window_text()
+            fixture_record['native_confirmation_action']={
+                'button':label,'foreground_confirmed':user32.GetAncestor(user32.GetForegroundWindow(),2)==expected_root,
+                'keyboard_focus_confirmed':focused,'method':'focused Space key' if focused else 'visible UIA Invoke'
+            }
+            assert fixture_record['native_confirmation_action']['foreground_confirmed'],'Native Import lost foreground before confirmation'
+            capture_window(public,'direct-sse-confirmation-focused')
+            # Capture can focus the parent; re-establish and verify button
+            # focus before the final keyboard action.
+            if focused:
+                action.set_focus()
+                assert bool(action.element_info.element.CurrentHasKeyboardFocus),'Native confirmation button lost keyboard focus'
+                assert user32.GetAncestor(user32.GetForegroundWindow(),2)==expected_root,'Native Import lost foreground'
+                send_keys('{SPACE}',pause=.08)
+            else:
+                action.iface_invoke.Invoke()
+            # The transfer stopwatch starts after a single real confirmation
+            # action; acquiring focus is not download time.
+            end=time.monotonic()+40
+            while time.monotonic()<end:
+                try:rows,sample=snapshot()
+                except (OSError,ValueError,pywintypes.error):time.sleep(.12);continue
+                if sample!=last:
+                    fixture_record['native_confirmation_trace'].append(sample);last=sample
+                assert len(rows)<=1,'One native capture created multiple desktop jobs'
+                assert sample['browser_events']==0,'Browser download also started after desktop confirmation'
+                if rows and rows[0].get('status')=='error':
+                    raise AssertionError('Actual guarded SSE job failed: '+str(rows[0].get('error')))
+                if rows and rows[0].get('status')=='completed':
+                    row=rows[0];break
+                time.sleep(.20)
+            assert row is not None,'Exact authorized SSE desktop row did not complete (see native_confirmation_trace)'
+            target=Path(row['target'])
+            assert target.parent.resolve()==(profile/'Downloads').resolve(),'Actual target was not in the intended Downloads folder'
+            assert target.name==row['fileName'] and Path(row['fileName']).name==row['fileName'] and row['fileName'] not in ('','.','..'),'Actual destination filename invalid'
+            assert row.get('browserCapture',{}).get('id')==capture_record['id'] and row.get('url')==SSE_FILE
+            assert row.get('downloaded')==SSE_BYTES and row.get('total')==SSE_BYTES and target.is_file() and target.stat().st_size==SSE_BYTES
+            assert target.read_bytes()==expected,'Actual authorized SSE desktop bytes differ from independent expected bytes'
+            wait(lambda:not modal_now(),'Native SSE review remained open after acceptance',10)
+            rows,final_snapshot=snapshot();fixture_record['native_confirmation_trace'].append(final_snapshot)
+            assert len(observed)==start_browser_events and len(rows)==1 and len(history(db)-start_history)==1,'Browser or duplicate desktop completion occurred'
+            assert len(final_snapshot['receipts'])==1 and final_snapshot['receipts'][0]['jobId']==row['id'],'Durable admission receipt missing or wrong job'
+            assert final_snapshot['decisions'].get('final',{}).get('state')=='desktop' and final_snapshot['decisions']['final'].get('jobId')==row['id'],'Capture did not finish in one durable desktop decision'
+            fixture_record['native_file_sha256']=sha256(target.read_bytes()).hexdigest()
+            fixture_record['native_actual_file_name']=row['fileName']
+            fixture_record['native_completed_history_entries']=1
+            fixture_record['browser_download_events']=len(observed)-start_browser_events
+            capture_window(main,'direct-sse-official-source-completed')
+        except Exception:
+            # Preserve the actual failing state immediately, not a pre-confirm
+            # screenshot presented as completed. Do not retry or waive ownership.
+            try:
+                _,sample=snapshot();fixture_record['native_confirmation_trace'].append(sample)
+            except Exception:pass
+            try:
+                active=modal_now()
+                fixture_record['post_confirm_modal_count']=len(active)
+                if active:
+                    fixture_record['post_confirm_modal_text']=[c.window_text() for c in active[0].descendants() if c.is_visible() and c.element_info.control_type in ('Text','Button','Heading') and c.window_text()][:100]
+                    capture_window(active[0],'direct-sse-post-confirm-error-diagnostic')
+                else:capture_window(main,'direct-sse-post-confirm-main-diagnostic')
+            except Exception as diagnostic_error:
+                fixture_record['post_confirm_ui_diagnostic_error']=str(diagnostic_error)
+            raise
         report['checks']['direct-sse-public-source']='pass-one-native-completion-no-browser-copy'
     sse_positive()
     # Raw GitHub remains the independent fallback test, even when SSE passed.

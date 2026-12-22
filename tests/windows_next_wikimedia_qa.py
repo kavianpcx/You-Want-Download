@@ -119,7 +119,7 @@ def run(exe,out):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':
         raise RuntimeError('Exact-package UIA QA requires disposable hosted Windows')
     commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
-    report={'source_commit':commit,'portable_sha256':sha,'method':'Actual packaged native UIA: inspect licensed Commons File page; select original Theora/Vorbis; explicitly click Download media; independently verify one durable completed protected history row and actual output bytes. No seeded media jobs or alternate source.','source_page':PAGE,'source_file':SOURCE,'license':ATTRIBUTION,'preflight':preflight(),'cases':{}}
+    report={'source_commit':commit,'portable_sha256':sha,'method':'Actual packaged native UIA: inspect licensed Commons File page; select original Theora/Vorbis; explicitly activate the focused Download media button by keyboard; independently verify one durable completed protected history row and actual output bytes. No seeded media jobs or alternate source.','source_page':PAGE,'source_file':SOURCE,'license':ATTRIBUTION,'preflight':preflight(),'cases':{}}
     write_json(out/'run-notes.json',report)
     if report['preflight']['status']!='eligible':
         print('UNVERIFIED:',report['preflight']);return
@@ -157,12 +157,29 @@ def run(exe,out):
                         select_original(w)
                         assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Analysis/format selection created unconfirmed transfer'
                         shot('03-exact-original-review')
+                        # In P7 the initial button was at y~860; ScrollIntoView
+                        # moved it to y~466, but the mouse click still landed
+                        # at the old coordinate. Use one actual keyboard
+                        # activation of the verified focused UIA button, never
+                        # a guessed coordinate or a duplicate click/retry.
+                        w.set_focus()
                         action=native_control(w,'Download media',('Button',),12)
                         assert action.is_enabled(),'Media confirmation unavailable for verified source'
-                        action.click_input()
+                        action.set_focus()
+                        def confirmation_focused():
+                            c=element_visible(w,'Download media',('Button',))
+                            return c if c is not None and c.is_enabled() and c.element_info.element.CurrentHasKeyboardFocus and user32.GetForegroundWindow()==w.handle else None
+                        action=wait(confirmation_focused,'Exact Download media button never received native keyboard focus',8)
+                        case['confirmation_focus']={'name':action.window_text(),'rectangle':str(action.rectangle()),'actual_keyboard_focus':True}
+                        assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Focus itself created an unconfirmed download'
+                        send_keys('{ENTER}',pause=.12)
                         # Wait for the durable application receipt, not a progress animation.
+                        # Log the actual observed transitions without changing their meaning.
+                        trace=case.setdefault('submission_trace',[])
                         def completed():
                             rows=read_shared_json(db)['items']
+                            sample=[{key:r.get(key) for key in ('id','fileName','status','error','downloaded','total','expectedMediaBytes')} for r in rows]
+                            if not trace or trace[-1]!=sample:trace.append(sample)
                             if len(rows)>1:raise AssertionError('Multiple download entries from one confirmation')
                             if not rows:return None
                             row=rows[0]
@@ -189,7 +206,26 @@ def run(exe,out):
                     assert len(read_shared_json(db)['items'])==1,'Duplicate history entries'
                     case.update(status='pass',history_rows=1,actual_bytes=len(data),publisher_sha1=sha1(data).hexdigest(),actual_sha256=sha256(data).hexdigest(),codec_streams=probe['streams'],explicit_confirmation=True,recording=movie.name)
                 except Exception as exc:
-                    case.update(status='failed',error=str(exc));raise
+                    case.update(status='failed',error=str(exc))
+                    # Preserve the actual durable post-click state and the
+                    # visible text before teardown. For a still-open Media
+                    # view scroll up to the status region with ordinary wheel
+                    # input, because an admission error is shown there.
+                    try:
+                        case['failure_durable_rows']=[{key:r.get(key) for key in ('id','fileName','status','error','downloaded','total','publicMedia','expectedMediaBytes')} for r in read_shared_json(db)['items']]
+                        case['failure_destination_files']=[p.name for p in download.iterdir()]
+                    except Exception as detail:
+                        case['failure_durable_read_error']=str(detail)
+                    try:
+                        shot('failure-visible-state')
+                        if element_visible(w,'Download media',('Button',)) is not None:
+                            frame=w.rectangle()
+                            for _ in range(3):mouse.scroll(coords=(frame.left+frame.width()*3//4,frame.top+frame.height()*2//3),wheel_dist=4);time.sleep(.20)
+                            shot('failure-media-status')
+                        case['failure_uia_visible_text']=[(c.element_info.control_type,c.window_text()) for c in w.descendants() if c.is_visible() and c.window_text()][:180]
+                    except Exception as detail:
+                        case['failure_ui_read_error']=str(detail)
+                    raise
                 finally:
                     if proc is not None and proc.poll() is None:proc.terminate();proc.wait(timeout=10)
                     manifest.flush();write_json(out/'run-notes.json',report)

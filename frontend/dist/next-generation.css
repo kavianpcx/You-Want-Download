@@ -121,3 +121,13 @@ html:not([data-interface-design=v2]) .next-toolbar-hidden{display:none!important
 .next-timed-days input[type=checkbox],.next-timed-form>label input[type=checkbox]{flex:0 0 16px;width:16px;height:16px}
 .next-timed-form>button{justify-self:end}
 @media(max-width:1000px){.next-timed-fields{grid-template-columns:1fr}.next-timed-days{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Original uses --line rather than the Premium border token. Ensure
+   traffic profile fields are recognizable even on black-on-black surfaces. */
+html:not([data-interface-design=v2]) #next-traffic-profiles .next-profile input[type=number]{
+ border:1px solid var(--line);
+ border-color:color-mix(in srgb,var(--text) 55%,var(--panel));
+}
+html:not([data-interface-design=v2]) #next-traffic-profiles .next-profile input[type=number]:focus-visible{
+ border-color:var(--accent);outline:2px solid var(--accent);outline-offset:2px;
+}

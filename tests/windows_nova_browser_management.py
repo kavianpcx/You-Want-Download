@@ -345,6 +345,42 @@ def run(exe,out):
                 def visible_entries():
                     return {c.window_text() for c in app.descendants()
                             if c.is_visible() and c.element_info.control_type in ('ListItem','MenuItem','RadioButton','Button','Text')}
+                def fresh_setup_dialog():
+                    # Prepared-folder and open-browser actions scroll the
+                    # dialog to its bottom. P7's actual Chrome screenshot
+                    # has the Browser selector and Close above its viewport;
+                    # do not require them to stay visible for the next target.
+                    def focus_app():
+                        app.set_focus()
+                        return ctypes.windll.user32.GetForegroundWindow()==app.handle
+                    wait(focus_app,'Exact desktop app did not regain foreground',8)
+                    close_control=setup_button_now(app,'Close browser setup')
+                    manual=setup_button_now(app,'Manual setup')
+                    if manual and not close_control:
+                        # The presence of manual action children proves the
+                        # disclosure is expanded, even if its header is above
+                        # the scroll position. Collapse through its real button.
+                        if setup_button_now(app,'Copy address') or setup_button_now(app,'Copy folder path'):
+                            activate_setup_button(app,'Manual setup')
+                            close_control=setup_button(app,'Close browser setup',8)
+                        else:
+                            # Offscreen UIA subtree may omit Close; reverse Tab
+                            # from the real Manual button moves toward the header.
+                            manual.set_focus()
+                            for _ in range(8):
+                                close_control=setup_button_now(app,'Close browser setup')
+                                if close_control:break
+                                assert ctypes.windll.user32.GetForegroundWindow()==app.handle
+                                send_keys('+{TAB}',pause=.12)
+                            assert close_control,'Open setup dialog Close control unavailable'
+                    if close_control:
+                        activate_setup_button(app,'Close browser setup')
+                        wait(lambda:not setup_button_now(app,'Close browser setup') and not setup_button_now(app,'Manual setup'),
+                             'Browser setup dialog did not close',8)
+                    # General is the only supported entry point. Opening
+                    # a new actual dialog resets Manual and its scroll viewport.
+                    click(app,'Set up in browser')
+                    selector()
                 show_browser_options()
                 entries=wait(lambda:next((seen for seen in [visible_entries()] if seen.intersection(NAMES.values())),None),
                     'No detected browsers in the native setup control',10)
@@ -361,7 +397,8 @@ def run(exe,out):
                     previous=current_registration(key)
                     try:
                         result['previous_browser_processes_closed']=close_runner_browser(image)
-                        app.set_focus()
+                        fresh_setup_dialog()
+                        result['fresh_setup_dialog']=True
                         show_browser_options()
                         click(app,NAMES[bid],('ListItem','MenuItem','RadioButton','Button','Text'))
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
@@ -495,6 +532,15 @@ def run(exe,out):
                                           if c.element_info.control_type in ('Button','Text','Header') and c.is_visible()
                                           and c.window_text()
                                       ][:50])
+                        # Capture the desktop application too, even when the
+                        # failure precedes browser launch; retain original evidence.
+                        try:
+                            app.set_focus()
+                            app.capture_as_image().save(out/f'{bid}-unexpected-app.png')
+                            result['visible_app_controls']=[{'kind':c.element_info.control_type,'name':c.window_text()[:100]}
+                                for c in app.descendants() if c.is_visible() and c.window_text()][:80]
+                        except Exception as capture_error:
+                            result['app_diagnostic_capture_error']=str(capture_error)
                         if windows:
                             windows[0].capture_as_image().save(out/f'{bid}-unexpected-browser.png')
                     finally:
