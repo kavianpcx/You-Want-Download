@@ -38,7 +38,7 @@ func TestCommonsRealOggOriginalFallback(t *testing.T) {
 		t.Fatalf("actual generated Ogg codec proof failed: %s %s %v", v, a, ok)
 	}
 	raw := "https://upload.wikimedia.org/wikipedia/commons/a/a0/Owned_clip.ogv"
-	jsonBody := fmt.Sprintf(`{"query":{"pages":[{"ns":6,"pageid":123,"title":"File:Owned clip.ogv","videoinfo":[{"url":%s,"size":%d,"mime":"video/ogg","derivatives":[{"src":"https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a0/Owned_clip.ogv/Owned_clip.ogv.120p.webm.m3u8","type":"application/vnd.apple.mpegurl","transcodekey":"manifest"}]}]}]}}`, strconv.Quote(raw), len(data))
+	jsonBody := fmt.Sprintf(`{"query":{"pages":[{"ns":6,"pageid":123,"title":"File:Owned clip.ogv","videoinfo":[{"url":%s,"size":%d,"mime":"video/ogg","derivatives":[{"src":"https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a0/Owned_clip.ogv/Owned_clip.ogv.120p.webm.m3u8","type":"application/vnd.apple.mpegurl","transcodekey":"manifest"}]}]}]}}`, strconv.Quote(raw+"?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"), len(data))
 	if !json.Valid([]byte(jsonBody)) {
 		t.Fatal(jsonBody)
 	}

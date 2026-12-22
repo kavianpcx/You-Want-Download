@@ -1,4 +1,4 @@
-name: Commons API diagnostic only
+name: Commons API exact page proof
 on:
   push:
     branches: ['qa/ywd-commons-api-diagnostic']
@@ -6,30 +6,17 @@ on:
 permissions:
   contents: read
 jobs:
-  diagnose:
+  focused:
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
-      - shell: bash
-        run: |
-          python - <<'PY'
-          import json, urllib.parse, urllib.request
-          q={'action':'query','format':'json','formatversion':'2','prop':'videoinfo','viprop':'url|size|mime|derivatives','titles':'File:Big buck bunny ecu.ogv','vilimit':'1'}
-          for name,query in [('exact-production-query',q),('combined-imageinfo',{**q,'prop':'videoinfo|imageinfo','iiprop':'url|size|mime|sha1','iilimit':'1'})]:
-              url='https://commons.wikimedia.org/w/api.php?'+urllib.parse.urlencode(query)
-              req=urllib.request.Request(url,headers={'Accept':'application/json','User-Agent':'YouWantDownload/0.6.0 (https://github.com/kavianpcx/You-Want-Download)'})
-              with urllib.request.urlopen(req,timeout=20) as res:
-                  if urllib.parse.urlsplit(res.geturl()).hostname!='commons.wikimedia.org': raise ValueError('unexpected source origin')
-                  body=res.read((2<<20)+1)
-                  if len(body)>2<<20: raise ValueError('metadata exceeded bound')
-                  data=json.loads(body)
-                  print(name,'status',res.status,'keys',list(data),flush=True)
-                  for p in data.get('query',{}).get('pages',[]):
-                      print('page',json.dumps({k:p.get(k) for k in ('pageid','ns','title','missing')}),flush=True)
-                      for kind in ('videoinfo','imageinfo'):
-                          for record in p.get(kind,[]):
-                              print(kind,'keys',list(record),'source',json.dumps({k:record.get(k) for k in ('url','size','mime','sha1','width','height','duration','length')}),flush=True)
-                              for d in record.get('derivatives',[]): print('derivative',json.dumps({k:d.get(k) for k in ('src','type','transcodekey','width','height','bandwidth')}),flush=True)
-                  if 'error' in data: raise ValueError(str(data['error'].get('code')))
-                  print('warnings',json.dumps(data.get('warnings',{}))[:4096],flush=True)
-          PY
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Authorized public Commons exact original page to guarded file
+        env:
+          YWD_QA_LIVE_AUTHORIZED_MEDIA: '1'
+        run: go test -count=1 -timeout 2m -v -run '^TestIndependentLiveAuthorizedWikimediaPagePlan$' ./internal/media

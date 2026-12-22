@@ -36,6 +36,35 @@ func commonsTitle(u *url.URL) string {
 	return "File:" + strings.ReplaceAll(name[5:], "_", " ")
 }
 
+// The exact public Commons File API (observed hosted diagnostic 50995567609)
+// appends three analytics parameters to original URLs. They identify the
+// publisher page, not an authenticated or signed media representation.
+// Strip only that literal, complete tuple; any other query is ineligible.
+func commonsOriginalURL(raw string) (*url.URL, error) {
+	u, e := parseHTTP(raw)
+	if e != nil || !publicURL(u) || u.Scheme != "https" || u.Hostname() != "upload.wikimedia.org" ||
+		!strings.HasPrefix(u.Path, "/wikipedia/commons/") || u.Fragment != "" || u.ForceQuery {
+		return nil, fmt.Errorf("publisher original upload URL is not eligible")
+	}
+	if u.RawQuery == "" {
+		return u, nil
+	}
+	expected := map[string]string{"utm_source": "commons.wikimedia.org", "utm_campaign": "imageinfo", "utm_content": "original"}
+	seen := map[string]bool{}
+	for _, field := range strings.Split(u.RawQuery, "&") {
+		key, value, ok := strings.Cut(field, "=")
+		if !ok || seen[key] || expected[key] == "" || expected[key] != value {
+			return nil, fmt.Errorf("publisher original contains unsupported query parameters")
+		}
+		seen[key] = true
+	}
+	if len(seen) != len(expected) {
+		return nil, fmt.Errorf("publisher original analytics tuple is incomplete")
+	}
+	u.RawQuery = ""
+	return u, nil
+}
+
 type commonsSource struct {
 	Src       string  `json:"src"`
 	Type      string  `json:"type"`
@@ -156,10 +185,11 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 		return res
 	}
 	vi := p.Videos[0]
-	original, e := parseHTTP(vi.URL)
+	original, e := commonsOriginalURL(vi.URL)
 	if e != nil || !strings.EqualFold(strings.ReplaceAll(path.Base(original.Path), "_", " "), strings.TrimPrefix(p.Title, "File:")) {
 		return res
 	}
+	canonicalOriginal := original.String()
 	info := extractorInfo{ID: strconv.FormatInt(p.PageID, 10), Title: strings.TrimPrefix(p.Title, "File:"), Duration: vi.Duration}
 	// File name is the title, not a second extension in the generated output.
 	info.Title = strings.TrimSuffix(info.Title, path.Ext(info.Title))
@@ -167,7 +197,12 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 		if len(info.Formats) >= 18 {
 			break
 		}
-		if f, ok := commonsFormat(d, vi.URL, vi.Size); ok {
+		// Normalize the original record when the publisher repeats its
+		// analytics-decorated URL; derivative URLs must remain query-free.
+		if candidate, err := commonsOriginalURL(d.Src); err == nil && candidate.String() == canonicalOriginal {
+			d.Src = canonicalOriginal
+		}
+		if f, ok := commonsFormat(d, canonicalOriginal, vi.Size); ok {
 			info.Formats = append(info.Formats, f)
 		}
 	}
