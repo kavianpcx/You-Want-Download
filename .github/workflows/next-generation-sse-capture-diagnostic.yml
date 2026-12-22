@@ -1,0 +1,22 @@
+name: SSE exact backend ownership diagnostic
+on:
+  push:
+    branches: ['qa/ywd-sse-capture-diagnostic']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  focused-windows:
+    runs-on: windows-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Real protected SSE browser capture backend
+        env:
+          YWD_QA_LIVE_SSE_CAPTURE: '1'
+        run: go test -count=1 -timeout 3m -v -run '^TestIndependentLiveSSECaptureBackend$' ./internal/downloader
