@@ -208,7 +208,7 @@ func (a *App) addResolvedMedia(token, formatID, directory, template, priority, d
 	}
 	a.media.submitting = true
 	a.media.mu.Unlock()
-	id, err := a.Add(downloader.AddRequest{URL: plan.URL, FileName: plan.FileName, Directory: directory, PublicMedia: true, Priority: priority, MediaIdentity: identity, DuplicateAction: duplicate})
+	id, err := a.Add(downloader.AddRequest{URL: plan.URL, FileName: plan.FileName, Directory: directory, PublicMedia: true, Priority: priority, MediaIdentity: identity, ExpectedMediaBytes: plan.SizeBytes, DuplicateAction: duplicate})
 	a.media.mu.Lock()
 	a.media.submitting = false
 	if err == nil {

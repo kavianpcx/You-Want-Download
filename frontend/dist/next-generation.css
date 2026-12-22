@@ -89,3 +89,13 @@ html:not([data-interface-design=v2]) .next-toolbar-hidden{display:none!important
 .next-media-job .next-job-state{font-weight:600}
 #next-media-process-options [hidden]{display:none!important}
 #next-media-process-choice{width:100%;min-width:0}
+#next-media-history-entry[hidden]{display:none}
+#next-media-history-entry{white-space:nowrap;min-width:0;max-width:180px;font-size:12px}
+@media(max-width:900px){#next-media-history-entry{font-size:11px;padding-inline:8px;max-width:120px}}
+#next-media-batch textarea{min-width:0;width:100%;resize:vertical;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:8px}
+.next-batch-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)}
+.next-batch-row>div{flex:1;min-width:0;display:grid;gap:4px}
+.next-batch-row strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.next-batch-row small{color:var(--muted);overflow-wrap:anywhere}
+.next-batch-row select{max-width:180px;min-width:0}
+#next-media-batch-preview p,#next-media-batch-receipts p{overflow-wrap:anywhere;font-size:12px}

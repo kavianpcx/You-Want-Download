@@ -25,7 +25,23 @@ func (a *App) SaveSmartRule(rule collections.SmartRule) (string, error) {
 		return "", err
 	}
 	if rule.Action.PresetID != "" {
-		return "", errors.New("no real download preset is currently available for smart rules")
+		if len(rule.Match.MediaTypes) == 0 {
+			return "", errors.New("media preset rules must specify applicable media types")
+		}
+		saved, e := a.ListMediaPresets()
+		if e != nil {
+			return "", e
+		}
+		found := false
+		for _, p := range saved.Presets {
+			if p.ID == rule.Action.PresetID {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return "", errors.New("choose an existing media preset")
+		}
 	}
 	if rule.Action.QueueID != "" {
 		found := false
@@ -69,7 +85,15 @@ func (a *App) PreviewSmartRules(context collections.RuleContext) (collections.Ru
 	for _, q := range queues {
 		ids = append(ids, q.ID)
 	}
-	decision, err := s.PreviewSmartRules(context, ids, nil)
+	presetIDs := []string{}
+	if context.MediaType == "video" || context.MediaType == "audio" || context.MediaType == "playlist" || context.MediaType == "album" {
+		if saved, e := a.ListMediaPresets(); e == nil {
+			for _, p := range saved.Presets {
+				presetIDs = append(presetIDs, p.ID)
+			}
+		}
+	}
+	decision, err := s.PreviewSmartRules(context, ids, presetIDs)
 	if err != nil {
 		return collections.RuleDecision{}, err
 	}
@@ -138,6 +162,9 @@ func (a *App) AddSmartDownload(request SmartDownloadRequest) (SmartDownloadResul
 	}
 	if decision.BlockingReason != "" {
 		return SmartDownloadResult{}, errors.New(decision.BlockingReason)
+	}
+	if decision.PresetID != "" {
+		return SmartDownloadResult{}, errors.New("media preset rules require the Media workspace; ordinary download was not started")
 	}
 	arg.Directory = decision.Destination
 	arg.QueueID = decision.QueueID

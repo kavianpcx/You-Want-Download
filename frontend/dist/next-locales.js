@@ -1,0 +1,658 @@
+/* Exact, reversible UI copy for the Next Generation controls. User data is never a key. */
+(()=>{'use strict';
+ const locales=['fa','ar','es','tr','fr','de','ja','ko','zh-Hans'];
+ const maps=Object.fromEntries(locales.map(l=>[l,new Map()]));
+ const primary=`
+Media batch review|بازبینی گروهی رسانه|مراجعة مجموعة الوسائط
+Analyze batch|بررسی گروهی|تحليل المجموعة
+Cancel batch analysis|لغو بررسی گروهی|إلغاء تحليل المجموعة
+Filter batch results|فیلتر نتایج گروهی|تصفية نتائج المجموعة
+Select visible available|انتخاب موارد موجودِ قابل مشاهده|تحديد العناصر المتاحة الظاهرة
+Common media type|نوع مشترک رسانه|نوع الوسائط المشترك
+Common quality|کیفیت مشترک|الجودة المشتركة
+Original format preference|ترجیح قالب اصلی|تفضيل التنسيق الأصلي
+Preview selected formats|پیش‌نمایش قالب‌های انتخابی|معاينة التنسيقات المحددة
+Download confirmed selection|دانلود موارد تأییدشده|تنزيل العناصر المؤكدة
+Use common preference|استفاده از ترجیح مشترک|استخدام التفضيل المشترك
+Selection changed. Preview the current formats again.|انتخاب تغییر کرد. قالب‌های فعلی را دوباره بررسی کنید.|تغير التحديد. عاين التنسيقات الحالية مجددًا.
+Submitting confirmed selection…|در حال افزودن موارد تأییدشده…|جارٍ إرسال الاختيار المؤكد…
+Include available audio or video metadata|افزودن فرادادهٔ موجود|تضمين البيانات الوصفية المتاحة
+Embed available cover artwork|جاسازی تصویر جلد موجود|تضمين صورة الغلاف المتاحة
+Cover artwork embedded|تصویر جلد جاسازی شد|تم تضمين صورة الغلاف
+Metadata included and checked|فراداده افزوده و بررسی شد|تم تضمين البيانات الوصفية والتحقق منها
+Processed output checked|خروجی پردازش بررسی شد|تم فحص المخرجات المعالجة
+Media jobs|کارهای رسانه‌ای|مهام الوسائط
+Paste|جای‌گذاری|لصق
+Media|رسانه|الوسائط
+Collections|مجموعه‌ها|المجموعات
+Waiting|در انتظار|قيد الانتظار
+Media URL|پیوند رسانه|رابط الوسائط
+Inspect link|بررسی پیوند|فحص الرابط
+Identifying link…|در حال شناسایی پیوند…|جارٍ تحديد الرابط…
+Retrieving media information…|در حال دریافت اطلاعات رسانه…|جارٍ جلب معلومات الوسائط…
+Source compatibility|سازگاری منابع|توافق المصادر
+Media source setup|راه‌اندازی منبع رسانه|إعداد مصدر الوسائط
+Choose installed extractor|انتخاب ابزار استخراج نصب‌شده|اختيار أداة الاستخراج المثبتة
+Video + Audio|ویدیو و صدا|فيديو وصوت
+Audio only|فقط صدا|الصوت فقط
+Video only|فقط ویدیو|الفيديو فقط
+Media type|نوع رسانه|نوع الوسائط
+Quality and format|کیفیت و قالب|الجودة والتنسيق
+Download media|دانلود رسانه|تنزيل الوسائط
+Open original source|باز کردن منبع اصلی|فتح المصدر الأصلي
+Open in Spotify|باز کردن در Spotify|فتح في Spotify
+Inspect collection instead|بررسی کل مجموعه|فحص المجموعة بدلاً من ذلك
+Inspect item|بررسی مورد|فحص العنصر
+New collection|مجموعهٔ جدید|مجموعة جديدة
+Edit collection|ویرایش مجموعه|تعديل المجموعة
+Manual collection|مجموعهٔ دستی|مجموعة يدوية
+Smart collection|مجموعهٔ هوشمند|مجموعة ذكية
+View downloads|نمایش دانلودها|عرض التنزيلات
+Save collection|ذخیرهٔ مجموعه|حفظ المجموعة
+Delete collection|حذف مجموعه|حذف المجموعة
+Add to collection|افزودن به مجموعه|إضافة إلى المجموعة
+Add to collection…|افزودن به مجموعه…|إضافة إلى المجموعة…
+Remove from collection|حذف از مجموعه|إزالة من المجموعة
+Show all downloads|نمایش همهٔ دانلودها|عرض كل التنزيلات
+Traffic mode|حالت ترافیک|وضع حركة البيانات
+Balanced|متعادل|متوازن
+Maximum|حداکثر|الحد الأقصى
+Background|پس‌زمینه|في الخلفية
+Custom|سفارشی|مخصص
+Download priority|اولویت دانلود|أولوية التنزيل
+Set priority…|تنظیم اولویت…|تعيين الأولوية…
+High|بالا|عالية
+Normal|عادی|عادية
+Low|پایین|منخفضة
+Apply priority|اعمال اولویت|تطبيق الأولوية
+Search commands or paste link|جست‌وجوی فرمان یا جای‌گذاری پیوند|ابحث عن أمر أو الصق رابطًا
+Any status|هر وضعیت|أي حالة
+Filename or URL contains|نام فایل یا پیوند شامل|اسم الملف أو الرابط يحتوي على
+Direct file found. Open regular Add URL to download without media inspection.|فایل مستقیم یافت شد؛ برای دانلود معمولی افزودن پیوند را باز کنید.|تم العثور على ملف مباشر. افتح إضافة رابط عاديًا لتنزيله دون فحص الوسائط.
+Inspection canceled.|بررسی لغو شد.|تم إلغاء الفحص.
+Ready to inspect this link.|آمادهٔ بررسی این پیوند.|جاهز لفحص هذا الرابط.
+Paste a media link to inspect its available formats.|پیوند رسانه را وارد کنید تا قالب‌های موجود بررسی شوند.|الصق رابط وسائط لفحص التنسيقات المتاحة.
+Inspect a supported link and choose the media you are authorized to download.|پیوند پشتیبانی‌شده را بررسی و رسانهٔ مجاز برای دانلود را انتخاب کنید.|افحص رابطًا مدعومًا واختر الوسائط المسموح لك بتنزيلها.
+Organize your library with manual or smart collections.|کتابخانه را با مجموعه‌های دستی یا هوشمند سازمان‌دهی کنید.|نظّم مكتبتك في مجموعات يدوية أو ذكية.
+Only the collection is removed. Downloads and their files remain.|فقط مجموعه حذف می‌شود. دانلودها و فایل‌هایشان باقی می‌مانند.|تُحذف المجموعة فقط. تبقى التنزيلات وملفاتها.
+Mini Mode|حالت کوچک|الوضع المصغر
+Always on top|همیشه روی پنجره‌ها|دائمًا في المقدمة
+Restore main window|بازگرداندن پنجرهٔ اصلی|استعادة النافذة الرئيسية
+Restore|بازگرداندن|استعادة
+Total download speed|سرعت کل دانلود|إجمالي سرعة التنزيل
+Loading transfer summary…|در حال دریافت خلاصهٔ انتقال…|جارٍ تحميل ملخص النقل…
+No active or paused transfer.|انتقال فعال یا متوقف‌شده‌ای نیست.|لا توجد عمليات نقل نشطة أو متوقفة مؤقتًا.
+Size unknown|حجم نامشخص|الحجم غير معروف
+Selected paused download|دانلود متوقف‌شدهٔ انتخابی|التنزيل المتوقف المحدد
+Drag to move|برای جابه‌جایی بکشید|اسحب للتحريك
+Current download progress|پیشرفت دانلود فعلی|تقدم التنزيل الحالي
+Loading…|در حال بارگیری…|جارٍ التحميل…
+Unnamed download|دانلود بدون نام|تنزيل بلا اسم
+Showing one of {n}|نمایش یکی از {n}|عرض واحد من {n}
+{n} active|{n} فعال|{n} نشط
+Mini Mode did not switch.|حالت کوچک فعال نشد.|تعذر تبديل الوضع المصغر.
+Could not restore the main window.|پنجرهٔ اصلی بازنگشت.|تعذرت استعادة النافذة الرئيسية.
+Pin did not change.|وضعیت ثابت ماندن تغییر نکرد.|لم يتغير التثبيت.
+Could not change window pin.|تغییر ثابت ماندن پنجره ممکن نشد.|تعذر تغيير تثبيت النافذة.
+Pausing…|در حال توقف موقت…|جارٍ الإيقاف المؤقت…
+Resuming…|در حال ادامه…|جارٍ الاستئناف…
+Could not change this download.|تغییر این دانلود ممکن نشد.|تعذر تغيير هذا التنزيل.
+Recognition|شناسایی|التعرّف
+Installation|نصب|التثبيت
+Extension|افزونه|الإضافة
+Connection|اتصال|الاتصال
+Refresh browser status|تازه‌سازی وضعیت مرورگر|تحديث حالة المتصفح
+Recognized|شناخته‌شده|معروف
+Detected|شناسایی‌شده|تم الكشف
+Not detected|شناسایی نشد|لم يتم الكشف
+Detection unavailable|شناسایی در دسترس نیست|الكشف غير متاح
+Observed active|فعال مشاهده شد|لوحظ أنه نشط
+Recently verified|اخیراً تأییدشده|تم التحقق مؤخرًا
+Guided setup available|راه‌اندازی راهنمایی‌شده در دسترس|يتوفر إعداد موجه
+Browser approval must be verified|تأیید مرورگر باید بررسی شود|يجب التحقق من موافقة المتصفح
+Connector registered; unverified|اتصال‌دهنده ثبت شده؛ تأیید نشده|الموصل مسجل دون تحقق
+Signed package unavailable|بستهٔ امضاشده در دسترس نیست|الحزمة الموقعة غير متاحة
+Setup unavailable|راه‌اندازی در دسترس نیست|الإعداد غير متاح
+Manual route|روش دستی|المسار اليدوي
+Manual preparation|آماده‌سازی دستی|التحضير اليدوي
+Optional media components|اجزای اختیاری رسانه|مكونات الوسائط الاختيارية
+Media presets|تنظیمات آمادهٔ رسانه|إعدادات الوسائط المسبقة
+New preset|تنظیم آمادهٔ جدید|إعداد مسبق جديد
+Save preset|ذخیرهٔ تنظیم آماده|حفظ الإعداد المسبق
+Use preset|استفاده از تنظیم آماده|استخدام الإعداد المسبق
+Set default|تنظیم پیش‌فرض|تعيين افتراضي
+Clear default|پاک کردن پیش‌فرض|مسح الافتراضي
+Smart rules|قوانین هوشمند|القواعد الذكية
+New rule|قانون جدید|قاعدة جديدة
+Test rules|آزمایش قوانین|اختبار القواعد
+Save rule|ذخیرهٔ قانون|حفظ القاعدة
+Confirm add to queue|تأیید افزودن به صف|تأكيد الإضافة إلى قائمة الانتظار
+Confirm download with rules|تأیید دانلود با قوانین|تأكيد التنزيل باستخدام القواعد
+Bandwidth and traffic modes|پهنای باند و حالت‌های ترافیک|النطاق الترددي وأوضاع حركة البيانات
+Background limits|محدودیت‌های پس‌زمینه|حدود الخلفية
+Custom limits|محدودیت‌های سفارشی|حدود مخصصة
+Download first|ابتدا این را دانلود کن|التنزيل أولًا
+Quality preference|ترجیح کیفیت|تفضيل الجودة
+Naming template (optional)|الگوی نام‌گذاری (اختیاری)|قالب التسمية (اختياري)
+Per-file speed ceiling|سقف سرعت هر فایل|حد سرعة كل ملف
+Add tags…|افزودن برچسب…|إضافة وسوم…
+Use an installed open-source media extractor where supported; no credentials or automatic tool downloads.|در صورت پشتیبانی از ابزار استخراج متن‌باز نصب‌شده استفاده کنید؛ بدون دریافت اعتبارنامه یا دانلود خودکار ابزار.|استخدم أداة استخراج مفتوحة المصدر مثبتة حيثما أمكن؛ دون بيانات اعتماد أو تنزيل تلقائي للأدوات.
+Only authorized, accessible streams can be downloaded. Protected content is not extracted. Spotify is metadata-only where available.|فقط جریان‌های مجاز و در دسترس دانلود می‌شوند. محتوای حفاظت‌شده استخراج نمی‌شود؛ Spotify در صورت امکان فقط فراداده ارائه می‌دهد.|يمكن تنزيل التدفقات المصرح بها والمتاحة فقط. لا يُستخرج المحتوى المحمي. يقتصر Spotify على البيانات الوصفية حيثما تتاح.
+Collections organize existing downloads without moving or deleting files.|مجموعه‌ها دانلودها را بدون جابه‌جایی یا حذف فایل‌ها سازمان‌دهی می‌کنند.|تنظّم المجموعات التنزيلات الحالية دون نقل الملفات أو حذفها.
+Operation failed|عملیات ناموفق بود|فشلت العملية
+Available in the installed application.|در برنامهٔ نصب‌شده در دسترس است.|متاح في التطبيق المثبت.
+Enter a valid HTTP(S) URL.|پیوند معتبر HTTP(S) وارد کنید.|أدخل رابط HTTP(S) صالحًا.
+Open Add URL|باز کردن افزودن پیوند|فتح إضافة رابط
+Media found. Choose an available format.|رسانه پیدا شد. قالب موجود را انتخاب کنید.|تم العثور على وسائط. اختر تنسيقًا متاحًا.
+Metadata only. No permitted downloadable media is available.|فقط فراداده؛ رسانهٔ مجاز قابل دانلود موجود نیست.|بيانات وصفية فقط. لا توجد وسائط مسموح بتنزيلها.
+Some actions are unavailable for this source.|برخی عملیات برای این منبع در دسترس نیست.|بعض الإجراءات غير متاحة لهذا المصدر.
+Source temporarily unavailable.|منبع موقتاً در دسترس نیست.|المصدر غير متاح مؤقتًا.
+This content requires authorized access.|این محتوا به دسترسی مجاز نیاز دارد.|يتطلب هذا المحتوى وصولًا مصرحًا به.
+Unsupported source.|منبع پشتیبانی نمی‌شود.|المصدر غير مدعوم.
+Inspection complete.|بررسی کامل شد.|اكتمل الفحص.
+Collection review finished.|بازبینی مجموعه پایان یافت.|انتهت مراجعة المجموعة.
+Media thumbnail|تصویر کوچک رسانه|صورة مصغرة للوسائط
+Media link|پیوند رسانه|رابط الوسائط
+Search collection|جست‌وجوی مجموعه|بحث في المجموعة
+Select visible media items for review|انتخاب رسانه‌های قابل مشاهده برای بازبینی|تحديد الوسائط الظاهرة للمراجعة
+Select visible items for review|انتخاب موارد قابل مشاهده برای بازبینی|تحديد العناصر الظاهرة للمراجعة
+Review selected items|بازبینی موارد انتخابی|مراجعة العناصر المحددة
+Media item|مورد رسانه‌ای|عنصر وسائط
+Source unavailable|منبع در دسترس نیست|المصدر غير متاح
+Skip this item|رد کردن این مورد|تجاوز هذا العنصر
+Cancel collection review|لغو بازبینی مجموعه|إلغاء مراجعة المجموعة
+Collection review canceled.|بازبینی مجموعه لغو شد.|ألغيت مراجعة المجموعة.
+Select items for sequential format review. Each download requires its own confirmation; a shared preset can be applied.|موارد را برای بازبینی متوالی قالب انتخاب کنید. هر دانلود به تأیید جداگانه نیاز دارد؛ تنظیم آمادهٔ مشترک قابل اعمال است.|حدد العناصر لمراجعة التنسيقات بالتتابع. يتطلب كل تنزيل تأكيدًا مستقلًا؛ يمكن تطبيق إعداد مسبق مشترك.
+Download was not added.|دانلود اضافه نشد.|لم يُضَف التنزيل.
+Media download added.|دانلود رسانه اضافه شد.|تمت إضافة تنزيل الوسائط.
+Media download added to your downloads.|دانلود رسانه به فهرست دانلودها اضافه شد.|أضيف تنزيل الوسائط إلى تنزيلاتك.
+A download with this media identity or filename already exists. Choose a different quality, filename, or explicitly keep another copy.|دانلودی با همین شناسهٔ رسانه یا نام فایل موجود است؛ کیفیت یا نام متفاوتی انتخاب کنید یا نسخهٔ جداگانه را تأیید کنید.|يوجد تنزيل بهوية الوسائط أو اسم الملف نفسه. اختر جودة أو اسمًا مختلفًا أو أكد الاحتفاظ بنسخة أخرى.
+Skip|رد کردن|تجاوز
+Keep a separate copy|نگه‌داشتن نسخهٔ جداگانه|الاحتفاظ بنسخة منفصلة
+Open existing download|باز کردن دانلود موجود|فتح التنزيل الموجود
+Manual format|قالب دستی|تنسيق يدوي
+Recommended compatible|سازگار پیشنهادی|متوافق موصى به
+Compatible original|نسخهٔ اصلی سازگار|الأصلي المتوافق
+Original stream|جریان اصلی|التدفق الأصلي
+Best available|بهترین گزینهٔ موجود|أفضل المتاح
+Filename is determined from the source.|نام فایل از منبع تعیین می‌شود.|يُحدد اسم الملف من المصدر.
+Size unknown until download|حجم تا شروع دانلود نامشخص است|الحجم غير معروف حتى التنزيل
+Advanced output|خروجی پیشرفته|إخراج متقدم
+Priority|اولویت|الأولوية
+Preset does not match an available stream.|تنظیم آماده با جریان‌های موجود سازگار نیست.|الإعداد المسبق لا يطابق تدفقًا متاحًا.
+This selection includes media-page links. Keep your direct files selected and inspect each media link in Media separately.|انتخاب شامل پیوند صفحات رسانه است؛ فایل‌های مستقیم را انتخاب نگه دارید و هر پیوند رسانه را جداگانه در بخش رسانه بررسی کنید.|يتضمن التحديد روابط صفحات وسائط. أبقِ الملفات المباشرة محددة وافحص كل رابط وسائط منفردًا في الوسائط.
+No collections yet. Create one to organize your downloads.|هنوز مجموعه‌ای نیست. برای سازمان‌دهی دانلودها یک مجموعه بسازید.|لا توجد مجموعات بعد. أنشئ واحدة لتنظيم التنزيلات.
+Add selected downloads|افزودن دانلودهای انتخابی|إضافة التنزيلات المحددة
+Select downloads in the library first.|ابتدا دانلودها را در کتابخانه انتخاب کنید.|حدد التنزيلات في المكتبة أولًا.
+Selected downloads added to collection.|دانلودهای انتخابی به مجموعه اضافه شدند.|أضيفت التنزيلات المحددة إلى المجموعة.
+Built-in view|نمای داخلی|عرض مدمج
+Category|دسته‌بندی|الفئة
+Applies to eligible waiting jobs and future attempts. Active downloads are not interrupted.|برای کارهای در انتظار واجد شرایط و تلاش‌های آتی اعمال می‌شود؛ دانلودهای فعال قطع نمی‌شوند.|يُطبّق على المهام المنتظرة المؤهلة والمحاولات المقبلة دون إيقاف التنزيلات النشطة.
+Download priority saved.|اولویت دانلود ذخیره شد.|حُفظت أولوية التنزيل.
+Start before the saved schedule|شروع پیش از زمان‌بندی ذخیره‌شده|البدء قبل الموعد المحفوظ
+Apply per-file limit|اعمال محدودیت هر فایل|تطبيق حد كل ملف
+Per-file limit saved for future transfer attempts.|محدودیت هر فایل برای تلاش‌های آتی ذخیره شد.|حُفظ حد كل ملف لمحاولات النقل المقبلة.
+Tags are labels only. Files and queues stay unchanged.|برچسب‌ها صرفاً عنوان هستند؛ فایل‌ها و صف‌ها تغییر نمی‌کنند.|الوسوم مجرد تسميات. تبقى الملفات وقوائم الانتظار دون تغيير.
+Add tags|افزودن برچسب|إضافة وسوم
+Tags saved.|برچسب‌ها ذخیره شدند.|حُفظت الوسوم.
+Download tags|برچسب‌های دانلود|وسوم التنزيل
+Tags (comma separated)|برچسب‌ها (جداشده با ویرگول)|وسوم (مفصولة بفواصل)
+Selected downloads stay in their original locations.|دانلودهای انتخابی در محل اصلی می‌مانند.|تبقى التنزيلات المحددة في مواقعها الأصلية.
+Create a manual collection first.|ابتدا مجموعهٔ دستی بسازید.|أنشئ مجموعة يدوية أولًا.
+Added to collection.|به مجموعه اضافه شد.|أضيف إلى المجموعة.
+Collection|مجموعه|المجموعة
+Name|نام|الاسم
+Type|نوع|النوع
+Traffic mode for future transfers|حالت ترافیک انتقال‌های آتی|وضع حركة البيانات لعمليات النقل المقبلة
+Profiles apply to future transfers and never exceed your configured manual limits. Existing transfers are not interrupted.|پروفایل‌ها برای انتقال‌های آتی اعمال می‌شوند و از محدودیت‌های دستی فراتر نمی‌روند؛ انتقال‌های جاری قطع نمی‌شوند.|تُطبّق الملفات الشخصية على عمليات النقل المقبلة ولا تتجاوز حدودك اليدوية. لا تتوقف عمليات النقل الحالية.
+Concurrent files|فایل‌های هم‌زمان|الملفات المتزامنة
+Use 0 or at least 64 KiB/s.|صفر یا حداقل 64 KiB/s وارد کنید.|استخدم 0 أو 64 KiB/s على الأقل.
+Use adaptive connections within cap|اتصال تطبیقی در محدودهٔ سقف|استخدام اتصالات تكيفية ضمن الحد
+Apply traffic limits|اعمال محدودیت‌های ترافیک|تطبيق حدود حركة البيانات
+Traffic limits saved.|محدودیت‌های ترافیک ذخیره شدند.|حُفظت حدود حركة البيانات.
+Traffic mode applies to future transfers. Active transfers are unchanged.|حالت ترافیک برای انتقال‌های آتی است؛ انتقال‌های فعال تغییر نمی‌کنند.|ينطبق وضع حركة البيانات على عمليات النقل المقبلة دون تغيير الحالية.
+Open Media|باز کردن رسانه|فتح الوسائط
+Open Collections|باز کردن مجموعه‌ها|فتح المجموعات
+Library|کتابخانه|المكتبة
+Create collection|ساخت مجموعه|إنشاء مجموعة
+Open link|باز کردن پیوند|فتح الرابط
+Ordinary downloads never require these components. Optional tools use the verified publisher source or a trusted local executable.|دانلودهای معمولی به این اجزا نیاز ندارند. ابزارهای اختیاری از منبع تأییدشدهٔ ناشر یا فایل اجرایی محلی معتبر استفاده می‌کنند.|لا تحتاج التنزيلات العادية إلى هذه المكونات. تستخدم الأدوات الاختيارية مصدر الناشر المتحقق منه أو ملفًا تنفيذيًا محليًا موثوقًا.
+Component installation progress|پیشرفت نصب جزء|تقدم تثبيت المكون
+Remove component|حذف جزء|إزالة المكون
+Managed component removed.|جزء مدیریت‌شده حذف شد.|تمت إزالة المكون المدار.
+Review install|بازبینی نصب|مراجعة التثبيت
+Check for component updates|بررسی به‌روزرسانی اجزا|التحقق من تحديثات المكون
+Install optional yt-dlp?|yt-dlp اختیاری نصب شود؟|هل تريد تثبيت yt-dlp الاختياري؟
+Install component|نصب جزء|تثبيت المكون
+Downloading optional component…|در حال دانلود جزء اختیاری…|جارٍ تنزيل المكون الاختياري…
+Managed component verified and installed.|جزء مدیریت‌شده تأیید و نصب شد.|تم التحقق من المكون المدار وتثبيته.
+Cancel component installation|لغو نصب جزء|إلغاء تثبيت المكون
+Choose a preferred format, not a guarantee of availability. The resolved stream must support the requested option.|قالب ترجیحی را انتخاب کنید؛ دسترسی تضمین نمی‌شود. جریان شناسایی‌شده باید از گزینهٔ درخواستی پشتیبانی کند.|اختر تنسيقًا مفضلًا دون ضمان توفره. يجب أن يدعم التدفق المكتشف الخيار المطلوب.
+Preset selected; unavailable choices must be reviewed.|تنظیم آماده انتخاب شد؛ گزینه‌های ناموجود باید بررسی شوند.|تم تحديد الإعداد المسبق؛ يجب مراجعة الخيارات غير المتاحة.
+No saved presets yet.|هنوز تنظیم آماده‌ای ذخیره نشده است.|لا توجد إعدادات مسبقة محفوظة بعد.
+Recommended|پیشنهادی|موصى به
+Compatible|سازگار|متوافق
+MP4 (when available)|MP4 (در صورت دسترسی)|MP4 (عند توفره)
+WebM (when available)|WebM (در صورت دسترسی)|WebM (عند توفره)
+MKV (when available)|MKV (در صورت دسترسی)|MKV (عند توفره)
+MP3 (only if supported)|MP3 (فقط در صورت پشتیبانی)|MP3 (عند دعمه فقط)
+No resolution preference|بدون ترجیح وضوح|بلا تفضيل للدقة
+Up to {n}p|تا {n}p|حتى {n}p
+Preferred maximum resolution|حداکثر وضوح ترجیحی|الدقة القصوى المفضلة
+Edit preset|ویرایش تنظیم آماده|تعديل الإعداد المسبق
+Format preference|ترجیح قالب|تفضيل التنسيق
+Output container|قالب خروجی|حاوية الإخراج
+Naming template|الگوی نام‌گذاری|قالب التسمية
+Destination (optional)|مقصد (اختیاری)|الوجهة (اختيارية)
+Delete preset?|تنظیم آماده حذف شود؟|حذف الإعداد المسبق؟
+This removes the preference only.|فقط تنظیم ترجیحی حذف می‌شود.|يزيل هذا التفضيل فقط.
+Delete preset|حذف تنظیم آماده|حذف الإعداد المسبق
+This feature is unavailable in this build.|این قابلیت در این نسخه موجود نیست.|هذه الميزة غير متاحة في هذا الإصدار.
+Rules run in order. The first matching rule for each setting wins; explicit user choices take precedence. Existing files are unchanged.|قوانین به ترتیب اجرا می‌شوند. اولین قانون منطبق برای هر تنظیم اعمال می‌شود؛ انتخاب صریح کاربر مقدم است. فایل‌های موجود تغییر نمی‌کنند.|تُنفذ القواعد بالترتيب. تُطبّق أول قاعدة مطابقة لكل إعداد وتكون اختيارات المستخدم الصريحة لها الأولوية. لا تتغير الملفات الحالية.
+No rules configured.|قانونی تنظیم نشده است.|لا توجد قواعد مكوّنة.
+Enabled|فعال|ممكّن
+Disabled|غیرفعال|معطّل
+Edit rule|ویرایش قانون|تعديل القاعدة
+No change|بدون تغییر|بلا تغيير
+File extensions (comma separated)|پسوند فایل‌ها (جداشده با ویرگول)|امتدادات الملفات (مفصولة بفواصل)
+Domains|دامنه‌ها|النطاقات
+Filename contains|نام فایل شامل|اسم الملف يحتوي على
+Media types|انواع رسانه|أنواع الوسائط
+Minimum size (bytes)|حداقل حجم (بایت)|الحجم الأدنى (بايت)
+Maximum size (bytes)|حداکثر حجم (بایت)|الحجم الأقصى (بايت)
+Sources|منابع|المصادر
+Statuses|وضعیت‌ها|الحالات
+Metadata contains|فراداده شامل|البيانات الوصفية تحتوي على
+Destination|مقصد|الوجهة
+Tags|برچسب‌ها|الوسوم
+Media preset|تنظیم آمادهٔ رسانه|إعداد وسائط مسبق
+Match all specified conditions|تطبیق همهٔ شرایط تعیین‌شده|مطابقة جميع الشروط المحددة
+Apply matching actions|اعمال عملیات منطبق|تطبيق الإجراءات المطابقة
+Delete rule?|قانون حذف شود؟|حذف القاعدة؟
+This removes the automation only, not downloads or files.|فقط خودکارسازی حذف می‌شود، نه دانلودها یا فایل‌ها.|يزيل هذا الأتمتة فقط، وليس التنزيلات أو الملفات.
+Delete rule|حذف قانون|حذف القاعدة
+Test smart rules|آزمایش قوانین هوشمند|اختبار القواعد الذكية
+Preview|پیش‌نمایش|معاينة
+No matching rules|قانون منطبقی نیست|لا قواعد مطابقة
+Filename|نام فایل|اسم الملف
+Size (bytes, if known)|حجم (بایت، در صورت مشخص بودن)|الحجم (بايت، إن كان معروفًا)
+Explicit destination (optional)|مقصد صریح (اختیاری)|الوجهة الصريحة (اختيارية)
+Source|منبع|المصدر
+Metadata|فراداده|البيانات الوصفية
+Customize toolbar…|سفارشی‌سازی نوار ابزار…|تخصيص شريط الأدوات…
+Customize Original toolbar|سفارشی‌سازی نوار ابزار اصلی|تخصيص شريط أدوات التصميم الأصلي
+Add URL remains visible. Hidden transfer commands are still available in the Downloads menu and file context menu.|افزودن پیوند قابل مشاهده می‌ماند. فرمان‌های انتقال پنهان در منوی دانلودها و منوی زمینهٔ فایل موجودند.|تبقى إضافة رابط ظاهرة. تظل أوامر النقل المخفية متاحة في قائمة التنزيلات وقائمة سياق الملف.
+Pause and resume controls|کنترل‌های توقف و ادامه|عناصر الإيقاف والاستئناف
+Current speed in toolbar|سرعت فعلی در نوار ابزار|السرعة الحالية في شريط الأدوات
+Reset|بازنشانی|إعادة ضبط
+Progress|پیشرفت|التقدم
+Speed|سرعت|السرعة
+Date completed|تاریخ تکمیل|تاريخ الاكتمال
+Some columns fit only in a wider window.|برخی ستون‌ها فقط در پنجرهٔ عریض‌تر جا می‌شوند.|لا تتسع بعض الأعمدة إلا في نافذة أوسع.
+Customize table columns|سفارشی‌سازی ستون‌های جدول|تخصيص أعمدة الجدول
+Completion dates appear only when recorded by the download engine.|تاریخ تکمیل فقط در صورت ثبت توسط موتور دانلود نمایش داده می‌شود.|تظهر تواريخ الاكتمال فقط عندما يسجلها محرك التنزيل.
+Columns|ستون‌ها|الأعمدة
+Reset defaults|بازنشانی پیش‌فرض‌ها|إعادة الإعدادات الافتراضية
+Done|تمام|تم
+Refresh browser detection and connection status|تازه‌سازی شناسایی و اتصال مرورگر|تحديث اكتشاف المتصفح وحالة الاتصال
+Browser integration stages|مراحل اتصال مرورگر|مراحل تكامل المتصفح
+Unknown|نامشخص|غير معروف
+Not verified|تأیید نشده|لم يتم التحقق
+Check failed|بررسی ناموفق|فشل التحقق
+Repair required|نیازمند تعمیر|يلزم الإصلاح
+Automatic detection is unavailable on this platform. Choose the manual setup route.|شناسایی خودکار در این پلتفرم موجود نیست. روش راه‌اندازی دستی را انتخاب کنید.|الاكتشاف التلقائي غير متاح على هذه المنصة. اختر مسار الإعداد اليدوي.
+Installation not detected. Install this browser before setting up its extension.|نصب شناسایی نشد؛ پیش از راه‌اندازی افزونه مرورگر را نصب کنید.|لم يُكتشف التثبيت. ثبّت المتصفح قبل إعداد إضافته.
+Could not verify the browser connection. Check connection again.|اتصال مرورگر تأیید نشد؛ دوباره بررسی کنید.|تعذر التحقق من اتصال المتصفح. افحص الاتصال مجددًا.
+Extension files are ready. Browser approval is still required.|فایل‌های افزونه آماده‌اند؛ تأیید مرورگر همچنان لازم است.|ملفات الإضافة جاهزة. لا تزال موافقة المتصفح مطلوبة.
+Automatic detection is unavailable here. Choose the manual route.|شناسایی خودکار در اینجا موجود نیست؛ روش دستی را انتخاب کنید.|الاكتشاف التلقائي غير متاح هنا. اختر المسار اليدوي.
+Installation not detected in a recognized location.|نصب در محل شناخته‌شده‌ای یافت نشد.|لم يُكتشف التثبيت في موقع معروف.
+No current connection status returned|وضعیت اتصال فعلی دریافت نشد|لم تُرجع حالة الاتصال الحالية
+Copying folder path…|در حال کپی مسیر پوشه…|جارٍ نسخ مسار المجلد…
+Select and copy the folder path manually.|مسیر پوشه را دستی انتخاب و کپی کنید.|حدد مسار المجلد وانسخه يدويًا.
+Opening folder…|در حال باز کردن پوشه…|جارٍ فتح المجلد…
+Prepared folder opened.|پوشهٔ آماده‌شده باز شد.|فُتح المجلد المعد.
+Copying Extensions address…|در حال کپی نشانی افزونه‌ها…|جارٍ نسخ عنوان الإضافات…
+A signed Firefox extension is not available.|افزونهٔ امضاشدهٔ Firefox در دسترس نیست.|إضافة Firefox موقعة غير متاحة.
+Open the portable browser manually to continue.|برای ادامه مرورگر قابل حمل را دستی باز کنید.|افتح المتصفح المحمول يدويًا للمتابعة.
+Reviewing the exact browser artifact…|در حال بررسی فایل دقیق مرورگر…|جارٍ مراجعة ملف المتصفح المحدد…
+Review cancelled. Your browser download was not changed.|بازبینی لغو شد؛ دانلود مرورگر تغییر نکرد.|أُلغيت المراجعة. لم يتغير تنزيل المتصفح.
+Desktop review approved. Copy the response into the same browser profile.|بازبینی برنامه تأیید شد؛ پاسخ را در همان پروفایل مرورگر کپی کنید.|تمت الموافقة على مراجعة سطح المكتب. انسخ الاستجابة إلى ملف المتصفح الشخصي نفسه.
+Checking one protected metadata response…|در حال بررسی یک پاسخ فرادادهٔ حفاظت‌شده…|جارٍ فحص استجابة بيانات وصفية محمية واحدة…
+Prepared. Browser still owns the download.|آماده شد. مرورگر همچنان مالک دانلود است.|تم التحضير. لا يزال المتصفح مسؤولًا عن التنزيل.
+Copying desktop review response…|در حال کپی پاسخ بازبینی برنامه…|جارٍ نسخ استجابة مراجعة سطح المكتب…
+Review response copied. Paste it into the browser review tab.|پاسخ بازبینی کپی شد؛ در زبانهٔ بررسی مرورگر جای‌گذاری کنید.|نُسخت استجابة المراجعة. الصقها في تبويب مراجعة المتصفح.
+Copy the selected review response manually.|پاسخ انتخابی بازبینی را دستی کپی کنید.|انسخ استجابة المراجعة المحددة يدويًا.
+Review this download once in You Want Download. Cancel leaves it unstarted.|این دانلود را یک بار در You Want Download بازبینی کنید. لغو آن را شروع نمی‌کند.|راجع هذا التنزيل مرة واحدة في You Want Download. الإلغاء يتركه دون بدء.
+Use browser download manager|استفاده از مدیر دانلود مرورگر|استخدام مدير تنزيل المتصفح
+Ask before downloading|پرسش پیش از دانلود|السؤال قبل التنزيل
+Download automatically|دانلود خودکار|التنزيل تلقائيًا
+Browser fallback unavailable.|روش جایگزین مرورگر در دسترس نیست.|الرجوع إلى المتصفح غير متاح.
+Browser fallback authorized.|روش جایگزین مرورگر تأیید شد.|تم السماح بالرجوع إلى المتصفح.
+You Want Download already accepted this download.|You Want Download قبلاً این دانلود را پذیرفته است.|قبل You Want Download هذا التنزيل بالفعل.
+Rules will be previewed before adding a single download.|پیش از افزودن یک دانلود، قوانین پیش‌نمایش داده می‌شوند.|ستُعرض معاينة القواعد قبل إضافة تنزيل منفرد.
+Matching rules will be reviewed before a single download is added. Batch downloads use the ordinary workflow.|قوانین منطبق پیش از افزودن یک دانلود بازبینی می‌شوند؛ دانلود دسته‌ای مسیر معمول دارد.|تُراجع القواعد المطابقة قبل إضافة تنزيل منفرد. تستخدم التنزيلات المجمعة المسار العادي.
+Download request|درخواست دانلود|طلب تنزيل
+Review request|بازبینی درخواست|مراجعة الطلب
+Dismiss|بستن|تجاهل
+This text is not an addable HTTP(S) link.|این متن پیوند HTTP(S) قابل افزودن نیست.|هذا النص ليس رابط HTTP(S) قابلًا للإضافة.
+This link appears earlier in this batch.|این پیوند قبلاً در دسته آمده است.|ظهر هذا الرابط سابقًا في الدفعة.
+The HEAD request succeeded. The file download has not been tested.|درخواست HEAD موفق شد؛ دانلود فایل آزمایش نشده است.|نجح طلب HEAD. لم يُختبر تنزيل الملف.
+The server rejected the HEAD request.|سرور درخواست HEAD را رد کرد.|رفض الخادم طلب HEAD.
+An availability check could not confirm this link.|بررسی دسترسی نتوانست این پیوند را تأیید کند.|تعذر تأكيد هذا الرابط بفحص التوفر.
+Select all visible|انتخاب همهٔ موارد قابل مشاهده|تحديد كل العناصر الظاهرة
+Download link|پیوند دانلود|رابط التنزيل
+Open the installed app to use this action.|برای این عملیات برنامهٔ نصب‌شده را باز کنید.|افتح التطبيق المثبت لاستخدام هذا الإجراء.
+Pasted text exceeds 1 MiB. Split it into smaller batches.|متن جای‌گذاری‌شده بیش از 1 MiB است؛ آن را به دسته‌های کوچک‌تر تقسیم کنید.|النص الملصق يتجاوز 1 MiB. قسّمه إلى دفعات أصغر.
+Reading links…|در حال خواندن پیوندها…|جارٍ قراءة الروابط…
+No links found. Paste an HTTP(S) URL to get started.|پیوندی پیدا نشد؛ برای شروع پیوند HTTP(S) وارد کنید.|لم يتم العثور على روابط. الصق رابط HTTP(S) للبدء.
+The availability check did not return results.|بررسی دسترسی نتیجه‌ای نداد.|لم يُرجع فحص التوفر نتائج.
+The check did not return a result for this link.|بررسی برای این پیوند نتیجه‌ای نداد.|لم يُرجع الفحص نتيجة لهذا الرابط.
+Close browser download review|بستن بازبینی دانلود مرورگر|إغلاق مراجعة تنزيل المتصفح
+Clipboard text exceeds 1 MiB. Split it into smaller batches.|متن حافظهٔ موقت بیش از 1 MiB است؛ آن را به دسته‌های کوچک‌تر تقسیم کنید.|يتجاوز نص الحافظة 1 MiB. قسّمه إلى دفعات أصغر.
+Duplicate link|پیوند تکراری|رابط مكرر
+Different folder for this operation only.|پوشهٔ متفاوت فقط برای این عملیات.|مجلد مختلف لهذه العملية فقط.
+Installers use their saved folder.|فایل‌های نصب از پوشهٔ ذخیره‌شده استفاده می‌کنند.|تستخدم ملفات التثبيت مجلدها المحفوظ.
+Using saved download folder.|در حال استفاده از پوشهٔ دانلود ذخیره‌شده.|استخدام مجلد التنزيل المحفوظ.
+That local time does not exist. Choose a time after the clock change.|این زمان محلی وجود ندارد؛ زمانی بعد از تغییر ساعت انتخاب کنید.|ذلك الوقت المحلي غير موجود. اختر وقتًا بعد تغيير الساعة.
+Waiting for confirmation…|در انتظار تأیید…|في انتظار التأكيد…
+Browser capture acceptance is not available in this build.|پذیرش دانلود مرورگر در این نسخه موجود نیست.|قبول التقاط المتصفح غير متاح في هذا الإصدار.
+Browser capture was not accepted.|دانلود مرورگر پذیرفته نشد.|لم يُقبل التقاط المتصفح.
+Browser download accepted by You Want Download.|دانلود مرورگر توسط You Want Download پذیرفته شد.|قبل You Want Download تنزيل المتصفح.
+Smart rule did not return a download ID.|قانون هوشمند شناسهٔ دانلودی برنگرداند.|لم تُرجع القاعدة الذكية معرّف تنزيل.
+Download added with confirmed smart rules.|دانلود با قوانین هوشمند تأییدشده اضافه شد.|أضيف التنزيل بالقواعد الذكية المؤكدة.
+Create a queue in Queues first.|ابتدا در بخش صف‌ها یک صف بسازید.|أنشئ قائمة انتظار في القوائم أولًا.
+No downloads were added to the queue.|دانلودی به صف اضافه نشد.|لم تُضف تنزيلات إلى قائمة الانتظار.
+No downloads were added.|دانلودی اضافه نشد.|لم تُضف تنزيلات.
+Download scheduled.|دانلود زمان‌بندی شد.|تمت جدولة التنزيل.
+Download request failed.|درخواست دانلود ناموفق بود.|فشل طلب التنزيل.
+A download already exists.|دانلود از قبل موجود است.|يوجد تنزيل بالفعل.
+
+Table columns|ستون‌های جدول|أعمدة الجدول
+Choose optional columns, widths and order. Name and actions always stay available. Changes are saved automatically.|ستون‌های اختیاری، عرض و ترتیب را انتخاب کنید. نام و عملیات همیشه در دسترس‌اند. تغییرات خودکار ذخیره می‌شوند.|اختر الأعمدة الاختيارية وعرضها وترتيبها. يظل الاسم والإجراءات متاحين دائمًا. تُحفظ التغييرات تلقائيًا.
+Column|ستون|العمود
+Width (px)|عرض (پیکسل)|العرض (بكسل)
+Order|ترتیب|الترتيب
+{column} width|عرض ستون {column}|عرض عمود {column}
+Resize {column} column|تغییر عرض ستون {column}|تغيير عرض عمود {column}
+Move {column} earlier|انتقال ستون {column} به قبل|نقل عمود {column} للأمام
+Move {column} later|انتقال ستون {column} به بعد|نقل عمود {column} للخلف
+Sort by {column}|مرتب‌سازی بر اساس {column}|فرز حسب {column}
+Date added|تاریخ افزودن|تاريخ الإضافة
+Downloaded|دانلودشده|تم تنزيله
+Time left|زمان باقی‌مانده|الوقت المتبقي
+Size|حجم|الحجم
+Status|وضعیت|الحالة
+Actions|عملیات|الإجراءات
+Queue|صف|قائمة الانتظار
+Tag|برچسب|وسم
+KiB/s (0 = inherit configured ceiling)|KiB/s (صفر = سقف تنظیم‌شده)|KiB/s (0 = وراثة الحد المُعد)
+Per-file ceiling (KiB/s; 0 = unlimited)|سقف هر فایل (KiB/s؛ صفر = نامحدود)|حد كل ملف (KiB/s؛ 0 = بلا حد)
+Connections per file|اتصال‌ها برای هر فایل|الاتصالات لكل ملف
+Media jobs|کارهای رسانه‌ای|مهام الوسائط
+No media processing jobs.|کار پردازش رسانه‌ای وجود ندارد.|لا توجد مهام لمعالجة الوسائط.
+Source transfer progress|پیشرفت انتقال منبع|تقدم نقل المصدر
+Processing media|در حال پردازش رسانه|معالجة الوسائط
+Processing verified source data…|در حال پردازش دادهٔ منبع تأییدشده…|جارٍ معالجة بيانات المصدر المتحقق منها…
+Cancel job|لغو کار|إلغاء المهمة
+Retry job|تلاش مجدد کار|إعادة محاولة المهمة
+Open output|باز کردن خروجی|فتح المخرجات
+Refresh jobs|تازه‌سازی کارها|تحديث المهام
+Media processing tools|ابزارهای پردازش رسانه|أدوات معالجة الوسائط
+Choose trusted local FFmpeg and ffprobe executables. They are used only for explicitly selected media processing.|فایل‌های اجرایی معتبر محلی FFmpeg و ffprobe را انتخاب کنید؛ فقط برای پردازش رسانهٔ صریحاً انتخاب‌شده به کار می‌روند.|اختر ملفات FFmpeg وffprobe التنفيذية المحلية الموثوقة. لا تستخدم إلا لمعالجة الوسائط المحددة صراحة.
+Choose ffmpeg|انتخاب ffmpeg|اختيار ffmpeg
+Choose ffprobe|انتخاب ffprobe|اختيار ffprobe
+Process downloaded media|پردازش رسانهٔ دانلودشده|معالجة الوسائط المنزلة
+Processing output|خروجی پردازش|مخرجات المعالجة
+Download and process|دانلود و پردازش|التنزيل والمعالجة
+Media job was not created.|کار رسانه‌ای ساخته نشد.|لم تُنشأ مهمة الوسائط.
+Media job added. Output is completed only after real processing and verification.|کار رسانه‌ای اضافه شد؛ خروجی فقط پس از پردازش واقعی و تأیید کامل می‌شود.|أضيفت مهمة الوسائط. يكتمل الإخراج فقط بعد المعالجة الفعلية والتحقق.
+preparing|در حال آماده‌سازی|جارٍ التحضير
+waiting|در انتظار|في الانتظار
+downloading|در حال دانلود|جارٍ التنزيل
+processing|در حال پردازش|جارٍ المعالجة
+committing|در حال ثبت خروجی|جارٍ تثبيت المخرجات
+cancelling|در حال لغو|جارٍ الإلغاء
+cancelled|لغوشده|ملغى
+paused|متوقف‌شده|متوقف مؤقتًا
+failed|ناموفق|فشل
+completed|کامل‌شده|مكتمل
+Collection: {name}|مجموعه: {name}|المجموعة: {name}
+Delete {name}?|{name} حذف شود؟|حذف {name}؟
+Enable {name}|فعال‌سازی {name}|تمكين {name}
+Select {name}|انتخاب {name}|تحديد {name}
+Selected extractor: {path}|ابزار استخراج انتخابی: {path}|أداة الاستخراج المحددة: {path}
+Estimated size: {size}|حجم تخمینی: {size}|الحجم التقديري: {size}
+Reported size: {size}|حجم گزارش‌شده: {size}|الحجم المبلغ عنه: {size}
+Traffic: {mode}|ترافیک: {mode}|حركة البيانات: {mode}
+{n} visible · {m} selected|{n} قابل مشاهده · {m} انتخاب‌شده|{n} ظاهر · {m} محدد
+{n} hidden|{n} پنهان|{n} مخفي
+{n} total|{n} مجموع|{n} إجمالي
+(partial enumeration)|(فهرست ناقص)|(تعداد جزئي)
+Total size unknown; availability checked per item.|حجم کل نامشخص است؛ دسترسی هر مورد جداگانه بررسی می‌شود.|الحجم الإجمالي غير معروف؛ يُفحص توفر كل عنصر منفردًا.
+{n} items remain to review, including this item.|{n} مورد برای بازبینی باقی مانده، شامل این مورد.|تبقى {n} عناصر للمراجعة، بما فيها هذا العنصر.
+
+Import download|وارد کردن دانلود|استيراد تنزيل
+Advanced download options|تنظیمات پیشرفتهٔ دانلود|خيارات التنزيل المتقدمة
+Choose destination, queue and priority, then confirm the download.|مسیر، صف و اولویت را انتخاب و دانلود را تأیید کنید.|اختر الوجهة وقائمة الانتظار والأولوية ثم أكد التنزيل.
+Confirm destination, queue and priority. Cancel leaves this download unstarted.|مسیر، صف و اولویت را تأیید کنید. لغو کردن، دانلود را شروع نمی‌کند.|أكد الوجهة وقائمة الانتظار والأولوية. الإلغاء يترك التنزيل دون بدء.
+Use the saved download folders unless you choose another folder.|از پوشه‌های ذخیره‌شده استفاده می‌شود، مگر اینکه پوشهٔ دیگری انتخاب کنید.|استخدم مجلدات التنزيل المحفوظة ما لم تختر مجلدًا آخر.
+Use the source filename|استفاده از نام فایل منبع|استخدام اسم ملف المصدر
+Expected SHA-256|SHA-256 مورد انتظار|SHA-256 المتوقع
+Per-file ceiling (KiB/s)|سقف هر فایل (KiB/s)|حد كل ملف (KiB/s)
+Retry pending|در انتظار تلاش مجدد|في انتظار إعادة المحاولة
+
+Reported size from the anonymous download check.|حجم گزارش‌شده از بررسی ناشناس دانلود.|الحجم المبلغ عنه من فحص التنزيل المجهول.
+Not checked|بررسی نشده|لم يتم الفحص
+Prepared; not verified|آماده شده؛ تأیید نشده|معد دون تحقق
+File name|نام فایل|اسم الملف
+`;
+ function put(rows,langs){for(const line of rows.trim().split('\n')){if(!line.trim())continue;const [key,...values]=line.split('|');if(values.length!==langs.length)throw Error('Next locale row: '+key);langs.forEach((l,i)=>maps[l].set(key,values[i]));}}
+ put(primary,['fa','ar']);
+ const essential=`
+Media|Multimedia|Medya|Médias|Medien|メディア|미디어|媒体
+Collections|Colecciones|Koleksiyonlar|Collections|Sammlungen|コレクション|컬렉션|收藏集
+Waiting|En espera|Bekliyor|En attente|Wartend|待機中|대기 중|等待中
+Media URL|URL multimedia|Medya bağlantısı|URL du média|Medien-URL|メディアURL|미디어 URL|媒体链接
+Inspect link|Examinar enlace|Bağlantıyı incele|Analyser le lien|Link prüfen|リンクを調べる|링크 검사|检查链接
+Identifying link…|Identificando enlace…|Bağlantı tanımlanıyor…|Identification du lien…|Link wird erkannt…|リンクを識別中…|링크 식별 중…|正在识别链接…
+Retrieving media information…|Obteniendo información…|Medya bilgisi alınıyor…|Récupération des informations…|Mediendaten werden abgerufen…|メディア情報を取得中…|미디어 정보 가져오는 중…|正在获取媒体信息…
+Source compatibility|Compatibilidad de fuentes|Kaynak uyumluluğu|Compatibilité des sources|Quellenkompatibilität|ソースの互換性|소스 호환성|来源兼容性
+Media source setup|Configurar fuente|Medya kaynağı ayarı|Configuration de la source|Medienquelle einrichten|メディアソース設定|미디어 소스 설정|媒体来源设置
+Choose installed extractor|Elegir extractor instalado|Yüklü çıkarıcıyı seç|Choisir l’extracteur installé|Installierten Extraktor wählen|インストール済み抽出ツールを選択|설치된 추출기 선택|选择已安装的提取工具
+Video + Audio|Vídeo + Audio|Video + Ses|Vidéo + Audio|Video + Audio|映像＋音声|영상 + 음성|视频＋音频
+Audio only|Solo audio|Yalnızca ses|Audio seulement|Nur Audio|音声のみ|음성만|仅音频
+Video only|Solo vídeo|Yalnızca video|Vidéo seulement|Nur Video|映像のみ|영상만|仅视频
+Media type|Tipo de medio|Medya türü|Type de média|Medientyp|メディアの種類|미디어 유형|媒体类型
+Quality and format|Calidad y formato|Kalite ve biçim|Qualité et format|Qualität und Format|品質と形式|품질 및 형식|质量和格式
+Download media|Descargar medio|Medyayı indir|Télécharger le média|Medium herunterladen|メディアをダウンロード|미디어 다운로드|下载媒体
+Open original source|Abrir fuente original|Asıl kaynağı aç|Ouvrir la source originale|Originalquelle öffnen|元のソースを開く|원본 소스 열기|打开原始来源
+Open in Spotify|Abrir en Spotify|Spotify’da aç|Ouvrir dans Spotify|In Spotify öffnen|Spotifyで開く|Spotify에서 열기|在 Spotify 中打开
+Inspect collection instead|Examinar colección|Koleksiyonu incele|Analyser la collection|Sammlung prüfen|コレクションを調べる|컬렉션 검사|检查收藏集
+Inspect item|Examinar elemento|Öğeyi incele|Analyser l’élément|Eintrag prüfen|項目を調べる|항목 검사|检查项目
+New collection|Nueva colección|Yeni koleksiyon|Nouvelle collection|Neue Sammlung|新しいコレクション|새 컬렉션|新建收藏集
+Edit collection|Editar colección|Koleksiyonu düzenle|Modifier la collection|Sammlung bearbeiten|コレクションを編集|컬렉션 편집|编辑收藏集
+Manual collection|Colección manual|Elle koleksiyon|Collection manuelle|Manuelle Sammlung|手動コレクション|수동 컬렉션|手动收藏集
+Smart collection|Colección inteligente|Akıllı koleksiyon|Collection intelligente|Intelligente Sammlung|スマートコレクション|스마트 컬렉션|智能收藏集
+View downloads|Ver descargas|İndirmeleri görüntüle|Voir les téléchargements|Downloads anzeigen|ダウンロードを表示|다운로드 보기|查看下载
+Save collection|Guardar colección|Koleksiyonu kaydet|Enregistrer la collection|Sammlung speichern|コレクションを保存|컬렉션 저장|保存收藏集
+Delete collection|Eliminar colección|Koleksiyonu sil|Supprimer la collection|Sammlung löschen|コレクションを削除|컬렉션 삭제|删除收藏集
+Add to collection…|Añadir a colección…|Koleksiyona ekle…|Ajouter à la collection…|Zur Sammlung hinzufügen…|コレクションに追加…|컬렉션에 추가…|添加到收藏集…
+Remove from collection|Quitar de colección|Koleksiyondan çıkar|Retirer de la collection|Aus Sammlung entfernen|コレクションから削除|컬렉션에서 제거|从收藏集中移除
+Show all downloads|Mostrar todas las descargas|Tüm indirmeleri göster|Afficher tous les téléchargements|Alle Downloads anzeigen|すべてのダウンロードを表示|모든 다운로드 보기|显示所有下载
+Traffic mode|Modo de tráfico|Trafik modu|Mode de trafic|Verkehrsmodus|通信モード|트래픽 모드|流量模式
+Balanced|Equilibrado|Dengeli|Équilibré|Ausgewogen|バランス|균형|均衡
+Maximum|Máximo|En yüksek|Maximum|Maximum|最大|최대|最大
+Background|Segundo plano|Arka plan|Arrière-plan|Hintergrund|バックグラウンド|백그라운드|后台
+Custom|Personalizado|Özel|Personnalisé|Benutzerdefiniert|カスタム|사용자 지정|自定义
+Download priority|Prioridad de descarga|İndirme önceliği|Priorité de téléchargement|Download-Priorität|ダウンロード優先度|다운로드 우선순위|下载优先级
+Set priority…|Definir prioridad…|Önceliği ayarla…|Définir la priorité…|Priorität festlegen…|優先度を設定…|우선순위 설정…|设置优先级…
+High|Alta|Yüksek|Haute|Hoch|高|높음|高
+Normal|Normal|Normal|Normale|Normal|標準|보통|普通
+Low|Baja|Düşük|Basse|Niedrig|低|낮음|低
+Apply priority|Aplicar prioridad|Önceliği uygula|Appliquer la priorité|Priorität anwenden|優先度を適用|우선순위 적용|应用优先级
+Search commands or paste link|Buscar comandos o pegar enlace|Komut ara veya bağlantı yapıştır|Rechercher une commande ou coller un lien|Befehle suchen oder Link einfügen|コマンドを検索またはリンクを貼り付け|명령 검색 또는 링크 붙여넣기|搜索命令或粘贴链接
+Mini Mode|Modo mini|Mini mod|Mode mini|Mini-Modus|ミニモード|미니 모드|迷你模式
+Always on top|Siempre visible|Her zaman üstte|Toujours au premier plan|Immer im Vordergrund|常に手前に表示|항상 위|始终置顶
+Restore main window|Restaurar ventana principal|Ana pencereyi geri yükle|Restaurer la fenêtre principale|Hauptfenster wiederherstellen|メインウィンドウに戻る|기본 창 복원|恢复主窗口
+Total download speed|Velocidad total|Toplam indirme hızı|Vitesse totale|Gesamte Downloadrate|合計ダウンロード速度|전체 다운로드 속도|总下载速度
+No active or paused transfer.|No hay transferencias activas o pausadas.|Etkin veya duraklatılmış aktarım yok.|Aucun transfert actif ou en pause.|Keine aktiven oder pausierten Übertragungen.|実行中または一時停止中の転送はありません。|활성 또는 일시 중지된 전송 없음.|没有进行中或暂停的传输。
+Size unknown|Tamaño desconocido|Boyut bilinmiyor|Taille inconnue|Größe unbekannt|サイズ不明|크기 알 수 없음|大小未知
+Optional media components|Componentes multimedia opcionales|İsteğe bağlı medya bileşenleri|Composants multimédias facultatifs|Optionale Medienkomponenten|オプションのメディアコンポーネント|선택적 미디어 구성 요소|可选媒体组件
+Media presets|Preajustes multimedia|Medya ön ayarları|Préréglages multimédias|Medienvorgaben|メディアプリセット|미디어 사전 설정|媒体预设
+New preset|Nuevo preajuste|Yeni ön ayar|Nouveau préréglage|Neue Vorgabe|新しいプリセット|새 사전 설정|新建预设
+Save preset|Guardar preajuste|Ön ayarı kaydet|Enregistrer le préréglage|Vorgabe speichern|プリセットを保存|사전 설정 저장|保存预设
+Use preset|Usar preajuste|Ön ayarı kullan|Utiliser le préréglage|Vorgabe verwenden|プリセットを使用|사전 설정 사용|使用预设
+Set default|Establecer predeterminado|Varsayılan yap|Définir par défaut|Als Standard festlegen|既定に設定|기본값 설정|设为默认
+Clear default|Quitar predeterminado|Varsayılanı temizle|Effacer le défaut|Standard entfernen|既定を解除|기본값 해제|清除默认
+Smart rules|Reglas inteligentes|Akıllı kurallar|Règles intelligentes|Intelligente Regeln|スマートルール|스마트 규칙|智能规则
+New rule|Nueva regla|Yeni kural|Nouvelle règle|Neue Regel|新しいルール|새 규칙|新建规则
+Test rules|Probar reglas|Kuralları test et|Tester les règles|Regeln prüfen|ルールをテスト|규칙 테스트|测试规则
+Save rule|Guardar regla|Kuralı kaydet|Enregistrer la règle|Regel speichern|ルールを保存|규칙 저장|保存规则
+Confirm add to queue|Confirmar añadir a cola|Kuyruğa eklemeyi onayla|Confirmer l’ajout à la file|Zur Warteschlange hinzufügen bestätigen|キューへの追加を確認|대기열 추가 확인|确认加入队列
+Confirm download with rules|Confirmar descarga con reglas|Kurallarla indirmeyi onayla|Confirmer le téléchargement avec règles|Download mit Regeln bestätigen|ルールを適用してダウンロードを確認|규칙을 적용한 다운로드 확인|确认按规则下载
+Quality preference|Preferencia de calidad|Kalite tercihi|Préférence de qualité|Qualitätspräferenz|品質の設定|품질 기본 설정|质量偏好
+Advanced output|Salida avanzada|Gelişmiş çıktı|Sortie avancée|Erweiterte Ausgabe|詳細出力|고급 출력|高级输出
+Priority|Prioridad|Öncelik|Priorité|Priorität|優先度|우선순위|优先级
+Download first|Descargar primero|Önce indir|Télécharger en premier|Zuerst herunterladen|先にダウンロード|먼저 다운로드|优先下载
+Background limits|Límites de segundo plano|Arka plan sınırları|Limites en arrière-plan|Hintergrundlimits|バックグラウンド制限|백그라운드 제한|后台限制
+Custom limits|Límites personalizados|Özel sınırlar|Limites personnalisées|Eigene Limits|カスタム制限|사용자 지정 제한|自定义限制
+Apply traffic limits|Aplicar límites de tráfico|Trafik sınırlarını uygula|Appliquer les limites de trafic|Verkehrslimits anwenden|通信制限を適用|트래픽 제한 적용|应用流量限制
+Columns|Columnas|Sütunlar|Colonnes|Spalten|列|열|列
+Customize table columns|Personalizar columnas|Tablo sütunlarını özelleştir|Personnaliser les colonnes|Tabellenspalten anpassen|表の列をカスタマイズ|표 열 사용자 지정|自定义表格列
+Customize toolbar…|Personalizar barra…|Araç çubuğunu özelleştir…|Personnaliser la barre…|Symbolleiste anpassen…|ツールバーをカスタマイズ…|도구 모음 사용자 지정…|自定义工具栏…
+Reset defaults|Restaurar valores|Varsayılanları sıfırla|Rétablir les valeurs par défaut|Standards wiederherstellen|既定値に戻す|기본값 복원|恢复默认值
+Review install|Revisar instalación|Kurulumu incele|Examiner l’installation|Installation prüfen|インストールを確認|설치 검토|查看安装
+Install component|Instalar componente|Bileşeni kur|Installer le composant|Komponente installieren|コンポーネントをインストール|구성 요소 설치|安装组件
+Remove component|Eliminar componente|Bileşeni kaldır|Supprimer le composant|Komponente entfernen|コンポーネントを削除|구성 요소 제거|移除组件
+Cancel component installation|Cancelar instalación|Bileşen kurulumunu iptal et|Annuler l’installation du composant|Komponenteninstallation abbrechen|インストールをキャンセル|구성 요소 설치 취소|取消组件安装
+Delete preset|Eliminar preajuste|Ön ayarı sil|Supprimer le préréglage|Vorgabe löschen|プリセットを削除|사전 설정 삭제|删除预设
+Edit preset|Editar preajuste|Ön ayarı düzenle|Modifier le préréglage|Vorgabe bearbeiten|プリセットを編集|사전 설정 편집|编辑预设
+Delete rule|Eliminar regla|Kuralı sil|Supprimer la règle|Regel löschen|ルールを削除|규칙 삭제|删除规则
+Edit rule|Editar regla|Kuralı düzenle|Modifier la règle|Regel bearbeiten|ルールを編集|규칙 편집|编辑规则
+No change|Sin cambios|Değişiklik yok|Aucun changement|Keine Änderung|変更なし|변경 없음|不更改
+Preview|Vista previa|Önizleme|Aperçu|Vorschau|プレビュー|미리 보기|预览
+Refresh browser status|Actualizar estado del navegador|Tarayıcı durumunu yenile|Actualiser l’état du navigateur|Browserstatus aktualisieren|ブラウザーの状態を更新|브라우저 상태 새로 고침|刷新浏览器状态
+Recognition|Reconocimiento|Tanıma|Reconnaissance|Erkennung|認識|인식|识别
+Installation|Instalación|Kurulum|Installation|Installation|インストール|설치|安装
+Extension|Extensión|Uzantı|Extension|Erweiterung|拡張機能|확장 프로그램|扩展程序
+Connection|Conexión|Bağlantı|Connexion|Verbindung|接続|연결|连接
+Recognized|Reconocido|Tanınan|Reconnu|Erkannt|認識済み|인식됨|已识别
+Detected|Detectado|Algılandı|Détecté|Gefunden|検出済み|감지됨|已检测
+Not detected|No detectado|Algılanmadı|Non détecté|Nicht gefunden|未検出|감지되지 않음|未检测
+Detection unavailable|Detección no disponible|Algılama kullanılamıyor|Détection indisponible|Erkennung nicht verfügbar|検出できません|감지 불가|检测不可用
+Use browser download manager|Usar gestor del navegador|Tarayıcı indirme yöneticisini kullan|Utiliser le gestionnaire du navigateur|Browser-Downloadmanager verwenden|ブラウザーのダウンロード機能を使う|브라우저 다운로드 관리자 사용|使用浏览器下载管理器
+Ask before downloading|Preguntar antes de descargar|İndirmeden önce sor|Demander avant de télécharger|Vor dem Download fragen|ダウンロード前に確認|다운로드 전에 묻기|下载前询问
+Download automatically|Descargar automáticamente|Otomatik indir|Télécharger automatiquement|Automatisch herunterladen|自動でダウンロード|자동 다운로드|自动下载
+Browser capture was not accepted.|La captura del navegador no se aceptó.|Tarayıcı aktarımı kabul edilmedi.|La capture du navigateur n’a pas été acceptée.|Browserübernahme wurde nicht akzeptiert.|ブラウザーの取り込みは受け入れられませんでした。|브라우저 캡처가 수락되지 않았습니다.|未接受浏览器捕获。
+Browser fallback unavailable.|Alternativa del navegador no disponible.|Tarayıcıya dönüş kullanılamıyor.|Retour au navigateur indisponible.|Browser-Ersatzweg nicht verfügbar.|ブラウザーへの切り替えは利用できません。|브라우저 대체 경로를 사용할 수 없습니다.|浏览器回退不可用。
+Browser fallback authorized.|Alternativa del navegador autorizada.|Tarayıcıya dönüş yetkilendirildi.|Retour au navigateur autorisé.|Browser-Ersatzweg autorisiert.|ブラウザーへの切り替えが許可されました。|브라우저 대체 경로가 승인되었습니다.|已授权浏览器回退。
+
+Media jobs|Tareas multimedia|Medya işleri|Tâches multimédias|Medienaufträge|メディアジョブ|미디어 작업|媒体任务
+Refresh jobs|Actualizar tareas|İşleri yenile|Actualiser les tâches|Aufträge aktualisieren|ジョブを更新|작업 새로 고침|刷新任务
+Media processing tools|Herramientas de procesamiento|Medya işleme araçları|Outils de traitement|Medienverarbeitungswerkzeuge|メディア処理ツール|미디어 처리 도구|媒体处理工具
+Process downloaded media|Procesar medio descargado|İndirilen medyayı işle|Traiter les médias téléchargés|Heruntergeladene Medien verarbeiten|ダウンロードしたメディアを処理|다운로드한 미디어 처리|处理下载的媒体
+Processing output|Salida de procesamiento|İşleme çıktısı|Sortie du traitement|Verarbeitungsausgabe|処理の出力|처리 출력|处理输出
+Download and process|Descargar y procesar|İndir ve işle|Télécharger et traiter|Herunterladen und verarbeiten|ダウンロードして処理|다운로드 및 처리|下载并处理
+Cancel job|Cancelar tarea|İşi iptal et|Annuler la tâche|Auftrag abbrechen|ジョブをキャンセル|작업 취소|取消任务
+Retry job|Reintentar tarea|İşi yeniden dene|Réessayer la tâche|Auftrag erneut versuchen|ジョブを再試行|작업 다시 시도|重试任务
+Open output|Abrir salida|Çıktıyı aç|Ouvrir la sortie|Ausgabe öffnen|出力を開く|출력 열기|打开输出
+Choose ffmpeg|Elegir ffmpeg|ffmpeg seç|Choisir ffmpeg|ffmpeg wählen|ffmpegを選択|ffmpeg 선택|选择 ffmpeg
+Choose ffprobe|Elegir ffprobe|ffprobe seç|Choisir ffprobe|ffprobe wählen|ffprobeを選択|ffprobe 선택|选择 ffprobe
+Search collection|Buscar en colección|Koleksiyonda ara|Rechercher dans la collection|Sammlung durchsuchen|コレクションを検索|컬렉션 검색|搜索收藏集
+Select visible items for review|Seleccionar visibles para revisar|Görünen öğeleri incelemek için seç|Sélectionner les éléments visibles|Sichtbare Einträge zur Prüfung wählen|表示中の項目を確認用に選択|표시 항목 선택|选择可见项目以供查看
+Review selected items|Revisar elementos elegidos|Seçili öğeleri incele|Examiner les éléments sélectionnés|Ausgewählte Einträge prüfen|選択した項目を確認|선택 항목 검토|查看选定项目
+Skip this item|Omitir elemento|Bu öğeyi atla|Ignorer cet élément|Diesen Eintrag überspringen|この項目をスキップ|이 항목 건너뛰기|跳过此项目
+Cancel collection review|Cancelar revisión de colección|Koleksiyon incelemesini iptal et|Annuler la révision de collection|Sammlungsprüfung abbrechen|コレクションの確認をキャンセル|컬렉션 검토 취소|取消收藏集检查
+Keep a separate copy|Conservar copia separada|Ayrı kopyayı tut|Conserver une copie distincte|Separate Kopie behalten|別のコピーを保持|별도 사본 유지|保留独立副本
+Open existing download|Abrir descarga existente|Mevcut indirmeyi aç|Ouvrir le téléchargement existant|Vorhandenen Download öffnen|既存のダウンロードを開く|기존 다운로드 열기|打开现有下载
+Manual format|Formato manual|Elle biçim|Format manuel|Manuelles Format|手動形式|수동 형식|手动格式
+Original stream|Flujo original|Özgün akış|Flux original|Originalstream|元のストリーム|원본 스트림|原始流
+Best available|Mejor disponible|Mevcut en iyi|Meilleur disponible|Bestes verfügbares|利用可能な最良|사용 가능한 최상|最佳可用
+Preferred maximum resolution|Resolución máxima preferida|Tercih edilen en yüksek çözünürlük|Résolution maximale préférée|Bevorzugte Höchstauflösung|優先する最大解像度|선호 최대 해상도|首选最大分辨率
+Format preference|Preferencia de formato|Biçim tercihi|Préférence de format|Formatpräferenz|形式の設定|형식 기본 설정|格式偏好
+Output container|Contenedor de salida|Çıktı kapsayıcısı|Conteneur de sortie|Ausgabecontainer|出力コンテナ|출력 컨테이너|输出容器
+Naming template|Plantilla de nombre|Adlandırma şablonu|Modèle de nom|Namensvorlage|命名テンプレート|이름 지정 템플릿|命名模板
+Naming template (optional)|Plantilla de nombre (opcional)|Adlandırma şablonu (isteğe bağlı)|Modèle de nom (facultatif)|Namensvorlage (optional)|命名テンプレート（任意）|이름 지정 템플릿 (선택)|命名模板（可选）
+Destination (optional)|Destino (opcional)|Hedef (isteğe bağlı)|Destination (facultative)|Ziel (optional)|保存先（任意）|대상 (선택)|目标位置（可选）
+No resolution preference|Sin preferencia de resolución|Çözünürlük tercihi yok|Aucune préférence de résolution|Keine Auflösungspräferenz|解像度の指定なし|해상도 기본 설정 없음|无分辨率偏好
+Check for component updates|Buscar actualizaciones del componente|Bileşen güncellemelerini denetle|Vérifier les mises à jour du composant|Komponentenupdates suchen|コンポーネントの更新を確認|구성 요소 업데이트 확인|检查组件更新
+Install optional yt-dlp?|¿Instalar yt-dlp opcional?|İsteğe bağlı yt-dlp kurulsun mu?|Installer yt-dlp facultatif ?|Optionales yt-dlp installieren?|任意のyt-dlpをインストールしますか？|선택적 yt-dlp를 설치할까요?|安装可选的 yt-dlp？
+Download tags|Etiquetas de descargas|İndirme etiketleri|Étiquettes des téléchargements|Download-Tags|ダウンロードタグ|다운로드 태그|下载标签
+Add tags…|Añadir etiquetas…|Etiket ekle…|Ajouter des étiquettes…|Tags hinzufügen…|タグを追加…|태그 추가…|添加标签…
+Apply per-file limit|Aplicar límite por archivo|Dosya başına sınırı uygula|Appliquer la limite par fichier|Limit pro Datei anwenden|ファイルごとの制限を適用|파일별 제한 적용|应用单文件限制
+Per-file speed ceiling|Límite de velocidad por archivo|Dosya başına hız sınırı|Limite de vitesse par fichier|Geschwindigkeitslimit pro Datei|ファイルごとの速度上限|파일별 속도 상한|单文件速度上限
+Bandwidth and traffic modes|Modos de tráfico y ancho de banda|Bant genişliği ve trafik modları|Modes de bande passante et de trafic|Bandbreiten- und Verkehrsmodi|帯域幅と通信モード|대역폭 및 트래픽 모드|带宽和流量模式
+Concurrent files|Archivos simultáneos|Eşzamanlı dosyalar|Fichiers simultanés|Gleichzeitige Dateien|同時ファイル数|동시 파일|并发文件
+File extensions (comma separated)|Extensiones (separadas por comas)|Dosya uzantıları (virgülle ayrılmış)|Extensions (séparées par virgules)|Dateiendungen (kommagetrennt)|拡張子（カンマ区切り）|파일 확장자 (쉼표 구분)|文件扩展名（逗号分隔）
+Domains|Dominios|Alan adları|Domaines|Domains|ドメイン|도메인|域名
+Filename contains|Nombre contiene|Dosya adı içerir|Nom de fichier contient|Dateiname enthält|ファイル名に含む|파일 이름 포함|文件名包含
+Media types|Tipos de medios|Medya türleri|Types de média|Medientypen|メディアの種類|미디어 유형|媒体类型
+Minimum size (bytes)|Tamaño mínimo (bytes)|En küçük boyut (bayt)|Taille minimale (octets)|Mindestgröße (Bytes)|最小サイズ（バイト）|최소 크기 (바이트)|最小大小（字节）
+Maximum size (bytes)|Tamaño máximo (bytes)|En büyük boyut (bayt)|Taille maximale (octets)|Maximalgröße (Bytes)|最大サイズ（バイト）|최대 크기 (바이트)|最大大小（字节）
+Metadata contains|Metadatos contienen|Meta veriler içerir|Métadonnées contiennent|Metadaten enthalten|メタデータに含む|메타데이터 포함|元数据包含
+Match all specified conditions|Coincidir con todas las condiciones|Belirtilen tüm koşulları eşleştir|Respecter toutes les conditions|Alle Bedingungen erfüllen|指定された条件すべてに一致|지정한 모든 조건 일치|匹配所有指定条件
+Apply matching actions|Aplicar acciones coincidentes|Eşleşen işlemleri uygula|Appliquer les actions correspondantes|Passende Aktionen anwenden|一致した操作を適用|일치하는 작업 적용|应用匹配的操作
+Test smart rules|Probar reglas inteligentes|Akıllı kuralları test et|Tester les règles intelligentes|Intelligente Regeln prüfen|スマートルールをテスト|스마트 규칙 테스트|测试智能规则
+Media preset|Preajuste multimedia|Medya ön ayarı|Préréglage multimédia|Medienvorgabe|メディアプリセット|미디어 사전 설정|媒体预设
+No matching rules|No hay reglas coincidentes|Eşleşen kural yok|Aucune règle correspondante|Keine passenden Regeln|一致するルールなし|일치하는 규칙 없음|没有匹配规则
+Explicit destination (optional)|Destino explícito (opcional)|Açık hedef (isteğe bağlı)|Destination explicite (facultative)|Explizites Ziel (optional)|明示的な保存先（任意）|명시적 대상 (선택)|明确目标位置（可选）
+Customize Original toolbar|Personalizar barra Original|Orijinal araç çubuğunu özelleştir|Personnaliser la barre Original|Original-Symbolleiste anpassen|オリジナルのツールバーをカスタマイズ|기존 디자인 도구 모음 사용자 지정|自定义原版工具栏
+Pause and resume controls|Controles pausa y reanudar|Duraklat ve sürdür denetimleri|Commandes pause et reprise|Pause- und Fortsetzen-Steuerung|一時停止と再開の操作|일시 중지 및 재개 컨트롤|暂停和继续控件
+Current speed in toolbar|Velocidad actual en barra|Araç çubuğunda geçerli hız|Vitesse actuelle dans la barre|Aktuelle Geschwindigkeit in Symbolleiste|ツールバーに現在の速度|도구 모음 현재 속도|工具栏中的当前速度
+Table columns|Columnas de tabla|Tablo sütunları|Colonnes du tableau|Tabellenspalten|表の列|표 열|表格列
+Width (px)|Ancho (px)|Genişlik (px)|Largeur (px)|Breite (px)|幅（px）|너비 (px)|宽度（px）
+
+Import download|Importar descarga|İndirmeyi içe aktar|Importer un téléchargement|Download importieren|ダウンロードを取り込む|다운로드 가져오기|导入下载
+Advanced download options|Opciones avanzadas de descarga|Gelişmiş indirme seçenekleri|Options de téléchargement avancées|Erweiterte Downloadoptionen|詳細なダウンロード設定|고급 다운로드 옵션|高级下载选项
+Use the source filename|Usar nombre de archivo original|Kaynak dosya adını kullan|Utiliser le nom du fichier source|Quelldateinamen verwenden|ソースのファイル名を使う|원본 파일 이름 사용|使用源文件名
+Expected SHA-256|SHA-256 esperado|Beklenen SHA-256|SHA-256 attendu|Erwarteter SHA-256|想定SHA-256|예상 SHA-256|预期 SHA-256
+Per-file ceiling (KiB/s)|Límite por archivo (KiB/s)|Dosya başına sınır (KiB/s)|Limite par fichier (KiB/s)|Limit pro Datei (KiB/s)|ファイルごとの上限（KiB/s）|파일별 상한 (KiB/s)|单文件上限（KiB/s）
+Confirm destination, queue and priority. Cancel leaves this download unstarted.|Confirma destino, cola y prioridad. Si cancelas, no se iniciará la descarga.|Hedefi, kuyruğu ve önceliği onayla. İptal edilirse indirme başlamaz.|Confirmez la destination, la file et la priorité. Annuler ne démarre pas le téléchargement.|Ziel, Warteschlange und Priorität bestätigen. Abbrechen startet den Download nicht.|保存先、キュー、優先度を確認します。キャンセルするとダウンロードは開始されません。|대상, 대기열 및 우선순위를 확인하세요. 취소하면 다운로드가 시작되지 않습니다.|确认目标、队列及优先级。取消不会启动下载。
+
+Not verified|Sin verificar|Doğrulanmadı|Non vérifié|Nicht verifiziert|未確認|확인되지 않음|未验证
+Not checked|No comprobado|Kontrol edilmedi|Non vérifié|Nicht geprüft|未確認|확인하지 않음|未检查
+Repair required|Reparación necesaria|Onarım gerekli|Réparation requise|Reparatur erforderlich|修復が必要|복구 필요|需要修复
+Check failed|Comprobación fallida|Kontrol başarısız|Échec de la vérification|Prüfung fehlgeschlagen|確認失敗|확인 실패|检查失败
+Recently verified|Verificado recientemente|Yakın zamanda doğrulandı|Vérifié récemment|Kürzlich verifiziert|最近確認済み|최근 확인됨|最近已验证
+Observed active|Actividad observada|Etkin olduğu gözlendi|Activité observée|Aktivität beobachtet|動作を確認|활성 상태 관측|观察到活动
+Browser approval must be verified|Falta verificar aprobación del navegador|Tarayıcı onayı doğrulanmalı|Approbation du navigateur à vérifier|Browserfreigabe muss geprüft werden|ブラウザーの承認を確認してください|브라우저 승인 확인 필요|需验证浏览器批准
+Connector registered; unverified|Conector registrado sin verificar|Bağlayıcı kayıtlı, doğrulanmadı|Connecteur enregistré, non vérifié|Connector registriert, nicht verifiziert|接続ツール登録済み、未確認|커넥터 등록됨, 미확인|连接器已注册，未验证
+Signed package unavailable|Paquete firmado no disponible|İmzalı paket yok|Paquet signé indisponible|Signiertes Paket nicht verfügbar|署名済みパッケージなし|서명된 패키지 없음|签名软件包不可用
+Setup unavailable|Configuración no disponible|Kurulum kullanılamıyor|Configuration indisponible|Einrichtung nicht verfügbar|設定不可|설정 불가|设置不可用
+Manual route|Método manual|Elle kurulum|Méthode manuelle|Manueller Weg|手動手順|수동 경로|手动方式
+Manual preparation|Preparación manual|Elle hazırlık|Préparation manuelle|Manuelle Vorbereitung|手動準備|수동 준비|手动准备
+Prepared; not verified|Preparado sin verificar|Hazırlandı, doğrulanmadı|Préparé, non vérifié|Vorbereitet, nicht verifiziert|準備済み、未確認|준비됨, 미확인|已准备，未验证
+Guided setup available|Configuración guiada disponible|Yönlendirmeli kurulum var|Configuration guidée disponible|Geführte Einrichtung verfügbar|ガイド付き設定が利用可能|안내 설정 사용 가능|可用引导设置
+File name|Nombre de archivo|Dosya adı|Nom du fichier|Dateiname|ファイル名|파일 이름|文件名
+`;
+ put(essential,locales.slice(2));
+ put(`Open Media|Abrir multimedia|Medyayı aç|Ouvrir les médias|Medien öffnen|メディアを開く|미디어 열기|打开媒体
+Open Collections|Abrir colecciones|Koleksiyonları aç|Ouvrir les collections|Sammlungen öffnen|コレクションを開く|컬렉션 열기|打开收藏集
+Create collection|Crear colección|Koleksiyon oluştur|Créer une collection|Sammlung erstellen|コレクションを作成|컬렉션 만들기|创建收藏集
+Traffic: {mode}|Tráfico: {mode}|Trafik: {mode}|Trafic : {mode}|Verkehr: {mode}|通信: {mode}|트래픽: {mode}|流量：{mode}`,locales.slice(2));
+ for(const l of locales)for(const mode of ['Balanced','Maximum','Background','Custom'])maps[l].set('Traffic: '+mode,maps[l].get('Traffic: {mode}').replace('{mode}',maps[l].get(mode)));
+ // A limited dynamic vocabulary, restricted to controls that generate it.
+ const localNum=(l,s)=>new Intl.NumberFormat(l,{useGrouping:false}).format(Number(s));
+ function copy(language,raw,node,attr){
+  const map=maps[language];if(!map)return null;
+  if(node.matches('#mini-active')&&/^\d+ active$/.test(raw)){const n=raw.match(/^\d+/)[0];return map.get('{n} active')?.replace('{n}',localNum(language,n))||null;}
+  if(node.matches('#mini-message')&&/^Showing one of \d+$/.test(raw)){const n=raw.match(/\d+$/)[0];return map.get('Showing one of {n}')?.replace('{n}',localNum(language,n))||null;}
+  const res=raw.match(/^Up to (\d+)p$/);if(res&&node.matches('option'))return map.get('Up to {n}p')?.replace('{n}',res[1])||null;
+  const fill=(key,values)=>{let t=map.get(key);if(!t)return null;for(const [k,v] of Object.entries(values))t=t.replace('{'+k+'}',()=>v);return t;};
+  const bidi=value=>'\u2068'+value+'\u2069';
+  const col=raw.match(/^(Resize (.+) column|Move (.+) (earlier|later)|Sort by (.+)|(.+) width)$/);
+  if(col&&attr&&node.closest('#next-columns-dialog,.table-header')){const name=col[2]||col[3]||col[5]||col[6];const key=col[2]?'Resize {column} column':col[3]?'Move {column} '+col[4]:col[5]?'Sort by {column}':'{column} width';return fill(key,{column:map.get(name)||name});}
+  if(node.closest('#next-collection-scope')&&raw.startsWith('Collection: '))return fill('Collection: {name}',{name:bidi(raw.slice(12))});
+  if(node.matches('#next-media-extractor')&&raw.startsWith('Selected extractor: '))return fill('Selected extractor: {path}',{path:bidi(raw.slice(20))});
+  if(node.matches('#next-media-size')){const m=raw.match(/^(Estimated|Reported) size: (.+)$/);if(m)return fill(m[1]+' size: {size}',{size:bidi(m[2])});}
+  if(node.closest('.next-dialog')&&node.matches('h2')&&/^Delete .+\?$/.test(raw)&&!map.has(raw))return fill('Delete {name}?',{name:bidi(raw.slice(7,-1))});
+  if(attr==='aria-label'&&node.closest('#next-rule-list,#next-media-items')){const m=raw.match(/^(Enable|Select) (.+)$/);if(m&&!map.has(raw))return fill(m[1]+' {name}',{name:bidi(m[2])});}
+  if(node.matches('#next-media-items-summary')){const m=raw.match(/^(\d+) visible · (\d+) selected(?: · (\d+) hidden)? · (\d+) total( \(partial enumeration\))? · Total size unknown; availability checked per item\.$/);if(m&&map.has('{n} visible · {m} selected'))return [fill('{n} visible · {m} selected',{n:localNum(language,m[1]),m:localNum(language,m[2])}),m[3]?fill('{n} hidden',{n:localNum(language,m[3])}):'',fill('{n} total',{n:localNum(language,m[4])})+(m[5]?' '+map.get('(partial enumeration)'):''),map.get('Total size unknown; availability checked per item.')].filter(Boolean).join(' · ');}
+  if(node.closest('#next-media-results')){const m=raw.match(/^(\d+) items remain to review, including this item\.$/);if(m)return fill('{n} items remain to review, including this item.',{n:localNum(language,m[1])});}
+  if(node.matches('.next-job-state'))return map.get(raw)||null;
+  if(/^([a-z]+)$/.test(raw))return null; // never generic provider or user data
+  return map.get(raw)||null;
+ }
+ window.ywdNextLocaleCopy=maps;
+ window.ywdNextCopy=copy;
+})();

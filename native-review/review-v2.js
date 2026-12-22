@@ -162,7 +162,7 @@
  }
  function primary(text,busy){if(label) label.textContent=busy?'Adding…':text}
  function localize(model){
-   if(model.design==='v2'&&model.language)window.ywdSetLanguage?.(model.language);
+   if(model.language)window.ywdSetLanguage?.(model.language);
  }
  window.ywdNativeReviewV2={setup,primary,localize,count};
 })();

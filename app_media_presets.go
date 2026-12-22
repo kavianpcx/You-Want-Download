@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 
+	"github.com/kavianpcx/You-Want-Download/internal/collections"
 	"github.com/kavianpcx/You-Want-Download/internal/media"
 )
 
@@ -61,4 +62,17 @@ func (a *App) MatchMediaPreset(token string, preset media.Preset) (string, error
 		return "", errors.New("this preset has no matching available source format")
 	}
 	return format.ID, nil
+}
+
+// Media rule preview is derived from the exact retained source result,
+// never from an arbitrary renderer-supplied media type/identity.
+func (a *App) PreviewMediaRules(token string) (collections.RuleDecision, error) {
+	a.media.mu.Lock()
+	if token == "" || token != a.media.token {
+		a.media.mu.Unlock()
+		return collections.RuleDecision{}, errors.New("inspect the media link again")
+	}
+	r := a.media.result
+	a.media.mu.Unlock()
+	return a.PreviewSmartRules(collections.RuleContext{URL: r.URL, FileName: r.Title, MediaType: r.Kind, Source: r.Source, Status: "new", Metadata: r.Title + " " + r.Creator + " " + r.Album})
 }

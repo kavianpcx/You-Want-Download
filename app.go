@@ -52,6 +52,8 @@ type App struct {
 	mini              miniModeState
 	presetMu          sync.Mutex
 	captureRecovered  atomic.Bool
+	mediaJobs         mediaJobState
+	mediaBatch        mediaBatchState
 }
 type AppState struct {
 	downloader.Snapshot
@@ -107,6 +109,7 @@ func (a *App) Startup(ctx context.Context) {
 		if a.recoverBrowserCaptures() == nil {
 			a.captureRecovered.Store(true)
 		}
+		a.startMediaJobs()
 	}
 	// History failures are reported through State/OpenHistory. Do not block
 	// the native window or replace the history file on failed initialization.
@@ -150,6 +153,8 @@ func shouldHideForWindowClose(tray, enabled, exiting, updating bool) bool {
 func (a *App) Shutdown(_ context.Context) {
 	a.CancelMediaResolution()
 	a.CancelMediaComponentInstall()
+	a.cancelMediaBatchOnShutdown()
+	a.stopMediaJobs()
 	a.stopBootstrapHistory()
 	a.failureNotices.stop()
 	if a.stopTray != nil {

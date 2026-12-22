@@ -396,6 +396,12 @@ func HandleCaptureRequest(req CaptureRequest) (CaptureResult, error) {
 				return state, nil
 			}
 		}
+		if err == nil && time.Since(old.Created) > captureTTL {
+			// A capture abandoned before the app was opened must not consume
+			// capacity forever. Expiration can release only a pending
+			// decision; accepting remains reserved until primary recovery.
+			_, _ = CaptureStatus(old.ID)
+		}
 		if err == nil && time.Since(old.Created) > captureRetention {
 			state, err := stateAt(owned)
 			if err == nil && (state.State == "desktop" || state.State == "browser" || state.State == "cancelled") {

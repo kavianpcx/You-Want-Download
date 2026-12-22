@@ -36,7 +36,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
         expect(page.locator('[data-id="job-2"]')).to_be_visible();page.locator('[data-id="job-2"] input.row-select').check()
         for theme in ('classic','cinema','light','cute','matrix','black'):
             page.evaluate('(theme)=>document.documentElement.dataset.theme=theme',theme)
-            for lang in ('en','fa','ar'):
+            for lang in ('en','fa','ar','de'):
                 page.evaluate('(lang)=>window.ywdSetLanguage(lang)',lang)
                 for w,h in ((800,560),(1024,690),(1280,720),(1280,980),(1440,900),(1920,1080)):
                     page.set_viewport_size({'width':w,'height':h})
@@ -64,4 +64,4 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
         page.evaluate("Object.assign(fixture.jobs[1],{downloaded:3200,speed:4000});fixture.emit()")
         expect(page.locator('.v2-hero-chart svg:not([hidden])')).to_be_visible();same(before,geometry(page),'two samples with visible scale')
         browser.close()
-    print('PASS: 108 theme/language/viewport cases, five state transitions each, and measured graph/scale; row/toolbar/list anchor stable.')
+    print('PASS: 144 theme/language/viewport cases, five state transitions each, and measured graph/scale; row/toolbar/list anchor stable.')

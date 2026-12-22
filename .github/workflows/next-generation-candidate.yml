@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(jq -er '.info.productVersion' wails.json)" = '0.6.0'
-          go test -race -count=1 ./internal/downloader ./internal/media ./internal/collections ./internal/browserinbox ./internal/browserhandoff
+          go test -race -count=1 ./internal/downloader ./internal/media ./internal/mediajobs ./internal/collections ./internal/browserinbox ./internal/browserhandoff
       - name: Verify genuine generated media processing and rule integration
         shell: bash
         run: |
@@ -56,6 +56,10 @@ jobs:
           python tests/next_design_columns_selection.py
           python tests/next_design_queue_footer.py
           python tests/next_design_summary_stability.py
+          python tests/next_localization_ui.py
+          python tests/next_native_capture_locale_ui.py
+          python tests/next_media_jobs_ui.py
+          python tests/next_media_batch_ui.py
           python tests/mini_mode_ui.py
           python tests/nova_command_logic.py
           python tests/everyday_ui_smoke.py
@@ -236,7 +240,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [next, themes, queue, progress, browser-import]
+        lane: [next, themes, queue, progress, browser-import, browser-management, resize, media-jobs]
     env:
       VERSION: 0.6.0
     steps:
@@ -333,6 +337,13 @@ jobs:
         run: |
           ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
             python tests/windows_premium_resize_video.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Resize
+          }
+      - name: Verify native packaged media-parent processing lifecycle
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'media-jobs' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_next_mediajobs_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Media-Jobs
           }
       - uses: actions/upload-artifact@v4
         if: always()

@@ -2,8 +2,10 @@ package browserinbox
 
 import (
 	"fmt"
+	"os"
 	"sync"
 	"testing"
+	"time"
 )
 
 func captureFixture(id, path string) CaptureRequest {
@@ -197,5 +199,26 @@ func TestCaptureWakeEligibilityOnlyNewPendingRecord(t *testing.T) {
 		if err != nil || got.Created {
 			t.Fatalf("%s eligible to launch: %v %v", action, got, err)
 		}
+	}
+}
+
+func TestCaptureAbandonedExpiredRecordsDoNotExhaustInbox(t *testing.T) {
+	isolatedConfig(t)
+	old := captureFixture("91000000-0000-4000-8000-000000000001", "expired")
+	path, err := capturePath(old.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := CaptureReview{ID: old.ID, Mode: old.Mode, URL: old.URL, Length: old.Length, ETag: old.ETag, MIME: old.MIME, Created: time.Now().Add(-captureRetention - time.Minute)}
+	if err = publishCaptureJSON(path, record); err != nil {
+		t.Fatal(err)
+	}
+	next := captureFixture("91000000-0000-4000-8000-000000000002", "fresh")
+	result, err := HandleCaptureRequest(next)
+	if err != nil || result.State != "pending" || !result.Created {
+		t.Fatal("new capture blocked by abandoned expired record", result, err)
+	}
+	if _, err = os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("expired abandoned record retained forever", err)
 	}
 }

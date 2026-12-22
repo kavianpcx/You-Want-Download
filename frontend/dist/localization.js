@@ -647,9 +647,9 @@
   '#queue-selected-name','#queue-list','#assignment-queues','.queue-import-name',
   '.queue-import-reason','#queue-existing-list input','#network-adapters',
   '#details-title','#detail-name','#detail-path','#detail-url','#detail-error','#detail-routes',
-  '.paste-filename','.paste-url','.preview-tag',
+  '.paste-filename','.paste-url','.preview-tag','.file-name','.source-cell .link','.v2-review-identity .link','.column-queue','.column-source','.column-created','.column-completed',
  ].join(',');
- const uiAttrs=['aria-label','title','placeholder'];
+ const uiAttrs=['aria-label','title','placeholder','alt'];
  const textMemory=new WeakMap(), attrMemory=new WeakMap();
  const isolate = value => '\u2068'+value+'\u2069';
  const translatedNumbers = new Intl.NumberFormat('fa-IR', {useGrouping:false});
@@ -680,11 +680,20 @@
   if(attr==='title'&&node.matches('.download-row'))return true;
   if(attr==='title'&&node.matches('.status-chip'))return true;
   if(node.closest('.select-option,.select-value')&&!chooseLabels(node))return true;
-  if(node.closest('option')&&(!node.closest('select[data-native-select]')||!node.closest('option[value]')))return true;
+  if(node.closest('option')&&!node.closest('#capture-priority')&&(!node.closest('select[data-native-select]')||!node.closest('option[value]')))return true;
+  if(node.matches('option')&&node.closest('.next-dialog,#next-screen,#next-traffic-mode')){
+   const select=node.closest('select');
+   // Queue, collection, preset and extracted format names are identifiers,
+   // not fixed UI strings. Preserve their original spelling and option value.
+   if(select?.matches('#next-media-format'))return true;
+   if(!select?.id&&!['','manual','smart','all','any','downloading','queued','paused','completed','error','failed','held','normal','high','low','audio','video','archive','document','image','installer','other','video-audio','audio-only','video-only','recommended','best-quality','compatible','original','mp4','webm','mkv','mp3','m4a','opus','flac','wav','0','720','1080','1440','2160'].includes(node.value))return true;
+  }
   if(node.matches('input:not([type="checkbox"]):not([type="radio"]),textarea')&&!attr)return true;
   return false;
  }
  function languageCopy(raw,node,attr) {
+  const next=window.ywdNextCopy?.(language,raw,node,attr);
+  if(next)return next;
   const action=raw.match(/^(Start (\d+) downloads|Add (\d+) downloads to queue)$/);
   if(action){
    const key=action[2]?'Start {n} downloads':'Add {n} downloads to queue';

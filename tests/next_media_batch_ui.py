@@ -1,0 +1,47 @@
+"""Renderer bridge fixture for media batch and direct URL routing. Not live service proof."""
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+import os
+from playwright.sync_api import sync_playwright,expect
+from everyday_ui_smoke import BRIDGE,QuietHandler
+from next_generation_ui import NEXT_BRIDGE,fill_value,wait_js,VIDEO,OTHER,SPOTIFY,DIRECT
+from next_phase2_features_ui import PHASE2
+BASE=Path(__file__).resolve().parents[1]
+BATCH=r'''
+fixture.mediaBatches=[];fixture.pendingPreview=null;fixture.mediaBatchState='ready';
+const batchItems=[{id:'a',url:'https://www.youtube.com/watch?v=fixture01',status:'available',result:{title:'Fixture one',formats:[{id:'mp4',label:'720p MP4',extension:'mp4',downloadable:true},{id:'m4a',label:'M4A audio',extension:'m4a',downloadable:true}]}},{id:'b',url:'https://vimeo.com/fixture02',status:'available',result:{title:'Fixture two',formats:[{id:'webm',label:'720p WebM',extension:'webm',downloadable:true}]}},{id:'c',url:'https://open.spotify.com/track/fixture',status:'metadata-only',message:'Protected stream not offered',result:{title:'Metadata fixture',formats:[]}}];
+Object.assign(go.main.App,{
+ StartMediaBatch:async(links,collectionToken)=>{fixture.calls.push(['media-batch-start',links,collectionToken]);fixture.mediaBatchState='ready';return {token:'batch-1',state:'ready',items:batchItems}},
+ MediaBatch:async()=>({token:'batch-1',state:fixture.mediaBatchState,items:batchItems}),
+ CancelMediaBatch:async token=>{fixture.calls.push(['media-batch-cancel',token]);fixture.mediaBatchState='cancelled'},
+ PreviewMediaBatch:async(token,preset,choices)=>{fixture.calls.push(['media-batch-preview',token,preset,choices]);const rows=choices.map(c=>({id:c.id,formatId:c.formatId||(c.id==='a'?'mp4':'webm'),fileName:c.id+'.mp4',eligible:true,sizeBytes:1024}));if(fixture.delayPreview)return new Promise(resolve=>fixture.pendingPreview=()=>resolve(rows));return rows},
+ ConfirmMediaBatch:async(token,req)=>{fixture.calls.push(['media-batch-confirm',token,req]);return {items:req.choices.map(c=>({...c,jobId:'fixture-job-'+c.id,fileName:c.id+'.mp4'}))}},
+});
+'''
+def run(page,url,design):
+ page.add_init_script(BRIDGE+NEXT_BRIDGE+PHASE2+BATCH+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{design}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{window.designReady=true}};")
+ page.goto(url+'?existing');expect(page.locator('[data-id=older]')).to_be_visible();page.locator('[data-view=media]').click()
+ panel=page.locator('#next-media-batch');panel.locator('summary').click();fill_value(panel.get_by_role('textbox',name='Media URLs'),VIDEO+'\n'+OTHER+'\n'+SPOTIFY);panel.get_by_role('button',name='Analyze batch').click()
+ rows=panel.locator('.next-batch-row');expect(rows).to_have_count(3);assert rows.nth(2).get_by_role('checkbox').is_disabled();confirm=panel.get_by_role('button',name='Download confirmed selection');expect(confirm).to_be_disabled()
+ panel.get_by_role('button',name='Select visible available').click();expect(rows.nth(0).get_by_role('checkbox')).to_be_checked();expect(rows.nth(1).get_by_role('checkbox')).to_be_checked();expect(rows.nth(2).get_by_role('checkbox')).not_to_be_checked()
+ filterbox=panel.get_by_role('textbox',name='Filter media batch results');fill_value(filterbox,'Fixture one');expect(rows).to_have_count(1);expect(panel.get_by_role('status')).to_contain_text('1 hidden');assert page.evaluate("!fixture.calls.some(c=>c[0]==='media-batch-confirm')")
+ override=rows.nth(0).get_by_role('combobox');override.select_option('m4a');preview=panel.get_by_role('button',name='Preview selected formats');page.evaluate('fixture.delayPreview=true');preview.click();wait_js(page,'Boolean(fixture.pendingPreview)')
+ # A late preview must not re-enable confirmation after a different selection.
+ rows.nth(0).get_by_role('checkbox').uncheck();page.evaluate('fixture.pendingPreview();fixture.delayPreview=false');page.wait_for_timeout(500);expect(confirm).to_be_disabled()
+ fill_value(filterbox,'');expect(rows).to_have_count(3);rows.nth(0).get_by_role('checkbox').check();preview.click();expect(confirm).to_be_enabled();expect(panel.locator('#next-media-batch-preview')).to_contain_text('a.mp4');assert page.evaluate("!fixture.calls.some(c=>c[0]==='media-batch-confirm')")
+ confirm.click();wait_js(page,"fixture.calls.filter(c=>c[0]==='media-batch-confirm').length===1");assert page.evaluate("fixture.calls.find(c=>c[0]==='media-batch-confirm')[2].choices.some(c=>c.id==='a'&&c.formatId==='m4a')");expect(panel.get_by_role('status')).to_contain_text('2 downloads accepted');expect(panel.locator('#next-media-batch-receipts')).to_contain_text('Added')
+ # Ordinary direct batch stays out of media workflow; no external request or added job.
+ assert page.evaluate("window.ywdNextCheckBatch(['https://files.example/a.zip','https://files.example/b.pdf'],()=>true).then(r=>r.handled===false)")
+ assert page.evaluate("fixture.calls.filter(c=>c[0]==='media-batch-start').length===1")
+ print('PASS',design,'batch selection, hidden scope, format override, stale preview invalidation, one confirmation, ordinary batch routing')
+if __name__=='__main__':
+ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'frontend'/'dist')) as server:
+  Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}/'
+  with sync_playwright() as pw:
+   browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
+   try:
+    for design in ['original','v2']:
+     p=browser.new_page(viewport={'width':1024,'height':690});run(p,url,design);p.close()
+   finally:browser.close()

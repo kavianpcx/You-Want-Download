@@ -32,7 +32,7 @@ type reviewAssetFS struct{ fs.FS }
 
 func (r reviewAssetFS) Open(name string) (fs.File, error) {
 	switch name {
-	case "theme-tokens.css", "application-brand.css", "application-brand.png", "application-brand-classic.svg", "application-brand-cinema.svg", "application-brand-light.svg", "application-brand-pink.svg", "application-brand-matrix.svg", "application-brand-pure-black.svg", "pink-brand.svg", "pink-pointer.svg", "design-v2.css", "design-v2-system.css", "design-v2-scrollbars.css", "locale-copy.js", "design-v2-locales.js", "localization.js", "file-icons.js":
+	case "theme-tokens.css", "application-brand.css", "application-brand.png", "application-brand-classic.svg", "application-brand-cinema.svg", "application-brand-light.svg", "application-brand-pink.svg", "application-brand-matrix.svg", "application-brand-pure-black.svg", "pink-brand.svg", "pink-pointer.svg", "design-v2.css", "design-v2-system.css", "design-v2-scrollbars.css", "locale-copy.js", "design-v2-locales.js", "next-locales.js", "localization.js", "file-icons.js":
 		return assets.Open("frontend/dist/" + name)
 	default:
 		return r.FS.Open(name)

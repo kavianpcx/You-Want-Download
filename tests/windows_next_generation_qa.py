@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 from pywinauto import Desktop,mouse
+from pywinauto.uia_defines import NoPatternInterfaceError
 from pywinauto.keyboard import send_keys
 import win32api
 from windows_design_v2_qa import click, clipboard, pick, screen_mode, wait
@@ -37,6 +38,11 @@ def run(exe,out):
                 profile=Path(scratch);cfg,names=install_fixture(profile)
                 (cfg/'interface-design').write_text(interface+'\n',encoding='ascii')
                 db=cfg/'downloads.json';initial=json.loads(db.read_text())
+                # Genuine sidecar fixture, same production schema. Only references to held
+                # jobs; no remote transfer, no fabricated completed timestamps or files.
+                org=cfg/'collections.json';org.write_text(json.dumps({'version':1,'collections':[],
+                    'tags':[{'name':'Fixture tag','jobIds':['compact-proof-1']}],
+                    'categories':[{'name':'Fixture category','jobIds':['compact-proof-2']}]}),encoding='utf-8')
                 env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
                 proc=None
                 def launch():
@@ -61,8 +67,34 @@ def run(exe,out):
                             raise AssertionError('Native desktop does not contain requested frame')
                         assert user32.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,width,height,0x04)
                         time.sleep(.25)
-                    def enter(label,value,kinds=('Edit',)):
-                        control=pick(w,label,kinds,False,8);control.click_input();clipboard(w,value);send_keys('^a^v',pause=.08)
+                    def control(label,kinds=('Button',),scope=None,prefix=False):
+                        target=pick(scope or w,label,kinds,prefix,12)
+                        try:target.iface_scroll_item.ScrollIntoView()
+                        except (AttributeError,NoPatternInterfaceError):pass
+                        # UIA may expose an offscreen control before the native WebView
+                        # scroll position catches up. Focus is a genuine accessible action.
+                        rect=target.rectangle();frame=w.rectangle()
+                        if rect.top<frame.top or rect.bottom>frame.bottom:
+                            try:target.set_focus();time.sleep(.12)
+                            except Exception:pass
+                        return target
+                    def act(label,kinds=('Button',),scope=None,prefix=False):
+                        target=control(label,kinds,scope,prefix);target.click_input();return target
+                    def enter(label,value,kinds=('Edit',),scope=None):
+                        target=control(label,kinds,scope);target.click_input();clipboard(w,value);send_keys('^a^v',pause=.08)
+                    def text_found(label,prefix=False,scope=None):return control(label,('Text','Heading','Header','HeaderItem','DataItem','Group'),scope,prefix)
+                    def container(title,action,kind=('Text','Heading','Header','DataItem')):
+                        # Unique scoped action under the exact card/fieldset title.
+                        node=control(title,kind);parent=node.parent()
+                        for _ in range(6):
+                            matches=[c for c in parent.descendants(control_type='Button') if c.is_visible() and c.window_text()==action]
+                            if len(matches)==1:return parent
+                            parent=parent.parent()
+                        raise AssertionError('Unique scoped '+action+' absent for '+title)
+                    def verify_held():
+                        snapshot=json.loads(db.read_text());assert {i['id'] for i in snapshot['items']}=={i['id'] for i in initial['items']}
+                        assert all(i['queueHeld'] for i in snapshot['items']),'Review action released a held file'
+                    disclosure=('Button','Group','Text','Hyperlink','Custom','TreeItem')
                     case=report['cases'].setdefault(interface,{})
                     resize(1440,900);nav('Media');pick(w,'Media URL',('Edit',),False,8);shot('media-empty-1440x900')
                     # Classification-only direct link on a controlled reserved domain.
@@ -73,15 +105,60 @@ def run(exe,out):
                     pick(w,'Open in Spotify',('Button',),False,12)
                     assert not any(c.window_text()=='Download media' and c.is_visible() and c.is_enabled() for c in w.descendants()),'Spotify incorrectly offers protected media download'
                     shot('spotify-metadata-only');case['spotify_no_download']='pass'
+                    # No remote source extraction and no tool download/install in this lane.
+                    act('Optional media components',disclosure);text_found('yt-dlp');control('Review install',('Button',));shot('optional-media-component-status-no-install');text_found('FFmpeg');act('Optional media components',disclosure)
+                    # Exact component availability / launch route only. Opening a review
+                    # may contact publisher metadata, so do not click Review install here.
+                    act('Media presets',disclosure);act('New preset');enter('Name','Fixture audio preference')
+                    shot('media-preset-draft');act('Save preset')
+                    preset_path=cfg/'media-presets.json'
+                    wait(lambda:preset_path.is_file() and any(p['name']=='Fixture audio preference' for p in json.loads(preset_path.read_text())['presets']),'Media preset not persisted',10)
+                    presets=container('Fixture audio preference','Edit');act('Edit',scope=presets);enter('Name','Fixture audio edited');act('Save preset')
+                    wait(lambda:any(p['name']=='Fixture audio edited' for p in json.loads(preset_path.read_text())['presets']),'Edited media preset not persisted',10)
+                    presets=container('Fixture audio edited','Use preset');act('Use preset',scope=presets)
+                    text_found('Preset selected; unavailable choices must be reviewed.');shot('media-preset-applied-no-transfer')
+                    verify_held();case['media_presets_create_edit_apply']='pass'
+                    act('Media presets',disclosure);case['optional_component_status']='pass-no-install'
                     # Native collection create, persist, delete only metadata.
                     nav('Collections');click(w,'New collection',('Button',),False,8)
                     enter('Name','Fixture documents');click(w,'Save collection',('Button',),False,8)
                     pick(w,'Fixture documents',('Text','Heading','Header'),False,8);shot('created-collection');case['collection_create']='pass'
+                    for title,filename,case_id in [('Fixture tag',names[0],'tag_view'),('Fixture category',names[1],'category_view')]:
+                        scope=container(title,'View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in scope.descendants(control_type='Button')),'Built-in named view offers destructive collection action'
+                        act('View downloads',scope=scope);text_found('Collection: '+title);text_found(filename,prefix=True);shot(case_id+'-filtered')
+                        verify_held();case[case_id]='pass';act('Show all downloads');nav('Collections')
+                    built=container('Large files','View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in built.descendants(control_type='Button')),'Virtual view offers Delete'
+                    act('View downloads',scope=built);text_found('Collection: Large files');shot('virtual-large-files-empty');verify_held();case['virtual_view']='pass';act('Show all downloads');nav('Collections')
+                    # Rules are real persisted settings; preview deliberately never creates a job.
+                    act('Smart rules');act('New rule');enter('Name','Fixture ZIP rule');enter('File extensions (comma separated)','zip');enter('Tags','Fixture reviewed')
+                    shot('smart-rule-draft');act('Save rule')
+                    wait(lambda:any(r['name']=='Fixture ZIP rule' for r in json.loads(org.read_text()).get('smartRules',[])),'Smart rule not saved',10)
+                    act('Test rules');enter('URL','https://files.example/fixture.zip');enter('Filename','fixture.zip');enter('Explicit destination (optional)',str(profile/'Downloads'))
+                    act('Preview');text_found('Fixture ZIP rule');text_found('Tags: Fixture reviewed',prefix=True);shot('smart-rule-preview-no-job');verify_held();case['smart_rule_create_preview']='pass';act('Close')
+                    # Network traffic profiles use real persisted engine settings; no transfer changes.
+                    nav('Settings');act('Network' if interface=='v2' else 'Connection',('TabItem','Button'))
+                    text_found('Bandwidth and traffic modes');custom=control('Custom limits',('Group','Text','Heading','Header'))
+                    custom_group=custom if custom.element_info.control_type=='Group' else custom.parent()
+                    for _ in range(4):
+                        if len([c for c in custom_group.descendants() if c.window_text()=='Per-file ceiling (KiB/s; 0 = unlimited)' and c.element_info.control_type in ('Edit','Spinner')])==1:break
+                        custom_group=custom_group.parent()
+                    enter('Per-file ceiling (KiB/s; 0 = unlimited)','128',('Edit','Spinner'),scope=custom_group)
+                    act('Apply traffic limits');wait(lambda:json.loads(db.read_text()).get('trafficProfiles',{}).get('custom',{}).get('speedLimitKiB')==128,'Custom traffic profile not saved',10)
+                    shot('network-traffic-profiles');verify_held();case['traffic_profiles']='pass';nav('Collections')
                     # Change traffic mode through the actual status selector and verify its persisted state later.
                     traffic=pick(w,'Traffic mode',('ComboBox','Button'),False,8);traffic.click_input();send_keys('{HOME}{DOWN}{DOWN}{ENTER}',pause=.12) # Balanced → Maximum → Background
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode was not persisted',8)
                     case['traffic_mode_persistence']='pass';shot('background-mode-collections')
                     resize(800,560);shot('collections-compact-800x560');nav('Media');pick(w,'Media URL',('Edit',),False,8);shot('media-compact-800x560');case['compact']='pass'
+                    if interface=='original':
+                        resize(1440,900);nav('All downloads');act('Customize table columns')
+                        text_found('Table columns');act('Priority',('CheckBox',));shot('original-custom-columns-dialog');act('Done')
+                        control('Sort by Priority',('Button','HeaderItem','Header'));shot('original-custom-columns-table');case['original_columns']='pass'
+                        act('View',disclosure);act('Customize toolbar…');text_found('Customize Original toolbar');shot('original-toolbar-options');act('Cancel');verify_held();case['original_toolbar']='pass'
+                    else:
+                        resize(800,560);nav('All downloads');row=control(names[0],('Text','DataItem','ListItem','Group'),prefix=True);row.click_input();time.sleep(.2)
+                        if not any(c.window_text()=='Close details' and c.is_visible() for c in w.descendants(control_type='Button')):send_keys('{ENTER}',pause=.12)
+                        control('Close details',('Button',));shot('premium-compact-details-inspector');act('Close details');verify_held();case['compact_inspector']='pass'
                     # Genuine native mini window: global command, real HWND,
                     # measured DPI, topmost extended style, and restoration.
                     resize(1440,900);normal=w.rectangle();normal_size=(normal.width(),normal.height())

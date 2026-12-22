@@ -20,6 +20,7 @@ import (
 // completed job-owned input paths, not arbitrary paths from the renderer. The
 // processor never makes a network request or downloads a manifest/segment.
 type ProcessingRequest struct {
+	CoverJPEG        []byte // validated app-owned artwork bytes; never renderer paths
 	FFmpegPath       string
 	FFprobePath      string
 	InputPath        string
@@ -31,6 +32,9 @@ type ProcessingRequest struct {
 	Metadata         map[string]string
 	Timeout          time.Duration
 	MaxBytes         int64
+	// BeforeCommit persists orchestration intent only after actual output has
+	// passed stream/duration/hash verification, and before no-clobber publication.
+	BeforeCommit func(ProcessingResult) error
 }
 type ProcessingProgress struct {
 	State           string  `json:"state"`
@@ -39,13 +43,16 @@ type ProcessingProgress struct {
 	Message         string  `json:"message,omitempty"`
 }
 type ProcessingResult struct {
-	Path            string  `json:"path"`
-	SizeBytes       int64   `json:"sizeBytes"`
-	SHA256          string  `json:"sha256"`
-	DurationSeconds float64 `json:"durationSeconds"`
-	VideoCodec      string  `json:"videoCodec,omitempty"`
-	AudioCodec      string  `json:"audioCodec,omitempty"`
-	State           string  `json:"state"`
+	ArtworkEmbedded   bool    `json:"artworkEmbedded,omitempty"`
+	MetadataRequested bool    `json:"metadataRequested,omitempty"`
+	MetadataEmbedded  bool    `json:"metadataEmbedded,omitempty"`
+	Path              string  `json:"path"`
+	SizeBytes         int64   `json:"sizeBytes"`
+	SHA256            string  `json:"sha256"`
+	DurationSeconds   float64 `json:"durationSeconds"`
+	VideoCodec        string  `json:"videoCodec,omitempty"`
+	AudioCodec        string  `json:"audioCodec,omitempty"`
+	State             string  `json:"state"`
 }
 type OutputProfile struct {
 	ID          string `json:"id"`
@@ -61,7 +68,7 @@ var audioProfiles = map[string]OutputProfile{
 	"aac":  {"aac", "aac", "adts", false, "Raw AAC audio; output quality can differ from source."},
 	"opus": {"opus", "libopus", "opus", false, "Opus audio; conversion requires encoder support."},
 	"flac": {"flac", "flac", "flac", true, "Lossless encoding of decoded source; cannot restore lost detail."},
-	"wav":  {"wav", "pcm_s16le", "wav", true, "Uncompressed PCM; cannot restore lost detail."},
+	"wav":  {"wav", "pcm_s16le", "wav", true, "Uncompressed 16-bit PCM; cannot restore lost detail and may reduce higher-bit-depth precision."},
 }
 
 func OutputProfiles() []OutputProfile {
@@ -166,18 +173,25 @@ func toolPath(path, kind string) error {
 
 type probeDoc struct {
 	Streams []struct {
-		CodecName string `json:"codec_name"`
-		CodecType string `json:"codec_type"`
+		CodecName   string `json:"codec_name"`
+		CodecType   string `json:"codec_type"`
+		Duration    string `json:"duration"`
+		Width       int    `json:"width"`
+		Height      int    `json:"height"`
+		Disposition struct {
+			AttachedPic int `json:"attached_pic"`
+		} `json:"disposition"`
 	} `json:"streams"`
 	Format struct {
-		Duration   string `json:"duration"`
-		FormatName string `json:"format_name"`
+		Duration   string            `json:"duration"`
+		FormatName string            `json:"format_name"`
+		Tags       map[string]string `json:"tags"`
 	} `json:"format"`
 }
 
 func (d probeDoc) counts() (video, audio int, vc, ac string) {
 	for _, s := range d.Streams {
-		if s.CodecType == "video" {
+		if s.CodecType == "video" && s.Disposition.AttachedPic == 0 {
 			video++
 			if vc == "" {
 				vc = s.CodecName
@@ -191,6 +205,17 @@ func (d probeDoc) counts() (video, audio int, vc, ac string) {
 	}
 	return
 }
+func (d probeDoc) selectedDuration(kind string) float64 {
+	for _, stream := range d.Streams {
+		if stream.CodecType == kind && stream.Disposition.AttachedPic == 0 {
+			if v, e := strconv.ParseFloat(stream.Duration, 64); e == nil && v > 0 && !math.IsNaN(v) && !math.IsInf(v, 0) {
+				return v
+			}
+			break
+		}
+	}
+	return d.duration()
+}
 func (d probeDoc) duration() float64 {
 	v, e := strconv.ParseFloat(d.Format.Duration, 64)
 	if e != nil || v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
@@ -201,7 +226,7 @@ func (d probeDoc) duration() float64 {
 func probeLocal(parent context.Context, tool, dir string, f inspectedFile) (probeDoc, error) {
 	ctx, cancel := context.WithTimeout(parent, 30*time.Second)
 	defer cancel()
-	args := []string{"-v", "error", "-show_entries", "stream=codec_name,codec_type:format=duration,format_name", "-of", "json", "-max_alloc", "67108864", "-probesize", "8388608", "-analyzeduration", "10000000"}
+	args := []string{"-v", "error", "-show_entries", "stream=codec_name,codec_type,duration,width,height:stream_disposition=attached_pic:format=duration,format_name:format_tags=title,artist,album,track,date", "-of", "json", "-max_alloc", "67108864", "-probesize", "8388608", "-analyzeduration", "10000000"}
 	args = append(args, inputArgs(f)...)
 	cmd := exec.CommandContext(ctx, tool, args...)
 	configureCommand(cmd)
@@ -257,8 +282,21 @@ func ProcessLocal(parent context.Context, req ProcessingRequest, progress func(P
 	} else if req.AudioPath != "" {
 		return empty, errors.New("unexpected additional media input")
 	}
+	coverWidth, coverHeight := 0, 0
+	if len(req.CoverJPEG) > 0 {
+		if !SupportsArtwork(req.Mode, req.OutputFormat) {
+			return empty, errors.New("embedded artwork is supported only for MP3 or M4A audio output")
+		}
+		coverWidth, coverHeight, e = ValidateArtworkJPEG(req.CoverJPEG)
+		if e != nil {
+			return empty, e
+		}
+	}
 	var profile OutputProfile
 	var mux string
+	if req.AudioBitrateKbps < 0 || req.AudioBitrateKbps > 0 && (req.AudioBitrateKbps < 32 || req.AudioBitrateKbps > 320 || req.Mode != "audio-only") {
+		return empty, errors.New("invalid output audio bitrate")
+	}
 	switch req.Mode {
 	case "audio-only":
 		p, ok := audioProfiles[req.OutputFormat]
@@ -321,7 +359,10 @@ func ProcessLocal(parent context.Context, req ProcessingRequest, progress func(P
 		return empty, e
 	}
 	v, a, _, _ := inDoc.counts()
-	duration := inDoc.duration()
+	duration := inDoc.selectedDuration("video")
+	if req.Mode == "audio-only" {
+		duration = inDoc.selectedDuration("audio")
+	}
 	var secondDoc probeDoc
 	if req.Mode == "audio-only" && a < 1 {
 		return empty, errors.New("input has no audio stream")
@@ -338,7 +379,7 @@ func ProcessLocal(parent context.Context, req ProcessingRequest, progress func(P
 		if a2 < 1 {
 			return empty, errors.New("second input has no audio stream")
 		}
-		if d := secondDoc.duration(); d > duration {
+		if d := secondDoc.selectedDuration("audio"); d > duration {
 			duration = d
 		}
 	}
@@ -375,9 +416,29 @@ func ProcessLocal(parent context.Context, req ProcessingRequest, progress func(P
 	if req.Mode == "merge" {
 		args = append(args, inputArgs(pinnedAudio)...)
 	}
+	if len(req.CoverJPEG) > 0 {
+		cover := filepath.Join(work, "cover.jpg")
+		f, err := os.OpenFile(cover, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return empty, err
+		}
+		_, err = f.Write(req.CoverJPEG)
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return empty, err
+		}
+		args = append(args, "-protocol_whitelist", "file", "-f", "mjpeg", "-i", cover)
+	}
 	switch req.Mode {
 	case "audio-only":
-		args = append(args, "-map", "0:a:0", "-vn", "-c:a", profile.Encoder)
+		args = append(args, "-map", "0:a:0", "-c:a", profile.Encoder)
+		if len(req.CoverJPEG) > 0 {
+			args = append(args, "-map", "1:v:0", "-c:v", "copy", "-disposition:v:0", "attached_pic")
+		} else {
+			args = append(args, "-vn")
+		}
 		if req.AudioBitrateKbps > 0 && !profile.Lossless {
 			if req.AudioBitrateKbps < 32 || req.AudioBitrateKbps > 320 {
 				return empty, errors.New("unsupported audio output bitrate")
@@ -385,11 +446,11 @@ func ProcessLocal(parent context.Context, req ProcessingRequest, progress func(P
 			args = append(args, "-b:a", strconv.Itoa(req.AudioBitrateKbps)+"k")
 		}
 	case "video-only":
-		args = append(args, "-map", "0:v:0", "-an", "-c:v", "copy")
+		args = append(args, "-map", "0:V:0", "-an", "-c:v", "copy")
 	case "merge":
-		args = append(args, "-map", "0:v:0", "-map", "1:a:0", "-c", "copy")
+		args = append(args, "-map", "0:V:0", "-map", "1:a:0", "-c", "copy")
 	}
-	args = append(args, "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn")
+	args = append(args, "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1", "-sn", "-dn")
 	for _, key := range []string{"title", "artist", "album", "track", "date"} {
 		if s := display(req.Metadata[key], 256); s != "" {
 			args = append(args, "-metadata", key+"="+s)
@@ -439,7 +500,7 @@ wait:
 		return empty, ctx.Err()
 	}
 	if e != nil {
-		return empty, errors.New("local media processing failed; original input files were retained")
+		return empty, processingFailure(diag.String())
 	}
 	if !unchanged(input) || !unchanged(pinnedInput) || req.Mode == "merge" && (!unchanged(audio) || !unchanged(pinnedAudio)) {
 		return empty, errors.New("media input changed during processing")
@@ -457,19 +518,48 @@ wait:
 	if req.Mode == "audio-only" && (ov != 0 || oa != 1) || req.Mode == "video-only" && (ov != 1 || oa != 0) || req.Mode == "merge" && (ov != 1 || oa != 1) {
 		return empty, errors.New("processed output stream layout did not match request")
 	}
+	artworkCount := 0
+	for _, stream := range doc.Streams {
+		if stream.Disposition.AttachedPic != 0 {
+			artworkCount++
+			if stream.CodecName != "mjpeg" || stream.Width != coverWidth || stream.Height != coverHeight {
+				return empty, errors.New("embedded artwork dimensions or codec did not match request")
+			}
+		}
+	}
+	if len(req.CoverJPEG) > 0 && artworkCount != 1 || len(req.CoverJPEG) == 0 && artworkCount != 0 {
+		return empty, errors.New("embedded artwork did not match request")
+	}
+	metadataRequested, metadataEmbedded := verifiedOutputMetadata(doc.Format.Tags, req.Metadata)
 	gotDuration := doc.duration()
 	if duration > 0 && (gotDuration <= 0 || math.Abs(gotDuration-duration) > max(1.0, duration*.08)) {
 		return empty, errors.New("processed output duration did not match source")
 	}
-	f, e := os.Open(stage)
+	f, e := os.OpenFile(stage, os.O_RDWR, 0)
 	if e != nil {
 		return empty, e
 	}
 	h := sha256.New()
 	n, e := hashContext(ctx, h, f)
-	f.Close()
+	if e == nil {
+		e = f.Sync()
+	}
+	ce := f.Close()
+	if e == nil {
+		e = ce
+	}
 	if e != nil || n != processed.stat.Size() || !unchanged(processed) {
 		return empty, errors.New("processed output verification failed")
+	}
+	if e = ctx.Err(); e != nil {
+		empty.State = "cancelled"
+		return empty, e
+	}
+	receipt := ProcessingResult{Path: dest, SizeBytes: n, SHA256: hex.EncodeToString(h.Sum(nil)), DurationSeconds: gotDuration, VideoCodec: vc, AudioCodec: ac, ArtworkEmbedded: artworkCount == 1, MetadataRequested: metadataRequested, MetadataEmbedded: metadataEmbedded, State: "committing"}
+	if req.BeforeCommit != nil {
+		if e = req.BeforeCommit(receipt); e != nil {
+			return empty, e
+		}
 	}
 	if e = ctx.Err(); e != nil {
 		empty.State = "cancelled"
@@ -480,7 +570,8 @@ wait:
 		return empty, errors.New("could not move output without replacing an existing file")
 	}
 	processState(progress, "completed", n, gotDuration, "Local output verified")
-	return ProcessingResult{Path: dest, SizeBytes: n, SHA256: hex.EncodeToString(h.Sum(nil)), DurationSeconds: gotDuration, VideoCodec: vc, AudioCodec: ac, State: "completed"}, nil
+	receipt.State = "completed"
+	return receipt, nil
 }
 func hashContext(ctx context.Context, w io.Writer, r io.Reader) (int64, error) {
 	var n int64
@@ -507,4 +598,24 @@ func hashContext(ctx context.Context, w io.Writer, r io.Reader) (int64, error) {
 			return n, e
 		}
 	}
+}
+
+// Return actionable media tool failures without leaking private local paths or
+// unbounded raw diagnostics. A failed stage never publishes a final output.
+func processingFailure(raw string) error {
+	v := strings.ToLower(raw)
+	msg := "Local media processing failed"
+	switch {
+	case strings.Contains(v, "unknown encoder") || strings.Contains(v, "encoder not found"):
+		msg = "Selected FFmpeg build lacks the required encoder"
+	case strings.Contains(v, "not supported in container") || strings.Contains(v, "could not find tag") || strings.Contains(v, "codec not currently supported"):
+		msg = "Selected streams cannot be copied into this output container"
+	case strings.Contains(v, "invalid data") || strings.Contains(v, "moov atom not found"):
+		msg = "Source media could not be decoded or has incomplete container data"
+	case strings.Contains(v, "no space left"):
+		msg = "Storage ran out of free space during media processing"
+	case strings.Contains(v, "permission denied"):
+		msg = "Permission denied while accessing local media"
+	}
+	return errors.New(msg + "; original input files were retained")
 }

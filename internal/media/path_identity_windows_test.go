@@ -96,7 +96,20 @@ func TestWindowsComponentDirectoryRejectsActualJunction(t *testing.T) {
 	}
 	via := filepath.Join(link, "nested")
 	resolved, e = filepath.EvalSymlinks(via)
-	if e != nil || sameCleanPath(resolved, via) {
-		t.Fatal("intermediate directory junction accepted", e)
+	if e == nil && sameCleanPath(resolved, via) {
+		t.Fatal("intermediate directory junction accepted as canonical directory")
+	}
+	if e != nil {
+		// Some real Windows junction/short-alias combinations fail to resolve
+		// a nested path. The operation must still fail closed, not count OS
+		// rejection as acceptance; check the actual component API below.
+		t.Logf("nested junction resolution was rejected by the OS: %v", e)
+	}
+	if release, e := componentLock(via, false, true); e == nil {
+		release()
+		t.Fatal("intermediate junction created managed component storage")
+	}
+	if _, e = os.Stat(filepath.Join(sub, "yt-dlp")); !os.IsNotExist(e) {
+		t.Fatal("rejected intermediate junction wrote to its real target", e)
 	}
 }

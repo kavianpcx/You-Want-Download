@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class ReviewHandler(SimpleHTTPRequestHandler):
     def translate_path(self,path):
         if path.startswith('/application-brand-') and path.endswith('.svg') or path in ('/theme-tokens.css','/application-brand.css','/application-brand.png','/pink-brand.svg','/pink-pointer.svg','/design-v2.css','/design-v2-system.css','/design-v2-scrollbars.css',
-                    '/locale-copy.js','/design-v2-locales.js','/localization.js','/file-icons.js'):
+                    '/locale-copy.js','/design-v2-locales.js','/next-locales.js','/localization.js','/file-icons.js'):
             return str(ROOT/'frontend'/'dist'/path.lstrip('/'))
         return super().translate_path(path)
 

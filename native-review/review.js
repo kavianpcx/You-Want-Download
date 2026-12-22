@@ -123,6 +123,7 @@
    const capture=Boolean(model.captureId);if(capture){captureSize=Number(model.captureLength)||0;byId('capture-priority-field').hidden=false;document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Confirm destination, queue and priority. Cancel leaves this download unstarted.'}
    if (['cinema','light','cute','black','matrix'].includes(model.theme)) document.documentElement.dataset.theme=model.theme;
    const modern=window.ywdNativeReviewV2?.setup(model);
+   if(capture){document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Confirm destination, queue and priority. Cancel leaves this download unstarted.'}
    if(model.links.length>32)await yieldForPaint();
    const fragment=document.createDocumentFragment();
    let sliceStart=performance.now();
