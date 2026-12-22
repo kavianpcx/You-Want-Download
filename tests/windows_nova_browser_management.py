@@ -8,6 +8,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+import traceback
 import winreg
 
 import psutil
@@ -58,6 +59,56 @@ def clipboard_text():
         return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT) if win32clipboard.IsClipboardFormatAvailable(win32con.CF_UNICODETEXT) else ''
     finally:win32clipboard.CloseClipboard()
 
+
+
+def setup_button_now(app,name):
+    return next((x for x in app.descendants(control_type='Button')
+        if x.window_text()==name and x.is_enabled()),None)
+
+
+def setup_button(app,name,timeout=12):
+    # WebView2's accessible tree can expose an enabled real HTML button
+    # outside the currently scrolled panel viewport. Visibility alone is
+    # not a reliable test of whether Manual setup is already expanded.
+    return wait(lambda:setup_button_now(app,name),
+        'Prepared native setup control unavailable: '+name,timeout)
+
+
+def reveal_setup_button_by_tab(app,name):
+    # Some provider builds virtualize the offscreen accessible subtree.
+    # Visible Manual setup starts a short, predictable keyboard tab order;
+    # Tab, unlike Space, cannot accidentally trigger another operation.
+    def start_focus():
+        app.set_focus();manual=setup_button(app,'Manual setup',2);manual.set_focus()
+        return ctypes.windll.user32.GetForegroundWindow()==app.handle and manual.element_info.element.CurrentHasKeyboardFocus
+    wait(start_focus,'Manual setup did not retain keyboard focus',8)
+    for _ in range(12):
+        control=setup_button_now(app,name)
+        if control:return control
+        assert ctypes.windll.user32.GetForegroundWindow()==app.handle,'App lost foreground during setup keyboard navigation'
+        send_keys('{TAB}',pause=.12)
+    raise AssertionError('Prepared native setup control absent after keyboard navigation: '+name)
+
+
+def activate_setup_button(app,name):
+    # Use genuine focused keyboard activation: WebView2 may omit Invoke
+    # for ARIA-expanded or offscreen buttons. Setting focus on the actual
+    # target scrolls the panel into view. Never send input to the asynchronously
+    # launched browser or to a different accessible element.
+    def focused():
+        app.set_focus()
+        control=setup_button_now(app,name) or reveal_setup_button_by_tab(app,name)
+        control.set_focus()
+        if ctypes.windll.user32.GetForegroundWindow()!=app.handle:
+            return False
+        if not control.element_info.element.CurrentHasKeyboardFocus:
+            return False
+        return control
+    control=wait(focused,'Exact setup control did not retain keyboard focus: '+name,10)
+    assert control.element_info.element.CurrentHasKeyboardFocus
+    assert ctypes.windll.user32.GetForegroundWindow()==app.handle
+    send_keys('{SPACE}',pause=.12)
+    return control
 
 def native_address(wnd):
     # Read the address bar of the real browser window, not title nor process
@@ -323,21 +374,22 @@ def run(exe,out):
                         result['primary_opened_selected_browser']=True
                         app.set_focus()
                         # The compact dialog keeps fallback controls under Manual.
-                        manual=wait(lambda:next((x for x in app.descendants(control_type='Button')
-                            if x.is_visible() and x.is_enabled() and x.window_text()=='Manual setup'),None),
-                            'Manual fallback remains unavailable after preparation',20)
-                        if not any(x.is_visible() and x.window_text()=='Copy folder path'
-                                   for x in app.descendants(control_type='Button')):
-                            # A just-launched real browser may asynchronously take foreground.
-                            # Invoke the actual accessible desktop disclosure, not a screen
-                            # coordinate that may now belong to the browser. The subsequent
-                            # visible child and clipboard change still prove the UI action.
-                            manual.invoke()
-                        folder_copy=wait(lambda:next((x for x in app.descendants(control_type='Button')
-                            if x.is_visible() and x.is_enabled() and x.window_text()=='Copy folder path'),None),
-                            'Manual disclosure did not reveal the prepared folder action',20)
+                        setup_button(app,'Manual setup',20)
+                        # Setup can already expand Manual (as observed in both
+                        # P6 screenshots). Do not collapse it merely because
+                        # a child is offscreen. Wait for the prepared tree;
+                        # only open the disclosure if no enabled child exists.
+                        if not setup_button_now(app,'Copy folder path') and not setup_button_now(app,'Copy address'):
+                            try:
+                                wait(lambda:setup_button_now(app,'Copy folder path') or setup_button_now(app,'Copy address'),
+                                     'Prepared Manual subtree not yet exposed',3)
+                            except AssertionError:
+                                activate_setup_button(app,'Manual setup')
+                        # If Copy address is visible while the folder action is
+                        # below the viewport, Manual is already expanded.
+                        # Tab reveals the actual folder button if necessary.
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                        folder_copy.invoke()
+                        activate_setup_button(app,'Copy folder path')
                         wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
                             'Prepared path was not copied by the native application',8)
                         folder=Path(wait(clipboard_text,'Prepared extension directory missing from clipboard',5))
@@ -356,7 +408,7 @@ def run(exe,out):
                         # Verify the separate fallback, then verify the combined
                         # action copies the correct address on both cold and warm starts.
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                        pick(app,'Copy address',('Button',)).invoke()
+                        activate_setup_button(app,'Copy address')
                         wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
                             'Application did not place a fresh browser URL on the clipboard',5)
                         copied=wait(clipboard_text,'Application did not place the browser URL on the clipboard',5)
@@ -369,7 +421,7 @@ def run(exe,out):
                             if phase=='warm':assert known,'Browser was not already open for the warm check'
                             app.set_focus()
                             sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                            pick(app,'Copy address and open browser',('Button',)).invoke()
+                            activate_setup_button(app,'Copy address and open browser')
                             wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
                                 f'{bid} {phase}: clipboard was not updated by combined action',8)
                             assert wait(clipboard_text,'Address missing from clipboard',5)==expected
@@ -435,7 +487,7 @@ def run(exe,out):
                         result['status']='passed'
                     except Exception as e:
                         windows=current_windows(desk,image)
-                        result.update(status='failed',error=f'{type(e).__name__}: {e}',
+                        result.update(status='failed',error=f'{type(e).__name__}: {e}',traceback=traceback.format_exc(),
                                       browser_titles=[w.window_text() for w in windows],
                                       visible_onboarding_controls=[
                                           {'kind': c.element_info.control_type, 'name': c.window_text()[:100]}

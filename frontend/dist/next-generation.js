@@ -331,7 +331,7 @@
  function mountOriginalCommands(){
   if(root.dataset.interfaceDesign==='v2'||document.getElementById('next-original-command-open'))return;
   const parent=document.querySelector('[data-command="search"]')?.parentElement;if(!parent)return;
-  const entry=node('button','next-original-command-open');entry.type='button';entry.append(node('span','','Commands'),node('kbd','','Ctrl+K'));entry.addEventListener('click',()=>{const menu=entry.closest('details');if(menu)menu.open=false;openOriginalCommands(menu?.querySelector('summary')||entry)});parent.append(entry)
+  const entry=node('button','next-original-command-open');entry.type='button';entry.append(icon('search'),node('span','','Commands'),node('kbd','','Ctrl+K'));entry.addEventListener('click',()=>{const menu=entry.closest('details');if(menu)menu.open=false;openOriginalCommands(menu?.querySelector('summary')||entry)});parent.append(entry)
  }
  Promise.resolve(window.ywdStartupReady).then(mountOriginalCommands).catch(()=>{});
  document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&root.dataset.interfaceDesign!=='v2'){const shown=document.getElementById('next-original-command-palette');if(shown?.open){e.preventDefault();shown.close()}else if(!document.querySelector('dialog[open]')){e.preventDefault();openOriginalCommands()}}});

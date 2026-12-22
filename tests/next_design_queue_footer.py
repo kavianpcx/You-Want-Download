@@ -33,8 +33,26 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'fronten
             # Real pointer drag through each independent center at the reported
             # compact size after ordinary scrolling. Save must stay reachable
             # and the footer must never intercept either marker or interval.
-            timeline=page.locator('#queue-timeline');timeline.evaluate("e=>e.scrollIntoView({block:'center'})");page.wait_for_timeout(80)
+            timeline=page.locator('#queue-timeline')
             start=timeline.locator('[data-event=start]');stop=timeline.locator('[data-event=stop]');band=timeline.locator('.queue-timeline-band[role=slider]')
+            # The compact native window initially clips the lower Stop marker.
+            # Test actual ordinary wheel reveal without scrolling a hidden
+            # control by script or focusing it first. Only the reset is setup.
+            scroller.evaluate('e=>e.scrollTop=0')
+            for _ in range(12):
+                geometry=timeline.evaluate('''t=>{
+                    const s=t.closest('.v2-queue-schedule-scroll').getBoundingClientRect();
+                    const f=document.getElementById('queue-schedule-actions').getBoundingClientRect();
+                    const controls=[...t.querySelectorAll('[data-event=start],[data-event=stop],.queue-timeline-band[role=slider]')];
+                    const r=controls.map(e=>e.getBoundingClientRect());const band=t.querySelector('.queue-timeline-band[role=slider]').getBoundingClientRect();
+                    return {top:s.top,bottom:Math.min(s.bottom,f.top-3),minTop:Math.min(...r.map(x=>x.top)),maxBottom:Math.max(...r.map(x=>x.bottom)),
+                        x:band.x+band.width/2,y:Math.min(s.bottom-12,s.top+45),visible:controls.length===3&&controls.every((e,i)=>{
+                        const x=r[i].x+r[i].width/2,y=r[i].y+r[i].height/2,hit=document.elementFromPoint(x,y);
+                        return r[i].top>s.top&&r[i].bottom<Math.min(s.bottom,f.top-3)&&(hit===e||e.contains(hit));})}
+                }''')
+                if geometry['visible']:break
+                page.mouse.move(geometry['x'],geometry['y']);page.mouse.wheel(0,-120 if geometry['minTop']<geometry['top'] else 120);page.wait_for_timeout(200)
+            else:raise AssertionError((w,h,'ordinary wheel did not reveal timeline',geometry))
             def minute(track):return int(track.get_attribute('aria-valuenow'))
             def hit(track):
                 assert track.evaluate('''e=>{const r=e.getBoundingClientRect(),s=e.closest('.v2-queue-schedule-scroll').getBoundingClientRect(),f=document.getElementById('queue-schedule-actions').getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);return y>=s.top&&y<=s.bottom&&y<f.top&&(hit===e||e.contains(hit))}'''),(w,h,track.bounding_box(),scroller.bounding_box())

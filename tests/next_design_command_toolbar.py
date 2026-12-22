@@ -18,10 +18,17 @@ def toolbar(page):
 
 def run(page,url,design):
     print("Testing",design,flush=True)
-    page.add_init_script(BRIDGE+NEXT_BRIDGE+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{design}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{window.designReady=true}};")
+    page.add_init_script(BRIDGE+NEXT_BRIDGE+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{design}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{window.designReady=true}};window.go.main.App.ListDownloadTags=async()=>[{{name:'Fixture tag',jobIds:['older']}}];window.go.main.App.ListDownloadCategories=async()=>[{{name:'Fixture category',jobIds:['complete']}}];")
     page.goto(url+'?existing');expect(page.locator('[data-id=older]')).to_be_visible()
     if design=='original':
-        menu(page);page.locator('#next-original-command-open').click()
+        menu(page)
+        commands=page.get_by_role('button',name='Commands Ctrl+K',exact=True)
+        expect(commands.locator('svg use')).to_have_attribute('href','#i-search')
+        expect(commands.locator('svg')).to_have_attribute('aria-hidden','true')
+        customize=page.get_by_role('button',name='Customize toolbar…',exact=True)
+        expect(customize.locator('svg use')).to_have_attribute('href','#i-sliders')
+        expect(customize.locator('svg')).to_have_attribute('aria-hidden','true')
+        commands.click()
         palette=page.get_by_role('dialog',name='Commands');expect(palette).to_be_visible();expect(palette.get_by_role('combobox')).to_be_focused()
         expect(palette.get_by_role('option',name='Create queue Queue')).to_be_visible();expect(palette.get_by_role('option',name='Open Media Tools')).to_be_visible()
         palette.get_by_role('combobox').press('Escape');expect(palette).to_have_count(0);expect(page.locator('.menu summary').filter(has_text='View')).to_be_focused()
@@ -32,6 +39,19 @@ def run(page,url,design):
         page.reload();expect(page.locator('[data-id=older]')).to_be_visible();expect(page.locator('.action-strip .transfer-actions')).to_be_hidden()
         menu(page,'Downloads');expect(page.locator('button[data-command="pause-all"]')).to_be_visible();page.locator('.menu summary').filter(has_text='Downloads').click()
         dialog=toolbar(page);dialog.get_by_role('button',name='Reset').click();expect(dialog.get_by_role('button',name='Apply')).to_be_enabled();dialog.get_by_role('button',name='Apply').click();expect(page.locator('.action-strip .transfer-actions')).to_be_visible()
+    # Named views guarantee one visible actual row, not only a scope heading.
+    for title,filename,other in (('Fixture tag','Existing.zip','Complete.zip'),('Fixture category','Complete.zip','Existing.zip')):
+        page.locator('[data-view=collections]').click()
+        card=page.locator('.next-collection-card').filter(has_text=title)
+        expect(card).to_contain_text('1 files')
+        expect(card.get_by_role('button',name='Delete')).to_have_count(0)
+        card.get_by_role('button',name='View downloads').click()
+        expect(page.locator('#next-collection-scope')).to_contain_text('Collection: '+title)
+        expect(page.get_by_role('checkbox',name='Select '+filename,exact=True)).to_be_visible()
+        expect(page.get_by_role('checkbox',name='Select '+other,exact=True)).to_have_count(0)
+        expect(page.get_by_role('checkbox',name='Select Failed.zip',exact=True)).to_have_count(0)
+        expect(page.locator('#download-list .download-row')).to_have_count(1)
+        page.get_by_role('button',name='Show all downloads').click()
     # Global search must reset both explicit collection scope and local type filter.
     page.locator('[data-view=collections]').click();page.locator('.next-collection-card').filter(has_text='Documents').get_by_role('button',name='View downloads').click()
     expect(page.locator('#next-collection-scope')).to_be_visible();expect(page.locator('[data-id=failed]')).to_have_count(0)
@@ -48,4 +68,4 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
         for design in ('original','v2'):
             page=browser.new_page(viewport={'width':1024,'height':690});run(page,f'http://127.0.0.1:{server.server_port}/',design);page.close()
         browser.close()
-print('PASS: Original discoverable command palette, group/keyboard/focus, toolbar cancel/apply/reset/reload and preserved menu actions; global search across hidden collection/type filters in both designs.')
+print('PASS: Original discoverable command palette, group/keyboard/focus, toolbar cancel/apply/reset/reload and preserved menu actions; named tag/category scope exposes only its exact file checkbox, and global search across hidden collection/type filters in both designs.')

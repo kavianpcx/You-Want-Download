@@ -162,7 +162,23 @@ def run(exe,out):
                     pick(w,'Fixture documents',('Text','Heading','Header'),False,8);shot('created-collection');case['collection_create']='pass'
                     for title,filename,case_id in [('Fixture tag',names[0],'tag_view'),('Fixture category',names[1],'category_view')]:
                         scope=container(title,'View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in scope.descendants(control_type='Button')),'Built-in named view offers destructive collection action'
-                        act('View downloads',scope=scope);text_found('Collection: '+title);text_found(filename,prefix=True);shot(case_id+'-filtered')
+                        act('View downloads',scope=scope);text_found('Collection: '+title)
+                        # WebView2 can flatten table-cell static text into the
+                        # accessibility row. Every real row exposes an exact
+                        # accessible selection checkbox (shared by both layouts).
+                        # Require the expected actual row, and no unrelated
+                        # fixture rows, rather than only the collection title.
+                        try:
+                            control('Select '+filename,('CheckBox',))
+                            for other in names:
+                                if other!=filename:
+                                    assert not any(c.window_text()=='Select '+other and c.is_visible()
+                                                   for c in w.descendants(control_type='CheckBox')), 'Unexpected file in filtered collection: '+other
+                        except Exception:
+                            shot(case_id+'-row-control-diagnostic')
+                            case[case_id+'_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible()) for c in w.descendants() if c.window_text()][:180]
+                            raise
+                        shot(case_id+'-filtered')
                         verify_held();case[case_id]='pass';act('Show all downloads');nav('Collections')
                     built=container('Large files','View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in built.descendants(control_type='Button')),'Virtual view offers Delete'
                     act('View downloads',scope=built);text_found('Collection: Large files');shot('virtual-large-files-empty');verify_held();case['virtual_view']='pass';act('Show all downloads');nav('Collections')

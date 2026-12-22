@@ -105,7 +105,17 @@ func computeRecommendations(r *Result) {
 				break
 			}
 		}
-		r.Recommendations = append(r.Recommendations, Recommendation{Mode: mode, Kind: "recommended", FormatID: rec.ID}, Recommendation{Mode: mode, Kind: "original", FormatID: best.ID})
+		// Prefer a verified publisher-original representation when one exists.
+		// Other sources expose original streams without a distinct publisher
+		// original; retaining the best eligible stream avoids transcoding.
+		original := best
+		for _, f := range all {
+			if f.ID == "original" {
+				original = f
+				break
+			}
+		}
+		r.Recommendations = append(r.Recommendations, Recommendation{Mode: mode, Kind: "recommended", FormatID: rec.ID}, Recommendation{Mode: mode, Kind: "original", FormatID: original.ID})
 		if r.RecommendedFormatID == "" {
 			r.RecommendedFormatID = rec.ID
 		}

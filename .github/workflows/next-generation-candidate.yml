@@ -56,6 +56,7 @@ jobs:
           python tests/next_phase2_columns_ui.py
           python tests/next_design_shell.py
           python tests/next_design_columns_selection.py
+          python tests/next_design_inspector_resize.py
           python tests/next_design_queue_footer.py
           python tests/next_design_summary_stability.py
           python tests/next_design_toolbar_stability.py
@@ -353,6 +354,13 @@ jobs:
         run: |
           ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
             python tests/windows_next_mediajobs_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Media-Jobs
+          }
+      - name: Verify native packaged licensed Wikimedia page to original download
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'media-jobs' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_next_wikimedia_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Wikimedia-Page
           }
       - uses: actions/upload-artifact@v4
         if: always()

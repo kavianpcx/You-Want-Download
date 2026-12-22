@@ -679,6 +679,12 @@
  const detailsHead=panel.querySelector('.details-head');
  const detailsIdentity=el('div','v2-details-identity'), detailsGlyph=el('span','v2-details-glyph');
  const inspectorTitle=el('h2','v2-inspector-title','Download details');
+ inspectorTitle.id='v2-inspector-title';
+ // This is a persistent inspector landmark, not an anonymous layout group.
+ // Its accessible name follows the actual selected filename through both the
+ // docked and full-width presentation, including resize and live updates.
+ panel.setAttribute('role','region');panel.setAttribute('aria-labelledby','v2-inspector-title details-title');
+ $('details-title').setAttribute('data-no-translate','');
  detailsHead.prepend(inspectorTitle);
  const detailsName=el('div','v2-inspector-name'),detailsMeta=el('div','v2-inspector-meta');
  detailsHead.classList.add('v2-inspector-heading');
