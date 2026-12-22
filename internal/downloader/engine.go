@@ -101,6 +101,7 @@ type Job struct {
 	QueueRetryCount     int          `json:"queueRetryCount,omitempty"`
 }
 type Snapshot struct {
+	TrafficSchedule TrafficSchedule `json:"trafficSchedule,omitempty"`
 	TrafficProfiles TrafficProfiles `json:"trafficProfiles,omitempty"`
 	PriorityCursor  int             `json:"priorityCursor,omitempty"`
 	FirstAdmission  bool            `json:"firstAdmission,omitempty"`
@@ -135,6 +136,7 @@ type Engine struct {
 	settings                 Settings
 	trafficMode              string
 	trafficProfiles          TrafficProfiles
+	trafficSchedule          TrafficSchedule
 	priorityCursor           int
 	firstAdmission           bool
 	stateFile                string
@@ -214,6 +216,12 @@ func (e *Engine) Init() error {
 		}
 		e.trafficProfiles = storedTrafficProfiles(stored.TrafficProfiles, e.settings, stored.TrafficMode)
 		e.trafficMode = storedTrafficMode(stored.TrafficMode)
+		schedule, scheduleErr := normalizeTrafficSchedule(stored.TrafficSchedule)
+		if scheduleErr != nil {
+			e.mu.Unlock()
+			return fmt.Errorf("invalid saved traffic schedule: %w", scheduleErr)
+		}
+		e.trafficSchedule = schedule
 		if stored.PriorityCursor >= 0 && stored.PriorityCursor < len(priorityCycle) {
 			e.priorityCursor = stored.PriorityCursor
 		}
@@ -289,7 +297,7 @@ func (e *Engine) loop() {
 	}
 }
 func (e *Engine) snapshotLocked(withTransferDiagnostics bool) Snapshot {
-	s := Snapshot{TrafficMode: storedTrafficMode(e.trafficMode), TrafficProfiles: storedTrafficProfiles(e.trafficProfiles, e.settings, e.trafficMode), PriorityCursor: e.priorityCursor, FirstAdmission: e.firstAdmission, Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
+	s := Snapshot{TrafficSchedule: e.trafficSchedule.clone(), TrafficMode: storedTrafficMode(e.trafficMode), TrafficProfiles: storedTrafficProfiles(e.trafficProfiles, e.settings, e.trafficMode), PriorityCursor: e.priorityCursor, FirstAdmission: e.firstAdmission, Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
 	for i := range s.Queues {
 		if policy := s.Queues[i].WeeklySchedule; policy != nil {
 			cp := *policy
@@ -1058,11 +1066,13 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	settings := trafficSettings(e.settings, e.trafficMode, e.trafficProfiles)
 	settings.SpeedLimitKiB = stricterSpeed(settings.SpeedLimitKiB, j.SpeedLimitKiB)
 	settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
+	schedule := e.trafficSchedule.clone()
 	appliedSpeed := settings.SpeedLimitKiB
 	if j.BrowserPin != nil && j.BrowserPin.Prefix != (browserOwnedPrefix{}) {
 		appliedSpeed = 0
+		schedule = TrafficSchedule{}
 	}
-	meter := &transferMeter{configuredMax: settings.Segments, appliedSpeedLimitKiB: appliedSpeed}
+	meter := &transferMeter{configuredMax: settings.Segments, appliedSpeedLimitKiB: appliedSpeed, schedule: schedule}
 	j.transferMeter = meter
 	ctx = context.WithValue(ctx, transferMeterKey{}, meter)
 	mirror := j.MirrorURL != ""
@@ -1420,10 +1430,7 @@ func (e *Engine) downloadAttempt(ctx context.Context, j *Job, settings Settings,
 		jobs <- i
 	}
 	close(jobs)
-	var limiter *transferLimiter
-	if settings.SpeedLimitKiB >= 64 {
-		limiter = &transferLimiter{bytesPerSecond: int64(settings.SpeedLimitKiB) * 1024}
-	}
+	limiter := newTransferLimiter(ctx, settings.SpeedLimitKiB)
 	var pacing *adaptivePacer
 	if adaptive && workers > 16 {
 		pacing = newAdaptivePacer(workers)

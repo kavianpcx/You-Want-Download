@@ -116,6 +116,8 @@ func trafficSettings(s Settings, mode string, p TrafficProfiles) Settings {
 }
 
 type TrafficState struct {
+	Schedule                TrafficSchedule `json:"schedule"`
+	ScheduledSpeedLimitKiB  int             `json:"scheduledSpeedLimitKiB"`
 	Mode                    string          `json:"mode"`
 	Profiles                TrafficProfiles `json:"profiles"`
 	ConfiguredConcurrency   int             `json:"configuredConcurrency"`
@@ -135,7 +137,10 @@ func (e *Engine) TrafficState() TrafficState {
 	cfg := e.settings
 	profiles := storedTrafficProfiles(e.trafficProfiles, cfg, e.trafficMode)
 	effective := trafficSettings(cfg, e.trafficMode, profiles)
+	scheduled := e.trafficSchedule.speedAt(time.Now())
+	effective.SpeedLimitKiB = stricterSpeed(effective.SpeedLimitKiB, scheduled)
 	return TrafficState{
+		Schedule: e.trafficSchedule.clone(), ScheduledSpeedLimitKiB: scheduled,
 		Mode: storedTrafficMode(e.trafficMode), Profiles: profiles,
 		ConfiguredConcurrency: cfg.Concurrency, EffectiveConcurrency: effective.Concurrency,
 		ConfiguredConnections: cfg.Segments, EffectiveConnections: effective.Segments,

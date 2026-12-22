@@ -68,16 +68,39 @@ def run(exe,out):
                         assert user32.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,width,height,0x04)
                         time.sleep(.25)
                     def control(label,kinds=('Button',),scope=None,prefix=False):
-                        target=pick(scope or w,label,kinds,prefix,12)
+                        # Accessible controls below a scroll viewport legitimately report
+                        # IsOffscreen. Find the real UIA node first, scroll its own container,
+                        # then require visibility before acting. Never use DOM injection.
+                        surface=scope or w
+                        def find_any():
+                            matches=[c for c in surface.descendants() if c.element_info.control_type in kinds and
+                                    (c.window_text()==label or prefix and c.window_text().startswith(label))]
+                            return next((c for c in matches if c.is_visible()),None) or next(iter(matches),None)
+                        target=find_any()
+                        if target is None:
+                            # Offscreen AX descendants are not guaranteed to be enumerated
+                            # by every WebView2 version. Scroll the visible content only.
+                            frame=w.rectangle()
+                            for _ in range(6):
+                                mouse.scroll(coords=(frame.left+frame.width()*3//4,frame.top+frame.height()*2//3),wheel_dist=-3);time.sleep(.18)
+                                target=find_any()
+                                if target is not None:break
+                        if target is None:target=wait(find_any,'Native accessible control not exposed: '+label,6)
                         try:target.iface_scroll_item.ScrollIntoView()
-                        except (AttributeError,NoPatternInterfaceError):pass
-                        # UIA may expose an offscreen control before the native WebView
-                        # scroll position catches up. Focus is a genuine accessible action.
+                        except Exception:pass
                         rect=target.rectangle();frame=w.rectangle()
-                        if rect.top<frame.top or rect.bottom>frame.bottom:
-                            try:target.set_focus();time.sleep(.12)
+                        if not target.is_visible() or rect.top<frame.top or rect.bottom>frame.bottom:
+                            try:target.set_focus();time.sleep(.15)
                             except Exception:pass
-                        return target
+                        # Some WebView2 text/buttons do not implement ScrollItem. Bring the
+                        # actual focused control into view with ordinary wheel input, bounded.
+                        for _ in range(5):
+                            target=find_any() or target;rect=target.rectangle();frame=w.rectangle()
+                            if target.is_visible() and rect.top>=frame.top and rect.bottom<=frame.bottom:break
+                            if rect.top<frame.top:direction=3
+                            else:direction=-3
+                            mouse.scroll(coords=(frame.left+frame.width()*3//4,frame.top+frame.height()*2//3),wheel_dist=direction);time.sleep(.2)
+                        return pick(surface,label,kinds,prefix,5)
                     def act(label,kinds=('Button',),scope=None,prefix=False):
                         target=control(label,kinds,scope,prefix);target.click_input();return target
                     def enter(label,value,kinds=('Edit',),scope=None):
@@ -105,8 +128,22 @@ def run(exe,out):
                     pick(w,'Open in Spotify',('Button',),False,12)
                     assert not any(c.window_text()=='Download media' and c.is_visible() and c.is_enabled() for c in w.descendants()),'Spotify incorrectly offers protected media download'
                     shot('spotify-metadata-only');case['spotify_no_download']='pass'
+                    # Clear the metadata preview before opening tools. The P4 native
+                    # screenshot places the collapsed optional-tools heading near the
+                    # bottom of a scrollable viewport; the absent button may be offscreen.
+                    # Keep the actual visibility assertion after ordinary scrolling. Clearing is a real
+                    # ordinary edit and must remove the obsolete result before continuing.
+                    url_field=control('Media URL',('Edit',));url_field.click_input();send_keys('^a{BACKSPACE}',pause=.08)
+                    wait(lambda:not any(c.window_text()=='Open in Spotify' and c.is_visible() for c in w.descendants()),'Obsolete media result not cleared',8)
                     # No remote source extraction and no tool download/install in this lane.
-                    act('Optional media components',disclosure);text_found('yt-dlp');control('Review install',('Button',));shot('optional-media-component-status-no-install');text_found('FFmpeg');act('Optional media components',disclosure)
+                    act('Optional media components',disclosure);text_found('yt-dlp')
+                    try:
+                        control('Review install',('Button',));shot('optional-media-component-status-no-install');text_found('FFmpeg')
+                    except Exception:
+                        shot('optional-component-control-not-found-diagnostic')
+                        case['optional_component_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible()) for c in w.descendants() if c.window_text()][:180]
+                        raise
+                    act('Optional media components',disclosure)
                     # Exact component availability / launch route only. Opening a review
                     # may contact publisher metadata, so do not click Review install here.
                     act('Media presets',disclosure);act('New preset');enter('Name','Fixture audio preference')
@@ -144,7 +181,18 @@ def run(exe,out):
                         custom_group=custom_group.parent()
                     enter('Per-file ceiling (KiB/s; 0 = unlimited)','128',('Edit','Spinner'),scope=custom_group)
                     act('Apply traffic limits');wait(lambda:json.loads(db.read_text()).get('trafficProfiles',{}).get('custom',{}).get('speedLimitKiB')==128,'Custom traffic profile not saved',10)
-                    shot('network-traffic-profiles');verify_held();case['traffic_profiles']='pass';nav('Collections')
+                    shot('network-traffic-profiles');verify_held();case['traffic_profiles']='pass'
+                    # Real timed-ceiling control persists the selected local-clock
+                    # interval; held transfers must stay held. Pacing is separately
+                    # measured by the actual HTTP engine regression.
+                    text_found('Timed per-file ceiling')
+                    act('Enable weekly ceiling',('CheckBox',))
+                    act('Apply timed ceiling')
+                    def timed_saved():
+                        value=json.loads(db.read_text()).get('trafficSchedule',{})
+                        return value.get('enabled') and value.get('startMinute')==1320 and value.get('endMinute')==360 and value.get('speedLimitKiB')==512 and value.get('weekdays')==list(range(7))
+                    wait(timed_saved,'Timed ceiling configuration was not saved',10)
+                    shot('network-timed-ceiling');verify_held();case['timed_ceiling_persistence']='pass';nav('Collections')
                     # Change traffic mode through the actual status selector and verify its persisted state later.
                     traffic=pick(w,'Traffic mode',('ComboBox','Button'),False,8);traffic.click_input();send_keys('{HOME}{DOWN}{DOWN}{ENTER}',pause=.12) # Balanced → Maximum → Background
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode was not persisted',8)
@@ -181,6 +229,7 @@ def run(exe,out):
                     # Restart actual package and check collection & traffic configuration survives.
                     stop();w=launch();nav('Collections');pick(w,'Fixture documents',('Text','Heading','Header'),False,12)
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode reset on app restart',8)
+                    wait(timed_saved,'Timed ceiling reset on application restart',8)
                     # Only the exact created manual card has this title; locate its action,
                     # not a generic Delete control that could target another collection.
                     title=pick(w,'Fixture documents',('Text','Heading','Header'),False,8);card=title.parent()

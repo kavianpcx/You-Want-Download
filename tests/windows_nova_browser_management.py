@@ -328,10 +328,16 @@ def run(exe,out):
                             'Manual fallback remains unavailable after preparation',20)
                         if not any(x.is_visible() and x.window_text()=='Copy folder path'
                                    for x in app.descendants(control_type='Button')):
-                            manual.click_input()
-                        pick(app,'Copy folder path',('Button',),timeout=20)
+                            # A just-launched real browser may asynchronously take foreground.
+                            # Invoke the actual accessible desktop disclosure, not a screen
+                            # coordinate that may now belong to the browser. The subsequent
+                            # visible child and clipboard change still prove the UI action.
+                            manual.invoke()
+                        folder_copy=wait(lambda:next((x for x in app.descendants(control_type='Button')
+                            if x.is_visible() and x.is_enabled() and x.window_text()=='Copy folder path'),None),
+                            'Manual disclosure did not reveal the prepared folder action',20)
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                        click(app,'Copy folder path')
+                        folder_copy.invoke()
                         wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
                             'Prepared path was not copied by the native application',8)
                         folder=Path(wait(clipboard_text,'Prepared extension directory missing from clipboard',5))
@@ -350,7 +356,7 @@ def run(exe,out):
                         # Verify the separate fallback, then verify the combined
                         # action copies the correct address on both cold and warm starts.
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                        click(app,'Copy address')
+                        pick(app,'Copy address',('Button',)).invoke()
                         wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
                             'Application did not place a fresh browser URL on the clipboard',5)
                         copied=wait(clipboard_text,'Application did not place the browser URL on the clipboard',5)
@@ -363,7 +369,7 @@ def run(exe,out):
                             if phase=='warm':assert known,'Browser was not already open for the warm check'
                             app.set_focus()
                             sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                            click(app,'Copy address and open browser')
+                            pick(app,'Copy address and open browser',('Button',)).invoke()
                             wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
                                 f'{bid} {phase}: clipboard was not updated by combined action',8)
                             assert wait(clipboard_text,'Address missing from clipboard',5)==expected

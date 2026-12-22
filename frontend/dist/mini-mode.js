@@ -27,7 +27,9 @@
  document.body.append(panel);
  const get=id=>document.getElementById(id);
  let active=false, switching=false, pinned=false, busy=false, currentID='', preferredID='', known=false, items=[];
- let waiting=[];
+ let waiting=[],pendingAction=null;
+ function clearPending(){clearTimeout(pendingAction?.timer);pendingAction=null;busy=false}
+ function checkPending(){if(!known||!pendingAction)return;const job=items.find(i=>i.id===pendingAction.id);if(!job||job.queueHeld||job.status!==pendingAction.from){clearPending()}}
  const finishSwitch=()=>{switching=false;const ready=waiting;waiting=[];for(const resolve of ready)resolve()};
  const rawLabels=new Map();
  const label=(id,value)=>{if(rawLabels.get(id)!==value){rawLabels.set(id,value);get(id).textContent=value}};
@@ -57,7 +59,7 @@
   label('mini-job-status',selected.status==='paused'?'Paused':'Downloading');
   const total=Number(selected.total),done=Number(selected.downloaded);
   const knownSize=total>0&&Number.isFinite(total)&&Number.isFinite(done)&&done>=0;
-  progress.hidden=!knownSize;
+  progress.hidden=!knownSize&&selected.status!=='downloading';
   if(knownSize){const percent=Math.min(100,Math.max(0,100*done/total));progress.value=percent;label('mini-percent',Math.floor(percent)+'%');}
   else {progress.removeAttribute('value');label('mini-percent','Size unknown');}
   const resume=selected.status==='paused';
@@ -67,7 +69,7 @@
  }
  // Called with existing renderer snapshot by renderCounts, including
  // hydration completeness. No second poll, engine, or copied job state.
- window.ywdMiniUpdate=(next,complete=true)=>{items=Array.isArray(next)?next:[];known=Boolean(complete);render()};
+ window.ywdMiniUpdate=(next,complete=true)=>{items=Array.isArray(next)?next:[];known=Boolean(complete);checkPending();render()};
  function status(next,expected){
   if(typeof next?.enabled!=='boolean'||next.enabled!==expected)throw new Error('Mini Mode did not switch.');
   active=next.enabled;pinned=Boolean(next.alwaysOnTop);
@@ -114,9 +116,15 @@
   const method=job.status==='paused'?'Resume':'Pause';
   if(!api?.[method])return;
   busy=true;preferredID=job.id;get('mini-action').disabled=true;label('mini-message',method==='Pause'?'Pausing…':'Resuming…');
-  let error='';
-  try{await api[method](job.id)}catch(e){error=e?.message||'Could not change this download.'}
-  finally{busy=false;render();if(error)label('mini-message',error);}
+  const request={id:job.id,from:job.status,timer:0};pendingAction=request;
+  try{
+   await api[method](job.id);
+   // Native IPC completion is not an authoritative transfer snapshot. A
+   // delayed event must not re-enable the old Pause/Resume button.
+   if(pendingAction!==request)return;checkPending();
+   if(pendingAction===request)request.timer=setTimeout(()=>{if(pendingAction!==request)return;clearPending();render();if(active)label('mini-message','Transfer update delayed. Restore main window to check.')},8000);
+   render();
+  }catch(e){if(pendingAction===request){clearPending();render();if(active)label('mini-message',e?.message||'Could not change this download.')}}
  });
  panel.addEventListener('keydown',e=>{if(active&&e.key==='Escape'){e.preventDefault();void window.ywdMiniRestore()}});
 })();

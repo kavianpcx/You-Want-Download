@@ -11,6 +11,10 @@ on:
         description: Exact tested commit SHA already merged to main
         required: true
         type: string
+      live_media_run:
+        description: Successful exact v0.6.0 authorized media run ID (required for v0.6.0)
+        required: false
+        type: string
       delivered_visual_zip_sha256:
         description: SHA-256 of exact-build visual ZIP already delivered to the owner
         required: false
@@ -34,6 +38,7 @@ jobs:
     env:
       CANDIDATE_RUN: ${{ inputs.candidate_run }}
       CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      LIVE_MEDIA_RUN: ${{ inputs.live_media_run }}
       DELIVERED_VISUAL_ZIP_SHA256: ${{ inputs.delivered_visual_zip_sha256 }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -46,15 +51,38 @@ jobs:
           set -euo pipefail
           [[ "$CANDIDATE_RUN" =~ ^[0-9]{1,20}$ && "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
-            jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '
-              .head_sha == $sha and (.head_branch | test("^feat/ywd-v[0-9]+-preview$"))
-              and .head_repository.full_name == $repo and .event == "push"
-              and .path == ".github/workflows/release.yml" and .conclusion == "success"' >/dev/null
           version="$(git show "$CANDIDATE_SHA:wails.json" | jq -er '.info.productVersion')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          workflow_path=".github/workflows/release.yml"
+          branch_regex="^feat/ywd-v[0-9]+-preview$"
+          windows_artifact="you-want-download-windows-x64"
+          linux_artifact="you-want-download-linux-amd64"
+          if [[ "$version" == '0.6.0' ]]; then
+            workflow_path=".github/workflows/next-generation-candidate.yml"
+            branch_regex="^qa/ywd-v060-next-generation$"
+            windows_artifact="ywd-next-windows-x64"
+            linux_artifact="ywd-next-linux-amd64"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
+            jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg path "$workflow_path" --arg branch "$branch_regex" '
+              .head_sha == $sha and (.head_branch | test($branch))
+              and .head_repository.full_name == $repo and .event == "push"
+              and .path == $path and .conclusion == "success"' >/dev/null
+          if [[ "$version" == '0.6.0' ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100" > jobs.json
+            python3 scripts/verify-next-candidate-jobs.py jobs.json
+            [[ "$LIVE_MEDIA_RUN" =~ ^[0-9]{1,20}$ ]] || { echo 'Missing exact live media acceptance run' >&2; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LIVE_MEDIA_RUN" |
+              jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+                .head_sha == $sha and .head_branch == "qa/ywd-v060-next-generation"
+                and .head_repository.full_name == $repo and .event == "push"
+                and .path == ".github/workflows/next-generation-live-media-qa.yml" and .conclusion == "success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LIVE_MEDIA_RUN/jobs?per_page=100" |
+              jq -e '.total_count == 2 and ([.jobs[].name] | sort) == ["Optional official component and licensed media (ubuntu-24.04)", "Optional official component and licensed media (windows-latest)"] and all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
+          fi
+          printf 'WINDOWS_ARTIFACT=%s\nLINUX_ARTIFACT=%s\n' "$windows_artifact" "$linux_artifact" >> "$GITHUB_ENV"
           git show "$CANDIDATE_SHA:docs/release-$version.md" > release-notes.md
-          if [[ "$version" == '0.5.39' ]]; then
+          if [[ "$version" == '0.5.39' || "$version" == '0.6.0' ]]; then
             [[ "$DELIVERED_VISUAL_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
               { echo 'Deliver exact-build visual evidence before invoking publication' >&2; exit 1; }
             printf '\nPre-release visual evidence ZIP SHA-256: `%s`.\n' "$DELIVERED_VISUAL_ZIP_SHA256" >> release-notes.md
@@ -62,22 +90,26 @@ jobs:
           printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
-          name: you-want-download-windows-x64
+          name: ${{ env.WINDOWS_ARTIFACT }}
           path: release
           github-token: ${{ github.token }}
           run-id: ${{ inputs.candidate_run }}
       - uses: actions/download-artifact@v4
         with:
-          name: you-want-download-linux-amd64
+          name: ${{ env.LINUX_ARTIFACT }}
           path: release
           github-token: ${{ github.token }}
           run-id: ${{ inputs.candidate_run }}
       - name: Verify the exact file list and stage a draft release
         run: |
           set -euo pipefail
-          if [[ "$VERSION" == '0.5.39' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
+          if [[ "$VERSION" == '0.5.39' || "$VERSION" == '0.6.0' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
             python3 scripts/verify-candidate-receipt.py release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
             rm -- release/nova-windows-receipt.json
+          fi
+          if [[ "$VERSION" == '0.6.0' ]]; then
+            python3 scripts/verify-next-linux-receipt.py verify release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
+            rm -- release/ywd-linux-receipt.json
           fi
           expected=("You-Want-Download-$VERSION-Portable.exe" "You-Want-Download-$VERSION-x64-Setup.exe" "You-Want-Download-$VERSION-linux-amd64.deb" "You-Want-Download-$VERSION-browser-windows-x64.zip")
           (

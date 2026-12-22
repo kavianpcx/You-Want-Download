@@ -15,19 +15,38 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'fronten
         page=browser.new_page(viewport={'width':800,'height':560},reduced_motion='reduce')
         page.add_init_script(fixture);page.goto(f'http://127.0.0.1:{server.server_port}/')
         page.locator('#open-named-queues').click();page.locator('.queue-overview-card-open').first.click();expect(page.locator('#queues-dialog[open]')).to_be_visible()
-        for w,h in ((800,560),(1024,690),(1440,900)):
+        for w,h in ((800,560),(1000,660),(1024,690),(1440,900)):
             page.set_viewport_size({'width':w,'height':h})
             tab=page.locator('#queue-tab-schedule')
             if tab.is_visible():tab.click()
-            panel=page.locator('#queue-schedule-panel');expect(panel).to_be_visible()
+            panel=page.locator('#queue-schedule-panel');expect(panel).to_be_visible();scroller=panel.locator('.v2-queue-schedule-scroll');expect(scroller).to_be_visible()
             # Keep current state; open repeat/timeline to exercise the tall form.
             page.locator('#queue-mode-repeat').check();page.locator('#queue-start-enabled').check();page.locator('#queue-end-enabled').check()
             for offset in (0,10000):
-                panel.evaluate('(e,offset)=>e.scrollTop=offset',offset)
+                scroller.evaluate('(e,offset)=>e.scrollTop=offset',offset)
                 for name in ('#queue-set','#queue-clear'):
                     b=page.locator(name);expect(b).to_be_visible()
                     assert b.evaluate('''e=>{const r=e.getBoundingClientRect();const p=e.closest('#queue-schedule-panel').getBoundingClientRect();const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.top>=p.top-1&&r.bottom<=p.bottom+1&&(hit===e||e.contains(hit))}'''),(w,h,offset,name,b.bounding_box(),panel.bounding_box())
+                assert scroller.evaluate('''e=>{const s=e.getBoundingClientRect(),f=document.getElementById('queue-schedule-actions').getBoundingClientRect();return s.bottom<=f.top+1}'''),(w,h,offset,'form-overlap-footer')
                 if EVIDENCE:
                     target=Path(EVIDENCE)/f'queue-{w}x{h}-{offset}.png';target.parent.mkdir(parents=True,exist_ok=True);page.screenshot(path=target)
+            # Real pointer drag through each independent center at the reported
+            # compact size after ordinary scrolling. Save must stay reachable
+            # and the footer must never intercept either marker or interval.
+            timeline=page.locator('#queue-timeline');timeline.evaluate("e=>e.scrollIntoView({block:'center'})");page.wait_for_timeout(80)
+            start=timeline.locator('[data-event=start]');stop=timeline.locator('[data-event=stop]');band=timeline.locator('.queue-timeline-band[role=slider]')
+            def minute(track):return int(track.get_attribute('aria-valuenow'))
+            def hit(track):
+                assert track.evaluate('''e=>{const r=e.getBoundingClientRect(),s=e.closest('.v2-queue-schedule-scroll').getBoundingClientRect(),f=document.getElementById('queue-schedule-actions').getBoundingClientRect(),x=r.x+r.width/2,y=r.y+r.height/2,hit=document.elementFromPoint(x,y);return y>=s.top&&y<=s.bottom&&y<f.top&&(hit===e||e.contains(hit))}'''),(w,h,track.bounding_box(),scroller.bounding_box())
+            def drag(track,dx):
+                hit(track);r=track.bounding_box();x=r['x']+r['width']/2;y=r['y']+r['height']/2;page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+dx,y,steps=6);page.mouse.up()
+            # Deterministic non-overlapping interval away from day endpoints.
+            start.press('Home');start.press('PageUp');start.press('PageUp');start.press('PageUp');start.press('PageUp');start.press('PageUp');start.press('PageUp');start.press('PageUp');start.press('PageUp')
+            stop.press('Home');[stop.press('PageUp') for _ in range(14)]
+            timeline.evaluate("e=>e.scrollIntoView({block:'center'})");a,z=minute(start),minute(stop);assert a==480 and z==840
+            drag(start,12);m=minute(start);assert m>a and minute(stop)==z
+            drag(stop,12);n=minute(stop);assert n>z and minute(start)==m
+            drag(band,12);assert minute(start)>m and minute(stop)-minute(start)==n-m
+            assert page.evaluate("!test.calls.some(c=>['weekly','window'].includes(c[0]))")
         browser.close()
-    print('PASS: V2 Save/Clear remain within schedule scroll viewport and center hit targets at top and bottom, 800×560, 1024×690 and 1440×900')
+    print('PASS: V2 Save/Clear remain within schedule scroll viewport and center hit targets and all native-form pointer targets remain unoccluded at 800×560, 1000×660, 1024×690 and 1440×900')

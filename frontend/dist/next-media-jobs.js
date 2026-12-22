@@ -6,38 +6,144 @@
  const field=(title,x)=>{const l=n('label');l.className='next-field';l.append(n('span',title),x);return l};
  const call=async(method,...args)=>{if(!api?.[method])throw Error('Available in the installed application.');return api[method](...args)};
  const err=e=>e?.message||String(e);
- let refreshTimer=null,request=0,container=null,jobList=null,jobFeedback=null,historyEntry=null,knownJobs=[];
- async function refreshJobs(){
-  if(!jobList||view!=='media')return;clearTimeout(refreshTimer);
-  try{
-   const jobs=await call('ListMediaJobs')||[];knownJobs=jobs;paintJobs(jobs);if(historyEntry){historyEntry.hidden=!jobs.length;historyEntry.textContent='Media jobs · '+jobs.length}
-   if(jobs.some(j=>['preparing','waiting','downloading','processing','committing','cancelling'].includes(j.state)))refreshTimer=setTimeout(refreshJobs,650);
-  }catch(e){jobFeedback.textContent=err(e)}
+ const activeStates=new Set(['preparing','waiting','downloading','processing','committing','cancelling']);
+ const states={
+  // Actual persisted states, not guessed progress. Preserve recognizable status
+  // even where a translation pack does not currently contain media-job labels.
+  preparing:['Preparing','در حال آماده‌سازی','جارٍ التحضير','Preparando','Hazırlanıyor','Préparation','Wird vorbereitet','準備中','준비 중','正在准备'],
+  waiting:['Waiting','در انتظار','في الانتظار','En espera','Bekliyor','En attente','Wartet','待機中','대기 중','等待中'],
+  downloading:['Downloading','در حال دانلود','جارٍ التنزيل','Descargando','İndiriliyor','Téléchargement','Wird heruntergeladen','ダウンロード中','다운로드 중','正在下载'],
+  processing:['Processing','در حال پردازش','جارٍ المعالجة','Procesando','İşleniyor','Traitement','Wird verarbeitet','処理中','처리 중','正在处理'],
+  committing:['Finalizing','در حال ثبت خروجی','جارٍ تثبيت المخرجات','Finalizando','Tamamlanıyor','Finalisation','Wird abgeschlossen','確定中','완료 처리 중','正在完成'],
+  cancelling:['Cancelling','در حال لغو','جارٍ الإلغاء','Cancelando','İptal ediliyor','Annulation','Wird abgebrochen','キャンセル中','취소 중','正在取消'],
+  cancelled:['Cancelled','لغوشده','ملغى','Cancelado','İptal edildi','Annulé','Abgebrochen','キャンセル済み','취소됨','已取消'],
+  paused:['Paused','متوقف‌شده','متوقف مؤقتًا','En pausa','Duraklatıldı','En pause','Pausiert','一時停止中','일시 정지','已暂停'],
+  failed:['Failed','ناموفق','فشل','Fallido','Başarısız','Échec','Fehlgeschlagen','失敗','실패','失败'],
+  completed:['Completed','کامل‌شده','مكتمل','Completado','Tamamlandı','Terminé','Abgeschlossen','完了','완료','已完成'],
+  interrupted:['Interrupted','قطع‌شده','انقطع','Interrumpido','Kesintiye uğradı','Interrompu','Unterbrochen','中断','중단됨','已中断']
+ };
+ const languages=['en','fa','ar','es','tr','fr','de','ja','ko','zh-Hans'];
+ const stateText=state=>(states[state]||[])[Math.max(0,languages.indexOf(document.documentElement.lang))]||states[state]?.[0]||'Unknown state';
+ const text=(node,value)=>{const s=String(value??'');if(node.textContent!==s)node.textContent=s};
+ let refreshTimer=null,request=0,container=null,jobList=null,jobFeedback=null,historyEntry=null,historyCount=null;
+ let epoch=0,refreshSequence=0,inflight=null,knownJobs=[];
+ const cards=new Map(),busy=new Set();
+ const visible=()=>view==='media'&&jobList?.isConnected;
+ const current=(e,s)=>visible()&&e===epoch&&s===refreshSequence;
+ const syncHistory=jobs=>{if(historyEntry){historyEntry.hidden=!jobs.length;text(historyCount,jobs.length)}};
+ function showError(e,origin){if(origin===epoch&&visible())text(jobFeedback,err(e))}
+ function refreshJobs(){
+  if(!visible())return Promise.resolve();
+  clearTimeout(refreshTimer);
+  // A concurrent action or navigation invalidates the old read. Never let a
+  // stale snapshot repopulate the UI after the user leaves this workspace.
+  if(inflight?.epoch===epoch&&inflight?.sequence===refreshSequence)return inflight.promise;
+  const e=epoch,s=++refreshSequence;
+  const promise=(async()=>{
+   try{
+    const jobs=await call('ListMediaJobs')||[];
+    if(!current(e,s))return;
+    knownJobs=jobs;paintJobs(jobs);syncHistory(jobs);
+    if(jobs.some(j=>activeStates.has(j.state)))refreshTimer=setTimeout(refreshJobs,650);
+   }catch(error){if(current(e,s))showError(error,e);if(current(e,s)&&knownJobs.some(j=>activeStates.has(j.state)))refreshTimer=setTimeout(refreshJobs,1200)}
+   finally{if(inflight?.sequence===s)inflight=null}
+  })();
+  inflight={epoch:e,sequence:s,promise};
+  return promise
  }
- function paintJobs(jobs){
-  jobList.replaceChildren();if(!jobs.length){jobList.append(n('p','No media processing jobs.'));return}
-  for(const j of jobs){const card=n('article');card.className='next-component-card next-media-job';const title=n('strong',j.title||'Media job');title.dataset.noTranslate='';const state=n('p',j.state);state.className='next-job-state';card.append(title,state);
-   if(j.totalBytes>0&&['waiting','downloading','paused'].includes(j.state)){const track=n('progress');track.value=Math.min(j.totalBytes,j.downloadedBytes||0);track.max=j.totalBytes;track.setAttribute('aria-label','Source transfer progress');card.append(track,n('p',formatSize(j.downloadedBytes||0)+' / '+formatSize(j.totalBytes)+' · Source transfers'))}
-   if(['processing','committing'].includes(j.state)){const track=n('progress');track.setAttribute('aria-label','Processing media');card.append(track,n('p',[j.progress?.message,j.progress?.bytes?formatSize(j.progress.bytes):'',j.progress?.durationSeconds?Math.round(j.progress.durationSeconds)+' seconds source duration':''].filter(Boolean).join(' · ')||'Processing verified source data…'))}
-   if(j.error){const reason=n('p',j.error);reason.className='next-job-error';reason.dataset.noTranslate='';card.append(reason)}
-   const location=n('p',j.destination||'');location.dataset.noTranslate='';location.className='next-muted';card.append(location);
-   if(j.state==='completed'&&j.receipt){const result=n('p',formatSize(j.receipt.sizeBytes)+' · Processed output checked');card.append(result);if(j.receipt.artworkEmbedded)card.append(n('p','Cover artwork embedded'));if(j.receipt.metadataEmbedded)card.append(n('p','Metadata included and checked'))}
-   const actions=n('div');actions.className='next-actions';
-   if(j.canCancel||['waiting','downloading','paused','processing','preparing'].includes(j.state))actions.append(b('Cancel job',async()=>{try{await call('CancelMediaJob',j.id);await refreshJobs()}catch(e){jobFeedback.textContent=err(e)}}));
-   if(j.canRetry)actions.append(b('Retry job',async()=>{try{await call('RetryMediaJob',j.id);await refreshJobs()}catch(e){jobFeedback.textContent=err(e)}}));
-   if(j.sourceDirectory)actions.append(b('Open retained source folder',async()=>{try{await call('OpenMediaJobSources',j.id)}catch(e){jobFeedback.textContent=err(e)}}));
-   if(j.state==='completed'&&j.receipt)actions.append(b('Open output',async()=>{try{await call('OpenMediaJobOutput',j.id)}catch(e){jobFeedback.textContent=err(e)}}));
-   card.append(actions);jobList.append(card)
+ function actionState(record){
+  const j=record.job, pending=busy.has(j.id);
+  for(const [key,allowed] of [['cancel',j.canCancel],['retry',j.canRetry],['sources',j.sourceDirectory],['output',j.state==='completed'&&j.receipt]]){
+   const btn=record.buttons[key];btn.hidden=!allowed;
+   btn.setAttribute('aria-disabled',String(pending||!allowed));
+   btn.setAttribute('aria-busy',String(pending));
+   btn.style.opacity=pending?'0.65':'';btn.style.cursor=pending?'wait':'';
   }
  }
+ async function invoke(record,key,method){
+  const j=record.job,btn=record.buttons[key];
+  if(!visible()||busy.has(j.id)||btn.hidden||btn.getAttribute('aria-disabled')==='true')return;
+  const origin=epoch;busy.add(j.id);actionState(record);
+  // Keep the focused native button enabled while marking it aria-disabled;
+  // our guarded handler blocks mouse, keyboard and programmatic repeats.
+  // Disabling a focused HTML button would often force focus back to the body.
+  const affectsState=key==='cancel'||key==='retry';
+  if(affectsState){++refreshSequence;clearTimeout(refreshTimer)}
+  try{await call(method,j.id)}
+  catch(e){showError(e,origin)}
+  finally{
+   busy.delete(j.id);if(cards.get(j.id)===record)actionState(record);
+   if(affectsState&&visible()){
+    ++refreshSequence;clearTimeout(refreshTimer);await refreshJobs();
+   }
+  }
+ }
+ function createCard(j){
+  const card=n('article');card.className='next-component-card next-media-job';card.dataset.mediaJobId=j.id;
+  const title=n('strong');title.dataset.noTranslate='';
+  const state=n('p');state.className='next-job-state';state.dataset.noTranslate='';state.tabIndex=-1;
+  const track=n('progress'),transfer=n('p'),processing=n('p');transfer.dataset.noTranslate='';processing.dataset.noTranslate='';
+  const reason=n('p');reason.className='next-job-error';reason.dataset.noTranslate='';
+  const location=n('p');location.dataset.noTranslate='';location.className='next-muted';location.dir='auto';
+  const result=n('p'),resultSize=n('span'),artwork=n('p','Cover artwork embedded'),metadata=n('p','Metadata included and checked');
+  resultSize.dataset.noTranslate='';result.append(resultSize,n('span','Processed output checked'));
+  const actions=n('div');actions.className='next-actions';
+  const record={card,title,state,track,transfer,processing,reason,location,result,resultSize,artwork,metadata,buttons:{},job:j};
+  for(const [key,label,method] of [['cancel','Cancel job','CancelMediaJob'],['retry','Retry job','RetryMediaJob'],['sources','Open retained source folder','OpenMediaJobSources'],['output','Open output','OpenMediaJobOutput']]){
+   const btn=b(label,()=>void invoke(record,key,method));record.buttons[key]=btn;actions.append(btn);
+  }
+  card.append(title,state,track,transfer,processing,reason,location,result,artwork,metadata,actions);
+  return record
+ }
+ function updateCard(record,j){
+  const focused=document.activeElement,wasFocused=record.card.contains(focused);
+  record.job=j;text(record.title,j.title||'Media job');record.state.dataset.state=j.state;text(record.state,stateText(j.state));
+  const sources=j.totalBytes>0&&['waiting','downloading','paused'].includes(j.state),
+        processing=['processing','committing'].includes(j.state);
+  record.track.hidden=!sources&&!processing;record.transfer.hidden=!sources;record.processing.hidden=!processing;
+  if(sources){
+   record.track.max=j.totalBytes;record.track.value=Math.min(j.totalBytes,j.downloadedBytes||0);
+   record.track.setAttribute('aria-label','Source transfer progress');
+   text(record.transfer,formatSize(j.downloadedBytes||0)+' / '+formatSize(j.totalBytes));
+  }else if(processing){
+   record.track.removeAttribute('value');record.track.setAttribute('aria-label','Processing media');
+   const p=j.progress||{};text(record.processing,[p.message,p.bytes?formatSize(p.bytes):'',p.durationSeconds?Math.round(p.durationSeconds)+' seconds source duration':''].filter(Boolean).join(' · ')||'Processing verified source data…')
+  }
+  record.reason.hidden=!j.error;text(record.reason,j.error||'');text(record.location,j.destination||'');
+  const complete=j.state==='completed'&&!!j.receipt;record.result.hidden=!complete;
+  record.artwork.hidden=!complete||!j.receipt?.artworkEmbedded;record.metadata.hidden=!complete||!j.receipt?.metadataEmbedded;
+  if(complete)text(record.resultSize,formatSize(j.receipt.sizeBytes)+' · ');
+  actionState(record);
+  // If a real transition removes the focused action, move focus deliberately
+  // to the next available action or the card status instead of losing it.
+  if(wasFocused&&focused.hidden){const next=Object.values(record.buttons).find(x=>!x.hidden&&x.getAttribute('aria-disabled')!=='true');(next||record.state).focus({preventScroll:true})}
+ }
+ const empty=n('p','No media processing jobs.');
+ function paintJobs(jobs){
+  if(!jobList)return;
+  const ids=new Set(jobs.map(j=>j.id));
+  for(const [id,record] of cards)if(!ids.has(id)){if(record.card.contains(document.activeElement))jobFeedback.focus({preventScroll:true});record.card.remove();cards.delete(id)}
+  if(!jobs.length){if(!empty.isConnected)jobList.append(empty);return}empty.remove();
+  // Only insert/reorder when truly necessary; never replace the whole list
+  // during a progress tick. This preserves DOM identity, focus and scroll.
+  let cursor=jobList.firstElementChild;
+  for(const j of jobs){
+   let record=cards.get(j.id);
+   if(!record){record=createCard(j);cards.set(j.id,record)}
+   if(record.card!==cursor){const focused=document.activeElement,inside=record.card.contains(focused);jobList.insertBefore(record.card,cursor);if(inside&&document.activeElement!==focused)focused.focus({preventScroll:true})}
+   updateCard(record,j);cursor=record.card.nextElementSibling;
+  }
+ }
+ new MutationObserver(()=>{for(const r of cards.values())text(r.state,stateText(r.job.state))}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  async function mount(){if(container||!api?.ListMediaJobs)return;const panel=document.querySelector('#next-media-panel');if(!panel)return;
   container=n('details');container.className='next-tools';container.id='next-media-jobs';container.open=true;const head=n('summary','Media jobs');jobList=n('div');jobList.id='next-media-jobs-list';jobFeedback=n('p');jobFeedback.setAttribute('role','status');
-  container.append(head,jobFeedback,b('Refresh jobs',refreshJobs),jobList);panel.append(container);historyEntry=b('Media jobs',()=>switchView('media'));historyEntry.id='next-media-history-entry';historyEntry.hidden=true;document.querySelector('#downloads-screen .action-strip')?.append(historyEntry);try{const jobs=await call('ListMediaJobs')||[];knownJobs=jobs;historyEntry.hidden=!jobs.length;historyEntry.textContent='Media jobs · '+jobs.length}catch(_){}
+  jobFeedback.tabIndex=-1;container.append(head,jobFeedback,b('Refresh jobs',refreshJobs),jobList);panel.append(container);historyEntry=b('',()=>switchView('media'));historyEntry.append(n('span','Media jobs'),n('span',' · '));historyCount=n('span');historyCount.dataset.noTranslate='';historyEntry.append(historyCount);historyEntry.id='next-media-history-entry';historyEntry.hidden=true;document.querySelector('#downloads-screen .action-strip')?.append(historyEntry);
+  const initialEpoch=epoch;void call('ListMediaJobs').then(jobs=>{if(initialEpoch===epoch&&!visible())syncHistory(jobs||[])}).catch(()=>{})
   const toolPanel=n('details');toolPanel.className='next-tools';toolPanel.id='next-media-processing-tools';const toolInfo=n('div');
   async function tools(){try{const info=await call('MediaProcessingTools')||[];toolInfo.replaceChildren();for(const kind of ['ffmpeg','ffprobe']){const tool=info.find(i=>i.kind===kind);const row=n('div');row.className='next-actions';row.append(n('span',kind+(tool?.version?' '+tool.version:' · Not configured')),b('Choose '+kind,async()=>{try{await call('ChooseMediaProcessingTool',kind);await tools()}catch(e){jobFeedback.textContent=err(e)}}));toolInfo.append(row)}}catch(e){toolInfo.textContent=err(e)}}
   toolPanel.append(n('summary','Media processing tools'),n('p','Choose trusted local FFmpeg and ffprobe executables. They are used only for explicitly selected media processing.'),toolInfo);toolPanel.ontoggle=()=>{if(toolPanel.open)void tools()};panel.append(toolPanel);
  }
- window.ywdMediaJobsView=next=>{if(next==='media'){void mount().then(refreshJobs)}else clearTimeout(refreshTimer)};
+ window.ywdMediaJobsView=next=>{++epoch;++refreshSequence;clearTimeout(refreshTimer);if(next==='media'){const e=epoch;void mount().then(()=>{if(epoch===e)void refreshJobs()})}};
  window.ywdMediaProcessingDraft=async(token,formatID,artworkAvailable=false)=>{
   const seq=++request;const output=document.querySelector('#next-media-results');if(!output||!api?.MediaProcessingChoices||!token||!formatID)return;
   const old=output.querySelector('#next-media-process-options');if(old)old.remove();

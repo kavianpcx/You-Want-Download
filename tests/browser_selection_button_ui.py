@@ -240,6 +240,7 @@ def exercise_capture(page):
     r=page.evaluate("captureShadows.at(-1).querySelector('a').getBoundingClientRect().toJSON()")
     with page.expect_download() as downloaded:page.mouse.click(r["x"]+r["width"]/2,r["y"]+r["height"]/2)
     assert downloaded.value.url==base+"/vary.zip"
+    expect(fallback).to_have_count(0)  # consumed fallback never covers the next page link
     # Browser-owned downloads are outside this renderer route fixture. The
     # download event proves deliberate fallback initiation, not payload integrity.
     page.keyboard.press("Escape")
@@ -273,6 +274,13 @@ def exercise_capture(page):
     page.wait_for_function("sentCapture.length===5")
     expect(fallback).to_be_visible(timeout=9000)
     assert page.evaluate("captureShadows.at(-1).querySelector('span').textContent.includes('Waiting for desktop review')")
+    # Explicitly dismissing a waiting notice must not make its pending
+    # transaction impossible to recover: repeat the link, not the capture.
+    page.keyboard.press('Escape')
+    expect(fallback).to_have_count(0)
+    page.locator('#waiting').click()
+    expect(fallback).to_be_visible(timeout=5000)
+    assert page.evaluate('sentCapture.length')==5
     release=page.evaluate("captureShadows.at(-1).querySelector('button').getBoundingClientRect().toJSON()")
     page.mouse.click(release['x']+release['width']/2,release['y']+release['height']/2)
     page.wait_for_function("!!captureShadows.at(-1).querySelector('a')")

@@ -82,7 +82,20 @@ def run():
   assert page.evaluate("releasePin(); restorePromise") is True
   expect(panel).to_be_hidden()
   assert page.evaluate('calls.slice(-3)')==[['mode',True,False],['pin',True],['mode',False,False]]
+  # IPC may resolve before the actual job snapshot. Keep the action disabled
+  # through identical updates; only the authoritative state enables Resume.
+  assert page.evaluate('ywdMiniOpen()') is True
+  page.evaluate("Object.assign(fixture[0],{status:'downloading',total:null,downloaded:100});ywdMiniUpdate(fixture,true)")
+  expect(page.locator('#mini-progress')).to_be_visible();expect(page.locator('#mini-percent')).to_have_text('Size unknown')
+  assert page.locator('#mini-progress').get_attribute('value') is None
+  page.evaluate("window.go.main.App.Pause=async id=>calls.push(['delayed-pause',id]);true")
+  page.get_by_role('button',name='Pause').click();expect(page.get_by_role('button',name='Pause')).to_be_disabled()
+  page.evaluate("ywdMiniUpdate(fixture,true);document.getElementById('mini-action').click()")
+  expect(page.get_by_role('button',name='Pause')).to_be_disabled();assert page.evaluate("calls.filter(c=>c[0]==='delayed-pause').length")==1
+  page.evaluate("fixture[0].status='paused';ywdMiniUpdate(fixture,true)")
+  expect(page.get_by_role('button',name='Resume')).to_be_enabled();expect(page.locator('#mini-progress')).to_be_hidden()
+  assert page.evaluate('ywdMiniRestore()') is True
   browser.close()
  server.shutdown()
- print('PASS: Mini Mode explicit entry, incomplete-history status, 12 themed 344x226 layouts, scoped pause/resume, pin, restore, idempotent ordinary Add restore')
+ print('PASS: Mini Mode explicit entry, incomplete-history status, 12 themed 344x226 layouts, scoped pause/resume, pin, restore, indeterminate active unknown-size, delayed IPC event, idempotent ordinary Add restore')
 if __name__=='__main__':run()

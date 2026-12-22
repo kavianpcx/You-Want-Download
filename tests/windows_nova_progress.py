@@ -67,11 +67,15 @@ class Fixture(BaseHTTPRequestHandler):
                 pass
 
 
-# Known Classic palette in the actual artifact. RGB tolerance accounts for
-# native video conversion (BT.601/chroma subsampling), not visual near-misses.
-COLOR_ACTIVE=(88,142,255)
-COLOR_MUTED=(131,162,225)
-COLOR_TRACK=(32,44,64)
+# Next-generation Classic uses --v2-accent #528bff, --v2-hover #202a38,
+# and a 45% active/55% secondary mix for the retained paused rail. These
+# exact source colors were confirmed on the native uncompressed P4 capture.
+# Retaining the old track RGB made a stable 0%-fill rail falsely disappear
+# on frames 36–47 after video chroma conversion; the continuity, minimum-run,
+# geometry and color-tolerance assertions below are deliberately unchanged.
+COLOR_ACTIVE=(82,139,255)
+COLOR_MUTED=(118,152,216)
+COLOR_TRACK=(32,42,56)
 
 
 def rc(w):

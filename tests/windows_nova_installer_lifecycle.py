@@ -540,9 +540,13 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 if control.exists(timeout=0) and control.is_visible():
                     return dialog
         window = until(find, "Actual NSIS uninstaller confirmation not found")
-        rendered_label(window, "Keep: downloads, history, queues, settings and resumable data.")
-        assert_no_legacy_back(window)
+        # Save the genuine confirmation before assertions so a missing or
+        # clipped policy caption still leaves actionable failure evidence.
         capture(out, report, window, scenario+"-confirmation")
+        rendered_label(window, "Remove: installed app, shortcuts and owned browser registration.")
+        rendered_label(window, "Keep: downloads, history, queues, settings and partial/temporary data.")
+        rendered_label(window, "Optional external media tools are untouched.")
+        assert_no_legacy_back(window)
         with record(out, window, scenario):
             start = time.monotonic()
             button(window, "Uninstall").click_input()
@@ -557,6 +561,8 @@ def ui_uninstall(target, out, report, *, locked_app=False):
             capture(out, report, window, scenario+("-error" if locked_app else "-success"))
             if not locked_app:
                 rendered_label(window, "Preserved on this computer")
+                rendered_label(window, "Downloads, history, queues, settings and partial/temporary data.")
+                rendered_label(window, "Optional external media tools are untouched.")
             if locked_app:
                 rendered_label(window, "Close You Want Download and run Uninstall again.")
                 button(window, "Show technical details").click_input()

@@ -91,6 +91,8 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
         with page.expect_download(timeout=20000) as event:action.click_input()
         dl=event.value;assert dl.failure() is None,dl.failure()
         assert sha256(Path(dl.path()).read_bytes()).hexdigest()==sha256(expected).hexdigest();dl.delete()
+        # A consumed explicit fallback must not persist over another link.
+        page.locator(f'[{ATTR}="direct"]').wait_for(state='detached',timeout=8000)
     def modal_now():
         return [w for w in desktop.windows(title=REVIEW) if w.is_visible() and psutil.Process(w.element_info.process_id).ppid()==app.pid]
     def modal():

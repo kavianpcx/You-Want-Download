@@ -579,9 +579,9 @@ jobs:
       extended-endurance: ${{ github.event_name == 'workflow_dispatch' && inputs.extended_endurance == true }}
   release:
     name: Publish tested Windows and Linux release
-    # v0.5.39 must use publish-verified.yml after exact-build evidence delivery.
+    # v0.5.39 and v0.6.0 must use publish-verified.yml after exact-build evidence delivery.
     if: >-
-      needs.engine.outputs.version != '0.5.39' &&
+      needs.engine.outputs.version != '0.5.39' && needs.engine.outputs.version != '0.6.0' &&
       ((github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish))
     needs: [engine, windows-release, linux-release]

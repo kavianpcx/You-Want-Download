@@ -3,6 +3,18 @@
  const locales=['fa','ar','es','tr','fr','de','ja','ko','zh-Hans'];
  const maps=Object.fromEntries(locales.map(l=>[l,new Map()]));
  const primary=`
+Timed per-file ceiling|سقف سرعت زمان‌بندی‌شده برای هر فایل|حد السرعة المجدول لكل ملف
+Clock boundaries apply during supported active transfers. Schedule edits apply to new transfer attempts. Overnight times use the selected starting weekday and local time.|سقف در زمان تعیین‌شده برای انتقال‌های فعالِ پشتیبانی‌شده اعمال می‌شود. تغییر برنامه برای تلاش‌های بعدی است. بازه شبانه بر اساس روز شروع و ساعت محلی است.|تطبق حدود الوقت أثناء عمليات النقل النشطة المدعومة. تسري تعديلات الجدول على المحاولات الجديدة. تعتمد الفترات الليلية على يوم البدء والتوقيت المحلي.
+Enable weekly ceiling|فعال‌سازی سقف هفتگی|تفعيل الحد الأسبوعي
+Start time|زمان شروع|وقت البدء
+End time|زمان پایان|وقت الانتهاء
+Per-file ceiling (KiB/s)|سقف هر فایل (KiB/s)|حد كل ملف (KiB/s)
+Starting weekdays|روزهای شروع|أيام البدء
+Apply timed ceiling|اعمال سقف زمان‌بندی‌شده|تطبيق الحد المجدول
+Timed ceiling saved.|سقف زمان‌بندی‌شده ذخیره شد.|تم حفظ الحد المجدول.
+At last check, no timed ceiling applied.|در آخرین بررسی، سقف زمان‌بندی‌شده فعال نبود.|عند آخر فحص لم يكن هناك حد مجدول.
+Could not save toolbar preferences.|ذخیره تنظیمات نوار ابزار ممکن نشد.|تعذر حفظ تفضيلات شريط الأدوات.
+Transfer update delayed. Restore main window to check.|به‌روزرسانی انتقال تأخیر دارد. پنجره اصلی را باز کنید.|تأخر تحديث النقل. أعد فتح النافذة الرئيسية للتحقق.
 Media batch review|بازبینی گروهی رسانه|مراجعة مجموعة الوسائط
 Analyze batch|بررسی گروهی|تحليل المجموعة
 Cancel batch analysis|لغو بررسی گروهی|إلغاء تحليل المجموعة

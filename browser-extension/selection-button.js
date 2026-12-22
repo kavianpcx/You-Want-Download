@@ -458,8 +458,14 @@
     box.style.setProperty('left',Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,rect.left))+'px','important');
     box.style.setProperty('top',Math.max(6,Math.min(innerHeight-panel.offsetHeight-6,rect.bottom+5))+'px','important');
     close.addEventListener('click',e=>{if(e.isTrusted)box.remove()});
-    // A real click on the link now performs the browser's normal action.
-    open.addEventListener('click',e=>{if(!e.isTrusted)e.preventDefault();});
+    // A real click now performs the browser's normal action. Remove the
+    // consumed notice only after default activation: retaining it can cover
+    // the next underlying link and offer a second accidental download.
+    let activated=false;
+    open.addEventListener('click',e=>{
+      if(!e.isTrusted||activated){e.preventDefault();return;}
+      activated=true;setTimeout(()=>box.remove(),0);
+    });
     return box;
   }
   // The gesture is explicit, but the file must also be suitable for an
@@ -496,13 +502,24 @@
       entry.noticeShown=true;entry.notice=browserFallback(entry.anchor,entry.url,entry.download,'unconfirmed',entry);
     }
   }
-  async function checkCapture(entry){
-    if(entry.checking||pendingCaptures.get(entry.key)!==entry||!isCurrent())return;
+  async function checkCapture(entry,reopen=false){
+    if(pendingCaptures.get(entry.key)!==entry||!isCurrent())return;
+    if(reopen)entry.reopenRequested=true;
+    if(entry.checking)return;
     entry.checking=true;
+    let state='unconfirmed';
     try{
       const latest=await chrome.runtime.sendMessage({type:'ywd-capture-status',id:entry.id,url:entry.url});
-      resolveCapture(entry,latest?.state||'unconfirmed');
-    }catch{resolveCapture(entry,'unconfirmed');}finally{entry.checking=false;}
+      state=latest?.state||'unconfirmed';resolveCapture(entry,state);
+    }catch{resolveCapture(entry,state);}finally{entry.checking=false;}
+    // Dismissed/replaced notices stay dismissed during background polling,
+    // but a deliberate repeat click restores the same durable transaction.
+    if(entry.reopenRequested){
+      entry.reopenRequested=false;
+      if(pendingCaptures.get(entry.key)===entry&&!entry.notice?.isConnected){
+        entry.notice=browserFallback(entry.anchor,entry.url,entry.download,state==='pending'||state==='accepting'?'waiting':'unconfirmed',entry);
+      }
+    }
   }
   // Ask has no extra confirmation. If the desktop does not present itself
   // promptly, provide a small status with a deliberate release request.
@@ -554,7 +571,7 @@
       e.stopImmediatePropagation();
     };
     if(pendingCaptures.has(key)){
-      suppress();void checkCapture(pendingCaptures.get(key));return;
+      suppress();void checkCapture(pendingCaptures.get(key),true);return;
     }
     if(inFlight===key || (recentDirect.get(key)||0)>performance.now()){
       suppress();

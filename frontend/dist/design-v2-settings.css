@@ -745,11 +745,17 @@ html:not([data-interface-design=v2]) .v2-mini-control,.v2-mini-row i{block-size:
 .appearance-choice .theme-preview-marker{font-weight:550;color:var(--accent)}
 .appearance-choice .theme-preview-marker[hidden]{display:none}
 
-/* The schedule remains the same scrollable native form. Keep explicit save
-   and clear actions in reach when the timeline or advanced options scroll. */
-html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel{scroll-padding-block-end:56px}
+/* The schedule is a scrollable form above a separate, non-overlapping
+   action footer. Reserve the actual footer height instead of painting a
+   sticky button bar over timeline or advanced controls. */
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel:not([hidden]){
+ display:flex;flex-direction:column;overflow:hidden;padding-block-end:8px;
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-schedule-scroll{
+ flex:1 1 auto;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;
+ scroll-padding-block:6px;scrollbar-gutter:stable;
+}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel #queue-schedule-actions:not([hidden]){
- position:sticky;inset-block-end:-16px;z-index:3;flex:0 0 auto;
- background:var(--v2-bg);padding:8px 0;margin-block:8px 0;
+ position:static;flex:0 0 auto;background:var(--v2-bg);padding:8px 0;margin-block:8px 0;
  border-block-start:1px solid var(--v2-border);
 }

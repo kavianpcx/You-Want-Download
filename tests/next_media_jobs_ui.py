@@ -35,12 +35,39 @@ def run(page,url,design):
  page.locator('#next-media-mode').select_option('audio-only');expect(box).to_have_count(0);expect(direct).to_be_visible()
  page.locator('#next-media-mode').select_option('video-audio');expect(box).to_be_visible();box.get_by_role('checkbox',name='Process downloaded media').check();page.locator('#next-media-process-choice').select_option('0');expect(box).to_contain_text('Fixture.mp3');box.get_by_role('button',name='Download and process').click()
  wait_js(page,"fixture.calls.filter(c=>c[0]==='start-processing').length===1 && fixture.calls.find(c=>c[0]==='start-processing')[2].outputFormat==='mp3'")
- expect(jobs).to_contain_text('waiting');assert jobs.get_by_role('button',name='Open output').count()==0
- page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'processing',progress:{message:'Converting actual input samples'},downloadedBytes:2048}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('processing');expect(jobs).to_contain_text('Converting actual input samples');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0);expect(jobs).not_to_contain_text('Processed output checked')
- jobs.get_by_role('button',name='Cancel job').click();expect(jobs).to_contain_text('cancelled');jobs.get_by_role('button',name='Retry job').click();expect(jobs).to_contain_text('waiting');wait_js(page,"fixture.calls.some(c=>c[0]==='retry-media-job'&&c[1]==='job1')")
+ expect(jobs).to_contain_text('Waiting');assert jobs.get_by_role('button',name='Open output').count()==0
+ # An active transfer refresh must not replace its card or take keyboard focus.
+ cancel=jobs.get_by_role('button',name='Cancel job');cancel.focus()
+ page.evaluate("window.originalMediaJobCard=document.querySelector('[data-media-job-id=job1]');window.originalCancel=document.activeElement;fixture.mediaJobs[0].downloadedBytes=512")
+ expect(jobs).to_contain_text('512 B')
+ assert page.evaluate("originalMediaJobCard===document.querySelector('[data-media-job-id=job1]') && originalCancel===document.activeElement")
+ # Set a language, verify the state is translated instead of the raw enum, then restore.
+ page.evaluate("window.ywdSetLanguage('fa')")
+ expect(jobs.locator('.next-job-state')).to_have_text('در انتظار')
+ page.evaluate("window.ywdSetLanguage('zh-Hans')")
+ expect(jobs.locator('.next-job-state')).to_have_text('等待中')
+ page.evaluate("window.ywdSetLanguage('en')")
+ expect(jobs.locator('.next-job-state')).to_have_text('Waiting')
+
+ page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'processing',progress:{message:'Converting actual input samples'},downloadedBytes:2048}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('Processing');expect(jobs).to_contain_text('Converting actual input samples');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0);expect(jobs).not_to_contain_text('Processed output checked',use_inner_text=True)
+ page.evaluate("()=>{window.realCancelMediaJob=go.main.App.CancelMediaJob;go.main.App.CancelMediaJob=id=>new Promise(resolve=>{window.finishCancel=()=>resolve(realCancelMediaJob(id))})}")
+ cancel=jobs.get_by_role('button',name='Cancel job');cancel.focus()
+ page.evaluate("originalCancel.click();originalCancel.click();originalCancel.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))")
+ expect(cancel).to_have_attribute('aria-disabled','true');assert page.evaluate("document.activeElement===originalCancel")
+ page.evaluate("finishCancel()");expect(jobs).to_contain_text('Cancelled');assert page.evaluate("fixture.calls.filter(c=>c[0]==='cancel-media-job').length===1")
+ expect(jobs.get_by_role('button',name='Retry job')).to_be_focused()
+ jobs.get_by_role('button',name='Retry job').click();expect(jobs).to_contain_text('Waiting');wait_js(page,"fixture.calls.some(c=>c[0]==='retry-media-job'&&c[1]==='job1')")
  # A state marked completed without a receipt must not offer output access.
- page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'completed',canCancel:false}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('completed');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0)
+ page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'completed',canCancel:false}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('Completed');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0)
  page.evaluate("fixture.mediaJobs[0].receipt={sizeBytes:1974,sha256:'f'.repeat(64)}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('Processed output checked');jobs.get_by_role('button',name='Open output').click();wait_js(page,"fixture.calls.some(c=>c[0]==='open-media-output'&&c[1]==='job1')")
+ # Hold an asynchronous refresh, leave Media, and resolve the stale
+ # snapshot. It must not repaint the hidden workspace or overwrite history.
+ page.evaluate("()=>{window.savedListMediaJobs=go.main.App.ListMediaJobs;go.main.App.ListMediaJobs=()=>new Promise(resolve=>{window.finishOldJobs=()=>resolve([{id:'stale',title:'Late response',state:'failed'}])})}")
+ page.get_by_role('button',name='Refresh jobs').click();wait_js(page,"typeof finishOldJobs==='function'")
+ page.locator('[data-view=all]').first.click();page.evaluate("()=>{finishOldJobs();go.main.App.ListMediaJobs=savedListMediaJobs}")
+ page.wait_for_timeout(200)
+ assert page.locator('[data-media-job-id=stale]').count()==0
+ page.locator('[data-view=media]').click();expect(jobs).to_contain_text('Completed')
  print('PASS',design,'actual media processing control/state fixture; real processing backend proven separately')
 if __name__=='__main__':
  with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'frontend'/'dist')) as server:

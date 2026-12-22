@@ -1,0 +1,173 @@
+package media
+
+// Wikimedia Commons public File pages are authoritative descriptions, not
+// playlists. The official TimedMediaHandler API publishes playable sources:
+// https://www.mediawiki.org/wiki/Extension:TimedMediaHandler/API
+// https://github.com/wikimedia/mediawiki-extensions-TimedMediaHandler/blob/master/includes/WebVideoTranscode/WebVideoTranscode.php
+// We use only exact public upload origin, codecs declared by the publisher,
+// independent HEAD verification and the existing public-only transfer guard.
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"mime"
+	"net/http"
+	"net/url"
+	"path"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+func commonsTitle(u *url.URL) string {
+	if !strings.EqualFold(u.Hostname(), "commons.wikimedia.org") {
+		return ""
+	}
+	var name string
+	if strings.HasPrefix(u.Path, "/wiki/") {
+		name = strings.TrimPrefix(u.Path, "/wiki/")
+	} else if u.Path == "/w/index.php" && u.Query().Get("action") == "" {
+		name = u.Query().Get("title")
+	}
+	if len(name) <= 5 || len(name) > 1024 || !strings.EqualFold(name[:5], "File:") || strings.ContainsAny(name, "|#") || strings.IndexFunc(name, unicode.IsControl) >= 0 {
+		return ""
+	}
+	return "File:" + strings.ReplaceAll(name[5:], "_", " ")
+}
+
+type commonsSource struct {
+	Src       string  `json:"src"`
+	Type      string  `json:"type"`
+	Width     int     `json:"width"`
+	Height    int     `json:"height"`
+	Bandwidth float64 `json:"bandwidth"`
+	Key       string  `json:"transcodekey"`
+}
+
+func commonsFormat(d commonsSource, original string, size int64) (extractorFormat, bool) {
+	u, e := parseHTTP(d.Src)
+	if e != nil || !publicURL(u) || u.Scheme != "https" || u.Hostname() != "upload.wikimedia.org" || !strings.HasPrefix(u.Path, "/wikipedia/commons/") || u.RawQuery != "" || u.Fragment != "" {
+		return extractorFormat{}, false
+	}
+	t, params, e := mime.ParseMediaType(d.Type)
+	if e != nil || isManifest(t) {
+		return extractorFormat{}, false
+	}
+	origin, e := parseHTTP(original)
+	if e != nil || origin.Scheme != "https" || origin.Hostname() != "upload.wikimedia.org" ||
+		!strings.HasPrefix(origin.Path, "/wikipedia/commons/") || origin.RawQuery != "" || origin.Fragment != "" {
+		return extractorFormat{}, false
+	}
+	if d.Src != original {
+		rel := strings.TrimPrefix(origin.Path, "/wikipedia/commons/")
+		expected := "/wikipedia/commons/transcoded/" + rel + "/" + path.Base(origin.Path) + "."
+		if !strings.HasPrefix(u.Path, expected) || strings.Contains(strings.TrimPrefix(u.Path, expected), "/") {
+			return extractorFormat{}, false
+		}
+	}
+	ext := strings.TrimPrefix(strings.ToLower(path.Ext(u.Path)), ".")
+	if !map[string]bool{"ogv": true, "ogg": true, "oga": true, "opus": true, "webm": true, "mp4": true, "m4a": true, "mp3": true, "flac": true, "wav": true}[ext] {
+		return extractorFormat{}, false
+	}
+	v, a := "none", "none"
+	codecs := strings.Split(params["codecs"], ",")
+	for _, raw := range codecs {
+		c := strings.ToLower(strings.TrimSpace(raw))
+		switch {
+		case c == "theora" || c == "vp8" || c == "vp9" || strings.HasPrefix(c, "vp09") || strings.HasPrefix(c, "av01") || strings.HasPrefix(c, "avc1") || strings.HasPrefix(c, "avc3"):
+			if v != "none" {
+				return extractorFormat{}, false
+			}
+			v = c
+		case c == "vorbis" || c == "opus" || c == "mp3" || c == "flac" || strings.HasPrefix(c, "mp4a"):
+			if a != "none" {
+				return extractorFormat{}, false
+			}
+			a = c
+		default:
+			return extractorFormat{}, false
+		}
+	}
+	if (strings.HasPrefix(t, "video/") && v == "none") || (strings.HasPrefix(t, "audio/") && (a == "none" || v != "none")) || (!strings.HasPrefix(t, "video/") && !strings.HasPrefix(t, "audio/")) {
+		return extractorFormat{}, false
+	}
+	id := d.Key
+	if d.Src == original {
+		id = "original"
+	} else {
+		size = 0
+	}
+	if id == "" {
+		return extractorFormat{}, false
+	}
+	return extractorFormat{ID: id, URL: d.Src, Extension: ext, Protocol: "https", Vcodec: v, Acodec: a, Width: d.Width, Height: d.Height, Bitrate: scalar(d.Bandwidth) / 1000, Filesize: size}, true
+}
+func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) Result {
+	res.Status = StatusUnavailable
+	res.Message = "Wikimedia Commons media information is unavailable."
+	if u.Scheme != "https" {
+		return res
+	}
+	title := commonsTitle(u)
+	values := url.Values{"action": {"query"}, "format": {"json"}, "formatversion": {"2"}, "prop": {"videoinfo"}, "viprop": {"url|size|mime|derivatives"}, "titles": {title}, "vilimit": {"1"}}
+	req, e := http.NewRequestWithContext(ctx, http.MethodGet, "https://commons.wikimedia.org/w/api.php?"+values.Encode(), nil)
+	if e != nil {
+		return res
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "YouWantDownload/0.6.0 (https://github.com/kavianpcx/You-Want-Download)")
+	rsp, e := r.client.Do(req)
+	if e != nil {
+		return res
+	}
+	defer rsp.Body.Close()
+	if rsp.StatusCode != 200 || rsp.Request == nil || rsp.Request.URL.Hostname() != "commons.wikimedia.org" || rsp.Request.URL.Scheme != "https" || contentType(rsp.Header) != "application/json" {
+		return res
+	}
+	body, e := io.ReadAll(io.LimitReader(rsp.Body, (2<<20)+1))
+	if e != nil || len(body) > 2<<20 {
+		return res
+	}
+	var data struct {
+		Query struct {
+			Pages []struct {
+				PageID  int64  `json:"pageid"`
+				Title   string `json:"title"`
+				NS      int    `json:"ns"`
+				Missing bool   `json:"missing"`
+				Videos  []struct {
+					URL      string          `json:"url"`
+					Size     int64           `json:"size"`
+					Width    int             `json:"width"`
+					Height   int             `json:"height"`
+					Duration float64         `json:"duration"`
+					Sources  []commonsSource `json:"derivatives"`
+				} `json:"videoinfo"`
+			} `json:"pages"`
+		} `json:"query"`
+	}
+	if json.Unmarshal(body, &data) != nil || len(data.Query.Pages) != 1 {
+		return res
+	}
+	p := data.Query.Pages[0]
+	if p.Missing || p.NS != 6 || p.PageID <= 0 || len(p.Videos) != 1 || !strings.EqualFold(strings.ReplaceAll(p.Title, "_", " "), title) {
+		return res
+	}
+	vi := p.Videos[0]
+	original, e := parseHTTP(vi.URL)
+	if e != nil || !strings.EqualFold(strings.ReplaceAll(path.Base(original.Path), "_", " "), strings.TrimPrefix(p.Title, "File:")) {
+		return res
+	}
+	info := extractorInfo{ID: strconv.FormatInt(p.PageID, 10), Title: strings.TrimPrefix(p.Title, "File:"), Duration: vi.Duration}
+	// File name is the title, not a second extension in the generated output.
+	info.Title = strings.TrimSuffix(info.Title, path.Ext(info.Title))
+	for _, d := range vi.Sources {
+		if len(info.Formats) >= 18 {
+			break
+		}
+		if f, ok := commonsFormat(d, vi.URL, vi.Size); ok {
+			info.Formats = append(info.Formats, f)
+		}
+	}
+	return r.fromInfo(ctx, res, info, false)
+}

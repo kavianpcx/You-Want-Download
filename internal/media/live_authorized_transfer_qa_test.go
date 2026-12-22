@@ -6,10 +6,12 @@ package media_test
 // supplies the independent known size and SHA-1; no protected media or account.
 // https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv
 import (
+	"context"
 	"crypto/sha1" // Known publisher checksum is SHA-1, not used as a security signature.
 	"crypto/sha256"
 	"encoding/hex"
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
+	"github.com/kavianpcx/You-Want-Download/internal/media"
 	"os"
 	"path/filepath"
 	"testing"
@@ -68,4 +70,84 @@ func TestIndependentLiveAuthorizedWikimediaTransfer(t *testing.T) {
 		time.Sleep(100 * time.Millisecond)
 	}
 	t.Fatal("authorized source transfer timed out; no live service success asserted")
+}
+
+// The actual application uses the native adapter (no generic extractor needed).
+func TestIndependentLiveAuthorizedWikimediaPagePlan(t *testing.T) {
+	if os.Getenv("YWD_QA_LIVE_AUTHORIZED_MEDIA") != "1" {
+		t.Skip("explicit authorized network opt-in required")
+	}
+	for _, name := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"} {
+		if os.Getenv(name) != "" {
+			t.Skip("configured proxy cannot be bypassed")
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	result, e := media.NewResolver(media.Options{DirectPlanSupported: true}).Resolve(ctx, "https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv")
+	if e != nil || result.Source != "wikimedia" {
+		t.Fatalf("actual page resolution: source=%s status=%s error=%v", result.Source, result.Status, e)
+	}
+	t.Logf("actual page source=%s kind=%s status=%s formats=%d message=%s", result.Source, result.Kind, result.Status, len(result.Formats), result.Message)
+	var plan media.Plan
+	for _, f := range result.Formats {
+		if !f.Downloadable {
+			continue
+		}
+		p, err := result.Plan(f.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.SizeBytes <= 0 || p.SizeBytes > 2<<20 {
+			continue
+		}
+		if plan.URL == "" || f.ID == "original" {
+			plan = p
+		}
+		if f.ID == "original" {
+			break
+		}
+	}
+	if plan.URL == "" {
+		t.Fatal("no independently verified bounded progressive plan returned from the actual source page")
+	}
+	root := t.TempDir()
+	dir := filepath.Join(root, "media")
+	engine := downloader.New(filepath.Join(root, "downloads.json"), dir)
+	if e := engine.Init(); e != nil {
+		t.Fatal(e)
+	}
+	defer engine.Close()
+	id, e := engine.Add(downloader.AddRequest{URL: plan.URL, FileName: plan.FileName, Directory: dir, PublicMedia: true, ExpectedMediaBytes: plan.SizeBytes})
+	if e != nil {
+		t.Fatal(e)
+	}
+	deadline := time.Now().Add(60 * time.Second)
+	for time.Now().Before(deadline) {
+		j, e := engine.Get(id)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if j.Status == "error" {
+			t.Fatalf("page-derived transfer failed: %s", j.Error)
+		}
+		if j.Status == "completed" {
+			b, e := os.ReadFile(j.Target)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if int64(len(b)) != plan.SizeBytes || j.Downloaded != plan.SizeBytes {
+				t.Fatal("page-derived source size mismatch")
+			}
+			sum := sha256.Sum256(b)
+			published := sha1.Sum(b)
+			if plan.FormatID == "original" && hex.EncodeToString(published[:]) != "31d8175d99a5089cb4e42c26b216ea9888c30029" {
+				t.Fatal("publisher original hash mismatch")
+			}
+			t.Logf("actual native page-derived guarded representation completed: format=%s bytes=%d sha256=%x (independent publisher checksum available only for original)", plan.FormatID, len(b), sum)
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("page-derived source timed out")
 }

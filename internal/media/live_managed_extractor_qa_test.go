@@ -6,11 +6,9 @@ package media_test
 // external network traffic.
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -58,42 +56,10 @@ func TestIndependentLiveManagedExtractor(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("actual managed executable SHA-256=%s bytes=%d", actual, info.DownloadBytes)
-	// Wikimedia Commons explicitly licenses the clip CC BY 3.0, copyrighted
-	// Blender Foundation | www.bigbuckbunny.org. See source attribution in QA report.
-	// Generic resolver is opt-in here. Never infer that generic source support is
-	// exposed by the app unless its actual routing opts in too.
-	resolver := media.NewResolver(media.Options{ExtractorPath: info.Path, EnableGeneric: true, DirectPlanSupported: true})
-	result, err := resolver.Resolve(ctx, "https://commons.wikimedia.org/w/index.php?title=File%3ABig_buck_bunny_ecu.ogv")
-	if err != nil {
-		t.Fatalf("public licensed source resolver unavailable: %v", err)
-	}
-	t.Logf("actual source=%s kind=%s status=%s formats=%d message=%s", result.Source, result.Kind, result.Status, len(result.Formats), result.Message)
-	// Wikimedia filename suffix is a known direct hint in this candidate, so
-	// its page may deliberately stay in normal file workflow. Do not claim a
-	// verified service when no progressive guarded plan is provided.
-	foundProgressive := false
-	for _, f := range result.Formats {
-		if f.Downloadable {
-			plan, e := result.Plan(f.ID)
-			if e != nil {
-				t.Fatal(e)
-			}
-			if !strings.HasPrefix(plan.URL, "https://upload.wikimedia.org/") {
-				t.Fatalf("unexpected progressive fixture origin")
-			}
-			if plan.SizeBytes > 2<<20 {
-				t.Fatalf("unexpectedly large test payload %d", plan.SizeBytes)
-			}
-			foundProgressive = true
-			t.Log(fmt.Sprintf("actual legal progressive plan mode=%s size=%d", f.Mode, plan.SizeBytes))
-			break
-		}
-	}
-	if !foundProgressive {
-		t.Log("No authorized progressive plan returned; live source support remains UNVERIFIED")
-	} else {
-		t.Log("Progressive plan verified, transfer not attempted by this component test")
-	}
+	// The prior P4 generic page invocation returned a metadata-only playlist.
+	// This test verifies only the publisher asset and runtime; source-specific
+	// actual page-to-transfer coverage is TestIndependentLiveAuthorizedWikimediaPagePlan.
+	t.Log("managed helper executable and version verified; no extractor source support inferred")
 	if e := media.RemovePinnedExtractor(root); e != nil {
 		t.Fatal(e)
 	}

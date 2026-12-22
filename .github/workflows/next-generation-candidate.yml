@@ -51,11 +51,15 @@ jobs:
           python tests/browser_selection_button_ui.py
           python tests/next_generation_ui.py
           python tests/next_phase2_features_ui.py
+          python tests/next_traffic_schedule_ui.py
+          python tests/test_next_release_gates.py
           python tests/next_phase2_columns_ui.py
           python tests/next_design_shell.py
           python tests/next_design_columns_selection.py
           python tests/next_design_queue_footer.py
           python tests/next_design_summary_stability.py
+          python tests/next_design_toolbar_stability.py
+          python tests/next_design_command_toolbar.py
           python tests/next_localization_ui.py
           python tests/next_native_capture_locale_ui.py
           python tests/next_media_jobs_ui.py
@@ -227,10 +231,15 @@ jobs:
           mkdir -p release
           dpkg-deb --build --root-owner-group "$package_root" "release/You-Want-Download-$VERSION-linux-amd64.deb"
           dpkg-deb --info "release/You-Want-Download-$VERSION-linux-amd64.deb"
+      - name: Record exact Linux package receipt
+        run: |
+          python3 scripts/verify-next-linux-receipt.py record release "$VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
       - uses: actions/upload-artifact@v4
         with:
           name: ywd-next-linux-amd64
-          path: release/*.deb
+          path: |
+            release/*.deb
+            release/ywd-linux-receipt.json
           if-no-files-found: error
   native:
     name: Exact packaged native UI evidence (${{ matrix.lane }})

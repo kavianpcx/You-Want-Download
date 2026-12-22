@@ -43,3 +43,10 @@ func (a *App) SetDownloadSpeedLimit(ids []string, speedLimitKiB int) error {
 	}
 	return a.engine.SetDownloadSpeedLimit(ids, speedLimitKiB)
 }
+
+func (a *App) SetTrafficSchedule(schedule downloader.TrafficSchedule) error {
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
+	return a.engine.SetTrafficSchedule(schedule)
+}

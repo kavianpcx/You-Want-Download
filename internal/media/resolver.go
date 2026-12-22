@@ -86,6 +86,9 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		res.Message = "Media resolution is limited to public HTTP(S) sources. You may use the normal file download workflow."
 		return res, nil
 	}
+	if res.Source == "wikimedia" {
+		return r.resolveCommons(ctx, res, u), parent.Err()
+	}
 	if res.Source == "web" && res.Kind == KindWeb {
 		// An ordinary extensionless file is identified by its response metadata;
 		// the user can always skip identification and use the normal Add URL flow.

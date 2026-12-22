@@ -101,10 +101,7 @@ func (e *Engine) downloadFromMirror(ctx context.Context, j *Job, s Settings) err
 		return err
 	}
 	defer clean()
-	var limiter *transferLimiter
-	if s.SpeedLimitKiB > 0 {
-		limiter = &transferLimiter{bytesPerSecond: int64(s.SpeedLimitKiB) * 1024}
-	}
+	limiter := newTransferLimiter(ctx, s.SpeedLimitKiB)
 	hash := sha256.New()
 	writer := io.MultiWriter(out, hash)
 	for i, p := range j.Parts {

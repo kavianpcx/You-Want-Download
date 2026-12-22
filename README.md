@@ -12,6 +12,8 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
+> **Development branch notice:** This branch contains the proposed v0.6.0 candidate, not an available public release. The stable download link above still points to the latest published release. [Candidate scope, evidence and known limitations](docs/v0.6.0-development-candidate.md) describes the functionality under acceptance; historic screenshots and benchmarks below are explicitly versioned.
+
 ## Two interfaces, one download manager
 
 **Original remains the default for new installations.** Your current interface choice is preserved. To try Version 2, open **Settings > Appearance > Version 2 > Apply and restart**. To switch back, choose **Original** in the same selector and apply the change. Both interfaces use the same download history, queues, and settings.

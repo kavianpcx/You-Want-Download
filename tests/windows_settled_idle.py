@@ -159,7 +159,10 @@ def report_benchmark(args):
         deadline = time.monotonic() + 40
         last = []
         number = rf"{args.dataset:,}|{args.dataset}"
-        complete = re.compile(rf"^(?:{number}) downloads?(?:\s*[·•]\s*0 active\b|$)")
+        # v0.6.0 calls the same all-history rows "files" in V2. Retain the
+        # exact requested numeric count and still require an actual visible
+        # fixture row, nonloading state, and the correct interface below.
+        complete = re.compile(rf"^(?:{number}) (?:downloads?|files?)(?:\s*[·•]\s*0 active\b|$)")
         all_count = re.compile(rf"^(?:{number})$")
         filter_count = re.compile(rf"^(?:All|All downloads)\s*(?:{number})$")
         positioned = False

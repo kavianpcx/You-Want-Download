@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.24.x'
-      - name: Explicit official pinned yt-dlp installation and authorized resolver
+      - name: Explicit official pinned yt-dlp installation and runtime identity
         shell: bash
         env:
           YWD_QA_LIVE_MANAGED_EXTRACTOR: '1'
@@ -39,6 +39,15 @@ jobs:
           set -o pipefail
           mkdir -p live-media-evidence
           go test -count=1 -timeout 2m -v -run '^TestIndependentLiveAuthorizedWikimediaTransfer$' ./internal/media | tee live-media-evidence/authorized-transfer.log
+      - name: Actual public Commons description-page to guarded media transfer
+        if: always()
+        shell: bash
+        env:
+          YWD_QA_LIVE_AUTHORIZED_MEDIA: '1'
+        run: |
+          set -o pipefail
+          mkdir -p live-media-evidence
+          go test -count=1 -timeout 2m -v -run '^TestIndependentLiveAuthorizedWikimediaPagePlan$' ./internal/media | tee live-media-evidence/authorized-page-plan.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

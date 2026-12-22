@@ -51,18 +51,33 @@ def verify(exe, out, mode):
             # Scroll the existing schedule pane into view, using actual visible geometry.
             marker = pick(w,"Start hour",("ComboBox","Button"),timeout=12)
             pt = marker.rectangle().mid_point()
-            for _ in range(6):
-                a, b = slider(start).rectangle(), slider(end).rectangle()
-                area = w.rectangle()
-                if all(area.left+3<r.left<r.right<area.right-3 and
-                       area.top+45<r.top<r.bottom<area.bottom-35 for r in (a,b)):
-                    break
-                mouse.scroll(coords=(pt.x,pt.y),wheel_dist=-1)
-                time.sleep(.15)
+            def visible_timeline():
+                area=w.rectangle()
+                a,b,c=(slider(name).rectangle() for name in (start,end,band))
+                footer=next((x.rectangle() for x in w.descendants(control_type='Button')
+                             if x.window_text()=='Save schedule' and x.is_visible()),None)
+                bottom=min(area.bottom-35,footer.top-3) if mode=='v2' and footer else area.bottom-35
+                return all(area.left+3<r.left<r.right<area.right-3 and area.top+45<r.top<r.bottom<bottom for r in (a,b,c))
+            def reveal_timeline():
+                # Native UIA IsOffscreen alone is insufficient: a marker can
+                # have a rectangle within the window but be clipped by the
+                # separate schedule scroll viewport. Require all three hit
+                # regions above the actual fixed action footer before dragging.
+                for _ in range(10):
+                    if visible_timeline():return
+                    area=w.rectangle();a=slider(start).rectangle();b=slider(end).rectangle()
+                    scroll_x=min(area.right-25,max(area.left+25,pt.x))
+                    scroll_y=max(area.top+90,min(area.bottom-90,pt.y))
+                    mouse.scroll(coords=(scroll_x,scroll_y),wheel_dist=1 if a.top<area.top+45 else -1)
+                    time.sleep(.17)
+                w.capture_as_image().save(out/(mode+'-timeline-visibility-failure.png'))
+                raise AssertionError('Start/stop/interval rectangles are not jointly visible above schedule action footer')
+            reveal_timeline()
             assert (value(start),value(end))==(510,840)
             outer = w.rectangle()
             clip = out/(mode+"-timeline-pointer.mp4")
             def drag(name, dx):
+                reveal_timeline()
                 pt = slider(name).rectangle().mid_point()
                 assert outer.left+3 < pt.x < outer.right-3 and outer.top+45 < pt.y < outer.bottom-35, name
                 mouse.move(coords=(pt.x,pt.y))
@@ -132,6 +147,13 @@ def verify(exe, out, mode):
             return dict(interface=mode, start_drag_minutes=first-510, stop_drag_minutes=last-840,
                         interval_drag_minutes=moved-first, saved=saved(), native_recording=clip.name,
                         recording_sha256=sha256(clip.read_bytes()).hexdigest())
+        except Exception:
+            if 'w' in locals():
+                try:
+                    w.capture_as_image().save(out/(mode+'-timeline-failed-state.png'))
+                    (out/(mode+'-timeline-failure-uia.json')).write_text(json.dumps([{'name':x.window_text(),'type':x.element_info.control_type,'rectangle':str(x.rectangle()),'visible':x.is_visible()} for x in w.descendants() if x.window_text() in ('Start time','Stop time','Move scheduled interval','Save schedule')],indent=2),encoding='utf-8')
+                except Exception:pass
+            raise
         finally:
             subprocess.run(["taskkill","/pid",str(proc.pid),"/t","/f"],capture_output=True,check=False)
 

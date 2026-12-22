@@ -24,6 +24,10 @@
      pane.prepend(h);
    };
    selectHeading('v2-queue-schedule-heading','Schedule & settings',schedulePane);
+   // Reserve a real footer outside the scroll viewport; a sticky element
+   // inside the same scroller can cover the stop marker's hit target.
+   const scheduleScroll=document.createElement('div');scheduleScroll.className='v2-queue-schedule-scroll';
+   scheduleScroll.append(...schedulePane.children);schedulePane.append(scheduleScroll);
    selectHeading('v2-queue-files-heading','Files in the queue',filesPane);
    if(!filesPane.closest('.v2-queue-files-group'))schedulePane.before(filesPane);
    const splitLayout=matchMedia('(min-width:1100px)'), compactLayout=matchMedia('(max-width:1099px) and (max-height:690px)');
@@ -33,7 +37,7 @@
      const actions=by('queue-schedule-actions');
      // This initializer can precede queues.js. Do not insert placeholder text
      // when the scheduler's live control has not been constructed yet.
-     if(limit&&limit.parentElement!==schedulePane)by('queue-advanced').before(limit);
+     if(limit&&limit.parentElement!==scheduleScroll)by('queue-advanced').before(limit);
      if(actions.parentElement!==schedulePane){
        const focused=actions.contains(document.activeElement)?document.activeElement:null;
        schedulePane.append(actions);

@@ -20,6 +20,9 @@ def check(page,url,design,lang):
  def tx(key):return page.evaluate("([l,k])=>ywdNextLocaleCopy[l].get(k)",[lang,key])
  expect(page.locator('header h1')).to_have_text(tx('Import download'));expect(page.locator('#capture-priority')).to_have_attribute('aria-label',tx('Download priority'));expect(page.locator('#capture-priority option[value="normal"]')).to_have_text(tx('Normal'));expect(page.locator('#capture-browser-fallback')).to_have_text(tx('Use browser download manager'))
  expect(page.locator('.file-name')).to_have_text('Media');expect(page.locator('#directory')).to_have_text('C:/Collections/Waiting');expect(page.locator('#queue-picker option')).to_have_text('Media')
+ expect(page.locator('#capture-folder-reset')).to_be_hidden()
+ page.locator('#folder').click();expect(page.locator('#directory')).to_have_text('/new');expect(page.locator('#capture-folder-reset')).to_be_visible()
+ page.locator('#capture-folder-reset').click();expect(page.locator('#directory')).to_have_text('C:/Collections/Waiting');expect(page.locator('#capture-folder-reset')).to_be_hidden()
  page.locator('#capture-priority').focus();expect(page.locator('#capture-priority')).to_be_focused();page.locator('#capture-priority').select_option('high')
  assert page.evaluate('calls.length')==0
  # Verify explicit fallback causes release, never confirmation; preserve selected value.

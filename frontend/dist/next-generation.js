@@ -270,12 +270,13 @@
  const mode=select('next-traffic-mode',modeChoices);mode.title='Traffic mode for future transfers';mode.setAttribute('aria-label','Traffic mode');mode.hidden=true;
  async function loadTraffic(){try{traffic=await call('TrafficState');mode.value=traffic.mode==='boost'?'maximum':traffic.mode;mode.hidden=false;mode.title='Future transfers · '+traffic.effectiveConcurrency+' concurrent files';renderTrafficProfiles()}catch(_){}}
  const profileRegion=node('div','next-traffic-profiles');profileRegion.className='next-traffic-profiles';
- function renderTrafficProfiles(){if(!traffic?.profiles)return;const wrap=document.querySelector(isV2()?'[data-setting-group="proxy"]':'[data-setting-group="connection"]');if(!wrap)return;if(profileRegion.parentElement!==wrap)wrap.append(profileRegion);if(profileRegion.childElementCount)return;
+ function renderTrafficProfiles(){if(!traffic?.profiles)return;const wrap=document.querySelector(isV2()?'[data-setting-group="proxy"]':'[data-setting-group="connection"]');if(!wrap)return;if(profileRegion.parentElement!==wrap)wrap.append(profileRegion);if(profileRegion.childElementCount){window.ywdRenderTimedTraffic?.(profileRegion,traffic);return;}
   profileRegion.append(node('h2','','Bandwidth and traffic modes'),text('', 'Profiles apply to future transfers and never exceed your configured manual limits. Existing transfers are not interrupted.'));
   const inputs={};for(const key of ['background','custom']){const group=node('fieldset');group.className='next-profile';group.append(node('legend','',key==='background'?'Background limits':'Custom limits'));const cfg=traffic.profiles[key];inputs[key]={};
    for(const [field,title,min,max] of [['concurrency','Concurrent files',1,8],['connections','Connections per file',1,64],['speedLimitKiB','Per-file ceiling (KiB/s; 0 = unlimited)',0,1048576]]){const input=node('input');input.type='number';input.min=min;input.max=max;input.step=1;input.required=true;input.value=cfg[field];if(field==='speedLimitKiB')input.addEventListener('input',()=>input.setCustomValidity(Number(input.value)>0&&Number(input.value)<64?'Use 0 or at least 64 KiB/s.':''));inputs[key][field]=input;group.append(label(title,input))}const adaptive=node('input');adaptive.type='checkbox';adaptive.checked=Boolean(cfg.adaptive);inputs[key].adaptive=adaptive;group.append(label('Use adaptive connections within cap',adaptive));profileRegion.append(group)}
   const msg=text('next-traffic-feedback','');msg.setAttribute('role','status');
   profileRegion.append(msg,button('next-traffic-apply','Apply traffic limits',async()=>{if(Object.values(inputs).some(fields=>Object.values(fields).some(i=>!i.reportValidity())))return;try{const profiles=Object.fromEntries(Object.entries(inputs).map(([k,fields])=>[k,Object.fromEntries(Object.entries(fields).map(([n,i])=>[n,i.type==='checkbox'?i.checked:Number(i.value)]))]));await call('SetTrafficProfiles',profiles);msg.textContent='Traffic limits saved.';await loadTraffic()}catch(e){msg.textContent=error(e)}},true));
+  window.ywdRenderTimedTraffic?.(profileRegion,traffic);
  }
  mode.addEventListener('change',async()=>{if(mode.disabled)return;mode.disabled=true;const before=traffic?.mode||'balanced';try{await call('SetTrafficMode',mode.value);await loadTraffic();report('Traffic mode applies to future transfers. Active transfers are unchanged.')}catch(e){mode.value=before;report(error(e))}finally{mode.disabled=false}});
  function mountTraffic(){
@@ -288,6 +289,7 @@
  window.ywdNextNavigate=next=>{
   const prior=lastScope;lastScope=next;
   if(prior==='media'&&next!=='media')stop();
+  if(next==='settings')void loadTraffic();
   if(next!=='all')window.ywdNextClearCollection();window.ywdMediaJobsView?.(next);
   panel.hidden=!['media','collections'].includes(next);panel.classList.toggle('active-screen',!panel.hidden);
   media.hidden=next!=='media';cols.hidden=next!=='collections';
@@ -297,10 +299,40 @@
  document.querySelectorAll('.nav-btn[data-view]').forEach(b=>b.addEventListener('click',()=>window.ywdNextClearCollection(),true));
  window.addEventListener('ywd:interface-ready',()=>{mountTraffic();void loadCollections()},{once:true});
  Promise.resolve(window.ywdStartupReady).then(()=>{mountTraffic();void loadCollections()}).catch(()=>{});
- // Original gets an equivalent native-style keyboard palette; Premium keeps its existing richer command surface.
- document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&root.dataset.interfaceDesign!=='v2'&&!document.querySelector('dialog[open]')){
-  e.preventDefault();const d=node('dialog');d.className='next-dialog';const search=node('input');search.placeholder='Search commands or paste link';search.setAttribute('aria-label','Search commands or paste link');search.setAttribute('role','combobox');search.setAttribute('aria-expanded','true');search.setAttribute('aria-controls','next-original-command-options');const options=node('div','next-original-command-options');options.className='next-command-list';options.setAttribute('role','listbox');let active=0;
- const highlight=()=>{const entries=[...options.children];entries.forEach((b,i)=>b.setAttribute('aria-selected',String(i===active)));if(entries[active]){search.setAttribute('aria-activedescendant',entries[active].id);entries[active].scrollIntoView({block:'nearest'})}else search.removeAttribute('aria-activedescendant')};
-  const draw=()=>{const value=search.value.trim();options.replaceChildren();const entries=[{label:'Search downloads',run:()=>switchView('all',()=>{$('search').value=value;$('search').dispatchEvent(new Event('input'))})},...window.ywdNextCommands(),{label:'Create queue',run:()=>switchView('queue-overview',()=>document.querySelector('#queue-overview-new')?.click())},{label:'Settings',run:()=>switchView('settings')}];if(/^https?:\/\//i.test(value))entries.unshift({label:'Open link',run:()=>openDirect(value)});for(const entry of entries.filter(a=>!value||a.label.toLowerCase().includes(value.toLowerCase())||(!a.userData&&String(window.ywdNextLocaleCopy?.[root.lang]?.get(a.label)||'').toLowerCase().includes(value.toLowerCase()))||a.label==='Search downloads'||a.label==='Open link')){const b=button('next-command-'+options.childElementCount,entry.label,()=>{d.close();entry.run()});b.setAttribute('role','option');if(entry.userData)b.setAttribute('data-no-translate','');options.append(b)}active=0;highlight()};search.addEventListener('input',draw);search.addEventListener('keydown',e=>{const children=[...options.children];if(!children.length)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+children.length)%children.length;highlight()}else if(e.key==='Enter'){e.preventDefault();children[active]?.click()}});d.append(node('h2','','Commands'),search,options,button('','Close',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove());draw();d.showModal();search.focus()
- }});
+ // Original uses its own compact native-style command list. The View menu also
+ // exposes it explicitly; shortcut knowledge is not required.
+ function openOriginalCommands(source=document.activeElement){
+  if(root.dataset.interfaceDesign==='v2'||document.querySelector('dialog[open]'))return;
+  const d=node('dialog','next-original-command-palette');d.className='next-dialog';d.setAttribute('aria-labelledby','next-original-command-title');
+  const heading=node('h2','next-original-command-title','Commands');
+  const search=node('input');search.placeholder='Search commands or paste link';search.setAttribute('aria-label','Search commands or paste link');search.setAttribute('role','combobox');search.setAttribute('aria-expanded','true');search.setAttribute('aria-controls','next-original-command-options');search.setAttribute('aria-autocomplete','list');
+  const options=node('div','next-original-command-options');options.className='next-command-list';options.setAttribute('role','listbox');options.setAttribute('aria-label','Commands');
+  let active=0,entries=[],opener=source;
+  const highlight=()=>{const rows=[...options.children];rows.forEach((b,i)=>b.setAttribute('aria-selected',String(i===active)));if(rows[active]){search.setAttribute('aria-activedescendant',rows[active].id);rows[active].scrollIntoView({block:'nearest'})}else search.removeAttribute('aria-activedescendant')};
+  const execute=entry=>{if(!entry)return;opener=null;d.close();entry.run()};
+  const localized=s=>String(window.ywdNextLocaleCopy?.[root.lang]?.get(s)||window.ywdTranslate?.(s)||s||'');
+  const draw=()=>{
+   const value=search.value.trim(),needle=value.toLocaleLowerCase();options.replaceChildren();
+   const searchAll={label:'Search downloads',group:'Library',run:()=>switchView('all',()=>{
+    window.ywdNextClearCollection?.();const filter=$('file-type-filter');filter.value='all';syncCustomSelect(filter);const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()
+   })};
+   const available=[searchAll,...window.ywdNextCommands(),{label:'Open queues',group:'Queue',run:()=>switchView('queue-overview')},{label:'Create queue',group:'Queue',run:()=>switchView('queue-overview',()=>document.querySelector('#queue-overview-new')?.click())},{label:'Settings',group:'Tools',run:()=>switchView('settings')}];
+   let href='';try{const u=new URL(value);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)href=u.href}catch{}
+   if(href)available.unshift({label:'Open link',group:'Add URL',run:()=>openDirect(href)});
+   entries=available.filter(a=>!needle||a===searchAll||a.label==='Open link'||[a.label,a.group,...(a.userData?[]:[localized(a.label)]),localized(a.group)].some(x=>String(x||'').toLocaleLowerCase().includes(needle)));
+   entries.forEach((entry,index)=>{const b=node('div','next-command-'+index);b.className='next-command-option';b.setAttribute('role','option');
+    const caption=node('span','',entry.label);if(entry.userData)caption.setAttribute('data-no-translate','');b.append(caption,node('small','',entry.group||''));
+    b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>execute(entry));options.append(b)
+   });active=0;highlight()
+  };
+  search.addEventListener('input',draw);search.addEventListener('keydown',e=>{if(!entries.length)return;if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();active=(active+(e.key==='ArrowDown'?1:-1)+entries.length)%entries.length;highlight()}else if(e.key==='Enter'){e.preventDefault();execute(entries[active])}});
+  d.append(heading,search,options,button('','Close',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>{d.remove();if(opener?.isConnected)opener.focus({preventScroll:true})});d.showModal();draw();search.focus()
+ }
+ function mountOriginalCommands(){
+  if(root.dataset.interfaceDesign==='v2'||document.getElementById('next-original-command-open'))return;
+  const parent=document.querySelector('[data-command="search"]')?.parentElement;if(!parent)return;
+  const entry=node('button','next-original-command-open');entry.type='button';entry.append(node('span','','Commands'),node('kbd','','Ctrl+K'));entry.addEventListener('click',()=>{const menu=entry.closest('details');if(menu)menu.open=false;openOriginalCommands(menu?.querySelector('summary')||entry)});parent.append(entry)
+ }
+ Promise.resolve(window.ywdStartupReady).then(mountOriginalCommands).catch(()=>{});
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&root.dataset.interfaceDesign!=='v2'){const shown=document.getElementById('next-original-command-palette');if(shown?.open){e.preventDefault();shown.close()}else if(!document.querySelector('dialog[open]')){e.preventDefault();openOriginalCommands()}}});
 })();

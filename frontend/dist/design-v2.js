@@ -179,6 +179,7 @@
   function searchFiles(value){switchView('all',()=>{
    // A global content match searches the entire library, not the last
    // file-type/filter scope used by the local download-list field.
+   window.ywdNextClearCollection?.();
    const filter=$('file-type-filter');filter.value='all';syncCustomSelect(filter);
    const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
   })}

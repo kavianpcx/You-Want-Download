@@ -166,6 +166,8 @@ func sourceFor(u *url.URL) string {
 		return "twitch"
 	case belongs(h, "bandcamp.com"):
 		return "bandcamp"
+	case h == "commons.wikimedia.org" && commonsTitle(u) != "":
+		return "wikimedia"
 	case belongs(h, "archive.org"):
 		return "internet-archive"
 	default:
@@ -210,7 +212,7 @@ func Classify(raw string) Result {
 	// Preserve fast extension hints for ordinary URLs, while these known page
 	// routes explicitly require metadata inspection.
 	host := strings.ToLower(u.Hostname())
-	descriptionPage := (belongs(host, "wikimedia.org") && strings.HasPrefix(p, "/wiki/file:")) || (r.Source == "internet-archive" && strings.HasPrefix(p, "/details/"))
+	descriptionPage := r.Source == "wikimedia" || (belongs(host, "wikimedia.org") && strings.HasPrefix(p, "/wiki/file:")) || (r.Source == "internet-archive" && strings.HasPrefix(p, "/details/"))
 	if knownDirectExtensions[extension] && !descriptionPage {
 		r.Kind = KindDirect
 		r.Status = StatusDirect
@@ -322,6 +324,7 @@ func Catalog() []Service {
 		{"twitch", "Twitch", StatusPartial, conditional + " Live recording is not available."},
 		{"bandcamp", "Bandcamp", StatusPartial, conditional},
 		{"internet-archive", "Internet Archive", StatusPartial, conditional},
+		{"wikimedia", "Wikimedia Commons", StatusPartial, "Public File description pages use the official media API. Only separately verified progressive media formats are offered."},
 		{"spotify", "Spotify", StatusMetadata, "Recognizes Spotify link types. Authorized metadata access is not configured; no downloadable Spotify audio."},
 		{"direct", "Direct audio and video files", StatusDirect, "Use the existing normal file download workflow."},
 	}

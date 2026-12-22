@@ -4,6 +4,7 @@ import (
 	"io"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // TransferDiagnostics describes only the current engine attempt. It does not
@@ -19,6 +20,7 @@ type TransferDiagnostics struct {
 }
 
 type transferMeter struct {
+	schedule                            TrafficSchedule
 	configuredMax                       int
 	appliedSpeedLimitKiB                int
 	active, peak, payload, retryPayload atomic.Int64
@@ -30,7 +32,7 @@ func (m *transferMeter) snapshot() *TransferDiagnostics {
 	if m == nil {
 		return nil
 	}
-	return &TransferDiagnostics{ConfiguredMax: m.configuredMax, ActiveHTTPRequests: m.active.Load(), PeakHTTPRequests: m.peak.Load(), BodyBytesRead: m.payload.Load(), RetryBodyBytesRead: m.retryPayload.Load(), AppliedSpeedLimitKiB: m.appliedSpeedLimitKiB}
+	return &TransferDiagnostics{ConfiguredMax: m.configuredMax, ActiveHTTPRequests: m.active.Load(), PeakHTTPRequests: m.peak.Load(), BodyBytesRead: m.payload.Load(), RetryBodyBytesRead: m.retryPayload.Load(), AppliedSpeedLimitKiB: stricterSpeed(m.appliedSpeedLimitKiB, m.schedule.speedAt(time.Now()))}
 }
 func (m *transferMeter) begin() {
 	n := m.active.Add(1)

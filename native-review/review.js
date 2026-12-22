@@ -83,8 +83,8 @@
    const selection=byId('selection-count');
    if(selection)selection.textContent=(sizeSummary?'':picked+' selected')+(hiddenPicked?(sizeSummary?'':' · ')+(sizeSummary?window.ywdNativeReviewV2.count('{n} hidden selected',hiddenPicked):hiddenPicked+' hidden selected'):'');
    const empty=byId('review-empty');if(empty)empty.hidden=mounting||shown.length>0;
-   byId('detected-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links detected',entries.length):entries.length+' links detected';
-   byId('visible-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links visible',shown.length):shown.length+' links visible';
+   byId('detected-count').textContent=sizeSummary?window.ywdNativeReviewV2.count(entries.length===1?'{n} link detected':'{n} links detected',entries.length):entries.length+(entries.length===1?' link detected':' links detected');
+   byId('visible-count').textContent=sizeSummary?window.ywdNativeReviewV2.count(shown.length===1?'{n} link visible':'{n} links visible',shown.length):shown.length+(shown.length===1?' link visible':' links visible');
    if(sizeSummary){
      sizeSummary.textContent=picked?(captureSize?picked+' selected · '+sizeText(captureSize):window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked)):'No links selected';
      sizeSummary.parentElement.dataset.selected=String(picked>0);
@@ -109,7 +109,7 @@
    window.ywdNativeReviewV2?.primary(actionName,busy);
    byId('start-icon').toggleAttribute('hidden',toQueue);
    byId('queue-icon').toggleAttribute('hidden',!toQueue);
-   for(const c of [folder,hiding,navigation,images,...checks])c.disabled=busy;
+   for(const c of [folder,hiding,navigation,images,...checks,byId('capture-folder-reset')])c.disabled=busy;
    byId('queue-options').hidden=!toQueue||!picker.value;
    queueHint.hidden=!toQueue;
    picker.disabled=busy||!toQueue||!picker.value;
@@ -198,12 +198,22 @@
    if(!model.queues.length){picker.add(new Option('No queues', ''));queueHint.textContent='Create a queue in Queues first.';}
    if(capture)byId('capture-browser-fallback').onclick=async()=>{if(busy)return;busy=true;sync();try{await api.ReleaseCapture();await api.Close()}catch(e){feedback.textContent=String(e?.message||e);busy=false;sync()}};
    const folderLabel=byId('directory');
-   folderLabel.textContent=model.directory||'Default download folder';
-   if(modern){folderLabel.title=model.directory||'';folderLabel.tabIndex=0;picker.title=picker.selectedOptions[0]?.textContent||'';}
+   const savedFolder=model.directory||'Default download folder';
+   function paintFolder(){
+     folderLabel.textContent=directory||savedFolder;
+     if(modern)folderLabel.title=directory||model.directory||'';
+     if(capture){
+       byId('capture-folder-reset').hidden=!directory;
+       byId('capture-folder-policy').textContent=directory?'Custom folder for this download only.':'Use the saved download folders unless you choose another folder.';
+     }
+   }
+   paintFolder();
+   if(modern){folderLabel.tabIndex=0;picker.title=picker.selectedOptions[0]?.textContent||'';}
+   byId('capture-folder-reset').onclick=()=>{if(busy)return;directory='';paintFolder();byId('duplicate-actions').hidden=true;folder.focus()};
    withQueue.onchange=picker.onchange=()=>{if(modern)picker.title=picker.selectedOptions[0]?.textContent||'';sync()};
    folder.onclick=async()=>{
      busy=true;feedback.textContent='';sync();
-     try{const dir=await api.ChooseFolder();if(dir){directory=dir;folderLabel.textContent=dir;if(modern)folderLabel.title=dir;byId('duplicate-actions').hidden=true;}}
+     try{const dir=await api.ChooseFolder();if(dir){directory=dir;paintFolder();byId('duplicate-actions').hidden=true;}}
      catch(e){feedback.textContent=String(e?.message||e);}
      finally{busy=false;sync();}
    };
