@@ -19,14 +19,14 @@ func replaceFile(from, to string) error {
 		return err
 	}
 	// A temporary sharing lock must not remove the last durable collection file.
-	for _, delay := range [...]time.Duration{0, 10, 25, 50, 100, 200} {
-		if delay > 0 {
-			time.Sleep(delay * time.Millisecond)
-		}
+	deadline := time.Now().Add(collectionLockWait)
+	for {
 		err = windows.MoveFileEx(src, dst, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
 		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) && !errors.Is(err, windows.ERROR_LOCK_VIOLATION) && !errors.Is(err, windows.ERROR_ACCESS_DENIED) {
 			return err
 		}
+		if !sleepLockRetry(deadline) {
+			return err
+		}
 	}
-	return err
 }

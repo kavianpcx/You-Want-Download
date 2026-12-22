@@ -518,7 +518,10 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 				return
 			}
 			t := contentType(h)
-			if !(strings.HasPrefix(t, "audio/") || strings.HasPrefix(t, "video/") || t == "application/octet-stream") || isManifest(t) {
+			commonsOgg := res.Source == "wikimedia" && f.ID == "original" &&
+				(f.Extension == "ogv" || f.Extension == "ogg" || f.Extension == "oga" || f.Extension == "opus") &&
+				t == "application/ogg"
+			if !(strings.HasPrefix(t, "audio/") || strings.HasPrefix(t, "video/") || t == "application/octet-stream" || commonsOgg) || isManifest(t) {
 				return
 			}
 			mu.Lock()

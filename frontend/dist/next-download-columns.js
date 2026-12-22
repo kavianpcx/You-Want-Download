@@ -82,7 +82,20 @@
   const requested=visible.filter(k=>optional.includes(k));
   const growth=requested.reduce((sum,k)=>sum+prefs.widths[k]-columns[k].min,0);
   const compression=growth?Math.min(1,free/growth):1;
-  const template=visible.map(k=>k==='name'?'minmax(0,1fr)':`${k==='actions'?columns[k].min:Math.round(columns[k].min+(prefs.widths[k]-columns[k].min)*compression)}px`).join(' ');
+  // ResizeObserver chooses which optional columns fit before the next paint,
+  // but a synchronous layout can occur first. Keep a second CSS width cap
+  // proportional to the *current* grid content width, reserving actions,
+  // column gaps and the filename region. This prevents a stale pixel template
+  // from placing actions outside the window during continuous resizing.
+  const reserved=9*(visible.length-1)+10+columns.actions.min;
+  const proportionalSpace=Math.max(1,contentWidth-24-reserved);
+  const template=visible.map(k=>{
+   if(k==='name')return 'minmax(0,1fr)';
+   if(k==='actions')return `${columns.actions.min}px`;
+   const width=Math.round(columns[k].min+(prefs.widths[k]-columns[k].min)*compression);
+   const ratio=(width/proportionalSpace).toFixed(8);
+   return `minmax(0,min(${width}px,max(0px,calc((100% - ${reserved}px) * ${ratio}))))`;
+  }).join(' ');
   activeColumns=visible;table.style.setProperty('--ywd-column-layout',template);table.dataset.nextCustomized='true';
   table.setAttribute('aria-colcount',String(visible.length));
   normalize(head,'header');

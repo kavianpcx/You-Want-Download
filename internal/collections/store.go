@@ -97,25 +97,30 @@ func (s Store) mutationLock() (func(), error) {
 	if err := os.MkdirAll(filepath.Dir(s.Path), 0700); err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(s.Path+".lock", os.O_CREATE|os.O_RDWR, 0600)
+	f, err := openLockFile(s.Path + ".lock")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("open collection lock: %w", err)
 	}
 	if err = lockFile(f); err != nil {
 		f.Close()
-		return nil, err
+		return nil, fmt.Errorf("acquire collection lock: %w", err)
 	}
-	return func() { f.Close() }, nil
+	return func() {
+		// Explicit unlock releases the Windows byte-range lock before closing the handle.
+		// Close is still the fallback if the OS has already released the lock.
+		unlockFile(f)
+		f.Close()
+	}, nil
 }
 
 func (s Store) load() (diskState, error) {
 	var state diskState
-	f, err := os.Open(s.Path)
+	f, err := openStateFile(s.Path)
 	if errors.Is(err, os.ErrNotExist) {
 		return diskState{Version: schemaVersion, Collections: []record{}}, nil
 	}
 	if err != nil {
-		return diskState{}, err
+		return diskState{}, fmt.Errorf("open collection state: %w", err)
 	}
 	defer f.Close()
 	raw, err := io.ReadAll(io.LimitReader(f, maxStoreBytes+1))
@@ -160,12 +165,15 @@ func (s Store) save(state diskState) error {
 	}
 	cerr := f.Close()
 	if werr != nil {
-		return werr
+		return fmt.Errorf("write collection candidate: %w", werr)
 	}
 	if cerr != nil {
-		return cerr
+		return fmt.Errorf("close collection candidate: %w", cerr)
 	}
-	return replaceFile(f.Name(), s.Path)
+	if err := replaceFile(f.Name(), s.Path); err != nil {
+		return fmt.Errorf("replace collection state: %w", err)
+	}
+	return nil
 }
 
 func cleanString(s string, max int) bool {

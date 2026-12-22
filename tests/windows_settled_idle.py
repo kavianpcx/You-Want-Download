@@ -240,9 +240,9 @@ def report_benchmark(args):
         },
         "limits": [
             "The public app's normal launch-time update check is not modified; settling begins only after UI readiness and exceeds the updater manifest timeouts.",
-            "Only V2 warm process-tree CPU and memory on this hosted runner; not cold startup, energy, graphics, whole-system usage, or a physical PC.",
+            f"Only {args.design} warm process-tree CPU and memory on this hosted runner; not cold startup, energy, graphics, whole-system usage, or a physical PC.",
             "CPU sampling uses cumulative counters for stable observed process identities. A process entirely between snapshots is unobservable.",
-            "Confidence estimates with six pairs are coarse and do not establish equivalence or causal attribution.",
+            "Confidence estimates from this workload’s limited paired samples are coarse and do not establish equivalence or causal attribution.",
         ],
         "priming": {}, "attempts": [],
     }

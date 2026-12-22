@@ -10,9 +10,11 @@ import (
 	"crypto/sha1" // Known publisher checksum is SHA-1, not used as a security signature.
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
 	"github.com/kavianpcx/You-Want-Download/internal/media"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -89,28 +91,21 @@ func TestIndependentLiveAuthorizedWikimediaPagePlan(t *testing.T) {
 		t.Fatalf("actual page resolution: source=%s status=%s error=%v", result.Source, result.Status, e)
 	}
 	t.Logf("actual page source=%s kind=%s status=%s formats=%d message=%s", result.Source, result.Kind, result.Status, len(result.Formats), result.Message)
-	var plan media.Plan
+	plan, e := result.Plan("original")
+	if e != nil || plan.URL != "https://upload.wikimedia.org/wikipedia/commons/c/c4/Big_buck_bunny_ecu.ogv" || plan.SizeBytes != 285750 {
+		t.Fatalf("no independently verified exact original returned from actual source page: %v", e)
+	}
+	var selected media.Format
 	for _, f := range result.Formats {
-		if !f.Downloadable {
-			continue
-		}
-		p, err := result.Plan(f.ID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if p.SizeBytes <= 0 || p.SizeBytes > 2<<20 {
-			continue
-		}
-		if plan.URL == "" || f.ID == "original" {
-			plan = p
-		}
 		if f.ID == "original" {
+			selected = f
 			break
 		}
 	}
-	if plan.URL == "" {
-		t.Fatal("no independently verified bounded progressive plan returned from the actual source page")
+	if !selected.Downloadable || selected.VideoCodec != "theora" {
+		t.Fatalf("actual original codec not identified: %+v", selected)
 	}
+	t.Logf("actual source format id=%s video=%s audio=%s exact bytes=%d", selected.ID, selected.VideoCodec, selected.AudioCodec, selected.SizeBytes)
 	root := t.TempDir()
 	dir := filepath.Join(root, "media")
 	engine := downloader.New(filepath.Join(root, "downloads.json"), dir)
@@ -141,10 +136,44 @@ func TestIndependentLiveAuthorizedWikimediaPagePlan(t *testing.T) {
 			}
 			sum := sha256.Sum256(b)
 			published := sha1.Sum(b)
-			if plan.FormatID == "original" && hex.EncodeToString(published[:]) != "31d8175d99a5089cb4e42c26b216ea9888c30029" {
+			if hex.EncodeToString(published[:]) != "31d8175d99a5089cb4e42c26b216ea9888c30029" {
 				t.Fatal("publisher original hash mismatch")
 			}
-			t.Logf("actual native page-derived guarded representation completed: format=%s bytes=%d sha256=%x (independent publisher checksum available only for original)", plan.FormatID, len(b), sum)
+			t.Logf("actual native page-derived guarded original completed: format=%s bytes=%d publisher_sha1=%x sha256=%x", plan.FormatID, len(b), published, sum)
+			if probe, err := exec.LookPath("ffprobe"); err == nil {
+				// Optional independent local decoder metadata (no remote protocol).
+				pctx, pcancel := context.WithTimeout(context.Background(), 15*time.Second)
+				out, err := exec.CommandContext(pctx, probe, "-v", "error", "-protocol_whitelist", "file", "-show_entries", "stream=codec_type,codec_name", "-of", "json", "-i", j.Target).Output()
+				pcancel()
+				if err != nil {
+					t.Fatalf("independent local ffprobe failed: %v", err)
+				}
+				var parsed struct {
+					Streams []struct {
+						Type  string `json:"codec_type"`
+						Codec string `json:"codec_name"`
+					} `json:"streams"`
+				}
+				if json.Unmarshal(out, &parsed) != nil {
+					t.Fatal("independent local codec output invalid")
+				}
+				v, a := "none", "none"
+				for _, stream := range parsed.Streams {
+					if stream.Type == "video" {
+						v = stream.Codec
+					}
+					if stream.Type == "audio" {
+						a = stream.Codec
+					}
+				}
+				if v != selected.VideoCodec || a != selected.AudioCodec {
+					t.Fatalf("independent ffprobe disagreed: %s/%s vs %s/%s", v, a, selected.VideoCodec, selected.AudioCodec)
+				}
+				t.Logf("independent local ffprobe confirmed actual streams %s / %s", v, a)
+			} else {
+				t.Log("optional independent ffprobe unavailable; publisher hash still verified")
+			}
+
 			return
 		}
 		time.Sleep(100 * time.Millisecond)

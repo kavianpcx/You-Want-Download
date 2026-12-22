@@ -493,3 +493,10 @@ html:not([data-interface-design="v2"]) #downloads-screen :is(.col-downloaded,.co
 html:not([data-interface-design="v2"]) #downloads-screen .table-header .sort-head{text-transform:uppercase}
 #next-columns-dialog .next-columns-labels{flex:none;color:var(--muted);font-size:11px;min-block-size:24px;padding-block:2px;border-block-start:0}
 #next-columns-dialog .next-columns-labels span:last-child{grid-column:3/5;text-align:center}
+
+/* Optional custom widths can temporarily compress before the resize observer
+   hides columns. Preserve the controls and actual text size; truncate overflow
+   inside each optional track rather than allowing a stale header/value to
+   occupy neighbouring columns. Existing sort/resize focus rings remain visible. */
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] .table-header .sort-head{min-inline-size:0;overflow:hidden;text-overflow:ellipsis}
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] .download-row>:is(.size-cell,.speed-cell,.status-cell,.progress-wrapper){min-inline-size:0;overflow:hidden;text-overflow:ellipsis}

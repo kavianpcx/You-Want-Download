@@ -10,3 +10,5 @@ import (
 func lockFile(*os.File) error {
 	return errors.New("collection persistence is not supported on this platform")
 }
+
+func unlockFile(*os.File) {}

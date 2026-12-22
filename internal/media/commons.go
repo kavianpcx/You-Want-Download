@@ -9,6 +9,7 @@ package media
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -138,6 +139,7 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 				Videos  []struct {
 					URL      string          `json:"url"`
 					Size     int64           `json:"size"`
+					MIME     string          `json:"mime"`
 					Width    int             `json:"width"`
 					Height   int             `json:"height"`
 					Duration float64         `json:"duration"`
@@ -169,5 +171,25 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 			info.Formats = append(info.Formats, f)
 		}
 	}
-	return r.fromInfo(ctx, res, info, false)
+	originalProbe := "publisher declared original codec metadata"
+	hasOriginal := false
+	for _, f := range info.Formats {
+		if f.ID == "original" {
+			hasOriginal = true
+			break
+		}
+	}
+	if !hasOriginal {
+		if f, reason := r.probeCommonsOggOriginal(ctx, original, vi.Size, vi.Width, vi.Height, vi.MIME); reason == "" {
+			info.Formats = append([]extractorFormat{f}, info.Formats...)
+			originalProbe = "original Ogg codec identification verified"
+		} else {
+			originalProbe = reason
+		}
+	}
+	res = r.fromInfo(ctx, res, info, false)
+	if len(res.Formats) == 0 {
+		res.Message = fmt.Sprintf("Publisher reported %d representations; no independently identified progressive format (%s).", len(vi.Sources), originalProbe)
+	}
+	return res
 }

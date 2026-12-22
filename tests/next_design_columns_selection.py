@@ -51,7 +51,23 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
         expect(page.locator('.col-priority')).to_have_attribute('aria-sort','ascending')
         expect(page.locator('.col-size')).to_be_hidden()
         expect(page.locator('[data-id=older] .column-priority')).to_have_text('High')
-        page.set_viewport_size({'width':800,'height':560})
+        def width_snapshot():
+            return page.evaluate('''()=>{const l=document.querySelector('#download-list'),h=document.querySelector('.table-header'),row=document.querySelector('[data-id=older]');
+                const list=l.getBoundingClientRect(), controls=row.querySelector('.row-controls').getBoundingClientRect();
+                const cells=e=>[...e.children].filter(x=>getComputedStyle(x).display!=='none').map(x=>[x.className,x.getBoundingClientRect().width,x.scrollWidth,x.clientWidth]);
+                return {scroll:l.scrollWidth,client:l.clientWidth,header:h.clientWidth,layout:getComputedStyle(row).gridTemplateColumns,
+                    actionBounds:[controls.left,controls.right],listBounds:[list.left,list.right],columns:cells(row),headerColumns:cells(h)}
+            }''')
+        def fit(measured):
+            assert measured['scroll']<=measured['client']+1 and measured['actionBounds'][0]>=measured['listBounds'][0]-1 and measured['actionBounds'][1]<=measured['listBounds'][1]+1,measured
+        # Observe both immediate synchronous geometry (possibly preceding the
+        # ResizeObserver callback) and geometry after the responsive update.
+        for n in range(10):
+            page.set_viewport_size({'width':1440,'height':900});page.evaluate('new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)))')
+            page.set_viewport_size({'width':800,'height':560});fit(width_snapshot())
+            page.evaluate('new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok)))');fit(width_snapshot())
+            expect(page.locator('.table-header .col-priority')).to_be_hidden()
+            expect(page.locator('[data-id=older] .column-priority')).to_be_hidden()
         assert page.locator('#download-list').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
         capture(page,'original-custom-columns-compact.png')
         page.get_by_role('button',name='Customize table columns').click()

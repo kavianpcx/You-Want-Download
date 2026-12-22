@@ -11,14 +11,18 @@ import (
 )
 
 func lockFile(f *os.File) error {
-	for _, delay := range [...]time.Duration{0, 10, 25, 50, 100, 200, 300, 500} {
-		if delay > 0 {
-			time.Sleep(delay * time.Millisecond)
-		}
+	deadline := time.Now().Add(collectionLockWait)
+	for {
 		err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB)
 		if !errors.Is(err, unix.EWOULDBLOCK) && !errors.Is(err, unix.EINTR) {
 			return err
 		}
+		if !sleepLockRetry(deadline) {
+			return errors.New("collection storage is busy; try again")
+		}
 	}
-	return errors.New("collection storage is busy; try again")
+}
+
+func unlockFile(f *os.File) {
+	_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)
 }

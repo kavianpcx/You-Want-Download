@@ -13,9 +13,12 @@ def package_record(folder, version, commit, run):
     path = folder / name
     if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= 128 << 20:
         raise ValueError("Missing or invalid candidate package")
+    # Ubuntu 22.04 packages use Python 3.10; file_digest arrived in 3.11.
+    digest = hashlib.sha256()
     with path.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    return dict(commit=commit, runId=run, name=name, bytes=path.stat().st_size, sha256=digest)
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return dict(commit=commit, runId=run, name=name, bytes=path.stat().st_size, sha256=digest.hexdigest())
 
 
 def run(mode, folder, version, commit, run_id):
