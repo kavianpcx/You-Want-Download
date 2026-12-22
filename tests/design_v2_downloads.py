@@ -133,7 +133,18 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator(".v2-transfer-speed")).to_have_text("0 B/s")
         expect(page.locator(".v2-hero-chart svg")).to_be_hidden()
         expect(page.locator(".v2-hero-chart .v2-chart-state")).to_have_text("Waiting for an active download")
-        page.locator('.v2-details-tabs').get_by_role('button',name='Parts').click()
+        inspector_tabs=page.locator('.v2-details-tabs')
+        for label in ('Details','Advanced','Parts'):
+            selected=inspector_tabs.get_by_role('button',name=label)
+            selected.click()
+            expect(selected).to_have_attribute('aria-pressed','true')
+            assert inspector_tabs.locator('[aria-pressed=true]').count()==1
+            assert selected.evaluate("""el=>{
+                const active=getComputedStyle(el);
+                const inactive=getComputedStyle(el.parentElement.querySelector('[aria-pressed=false]'));
+                return active.backgroundColor!==inactive.backgroundColor && active.boxShadow!=='none';
+            }""")
+
         expect(page.locator('.v2-details-parts button')).to_have_count(3)
         page.locator('#close-details').click()
         page.locator('.v2-secondary-trigger').click()

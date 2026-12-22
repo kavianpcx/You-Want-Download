@@ -512,14 +512,22 @@ function selectedItems(visible=null){
 }
 const canPause=i=>!i.queueHeld&&!busyRows.has(i.id)&&['queued','downloading'].includes(i.status);
 const canResume=i=>!i.queueHeld&&!busyRows.has(i.id)&&['paused','error'].includes(i.status);
+function syncDownloadRowMark(r){
+ const scope=r._packageSelectionIds;
+ const picked=scope?scope.reduce((n,id)=>n+Number(selectedIds.has(id)),0):0;
+ const checked=scope?scope.length>0&&picked===scope.length:selectedIds.has(r.dataset.id);
+ r.classList.toggle('active',checked);
+ r.setAttribute('aria-selected',String(checked));
+ const mark=r.querySelector('.row-select');
+ if(mark){
+  mark.checked=checked;
+  mark.indeterminate=Boolean(scope&&picked>0&&!checked);
+  if(scope)mark.disabled=historyTotalsUnknown();
+ }
+}
 function syncRowSelection(updateDetails=true){
  const list=$('download-list');
- for(const r of list.querySelectorAll('.download-row')){
-  const checked=selectedIds.has(r.dataset.id);
-  r.classList.toggle('active',checked);
-  r.setAttribute('aria-selected',String(checked));
-  const mark=r.querySelector('.row-select');if(mark)mark.checked=checked;
- }
+ for(const r of list.querySelectorAll('.download-row'))syncDownloadRowMark(r);
  if(updateDetails)renderSelected();
 }
 function selectRow(id,{toggle=false,range=false,openDetails=false,detailsNow=true}={}){
@@ -1226,7 +1234,10 @@ function bindClicks(){
  $('choose-programs-dir').addEventListener('click',async()=>{const folder=await task('ChooseDirectory');if(folder&&view==='settings'){$('settings-programs-dir').value=folder;showSettingsDraft()}});
  const commands={add:()=>openAdd(),clipboard:()=>openAdd(true),folder:()=>task('OpenDownloadDirectory'),
  'pause-all':()=>task('PauseAll'),'resume-all':()=>task('ResumeAll'),'clear-completed':()=>confirmDownloadRemoval('Clear completed downloads?','Completed downloads will be removed from the list.','Clear completed',()=>task('ClearCompleted')),
- all:()=>switchView('all'),queued:()=>switchView('queued'),completed:()=>switchView('completed'),search:()=>{$('search').focus();$('search').select()},
+ all:()=>switchView('all'),queued:()=>switchView('queued'),completed:()=>switchView('completed'),search:()=>{
+  const focus=()=>{$('search').focus();$('search').select()};
+  if($('downloads-screen').hidden)switchView('all',focus);else focus();
+ },
  settings:()=>switchView('settings'),connection:()=>{switchView('settings');showSettingsTab('connection')},updates:()=>switchView('updates'),repository:()=>task('OpenRepository'),releases:()=>task('OpenReleases')};
  document.querySelectorAll('[data-command]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);commands[btn.dataset.command]?.()}));
  document.querySelectorAll('.menu').forEach(m=>m.addEventListener('toggle',()=>{if(m.open)document.querySelectorAll('.menu').forEach(other=>{if(other!==m)other.open=false})}));

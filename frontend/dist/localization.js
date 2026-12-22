@@ -150,6 +150,7 @@
   'Data received by route in this run':'دادهٔ دریافت‌شده از هر مسیر در این نوبت',
   'Days of the week':'روزهای هفته',
   'Decrease simultaneous downloads':'کاهش تعداد دانلودهای هم‌زمان',
+  'The app-wide limit caps this queue.':'سقف کلی برنامه حداکثر دانلودهای این صف را تعیین می‌کند.',
   'Connections per download':'تعداد اتصال برای هر دانلود',
   'Default download directory':'پوشهٔ پیش‌فرض دانلود',
   'Default download folder':'پوشهٔ پیش‌فرض دانلود',
@@ -305,7 +306,7 @@
   'Pure Black':'سیاه خالص',
   'Matrix':'ماتریکس',
   'Black and terminal green':'مشکی و سبزِ ترمینال',
-  'Dark rose with playful icons':'صورتی تیره با آیکون‌های بامزه',
+  'Dark rose with rounded icons':'صورتی تیره با آیکون‌های گرد',
   'Black surfaces, neutral controls':'زمینهٔ سیاه و دکمه‌های خنثی',
   'Use next occurrence':'استفاده از نزدیک‌ترین نوبت',
   'No date selected. Uses the next occurrence on your system clock.':'تاریخی انتخاب نشده. نزدیک‌ترین نوبت بر اساس ساعت سیستم اجرا می‌شود.',
@@ -564,7 +565,7 @@
  }
  function languageCopy(raw,node,attr) {
   const designCatalog=window.ywdDesignV2LocaleCopy?.[language];
-  if(designCatalog&&(document.documentElement.dataset.interfaceDesign==='v2'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker'))){
+  if(designCatalog&&(document.documentElement.dataset.interfaceDesign==='v2'||node.id==='queue-global-limit'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker'))){
    const asciiDigits=raw.replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c)%10));
    const format=n=>new Intl.NumberFormat(language).format(Number(n));
    const translateNums=(regex,key)=>{const m=asciiDigits.match(regex),t=m&&designCatalog.get(key);return t?.replace('{n}',()=>format(m[1])).replace('{m}',()=>format(m[2]));};

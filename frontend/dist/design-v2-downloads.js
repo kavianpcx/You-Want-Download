@@ -68,11 +68,12 @@
  }
  const locale=()=>document.documentElement.lang;
  const t=s=>window.ywdDesignV2LocaleCopy?.[locale()]?.get(s)||s;
- let numberLocale, integers, percentages;
+ let numberLocale, integers, percentages, seconds;
  function refreshFormatters(){
   const current=locale();if(current===numberLocale)return;
   numberLocale=current;integers=new Intl.NumberFormat(current);
   percentages=new Intl.NumberFormat(current,{style:'percent',maximumFractionDigits:0});
+  seconds=new Intl.NumberFormat(current,{style:'unit',unit:'second',unitDisplay:'short',maximumFractionDigits:1});
  }
  const localNumber=n=>{refreshFormatters();return integers.format(n);};
  const partCount=n=>t('{n} parts').replace('{n}',localNumber(n));
@@ -110,7 +111,8 @@
  function speedChart(id, minWindow=12000) {
   const svg=(tag)=>document.createElementNS('http://www.w3.org/2000/svg',tag);
   const chart=svg('svg');
-  chart.setAttribute('viewBox','0 0 280 60');chart.setAttribute('preserveAspectRatio','none');chart.setAttribute('aria-hidden','true');
+  chart.setAttribute('viewBox','0 0 280 60');chart.setAttribute('preserveAspectRatio','none');chart.setAttribute('role','img');
+  const chartTitle=svg('title');
   const gradient=svg('linearGradient');gradient.id=id;
   gradient.setAttribute('x1','0');gradient.setAttribute('x2','0');gradient.setAttribute('y1','0');gradient.setAttribute('y2','60');
   gradient.setAttribute('gradientUnits','userSpaceOnUse');
@@ -122,7 +124,7 @@
   const guides=svg('path');guides.setAttribute('class','v2-chart-guides');guides.setAttribute('d','M0 20H280 M0 40H280 M0 57H280');
   const area=svg('polygon');area.setAttribute('class','v2-hero-graph-fill');area.setAttribute('fill','url(#'+id+')');
   const line=svg('polyline'), dot=svg('circle');dot.setAttribute('r','2.3');
-  chart.append(defs,guides,area,line,dot);
+  chart.append(chartTitle,defs,guides,area,line,dot);
   const stateLabel=el('span','v2-chart-state');
   let samples=[], last=0, wasActive=false, wasCollecting=false;
   function setRate(rate,key,loading=false,collecting=rate>0){
@@ -145,6 +147,14 @@
    chart.toggleAttribute('hidden',samples.length<2);
    const max=Math.max(1,...samples.map(([,value])=>value))*1.16;
    const duration=Math.max(minWindow,samples.length?now-samples[0][0]:0);
+   // No artificial history or axes: describe the actual graph bounds
+   // using the same speed units and its real horizontal time scale.
+   refreshFormatters();
+   const interval=seconds.format(duration/1000);
+   const description=t('Live speed')+' · '+formatSpeed(0)+'–'+formatSpeed(Math.ceil(max))+' · '+interval;
+   if(chart.getAttribute('aria-label')!==description){
+     chart.setAttribute('aria-label',description);chartTitle.textContent=description;
+   }
    const points=samples.map(([time,value])=>[275-(now-time)/duration*270,56-value/max*46]);
    const coord=list=>list.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' ');
    line.setAttribute('points',coord(points));
@@ -357,6 +367,9 @@
  }
  function groupRow({id,v2Group:g}){
   const items=g.entries.map(e=>e.item), a=totals(items), row=el('div','download-row v2-package-row');
+  // The group is computed from the current filtered list. Never put
+  // its synthetic group ID in the selection or affect outside rows.
+  const scope=items.map(item=>item.id);row._packageSelectionIds=scope;
   row.dataset.id=id;row.dataset.transferState='package';row.dataset.expanded=String(expanded.has(g.key));row.setAttribute('role','row');row.tabIndex=0;
   const toggle=command(g.name,'chevron',()=>{
    if(expanded.delete(g.key))expandedAll.delete(g.key);else expanded.add(g.key);
@@ -365,12 +378,24 @@
   });
   toggle.setAttribute('aria-expanded',String(expanded.has(g.key)));toggle.dataset.part='package';toggle.title=g.name;
   const name=el('div','v2-package-name');
+  const mark=el('input','row-select');mark.type='checkbox';mark.dataset.part='package-selection';
+  const scopeLabel=t('Select')+' '+g.name+' · '+partCount(scope.length);
+  mark.setAttribute('aria-label',scopeLabel);mark.title=scopeLabel;
+  mark.addEventListener('click',e=>{
+   e.stopPropagation();if(mark.disabled)return;
+   closeDetails();
+   const on=mark.checked;
+   for(const id of scope)on?selectedIds.add(id):selectedIds.delete(id);
+   if(on)selected=selectionAnchor=scope[0];
+   else if(!selectedIds.has(selected))selected=selectionAnchor=selectedItems().at(-1)?.id??null;
+   syncRowSelection();
+  });
  const packageIcon=el('span','v2-package-icon');putFileGlyph(packageIcon,'package');
  const groupTitle=el('div','v2-package-title');
  const groupMeta=el('small','v2-package-meta');groupMeta.append(el('span','',partCount(g.entries.length)));
  const packageSize=el('bdi','v2-file-size',a.unknown?'—':formatSize(a.size));packageSize.dir='ltr';groupMeta.append(packageSize);
  try{const source=el('span','',new URL(items[0].url).hostname);source.dir='ltr';groupMeta.append(source);}catch{}
- groupTitle.append(toggle,groupMeta);name.append(packageIcon,groupTitle);
+ groupTitle.append(toggle,groupMeta);name.append(mark,packageIcon,groupTitle);
   const progress=el('div','v2-package-parts');
   for(const {item} of g.entries){
    const part=document.createElement('progress');
@@ -394,7 +419,6 @@
   more.type='button';more.title=t('More actions');
   more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-label','More actions for '+g.name);
   more.append(icon('more'));actions.append(more);
-  const scope=items.map(item=>item.id);
   function openMenu(x,y,invoker){
    showDownloadMenu({id},x,y,invoker,scope);
   }
@@ -412,6 +436,7 @@
   for(const cell of [name,stats,transfer,status,actions]){
    cell.setAttribute('role','gridcell');row.append(cell);
   }
+  syncDownloadRowMark(row);
   updatePackageProgress(row,items);
   row.addEventListener('keydown',e=>{
    if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();openFromButton();return}
@@ -687,7 +712,7 @@
   refreshFormatters();
   textValue(liveValue,idle?(next===null?'—':percentages.format(next/100)):formatSpeed(Math.max(0,Number(item.speed)||0)));
   textValue(livePercent,idle||next===null?'':percentages.format(next/100));
-  inspectorChart.setRate(item.status==='downloading'?(Number(item.speed)||0):0,item.id,false,!idle);
+  inspectorChart.setRate(idle?0:Math.max(0,Number(item.speed)||0),item.id,false,!idle);
  }
 
  // JS numbers safely represent byte offsets through 2^53−1. For larger
@@ -750,6 +775,12 @@
  function showDetailsV2(){
   if(panel.hidden)return;
   const item=selectedItems()[0];if(!item)return;
+  // The location shown and copied must be the same actual path, with
+  // a folder fallback for older records that lack a full target.
+  const destination=item.target||item.directory||'';
+  const destinationField=$('detail-path');
+  textValue(destinationField,destination||'—');
+  destinationField.dataset.v2Tip=destination;
   const g=membership.get(item.id);
   const key=g?.key||'';
   const hasParts=Boolean(g||item.parts?.length);
@@ -827,7 +858,7 @@
     }
    }
   }
-  const actionShape=JSON.stringify([item.id,item.fileName,item.status,item.error,item.url,item.mirrorUrl,item.target]);
+  const actionShape=JSON.stringify([item.id,item.fileName,item.status,item.error,item.url,item.mirrorUrl,destination]);
   if(controls.dataset.shape===actionShape)return;
   controls.dataset.shape=actionShape;
   nameActions.replaceChildren(command('Copy file name','clipboard',()=>void copyPropertyValue(item.fileName)));
@@ -836,7 +867,7 @@
   if(api?.OpenDownloadInBrowser&&(item.url||item.mirrorUrl))source.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
   sourceActions.replaceChildren(...source);
   const folder=[];
-  if(item.target)folder.push(command('Copy destination path','clipboard',()=>void copyPropertyValue(item.target)));
+  if(destination)folder.push(command('Copy destination path','clipboard',()=>void copyPropertyValue(destination)));
   if(item.status==='completed'&&api?.ShowFile)folder.push(command('Open folder','folder',()=>task('ShowFile',item.id)));
   folderActions.replaceChildren(...folder);
   errorActions.replaceChildren(...(item.status==='error'?[

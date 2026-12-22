@@ -17,7 +17,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_response(200);self.send_header('Content-type','text/html');self.end_headers();self.wfile.write(raw.encode())
 
 BRIDGE="""
-const fixture={opened:[],closed:0,calls:[],resizes:[],queues:[],items:[{id:'seed',fileName:'Paused file.zip',status:'paused'}]};
+const fixture={concurrency:5,opened:[],closed:0,calls:[],resizes:[],queues:[],items:[{id:'seed',fileName:'Paused file.zip',status:'paused'}]};
 window.fixture=fixture;
 window.runtime={EventsOn:()=>{}};
 window.go={main:{App:{
@@ -32,7 +32,7 @@ window.go={main:{App:{
   Call: async (method,raw)=>{
     const args=JSON.parse(raw);
     fixture.calls.push([method,args]);
-    if(method==='State')return JSON.stringify({value:{items:fixture.items.filter(job=>job.queueId),queues:fixture.queues,settings:{concurrency:3}}});
+    if(method==='State')return JSON.stringify({value:{items:fixture.items.filter(job=>job.queueId),queues:fixture.queues,settings:{concurrency:fixture.concurrency}}});
     if(method==='QueueImportPage'){
       const [query,page]=args;
       const total=50000;
@@ -95,6 +95,18 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=DIST)) as ser
         page.wait_for_function('JSON.stringify(fixture.resizes)==="[false]"')
         page.set_viewport_size({'width':900,'height':650})
         manager.get_by_role('tab',name='Files in the queue').click()
+        expect(manager.locator('#queue-global-limit')).to_have_text('App-wide limit: 5 simultaneous downloads.')
+        page.evaluate("fixture.queues[0].concurrency=0;window.dispatchEvent(new Event('focus'))")
+        expect(manager.locator('#queue-limit')).to_have_value('5')
+        page.evaluate("fixture.concurrency=2;window.dispatchEvent(new Event('focus'))")
+        expect(manager.locator('#queue-global-limit')).to_have_text('App-wide limit: 2 simultaneous downloads.')
+        expect(manager.locator('#queue-limit')).to_have_value('2')
+        manager.locator('#queue-limit').fill('6')
+        expect(manager.locator('#queue-global-cap')).to_be_visible()
+        page.evaluate("fixture.concurrency=4;window.dispatchEvent(new Event('focus'))")
+        expect(manager.locator('#queue-global-limit')).to_have_text('App-wide limit: 4 simultaneous downloads.')
+        expect(manager.locator('#queue-limit')).to_have_value('6')
+        expect(manager.locator('#queue-save-limit')).to_be_enabled()
         manager.get_by_role('button',name='Add downloads',exact=True).click()
         importer=page.get_by_role('dialog',name='Import downloads')
         expect(importer.get_by_text('Loading downloads…')).to_be_visible()

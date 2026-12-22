@@ -20,6 +20,7 @@
   catalogs[language]=new Map(keys.map((key,i)=>[key,values[i]]));
  }
  const extras = [
+  "App-wide limit: {n} simultaneous downloads.|سقف برنامه: {n} دانلود هم‌زمان.|Límite de la aplicación: {n} descargas simultáneas.|Uygulama genelinde en fazla {n} eşzamanlı indirme.|الحد للتطبيق: {n} تنزيلات متزامنة.|Limite de l’application : {n} téléchargements simultanés.|App-Limit: {n} gleichzeitige Downloads.|アプリ全体の上限：同時ダウンロード {n} 件。|앱 전체 제한: 동시 다운로드 {n}개.|应用全局限制：{n} 项同时下载。",
   "Active download progress|پیشرفت دانلودهای فعال|Progreso de descargas activas|Etkin indirmelerin ilerlemesi|تقدم التنزيلات النشطة|Progression des téléchargements actifs|Fortschritt aktiver Downloads|実行中のダウンロードの進捗|진행 중인 다운로드의 진행률|活动下载进度",
   "Byte range|بازهٔ بایت|Rango de bytes|Bayt aralığı|نطاق البايت|Plage d’octets|Bytebereich|バイト範囲|바이트 범위|字节范围",
   "Length|طول|Longitud|Uzunluk|الطول|Longueur|Länge|長さ|길이|长度",
@@ -112,7 +113,7 @@
     "Light": "فاتح",
     "Same icons, lighter colors": "الأيقونات نفسها بألوان أفتح",
     "Pink": "وردي",
-    "Dark rose with playful icons": "وردي داكن مع أيقونات مرحة",
+    "Dark rose with rounded icons": "وردي داكن مع أيقونات مستديرة",
     "Matrix": "ماتريكس",
     "Black and terminal green": "أسود وأخضر طرفي",
     "Pure Black": "أسود خالص",

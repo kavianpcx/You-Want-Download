@@ -160,29 +160,43 @@
     for(const [id,entry] of knownButtons)if(!queueIDs.has(id)){entry.item.remove();knownButtons.delete(id);}
    }
    knownQueues.hidden=!queues.length;
+   if(palette.open&&lastAvailability!==availability())showResults(prompt.value);
   };
   window.ywdDesignV2UpdateShell=updateChrome;
-  let result=[], at=0, opener=null, initial='';
+  let result=[], at=0, opener=null, initial='', lastAvailability='';
+  const availability=()=>legacy.map(button=>button.disabled?'0':'1').join('');
   function normalized(s){return String(s??'').normalize('NFKC').toLocaleLowerCase().trim()}
-  function finish(call){palette.close();call?.()}
-  function searchFiles(value){switchView('all',()=>{const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()})}
+  function finish(entry){
+   // A transfer can finish while the palette is open. Never close the
+   // palette or dispatch an action that has become unavailable.
+   if(entry.available&&!entry.available()){showResults(prompt.value);return;}
+   opener=null;palette.close();entry.run?.();
+  }
+  function searchFiles(value){switchView('all',()=>{
+   // A global content match searches the entire library, not the last
+   // file-type/filter scope used by the local download-list field.
+   const filter=$('file-type-filter');filter.value='all';syncCustomSelect(filter);
+   const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
+  })}
   function findURL(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch(_){return ''}}
   function openLink(value){Promise.resolve(window.openPastedDownloads?.(false)).then(()=>{const field=$('add-url');if(field){field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()}})}
   function showResults(value){
    const key=normalized(value), match=(s)=>normalized(s).includes(key);
-   const actions=legacy.map(b=>{const label=b.querySelector('span')?.textContent||b.textContent.trim();return {label,group:b.closest('details')?.querySelector('summary span')?.textContent||'',run:()=>command(b.dataset.command)}});
+   lastAvailability=availability();
+   const actions=legacy.filter(b=>!b.disabled).map(b=>{const label=b.querySelector('span')?.textContent||b.textContent.trim();return {label,group:b.closest('details')?.querySelector('summary span')?.textContent||'',available:()=>!b.disabled,run:()=>command(b.dataset.command)}});
    const extra=[['Open queues',()=>switchView('queue-overview')],['Create queue',()=>window.ywdDesignV2Queues?.create()]];
    for(const [label,run] of extra)actions.push({label,run});
    result=actions.filter(a=>!key||match(a.label)||match(strings(a.label))||match(a.group));
    if(key){const href=findURL(value.trim());if(href)result.unshift({label:'Open this link',detail:href,run:()=>openLink(href)});else result.push({label:'Match downloads',detail:value.trim(),run:()=>searchFiles(value.trim())});}
    at=0;list.replaceChildren();
    if(!result.length){list.append(ui('div','v2-no-commands','No matching commands'));return}
-   result.forEach(({label,detail,group,run},index)=>{
+   result.forEach((entry,index)=>{
+    const {label,detail,group}=entry;
     const item=ui('div','v2-command-row');item.id='v2-command-'+index;item.setAttribute('role','option');
     item.append(ui('span','',label));
     if(detail||group){const label2=ui('small','',detail||group);if(detail)label2.dir='auto';item.append(label2)}
     item.addEventListener('pointerdown',e=>e.preventDefault());
-    item.addEventListener('click',()=>finish(run));list.append(item);
+    item.addEventListener('click',()=>finish(entry));list.append(item);
    });
    paint(false);
   }
@@ -200,7 +214,7 @@
   prompt.addEventListener('keydown',e=>{
    if(e.key==='ArrowDown'||e.key==='ArrowUp'){
     e.preventDefault();if(!result.length)return;at=(at+(e.key==='ArrowDown'?1:-1)+result.length)%result.length;paint();
-   }else if(e.key==='Enter'&&result[at]){e.preventDefault();finish(result[at].run)}
+   }else if(e.key==='Enter'&&result[at]){e.preventDefault();finish(result[at])}
   });
   document.addEventListener('keydown',e=>{
    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]:not(.v2-queues-page):not(#v2-command-palette)')){

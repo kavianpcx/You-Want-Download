@@ -48,6 +48,22 @@ def run(browser, url):
                 fits(page, selector)
                 box = page.locator(selector).bounding_box()
                 assert box["width"] == box["height"] == size, (theme, width, selector, box)
+            # Real table headings and sidebar captions are informative text,
+            # not disabled controls: contrast must meet 4.5:1.
+            for label in page.locator(".table-header .sort-head:visible, .table-header .col-actions:visible, .rail .nav-caption:visible, .brand small:visible, #app-version:visible").all():
+                ratio = label.evaluate(r"""el => {
+                    const relative = rgb => rgb.match(/[\d.]+/g).slice(0, 3).map(Number)
+                        .map((x, i) => {
+                            x /= 255;
+                            return [.2126,.7152,.0722][i] *
+                                (x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
+                        }).reduce((a,b) => a+b,0);
+                    const base = el.closest(".table-header, .rail");
+                    const x = relative(getComputedStyle(el).color);
+                    const y = relative(getComputedStyle(base).backgroundColor);
+                    return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+                }""")
+                assert ratio >= 4.5, (theme, width, label.inner_text(), ratio)
             for view in ("all", "downloading", "completed", "error"):
                 page.locator(f'.nav-btn[data-view="{view}"]').click()
                 fits(page, "#downloads-screen")

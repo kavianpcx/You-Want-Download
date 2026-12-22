@@ -116,6 +116,7 @@ Resume paused|Reanudar pausadas|Duraklatılanları sürdür|استئناف ال�
 Combine adapters|Combinar adaptadores|Bağdaştırıcıları birleştir|ادمج المحوّلات|Combiner les adaptateurs|Adapter bündeln|アダプターを併用|어댑터 결합|合并适配器
 Network adapters|Adaptadores de red|Ağ bağdaştırıcıları|محولات الشبكة|Adaptateurs réseau|Netzwerkadapter|ネットワークアダプター|네트워크 어댑터|网络适配器
 Default download folder|Carpeta de descarga predeterminada|Varsayılan indirme klasörü|مجلد التنزيل الافتراضي|Dossier de téléchargement par défaut|Standard-Downloadordner|既定のダウンロード先|기본 다운로드 폴더|默认下载文件夹
+The app-wide limit caps this queue.|El límite de la aplicación restringe esta cola.|Uygulama genelindeki sınır bu kuyruğu da kısıtlar.|يقيّد الحد العام للتطبيق قائمة الانتظار هذه.|La limite de l’application s’applique à cette file.|Das App-Limit begrenzt diese Warteschlange.|アプリ全体の上限がこのキューにも適用されます。|앱 전체 제한이 이 대기열에도 적용됩니다.|应用全局限制同样适用于此队列。
 Simultaneous downloads|Descargas simultáneas|Eşzamanlı indirmeler|التنزيلات المتزامنة|Téléchargements simultanés|Gleichzeitige Downloads|同時ダウンロード数|동시 다운로드|同时下载数
 Retries per segment|Reintentos por segmento|Parça başına yeniden deneme|محاولات الإعادة لكل جزء|Tentatives par segment|Wiederholungen pro Segment|区間ごとの再試行回数|구간당 재시도 횟수|每段重试次数
 Speed limit per file|Límite de velocidad por archivo|Dosya başına hız sınırı|حد السرعة لكل ملف|Limite de débit par fichier|Tempolimit pro Datei|ファイルごとの速度制限|파일당 속도 제한|每个文件的速度上限

@@ -13,7 +13,7 @@ MOCK=BRIDGE+"""
 const api=go.main.App, liveState=api.State;
 window.initialRequests=[];
 const items=Array.from({length:500},(_,j)=>({
- id:'history-'+j,fileName:'History item '+j+'.zip',url:'https://example.test/data/'+j,status:j%5===0?'error':'completed',downloaded:1000,total:1000
+ id:'history-'+j,fileName:'History item '+j+'.zip',url:'https://example.test/data/'+j,status:j===2?'paused':j===3?'queued':j%5===0?'error':'completed',downloaded:1000,total:1000
 }));
 const gate={};
 const waitFor=name=>new Promise(resolve=>gate[name]=resolve);
@@ -62,6 +62,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator('.v2-title-search')).to_be_enabled()
         expect(page.locator('#download-list')).to_have_attribute('aria-busy','true')
         expect(page.locator('#cnt-all')).to_have_text('—')
+        for label in ('Pause all','Resume paused'):
+            expect(page.locator('.v2-transfer-actions').get_by_role('button',name=label)).to_be_disabled()
         poll(page, "initialRequests.includes('confirmed')")
         page.locator('[data-view=updates]').click()
         expect(page.locator('#updates-screen')).to_be_visible()
@@ -74,6 +76,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         page.locator('#search').fill('')
         expect(page.locator('[data-id=history-0]')).to_be_visible()
         expect(page.locator('.v2-history-note')).to_have_text('Loading more downloads…')
+        for label in ('Pause all','Resume paused'):
+            expect(page.locator('.v2-transfer-actions').get_by_role('button',name=label)).to_be_disabled()
         page.locator('#new-download').click()
         page.locator('#add-url').fill('https://example.test/new-file.zip')
         page.locator('#paste-start').click()
@@ -102,6 +106,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         page.evaluate("releaseGate('tail')")
         expect(page.locator('#cnt-all')).to_have_text('501')
         expect(page.locator('#download-list')).to_have_attribute('aria-busy','false')
+        for label in ('Pause all','Resume paused'):
+            expect(page.locator('.v2-transfer-actions').get_by_role('button',name=label)).to_be_enabled()
         assert page.locator('#download-list .download-row').count()<60
 
         stable=browser.new_page(viewport={'width':1440,'height':900})
@@ -124,6 +130,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         error.goto(url+'?fail&add-fail')
         expect(error.locator('.v2-history-error')).to_contain_text('Could not load')
         expect(error.locator('.v2-history-placeholder')).to_have_count(0)
+        for label in ('Pause all','Resume paused'):
+            expect(error.locator('.v2-transfer-actions').get_by_role('button',name=label)).to_be_disabled()
         error.locator('.v2-history-error button').click()
         poll(error, "releaseGate('first')")
         poll(error, "releaseGate('tail')")

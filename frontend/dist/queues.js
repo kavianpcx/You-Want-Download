@@ -623,7 +623,7 @@
   </div>
   <button type="button" class="secondary-btn" id="queue-save-limit"><svg aria-hidden="true"><use href="#i-check"/></svg><span>Save limit</span></button>
  </div>
- <small id="queue-global-limit" class="queue-note"></small>`;
+ <small class="queue-note"><span id="queue-global-limit"></span><span id="queue-global-cap" hidden> The app-wide limit caps this queue.</span></small>`;
  byId('queue-files-settings').append(limitControl);
  enhanceSelects(manager);
  byId('queues-heading').textContent='Queues';
@@ -1034,7 +1034,8 @@
  const assignName=byId('assignment-name'), assignChoices=byId('assignment-queues');
  const limitPicker=byId('queue-limit'), limitSave=byId('queue-save-limit');
  const limitDown=byId('queue-limit-down'),limitUp=byId('queue-limit-up');
- const effectiveQueueLimit=q=>q?.concurrency||state.settings.concurrency||3;
+ let appWideQueueLimit=3;
+ const effectiveQueueLimit=q=>q?.concurrency||appWideQueueLimit;
  let assignIDs=[], assignTrigger=null, assignAnchor=null, closeAssignmentParent=null, shownLimitKey='', dirtyLimit=false;
 
  let available = [], jobs = [], jobsVersion = 0, selectedQueue = '', busy = false, companionHasState = false;
@@ -1056,7 +1057,7 @@
    const scheduled=!!(q?.scheduledAt||q?.stopAt||q?.weeklySchedule);
    const canStop=active||released;
    const limitKey=q ? q.id+':'+(q.concurrency||0) : '';
-   if(limitKey!==shownLimitKey) {
+   if(limitKey!==shownLimitKey||(!dirtyLimit&&q&&limitPicker.valueAsNumber!==effectiveQueueLimit(q))) {
      shownLimitKey=limitKey;dirtyLimit=false;limitPicker.value=String(effectiveQueueLimit(q));
    }
    limitControl.hidden=!q||!api?.SetQueueConcurrency;
@@ -1065,11 +1066,13 @@
    limitSave.disabled=busy||!q||!dirtyLimit||!valid;
    limitDown.disabled=busy||!q||(valid&&picked<=1);
    limitUp.disabled=busy||!q||(valid&&picked>=8);
-   const appLimit=state.settings.concurrency||3;
-   const limitHelp=byId('queue-global-limit');
-   const limited=manager.classList.contains('v2-queues-page')&&valid&&picked>appLimit;
-   limitHelp.textContent=`App-wide limit: ${appLimit} simultaneous downloads.`+(limited?' The app-wide limit caps this queue.':'');
-   limitHelp.classList.toggle('v2-limit-warning',limited);
+   const appLimit=appWideQueueLimit;
+   const limitHelp=byId('queue-global-limit'),capHelp=byId('queue-global-cap');
+   const limited=valid&&picked>appLimit;
+   limitHelp.textContent=`App-wide limit: ${appLimit} simultaneous downloads.`;
+   capHelp.hidden=!limited;
+   limitPicker.setAttribute('aria-describedby',limited?'queue-global-limit queue-global-cap':'queue-global-limit');
+   capHelp.classList.toggle('v2-limit-warning',limited);
 
    renderQueueList();
    work.hidden=!q;byId('queue-footer').hidden=!q;
@@ -1126,6 +1129,10 @@
    newQueue.disabled=busy||!api?.CreateQueue;
  }
  function sync(next) {
+   // The independent native scheduler receives a narrow read-only State
+   // payload and does not run the main app's settings bootstrap.
+   const observedLimit=next.settings?.concurrency;
+   if(Number.isInteger(observedLimit)&&observedLimit>=1&&observedLimit<=8)appWideQueueLimit=observedLimit;
    const nextQueues=next.queues||[], nextJobs=next.items||[];
    if (JSON.stringify(available) !== JSON.stringify(nextQueues)) {
      available=nextQueues.map(queue=>({...queue}));
