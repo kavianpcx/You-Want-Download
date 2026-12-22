@@ -265,9 +265,48 @@ def run(exe,out):
                         control('Sort by Priority',('Button','HeaderItem','Header'));shot('original-custom-columns-table');case['original_columns']='pass'
                         act('View',disclosure);act('Customize toolbar…');text_found('Customize Original toolbar');shot('original-toolbar-options');act('Cancel');verify_held();case['original_toolbar']='pass'
                     else:
-                        resize(800,560);nav('All downloads');row=control(names[0],('Text','DataItem','ListItem','Group'),prefix=True);row.click_input();time.sleep(.2)
-                        if not any(c.window_text()=='Close details' and c.is_visible() for c in descendants(w,control_type='Button')):send_keys('{ENTER}',pause=.12)
-                        control('Close details',('Button',));shot('premium-compact-details-inspector');act('Close details');verify_held();case['compact_inspector']='pass'
+                        resize(800,560);nav('All downloads');shot('premium-compact-all-downloads-before-inspector')
+                        # WebView2 exposes the file cell as a DataItem beginning
+                        # with the exact selection checkbox's accessible name.
+                        # The visible text alone is not a separate accessible
+                        # control at compact widths. Activate the actual file
+                        # cell, not its checkbox; verify the exact inspector
+                        # subject, never an arbitrary visible Close button.
+                        expected_subject='Download details '+names[0]
+                        def inspector_region():
+                            def scan():
+                                for candidate in descendants(w):
+                                    if candidate.element_info.control_type not in ('Group','Pane','Document') or not candidate.is_visible():continue
+                                    if candidate.window_text()!=expected_subject:continue
+                                    if any(child.is_visible() and child.window_text()=='Close details' for child in descendants(candidate,control_type='Button')):
+                                        return candidate
+                                return None
+                            return read_uia(scan)
+                        try:
+                            row=control('Select '+names[0],('DataItem',),prefix=True)
+                            checkbox=pick(w,'Select '+names[0],('CheckBox',),False,8)
+                            rect=row.rectangle();checkrect=checkbox.rectangle()
+                            assert rect.width()>120 and rect.left<=checkrect.left<checkrect.right<=rect.right, 'Exact file cell does not contain expected checkbox'
+                            click_x=110
+                            assert rect.left+click_x>checkrect.right and rect.left+click_x<rect.right, 'File activation point overlaps selection checkbox'
+                            # Real pointer click using the same proven native cell
+                            # targeting as the continuous resize video fixture.
+                            row.click_input(coords=(click_x,max(4,rect.height()//2)))
+                            details=wait(inspector_region,'Exact compact inspector did not open: '+expected_subject,12)
+                            shot('premium-compact-details-inspector')
+                            close=pick(details,'Close details',('Button',),False,5);close.click_input()
+                            wait(lambda:not inspector_region(),'Exact compact inspector did not dismiss',8)
+                            verify_held();case['compact_inspector']='pass'
+                        except Exception:
+                            try:shot('compact-inspector-diagnostic')
+                            except Exception:pass
+                            lines=[]
+                            for c in descendants(w):
+                                try:
+                                    if c.is_visible():lines.append(f'{c.element_info.control_type} {c.window_text()!r} rect={c.rectangle()}')
+                                except Exception:pass
+                            (evidence/'compact-inspector-diagnostic.txt').write_text('\n'.join(lines),encoding='utf-8')
+                            raise
                     # Genuine native mini window: global command, real HWND,
                     # measured DPI, topmost extended style, and restoration.
                     resize(1440,900);normal=w.rectangle();normal_size=(normal.width(),normal.height())
