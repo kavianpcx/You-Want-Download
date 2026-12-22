@@ -328,26 +328,62 @@ def run(exe,out):
                             except Exception:pass
                         (evidence/'command-focus-diagnostic.txt').write_text('\n'.join(lines),encoding='utf-8')
                     try:
-                        field=pick(w,command_label,('Edit','ComboBox'),False,8)
-                        field.click_input()
+                        # WebView2 presents the V2 modal as an exact named Window.
+                        # P12 proved typing was successful, but the ComboBox's
+                        # UIA Name changed from its label to the actual query
+                        # 'Mini Mode', and virtual focus moved to Mini Mode Tools.
+                        # Keep the Original's already-proven input path and
+                        # inspect the V2 input strictly inside the real modal.
+                        def command_scope():
+                            return w if interface=='original' else pick(w,'Commands',('Window',),False,4)
+                        def command_field(typed=False):
+                            scope=command_scope()
+                            if interface=='original' or not typed:
+                                return pick(scope,command_label,('Edit','ComboBox'),False,8)
+                            fields=[c for c in descendants(scope) if c.is_visible()
+                                and c.element_info.control_type in ('Edit','ComboBox')
+                                and c.window_text() in (command_label,'Mini Mode')]
+                            return next((c for c in fields if c.element_info.control_type=='ComboBox'),None) or next(iter(fields),None)
+                        def selected_v2_option():
+                            option=pick(command_scope(),'Mini Mode Tools',('ListItem','DataItem','Text'),False,3)
+                            if not option.is_visible():return None
+                            try:
+                                if option.iface_selection_item.CurrentIsSelected:return option
+                            except NoPatternInterfaceError:pass
+                            return option if option.element_info.element.CurrentHasKeyboardFocus else None
+                        field=command_field();field.click_input()
                         assert user32.GetForegroundWindow()==w.handle,'Command palette not foreground'
                         send_keys('^a{BACKSPACE}',pause=.08)
                         send_keys('Mini Mode',with_spaces=True,pause=.035,vk_packet=True)
                         def command_entered():
-                            fresh=pick(w,command_label,('Edit','ComboBox'),False,1)
+                            fresh=command_field(typed=True)
+                            if fresh is None:return False
                             for c in [fresh]+descendants(fresh,control_type='Edit'):
                                 try:
-                                    if str(c.iface_value.CurrentValue)=='Mini Mode':return True
+                                    if str(c.iface_value.CurrentValue)=='Mini Mode':
+                                        case['mini_command_readback']='native exact value pattern'
+                                        return True
                                 except NoPatternInterfaceError:pass
+                            # Some WebView2 versions expose the literal input
+                            # value as the ComboBox Name rather than ValuePattern.
+                            # Only accept that actual typed name in the exact
+                            # Commands modal together with the actual selected
+                            # matching command, not the titlebar or random text.
+                            if interface=='v2' and fresh.element_info.control_type=='ComboBox' and fresh.window_text()=='Mini Mode' and selected_v2_option():
+                                case['mini_command_readback']='native typed ComboBox name and selected exact option'
+                                return True
                             return False
                         wait(command_entered,'Command field did not receive exact typed text',6)
-                        # Confirm that typing filtered the list to the exact Mini Mode
-                        # command, and activate it by Enter (first ranked command).
-                        command_option=pick(w,'Mini Mode',('ListItem','DataItem','Text'),True,8)
-                        assert command_option.is_visible()
+                        if interface=='v2':
+                            wait(selected_v2_option,'Exact Mini Mode Tools command is not selected',6)
+                        else:
+                            command_option=pick(w,'Mini Mode',('ListItem','DataItem','Text'),True,8)
+                            assert command_option.is_visible()
                         shot('mini-command-filtered')
-                        field=pick(w,command_label,('Edit','ComboBox'),False,2)
+                        field=command_field(typed=True);assert field is not None
                         field.click_input()
+                        if interface=='v2':wait(selected_v2_option,'Exact Mini Mode Tools lost selection before Enter',5)
+                        assert user32.GetForegroundWindow()==w.handle,'Command palette lost foreground before Enter'
                         send_keys('{ENTER}',pause=.1)
                     except Exception:
                         command_diagnostic()
