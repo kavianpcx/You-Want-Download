@@ -49,6 +49,8 @@ type App struct {
 	noticeLanguage    atomic.Pointer[string]
 	interfaceDesign   interfaceDesignState
 	media             mediaDraft
+	mini              miniModeState
+	presetMu          sync.Mutex
 }
 type AppState struct {
 	downloader.Snapshot
@@ -141,6 +143,7 @@ func shouldHideForWindowClose(tray, enabled, exiting, updating bool) bool {
 }
 func (a *App) Shutdown(_ context.Context) {
 	a.CancelMediaResolution()
+	a.CancelMediaComponentInstall()
 	a.stopBootstrapHistory()
 	a.failureNotices.stop()
 	if a.stopTray != nil {

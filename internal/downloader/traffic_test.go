@@ -16,23 +16,23 @@ import (
 
 func TestTrafficModesRespectSavedCeilings(t *testing.T) {
 	saved := Settings{Concurrency: 3, Segments: 16, SpeedLimitKiB: 1024, NetworkMode: "system", ProxyURL: "http://example.test"}
-	background := trafficSettings(saved, TrafficBackground)
+	background := trafficSettings(saved, TrafficBackground, TrafficProfiles{})
 	if background.Concurrency != 1 || background.Segments != 2 || background.SpeedLimitKiB != 512 || background.ProxyURL != saved.ProxyURL {
 		t.Fatalf("background = %+v", background)
 	}
-	boost := trafficSettings(saved, TrafficBoost)
+	boost := trafficSettings(saved, legacyTrafficBoost, TrafficProfiles{})
 	if boost.Concurrency != 1 || boost.Segments != 16 || boost.SpeedLimitKiB != 1024 {
 		t.Fatalf("boost = %+v", boost)
 	}
 	lower := Settings{Concurrency: 1, Segments: 1, SpeedLimitKiB: 128}
-	if got := trafficSettings(lower, TrafficBackground); got.Segments != 1 || got.SpeedLimitKiB != 128 {
+	if got := trafficSettings(lower, TrafficBackground, TrafficProfiles{}); got.Segments != 1 || got.SpeedLimitKiB != 128 {
 		t.Fatalf("mode raised a manual cap: %+v", got)
 	}
 	lower.SpeedLimitKiB = 0
-	if got := trafficSettings(lower, TrafficBackground); got.SpeedLimitKiB != 512 {
+	if got := trafficSettings(lower, TrafficBackground, TrafficProfiles{}); got.SpeedLimitKiB != 512 {
 		t.Fatalf("background unlimited cap = %+v", got)
 	}
-	if got := trafficSettings(saved, "future-or-invalid"); got.Concurrency != saved.Concurrency || got.Segments != saved.Segments || got.SpeedLimitKiB != saved.SpeedLimitKiB {
+	if got := trafficSettings(saved, "future-or-invalid", TrafficProfiles{}); got.Concurrency != saved.Concurrency || got.Segments != saved.Segments || got.SpeedLimitKiB != saved.SpeedLimitKiB {
 		t.Fatalf("unknown persisted mode did not default to manual: %+v", got)
 	}
 }
@@ -65,7 +65,7 @@ func TestTrafficModeAndPriorityDurableAtomic(t *testing.T) {
 	if err = os.Mkdir(state+".tmp", 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err = e.SetTrafficMode(TrafficBoost); err == nil || e.TrafficState().Mode != TrafficBackground {
+	if err = e.SetTrafficMode(TrafficMaximum); err == nil || e.TrafficState().Mode != TrafficBackground {
 		t.Fatal("failed write did not roll back mode")
 	}
 	if err = e.SetDownloadPriority([]string{a, b}, PriorityLow); err == nil || e.jobs[0].Priority != PriorityHigh || e.jobs[1].Priority != PriorityHigh {
@@ -151,7 +151,7 @@ func TestTrafficModesAndPriorityActualHTTPAdmission(t *testing.T) {
 		{ID: "active", URL: srv.URL + "/active", FileName: "active", Directory: root, Target: filepath.Join(root, "active"), Status: "queued", Priority: PriorityHigh},
 	}
 	cfg := Settings{Concurrency: 3, Segments: 4, DownloadDirectory: root, NetworkMode: "system"}
-	raw, err := json.Marshal(downloadState{Snapshot: Snapshot{TrafficMode: TrafficBoost, Items: jobs, Settings: cfg, Queues: []DownloadQueue{{ID: "q", Name: "Ranked", Concurrency: 1}}}})
+	raw, err := json.Marshal(downloadState{Snapshot: Snapshot{TrafficMode: legacyTrafficBoost, Items: jobs, Settings: cfg, Queues: []DownloadQueue{{ID: "q", Name: "Ranked", Concurrency: 1}}}})
 	if err != nil {
 		t.Fatal(err)
 	}

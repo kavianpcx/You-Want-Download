@@ -184,7 +184,9 @@ func (e *Engine) downloadFromMirror(ctx context.Context, j *Job, s Settings) err
 	j.URL, j.Validator = j.MirrorURL, j.MirrorValidator
 	j.MirrorURL, j.MirrorValidator = "", ""
 	j.Downloaded, j.Speed = *total, 0
-	j.Verified, j.Status = true, "completed"
+	markVerifiedResult(j, hex.EncodeToString(hash.Sum(nil)))
+	j.Status = "completed"
+	markCompletedAt(j, time.Now())
 	e.recordTemporaryCleanupLocked(j)
 	if err = e.saveLocked(); err != nil {
 		delete(e.pendingCleanup, j.ID)

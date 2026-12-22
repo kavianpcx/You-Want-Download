@@ -57,8 +57,10 @@ type Input struct {
 // Job is the subset of download state needed by this module; the downloader
 // remains the authoritative source of every field.
 type Job struct {
-	ID, FileName, URL, Status string
-	Held                      bool
+	ID, FileName, URL, Status        string
+	Held                             bool
+	Total                            *int64
+	CreatedAt, CompletedAt, FailedAt string
 }
 
 type record struct {
@@ -70,8 +72,11 @@ type record struct {
 }
 
 type diskState struct {
-	Version     int      `json:"version"`
-	Collections []record `json:"collections"`
+	Version     int               `json:"version"`
+	Collections []record          `json:"collections"`
+	SmartRules  []SmartRule       `json:"smartRules,omitempty"`
+	Tags        []namedMembership `json:"tags,omitempty"`
+	Categories  []namedMembership `json:"categories,omitempty"`
 }
 
 // Serializes read-modify-write transactions within the single running app.
@@ -275,7 +280,7 @@ func validateState(state diskState) error {
 			return errors.New("too many stored memberships")
 		}
 	}
-	return nil
+	return validateAutomationState(state, total)
 }
 
 func newID() (string, error) {

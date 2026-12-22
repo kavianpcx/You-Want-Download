@@ -96,24 +96,25 @@ func (e *Engine) SetQueueRetryLimit(id string, limit int) error {
 		oldLimit := e.queues[index].RetryLimit
 		e.queues[index].RetryLimit = limit
 		type previous struct {
-			job        *Job
-			at, status string
+			job                  *Job
+			at, status, failedAt string
 		}
 		var changed []previous
 		for _, j := range e.jobs {
 			if j.QueueID != id || j.QueueRetryAt == "" || (limit > 0 && j.QueueRetryCount <= limit) {
 				continue
 			}
-			changed = append(changed, previous{j, j.QueueRetryAt, j.Status})
+			changed = append(changed, previous{j, j.QueueRetryAt, j.Status, j.FailedAt})
 			j.QueueRetryAt = ""
 			if j.Status == "queued" {
 				j.Status = "error"
+				markFailedAt(j, time.Now())
 			}
 		}
 		if err := e.saveLocked(); err != nil {
 			e.queues[index].RetryLimit = oldLimit
 			for _, p := range changed {
-				p.job.QueueRetryAt, p.job.Status = p.at, p.status
+				p.job.QueueRetryAt, p.job.Status, p.job.FailedAt = p.at, p.status, p.failedAt
 			}
 			return err
 		}

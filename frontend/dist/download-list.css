@@ -452,3 +452,44 @@ html:not([data-interface-design="v2"]) .rail .next-nav-section>:is(h2,h3,.next-n
  html:not([data-interface-design="v2"]) .table-wrap{margin-inline:10px}
  html:not([data-interface-design="v2"]) :is(.toolbar,.action-strip,.bottom-row){padding-inline:10px}
 }
+
+/* Original's customizable table retains the default responsive grid until a
+   user opts into preferences. Column geometry is identical across header and
+   rows; actual DOM order is updated for keyboard and assistive navigation. */
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] :is(.table-header,.download-row){
+ grid-template-columns:var(--ywd-column-layout);column-gap:9px;padding-inline:12px;
+}
+html:not([data-interface-design="v2"]) #downloads-screen :is(.table-header,.download-row)>[data-next-column-hidden]{display:none!important}
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] :is(.col-speed,.speed-cell,.col-size,.size-cell):not([data-next-column-hidden]){display:block}
+html:not([data-interface-design="v2"]) #downloads-screen .table-header>[role="columnheader"]{position:relative;padding-inline-end:5px}
+.next-column-grip{position:absolute;inset-block:0;inset-inline-end:-5px;inline-size:10px;display:grid;place-items:center;cursor:col-resize;touch-action:none;z-index:1}
+.next-column-grip::before{content:"";background:var(--line);block-size:16px;inline-size:1px}
+.next-column-grip:is(:focus-visible,:hover)::before{background:var(--accent);inline-size:2px;block-size:22px}
+.next-column-grip:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.next-columns-open{flex:none}
+#next-columns-dialog{width:min(440px,calc(100vw - 28px));border-radius:8px;background:var(--panel);color:var(--text);border-color:var(--line)}
+#next-columns-dialog .next-columns-content{padding:18px}
+#next-columns-dialog h2{font-size:18px;font-weight:600;margin:0 0 6px}
+#next-columns-dialog p{font-size:12px;line-height:1.45;color:var(--muted);margin:0 0 12px}
+#next-columns-dialog .next-column-settings{display:grid;gap:4px}
+#next-columns-dialog .next-column-option{display:grid;grid-template-columns:minmax(0,1fr) 76px 34px 34px;gap:6px;align-items:center;padding:5px 0;border-block-start:1px solid var(--line);min-block-size:40px}
+#next-columns-dialog .next-column-option label{display:flex;gap:8px;align-items:center}
+#next-columns-dialog .next-column-option input[type=number]{width:100%;height:30px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding-inline:5px}
+#next-columns-dialog .next-column-option input[type=checkbox]{accent-color:var(--accent)}
+#next-columns-dialog .next-column-option button{min-width:32px;height:30px;padding:0;border-radius:4px}
+#next-columns-dialog .next-columns-footer{display:flex;justify-content:space-between;margin-block-start:12px;gap:8px}
+#next-columns-dialog .next-column-summary:empty{display:none}
+@media (max-width:755px){html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] :is(.table-header,.download-row){padding-inline:7px;column-gap:7px}}
+html:not([data-interface-design="v2"]) #downloads-screen .next-extra-column{
+ overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-inline-size:0;color:var(--text);font-variant-numeric:tabular-nums;
+}
+html:not([data-interface-design="v2"]) #downloads-screen :is(.column-downloaded,.column-eta){text-align:end}
+html:not([data-interface-design="v2"]) #downloads-screen :is(.col-downloaded,.col-eta){text-align:end}
+#next-columns-dialog .next-columns-content{display:flex;flex-direction:column;max-block-size:calc(100dvh - 40px);min-block-size:0}
+#next-columns-dialog .next-column-settings{min-block-size:0;overflow:auto;scrollbar-gutter:stable;padding-inline-end:3px}
+#next-columns-dialog .next-columns-footer{flex:none}
+
+#next-clear-selection[hidden]{display:none!important}
+html:not([data-interface-design="v2"]) #downloads-screen .table-header .sort-head{text-transform:uppercase}
+#next-columns-dialog .next-columns-labels{flex:none;color:var(--muted);font-size:11px;min-block-size:24px;padding-block:2px;border-block-start:0}
+#next-columns-dialog .next-columns-labels span:last-child{grid-column:3/5;text-align:center}

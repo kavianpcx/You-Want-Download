@@ -11,6 +11,15 @@
  const designV2=()=>document.documentElement.dataset.interfaceDesign==='v2';
  const canQueue=()=>browserReview||Boolean(designV2()&&api?.SaveBatch);
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false, browserBatch=false;
+ let rulePreview=null;
+ const ruleRegion=document.createElement('section');ruleRegion.id='paste-rule-preview';ruleRegion.hidden=true;ruleRegion.className='next-rule-confirm';
+ const ruleCaption=document.createElement('p');ruleCaption.setAttribute('role','status');
+ const ruleChoice=document.createElement('input');ruleChoice.type='checkbox';ruleChoice.checked=true;
+ const ruleLabel=document.createElement('label');ruleLabel.append(ruleChoice,document.createTextNode(' Apply matching smart rules'));
+ ruleRegion.append(ruleLabel,ruleCaption);$('paste-feedback').before(ruleRegion);
+ ruleChoice.addEventListener('change',()=>{rulePreview=null;ruleCaption.textContent=ruleChoice.checked?'Rules will be previewed before adding a single download.':'Ordinary download workflow; rules will not be applied.'});
+ function resetRules(){rulePreview=null;ruleRegion.hidden=true;ruleChoice.checked=true;ruleCaption.textContent='';if(api?.ListSmartRules)void api.ListSmartRules().then(rules=>{if(dialog.open&&rules.some(r=>r.enabled)){ruleRegion.hidden=false;ruleCaption.textContent='Matching rules will be reviewed before a single download is added. Batch downloads use the ordinary workflow.'}}).catch(()=>{})}
+
  // The draft lives outside state.items and outside the virtualized viewport.
  // Only the backend may create a download or update counts/queue membership.
  let pendingPanel=null, pendingSlot=null, pendingRequest=null, pendingSerial=0;
@@ -205,7 +214,7 @@
    buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
    const scheduled=!savingQueue&&advancedEligible()&&$('add-schedule').value;
    const n=selectedRows.length;
-   const action=savingQueue?(n===1?'Add download to queue':n>1?`Add ${n} downloads to queue`:'Add selected to queue'):scheduled?'Schedule download':n===1?'Start download':n>1?`Start ${n} downloads`:'Start selected now';
+   const action=rulePreview&&ruleChoice.checked?(rulePreview.queueId?'Confirm add to queue':'Confirm download with rules'):savingQueue?(n===1?'Add download to queue':n>1?`Add ${n} downloads to queue`:'Add selected to queue'):scheduled?'Schedule download':n===1?'Start download':n>1?`Start ${n} downloads`:'Start selected now';
    buttonStart.title=action;
    buttonStart.lastElementChild.textContent=submitting?'Adding…':action;
    $('browse-directory').disabled=locked;
@@ -232,7 +241,7 @@
    row.selected=addable(row);
    const item=el('li','paste-row');row.element=item;
    row.mark=el('input');row.mark.type='checkbox';row.mark.setAttribute('aria-label',`Select link ${index+1}`);
-   row.mark.addEventListener('change',()=>{row.selected=row.mark.checked;sync()});
+   row.mark.addEventListener('change',()=>{rulePreview=null;row.selected=row.mark.checked;sync()});
    const info=el('div','paste-url'),url=el('bdi','',row.url||`Link ${index+1}`);
    url.title=row.url;row.detail=el('small');
    let glyph, badge;
@@ -293,6 +302,7 @@
  }
  function scheduleReview(){
    clearTimeout(timer);
+   rulePreview=null;
    const token=++generation,text=input.value;
    rows=[];rowsUI.replaceChildren();resetAdvanced();
    if(pasteBytes.encode(text).length>maxPasteBytes){
@@ -358,6 +368,7 @@
  }
  const close=()=>{if(!submitting&&!choosing)dialog.close();};
  async function open(forceClipboard=false,browserUrl='',browserRows=null){
+   if(window.ywdMiniRestore)await window.ywdMiniRestore();
    if(dialog.open){if(!browserUrl&&!lockAll())input.focus();return false;}
    if(submitting)return false;
    if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
@@ -386,7 +397,7 @@
    currentCheck=null;submitting=choosing=false;
    resetAdvanced();parsing=false;feedback('');sync();
    const token=++generation;
-   dialog.showModal();if(!browserBatch)input.focus();
+   dialog.showModal();resetRules();if(!browserBatch)input.focus();
    if(browserRows){
      input.value=browserRows.map(row=>row.url).join('\n');
      rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=false;return row});
@@ -544,6 +555,20 @@
    const choice=action?{duplicateAction:action}:{};
    const data={...choice,url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folderOverride,scheduledAt,sha256:$('add-checksum').value.trim()};
    const customized=single&&(data.fileName||data.scheduledAt||data.sha256);
+   let smart=null;
+   if(!ruleRegion.hidden&&ruleChoice.checked&&picked.length===1&&api?.PreviewSmartRules&&api?.AddSmartDownload){
+    const row=picked[0], context={url:row.url,fileName:data.fileName||'',size:Number.isSafeInteger(row.size)&&row.size>=0?row.size:null,status:'queued',explicitDestination:folderOverride,explicitQueue:canQueue()&&queueChoice.checked,queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',explicitPriority:false,priority:''};
+    const request={...data,queueId:context.queueId};const signature=JSON.stringify([request,context,generation]);
+    if(!rulePreview||rulePreview.signature!==signature){
+     submitting=true;sync();
+     try{
+      const outcome=await call('PreviewSmartRules',context);if(!dialog.open)return;
+      if(outcome.blockingReason){rulePreview=null;ruleCaption.textContent=outcome.blockingReason;return}
+      if(outcome.matchedRuleIds?.length){rulePreview={signature,fingerprint:outcome.fingerprint,queueId:outcome.queueId};ruleCaption.textContent=(outcome.matchedRuleNames||[]).join(', ')+' · '+[outcome.destination?'Save to '+outcome.destination:'',outcome.queueId?'Queue '+((state.queues||[]).find(q=>q.id===outcome.queueId)?.name||outcome.queueId):'',outcome.priority?'Priority '+outcome.priority:'',...(outcome.warnings||[])].filter(Boolean).join(' · ')+' · Press the Add/Start button again to confirm these rule actions.';return}
+     }catch(e){ruleCaption.textContent=e?.message||String(e);return}finally{submitting=false;sync()}
+    }else smart={download:request,context,previewFingerprint:rulePreview.fingerprint};
+   }
+
    const background=designV2()&&!preview, submittedView=view;
    submitting=true;feedback('');sync();
    if(background){
@@ -552,6 +577,7 @@
      pendingFeedback('Waiting for confirmation…');
    }
    try{
+     if(smart){const applied=await call('AddSmartDownload',smart);if(!applied?.id)throw Error('Smart rule did not return a download ID.');if(dialog.open)dialog.close();clearPendingFeedback();switchView('all');report(applied.warnings?.length?applied.warnings.join(' · '):'Download added with confirmed smart rules.');return;}
      if(canQueue()&&queueChoice.checked){
        const queueId=queuePicker.value;
        if(!queueId)throw new Error('Create a queue in Queues first.');

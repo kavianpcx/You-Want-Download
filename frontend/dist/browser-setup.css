@@ -96,3 +96,19 @@ html:not([data-interface-design=v2]):is(:not([data-theme]),[data-theme=classic])
 .browser-setup-dialog #browser-setup-feedback:empty{margin-block-start:-14px}
 .browser-setup-dialog #browser-setup-feedback[data-setup-tone=warning]{color:var(--warning,var(--text))}
 [data-interface-design=v2] .browser-setup-dialog #browser-setup-feedback:empty{margin-block-start:-16px}
+
+/* Explicit refresh and independent state facts: no 'Installed' claim based on
+   catalog recognition or native-host registration. */
+.browser-setup-picker-row{display:grid;grid-template-columns:minmax(0,1fr) 37px;align-items:end;gap:8px;min-width:0}
+.browser-setup-picker-row .browser-setup-picker{min-width:0}
+.browser-setup-picker-row #browser-setup-refresh{display:grid;place-items:center;min-height:37px;width:37px;padding:0}
+.browser-setup-picker-row #browser-setup-refresh svg{width:17px;height:17px}
+.browser-setup-stage-list{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:6px;line-height:1.35;font-size:12px}
+.browser-setup-stage-list dt{color:var(--muted)}
+.browser-setup-stage-list dd{margin:0;color:var(--text);font-weight:500;overflow-wrap:anywhere;min-width:0}
+[data-interface-design=v2] .browser-setup-picker-row{grid-template-columns:minmax(0,1fr) 42px}
+[data-interface-design=v2] .browser-setup-picker-row #browser-setup-refresh{min-height:42px;width:42px}
+[data-interface-design=v2] .browser-setup-stage-list{border-color:var(--v2-border);border-radius:8px}
+[data-interface-design=v2] .browser-setup-stage-list dt{color:var(--v2-subtle,var(--muted))}
+[data-interface-design=v2] .browser-setup-stage-list dd{color:var(--v2-text,var(--text))}
+.browser-setup-picker-row .browser-setup-picker{min-width:0;margin:0}

@@ -385,5 +385,17 @@
   ['Advanced','پیشرفته','Avanzado','Gelişmiş','متقدم','Avancé','Erweitert','詳細設定','고급','高级']
  ];
  for(const row of inspectorCopy)row.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(row[0],value));
+ const nextColumnsCopy=[
+  ['hidden by filters','پنهان با فیلترها','ocultos por filtros','filtrelerle gizli','مخفية بالفلاتر','masqués par les filtres','durch Filter verborgen','フィルターで非表示','필터로 숨겨짐','被筛选隐藏'],
+  ['Table columns','ستون‌های جدول','Columnas de tabla','Tablo sütunları','أعمدة الجدول','Colonnes du tableau','Tabellenspalten','表の列','표 열','表格列'],
+  ['Customize table columns','تنظیم ستون‌های جدول','Personalizar columnas de tabla','Tablo sütunlarını özelleştir','تخصيص أعمدة الجدول','Personnaliser les colonnes','Tabellenspalten anpassen','表の列をカスタマイズ','표 열 사용자 지정','自定义表格列'],
+  ['Date added','تاریخ افزودن','Fecha de añadido','Eklenme tarihi','تاريخ الإضافة','Date d’ajout','Hinzugefügt am','追加日','추가 날짜','添加日期'],
+  ['Date completed','تاریخ تکمیل','Fecha de finalización','Tamamlanma tarihi','تاريخ الاكتمال','Date de fin','Abgeschlossen am','完了日','완료 날짜','完成日期'],
+  ['Expected SHA-256 matched','SHA-256 مورد انتظار مطابقت داشت','SHA-256 esperado coincide','Beklenen SHA-256 eşleşti','تطابقت SHA-256 المتوقعة','SHA-256 attendu correspondant','Erwartete SHA-256 stimmt überein','期待される SHA-256 と一致','예상 SHA-256 일치','预期 SHA-256 匹配'],
+  ['Expected SHA-256 did not match','SHA-256 مورد انتظار مطابقت نداشت','SHA-256 esperado no coincide','Beklenen SHA-256 eşleşmedi','لم تتطابق SHA-256 المتوقعة','SHA-256 attendu non correspondant','Erwartete SHA-256 stimmt nicht überein','期待される SHA-256 と不一致','예상 SHA-256 불일치','预期 SHA-256 不匹配'],
+  ['Calculated SHA-256','SHA-256 محاسبه‌شده','SHA-256 calculado','Hesaplanan SHA-256','SHA-256 المحسوبة','SHA-256 calculé','Berechnete SHA-256','計算済み SHA-256','계산된 SHA-256','计算的 SHA-256'],
+  ['Expected SHA-256','SHA-256 مورد انتظار','SHA-256 esperado','Beklenen SHA-256','SHA-256 المتوقعة','SHA-256 attendu','Erwartete SHA-256','期待される SHA-256','예상 SHA-256','预期 SHA-256']
+ ];
+ for(const row of nextColumnsCopy)row.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(row[0],value));
  window.ywdDesignV2LocaleCopy=Object.freeze(catalogs);
 })();

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -191,7 +192,7 @@ func (r *Resolver) extract(ctx context.Context, raw string, collection bool) ([]
 	defer os.RemoveAll(dir)
 	args := extractorArgs(raw, proxy, collection)
 	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.WaitDelay = time.Second
+	configureCommand(cmd)
 	cmd.Dir = dir
 	// Restrict the environment to OS basics necessary for a standalone executable.
 	// Do not inherit auth tokens, proxy credentials, PYTHONPATH, netrc paths or
@@ -201,7 +202,7 @@ func (r *Resolver) extract(ctx context.Context, raw string, collection bool) ([]
 	diag := outputBuffer{limit: 64 << 10}
 	cmd.Stdout = &out
 	cmd.Stderr = &diag
-	e = cmd.Run()
+	e = runConfigured(cmd)
 	if e != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -234,20 +235,28 @@ func extractorEnvironment(dir string) []string {
 }
 
 type extractorInfo struct {
-	Type          string            `json:"_type"`
-	Title         string            `json:"title"`
-	Uploader      string            `json:"uploader"`
-	Channel       string            `json:"channel"`
-	Artist        string            `json:"artist"`
-	Thumbnail     string            `json:"thumbnail"`
-	Duration      float64           `json:"duration"`
-	Live          bool              `json:"is_live"`
-	LiveStatus    string            `json:"live_status"`
-	Availability  string            `json:"availability"`
-	DRM           bool              `json:"has_drm"`
-	Formats       []extractorFormat `json:"formats"`
-	Entries       []extractorEntry  `json:"entries"`
-	PlaylistCount int               `json:"playlist_count"`
+	Type              string                         `json:"_type"`
+	Title             string                         `json:"title"`
+	ID                string                         `json:"id"`
+	Album             string                         `json:"album"`
+	TrackNumber       int                            `json:"track_number"`
+	UploadDate        string                         `json:"upload_date"`
+	ReleaseDate       string                         `json:"release_date"`
+	Subtitles         map[string][]extractorSubtitle `json:"subtitles"`
+	AutomaticCaptions map[string][]extractorSubtitle `json:"automatic_captions"`
+	Chapters          []extractorChapter             `json:"chapters"`
+	Uploader          string                         `json:"uploader"`
+	Channel           string                         `json:"channel"`
+	Artist            string                         `json:"artist"`
+	Thumbnail         string                         `json:"thumbnail"`
+	Duration          float64                        `json:"duration"`
+	Live              bool                           `json:"is_live"`
+	LiveStatus        string                         `json:"live_status"`
+	Availability      string                         `json:"availability"`
+	DRM               bool                           `json:"has_drm"`
+	Formats           []extractorFormat              `json:"formats"`
+	Entries           []extractorEntry               `json:"entries"`
+	PlaylistCount     int                            `json:"playlist_count"`
 	extractorFormat
 }
 type extractorFormat struct {
@@ -259,6 +268,9 @@ type extractorFormat struct {
 	Acodec         string            `json:"acodec"`
 	Width          int               `json:"width"`
 	Height         int               `json:"height"`
+	FPS            float64           `json:"fps"`
+	Language       string            `json:"language"`
+	FormatNote     string            `json:"format_note"`
 	Bitrate        float64           `json:"tbr"`
 	AudioBitrate   float64           `json:"abr"`
 	Filesize       int64             `json:"filesize"`
@@ -274,6 +286,17 @@ type extractorEntry struct {
 	WebpageURL   string  `json:"webpage_url"`
 	Duration     float64 `json:"duration"`
 	Availability string  `json:"availability"`
+	Artist       string  `json:"artist"`
+	Creator      string  `json:"uploader"`
+	Album        string  `json:"album"`
+}
+type extractorSubtitle struct {
+	Name string `json:"name"`
+}
+type extractorChapter struct {
+	Title string  `json:"title"`
+	Start float64 `json:"start_time"`
+	End   float64 `json:"end_time"`
 }
 
 func display(s string, max int) string {
@@ -305,6 +328,42 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 		res.Creator = display(info.Uploader, 160)
 	}
 	res.DurationSeconds = scalar(info.Duration)
+	res.MediaID = display(info.ID, 192)
+	res.Album = display(info.Album, 256)
+	res.TrackNumber = max(0, info.TrackNumber)
+	res.Date = validDate(info.ReleaseDate)
+	if res.Date == "" {
+		res.Date = validDate(info.UploadDate)
+	}
+	for _, group := range []struct {
+		list      map[string][]extractorSubtitle
+		automatic bool
+	}{{info.Subtitles, false}, {info.AutomaticCaptions, true}} {
+		keys := make([]string, 0, len(group.list))
+		for key := range group.list {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		for _, key := range keys {
+			if len(res.SubtitleLanguages) >= 200 {
+				break
+			}
+			if len(group.list[key]) == 0 {
+				continue
+			}
+			res.SubtitleLanguages = append(res.SubtitleLanguages, SubtitleLanguage{Language: display(key, 48), Label: display(group.list[key][0].Name, 100), Automatic: group.automatic})
+		}
+	}
+	for _, c := range info.Chapters {
+		if len(res.Chapters) >= 500 {
+			break
+		}
+		if c.Start < 0 || c.End <= c.Start || math.IsNaN(c.Start) || math.IsNaN(c.End) || math.IsInf(c.Start, 0) || math.IsInf(c.End, 0) || res.DurationSeconds > 0 && c.End > res.DurationSeconds+1 {
+			continue
+		}
+		res.Chapters = append(res.Chapters, Chapter{Title: display(c.Title, 200), StartSeconds: c.Start, EndSeconds: c.End})
+	}
+
 	if info.DRM || info.Availability == "private" || info.Availability == "premium_only" || info.Availability == "subscriber_only" || info.Availability == "needs_auth" {
 		res.Kind = KindRestricted
 		res.Status = StatusRestricted
@@ -324,6 +383,8 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 		res.Status = StatusMetadata
 		res.Message = "Collection identified. Resolve each selected item before downloading."
 		res.CanResolveCollection = true
+		res.CollectionCount = max(0, info.PlaylistCount)
+		res.EnumeratedCount = min(50, len(info.Entries))
 		if len(info.Entries) > 50 || info.PlaylistCount > 50 {
 			res.CollectionTruncated = true
 		}
@@ -345,8 +406,13 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 			if err != nil || !publicURL(u) || sourceFor(u) != res.Source && !(res.Source == "youtube-music" && sourceFor(u) == "youtube") {
 				continue
 			}
-			res.Items = append(res.Items, Item{ID: display(e.ID, 128), URL: u.String(), Title: display(e.Title, 512), DurationSeconds: scalar(e.Duration)})
+			creator := e.Artist
+			if creator == "" {
+				creator = e.Creator
+			}
+			res.Items = append(res.Items, Item{ID: display(e.ID, 128), URL: u.String(), Title: display(e.Title, 512), DurationSeconds: scalar(e.Duration), Creator: display(creator, 160), Album: display(e.Album, 256), Availability: display(e.Availability, 48)})
 		}
+		res.UnavailableCount = max(0, res.EnumeratedCount-len(res.Items))
 		if len(res.Items) == 0 {
 			res.Message = "No independently identifiable collection entries are available."
 		}
@@ -385,15 +451,30 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 		if !safeExtension.MatchString(ext) {
 			ext = ""
 		}
-		size := f.Filesize
-		if size < 0 {
-			size = 0
+		size := max(0, f.Filesize)
+		estimated := false
+		if size == 0 && f.FilesizeApprox > 0 {
+			size = f.FilesizeApprox
+			estimated = true
 		}
 		bitrate := scalar(f.Bitrate)
 		if mode == "audio-only" && f.AudioBitrate > 0 {
 			bitrate = scalar(f.AudioBitrate)
 		}
-		mf := Format{ID: f.ID, Mode: mode, Extension: ext, Width: max(0, f.Width), Height: max(0, f.Height), BitrateKbps: bitrate, SizeBytes: size}
+		mf := Format{ID: f.ID, Mode: mode, Extension: ext, Width: max(0, f.Width), Height: max(0, f.Height), BitrateKbps: bitrate, SizeBytes: size, SizeEstimated: estimated, FPS: scalar(f.FPS), VideoCodec: display(f.Vcodec, 64), AudioCodec: display(f.Acodec, 64), AudioLanguage: display(f.Language, 48), AudioBitrateKbps: scalar(f.AudioBitrate)}
+		if mode == "audio-only" {
+			mf.Width = 0
+			mf.Height = 0
+			mf.FPS = 0
+			mf.VideoCodec = ""
+		}
+		if mode == "video-only" {
+			mf.AudioCodec = ""
+			mf.AudioBitrateKbps = 0
+			mf.AudioLanguage = ""
+		}
+		mf.QualityLabel = qualityLabel(mf)
+		mf.ProcessingRequired = f.Protocol != "http" && f.Protocol != "https" || len(f.Fragments) != 0
 		mf.Label = formatLabel(mf)
 		reason := unusableReason(f)
 		if reason == "" && !r.options.DirectPlanSupported {
@@ -441,18 +522,25 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 			defer mu.Unlock()
 			format := &res.Formats[i]
 			if n := contentLength(h); n > 0 {
-				if format.SizeBytes > 0 && n != format.SizeBytes {
+				if format.SizeBytes > 0 && !format.SizeEstimated && n != format.SizeBytes {
 					format.Reason = "Source size changed during identification."
 					return
 				}
 				format.SizeBytes = n
+				format.SizeEstimated = false
 			}
 			format.Downloadable = true
 			format.Reason = ""
-			res.plans[format.ID] = Plan{URL: f.URL, FileName: filename(res.Title, format.Extension), SizeBytes: format.SizeBytes, SourceURL: res.URL, FormatID: format.ID}
+			name, _ := res.outputName(*format, format.Extension, DefaultNamingTemplate)
+			verifiedSize := format.SizeBytes
+			if format.SizeEstimated {
+				verifiedSize = 0
+			}
+			res.plans[format.ID] = Plan{URL: f.URL, FileName: name, SizeBytes: verifiedSize, SourceURL: res.URL, FormatID: format.ID, Source: res.Source, MediaID: res.MediaID}
 		}(i, f)
 	}
 	wg.Wait()
+	computeRecommendations(&res)
 	if len(res.plans) > 0 {
 		res.Status = StatusPartial
 		res.Message = "Available formats passed a metadata request. Review the selection and confirm to start; the full transfer is not yet verified and source availability can still change."

@@ -154,7 +154,9 @@ func (e *Engine) downloadOwnedBrowserPrefix(ctx context.Context, j *Job, pin bro
 		return err
 	}
 	j.FileName = filepath.Base(j.Target)
-	j.Downloaded, j.Speed, j.Status, j.Verified = pin.Size, 0, "completed", true
+	j.Downloaded, j.Speed, j.Status = pin.Size, 0, "completed"
+	markVerifiedResult(j, pin.Digest)
+	markCompletedAt(j, time.Now())
 	e.recordTemporaryCleanupLocked(j)
 	return nil
 }

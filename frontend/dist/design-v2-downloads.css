@@ -759,3 +759,59 @@ html[data-interface-design="v2"] #downloads-screen .row-controls .row-more:hover
 @media(forced-colors:active){
  html[data-interface-design="v2"] #downloads-screen .download-row.active{box-shadow:none;border-inline-start:2px solid Highlight}
 }
+
+/* The wide inspector stays docked. Compact windows open a dedicated detail
+   workspace instead of a narrow overlay covering unrelated file rows. The list
+   remains mounted behind it so scroll position and selection survive. */
+html[data-interface-design="v2"]{--v2-details-width:clamp(320px,25vw,360px)}
+@media (max-width:1279px), (max-height:739px){
+ html[data-interface-design="v2"] #downloads-screen.v2-compact-inspector-open > :is(.v2-download-top,.action-strip,.table-wrap){visibility:hidden;pointer-events:none}
+ html[data-interface-design="v2"] #downloads-screen.v2-compact-inspector-open #details:not([hidden]){
+  grid-area:auto;inset-block:0;inset-inline:0;inline-size:100%;max-inline-size:none;position:absolute;
+  padding:12px clamp(14px,4vw,36px);overflow:auto
+ }
+ html[data-interface-design="v2"] #downloads-screen.v2-compact-inspector-open #details > :is(.details-head,.details-grid,.v2-details-tabs,.v2-details-parts,.v2-details-live,.v2-inspector-extra,.v2-inspector-group){max-inline-size:760px;margin-inline:auto}
+ html[data-interface-design="v2"] #downloads-screen.v2-compact-inspector-open #details .v2-inspector-heading{inset-block-start:-12px}
+}
+html[data-interface-design="v2"] :is(.v2-hero-chart,.v2-details-live) .v2-chart-scale{
+ display:block;font:400 11px/1.35 var(--v2-font);color:var(--v2-secondary);text-align:end;direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums
+}
+html[data-interface-design="v2"] :is(.v2-hero-chart,.v2-details-live) .v2-chart-scale[hidden]{display:none}
+html[data-interface-design="v2"] #details .v2-transfer-section-heading{font:600 var(--v2-body)/1.35 var(--v2-font);margin:0;color:var(--v2-text)}
+/* Failed partial bytes are real retained data. Keep their static progress
+   adjacent to percentage rather than replacing it with a fictitious animation. */
+@container downloads-list (min-width:650px){
+ html[data-interface-design="v2"] #downloads-screen [data-transfer-state=error]:not([data-v2-progress=none]) .file-cell{grid-column:1/2}
+ html[data-interface-design="v2"] #downloads-screen [data-transfer-state=error]:not([data-v2-progress=none]) .v2-row-stats{display:grid}
+}
+
+/* The activity header must not move any virtual row when idle becomes active,
+   when ETA appears/disappears, or when the graph gathers its second sample.
+   Reserve the measured chart's own plot/caption plus the largest legitimate
+   two-line metric arrangement, without hiding or clipping live information. */
+html[data-interface-design="v2"] .v2-transfer-hero{
+ --v2-summary-plot:44px;
+ --v2-summary-caption:calc(11px * 1.35);
+ --v2-summary-figure-line:calc(var(--v2-fine) * 1.35);
+ --v2-summary-heading-line:calc(var(--v2-caption) * 1.35);
+ --v2-summary-measured:calc(var(--v2-summary-heading-line) + 5px + 14px + 2 * var(--v2-summary-figure-line) + 6px);
+ min-block-size:max(calc(var(--v2-summary-plot) + var(--v2-summary-caption)),var(--v2-summary-measured));
+ align-content:center;
+}
+html[data-interface-design="v2"] .v2-hero-chart>svg{block-size:var(--v2-summary-plot)}
+@media (max-height:650px){
+ html[data-interface-design="v2"] .v2-transfer-hero{
+  min-block-size:max(calc(21px * 1.12),calc(2 * var(--v2-summary-figure-line) + 2px));
+ }
+}
+/* The actual hero container, not the physical monitor width, determines when
+   the graph has enough room to remain readable. Preserve numeric progress by
+   switching secondary commands to their existing accessible icon treatment. */
+@container downloads-hero (max-width:1000px){
+ html[data-interface-design="v2"] .v2-transfer-actions>.v2-download-action{padding:0;inline-size:36px}
+ html[data-interface-design="v2"] .v2-transfer-actions>.v2-download-action span{position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%)}
+}
+@container downloads-hero (max-width:740px){
+ html[data-interface-design="v2"] .v2-transfer-hero{grid-template-columns:max-content minmax(104px,1fr);gap:10px}
+ html[data-interface-design="v2"] .v2-hero-chart{display:none}
+}

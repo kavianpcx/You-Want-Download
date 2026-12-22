@@ -744,3 +744,12 @@ html:not([data-interface-design=v2]) .v2-mini-row{padding-block-end:0}
 html:not([data-interface-design=v2]) .v2-mini-control,.v2-mini-row i{block-size:3px}
 .appearance-choice .theme-preview-marker{font-weight:550;color:var(--accent)}
 .appearance-choice .theme-preview-marker[hidden]{display:none}
+
+/* The schedule remains the same scrollable native form. Keep explicit save
+   and clear actions in reach when the timeline or advanced options scroll. */
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel{scroll-padding-block-end:56px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel #queue-schedule-actions:not([hidden]){
+ position:sticky;inset-block-end:-16px;z-index:3;flex:0 0 auto;
+ background:var(--v2-bg);padding:8px 0;margin-block:8px 0;
+ border-block-start:1px solid var(--v2-border);
+}

@@ -177,7 +177,7 @@ def filtered_actions(page, base):
     page.get_by_role('navigation',name='Main sections').get_by_role('button',name='Completed').click()
     expect(failed).not_to_be_visible()
     expect(page.locator('#action-resume')).to_be_disabled(timeout=1000)
-    expect(page.locator('#selection-count')).to_have_text('')
+    expect(page.locator('#selection-count')).to_have_text('0 selected · 1 hidden by filters')
     page.get_by_role('navigation',name='Main sections').get_by_role('button',name='All downloads').click()
     expect(page.locator('#action-resume')).to_be_enabled()
 

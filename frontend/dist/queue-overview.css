@@ -110,3 +110,34 @@ html[data-theme=light] #queues-dialog.queue-original-page .scheduler-queue-row .
 html[data-theme=light] #queues-dialog.queue-original-page .scheduler-queue-row .scheduler-row-delete:not(:disabled){color:var(--bad);}
 html[data-theme=light] #queues-dialog .queue-member-actions .queue-member-remove:not(:disabled) svg{color:var(--v2-error,var(--bad));}
 html[data-theme=light] #queues-dialog.queue-original-page .queue-member-actions .queue-member-remove:not(:disabled) svg{color:var(--bad);}
+
+/* Original's overview is a compact conventional queue list. Premium V2 retains
+   its card grid, with exactly the same queue identity and action handlers. */
+html:not([data-interface-design="v2"]) .queue-overview-list{
+ display:flex;flex-direction:column;align-items:stretch;gap:0;max-inline-size:none;
+ background:var(--panel);border:1px solid var(--line);border-radius:6px
+}
+html:not([data-interface-design="v2"]) .queue-overview-card{
+ border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent
+}
+html:not([data-interface-design="v2"]) .queue-overview-card:last-child{border-bottom:0}
+html:not([data-interface-design="v2"]) .queue-overview-card-open{
+ min-block-size:58px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(90px,.8fr) minmax(85px,.75fr) minmax(0,1.1fr);
+ grid-template-rows:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:8px 46px 8px 12px;border-radius:0
+}
+html:not([data-interface-design="v2"]) .queue-overview-card-open:hover{background:var(--panel2)}
+html:not([data-interface-design="v2"]) .queue-card-upper{grid-column:1;grid-row:1/-1;padding-inline-end:0}
+html:not([data-interface-design="v2"]) .queue-card-stats{grid-column:2;grid-row:1/-1;font-size:12px}
+html:not([data-interface-design="v2"]) .queue-card-status{grid-column:3;grid-row:1/-1;font-size:12px}
+html:not([data-interface-design="v2"]) .queue-card-progress:not([hidden]){grid-column:3;grid-row:2;align-self:end}
+html:not([data-interface-design="v2"]) .queue-card-schedule{grid-column:4;grid-row:1/-1;font-size:12px}
+html:not([data-interface-design="v2"]) .queue-card-menu{inset-block-start:13px;inset-inline-end:10px}
+html:not([data-interface-design="v2"]) .queue-card-icon{background:transparent;inline-size:23px;block-size:23px}
+html:not([data-interface-design="v2"]) .queue-card-name{font-size:13px}
+@media (max-width:950px){
+ html:not([data-interface-design="v2"]) .queue-overview-card-open{grid-template-columns:minmax(0,1.4fr) minmax(70px,.8fr) minmax(70px,.7fr);grid-template-rows:auto auto;gap:2px 8px;min-block-size:62px}
+ html:not([data-interface-design="v2"]) .queue-card-upper{grid-column:1;grid-row:1}
+ html:not([data-interface-design="v2"]) .queue-card-stats{grid-column:2;grid-row:1/-1}
+ html:not([data-interface-design="v2"]) .queue-card-schedule{grid-column:1;grid-row:2;min-block-size:0}
+ html:not([data-interface-design="v2"]) .queue-card-schedule:empty{display:none}
+}

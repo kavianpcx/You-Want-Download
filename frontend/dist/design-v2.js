@@ -90,8 +90,12 @@
   const primaryNav=rail.querySelector('#navigation'), utilities=rail.querySelector('nav[aria-label="Preferences"]')||rail.querySelector('nav:last-of-type');
   const footer=rail.querySelector('.rail-bottom');
   queue.querySelector('svg use')?.setAttribute('href','#i-layers');
-  const workspaceNav=ui('div','v2-rail-workspace');workspaceNav.append(primaryNav,queueRegion);
-  const appNav=ui('div','v2-rail-utilities');appNav.append(utilities,footer);
+  const workspaceNav=ui('div','v2-rail-workspace');
+  const group=(caption,content)=>{const section=ui('section','next-nav-section');section.append(ui('h2','next-nav-caption',caption),content);return section};
+  const collectionButton=primaryNav.querySelector('[data-view="collections"]');
+  const collectionNav=ui('nav');collectionNav.setAttribute('aria-label','Collections');if(collectionButton)collectionNav.append(collectionButton);
+  workspaceNav.append(group('Downloads',primaryNav),group('Collections',collectionNav),group('Queues',queueRegion));
+  const appNav=ui('div','v2-rail-utilities');appNav.append(group('Tools',utilities),footer);
   rail.classList.add('v2-rail-shell');rail.append(workspaceNav,appNav);
   for(const [key,name] of [['all','v2-grid'],['downloading','download'],['completed','v2-done'],['updates','refresh']]){
    const symbol=rail.querySelector(`button[data-view="${key}"] svg use`);

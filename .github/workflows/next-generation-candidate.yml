@@ -21,6 +21,13 @@ jobs:
           set -euo pipefail
           test "$(jq -er '.info.productVersion' wails.json)" = '0.6.0'
           go test -race -count=1 ./internal/downloader ./internal/media ./internal/collections ./internal/browserinbox ./internal/browserhandoff
+      - name: Verify genuine generated media processing and rule integration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
+          YWD_QA_REQUIRE_FFMPEG=1 go test -count=1 -run '^TestIndependentAuthorizedMediaProcessingPipeline$' -v ./internal/media
+          CGO_ENABLED=0 go test -count=1 -run '^TestIndependent(SmartRulesPreviewCommitSafety|ManagedComponentRespectsProxy)$' -v .
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -39,6 +46,13 @@ jobs:
           for script in frontend/dist/*.js native-review/*.js; do node --check "$script"; done
           node --test tests/browser_extension_test.mjs tests/nova_browser_catalog_test.mjs tests/nova_browser_icons_test.mjs tests/nova_theme_glyphs_test.mjs
           python tests/next_generation_ui.py
+          python tests/next_phase2_features_ui.py
+          python tests/next_phase2_columns_ui.py
+          python tests/next_design_shell.py
+          python tests/next_design_columns_selection.py
+          python tests/next_design_queue_footer.py
+          python tests/next_design_summary_stability.py
+          python tests/mini_mode_ui.py
           python tests/nova_command_logic.py
           python tests/everyday_ui_smoke.py
           python tests/pasted_links_ui_smoke.py

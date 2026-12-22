@@ -54,6 +54,11 @@ type RouteUsage struct {
 }
 
 type Job struct {
+	MediaIdentity       string               `json:"mediaIdentity,omitempty"`
+	SpeedLimitKiB       int                  `json:"speedLimitKiB,omitempty"`
+	FirstRequested      bool                 `json:"firstRequested,omitempty"`
+	CompletedAt         string               `json:"completedAt,omitempty"`
+	FailedAt            string               `json:"failedAt,omitempty"`
 	PublicMedia         bool                 `json:"publicMedia,omitempty"`
 	Priority            string               `json:"priority,omitempty"`
 	QueueID             string               `json:"queueId,omitempty"`
@@ -86,18 +91,27 @@ type Job struct {
 	Validator           string       `json:"validator,omitempty"`
 	Parts               []Part       `json:"parts,omitempty"`
 	Routes              []RouteUsage `json:"routes,omitempty"`
+	ActualSHA256        string       `json:"actualSha256,omitempty"`
+	VerificationState   string       `json:"verificationState,omitempty"`
 	SHA256              string       `json:"sha256,omitempty"`
 	Verified            bool         `json:"verified,omitempty"`
 	QueueRetryAt        string       `json:"queueRetryAt,omitempty"`
 	QueueRetryCount     int          `json:"queueRetryCount,omitempty"`
 }
 type Snapshot struct {
-	TrafficMode string          `json:"trafficMode,omitempty"`
-	Queues      []DownloadQueue `json:"queues,omitempty"`
-	Items       []*Job          `json:"items"`
-	Settings    Settings        `json:"settings"`
+	TrafficProfiles TrafficProfiles `json:"trafficProfiles,omitempty"`
+	PriorityCursor  int             `json:"priorityCursor,omitempty"`
+	FirstAdmission  bool            `json:"firstAdmission,omitempty"`
+	TrafficMode     string          `json:"trafficMode,omitempty"`
+	Queues          []DownloadQueue `json:"queues,omitempty"`
+	Items           []*Job          `json:"items"`
+	Settings        Settings        `json:"settings"`
 }
 type AddRequest struct {
+	MediaIdentity   string `json:"mediaIdentity,omitempty"`
+	SpeedLimitKiB   int    `json:"speedLimitKiB,omitempty"`
+	Priority        string `json:"priority,omitempty"`
+	QueueID         string `json:"queueId,omitempty"`
 	PublicMedia     bool   `json:"publicMedia,omitempty"`
 	DuplicateAction string `json:"duplicateAction,omitempty"`
 	URL             string `json:"url"`
@@ -116,6 +130,9 @@ type Engine struct {
 	queues              []DownloadQueue
 	settings            Settings
 	trafficMode         string
+	trafficProfiles     TrafficProfiles
+	priorityCursor      int
+	firstAdmission      bool
 	stateFile           string
 	downloadDir         string
 	active              map[string]context.CancelFunc
@@ -191,7 +208,12 @@ func (e *Engine) Init() error {
 			e.settings.AutoPaste = stored.Settings.AutoPaste
 			e.settings.SpeedLimitKiB = stored.Settings.SpeedLimitKiB
 		}
+		e.trafficProfiles = storedTrafficProfiles(stored.TrafficProfiles, e.settings, stored.TrafficMode)
 		e.trafficMode = storedTrafficMode(stored.TrafficMode)
+		if stored.PriorityCursor >= 0 && stored.PriorityCursor < len(priorityCycle) {
+			e.priorityCursor = stored.PriorityCursor
+		}
+		e.firstAdmission = stored.FirstAdmission
 		e.queues = stored.Queues
 		if len(stored.BrowserPreparations) <= browserHandoffLimit {
 			e.browserPreparations = stored.BrowserPreparations
@@ -201,9 +223,16 @@ func (e *Engine) Init() error {
 				continue
 			}
 			j.Priority = storedPriority(j.Priority)
+			if !j.PublicMedia || !validMediaIdentity(j.MediaIdentity) {
+				j.MediaIdentity = ""
+			}
+			if !validJobSpeedLimit(j.SpeedLimitKiB) {
+				j.SpeedLimitKiB = 0
+			}
 			if j.Status == "downloading" {
 				j.Status = "queued"
 			}
+			normalizeVerification(j)
 			j.Speed = 0
 			j.TransferDiagnostics = nil
 			if j.Status != "completed" {
@@ -249,7 +278,7 @@ func (e *Engine) loop() {
 	}
 }
 func (e *Engine) snapshotLocked(withTransferDiagnostics bool) Snapshot {
-	s := Snapshot{TrafficMode: storedTrafficMode(e.trafficMode), Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
+	s := Snapshot{TrafficMode: storedTrafficMode(e.trafficMode), TrafficProfiles: storedTrafficProfiles(e.trafficProfiles, e.settings, e.trafficMode), PriorityCursor: e.priorityCursor, FirstAdmission: e.firstAdmission, Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
 	for i := range s.Queues {
 		if policy := s.Queues[i].WeeklySchedule; policy != nil {
 			cp := *policy
@@ -260,6 +289,7 @@ func (e *Engine) snapshotLocked(withTransferDiagnostics bool) Snapshot {
 	s.Settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
 	for _, j := range e.jobs {
 		cp := *j
+		normalizeVerification(&cp)
 		if j.BrowserPin != nil {
 			x := *j.BrowserPin
 			cp.BrowserPin = &x
@@ -404,6 +434,21 @@ func (e *Engine) uniqueTargetLocked(dir, name string) (string, error) {
 	return "", errors.New("destination filename exhausted")
 }
 func (e *Engine) Add(arg AddRequest) (string, error) {
+	if arg.MediaIdentity != "" && (!arg.PublicMedia || !validMediaIdentity(arg.MediaIdentity)) {
+		return "", errors.New("media identity requires a guarded resolved media request")
+	}
+	if !validJobSpeedLimit(arg.SpeedLimitKiB) {
+		return "", errJobSpeedLimit
+	}
+	if arg.Priority != "" && !validPriority(arg.Priority) {
+		return "", errors.New("unknown download priority")
+	}
+	if arg.QueueID != "" && arg.ScheduledAt != "" {
+		return "", errors.New("choose either a named queue or a standalone schedule")
+	}
+	if arg.PublicMedia && (arg.QueueID != "" || arg.ScheduledAt != "") {
+		return "", errors.New("resolved media URLs may expire; deferred media jobs must be resolved again when ready to start")
+	}
 	digest := strings.ToLower(strings.TrimSpace(arg.SHA256))
 	if digest != "" {
 		if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size {
@@ -451,7 +496,19 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 	}
 	id := newID()
 	err = e.queueChange(func() error {
-		target, err := e.targetForAddLocked(dir, name, link, arg.DuplicateAction)
+		position := 0
+		if arg.QueueID != "" {
+			i := e.queueIndexLocked(arg.QueueID)
+			if i < 0 {
+				return errors.New("queue not found")
+			}
+			q := e.queues[i]
+			if q.ScheduledAt != "" || q.WeeklySchedule != nil || q.StopAt != "" {
+				return errors.New("clear the queue schedule before adding more links")
+			}
+			position = e.queueLastPositionLocked(arg.QueueID) + 1
+		}
+		target, err := e.targetForMediaAddLocked(dir, name, link, arg.DuplicateAction, arg.MediaIdentity)
 		if err != nil {
 			return err
 		}
@@ -460,8 +517,12 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 				return err
 			}
 		}
-		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
+		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, MediaIdentity: arg.MediaIdentity, SpeedLimitKiB: arg.SpeedLimitKiB, Priority: storedPriority(arg.Priority), FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
+		if arg.QueueID != "" {
+			j.QueueID, j.QueuePosition, j.QueueHeld, j.Status = arg.QueueID, position, true, "held"
+		}
 		setNewTransferLayout(j)
+		normalizeVerification(j)
 		old := e.jobs
 		e.jobs = append([]*Job{j}, e.jobs...)
 		if err := e.saveLocked(); err != nil {
@@ -528,8 +589,15 @@ func (e *Engine) resume(id string, plain bool) error {
 		j.manualRetry = j.Status == "error" || j.Status == "paused" || j.manualRetry
 		j.Status = "queued"
 		j.Error = ""
-		j.ScheduledAt = ""
-		j.QueueRetryAt, j.QueueRetryCount = "", 0
+		// Generic Resume does not mean "override future schedule" or
+		// discard an already requested server retry delay.
+		now := time.Now()
+		if at, parseErr := time.Parse(time.RFC3339, j.ScheduledAt); parseErr != nil || !at.After(now) {
+			j.ScheduledAt = ""
+		}
+		if at, parseErr := time.Parse(time.RFC3339Nano, j.QueueRetryAt); parseErr != nil || !at.After(now) {
+			j.QueueRetryAt, j.QueueRetryCount = "", 0
+		}
 	}
 	e.mu.Unlock()
 	if err != nil {
@@ -647,7 +715,7 @@ func (e *Engine) pump() {
 		e.mu.Unlock()
 		return
 	}
-	limit := trafficSettings(e.settings, e.trafficMode).Concurrency
+	limit := trafficSettings(e.settings, e.trafficMode, e.trafficProfiles).Concurrency
 	if len(e.active) >= limit {
 		e.mu.Unlock()
 		e.progressEvent()
@@ -696,20 +764,13 @@ func (e *Engine) pump() {
 			grouped[j.QueueID] = append(grouped[j.QueueID], j)
 		}
 	}
-	rankWaitingJobs(ready, grouped)
-	for _, slot := range ready {
-		if len(e.active) >= limit {
+	waiting := newFairWaiting(ready, grouped)
+	for len(e.active) < limit {
+		j := waiting.next(&e.priorityCursor, &e.firstAdmission, queueLimits, activeByQueue)
+		if j == nil {
 			break
 		}
-		j := slot
-		if slot.QueueID != "" {
-			if limit := queueLimits[slot.QueueID]; limit != 0 && activeByQueue[slot.QueueID] >= limit {
-				continue
-			}
-			q := grouped[slot.QueueID]
-			j = q[0]
-			grouped[slot.QueueID] = q[1:]
-		}
+		j.FirstRequested = false
 		ctx, cancel := context.WithCancel(context.Background())
 		if j.QueueID != "" {
 			activeByQueue[j.QueueID]++
@@ -749,6 +810,7 @@ func (e *Engine) execute(ctx context.Context, j *Job) {
 		if j.Status == "downloading" {
 			if err == nil {
 				j.Status = "completed"
+				markCompletedAt(j, time.Now())
 				if j.Total != nil {
 					j.Downloaded = *j.Total
 				}
@@ -761,9 +823,17 @@ func (e *Engine) execute(ctx context.Context, j *Job) {
 			}
 		}
 		j.Speed = 0
+		if j.Status == "error" && !retrying {
+			markFailedAt(j, time.Now())
+		}
+		// Never persist an interrupted assembly as still verifying.
+		if j.VerificationState == verificationVerifying && j.Status != "downloading" {
+			unavailableVerification(j)
+		}
 	}
 	if saveErr := e.saveLocked(); saveErr != nil && retrying {
 		j.Status = "error"
+		markFailedAt(j, time.Now())
 		j.QueueRetryAt = ""
 		j.QueueRetryCount--
 		retrying = false
@@ -924,9 +994,14 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 		return err
 	}
 	e.mu.Lock()
-	settings := trafficSettings(e.settings, e.trafficMode)
+	settings := trafficSettings(e.settings, e.trafficMode, e.trafficProfiles)
+	settings.SpeedLimitKiB = stricterSpeed(settings.SpeedLimitKiB, j.SpeedLimitKiB)
 	settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
-	meter := &transferMeter{configuredMax: settings.Segments}
+	appliedSpeed := settings.SpeedLimitKiB
+	if j.BrowserPin != nil && j.BrowserPin.Prefix != (browserOwnedPrefix{}) {
+		appliedSpeed = 0
+	}
+	meter := &transferMeter{configuredMax: settings.Segments, appliedSpeedLimitKiB: appliedSpeed}
 	j.transferMeter = meter
 	ctx = context.WithValue(ctx, transferMeterKey{}, meter)
 	mirror := j.MirrorURL != ""
@@ -1728,9 +1803,17 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 	defer out.Close()
 	var total int64
 	digest := sha256.New()
-	var writer io.Writer = out
+	// Digest generation piggybacks on the existing assembly stream; never
+	// read the finished file a second time just to calculate its hash.
+	writer := io.MultiWriter(out, digest)
 	if j.SHA256 != "" {
-		writer = io.MultiWriter(out, digest)
+		e.mu.Lock()
+		if j.Status == "downloading" && ctx.Err() == nil {
+			j.VerificationState = verificationVerifying
+			j.ActualSHA256 = ""
+		}
+		e.mu.Unlock()
+		e.progressEvent()
 	}
 	for i := range j.Parts {
 		if err := ctx.Err(); err != nil {
@@ -1764,7 +1847,17 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 		os.Remove(tmp)
 		return errors.New("final size verification failed; partial segments were retained")
 	}
-	if j.SHA256 != "" && hex.EncodeToString(digest.Sum(nil)) != j.SHA256 {
+	actual := hex.EncodeToString(digest.Sum(nil))
+	if j.SHA256 != "" && actual != j.SHA256 {
+		e.mu.Lock()
+		if ctx.Err() != nil || j.Status != "downloading" {
+			e.mu.Unlock()
+			return context.Canceled
+		}
+		j.ActualSHA256 = actual
+		j.VerificationState = verificationMismatch
+		j.Verified = false
+		e.mu.Unlock()
 		os.Remove(tmp)
 		return errors.New("SHA-256 mismatch; file was not published. Check the expected hash and add the download again")
 	}
@@ -1789,8 +1882,9 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 		j.Total = &total
 	}
 	j.Downloaded = total
-	j.Verified = j.SHA256 != ""
+	markVerifiedResult(j, actual)
 	j.Status = "completed"
+	markCompletedAt(j, time.Now())
 	j.Speed = 0
 	e.recordTemporaryCleanupLocked(j)
 	e.mu.Unlock()
@@ -1804,6 +1898,7 @@ func (e *Engine) Get(id string) (*Job, error) {
 		return nil, err
 	}
 	cp := *j
+	normalizeVerification(&cp)
 	cp.CleanupPending = e.pendingCleanup[j.ID] != nil
 	cp.TransferDiagnostics = j.transferMeter.snapshot()
 	cp.Routes = append([]RouteUsage(nil), j.Routes...)

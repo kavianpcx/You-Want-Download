@@ -23,6 +23,8 @@ func TestClassifyNoNetwork(t *testing.T) {
 		{"https://example.com/archive.zip?x=3", KindDirect, "web"},
 		{"https://example.com/f.m4a", KindDirect, "web"},
 		{"https://archive.org/download/own/own.mp4", KindDirect, "internet-archive"},
+		{"https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv", KindWeb, "web"},
+		{"https://archive.org/details/something.mp4", KindCollection, "internet-archive"},
 		{"https://www.youtube.com/watch?v=abc", KindVideo, "youtube"},
 		{"https://music.youtube.com/watch?v=abc", KindVideo, "youtube-music"},
 		{"https://www.youtube.com/playlist?list=abc", KindPlaylist, "youtube"},

@@ -61,8 +61,8 @@ def run(exe,out):
                             raise AssertionError('Native desktop does not contain requested frame')
                         assert user32.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,width,height,0x04)
                         time.sleep(.25)
-                    def enter(label,value):
-                        control=pick(w,label,('Edit',),False,8);control.click_input();clipboard(w,value);send_keys('^a^v',pause=.08)
+                    def enter(label,value,kinds=('Edit',)):
+                        control=pick(w,label,kinds,False,8);control.click_input();clipboard(w,value);send_keys('^a^v',pause=.08)
                     case=report['cases'].setdefault(interface,{})
                     resize(1440,900);nav('Media');pick(w,'Media URL',('Edit',),False,8);shot('media-empty-1440x900')
                     # Classification-only direct link on a controlled reserved domain.
@@ -78,14 +78,41 @@ def run(exe,out):
                     enter('Name','Fixture documents');click(w,'Save collection',('Button',),False,8)
                     pick(w,'Fixture documents',('Text','Heading','Header'),False,8);shot('created-collection');case['collection_create']='pass'
                     # Change traffic mode through the actual status selector and verify its persisted state later.
-                    traffic=pick(w,'Traffic mode',('ComboBox','Button'),False,8);traffic.click_input();send_keys('{HOME}{DOWN}{ENTER}',pause=.12)
+                    traffic=pick(w,'Traffic mode',('ComboBox','Button'),False,8);traffic.click_input();send_keys('{HOME}{DOWN}{DOWN}{ENTER}',pause=.12) # Balanced → Maximum → Background
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode was not persisted',8)
                     case['traffic_mode_persistence']='pass';shot('background-mode-collections')
                     resize(800,560);shot('collections-compact-800x560');nav('Media');pick(w,'Media URL',('Edit',),False,8);shot('media-compact-800x560');case['compact']='pass'
+                    # Genuine native mini window: global command, real HWND,
+                    # measured DPI, topmost extended style, and restoration.
+                    resize(1440,900);normal=w.rectangle();normal_size=(normal.width(),normal.height())
+                    send_keys('^k',pause=.15)
+                    enter('Search commands or paste link' if interface=='original' else 'Search or paste a link','Mini Mode',('Edit','ComboBox'))
+                    send_keys('{ENTER}',pause=.1)
+                    pick(w,'Restore main window',('Button',),False,12)
+                    def mini_size():
+                        rr=w.rectangle();dpi=user32.GetDpiForWindow(w.handle)
+                        logical=(rr.width()*96/dpi,rr.height()*96/dpi) if dpi else (rr.width(),rr.height())
+                        return (rr,dpi,logical) if 300<=logical[0]<=430 and 190<=logical[1]<=300 else None
+                    rr,dpi,logical=wait(mini_size,'Mini Mode did not shrink the real native HWND',8)
+                    case['mini_window']={'dpi':dpi,'logical_size':logical,'native_size':(rr.width(),rr.height())}
+                    click(w,'Always on top',('Button',),False,8)
+                    wait(lambda:bool(user32.GetWindowLongW(w.handle,-20)&8),'Always-on-top Win32 flag not set',6)
+                    shot('mini-window-pinned');click(w,'Restore main window',('Button',),False,8)
+                    wait(lambda:abs(w.rectangle().width()-normal_size[0])<=4 and abs(w.rectangle().height()-normal_size[1])<=4,'Native main geometry not restored',8)
+                    assert not (user32.GetWindowLongW(w.handle,-20)&8),'Main window remained always on top'
+                    case['mini_restore']='pass'
                     # Restart actual package and check collection & traffic configuration survives.
                     stop();w=launch();nav('Collections');pick(w,'Fixture documents',('Text','Heading','Header'),False,12)
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode reset on app restart',8)
-                    click(w,'Delete',('Button',),False,8);click(w,'Delete collection',('Button',),False,8)
+                    # Only the exact created manual card has this title; locate its action,
+                    # not a generic Delete control that could target another collection.
+                    title=pick(w,'Fixture documents',('Text','Heading','Header'),False,8);card=title.parent()
+                    for _ in range(4):
+                        candidates=[c for c in card.descendants(control_type='Button') if c.is_visible() and c.window_text()=='Delete']
+                        if len(candidates)==1:break
+                        card=card.parent()
+                    assert len(candidates)==1,'Created collection Delete action not uniquely scoped'
+                    candidates[0].click_input();click(w,'Delete collection',('Button',),False,8)
                     wait(lambda:not any(c.window_text()=='Fixture documents' and c.is_visible() for c in w.descendants()),'Deleted collection still present',8)
                     after=json.loads(db.read_text());assert {i['id'] for i in after['items']}=={i['id'] for i in initial['items']}
                     assert all(i['queueHeld'] for i in after['items']),'Mode or collection action unintentionally released held downloads'

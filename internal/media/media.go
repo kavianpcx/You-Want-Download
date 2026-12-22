@@ -41,35 +41,55 @@ const (
 // so a frontend cannot replace them during confirmation. A backend should keep
 // its Result in a bounded request cache and accept only a selected format ID.
 type Result struct {
-	Version              int      `json:"version"`
-	URL                  string   `json:"url"`
-	Kind                 string   `json:"kind"`
-	Source               string   `json:"source"`
-	Status               string   `json:"status"`
-	Title                string   `json:"title,omitempty"`
-	Creator              string   `json:"creator,omitempty"`
-	Thumbnail            string   `json:"thumbnail,omitempty"`
-	DurationSeconds      float64  `json:"durationSeconds,omitempty"`
-	Formats              []Format `json:"formats"`
-	Items                []Item   `json:"items"`
-	Message              string   `json:"message"`
-	CanResolveCollection bool     `json:"canResolveCollection"`
-	CollectionTruncated  bool     `json:"collectionTruncated,omitempty"`
+	Version              int                `json:"version"`
+	URL                  string             `json:"url"`
+	Kind                 string             `json:"kind"`
+	Source               string             `json:"source"`
+	Status               string             `json:"status"`
+	Title                string             `json:"title,omitempty"`
+	MediaID              string             `json:"mediaId,omitempty"`
+	Album                string             `json:"album,omitempty"`
+	TrackNumber          int                `json:"trackNumber,omitempty"`
+	Date                 string             `json:"date,omitempty"`
+	SubtitleLanguages    []SubtitleLanguage `json:"subtitleLanguages,omitempty"`
+	Chapters             []Chapter          `json:"chapters,omitempty"`
+	RecommendedFormatID  string             `json:"recommendedFormatId,omitempty"`
+	Recommendations      []Recommendation   `json:"recommendations,omitempty"`
+	CollectionCount      int                `json:"collectionCount,omitempty"`
+	EnumeratedCount      int                `json:"enumeratedCount,omitempty"`
+	UnavailableCount     int                `json:"unavailableCount,omitempty"`
+	Creator              string             `json:"creator,omitempty"`
+	Thumbnail            string             `json:"thumbnail,omitempty"`
+	DurationSeconds      float64            `json:"durationSeconds,omitempty"`
+	Formats              []Format           `json:"formats"`
+	Items                []Item             `json:"items"`
+	Message              string             `json:"message"`
+	CanResolveCollection bool               `json:"canResolveCollection"`
+	CollectionTruncated  bool               `json:"collectionTruncated,omitempty"`
 	plans                map[string]Plan
 	expiresAt            time.Time
 }
 
 type Format struct {
-	ID           string  `json:"id"`
-	Mode         string  `json:"mode"`
-	Extension    string  `json:"extension,omitempty"`
-	Width        int     `json:"width,omitempty"`
-	Height       int     `json:"height,omitempty"`
-	BitrateKbps  float64 `json:"bitrateKbps,omitempty"`
-	SizeBytes    int64   `json:"sizeBytes,omitempty"`
-	Label        string  `json:"label"`
-	Downloadable bool    `json:"downloadable"`
-	Reason       string  `json:"reason,omitempty"`
+	ID                 string  `json:"id"`
+	Mode               string  `json:"mode"`
+	Extension          string  `json:"extension,omitempty"`
+	Width              int     `json:"width,omitempty"`
+	Height             int     `json:"height,omitempty"`
+	BitrateKbps        float64 `json:"bitrateKbps,omitempty"`
+	FPS                float64 `json:"fps,omitempty"`
+	VideoCodec         string  `json:"videoCodec,omitempty"`
+	AudioCodec         string  `json:"audioCodec,omitempty"`
+	AudioLanguage      string  `json:"audioLanguage,omitempty"`
+	AudioBitrateKbps   float64 `json:"audioBitrateKbps,omitempty"`
+	SizeEstimated      bool    `json:"sizeEstimated,omitempty"`
+	QualityLabel       string  `json:"qualityLabel,omitempty"`
+	Recommended        bool    `json:"recommended,omitempty"`
+	ProcessingRequired bool    `json:"processingRequired,omitempty"`
+	SizeBytes          int64   `json:"sizeBytes,omitempty"`
+	Label              string  `json:"label"`
+	Downloadable       bool    `json:"downloadable"`
+	Reason             string  `json:"reason,omitempty"`
 }
 
 type Item struct {
@@ -77,6 +97,9 @@ type Item struct {
 	URL             string  `json:"url,omitempty"`
 	Title           string  `json:"title"`
 	DurationSeconds float64 `json:"durationSeconds,omitempty"`
+	Creator         string  `json:"creator,omitempty"`
+	Album           string  `json:"album,omitempty"`
+	Availability    string  `json:"availability,omitempty"`
 }
 
 type Plan struct {
@@ -85,6 +108,8 @@ type Plan struct {
 	SizeBytes int64  `json:"sizeBytes,omitempty"`
 	SourceURL string `json:"sourceURL"`
 	FormatID  string `json:"formatId"`
+	Source    string `json:"source"`
+	MediaID   string `json:"mediaId,omitempty"`
 }
 
 // Plan returns only a confirmed current resolution's independently usable HTTP
@@ -180,7 +205,13 @@ func Classify(raw string) Result {
 		}
 		return r
 	}
-	if knownDirectExtensions[extension] {
+	// Some legitimate media catalog pages end with a media filename but are
+	// HTML description pages, not direct downloadable representations.
+	// Preserve fast extension hints for ordinary URLs, while these known page
+	// routes explicitly require metadata inspection.
+	host := strings.ToLower(u.Hostname())
+	descriptionPage := (belongs(host, "wikimedia.org") && strings.HasPrefix(p, "/wiki/file:")) || (r.Source == "internet-archive" && strings.HasPrefix(p, "/details/"))
+	if knownDirectExtensions[extension] && !descriptionPage {
 		r.Kind = KindDirect
 		r.Status = StatusDirect
 		r.Message = "Use the normal file download workflow."

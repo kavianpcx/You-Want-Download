@@ -25,14 +25,15 @@ var files = []string{
 }
 
 type Browser struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Engine      string `json:"engine"`
-	Channel     string `json:"channel,omitempty"`
-	Installed   bool   `json:"installed"`
-	Preferred   bool   `json:"preferred,omitempty"`
-	SetupURL    string `json:"setupURL,omitempty"`
-	InstallMode string `json:"installMode"`
+	ID                   string `json:"id"`
+	Name                 string `json:"name"`
+	Engine               string `json:"engine"`
+	Channel              string `json:"channel,omitempty"`
+	Installed            bool   `json:"installed"`
+	DetectionUnavailable bool   `json:"detectionUnavailable,omitempty"`
+	Preferred            bool   `json:"preferred,omitempty"`
+	SetupURL             string `json:"setupURL,omitempty"`
+	InstallMode          string `json:"installMode"`
 }
 
 const (

@@ -22,3 +22,24 @@ func (a *App) SetDownloadPriority(ids []string, priority string) error {
 	}
 	return a.engine.SetDownloadPriority(ids, priority)
 }
+
+func (a *App) SetTrafficProfiles(profiles downloader.TrafficProfiles) error {
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
+	return a.engine.SetTrafficProfiles(profiles)
+}
+
+func (a *App) StartDownloadFirst(id string, confirmScheduledOverride bool) error {
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
+	return a.engine.StartDownloadFirst(id, confirmScheduledOverride)
+}
+
+func (a *App) SetDownloadSpeedLimit(ids []string, speedLimitKiB int) error {
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
+	return a.engine.SetDownloadSpeedLimit(ids, speedLimitKiB)
+}

@@ -93,15 +93,26 @@ func TestPublicMediaJobGuardSurvivesRestartAndRelink(t *testing.T) {
 	root := t.TempDir()
 	state := filepath.Join(root, "state.json")
 	e := New(state, root)
-	// An explicitly scheduled future job provides a real durable entry without
-	// contacting any outside service during this test.
-	id, err := e.Add(AddRequest{URL: "https://example.test/media.mp4", PublicMedia: true, ScheduledAt: time.Now().Add(time.Hour).Format(time.RFC3339)})
+	// Deferred media is deliberately unsupported until safe re-resolution
+	// exists. Persist a normal direct guarded request before starting the scheduler.
+	if _, err := e.Add(AddRequest{URL: "https://example.test/media.mp4", PublicMedia: true, ScheduledAt: time.Now().Add(time.Hour).Format(time.RFC3339)}); err == nil {
+		t.Fatal("deferred signed media accepted without a re-resolution contract")
+	}
+	id, err := e.Add(AddRequest{URL: "https://example.test/media.mp4", PublicMedia: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = e.Pause(id); err != nil {
 		t.Fatal(err)
 	}
+	q, err := e.CreateQueue("Later", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.AssignQueue(QueueAssignment{IDs: []string{id}, QueueID: q}); err == nil {
+		t.Fatal("guarded media assigned to deferred queue")
+	}
+
 	next := New(state, root)
 	if err = next.Init(); err != nil {
 		t.Fatal(err)

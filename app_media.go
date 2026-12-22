@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net/url"
 	"os"
@@ -26,6 +29,9 @@ type mediaDraft struct {
 	deadline   time.Time
 	extractor  string
 	submitting bool
+	resolving  int
+	installing bool
+	depCancel  context.CancelFunc
 }
 
 type MediaResolution struct {
@@ -33,7 +39,7 @@ type MediaResolution struct {
 	Result media.Result `json:"result"`
 }
 
-func (a *App) MediaCatalog() []media.Service { return media.Catalog() }
+func (a *App) MediaCatalog() []media.Service        { return media.Catalog() }
 func (a *App) ClassifyLink(raw string) media.Result { return media.Classify(raw) }
 func (a *App) ClassifyLinks(links []string) ([]media.Result, error) {
 	if len(links) > 200 {
@@ -69,6 +75,9 @@ func (a *App) ChooseMediaExtractor() (string, error) {
 	if err != nil || !info.Mode().IsRegular() {
 		return "", errors.New("select an installed executable")
 	}
+	if _, e := media.InspectLocalTool(context.Background(), "yt-dlp", name); e != nil {
+		return "", e
+	}
 	a.media.mu.Lock()
 	defer a.media.mu.Unlock()
 	a.media.extractor = name
@@ -99,7 +108,7 @@ func (a *App) resolveMedia(raw, token string, collection bool) (MediaResolution,
 		return MediaResolution{}, err
 	}
 	a.media.mu.Lock()
-	if a.media.submitting {
+	if a.media.submitting || a.media.installing {
 		a.media.mu.Unlock()
 		return MediaResolution{}, errors.New("a media download is being added")
 	}
@@ -110,11 +119,12 @@ func (a *App) resolveMedia(raw, token string, collection bool) (MediaResolution,
 	seq := a.media.sequence
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	a.media.cancel = cancel
+	a.media.resolving++
 	a.media.token = ""
 	a.media.result = media.Result{}
 	extractor := a.media.extractor
 	a.media.mu.Unlock()
-	defer cancel()
+	defer func() { cancel(); a.media.mu.Lock(); a.media.resolving--; a.media.mu.Unlock() }()
 	settings := a.engine.Snapshot().Settings
 	local := media.Classify(raw)
 	if local.Kind != media.KindDirect && local.Kind != media.KindInvalid && local.Source != "spotify" {
@@ -124,6 +134,14 @@ func (a *App) resolveMedia(raw, token string, collection bool) (MediaResolution,
 		}
 		if routed {
 			return MediaResolution{Result: local}, errors.New("Automatic media inspection is unavailable with the current proxy or adapter routing. Existing network settings were not bypassed.")
+		}
+	}
+	if extractor == "" {
+		if root, e := a.mediaRoot(); e == nil {
+			if managed, release, e := media.AcquirePinnedExtractor(root); e == nil {
+				defer release()
+				extractor = managed.Path
+			}
 		}
 	}
 	resolver := media.NewResolver(media.Options{ExtractorPath: extractor, DirectPlanSupported: true})
@@ -148,19 +166,49 @@ func (a *App) resolveMedia(raw, token string, collection bool) (MediaResolution,
 	return MediaResolution{Token: token, Result: result}, nil
 }
 func (a *App) AddResolvedMedia(token, formatID, directory string) (string, error) {
+	return a.AddResolvedMediaWithOptions(token, formatID, directory, "", "normal")
+}
+func (a *App) PreviewMediaFilename(token, formatID, template string) (string, error) {
+	a.media.mu.Lock()
+	defer a.media.mu.Unlock()
+	if token == "" || a.media.token != token || time.Now().After(a.media.deadline) {
+		return "", errors.New("inspect the media link again")
+	}
+	return a.media.result.OutputName(formatID, template)
+}
+func (a *App) AddResolvedMediaWithOptions(token, formatID, directory, template, priority string) (string, error) {
+	return a.addResolvedMedia(token, formatID, directory, template, priority, "")
+}
+func (a *App) KeepResolvedMediaCopy(token, formatID, directory, template, priority string) (string, error) {
+	return a.addResolvedMedia(token, formatID, directory, template, priority, "keep")
+}
+func (a *App) addResolvedMedia(token, formatID, directory, template, priority, duplicate string) (string, error) {
 	a.media.mu.Lock()
 	if token == "" || a.media.token != token || time.Now().After(a.media.deadline) || a.media.submitting {
 		a.media.mu.Unlock()
 		return "", errors.New("media selection expired or already submitted; inspect the link again")
 	}
-	plan, err := a.media.result.Plan(formatID)
+	plan, err := a.media.result.PlanWithName(formatID, template)
 	if err != nil {
 		a.media.mu.Unlock()
 		return "", err
 	}
+	identity := ""
+	if plan.Source != "" && plan.MediaID != "" && plan.FormatID != "" {
+		mode, container := "", ""
+		for _, f := range a.media.result.Formats {
+			if f.ID == formatID {
+				mode, container = f.Mode, f.Extension
+				break
+			}
+		}
+		key, _ := json.Marshal([]string{plan.Source, plan.MediaID, plan.FormatID, mode, container})
+		hash := sha256.Sum256(key)
+		identity = hex.EncodeToString(hash[:])
+	}
 	a.media.submitting = true
 	a.media.mu.Unlock()
-	id, err := a.Add(downloader.AddRequest{URL: plan.URL, FileName: plan.FileName, Directory: directory, PublicMedia: true})
+	id, err := a.Add(downloader.AddRequest{URL: plan.URL, FileName: plan.FileName, Directory: directory, PublicMedia: true, Priority: priority, MediaIdentity: identity, DuplicateAction: duplicate})
 	a.media.mu.Lock()
 	a.media.submitting = false
 	if err == nil {

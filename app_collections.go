@@ -22,7 +22,7 @@ func (a *App) collectionSnapshot() []collections.Job {
 	jobs := make([]collections.Job, 0, len(items))
 	for _, item := range items {
 		if item != nil {
-			jobs = append(jobs, collections.Job{ID: item.ID, FileName: item.FileName, URL: item.URL, Status: item.Status, Held: item.QueueHeld})
+			jobs = append(jobs, collections.Job{ID: item.ID, FileName: item.FileName, URL: item.URL, Status: item.Status, Held: item.QueueHeld, Total: item.Total, CreatedAt: item.CreatedAt, CompletedAt: item.CompletedAt, FailedAt: item.FailedAt})
 		}
 	}
 	return jobs

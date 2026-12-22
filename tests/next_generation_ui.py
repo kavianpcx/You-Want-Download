@@ -166,11 +166,11 @@ def run(page, url, interface):
     page.keyboard.press('Control+k')
     palette=page.locator('dialog.next-dialog[open]' if interface=='original' else '#v2-command-palette[open]')
     expect(palette).to_be_visible()
-    search=palette.get_by_role('combobox');fill_value(search,'Open Media')
+    search=palette.get_by_role('combobox');fill_value(search,'Open Media' if interface=='original' else 'Media')
     if interface=='original':
         search.press('ArrowDown');expect(palette.get_by_role('option',name='Open Media')).to_have_attribute('aria-selected','true')
     else:
-        expect(palette.get_by_role('option',name='Open Media Tools')).to_have_attribute('aria-selected','true')
+        expect(palette.get_by_role('option',name='Media Tools')).to_have_attribute('aria-selected','true')
     search.press('Enter');expect(page.locator('#next-heading')).to_have_text('Media')
     assert page.evaluate("fixture.calls.filter(c=>c[0]==='confirmed-media').length===1")
     page.locator('[data-view=collections]').click()
