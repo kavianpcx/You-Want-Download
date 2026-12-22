@@ -11,42 +11,59 @@ permissions:
 jobs:
   exact-windows-ownership:
     runs-on: windows-2022
-    timeout-minutes: 18
+    timeout-minutes: 8
     env:
-      CANDIDATE: '3e5e805bf73dc3dc74af2192561ca4a5837ed3dc'
-      EXPECTED_PORTABLE: '5df99f60d267c64bd346da6aff571ac8c9c6b0ec1f9056c39cfbaf0082a70d79'
-      EXPECTED_BROWSER: '34e6f43599754b0c969152f3fcb7351b67149769331124bba839806f05faf8ab'
-      EXPECTED_HELPER: 'b177480effcbde6544fec17af9e4e6e802fcc52f20c69f64a8c6b6dc7d96118a'
+      CANDIDATE: '422fd2a076e204f836ab6eabafbd08e0b33a446c'
+      ORIGINAL_RUN: '50962562459'
+      # Bind these independent hashes from the downloaded original CI
+      # artifact BEFORE committing this QA workflow. Never use a prior
+      # build's digest or a recompiled package.
+      EXPECTED_PORTABLE: '8e74a8e3fab269840e1a7bfe0159b793130fd3313853b0ae9e5d2cf22951b9a4'
+      EXPECTED_BROWSER: '2e567318b9a3d3e888e0f0867d8851d1e8a262b8729b71e0c9ecd0c308f7631f'
+      EXPECTED_HELPER: 'c223e9928b228fdaa43ca31cb54b437cda49691a38cde591f160be59b625dd87'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: '3e5e805bf73dc3dc74af2192561ca4a5837ed3dc'
+          ref: '422fd2a076e204f836ab6eabafbd08e0b33a446c'
           path: candidate-source
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - shell: pwsh
+        name: Verify the original CI workflow and exact source pin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          foreach ($sha in @($env:CANDIDATE,$env:EXPECTED_PORTABLE,$env:EXPECTED_BROWSER,$env:EXPECTED_HELPER)) {
+            if ($sha -notmatch '^[0-9a-f]{40,64}$') { throw 'Independent candidate pin missing' }
+          }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:ORIGINAL_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $env:CANDIDATE -or $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.event -ne 'push' -or $run.path -ne '.github/workflows/release.yml' -or $run.head_branch -notmatch '^feat/ywd-v[0-9]+-preview$') { throw 'Unexpected original package workflow identity' }
+          $source = (git -C candidate-source rev-parse HEAD).Trim()
+          if ($source -cne $env:CANDIDATE) { throw 'Unexpected candidate checkout' }
       - uses: actions/download-artifact@v4
         with:
           name: you-want-download-windows-x64
           path: exact-win
-          run-id: 50815567384
+          run-id: 50962562459
           github-token: ${{ github.token }}
       - shell: pwsh
         name: Verify unchanged distribution and stage the genuine browser bundle
         run: |
           $ErrorActionPreference = 'Stop'
           $receipt = Get-Content exact-win/nova-windows-receipt.json -Raw | ConvertFrom-Json
-          if ($receipt.commit -cne $env:CANDIDATE -or [string]$receipt.runId -cne '50815567384') {
-            throw 'Unexpected artifact identity'
-          }
+          if ($receipt.commit -cne $env:CANDIDATE -or [string]$receipt.runId -cne $env:ORIGINAL_RUN) { throw 'Unexpected artifact identity' }
           $exe = 'exact-win/You-Want-Download-0.5.39-Portable.exe'
           $bundle = 'exact-win/You-Want-Download-0.5.39-browser-windows-x64.zip'
-          if ((Get-FileHash $exe -Algorithm SHA256).Hash -ne $env:EXPECTED_PORTABLE) { throw 'Unexpected executable SHA' }
-          if ((Get-FileHash $bundle -Algorithm SHA256).Hash -ne $env:EXPECTED_BROWSER) { throw 'Unexpected extension ZIP SHA' }
+          foreach ($entry in @(@($exe,$env:EXPECTED_PORTABLE),@($bundle,$env:EXPECTED_BROWSER))) {
+            $asset = @($receipt.assets | Where-Object name -eq (Split-Path -Leaf $entry[0]))
+            if ($asset.Count -ne 1 -or $asset[0].sha256 -cne $entry[1] -or $asset[0].bytes -ne (Get-Item $entry[0]).Length -or (Get-FileHash $entry[0] -Algorithm SHA256).Hash -ne $entry[1]) { throw 'Original artifact receipt mismatch' }
+          }
           Expand-Archive $bundle -DestinationPath exact-win/browser
           if ((Get-FileHash exact-win/browser/ywd-browser-host.exe -Algorithm SHA256).Hash -ne $env:EXPECTED_HELPER) { throw 'Unexpected native helper SHA' }
           Copy-Item $exe exact-win/YWD-Premium-V2-Portable-QA.exe
@@ -55,10 +72,16 @@ jobs:
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
           if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
           python -m playwright install chromium
-          if ($LASTEXITCODE -ne 0) { throw 'Headed Chromium not available' }
+          if ($LASTEXITCODE -ne 0) { throw 'Headed fixture Chromium not available' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+          }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw 'Native recording dependency unavailable' }
       - shell: pwsh
-        name: Test actual one-click ownership in installed Google Chrome
+        name: Test actual one-click ownership in installed Google Chrome and record the real workflow
         run: |
+          $ErrorActionPreference = 'Stop'
           $chrome = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) |
             Where-Object { $_ } |
             ForEach-Object { Join-Path $_ 'Google/Chrome/Application/chrome.exe' } |
@@ -66,16 +89,220 @@ jobs:
             Select-Object -First 1
           if (-not $chrome) { throw 'Installed stock Google Chrome unavailable' }
           $signature = Get-AuthenticodeSignature -FilePath $chrome
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(CN|O)=Google LLC') {
-            throw 'Stock browser executable failed publisher verification'
-          }
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '(CN|O)=Google LLC') { throw 'Stock browser executable failed publisher verification' }
           Write-Host "Google Chrome version: $((Get-Item -LiteralPath $chrome).VersionInfo.ProductVersion)"
           ./tests/nova_windows_isolated_native.ps1 -Executable exact-win/YWD-Premium-V2-Portable-QA.exe -Run {
             python tests/windows_nova_browser_handoff.py --ownership-only --stock-chrome "$chrome" --exe exact-win/YWD-Premium-V2-Portable-QA.exe --source candidate-source --native-helper exact-win/browser/ywd-browser-host.exe --extension exact-win/browser/browser-extension --out ownership-evidence
           }
+      - shell: pwsh
+        name: Independently verify result, fixture cleanup, screenshot and recording hashes
+        run: |
+          @'
+          import hashlib,json,os
+          from pathlib import Path
+          folder=Path("ownership-evidence")
+          report=json.loads((folder/"run-notes.json").read_text(encoding="utf-8-sig"))
+          manifest=json.loads((folder/"CAPTURE-MANIFEST.json").read_text(encoding="utf-8-sig"))
+          assert report["commit"]==manifest["candidate_commit"]==os.environ["CANDIDATE"]
+          assert report["exe_sha256"]==manifest["portable_sha256"]==os.environ["EXPECTED_PORTABLE"]
+          assert report["native_helper_sha256"]==os.environ["EXPECTED_HELPER"]
+          assert report["extension_source_commit"]==os.environ["CANDIDATE"]
+          assert not report["failures"]
+          checks={"exact-v2-isolated-profile","registered-unverified-standalone-host-echo","stock-chrome-documented-developer-install","eligible-one-click-one-native-job-and-no-browser-payload","opaque-query-stays-browser-owned-with-no-desktop-job","stock-chrome-native-process-attribution"}
+          assert set(report["checks"])==checks and all(report["checks"][k]=="pass" for k in checks)
+          assert all(report[k] is True for k in ("stock_context_close_returned","driver_cleanup_complete","fixture_cleanup_complete"))
+          observed=report["ownership_observed"]
+          assert observed["desktop_jobs"]==1 and observed["browser_download_events"]==["browser.zip"]
+          assert set(observed["bytes"])=={"browser /browser.zip","desktop /eligible.zip"}
+          assert observed["bytes"]["browser /browser.zip"]==10485760 and 10485760<=observed["bytes"]["desktop /eligible.zip"]<=10485761
+          assert observed["sha256"]=="aecf3c2ab8aca74852bca07b54136cecb3fdafdc35540068ed952c0b89538e0d"
+          entry=next(x for x in manifest["screenshots"] if x["file"]=="ownership-real-native-review.png")
+          assert hashlib.sha256((folder/entry["file"]).read_bytes()).hexdigest()==entry["file_sha256"]
+          video=folder/"stock-chrome-one-click-and-fallback.mp4"
+          assert video.name in report["recordings"] and video.stat().st_size>=4096
+          assert hashlib.sha256(video.read_bytes()).hexdigest()==report["stock_recording_sha256"]
+          receipt=dict(candidate_commit=os.environ["CANDIDATE"], portable_sha256=os.environ["EXPECTED_PORTABLE"],
+                       browser_zip_sha256=os.environ["EXPECTED_BROWSER"], helper_sha256=os.environ["EXPECTED_HELPER"],
+                       original_run=os.environ["ORIGINAL_RUN"], supplemental_run=os.environ["GITHUB_RUN_ID"],
+                       run_attempt=os.environ["GITHUB_RUN_ATTEMPT"], acceptance_verified=True,
+                       ownership_report_sha256=hashlib.sha256((folder/"run-notes.json").read_bytes()).hexdigest(),
+                       screenshot_manifest_sha256=hashlib.sha256((folder/"CAPTURE-MANIFEST.json").read_bytes()).hexdigest(),
+                       recording_sha256=hashlib.sha256(video.read_bytes()).hexdigest())
+          (folder/"exact-candidate-receipt.json").write_text(json.dumps(receipt,indent=2)+"\n",encoding="utf-8")
+          print("PASS exact candidate stock Chrome ownership and clean QA shutdown")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Stock ownership receipt failed independent verification' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: exact-v0539-stock-chrome-ownership
           path: ownership-evidence/
-          if-no-files-found: ignore
+          if-no-files-found: warn
+          retention-days: 7
+  exact-published-artifact-consent:
+    # Independent fresh runner. Re-exercise the exact failed acceptance
+    # step without recompiling/replacing the packaged executable.
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      CANDIDATE: '422fd2a076e204f836ab6eabafbd08e0b33a446c'
+      ORIGINAL_RUN: '50962562459'
+      EXPECTED_PORTABLE: '8e74a8e3fab269840e1a7bfe0159b793130fd3313853b0ae9e5d2cf22951b9a4'
+      EXPECTED_BROWSER: '2e567318b9a3d3e888e0f0867d8851d1e8a262b8729b71e0c9ecd0c308f7631f'
+      EXPECTED_HELPER: 'c223e9928b228fdaa43ca31cb54b437cda49691a38cde591f160be59b625dd87'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '422fd2a076e204f836ab6eabafbd08e0b33a446c'
+          path: candidate-source
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        name: Verify original failed-step run and unchanged source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CANDIDATE -notmatch '^[0-9a-f]{40}$') { throw 'Invalid candidate pin' }
+          foreach ($sha in @($env:EXPECTED_PORTABLE,$env:EXPECTED_BROWSER,$env:EXPECTED_HELPER)) {
+            if ($sha -notmatch '^[0-9a-f]{64}$') { throw 'Independent package pin missing' }
+          }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:ORIGINAL_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $env:CANDIDATE -or $run.head_repository.full_name -ne $env:GITHUB_REPOSITORY -or $run.event -ne 'push' -or $run.path -ne '.github/workflows/release.yml' -or $run.head_branch -ne 'feat/ywd-v0539-preview') { throw 'Unexpected original candidate workflow identity' }
+          $source = (git -C candidate-source rev-parse HEAD).Trim()
+          if ($source -cne $env:CANDIDATE) { throw 'Unexpected candidate checkout' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: you-want-download-windows-x64
+          path: exact-win
+          run-id: 50962562459
+          github-token: ${{ github.token }}
+      - shell: pwsh
+        name: Verify packaged bytes, stage clean native executable and pin original Chrome for Testing
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $receipt = Get-Content exact-win/nova-windows-receipt.json -Raw | ConvertFrom-Json
+          if ($receipt.commit -cne $env:CANDIDATE -or [string]$receipt.runId -cne $env:ORIGINAL_RUN) { throw 'Unexpected original artifact identity' }
+          $exe = 'exact-win/You-Want-Download-0.5.39-Portable.exe'
+          $bundle = 'exact-win/You-Want-Download-0.5.39-browser-windows-x64.zip'
+          foreach ($entry in @(@($exe,$env:EXPECTED_PORTABLE),@($bundle,$env:EXPECTED_BROWSER))) {
+            $asset = @($receipt.assets | Where-Object name -eq (Split-Path -Leaf $entry[0]))
+            if ($asset.Count -ne 1 -or $asset[0].sha256 -cne $entry[1] -or $asset[0].bytes -ne (Get-Item $entry[0]).Length -or (Get-FileHash $entry[0] -Algorithm SHA256).Hash -ne $entry[1]) { throw 'Original artifact receipt mismatch' }
+          }
+          Expand-Archive $bundle -DestinationPath exact-win/browser
+          if ((Get-FileHash exact-win/browser/ywd-browser-host.exe -Algorithm SHA256).Hash -ne $env:EXPECTED_HELPER) { throw 'Unexpected native helper hash' }
+          Copy-Item $exe exact-win/YWD-Premium-V2-Portable-QA.exe
+          Set-Content -Encoding ascii exact-win/SHA256SUMS.txt "$env:EXPECTED_PORTABLE  YWD-Premium-V2-Portable-QA.exe"
+          Set-Content -Encoding ascii exact-win/COMMIT.txt $env:CANDIDATE
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          $version = '159.0.8154.59'
+          $chromeZip = Join-Path $env:RUNNER_TEMP 'ywd-artifact-review-chromium.zip'
+          $browserDir = Join-Path $env:RUNNER_TEMP 'ywd-artifact-review-chromium'
+          Invoke-WebRequest "https://storage.googleapis.com/chrome-for-testing-public/$version/win64/chrome-win64.zip" -OutFile $chromeZip
+          if ((Get-FileHash -Algorithm SHA256 $chromeZip).Hash.ToLowerInvariant() -cne '111c3b64dde36b711af2b676d7a36ed224f7de9cce7f59690b272e5809b7716d') { throw 'Chrome for Testing archive SHA-256 mismatch' }
+          Expand-Archive -Path $chromeZip -DestinationPath $browserDir
+          $chrome = Join-Path $browserDir 'chrome-win64/chrome.exe'
+          if (-not (Test-Path -LiteralPath $chrome -PathType Leaf)) { throw 'Pinned browser missing' }
+          "YWD_CHROME_FOR_TESTING=$chrome" >> $env:GITHUB_ENV
+      - shell: pwsh
+        name: Make a diagnostic-only wrapper from exact tracked acceptance source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          # The exact test checks, timeout, observed browser item, refusal,
+          # approval and result are unchanged. Only emit redacted startup
+          # diagnostic on the same initial failure before process teardown.
+          @'
+          from pathlib import Path
+          folder=Path("candidate-source/tests")
+          source=folder/"windows_nova_browser_artifact_review.py"
+          text=source.read_text(encoding="utf-8")
+          # Match actual original indentation exactly; preserve source byte
+          # semantics and the original 35-second native window assertion.
+          lines=text.splitlines(keepends=True)
+          start=next(i for i,line in enumerate(lines) if line.startswith('                main = wait(lambda: next((w for w in desktop.windows(title="You Want Download")'))
+          expected=''.join(lines[start:start+3])
+          assert 'w.is_visible() and w.element_info.process_id == app.pid' in expected
+          assert '"Exact Windows app did not launch", 35)' in expected
+          assert text.count(expected)==1
+          import textwrap
+          body = textwrap.dedent("""\
+          # No title text, paths, command lines, clipboard, URL, code or capability.
+          exit_code=app.poll()
+          own_windows=[]
+          try:
+              for w in desktop.windows():
+                  if w.element_info.process_id == app.pid:
+                      own_windows.append({"exact_app_title": w.window_text()=="You Want Download",
+                                          "visible": bool(w.is_visible())})
+          except Exception:
+              pass
+          write_json(out / "native-startup-failure.json", {
+              "commit":commit, "exact_exe_sha256":exact,
+              "phase":"before any consent or browser action",
+              "process_alive":exit_code is None, "process_exit_code":exit_code,
+              "own_top_level_window_count":len(own_windows),
+              "visible_own_window_count":sum(w["visible"] for w in own_windows),
+              "exact_title_own_window_count":sum(w["exact_app_title"] for w in own_windows),
+              "visible_exact_title_count":sum(w["visible"] and w["exact_app_title"] for w in own_windows),
+          })
+          raise
+          """)
+          replacement="                try:\n"+textwrap.indent(expected,"    ")+"                except AssertionError:\n"+textwrap.indent(body,"                    ")
+          patched=text.replace(expected,replacement)
+          compile(patched, str(source), "exec")
+          (folder/"windows_nova_browser_artifact_review_retry.py").write_text(patched,encoding="utf-8")
+          print("Exact initial native-window assertion preserved; redacted diagnostics only.")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Could not prepare diagnostic-only test copy' }
+      - shell: pwsh
+        name: Verify explicit published-artifact consent and same-browser observation on the exact candidate
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./candidate-source/tests/nova_windows_isolated_native.ps1 -Executable exact-win/YWD-Premium-V2-Portable-QA.exe -Run {
+            python candidate-source/tests/windows_nova_browser_artifact_review_retry.py --exe exact-win/YWD-Premium-V2-Portable-QA.exe --helper exact-win/browser/ywd-browser-host.exe --browser "$env:YWD_CHROME_FOR_TESTING" --extension exact-win/browser/browser-extension --source candidate-source --out artifact-consent-evidence
+          }
+      - shell: pwsh
+        name: Independently verify true refusal, approval, same browser bytes, no desktop download and exact receipt
+        run: |
+          @'
+          import hashlib,json,os,subprocess
+          from pathlib import Path
+          from PIL import Image
+          folder=Path("artifact-consent-evidence")
+          scope=json.loads((folder/"scope.json").read_text(encoding="utf-8-sig"))
+          assert scope["commit"]==os.environ["CANDIDATE"]
+          assert scope["exact_exe_sha256"]==os.environ["EXPECTED_PORTABLE"]
+          assert scope["native_helper_sha256"]==os.environ["EXPECTED_HELPER"]
+          checks=("app_prepared_exact_embedded_bundle","app_registered_native_helper","optional_download_permission","native_refusal_no_offer","genuine_desktop_confirmation","matched_original_browser_item")
+          assert all(scope[k] is True for k in checks)
+          expected=subprocess.check_output(["git","-C","candidate-source","show",os.environ["CANDIDATE"]+":LICENSE"])
+          assert scope["original_browser_bytes"]==len(expected)
+          assert scope["original_browser_sha256"]==hashlib.sha256(expected).hexdigest()
+          assert scope["desktop_downloads"]==0
+          assert scope["scope"]=="browser observation only; no cancellation or desktop transfer"
+          assert not list(folder.glob("*failure*.json"))
+          screenshot=folder/"desktop-approval.png"
+          with Image.open(screenshot) as image:
+              assert image.width>0 and image.height>0
+              dims=list(image.size)
+          result=dict(candidate_commit=os.environ["CANDIDATE"], portable_sha256=os.environ["EXPECTED_PORTABLE"],
+                      browser_zip_sha256=os.environ["EXPECTED_BROWSER"], helper_sha256=os.environ["EXPECTED_HELPER"],
+                      original_run=os.environ["ORIGINAL_RUN"], supplemental_run=os.environ["GITHUB_RUN_ID"],
+                      run_attempt=os.environ["GITHUB_RUN_ATTEMPT"], original_failed_step="Verify explicit published-artifact consent and same-browser observation",
+                      chrome_for_testing_version="159.0.8154.59", chrome_archive_sha256="111c3b64dde36b711af2b676d7a36ed224f7de9cce7f59690b272e5809b7716d",
+                      acceptance_verified=True, consent_scope_sha256=hashlib.sha256((folder/"scope.json").read_bytes()).hexdigest(),
+                      screenshot=dict(file=screenshot.name, sha256=hashlib.sha256(screenshot.read_bytes()).hexdigest(), image_px=dims))
+          (folder/"exact-candidate-receipt.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+          print("PASS all original real browser consent/same-item assertions, independently pinned package and source")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Exact supplemental consent receipt failed independent verification' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-v0539-published-artifact-consent
+          path: artifact-consent-evidence/
+          if-no-files-found: warn
+          retention-days: 7

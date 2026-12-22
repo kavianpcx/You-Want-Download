@@ -11,7 +11,9 @@ import shutil
 import struct
 import subprocess
 import tempfile
-from threading import Thread, Timer
+import sys
+import traceback
+from threading import Thread
 import time
 import winreg
 from nova_first_click_ownership import PREFIX, SIZE, SHA256, Server as OwnershipFixture, counts, lock
@@ -126,33 +128,53 @@ def extension_icon_point(wnd, path):
 
 @contextmanager
 def ownership_playwright(report, bounded):
-    """Bound Windows driver pipe teardown; never relax transfer assertions."""
-    children_before={p.pid for p in psutil.Process().children()}
-    timer=None
-    try:
+    """Clean up the exact Playwright child without the observed Windows stop_sync deadlock.
+
+    The alternative is needed only for the disposable stock-Chrome subprocess.
+    All browser/transfer assertions, context closure, registry restoration, app
+    exit and fixture cleanup must succeed independently before the worker can
+    exit successfully. No process selected by name or browser-wide kill.
+    """
+    if not bounded:
         with sync_playwright() as pw:
-            try:
-                yield pw
-            finally:
-                if bounded:
-                    def stop_lingering_driver():
-                        for proc in psutil.Process().children():
-                            try:
-                                cmd=proc.cmdline()
-                                if (proc.pid not in children_before and 'run-driver' in cmd
-                                    and any(Path(arg).name=='cli.js' and 'playwright' in arg.lower() for arg in cmd)):
-                                    report['driver_teardown']='scoped driver termination after 8 s'
-                                    proc.kill()
-                            except (psutil.NoSuchProcess,psutil.AccessDenied):
-                                continue
-                    report['driver_teardown']='normal'
-                    timer=Timer(8,stop_lingering_driver)
-                    timer.daemon=True
-                    timer.start()
+            yield pw
+        return
+    manager=sync_playwright()
+    pw=manager.start()
+    # Playwright 1.51.0 is pinned in this dedicated QA workflow. Obtain its
+    # actual transport subprocess PID instead of scanning for arbitrary Node
+    # processes; the old name-based timer missed the hanging stop_sync path.
+    pid=pw._impl_obj._connection._transport._proc.pid
+    driver=psutil.Process(pid)
+    assert driver.ppid()==os.getpid() and 'run-driver' in driver.cmdline(), (
+        'Could not attribute Playwright transport to this QA worker')
+    report['driver_pid']=pid
+    try:
+        yield pw
     finally:
-        if timer is not None:
-            timer.cancel()
-            timer.join(timeout=2)
+        try:
+            descendants=driver.children(recursive=True) if driver.is_running() else []
+        except psutil.NoSuchProcess:
+            descendants=[]
+        # Browser context.close() already returned on success. Explicitly
+        # terminate/wait only the exact residual descendants of the proved
+        # transport, then the transport itself. psutil checks PID reuse.
+        owned=descendants+[driver]
+        for proc in owned:
+            try:
+                if proc.is_running():
+                    proc.terminate()
+            except psutil.NoSuchProcess:
+                pass
+        _, alive=psutil.wait_procs(owned,timeout=5)
+        for proc in alive:
+            try: proc.kill()
+            except psutil.NoSuchProcess: pass
+        _, alive=psutil.wait_procs(alive,timeout=5)
+        if alive:
+            raise RuntimeError('Scoped QA Playwright transport/descendant cleanup failed')
+        report['driver_teardown']='exact owned transport process and descendants exited; Windows stop_sync not invoked'
+        report['driver_cleanup_complete']=True
 
 
 def capture_review(review,out):
@@ -250,6 +272,9 @@ def ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,r
         Path(psutil.Process(w.element_info.process_id).exe()).resolve()==browser_exe and
         any(label in w.window_text() for label in ('Chromium','Chrome','downloads.ywd-fixture.example'))),None),'Headed Chromium window not available',12)
     chrome.set_focus()
+    if stock_chrome:
+        proc=psutil.Process(chrome.element_info.process_id)
+        report['stock_browser_identity']={'pid':proc.pid,'created':proc.create_time()}
     top=chrome.rectangle().top
     action=next((it for it in chrome.descendants() if it.is_visible() and it.rectangle().top < top+105
                  and 'you want download' in it.window_text().lower()),None)
@@ -444,7 +469,7 @@ def run(exe,helper,source,out,extension,ownership_only=False,stock_chrome=None):
             def close_connection_dialog():
                 click(main,'Close browser setup')
                 click(main,'All downloads')
-            with temporary_native_registration(native_manifest), ownership_playwright(report,ownership_only) as pw:
+            with temporary_native_registration(native_manifest), ownership_playwright(report,bool(stock_chrome)) as pw:
                 fixture_exe=Path(pw.chromium.executable_path).resolve(strict=True)
                 assert fixture_exe.name.lower()=='chrome.exe',fixture_exe.name
                 fixture_install=local/'Chromium'/'Application'
@@ -495,7 +520,19 @@ def run(exe,helper,source,out,extension,ownership_only=False,stock_chrome=None):
                     if ownership_only:
                         if stock_chrome:
                             page=stock_chrome_load_unpacked(context,desktop,browser_exe,extension,out,manifest,report)
-                        ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report,browser_exe,bool(stock_chrome))
+                            # Actual browser UI, native confirmation, download and
+                            # fallback are recorded on the disposable hosted desktop.
+                            # No generated/edited frames or simulated traffic.
+                            video=out/'stock-chrome-one-click-and-fallback.mp4'
+                            region=(0,0,win32api.GetSystemMetrics(0),win32api.GetSystemMetrics(1))
+                            assert shutil.which('ffmpeg'), 'Native recording dependency unavailable'
+                            with record_region(video,region,minimum_seconds=1.5):
+                                ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report,browser_exe,True)
+                            assert video.is_file() and video.stat().st_size>=4096, 'Genuine stock ownership recording absent'
+                            report['recordings'].append(video.name)
+                            report['stock_recording_sha256']=sha256(video.read_bytes()).hexdigest()
+                        else:
+                            ownership_check(context,page,desktop,app,extension,out,manifest,config,dst,report,browser_exe,False)
                         write_json(out/'run-notes.json',report)
                         return
                     marker=page.locator(f'[{ATTR}="selection"]')
@@ -696,7 +733,10 @@ def run(exe,helper,source,out,extension,ownership_only=False,stock_chrome=None):
                     native_single_link('native-right-click-single-link')
                     report['checks']['native-right-click-single-link']='pass'
                     assert not report['failures'], report['failures']
-                finally:context.close()
+                finally:
+                    context.close()
+                    if ownership_only and stock_chrome:
+                        report['stock_context_close_returned']=True
                 wait(lambda:not psutil.pid_exists(proof['pid']),'Verified test browser did not exit',10)
                 # The recent receipt still exists, but an exited process must
                 # not be presented as Connected.
@@ -730,9 +770,22 @@ def run(exe,helper,source,out,extension,ownership_only=False,stock_chrome=None):
         finally:
             write_json(out/'run-notes.json',report)
             if app and app.poll() is None:
-                subprocess.run(['taskkill','/pid',str(app.pid),'/t','/f'],capture_output=True,check=False)
+                subprocess.run(['taskkill','/pid',str(app.pid),'/t','/f'],capture_output=True,check=False,timeout=10)
+                app.wait(timeout=10)
             if orig:win32api.ChangeDisplaySettings(orig,0)
             server.shutdown()
+            if ownership_only and stock_chrome and not report['failures']:
+                assert report.get('stock_context_close_returned') and report.get('driver_cleanup_complete')
+                identity=report['stock_browser_identity']
+                try:
+                    still=psutil.Process(identity['pid'])
+                    if still.create_time()==identity['created'] and still.is_running():
+                        still.wait(timeout=8)  # same verified instance, no global Chrome kill
+                except psutil.NoSuchProcess:
+                    pass
+                assert app is not None and app.poll() is not None
+                report['fixture_cleanup_complete']=True
+                write_json(out/'run-notes.json',report)
 
 
 if __name__=='__main__':
@@ -747,4 +800,20 @@ if __name__=='__main__':
     args=parser.parse_args()
     if args.stock_chrome and not args.ownership_only:
         parser.error('--stock-chrome requires --ownership-only')
+    if args.stock_chrome:
+        # One-shot QA process only. Prevent the already terminated transport's
+        # Windows asyncio finalizers from re-entering the known stop_sync hang.
+        # This is intentionally AFTER run() returns; every context/finally and
+        # fixture cleanup already ran. Exceptions produce a non-zero exit.
+        try:
+            run(args.exe,args.native_helper,args.source,args.out,args.extension,args.ownership_only,args.stock_chrome)
+            receipt=json.loads((args.out/'run-notes.json').read_text(encoding='utf-8-sig'))
+            assert receipt['fixture_cleanup_complete'] and not receipt['failures']
+            print('Stock Chrome ownership assertions and scoped fixture teardown completed',flush=True)
+        except BaseException:
+            traceback.print_exc()
+            sys.stdout.flush();sys.stderr.flush()
+            os._exit(1)
+        sys.stdout.flush();sys.stderr.flush()
+        os._exit(0)
     run(args.exe,args.native_helper,args.source,args.out,args.extension,args.ownership_only,args.stock_chrome)
