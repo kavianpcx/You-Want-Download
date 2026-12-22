@@ -64,7 +64,8 @@ Var NovaErrorDetails
 
 !macro NovaSurface x y w h fill radius
   ${If} $NovaContrast == 0
-    ${NSD_CreateLabel} "${x}" "${y}" "${w}" "${h}" " "
+    ; Declare backgrounds after the real controls and keep them behind siblings.
+    nsDialogs::CreateControl "STATIC" ${WS_CHILD}|${WS_VISIBLE}|${WS_CLIPSIBLINGS} ${WS_EX_TRANSPARENT} "${x}" "${y}" "${w}" "${h}" ""
     Pop $R0
     SetCtlColors $R0 ${fill} ${fill}
     !insertmacro NovaPillRegion $R0 ${radius}

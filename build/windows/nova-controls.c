@@ -381,7 +381,7 @@ static int prepareCaption(HWND w) {
        oldClient.right<=0||oldClient.bottom<=0)return 0;
     h[0]=CreateWindowExW(0,L"Static",L"",WS_CHILD,0,0,0,0,w,(HMENU)(INT_PTR)NOVA_CAPTION,NULL,NULL);
     h[1]=CreateWindowExW(0,L"Button",L"Minimize",button,0,0,0,0,w,(HMENU)(INT_PTR)NOVA_MINIMIZE,NULL,NULL);
-    h[2]=CreateWindowExW(0,L"Button",L"Close",button,0,0,0,0,w,(HMENU)(INT_PTR)NOVA_CLOSE,NULL,NULL);
+    h[2]=CreateWindowExW(0,L"Button",L"Close window",button,0,0,0,0,w,(HMENU)(INT_PTR)NOVA_CLOSE,NULL,NULL);
     for(i=0;i<3;i++)if(!h[i]||!SetWindowSubclass(h[i],captionChild,1,0))goto fail;
     if(!SetWindowSubclass(w,captionRoot,1,0))goto fail;
     /* Save the pre-existing logical client geometry, not the old dialog's

@@ -71,6 +71,12 @@ try:
         print(f"PASS Nova fixed installer client {logical[0]}×{logical[1]} logical px, DPI={dpi}",flush=True)
     checkbox = option.wrapper_object()
     assert checkbox.get_check_state() == 0, "Shortcut must not be preselected on initial setup"
+    if nova:
+        bounds = checkbox.rectangle()
+        user32.WindowFromPoint.argtypes = [wintypes.POINT]
+        user32.WindowFromPoint.restype = wintypes.HWND
+        center = wintypes.POINT((bounds.left + bounds.right)//2, (bounds.top + bounds.bottom)//2)
+        assert user32.WindowFromPoint(center) == checkbox.handle, "A sibling covers the desktop checkbox hit target"
     checkbox.click_input()
     assert checkbox.get_check_state() == 1
     dlg.child_window(control_id=1, class_name="Button").click_input()
