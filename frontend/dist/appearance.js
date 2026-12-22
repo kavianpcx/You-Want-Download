@@ -36,6 +36,7 @@
     syncNative: (api) => Promise.all([api?.SetCompanionTheme?.(saved.theme),api?.SetDownloadNoticeLanguage?.(saved.language),api?.SetCompanionLanguage?.(saved.language)]),
     dirty: () => prefs.theme !== saved.theme || prefs.language !== saved.language,
     themeDirty: () => prefs.theme !== saved.theme,
+    languageDirty: () => prefs.language !== saved.language,
     committedTheme: () => saved.theme,
     commit: (scope='all') => {
       const next = {...saved};

@@ -8,6 +8,9 @@
  const button=(copy,fn,classes='secondary-btn')=>{const b=node('button',copy,classes);b.type='button';b.addEventListener('click',fn);return b};
  const languageOrder=['fa','es','tr','ar','fr','de','ja','ko','zh-Hans'];
  const newCopy={
+ "Example: socks5://127.0.0.1:1080":["مثال: socks5://127.0.0.1:1080","Ejemplo: socks5://127.0.0.1:1080","Örnek: socks5://127.0.0.1:1080","مثال: socks5://127.0.0.1:1080","Exemple : socks5://127.0.0.1:1080","Beispiel: socks5://127.0.0.1:1080","例: socks5://127.0.0.1:1080","예: socks5://127.0.0.1:1080","示例：socks5://127.0.0.1:1080"],
+ "No custom proxy. System default uses proxy environment variables.":["پروکسی سفارشی تنظیم نشده است. حالت پیش‌فرض سیستم از متغیرهای محیطی پروکسی استفاده می‌کند.","Sin proxy personalizado. La configuración del sistema usa variables de entorno de proxy.","Özel proxy yok. Sistem varsayılanı proxy ortam değişkenlerini kullanır.","لا يوجد وكيل مخصص. يستخدم الوضع الافتراضي متغيرات بيئة الوكيل.","Aucun proxy personnalisé. Le mode système utilise les variables d’environnement du proxy.","Kein eigener Proxy. Die Systemeinstellung verwendet Proxy-Umgebungsvariablen.","カスタムプロキシなし。システム既定はプロキシ環境変数を使用します。","사용자 지정 프록시 없음. 시스템 기본값은 프록시 환경 변수를 사용합니다。","未设置自定义代理。系统默认使用代理环境变量。"],
+ "Theme preview not saved.":["پیش‌نمایش پوسته ذخیره نشده است.","Vista previa del tema sin guardar.","Tema önizlemesi kaydedilmedi.","لم يُحفظ مظهر المعاينة.","Aperçu du thème non enregistré.","Designvorschau nicht gespeichert.","テーマのプレビューは未保存です。","테마 미리보기가 저장되지 않았습니다.","主题预览尚未保存。"],
  "Preview":["پیش‌نمایش","Vista previa","Önizleme","معاينة","Aperçu","Vorschau","プレビュー","미리보기","预览"],
  "Proxy changes not applied.":["تغییرات پروکسی اعمال نشده‌اند.","Cambios de proxy sin aplicar.","Proxy değişiklikleri uygulanmadı.","لم تُطبَّق تغييرات الوكيل.","Modifications proxy non appliquées.","Proxy-Änderungen nicht angewendet.","プロキシの変更は未適用です。","프록시 변경 사항이 적용되지 않았습니다.","代理更改尚未应用。"],
  "Read links from clipboard":["خواندن لینک‌ها از کلیپ‌بورد", "Leer enlaces del portapapeles", "Panodan bağlantıları oku", "قراءة الروابط من الحافظة", "Lire les liens du presse-papiers", "Links aus der Zwischenablage lesen", "クリップボードからリンクを読む", "클립보드에서 링크 읽기", "读取剪贴板中的链接"],
@@ -363,6 +366,10 @@
   let saveTimer=0, automaticSave=Promise.resolve();
   const savedIndicator=by('settings-saved-hint'), persistSettings=saveSettings;
   const priorDraftNotice=showSettingsDraft;
+  const draftStatus=()=>{
+   const themeOnly=window.ywdAppearance?.themeDirty()&&!window.ywdAppearance?.languageDirty()&&!startupDraft()&&!form.matches(':invalid')&&JSON.stringify(settingsValues())===settingsBaseline;
+   return themeOnly?local('Theme preview not saved.'):local('Unsaved changes.');
+  };
   const reflectStatus=()=>{
    savedIndicator.parentElement.classList.toggle('v2-setting-savebar-idle',!savedIndicator.textContent.trim());
    savedIndicator.parentElement.classList.toggle('v2-setting-savebar-retry',savedIndicator.dataset.saveResult==='error'&&hasSettingsDraft()&&!window.ywdAppearance?.themeDirty());
@@ -372,7 +379,7 @@
    priorDraftNotice();
    // This generic status bar must not say settings only apply to downloads
    // when changing language, interface appearance, or Windows startup.
-   if(!hasSettingsDraft())savedIndicator.textContent='';
+   savedIndicator.textContent=hasSettingsDraft()?draftStatus():'';
    reflectStatus();
   };
   if(!hasSettingsDraft())savedIndicator.textContent='';
@@ -383,7 +390,7 @@
    savedIndicator.dataset.saveResult='saving';
    const ok=await persistSettings(scope);
    savedIndicator.dataset.saveResult=ok?'saved':'error';
-   if(ok)savedIndicator.textContent=hasSettingsDraft()?local('Unsaved changes.'):local('Settings saved.');
+   if(ok)savedIndicator.textContent=hasSettingsDraft()?draftStatus():local('Settings saved.');
    reflectStatus();
    return ok;
   };
@@ -391,6 +398,8 @@
 
   const proxy=by('settings-proxy'), proxyDraft=proxy.cloneNode();proxyDraft.id='v2-proxy-draft';proxyDraft.dir='ltr';
   proxy.hidden=true;proxy.after(proxyDraft);proxyDraft.value=proxy.value;
+  const proxyPlaceholder=()=>proxyDraft.placeholder=local('Example: socks5://127.0.0.1:1080');
+  proxyPlaceholder();new MutationObserver(proxyPlaceholder).observe(root,{attributes:true,attributeFilter:['lang']});
   const proxyRow=controls('v2-proxy-draft');proxyRow.classList.add('v2-network-proxy-row');
   own(proxyRow.querySelector('h2'),'Proxy URL');
   own(proxyRow.querySelector('.setting-info p'),'HTTP, HTTPS or SOCKS5. Credentials are not stored.');
@@ -403,7 +412,7 @@
   proxyRow.append(proxyState,proxyFeedback);
   let proxyDirty=false, proxyApplying=false;
   const refreshProxy=()=>{if(!proxyDirty&&document.activeElement!==proxyDraft)proxyDraft.value=proxy.value;
-   const stateCopy=proxyDirty?'Proxy changes not applied.':proxy.value.trim()?'Proxy configured; connection not verified.':'System default checks proxy environment variables when no URL is entered.';
+   const stateCopy=proxyDirty?'Proxy changes not applied.':proxy.value.trim()?'Proxy configured; connection not verified.':'No custom proxy. System default uses proxy environment variables.';
    own(proxyState,stateCopy).textContent=local(stateCopy);
    applyProxy.disabled=proxyApplying||!proxyDirty;
    const opt=mode.querySelector('[value=combine]');if(opt){opt.disabled=Boolean(proxy.value.trim());mode.dispatchEvent(new Event('ywd:select-refresh'));}

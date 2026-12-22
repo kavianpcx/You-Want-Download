@@ -85,6 +85,8 @@
   "{total} matching file|{total} فایل مطابق|{total} archivo coincidente|{total} eşleşen dosya|ملف واحد مطابق|{total} fichier correspondant|{total} passende Datei|一致するファイル {total} 件|일치하는 파일 {total}개|{total} 个匹配文件",
   "{total} files|{total} فایل|Archivos: {total}|{total} dosya|{total} ملفات|{total} fichiers|{total} Dateien|{total} ファイル|파일 {total}개|{total} 个文件",
   "{total} matching files|{total} فایل مطابق|Archivos coincidentes: {total}|{total} eşleşen dosya|{total} ملفات مطابقة|{total} fichiers correspondants|{total} passende Dateien|一致するファイル {total} 件|일치하는 파일 {total}개|{total} 个匹配文件",
+  "{shown} of {total} parts shown|{shown} از {total} بخش نمایش داده شده|Se muestran {shown} de {total} partes|{total} parçadan {shown} gösteriliyor|عرض {shown} من {total} أجزاء|{shown} parties sur {total} affichées|{shown} von {total} Teilen angezeigt|{total} パート中 {shown} 件表示|{total}개 중 {shown}개 표시|显示 {total} 个分卷中的 {shown} 个",
+  "{total} completed overall|در مجموع {total} تکمیل‌شده|{total} completados en total|Toplam {total} tamamlandı|{total} مكتملة إجمالاً|{total} terminés au total|Insgesamt {total} abgeschlossen|合計 {total} 件完了|총 {total}개 완료|共 {total} 个已完成",
   "{total} completed|{total} تکمیل‌شده|Completados: {total}|{total} tamamlandı|{total} مكتملة|{total} terminés|{total} abgeschlossen|完了 {total} 件|완료 {total}개|{total} 个已完成",
   "{total} selected|{total} انتخاب‌شده|Seleccionados: {total}|{total} seçili|{total} محددة|{total} sélectionnés|{total} ausgewählt|{total} 件選択|{total}개 선택|已选择 {total} 项",
   "Clear selection|پاک کردن انتخاب|Borrar selección|Seçimi temizle|مسح التحديد|Effacer la sélection|Auswahl aufheben|選択を解除|선택 해제|清除选择",

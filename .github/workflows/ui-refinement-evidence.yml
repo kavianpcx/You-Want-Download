@@ -59,6 +59,8 @@ jobs:
           python tests/design_v2_native_review.py
           python tests/appearance_ui_smoke.py
           python tests/ywd_downloads_scope_refinement.py
+          python tests/ywd_filtered_package_scope.py
+          python tests/queue_light_action_contrast.py
           python tests/refine_shell_ui.py
           python tests/settings_refinement_smoke.py
           python tests/design_v2_secondary_components.py

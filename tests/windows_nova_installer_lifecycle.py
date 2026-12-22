@@ -255,6 +255,33 @@ def progress_evidence(out, report, dialog, scenario):
             receipt["screenshot_unavailable"] = type(error).__name__
 
 
+def observe_progress_status(dialog, report, scenario):
+    """Record actual native progress captions on all transition polls.
+
+    This is deliberately separate from the first screenshot capture, which
+    returns after observing progress once. Fast removal may still finish
+    between polls; recordings are the independent visual check.
+    """
+    controls = []
+    def visit(hwnd, items):
+        if win32gui.IsWindowVisible(hwnd) and win32gui.GetDlgCtrlID(hwnd) == 1006 and win32gui.GetClassName(hwnd) == "Static":
+            if win32gui.GetDlgItem(win32gui.GetParent(hwnd), 1004):
+                items.append(hwnd)
+        return True
+    try:
+        win32gui.EnumChildWindows(dialog.handle, visit, controls)
+        captions = [win32gui.GetWindowText(hwnd).strip() for hwnd in controls if win32gui.IsWindow(hwnd)]
+    except (pywintypes.error, RuntimeError):
+        return  # Native progress window can disappear during enumeration.
+    for caption in captions:
+        if not caption:
+            continue
+        observations = report.setdefault("progress_status_observations", {}).setdefault(scenario, [])
+        if caption not in observations:
+            observations.append(caption)
+        assert caption.casefold() != "completed", "Native progress page prematurely claims success before final outcome"
+
+
 def assert_no_legacy_back(dialog):
     # Native NSIS IDC_BACK remains allocated, but has no valid navigation
     # target in the single-configuration / progress / outcome flow.
@@ -373,6 +400,7 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
 
             def visible_outcome():
                 assert_no_legacy_back(window)
+                observe_progress_status(window, report, scenario)
                 for text in outcomes:
                     marker = window.child_window(title=text, class_name="Static")
                     if marker.exists(timeout=0) and marker.is_visible():
@@ -455,6 +483,7 @@ def ui_uninstall(target, out, report, *, locked_app=False):
             button(window, "Uninstall").click_input()
             def complete():
                 assert_no_legacy_back(window)
+                observe_progress_status(window, report, scenario)
                 progress_evidence(out, report, window, scenario)
                 marker = window.child_window(title=heading, class_name="Static")
                 return marker.exists(timeout=0) and marker.is_visible()

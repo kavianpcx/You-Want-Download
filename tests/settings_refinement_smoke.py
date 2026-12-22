@@ -31,6 +31,7 @@ def run(base):
         expect(keep).to_be_visible()
         expect(page.locator('.appearance-choice:has([value=matrix]) .theme-preview-marker')).to_be_visible()
         expect(page.locator('.appearance-choice:has([value=classic]) .theme-committed-marker')).to_be_visible()
+        expect(page.locator('#settings-saved-hint')).to_have_text('Theme preview not saved.')
         page.get_by_role('tab',name='General').click()
         page.locator('#settings-autopaste').uncheck()
         page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.autoPaste===false)")
@@ -66,6 +67,19 @@ def run(base):
         expect(page.get_by_text('No settings found')).to_be_visible()
         page.get_by_role('button',name='Clear search',exact=True).click()
         expect(proxy).to_be_visible()
+        expect(proxy).to_have_attribute('placeholder','Example: socks5://127.0.0.1:1080')
+        assert proxy.input_value()==''
+        expect(page.locator('#v2-proxy-state')).to_contain_text('No custom proxy.')
+        for width,height,minimum in ((1440,900,320),(800,560,245)):
+            page.set_viewport_size({'width':width,'height':height})
+            metrics=page.locator('.v2-network-proxy-row').evaluate("""row=>{
+              const a=row.querySelector('#v2-proxy-draft'),b=a.nextElementSibling,
+                test=document.getElementById('test-proxy-connection'),r=row.getBoundingClientRect();
+              const ap=a.getBoundingClientRect(),bp=b.getBoundingClientRect(),tp=test.getBoundingClientRect();
+              return {width:ap.width, fits:ap.left>=r.left-1&&bp.right<=r.right+1&&bp.left>=ap.right-1&&tp.right<=r.right+1, screen:document.getElementById('settings-form').scrollWidth<=document.getElementById('settings-form').clientWidth+1};
+            }""")
+            print('proxy width',width,metrics)
+            assert metrics['width']>=minimum and metrics['fits'] and metrics['screen'],(width,metrics)
         page.close()
         browser.close()
 

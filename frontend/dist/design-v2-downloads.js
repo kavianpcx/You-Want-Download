@@ -337,19 +337,29 @@
    return {id:JSON.stringify([i.directory||'',url.origin,url.pathname.split('/').slice(0,-1).join('/'),match[1].toLowerCase(),match[3].toLowerCase()]),name:match[1],number:Number(match[2].replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16)))};
   }catch{return null;}
  }
+ // The presentation scope and the archive membership are different.
+ // Build the complete catalog once; restrict only expansion and actions
+ // to the current visible IDs. Duplicate part numbers are ambiguous even
+ // when a filter happens to hide one duplicate.
  function group(items){
   membership.clear();scopedGroups=new Map();
-  for(const item of items){
+  const catalog=new Map(), visibleIds=new Set(items.map(item=>item.id));
+  const candidates=items.length===state.items.length?items:state.items;
+  for(const item of candidates){
    const p=part(item);
    if(!p)continue;
-   if(!scopedGroups.has(p.id))scopedGroups.set(p.id,{entries:[],key:p.id,name:p.name});
-   scopedGroups.get(p.id).entries.push({item,number:p.number});
+   if(!catalog.has(p.id))catalog.set(p.id,{entries:[],key:p.id,name:p.name});
+   catalog.get(p.id).entries.push({item,number:p.number});
   }
-  for(const [key,g] of scopedGroups){
-   const seen=new Set(g.entries.map(e=>e.number));
-   if(g.entries.length<2||seen.size!==g.entries.length){scopedGroups.delete(key);continue;}
-   g.entries.sort((a,b)=>a.number-b.number);
-   g.entries.forEach(e=>membership.set(e.item.id,g));
+  for(const [key,whole] of catalog){
+   const seen=new Set(whole.entries.map(e=>e.number));
+   if(whole.entries.length<2||seen.size!==whole.entries.length)continue;
+   whole.entries.sort((a,b)=>a.number-b.number);
+   const entries=whole.entries.filter(e=>visibleIds.has(e.item.id));
+   if(entries.length<2)continue;
+   const g={key,name:whole.name,entries,allEntries:whole.entries};
+   scopedGroups.set(key,g);
+   entries.forEach(e=>membership.set(e.item.id,g));
   }
   const done=new Set(), out=[];
   for(const item of items){
@@ -357,7 +367,7 @@
    if(!g){out.push(item);continue;}
    if(done.has(g.key))continue;
    done.add(g.key);
-   const v2Signature=JSON.stringify([expanded.has(g.key),g.entries.map(({item:j})=>[j.id,j.status,j.speed,j.total,j.downloaded])]);
+   const v2Signature=JSON.stringify([expanded.has(g.key),g.entries.map(({item:j})=>j.id),g.allEntries.map(({item:j})=>[j.id,j.status,j.queueHeld,j.speed,j.total,j.downloaded])]);
    out.push({id:'group:'+g.entries[0].item.id,v2Group:g,v2Signature});
    if(expanded.has(g.key)){
     const more=g.entries.length>previewParts, full=expandedAll.has(g.key);
@@ -369,8 +379,15 @@
   }
   return out;
  }
+ function packageScopeLabel(g){
+  return g.entries.length===g.allEntries.length?partCount(g.allEntries.length):
+   t('{shown} of {total} parts shown').replace('{shown}',localNumber(g.entries.length)).replace('{total}',localNumber(g.allEntries.length));
+ }
+ function packageCompletionLabel(g){
+  return t(g.entries.length===g.allEntries.length?'{total} completed':'{total} completed overall').replace('{total}',localNumber(g.allEntries.filter(e=>e.item.status==='completed').length));
+ }
  function groupRow({id,v2Group:g}){
-  const items=g.entries.map(e=>e.item), a=totals(items), row=el('div','download-row v2-package-row');
+  const items=g.entries.map(e=>e.item), allItems=g.allEntries.map(e=>e.item), a=totals(allItems), row=el('div','download-row v2-package-row');
   // The group is computed from the current filtered list. Never put
   // its synthetic group ID in the selection or affect outside rows.
   const scope=items.map(item=>item.id);row._packageSelectionIds=scope;
@@ -396,18 +413,19 @@
   });
  const packageIcon=el('span','v2-package-icon');putFileGlyph(packageIcon,'package');
  const groupTitle=el('div','v2-package-title');
- const groupMeta=el('small','v2-package-meta');groupMeta.append(el('span','',partCount(g.entries.length)),el('span','v2-package-completion',t('{total} completed').replace('{total}',localNumber(items.filter(item=>item.status==='completed').length))));
+ const groupMeta=el('small','v2-package-meta');groupMeta.append(el('span','v2-package-scope',packageScopeLabel(g)),el('span','v2-package-completion',packageCompletionLabel(g)));
+ groupMeta.title=packageScopeLabel(g)+' · '+packageCompletionLabel(g);
  const packageSize=el('bdi','v2-file-size',a.unknown?'—':formatSize(a.size));packageSize.dir='ltr';groupMeta.append(packageSize);
  try{const source=el('span','',new URL(items[0].url).hostname);source.dir='ltr';groupMeta.append(source);}catch{}
  groupTitle.append(toggle,groupMeta);name.append(mark,packageIcon,groupTitle);
   const progress=el('div','v2-package-parts');
-  for(const {item} of g.entries){
+  for(const {item} of g.allEntries){
    const part=document.createElement('progress');
    part.max=100;part.dataset.status=item.status;part.title=item.fileName;progress.append(part);
   }
 
   progress.setAttribute('aria-label',a.unknown?'Unknown total size':Math.min(100,Math.round(100*a.bytes/Math.max(1,a.size)))+'%');
-  const visibleState=packageStatus(items);
+  const visibleState=packageStatus(allItems);
   const status=el('div','status-cell');status.dataset.status=visibleState;
   status.append(statusBadge(visibleState,statuses[visibleState]||visibleState));
   const stats=el('div','v2-row-stats');
@@ -441,7 +459,7 @@
    cell.setAttribute('role','gridcell');row.append(cell);
   }
   syncDownloadRowMark(row);
-  updatePackageProgress(row,items);
+  updatePackageProgress(row,allItems);
   row.addEventListener('keydown',e=>{
    if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();openFromButton();return}
    if(e.target!==row)return;
@@ -482,7 +500,7 @@
   cell.append(toggle);row.append(cell);return row;
  }
  const rowShape=i=>JSON.stringify(i.v2GroupMore?[i.id,i.v2Signature]:i.v2Group
-  ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName])]
+  ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName]),i.v2Group.allEntries.map(({item:j})=>[j.id,j.fileName])]
   :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.queueRetryAt,i.v2Child,i.v2LastChild,busyRows.has(i.id)]);
  function updateRowProgress(node,item){
   const kind=progressMode(item), track=node.querySelector('.bar-track'), fill=track.firstElementChild;
@@ -560,7 +578,7 @@
    if(i.v2GroupMore||(!i.v2Group&&!changedRowSample(node,i,currentLocale)))continue;
    const statistics=node.querySelector('.v2-row-stats');
    if(i.v2Group){
-    const members=i.v2Group.entries.map(e=>e.item), a=totals(members);
+    const members=i.v2Group.allEntries.map(e=>e.item), a=totals(members);
     const segments=node.querySelector('.v2-package-parts');
     const ratio=a.unknown?'—':Math.min(100,Math.round(100*a.bytes/Math.max(1,a.size)))+'%';
     segments.setAttribute('aria-label',a.unknown?'Unknown total size':ratio);
@@ -574,7 +592,10 @@
     textValue(progress.children[0],ratio);textValue(progress.children[1],formatSize(a.bytes));
     textValue(progress.children[2],a.speed&&!a.unknown?formatETA({total:a.size,downloaded:a.bytes,speed:a.speed,status:'downloading'}):'—');
     textValue(node.querySelector('.v2-file-size'),a.unknown?'—':formatSize(a.size));
-    textValue(node.querySelector('.v2-package-completion'),t('{total} completed').replace('{total}',localNumber(members.filter(item=>item.status==='completed').length)));
+    textValue(node.querySelector('.v2-package-scope'),packageScopeLabel(i.v2Group));
+    textValue(node.querySelector('.v2-package-completion'),packageCompletionLabel(i.v2Group));
+    const groupMeta=node.querySelector('.v2-package-meta'), groupTip=packageScopeLabel(i.v2Group)+' · '+packageCompletionLabel(i.v2Group);
+    if(groupMeta.title!==groupTip)groupMeta.title=groupTip;
     textValue(statistics?.firstElementChild,ratio);textValue(statistics?.lastElementChild,a.speed?formatSpeed(a.speed):'—');
    }else{
     const detail=node.querySelector('.progress-description');
@@ -851,10 +872,10 @@
    metrics.replaceChildren(...values.map(([k,v])=>kv(k,v)));
   }else values.forEach(([,value],i)=>textValue(metrics.children[i].lastChild,value));
   if(mode==='Parts'){
-   const partsShape=JSON.stringify([item.id,g?.entries.map(x=>[x.item.id,x.item.fileName]),item.total,item.parts?.map(p=>[p.start,p.end]),locale()]);
+   const partsShape=JSON.stringify([item.id,g?.entries.map(x=>[x.item.id,x.item.fileName]),g?.allEntries.length,item.total,item.parts?.map(p=>[p.start,p.end]),locale()]);
    if(section.dataset.shape!==partsShape){
     section.dataset.shape=partsShape;
-    const label=el('span','v2-details-note',g?t('Archive package')+' · '+g.name+' · '+partCount(g.entries.length):item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
+    const label=el('span','v2-details-note',g?t('Archive package')+' · '+g.name+' · '+packageScopeLabel(g):item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
     section.replaceChildren(label);
     if(g)for(const {item:p} of g.entries) {
       const button=command(p.fileName,'chevron',()=>selectRow(p.id,{openDetails:true}));

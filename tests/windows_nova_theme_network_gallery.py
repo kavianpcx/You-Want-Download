@@ -123,6 +123,10 @@ def capture(exe, root):
                             invoke('Proxy / SOCKS' if flag=='original' else 'Network',('TabItem',))
                             pick(win,'HTTP / HTTPS / SOCKS5 proxy' if flag=='original' else 'Proxy URL',
                                  ('Text','Header','Group','Edit'),True,8)
+                            if flag == 'v2':
+                                proxy_edit=pick(win,'Proxy URL',('Edit',),False,8)
+                                assert proxy_edit.rectangle().width() >= 300, 'V2 1440px proxy input must be practically editable'
+                                pick(win,'No custom proxy.',('Text','Group'),True,8)
                             snapshot(display_key,'Proxy-Settings')
                             invoke('Downloads',('TabItem',))
                             snapshot(display_key,'Downloads-Settings')

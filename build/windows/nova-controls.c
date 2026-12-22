@@ -522,11 +522,30 @@ static LRESULT CALLBACK unusedBack(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR 
     return DefSubclassProc(w,msg,wp,lp);
 }
 
+/* The stock NSIS instfiles page writes "Completed" when script instructions
+   finish, even if YWD's recorded outcome is a failure. Only the terminal
+   outcome page communicates success/failure. Keep the authentic engine
+   progress value and log unchanged; neutralize that intermediate caption. */
+static LRESULT CALLBACK progressStatus(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
+    (void)data;
+    if(msg==WM_SETTEXT && lp && lstrcmpiW((LPCWSTR)lp,L"Completed")==0)
+        return DefSubclassProc(w,msg,wp,(LPARAM)L"Showing result...");
+    if(msg==WM_NCDESTROY)RemoveWindowSubclass(w,progressStatus,token);
+    return DefSubclassProc(w,msg,wp,lp);
+}
+
 int WINAPI NovaStyle(HWND w, int kind) {
     HMODULE module;
-    if(!IsWindow(w) || kind<SECONDARY || kind>10)return 0;
+    if(!IsWindow(w) || kind<SECONDARY || kind>11)return 0;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
                          (LPCWSTR)(ULONG_PTR)NovaStyle,&module))return 0;
+    if(kind==11) {
+        WCHAR current[32];
+        if(!SetWindowSubclass(w,progressStatus,1,0))return 0;
+        if(GetWindowTextW(w,current,32)>0 && lstrcmpiW(current,L"Completed")==0)
+            SetWindowTextW(w,L"Showing result...");
+        return 1;
+    }
     if(kind==10) {
         ShowWindow(w,SW_HIDE);
         return SetWindowSubclass(w,unusedBack,1,0);

@@ -164,9 +164,19 @@ def run(exe, out):
 
                 width,height = min(1440,size[0]-12),min(900,size[1]-12)
                 resize(width,height)
+                def download_destination(dest,key):
+                    nav(dest)
+                    if dest == 'Completed':
+                        # The fixture contains 13 archive parts, only five completed.
+                        # Read the actual native accessibility tree before its capture.
+                        def package_truth():
+                            texts = ' '.join(c.window_text() for c in w.descendants() if c.is_visible())
+                            return ('5 of 13 parts shown' in texts and '5 completed overall' in texts)
+                        wait(package_truth, 'Filtered archive must disclose visible subset and overall completion', 8)
+                    shot(key)
                 for dest,key in (('Completed','01-completed-transfers'),('Failed','01-failed-transfer'),
                                  ('All downloads','01-downloads-classic'),('Updates','06-updates'),('Queues','05-queues')):
-                    attempt(key, lambda dest=dest,key=key:(nav(dest),shot(key)))
+                    attempt(key, lambda dest=dest,key=key:download_destination(dest,key))
 
                 def active():
                     nav('All downloads')

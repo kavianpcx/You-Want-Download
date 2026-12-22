@@ -383,6 +383,9 @@ Function ${P}NovaProgress
   IntOp $3 $NovaDPI * 20
   IntOp $3 $3 / 96
   GetDlgItem $R0 $NovaDlg 1006
+  ; NSIS may call its progress caption Completed before the terminal outcome
+  ; (including on failure). Keep that transient caption neutral, even in HC.
+  System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $R0,i 11)i'
   IntOp $R4 $1 * 75
   IntOp $R4 $R4 / 100
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i $R4,i r3,i 0x10)'
