@@ -55,8 +55,12 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 expect(page.locator('.v2-review-dock #queue-picker')).to_be_hidden()
                 files_box=page.locator('.review-list').bounding_box()
                 settings.click()
-                expect(page.locator('.v2-review-dock #queue-picker')).to_be_visible()
                 assert page.locator('.review-list').bounding_box()==files_box, theme
+                expect(page.locator('.v2-review-dock #queue-picker')).to_be_hidden()
+                expect(page.locator('#queue-hint')).to_be_hidden()
+                page.locator('#queue').check()
+                expect(page.locator('.v2-review-dock #queue-picker')).to_be_visible()
+                assert page.locator('.v2-review-dock').evaluate('el=>el.getBoundingClientRect().bottom<=document.querySelector("footer").getBoundingClientRect().top+1'), theme
                 page.keyboard.press('Escape')
                 expect(settings).to_be_focused()
                 expect(page.locator('.v2-review-dock')).to_be_hidden()
@@ -68,8 +72,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 assert page.locator('.review-list section').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), theme
                 assert page.locator('footer').evaluate('el=>el.getBoundingClientRect().bottom<=innerHeight+1'), theme
             page.goto(url)
-            page.get_by_role('button',name='Filters').click()
             page.get_by_role('checkbox',name='Select all visible').check()
+            page.get_by_role('button',name='Filters').click()
             page.keyboard.press('Escape')
             expect(page.get_by_role('button',name='Filters')).to_be_focused()
             expect(page.locator('.review-filters')).to_be_hidden()
@@ -78,18 +82,17 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 settings.click()
             page.get_by_role('checkbox',name='Add to queue').check()
             page.get_by_role('button',name='Choose folder').click()
-            page.get_by_role('button',name='Add selected to queue').click()
+            page.get_by_role('button',name='Add 2 downloads to queue').click()
             assert page.evaluate('calls')==[dict(action='queue',picked=[1,2],directory='C:/Saved',queueId='one'),'closed']
             page.goto(url)
-            page.get_by_role('button',name='Filters').click()
             page.get_by_role('checkbox', name='Select all visible').check()
-            page.get_by_role('button',name='Filters').click()
             page.locator('#review-search').fill('large-file')
             expect(page.locator('#files tr:visible')).to_have_count(1)
             expect(page.locator('.v2-review-subtotal')).to_have_text('2 selected · 2 unknown size')
             page.locator('#review-search').fill('no match')
             expect(page.locator('#review-empty')).to_be_visible()
-            page.get_by_role('button',name='Start selected now').click()
+            expect(page.locator('#selection-count')).to_have_text('2 hidden selected')
+            page.get_by_role('button',name='Start 2 downloads').click()
             assert page.evaluate('calls')==[dict(action='start',picked=[1,2],directory='',queueId=''),'closed']
             for n in (1,13,50,180,200):
                 page.goto(url+f'/?quantity={n}')
@@ -175,7 +178,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                     expect(page.locator('#primary')).to_have_text('Start selected now')
                     page.locator('#files tr:visible input').nth(1).check()
                     page.locator('#files tr:visible input').nth(6).check()
-                    expect(page.get_by_role('button',name='Start selected now')).to_be_enabled()
+                    expect(page.get_by_role('button',name='Start 2 downloads')).to_be_enabled()
                     page.mouse.move(3,3)
                     # Compare settled optical states, not the native V2 checkmark transition mid-frame.
                     page.wait_for_function("""() => {

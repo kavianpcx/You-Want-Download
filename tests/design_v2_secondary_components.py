@@ -22,8 +22,16 @@ def run(base):
                 scroll = settings.locator('#settings-scroll')
                 assert scroll.evaluate('el=>el.scrollWidth<=el.clientWidth+1'), (section, width)
                 if section == 'Appearance':
+                    keep=settings.get_by_role('button', name='Keep', exact=True)
+                    revert=settings.get_by_role('button', name='Revert', exact=True)
+                    expect(keep).to_be_hidden()
+                    expect(revert).to_be_hidden()
+                    settings.locator('input[name="app-theme"][value="light"]').check()
                     scroll.evaluate('el=>el.scrollTop=el.scrollHeight')
-                    expect(settings.get_by_role('button', name='Keep', exact=True)).to_be_in_viewport()
+                    expect(keep).to_be_in_viewport()
+                    expect(revert).to_be_in_viewport()
+                    revert.click()
+                    expect(keep).to_be_hidden()
         settings.get_by_role('tab', name='General', exact=True).click()
         expect(settings.get_by_role('region', name='Startup & behavior')).to_be_visible()
         settings.get_by_role('searchbox', name='Search settings').fill('proxy connection')
@@ -94,8 +102,8 @@ def run(base):
         table = queue.get_by_role('table', name='Downloads in selected queue')
         for width, height in ((1100,680),(1280,720),(1440,900),(800,560)):
             queue.set_viewport_size(dict(width=width,height=height))
-            expect(table.get_by_role('columnheader')).to_have_count(5)
-            expect(table.get_by_role('columnheader', name='Time left')).to_be_visible()
+            expect(table.get_by_role('columnheader')).to_have_count(4)
+            expect(table.get_by_role('columnheader', name='Time left')).not_to_be_visible()
             assert scroll.evaluate('el=>el.scrollWidth<=el.clientWidth+1'), width
             expect(queue.locator('#queue-tab-files')).to_have_attribute('aria-selected','true')
             schedule = queue.locator('#queue-schedule-panel')

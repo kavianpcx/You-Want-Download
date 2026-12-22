@@ -195,16 +195,19 @@
    selectAll.checked=marked>0&&marked===defaultRows.length;
    selectAll.indeterminate=marked>0&&marked<defaultRows.length;
    const noQueue=!queuePicker.value;
-   $('paste-queue-fields').hidden=!canQueue()||noQueue;
-   $('paste-no-queues').hidden=!browserBatch||!canQueue()||!noQueue;
+   $('paste-queue-fields').hidden=!savingQueue||noQueue;
+   $('paste-no-queues').hidden=!savingQueue||!noQueue;
    queuePicker.disabled=!savingQueue||locked||noQueue;
    $('paste-now').disabled=locked;
-   queueChoice.disabled=locked||!api?.SaveBatch||noQueue;
+   queueChoice.disabled=locked||!api?.SaveBatch;
    syncCustomSelect(queuePicker);
    buttonStart.disabled=locked||parsing||selectedRows.length===0||(savingQueue&&noQueue);
    buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
-   const scheduled=advancedEligible()&&$('add-schedule').value;
-   buttonStart.lastElementChild.textContent=submitting?'Adding…':savingQueue?'Add selected to queue':scheduled?'Schedule download':browserReview&&advancedEligible()?'Start download':'Start selected now';
+   const scheduled=!savingQueue&&advancedEligible()&&$('add-schedule').value;
+   const n=selectedRows.length;
+   const action=savingQueue?(n===1?'Add download to queue':n>1?`Add ${n} downloads to queue`:'Add selected to queue'):scheduled?'Schedule download':n===1?'Start download':n>1?`Start ${n} downloads`:'Start selected now';
+   buttonStart.title=action;
+   buttonStart.lastElementChild.textContent=submitting?'Adding…':action;
    $('browse-directory').disabled=locked;
    $('paste-reset-folder').hidden=!folderOverride;
    $('paste-reset-folder').disabled=locked;
@@ -507,7 +510,7 @@
  form.addEventListener('submit',async e=>{
    e.preventDefault();
    const picked=rows.filter(r=>r.selected&&eligible(r));
-   if(lockAll()||parsing||!picked.length)return;
+   if(lockAll()||parsing||!picked.length||(canQueue()&&queueChoice.checked&&!queuePicker.value))return;
    if(!form.reportValidity())return;
    const single=advancedEligible()&&!(canQueue()&&queueChoice.checked);
    const schedule=$('add-schedule'), startAt=single?schedule.value:'';

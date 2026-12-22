@@ -380,7 +380,7 @@ function report(msg,tone='info'){
  $('toast-icon').setAttribute('href',tone==='error'?'#i-alert':tone==='success'?'#i-check':'#i-info');
  $('toast-copy').textContent=text;div.hidden=false;
  live.textContent=text;
- clearTimeout(report.timer);report.timer=setTimeout(()=>{div.hidden=true},2800);
+ clearTimeout(report.timer);report.timer=setTimeout(()=>{div.hidden=true},tone==='error'?7000:2800);
 }
 async function task(method,...args){if(!api||!api[method]){report('This action is available in the installed Windows app.');return undefined};try{const result=await api[method](...args);return result===undefined?null:result}catch(e){report(e?.message||e,'error');return undefined}}
 function isQueued(i){return i.queueHeld||i.status==='queued'||i.status==='paused'}
@@ -1079,7 +1079,9 @@ function hasSettingsDraft(){
 function showSettingsDraft(){
  if(view!=='settings'||settingsSaving)return;
  settingsHint.classList.remove('has-error');
- settingsHint.textContent=hasSettingsDraft()?'Unsaved changes.':'';
+ const dirty=hasSettingsDraft();
+ settingsHint.textContent=dirty?'Unsaved changes.':'';
+ settingsForm.querySelector('button[type=submit]').disabled=!dirty;
 }
 function leaveSettings(continueTo){
  if(settingsSaving)return;
@@ -1107,8 +1109,9 @@ function discardSettings(){
  $('start-on-sign-in-feedback').textContent='';
  hydrateSettings();
 }
-async function saveSettings(){
+async function saveSettings(scope='all'){
  if(settingsSaving)return false;
+ if(!hasSettingsDraft())return true;
  const save=$('settings-form').querySelector('button[type=submit]');
  const buttons=[save,$('settings-stay'),$('settings-discard'),$('settings-leave-save')];
  const modalError=$('settings-leave-error');
@@ -1120,10 +1123,11 @@ async function saveSettings(){
  settingsHint.textContent='Saving settings…';
  let savedPart=false;
  try{
-  const invalid=settingsForm.querySelector('input:invalid, select:invalid, textarea:invalid');
+  const savePreferences=scope==='all'||scope==='preferences';
+  const invalid=savePreferences&&settingsForm.querySelector('input:invalid, select:invalid, textarea:invalid');
   if(invalid)throw new Error(invalid.validationMessage||'Review the highlighted setting.');
   const s=settingsValues(),fingerprint=JSON.stringify(s);
-  if(fingerprint!==settingsBaseline){
+  if(savePreferences&&fingerprint!==settingsBaseline){
    if(!api?.UpdateSettings)throw new Error('Open the desktop app to save settings.');
    if(isV2()&&!preview&&!historyBoot.settingsReady)throw new Error('Settings are still loading.');
    await api.UpdateSettings(s);
@@ -1131,7 +1135,7 @@ async function saveSettings(){
    settingsBaseline=fingerprint;
    savedPart=true;
   }
-  if(startupDraft()){
+  if(savePreferences&&startupDraft()){
    const enabled=$('start-on-sign-in').checked;
    signInEnabled=!!(await api.SetWindowsStartup(enabled));
    if(signInEnabled!==enabled)throw new Error('Windows did not apply the startup preference.');
@@ -1139,10 +1143,12 @@ async function saveSettings(){
    window.dispatchEvent(new Event('ywd-startup-choice'));
    savedPart=true;
   }
-  const appearanceChanged=window.ywdAppearance?.dirty();
-  window.ywdAppearance?.commit();
-  if(appearanceChanged)savedPart=true;
-  await window.ywdAppearance?.syncNative(api);
+  if(scope!=='preferences'){
+   const appearanceChanged=window.ywdAppearance?.dirty();
+   window.ywdAppearance?.commit(scope);
+   if(appearanceChanged)savedPart=true;
+   await window.ywdAppearance?.syncNative(api);
+  }
   settingsHint.textContent='Settings saved.';
   // The actual save footer already announces success; no duplicate overlay toast.
   return true;
@@ -1156,6 +1162,7 @@ async function saveSettings(){
   settingsScroll.inert=false;
   settingsSaving=false;
   buttons.forEach(b=>b.disabled=false);
+  save.disabled=!hasSettingsDraft();
  }
 }
 

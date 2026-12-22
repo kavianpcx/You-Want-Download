@@ -148,6 +148,11 @@ def capture(exe, root):
                             pick(win,'Open queue: '+QUEUE,('Button',),False,8)
                             snapshot(display_key,'Queue-Overview')
                             invoke('Open queue: '+QUEUE,('Button',))
+                            # Original wide workspace now exposes real section headings;
+                            # at compact effective DPI it retains a tab selector.
+                            if flag=='original':
+                                pick(win,'Files in the queue',('Text','Heading','Header','TabItem','Button'),False,8)
+                                pick(win,'Schedule',('Text','Heading','Header','TabItem','Button'),False,8)
                             pick(win,'Start hour',('ComboBox','Button'),True,8)
                             snapshot(display_key,'Queue-Details')
                         except Exception as error:

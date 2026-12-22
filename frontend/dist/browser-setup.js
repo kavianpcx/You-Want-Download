@@ -11,12 +11,13 @@
    </div>
    <label class="browser-setup-picker">Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
    <p id="browser-setup-status" class="browser-setup-status" role="status" aria-live="polite"></p>
+   <p id="browser-setup-feedback" role="status" aria-live="polite"></p>
    <div class="dialog-buttons browser-setup-footer">
     <button type="button" class="secondary-btn" id="browser-setup-guide" aria-expanded="false" aria-controls="browser-setup-instructions">Manual setup</button>
     <button type="button" class="primary-btn" id="browser-setup-open">Set up extension</button>
    </div>
    <section id="browser-setup-instructions" hidden aria-labelledby="browser-setup-ready">
-    <h3 id="browser-setup-ready">Manual setup</h3>
+    <h3 id="browser-setup-ready" class="browser-setup-sr-only">Manual setup</h3>
     <p id="browser-setup-next"></p>
     <ol id="browser-setup-local-steps">
      <li>Open your browser’s Extensions page and turn on Developer mode.</li>
@@ -98,6 +99,7 @@
   target.dataset.setupTone=state;
  }
  const setStatus=(message,state='neutral')=>showStatus(status,message,state);
+ const setFeedback=(message,state='neutral')=>showStatus(find('#browser-setup-feedback'),message,state);
  const setArtifactStatus=(message,state='neutral')=>showStatus(artifactStatus,message,state);
  function statusForSelection(){
   const choice=active(), record=statuses.get(browser.value), item=prepared.get(browser.value);
@@ -139,10 +141,10 @@
   copyAddress.disabled=busy||!page;
   directoryHelp.hidden=unsupported||!item?.directory;
   directory.value=item?.directory||'';
-  localSteps.hidden=unsupported;
+  localSteps.hidden=unsupported||!item?.directory||record?.connected===true;
   portable.hidden=!api?.InspectPortableBrowser||(choice?.id!=='manual'&&choice?.id!=='other');
   portable.disabled=busy;
-  prepareManual.hidden=!choice||unsupported||!!item?.directory||!api?.PrepareBrowserExtension;
+  prepareManual.hidden=true; // The main setup action already prepares the supported extension.
   prepareManual.disabled=busy;
   next.textContent=unavailable(choice)?'Installation not detected in a recognized location.':
     unsupported?unsupportedMessage(choice):
@@ -227,12 +229,15 @@
   if(d.open)return;
   focusFrom=document.activeElement;
   showManual=false;
+  setFeedback('');
   d.showModal();
   void refresh();
  };
  browser.addEventListener('change',()=>{
   revision++;
   clearArtifact();
+  setFeedback('');
+  showManual=false;
   saveChoice();
   statusForSelection();
   toggleControls();
@@ -264,7 +269,8 @@
    }else if(result.state==='native-ready'&&result.opened){
     setupStates.set(id,'awaiting-browser');
     showManual=true;
-    setStatus('Address copied. Paste it into the browser address bar and press Enter.');
+    statusForSelection();
+    setFeedback('Address copied. Paste it into the browser address bar and press Enter.');
    }else if(result.state==='manual-required'||result.directory){
     showManual=true;
     setStatus(result.nativeHandoff?'Desktop connector ready. Browser connection not yet verified.':'Extension files are ready. Browser approval is still required.');
@@ -278,21 +284,21 @@
  });
  copy.addEventListener('click',()=>act('Copying folder path…',async()=>{
   await api.CopyBrowserSetupPath(directory.value);
-  setStatus('Folder path copied.');
- },()=>{directory.focus();directory.select();return 'Select and copy the folder path manually.'}));
+  setFeedback('Folder path copied.');
+ },()=>{directory.focus();directory.select();return 'Select and copy the folder path manually.'},setFeedback));
  reveal.addEventListener('click',()=>act('Opening folder…',async()=>{
-  await api.RevealBrowserExtensionFolder();setStatus('Prepared folder opened.');
- },e=>errorText(e)+'. Try copying the folder path.'));
+  await api.RevealBrowserExtensionFolder();setFeedback('Prepared folder opened.');
+ },e=>errorText(e)+'. Try copying the folder path.',setFeedback));
  copyAddress.addEventListener('click',()=>act('Copying Extensions address…',async()=>{
   if(api?.CopyBrowserExtensionsAddress)await api.CopyBrowserExtensionsAddress(browser.value);
   else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(address.value);
   else throw new Error('clipboard unavailable');
-  setStatus('Extensions address copied. Paste it into the browser address bar.');
- },()=>{address.focus();address.select();return 'Copy the selected Extensions address manually.'}));
+  setFeedback('Extensions address copied. Paste it into the browser address bar.');
+ },()=>{address.focus();address.select();return 'Copy the selected Extensions address manually.'},setFeedback));
  reopen.addEventListener('click',()=>act('Copying address and opening browser…',async()=>{
   await api.OpenBrowserForExtensionSetup(browser.value);
-  setStatus('Address copied. Paste it into the browser address bar and press Enter.');
- },()=> 'Open the selected browser manually, then copy and paste the Extensions address.'));
+  setFeedback('Address copied. Paste it into the browser address bar and press Enter.');
+ },()=> 'Open the selected browser manually, then copy and paste the Extensions address.',setFeedback));
  prepareManual.onclick=()=>act('Preparing browser integration…',async()=>{
   const id=browser.value, result=await api.PrepareBrowserExtension(id);
   if(!result?.directory)throw new Error('the prepared folder was not returned');

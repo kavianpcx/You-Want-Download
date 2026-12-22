@@ -21,7 +21,7 @@ def run(page, base):
     scroll = page.locator('#settings-scroll')
     footer = page.locator('.setting-savebar')
     general = page.locator('[data-settings-tab=general]')
-    save = page.get_by_role('button', name='Save settings')
+    save = page.locator('.save-settings')
     language = page.locator('input[name=app-language][value=fa]')
     scrollbar_colors = set()
 
@@ -56,8 +56,14 @@ def run(page, base):
         assert page.locator('#settings-screen').evaluate('el => el.scrollTop') == 0
         assert language.bounding_box()['y'] + language.bounding_box()['height'] < prior['y']
         page.keyboard.press('ArrowLeft')
+        # With no meaningful changes the Save control is correctly disabled.
+        # Create a real draft to verify that keyboard navigation reaches it.
+        if save.is_disabled():
+            page.keyboard.press('ArrowRight')
+            expect(save).to_be_enabled()
         page.keyboard.press('Tab')
         expect(save).to_be_focused()
+        page.locator('input[name=app-language][value=en]').check()
 
         # Short tabs should not move the fixed footer, and a real dropdown
         # must still open and accept selection outside the scroll clipping.

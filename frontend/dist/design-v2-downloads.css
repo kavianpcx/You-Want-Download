@@ -647,3 +647,32 @@ html[data-interface-design="v2"] #details .v2-details-glyph .windows-file-icon{
 
 /* The aggregate describes currently active transfers, not the entire history. */
 html[data-interface-design="v2"] .v2-transfer-progress>progress[hidden]{display:none}
+
+/* Keep the transfer's measured progress beside its percentage and speed,
+   including while virtualized or when the inspector constrains the list. */
+html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
+ grid-template-columns:minmax(0,1.65fr) minmax(100px,.65fr) minmax(95px,.48fr) 92px;
+}
+html[data-interface-design="v2"] #downloads-screen :is(.file-cell,.v2-package-name){grid-row:1/-1}
+html[data-interface-design="v2"] #downloads-screen .v2-card-transfer{
+ grid-area:1/2/-1/3;align-self:end;margin:0 0 3px;max-inline-size:272px
+}
+html[data-interface-design="v2"] #downloads-screen .v2-row-stats{padding-block-end:9px}
+html[data-interface-design="v2"] #downloads-screen :is(.v2-package-child,.v2-package-row) .v2-card-transfer{margin-inline-start:0}
+html[data-interface-design="v2"] #downloads-screen .v2-sk-progress{grid-area:1/2/-1/3;align-self:end}
+html[data-interface-design="v2"] #downloads-screen .download-row .v2-inline-eta{margin-inline-start:0}
+html[data-interface-design="v2"] #downloads-screen .v2-list-selection{inline-size:38px;justify-items:center}
+html[data-interface-design="v2"] #downloads-screen .v2-contextual-list-actions{margin-inline-start:0}
+html[data-interface-design="v2"] #downloads-screen .v2-idle-transfer .v2-hero-chart{visibility:hidden}
+html[data-interface-design="v2"] #downloads-screen .v2-idle-transfer .v2-transfer-progress{align-content:center;min-block-size:39px}
+html[data-interface-design="v2"] #downloads-screen .v2-idle-transfer :is(.v2-progress-heading,progress){display:none}
+html[data-interface-design="v2"] #downloads-screen .v2-idle-transfer .v2-transfer-figures{justify-content:start}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill::before{display:none}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill svg{
+ display:block;inline-size:14px;block-size:14px;flex:none;color:var(--v2-card-state)
+}
+@container downloads-list (max-width:560px){
+ html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
+  grid-template-columns:minmax(0,1fr) minmax(62px,.34fr) minmax(76px,.35fr) 68px;
+ }
+}

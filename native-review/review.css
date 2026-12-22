@@ -177,3 +177,17 @@ html[data-theme] input[type=checkbox]:disabled{opacity:.52;cursor:not-allowed}
 #duplicate-actions:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-block:8px}
 
 .review-counts span:empty{display:none}
+
+/* Selection is not a visibility filter; keep its actual scope and hidden count beside submission. */
+.review-selection{margin-inline-end:auto;min-width:0;display:grid;gap:2px;align-content:center;color:var(--muted);font-size:12px}
+.review-selection>.inline{color:var(--text);font-weight:500;cursor:pointer}
+#selection-count:empty{display:none}
+.queue-field:has(#queue-options[hidden]){grid-template-columns:1fr}
+footer>button{flex:none}
+@media(max-width:540px){footer>button{max-width:38%;padding-inline:7px}.review-selection{font-size:11px}}
+
+@media(max-width:540px){
+ footer{min-block-size:56px;align-items:center}
+ footer #primary{inline-size:38%;min-block-size:46px}
+ footer #cancel{min-block-size:38px}
+}

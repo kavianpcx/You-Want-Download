@@ -80,9 +80,9 @@
    const picked=entries.filter(e=>e.box.checked).length;
    const hiddenPicked=picked-visiblePicked;
    const selection=byId('selection-count');
-   if(selection)selection.textContent=sizeSummary?(hiddenPicked?window.ywdNativeReviewV2.count('{n} hidden selected',hiddenPicked):''):picked+' selected'+(hiddenPicked?' · '+hiddenPicked+' hidden selected':'');
+   if(selection)selection.textContent=(sizeSummary?'':picked+' selected')+(hiddenPicked?(sizeSummary?'':' · ')+(sizeSummary?window.ywdNativeReviewV2.count('{n} hidden selected',hiddenPicked):hiddenPicked+' hidden selected'):'');
    const empty=byId('review-empty');if(empty)empty.hidden=mounting||shown.length>0;
-   byId('detected-count').textContent=shown.length===entries.length?'':sizeSummary?window.ywdNativeReviewV2.count('{n} links detected',entries.length):entries.length+' links detected';
+   byId('detected-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links detected',entries.length):entries.length+' links detected';
    byId('visible-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links visible',shown.length):shown.length+' links visible';
    if(sizeSummary){
      sizeSummary.textContent=picked?window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked):'No links selected';
@@ -100,7 +100,7 @@
    selectVisible.checked=shown.length>0&&visiblePicked===shown.length;
    selectVisible.disabled=busy||!shown.length;
    primary.disabled=mounting||busy||!picked||(toQueue&&!picker.value);
-   const actionName=toQueue?'Add selected to queue':checks.length===1?'Start download':'Start selected now';
+   const actionName=toQueue?(picked===1?'Add download to queue':picked>1?`Add ${picked} downloads to queue`:'Add selected to queue'):picked===1?'Start download':picked>1?`Start ${picked} downloads`:'Start selected now';
    primary.setAttribute('aria-label',actionName);
    primary.title=actionName;
    const actionLabel=primary.querySelector('.review-action-caption');
@@ -109,8 +109,10 @@
    byId('start-icon').toggleAttribute('hidden',toQueue);
    byId('queue-icon').toggleAttribute('hidden',!toQueue);
    for(const c of [folder,hiding,navigation,images,...checks])c.disabled=busy;
+   byId('queue-options').hidden=!toQueue||!picker.value;
+   queueHint.hidden=!toQueue;
    picker.disabled=busy||!toQueue||!picker.value;
-   withQueue.disabled=busy||!picker.value;
+   withQueue.disabled=busy;
  };
  cancel.onclick=()=>void api?.Close();
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!busy) cancel.click()});
@@ -207,7 +209,7 @@
    primary.onclick=()=>submit('');
    async function submit(action){
      const picked=entries.flatMap((e,i)=>e.box.checked?[i]:[]);
-     if(busy||!picked.length)return;
+     if(busy||!picked.length||(withQueue.checked&&!picker.value))return;
      busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {
        await api.Confirm({action:withQueue.checked?'queue':'start',picked,directory,queueId:withQueue.checked?picker.value:'',...(action?{duplicateAction:action}:{})});

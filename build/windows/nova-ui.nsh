@@ -241,10 +241,16 @@ Function ${P}NovaInit
   CreateFont $NovaLabelFont "Segoe UI" 10 600
   GetDlgItem $0 $HWNDPARENT 1
   GetDlgItem $1 $HWNDPARENT 2
-  ${If} $NovaContrast == 0
-    InitPluginsDir
-    File /oname=$PLUGINSDIR\nova-controls.dll "nova-controls.dll"
-  ${EndIf}
+  ; The single-choice welcome, engine-owned progress, and terminal outcome
+  ; never offer Back. NSIS can nevertheless show its legacy navigation HWND
+  ; for one frame while transitioning out of instfiles (especially uninstall).
+  ; Remove that unused control's geometry and suppress later visibility in
+  ; the native subclass. This also applies in system high-contrast mode.
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\nova-controls.dll "nova-controls.dll"
+  GetDlgItem $R0 $HWNDPARENT 3 ; IDC_BACK
+  System::Call 'user32::SetWindowPos(p $R0,p 0,i 0,i 0,i 0,i 0,i 0x94)'
+  System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $R0,i 10)i'
   !insertmacro NovaButton $0 1
   !insertmacro NovaButton $1 0
   StrCpy $NovaBodyTop 0
@@ -358,7 +364,7 @@ Function ${P}NovaProgress
   IntOp $1 $NovaWidth * 84
   IntOp $1 $1 / 100
   ${If} $NovaContrast == 0
-    IntOp $R1 $NovaWidth * 4
+    IntOp $R1 $NovaWidth * 5
     IntOp $R1 $R1 / 100
     IntOp $R2 $NovaWidth - $R1
     IntOp $R2 $R2 - $R1

@@ -65,3 +65,16 @@ html[data-interface-design=v2] .appearance-swatch::before{
  inline-size:18px;block-size:18px;inset-block-end:4px;inset-inline-end:5px;
 }
 .appearance-choice:has(>input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+/* Preview colors match the active design's canvas, navigation, content and action tokens. */
+.swatch-classic{--swatch-bg:#151b25;--swatch-rail:#151b25;--swatch-surface:#1b2230;--swatch-accent:#78aefa}
+.swatch-cinema{--swatch-bg:#000;--swatch-rail:#090909;--swatch-surface:#111;--swatch-accent:#e50914}
+.swatch-light{--swatch-bg:#f4f7fc;--swatch-rail:#eaf0fa;--swatch-surface:#fff;--swatch-accent:#2255b0}
+.swatch-cute{--swatch-bg:#211b22;--swatch-rail:#29212b;--swatch-surface:#302632;--swatch-accent:#a92766}
+.swatch-matrix{--swatch-bg:#000;--swatch-rail:#0b100d;--swatch-surface:#131a15;--swatch-accent:#65ed91}
+.swatch-black{--swatch-bg:#000;--swatch-rail:#080808;--swatch-surface:#111;--swatch-accent:#ddd}
+html[data-interface-design=v2] .swatch-classic{--swatch-bg:#0b101b;--swatch-rail:#0e1422;--swatch-surface:#111827;--swatch-accent:#2666db}
+html[data-interface-design=v2] .swatch-cinema{--swatch-bg:#100f12;--swatch-rail:#19171b;--swatch-surface:#231e23;--swatch-accent:#b71e38}
+html[data-interface-design=v2] .swatch-light{--swatch-bg:#f6f7f9;--swatch-rail:#e9edf4;--swatch-surface:#fff;--swatch-accent:#2563eb}
+html[data-interface-design=v2] .swatch-cute{--swatch-bg:#121016;--swatch-rail:#1a171e;--swatch-surface:#24212a;--swatch-accent:#a5316d}
+html[data-interface-design=v2] .swatch-matrix{--swatch-bg:#0d110f;--swatch-rail:#151a17;--swatch-surface:#202622;--swatch-accent:#197743}
+html[data-interface-design=v2] .swatch-black{--swatch-bg:#000;--swatch-rail:#0d0d0d;--swatch-surface:#191919;--swatch-accent:#383838}

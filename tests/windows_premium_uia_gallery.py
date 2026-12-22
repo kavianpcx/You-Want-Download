@@ -228,10 +228,8 @@ def run(exe, out):
                             if not user32.SetWindowPos(ctypes.c_void_p(view.handle),0,rect.left+20,rect.top+16,580,450,0x04):
                                 raise ctypes.WinError()
                             time.sleep(.45)
-                            click(view,'Filters',('Button',),False,8)
                             click(view,'Select all visible',('CheckBox',),True,8)
-                            click(view,'Filters',('Button',),False,8)
-                            pick(view,'Start selected now',('Button',),True,8)
+                            pick(view,f'Start {len(chosen)} downloads',('Button',),True,8)
                             shot('04-native-browser-import-compact',window=view)
                             click(view,'Import settings',('Button',),False,8)
                             click(view,'Add to queue',('CheckBox',),True,8)

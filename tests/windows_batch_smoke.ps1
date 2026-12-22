@@ -498,7 +498,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             second.click_input()
             assert pick(window, "Select link 2", {"CheckBox"}).get_toggle_state() == 0
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}, enabled=True).click_input()
+            pick(window, "Start download", {"Button"}, enabled=True).click_input()
 
             expected = hashlib.sha256(payloads["/" + first_name]).hexdigest()
             saved = downloads / first_name
@@ -530,7 +530,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(window, "Paste links", {"Edit"}, timeout=30)
             # The footer is visible during the debounced clipboard review
             # but disabled until the single file has been reviewed and selected.
-            start_duplicate = pick(window, "Start selected now", {"Button"}, timeout=30, enabled=True)
+            start_duplicate = pick(window, "Start download", {"Button"}, timeout=30, enabled=True)
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
             start_duplicate.click_input()
             duplicate_keep = pick(window, "Keep a copy", {"Button"}, timeout=30, enabled=True)
@@ -552,7 +552,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             limited_edit.click_input()
             send_keys("^v")
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}, timeout=25, enabled=True).click_input()
+            pick(window, "Start download", {"Button"}, timeout=25, enabled=True).click_input()
             pick(window, "Resume " + limited_name, {"Button"}, timeout=40).click_input()
             limited_file = downloads / limited_name
             limited_expected = payloads["/" + limited_name]
@@ -569,7 +569,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             slow_edit.click_input()
             send_keys("^v")
             assert pick(window, "Select link 1", {"CheckBox"}).get_toggle_state() == 1
-            pick(window, "Start selected now", {"Button"}, timeout=25, enabled=True).click_input()
+            pick(window, "Start download", {"Button"}, timeout=25, enabled=True).click_input()
             wait_for(lambda: ("GET", "/" + slow_name) in snapshot_requests(), "Slow transfer never started", 30)
             def pause_current_row():
                 try:
@@ -678,7 +678,8 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             assert pick(queue_window, "Add downloads", {"Button"}).is_enabled()
             pick(queue_window, "Rename queue: Later", {"Button"})
             pick(queue_window, "Delete queue: Later", {"Button"})
-            pick(queue_window, "Files in the queue", {"TabItem", "Button"}, timeout=30)
+            # Wide Original presents both sections with a genuine heading; only compact mode uses tabs.
+            pick(queue_window, "Files in the queue", {"TabItem", "Button", "Header", "Heading", "Text"}, timeout=30)
             pick(queue_window, "Add downloads", {"Button"}).click_input()
             pick(queue_window, "Import downloads", {"Text", "Group", "Pane"}, timeout=30)
             import_action = pick(queue_window, "Import selected", {"Button"}, timeout=30)
@@ -770,8 +771,8 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                     review = chrome_handoff(chrome, prepared_extension, prepared_manifest, uri, env, root, wait_review, route=route)
                     pick(review, "Select all visible", {"CheckBox"}, timeout=30).click_input()
                     pick(review, "Add to queue", {"CheckBox"}, timeout=30).click_input()
-                    review_closes("Add selected to queue")
                     expected_urls = batch_urls(route)
+                    review_closes(f"Add {len(expected_urls)} downloads to queue")
                     def exact_batch_was_held():
                         try:
                             snapshot = json.loads(state.read_text(encoding="utf-8"))
@@ -791,7 +792,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             review = send_browser_links()
             pick(review, "Hide HTML and web pages", {"CheckBox"}, timeout=30)
             pick(review, "Select all visible", {"CheckBox"}, timeout=30).click_input()
-            review_closes("Start selected now")
+            review_closes("Start download")
             def review_bytes_match():
                 path = downloads / review_name
                 try:
@@ -807,7 +808,7 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             pick(review, "Add to queue", {"CheckBox"}, timeout=30).click_input()
             # Earlier in this same test we created one named queue, "Later".
             pick(review, "Queue", {"ComboBox"}, timeout=30)
-            review_closes("Add selected to queue")
+            review_closes("Add download to queue")
             pick(window, "Select " + review_queued, {"CheckBox"}, timeout=30)
             def selected_queue_was_saved():
                 try:

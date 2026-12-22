@@ -29,6 +29,9 @@
   'Active downloads pause; progress stays.':'دانلودهای فعال متوقف می‌شوند و پیشرفتشان حفظ می‌شود.',
   'Add downloads':'افزودن دانلودها',
   'Add from clipboard':'افزودن از کلیپ‌بورد',
+  'Add download to queue':'افزودن دانلود به صف',
+  'Start {n} downloads':'شروع {n} دانلود',
+  'Add {n} downloads to queue':'افزودن {n} دانلود به صف',
   'Add selected to queue':'افزودن موارد انتخابی به صف',
   'Add to queue':'افزودن به صف',
   'Add to queue…':'افزودن به صف…',
@@ -104,6 +107,15 @@
   'Classic':'کلاسیک',
   'Clear completed list':'پاک کردن فهرست دانلودهای کامل',
   'Clear schedule':'پاک کردن زمان‌بندی',
+  'Actions':'عملیات',
+  'Scheduling help':'راهنمای زمان‌بندی',
+  'Scheduled starts require the app to be open and awake.':'برای شروع زمان‌بندی‌شده، برنامه باید باز و دستگاه روشن باشد.',
+  'Unsaved schedule changes':'تغییرات ذخیره نشده زمان‌بندی',
+  'Choose a different stop time.':'زمان توقف دیگری انتخاب کنید.',
+  'Choose at least one weekday.':'حداقل یک روز هفته را انتخاب کنید.',
+  'Stop and clear schedule':'توقف و پاک کردن زمان‌بندی',
+  'Move download up':'انتقال دانلود به بالا',
+  'Move download down':'انتقال دانلود به پایین',
   'Clear selection':'لغو انتخاب‌ها',
   'Close':'بستن',
   'Close Add URLs':'بستن پنجرهٔ افزودن لینک‌ها',
@@ -564,6 +576,12 @@
   return false;
  }
  function languageCopy(raw,node,attr) {
+  const action=raw.match(/^(Start (\d+) downloads|Add (\d+) downloads to queue)$/);
+  if(action){
+   const key=action[2]?'Start {n} downloads':'Add {n} downloads to queue';
+   const template=language==='fa'?fa.get(key):window.ywdLocaleCopy?.[language]?.get(key);
+   if(template)return template.replace('{n}',new Intl.NumberFormat(language).format(Number(action[2]||action[3])));
+  }
   const designCatalog=window.ywdDesignV2LocaleCopy?.[language];
   if(designCatalog&&(document.documentElement.dataset.interfaceDesign==='v2'||node.id==='queue-global-limit'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker'))){
    const asciiDigits=raw.replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c)%10));

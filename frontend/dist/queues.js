@@ -58,6 +58,12 @@
  const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&matchMedia('(min-width:1100px)').matches||
    manager.classList.contains('queue-original-page')&&matchMedia('(min-width:1280px)').matches;
  let currentTab=0;
+ const sectionHeadings=queueTabs.map((tab,i)=>{
+   const panel=byId(tab.getAttribute('aria-controls'));
+   const heading=el('h4','queue-split-heading',i?'Files in the queue':'Schedule');
+   heading.id=panel.id+'-heading';heading.hidden=true;
+   panel.prepend(heading);return heading;
+ });
  const scheduleTimeZone=()=>scheduleMode.checked?(currentQueue()?.weeklySchedule?.timeZone||scheduleZone):scheduleZone;
 
  const pad=n=>String(n).padStart(2,'0');
@@ -68,9 +74,15 @@
  function showTab(index,focus=false){
    currentTab=index;
    const split=twoColumnQueue();
+   const showSections=split&&manager.classList.contains('queue-original-page');
+   byId('queue-tabs').hidden=showSections;
    queueTabs.forEach((tab,i)=>{
      tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=i===index?0:-1;
-     byId(tab.getAttribute('aria-controls')).hidden=!split&&i!==index;
+     const panel=byId(tab.getAttribute('aria-controls'));
+     panel.hidden=!split&&i!==index;
+     sectionHeadings[i].hidden=!showSections;
+     panel.setAttribute('role',showSections?'region':'tabpanel');
+     panel.setAttribute('aria-labelledby',showSections?sectionHeadings[i].id:tab.id);
    });
    byId('queue-schedule-actions').hidden=!split&&index!==0;
    if(!split&&index!==0)toggleCalendar(false);
@@ -197,6 +209,7 @@
    autoDate.hidden=!date;
    autoDate.style.display=date?'':'none';
    updateOnceNote();
+   if(savedScheduleDraft)updateScheduleDraft();
  }
  function updateOnceNote(){
    const note=byId('queue-once-default-note');
@@ -206,8 +219,9 @@
    const weekly=q?.weeklySchedule;
    if(weekly?.weekdays?.length){
      const days=[...weekly.weekdays].sort((a,b)=>a-b).map(i=>dayNames[i]?.slice(0,3)).filter(Boolean);
-     return `Repeats ${days.join(', ')} · ${[weekly.localTime&&'start '+weekly.localTime,weekly.endLocalTime&&'stop '+weekly.endLocalTime].filter(Boolean).join(' → ')} (${weekly.timeZone})`+
-        (weekly.nextAt?` · Next (local): ${localFormat.format(new Date(weekly.nextAt))}`:'');
+     const range=weekly.localTime&&weekly.endLocalTime?weekly.localTime+' – '+weekly.endLocalTime+(weekly.endLocalTime<weekly.localTime?' (next day)':''):[weekly.localTime&&'start '+weekly.localTime,weekly.endLocalTime&&'stop '+weekly.endLocalTime].filter(Boolean).join('');
+     return `Repeats ${days.join(', ')} · ${range}`+
+        (weekly.nextAt?` · Next ${weekly.localTime?'start':'stop'} (local): ${localFormat.format(new Date(weekly.nextAt))}`:'');
    }
    return [q?.scheduledAt&&'Starts '+localFormat.format(new Date(q.scheduledAt)),q?.stopAt&&'Stops '+localFormat.format(new Date(q.stopAt))].filter(Boolean).join(' · ')||'No schedule set.';
  }
@@ -347,6 +361,7 @@
    if(timelineDrag&&(!sameTimelineDraft(timelineDrag)||busy))finishTimelineDrag(false);
    const times=previewEdges.map(edge=>edge.toggle.checked?edge.clock.value:'');
    const [a,b]=times.map(time=>time?minutes(time):null);
+   updateScheduleDraft();
    const key=times.join('|')+'|'+busy;
    if(key===schedulePreviewKey)return;
    schedulePreviewKey=key;
@@ -378,6 +393,29 @@
    byId('queue-timeline-next').hidden=!overnight;
    schedulePreview.hidden=a===null&&b===null;
  }
+ let savedScheduleDraft='';
+ const scheduleDraftKey=()=>JSON.stringify([scheduleMode.checked,startEnabled.checked?scheduleTime.value:'',endEnabled.checked?endTime.value:'',
+   scheduleMode.checked?'':scheduleDate.value,scheduleMode.checked?dayInputs.filter(x=>x.checked).map(x=>x.value):[]]);
+ const draftStatus=el('p','queue-note queue-draft-state');
+ draftStatus.id='queue-draft-status';
+ byId('queue-current').after(draftStatus);
+ const liveNotice=el('p','queue-note','Scheduled starts require the app to be open and awake.');
+ byId('queue-timezone').parentElement.after(liveNotice);
+ const policy=el('details','queue-schedule-policy');
+ policy.append(el('summary','','Scheduling help'));
+ byId('queue-schedule-note').before(policy);policy.append(byId('queue-schedule-note'),byId('queue-clock-note'));
+ function updateScheduleDraft(){
+   const changed=savedScheduleDraft!==scheduleDraftKey();
+   const sameTime=startEnabled.checked&&endEnabled.checked&&scheduleTime.value===endTime.value;
+   const noDays=scheduleMode.checked&&!dayInputs.some(input=>input.checked);
+   draftStatus.hidden=!changed;
+   const caption=sameTime?'Choose a different stop time.':noDays?'Choose at least one weekday.':'Unsaved schedule changes';
+   if(draftStatus.dataset.caption!==caption){draftStatus.dataset.caption=caption;draftStatus.textContent=caption;}
+   draftStatus.dataset.invalid=String(sameTime||noDays);
+   const button=byId('queue-set');
+   if(button)button.disabled=busy||!currentQueue()||sameTime||noDays||(!startEnabled.checked&&!endEnabled.checked)||(!scheduleMode.checked&&startEnabled.checked&&!jobs.some(j=>j.queueId===managerPicker.value&&j.queueHeld))||(scheduleMode.checked&&!api?.ScheduleQueueWeekly);
+ }
+ for(const day of dayInputs)day.addEventListener('change',updateScheduleDraft);
  function updateScheduleMode(){
    const repeat=scheduleMode.checked;
    byId('queue-timezone').textContent=scheduleTimeZone();
@@ -439,6 +477,7 @@
    startControls.set(weekly?.localTime||(start?timeText(start):'09:00'));
    endControls.set(weekly?.endLocalTime||(end?timeText(end):'18:00'));
    for(const input of dayInputs)input.checked=weekly?.weekdays?.includes(Number(input.value))||false;
+   savedScheduleDraft=scheduleDraftKey();
    updateScheduleMode();
  }
  byId('queue-mode-once').onchange=scheduleMode.onchange=startEnabled.onchange=endEnabled.onchange=()=>renderManager();
@@ -542,7 +581,7 @@
    if (open) {createName.focus();if(editing)createName.select()}
  }
  newQueue.onclick=()=>{setFeedback(manager,'');toggleCreate(createForm.hidden||!!renameID)};
- byId('queue-create-cancel').onclick=()=>{const invoker=queueRows.get(renameID)?.rename||newQueue;toggleCreate(false);invoker.focus()};
+ byId('queue-create-cancel').onclick=()=>{const invoker=queueRows.get(renameID)?.rename||(newQueue.hidden?selectedQueueButton():newQueue);toggleCreate(false);invoker.focus()};
  createForm.onsubmit=event=>{
    event.preventDefault();
    const queueName=createName.value.trim();
@@ -868,6 +907,7 @@
    return seconds>=60?Math.ceil(seconds/60)+' min':seconds+' s';
  }
  let memberRows=[];
+ members.closest('table').querySelector('thead th:last-child').textContent='Actions';
  function renderMembers(q,downloads){
    const key=JSON.stringify([q?.id,downloads.map(j=>[j.id,j.fileName])]);
    let refocus=null;
@@ -898,7 +938,7 @@
          const button=el('button','secondary-btn');button.type='button';button.append(icon(delta<0?'arrow-up':'arrow-down'));
          button.dataset.job=job.id;button.dataset.move=String(delta);button.dataset.end=String(atEnd);
          button.setAttribute('aria-label',`Move ${job.fileName} ${direction}`);
-         button.title=`Move ${direction}`;button.onclick=()=>void moveMember(q.id,job.id,delta);
+         button.title=`Move download ${direction}`;button.onclick=()=>void moveMember(q.id,job.id,delta);
          actions.append(button);controls.push(button);
        }
        const remove=el('button','secondary-btn');remove.type='button';remove.append(icon('close'));remove.dataset.job=job.id;remove.dataset.move='remove';
@@ -907,6 +947,7 @@
          await call('RemoveFromQueue',[job.id]);await refreshFromBackend();
          setFeedback(manager,'Removed from this queue. Files and progress kept.');
        });
+       remove.classList.add('queue-member-remove');
        actions.append(remove);actionCell.append(actions);
        row.append(name,size,status,eta,actionCell);
        return {row,size,status,eta,controls,remove};
@@ -920,11 +961,15 @@
        empty.append(content);empty.colSpan=5;row.append(empty);members.append(row);
      }
    }
+   const etas=downloads.map(job=>job.status==='queued'&&job.queueRetryAt&&!job.queueHeld?'in '+formatDelay(job.queueRetryAt):job.total>0&&!job.queueHeld?formatETA(job):'—');
+   const hasETA=etas.some(value=>value!=='—');
+   members.closest('table').classList.toggle('queue-no-eta',!hasETA);
+   members.querySelector('.queue-file-empty')?.setAttribute('colspan',hasETA?'5':'4');
    for(const [i,job] of downloads.entries()){
      const row=memberRows[i];
      row.row.draggable=!busy&&downloads.length>1&&typeof api?.MoveQueueJob==='function';
      const progress=job.status==='downloading'&&job.total>0?` · ${percent(job)}%`:'';
-     const eta=job.status==='queued'&&job.queueRetryAt&&!job.queueHeld?'in '+formatDelay(job.queueRetryAt):formatETA(job);
+     const eta=etas[i];
      const text=[formatSize(job.total),displayStatus(job)+progress,eta];
      for(const [j,cell] of [row.size,row.status,row.eta].entries())if(cell.textContent!==text[j])cell.textContent=text[j];
      for(const button of row.controls)button.disabled=busy||button.dataset.end==='true'||!api?.MoveQueueJob;
@@ -1107,14 +1152,16 @@
    renderImport(q);
    hydrateSchedule(q);renderRetry(q);
    updateScheduleMode();
-   byId('queue-current').textContent=scheduleDisplay(q)+(canStop&&scheduled?' · Stop queue also clears this schedule.':'');
+   byId('queue-current').textContent=scheduleDisplay(q);
    const clear=byId('queue-clear'), start=byId('queue-start'), stop=byId('queue-stop');
    clear.disabled=busy||!scheduled||!(api?.ScheduleQueueWindow||api?.ScheduleQueue);
    start.disabled=busy||!api?.StartQueue||!(waiting||paused);
    stop.disabled=busy||!api?.StopQueue||!canStop;
    // A pending schedule is not an active transfer. Keep the two actions
    // distinct; only Stop has the combined stop-and-clear semantics.
-   stop.title=canStop?'Pause this queue and cancel its scheduled start':'No running or released downloads. Use Clear schedule to disable a schedule.';
+   const stopLabel=canStop&&scheduled?'Stop and clear schedule':'Stop queue';
+   if(stop.dataset.caption!==stopLabel){stop.dataset.caption=stopLabel;stop.querySelector('span').textContent=stopLabel;}
+   stop.title=canStop?'Pause this queue and clear its schedule':'No running or released downloads. Use Clear schedule to disable a schedule.';
    byId('queue-start-label').textContent=modernWorkspace()?'Start queue':paused?'Start / resume selected queue':'Start selected queue';
    start.hidden=false;stop.hidden=false;
    stop.classList.toggle('primary-btn',canStop);
@@ -1123,10 +1170,11 @@
    start.classList.toggle('secondary-btn',canStop);
    byId('queue-schedule-settings').disabled=busy||!q;
    scheduleMode.disabled=!api?.ScheduleQueueWeekly;
-   byId('queue-set').disabled=busy||!q||(!startEnabled.checked&&!endEnabled.checked)||(!scheduleMode.checked&&startEnabled.checked&&!waiting)||(scheduleMode.checked&&!api?.ScheduleQueueWeekly);
+   updateScheduleDraft();
    endEnabled.disabled=busy||!api?.ScheduleQueueWindow;
 
    newQueue.disabled=busy||!api?.CreateQueue;
+   newQueue.hidden=modernWorkspace()&&!empty;
  }
  function sync(next) {
    // The independent native scheduler receives a narrow read-only State

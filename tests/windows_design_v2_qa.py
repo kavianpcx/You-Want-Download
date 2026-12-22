@@ -533,10 +533,8 @@ def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
                     if mode=='compact-dropdown':
                         size=resize(r,580,450)
                         assert size[0]<=610 and size[1]<=480, f'Native companion could not enter compact layout: {size}'
-                        click(r,'Filters',('Button',),False,15)
                         click(r,'Select all visible',('CheckBox',),True,15)
-                        click(r,'Filters',('Button',),False,10)
-                        pick(r,'Start selected now',('Button',),True,10)
+                        pick(r,f'Start {len(links)} downloads',('Button',),True,10)
                         pic(r,'04-native-browser-import-compact')
                         click(r,'Import settings',('Button',),False,15)
                         click(r,'Add to queue',('CheckBox',),True,10)
@@ -554,7 +552,7 @@ def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
                         pick(r,'Add to queue',('CheckBox',),True,10)
                         send_keys('{ESC}')
                         pick(r,'Import settings',('Button',),False,10)
-                        pick(r,'Add selected to queue',('Button',),True,10)
+                        pick(r,f'Add {len(links)} downloads to queue',('Button',),True,10)
                     elif mode in ('50','180','200'):
                         click(r,'Select all visible',('CheckBox',),True,20)
                         wait(lambda:any((mode+' selected') in x.window_text() for x in r.descendants(control_type='Text')),mode+' distinct links did not become selected',15)
@@ -1187,7 +1185,7 @@ def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
                     observe('Cleared the filter',query='',history='paging')
                     action(w,'Add URL');click(w,'Paste links',('Edit',),True,5)
                     clipboard(w,host+'/new-visual-proof.zip');send_keys('^v')
-                    button=pick(w,'Start selected now',('Button',),True,5)
+                    button=pick(w,'Start download',('Button',),True,5)
                     wait(button.is_enabled,'Add request not enabled',5);button.click_input()
                     observe('Request pending while the tail is held',phase='add-pending',history='paging',pending=True)
                     fingerprints.append(pic(w,'instant-05-add-awaiting-confirmation-qa-fixture'))

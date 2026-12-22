@@ -147,8 +147,8 @@
    state.textContent='No matching links';list.querySelector('section').append(state);
    const summary=document.createElement('div');summary.className='v2-review-summary';
    const subtotal=document.createElement('span');subtotal.className='v2-review-subtotal';subtotal.setAttribute('aria-live','polite');
-   summary.append(svgPath('M8 12l2.5 2.5L16 9M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20Z'),subtotal);
-   footer.prepend(summary);
+   summary.append(subtotal);
+   footer.querySelector('.review-selection').append(summary);
    const windowControls=document.createElement('button');windowControls.type='button';
    windowControls.className='v2-review-close';windowControls.title='Close';
    windowControls.setAttribute('aria-label','Close');

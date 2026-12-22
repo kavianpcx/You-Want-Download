@@ -299,3 +299,9 @@ html[data-interface-design=v2] .review-list>section:hover{
 @media (forced-colors:active){
  html[data-interface-design=v2] .review-list>section{scrollbar-color:auto}
 }
+
+html[data-interface-design=v2] .review-selection{gap:3px}
+html[data-interface-design=v2] .review-selection>.inline{color:var(--v2-text);font-size:12px}
+html[data-interface-design=v2] .review-selection .v2-review-summary{margin:0}
+html[data-interface-design=v2] .review-selection #selection-count{color:var(--v2-secondary);font-size:11px}
+@media(max-width:760px){html[data-interface-design=v2] footer{align-items:center}}

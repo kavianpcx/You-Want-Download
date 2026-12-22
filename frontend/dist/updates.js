@@ -35,6 +35,12 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
   check.disabled = busy || closing;
   install.hidden = !eligible(choice);
   install.disabled = busy || closing || install.hidden;
+  // Original keeps the same check action but installs have clear priority.
+  // V2's existing visual state observer provides its own presentation.
+  if (document.documentElement.dataset.interfaceDesign !== 'v2') {
+   check.classList.toggle('primary-btn', install.hidden);
+   check.classList.toggle('secondary-btn', !install.hidden);
+  }
   for (const button of [yes, no]) button.setAttribute('aria-disabled', String(busy || closing));
   yes.hidden = !availableVersion(choice) || closing;
   yes.textContent = eligible(choice) ? 'Update now' : 'Open releases';

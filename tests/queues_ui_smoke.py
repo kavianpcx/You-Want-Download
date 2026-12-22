@@ -246,8 +246,15 @@ def run(port):
         expect(manager.get_by_text("Automatic retry disabled.")).to_be_visible()
         manager.get_by_role("tab", name="Files in the queue").click()
         table = manager.get_by_role("table", name="Downloads in selected queue")
-        for heading in ["File name","Size","Status","Time left"]:
+        for heading in ["File name","Size","Status","Actions"]:
             expect(table.get_by_role("columnheader",name=heading)).to_be_visible()
+        expect(table.get_by_role("columnheader",name="Time left")).not_to_be_visible()
+        # A known-size live job should restore the ETA column, not remount rows.
+        page.evaluate("""() => {let item=test.items.find(i=>i.fileName==='Two.zip');item._original={...item};Object.assign(item,{status:'downloading',queueHeld:false,total:1000,downloaded:100,speed:100});window.syncNamedQueueState({queues:test.queues,items:test.items})}""")
+        expect(table.get_by_role("columnheader",name="Time left")).to_be_visible()
+        expect(table.get_by_role("cell",name="9 s")).to_be_visible()
+        page.evaluate("""() => {let item=test.items.find(i=>i.fileName==='Two.zip');const original=item._original;for(const k of Object.keys(item))delete item[k];Object.assign(item,original);window.syncNamedQueueState({queues:test.queues,items:test.items})}""")
+        expect(table.get_by_role("columnheader",name="Time left")).not_to_be_visible()
         expect(manager.get_by_role("button",name="Add links",exact=True)).to_have_count(0)
         manager.get_by_role("button", name="Add downloads", exact=True).click()
         import_dialog=page.get_by_role("dialog",name="Import downloads")

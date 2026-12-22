@@ -100,14 +100,14 @@ def run(port):
         dialog.get_by_role("button",name="Choose another folder").click()
         expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/chosen/downloads")
         screenshot = os.environ.get("PASTED_LINKS_SCREENSHOT")
-        assert dialog.get_by_role("button",name="Start selected now").evaluate(
+        assert dialog.get_by_role("button",name="Start download").evaluate(
             "button => button.getBoundingClientRect().bottom <= innerHeight"
         )
         if screenshot:
             page.set_viewport_size({"width":790,"height":680})
             dialog.screenshot(path=screenshot)
             page.set_viewport_size({"width":790,"height":580})
-        dialog.get_by_role("button",name="Start selected now").click()
+        dialog.get_by_role("button",name="Start download").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("fixture.downloads") == [{"urls":["https://files.example/one.zip"],"directory":"/chosen/downloads"}]
         page.locator("#new-download").click()
@@ -127,7 +127,7 @@ def run(port):
         expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/downloads")
         field.fill("https://files.example/current.zip https://files.example/tool.exe")
         expect(dialog.get_by_text("2 selected")).to_be_visible()
-        dialog.get_by_role("button",name="Start selected now").click()
+        dialog.get_by_role("button",name="Start 2 downloads").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("fixture.downloads.at(-1)") == {"urls":["https://files.example/current.zip","https://files.example/tool.exe"],"directory":""}
         page.keyboard.press("Control+n")
@@ -135,7 +135,7 @@ def run(port):
         expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/tool.exe")
         dialog.locator("#add-advanced summary").click()
         dialog.locator("#add-filename").fill("renamed.exe")
-        dialog.get_by_role("button",name="Start selected now").click()
+        dialog.get_by_role("button",name="Start download").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("fixture.singles") == [{
             "url":"https://files.example/tool.exe","fileName":"renamed.exe",
@@ -162,7 +162,7 @@ def run(port):
         expect(dialog.locator("#paste-rows li")).to_have_count(200)
         dialog.get_by_role("checkbox", name="Select link 100", exact=True).uncheck()
         expect(dialog.get_by_text("199 selected")).to_be_visible()
-        dialog.get_by_role("button", name="Start selected now").click()
+        dialog.get_by_role("button", name="Start 199 downloads").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("fixture.downloads.at(-1).urls") == [
             f"https://files.example/{i}.fixtureext" for i in range(200) if i != 99

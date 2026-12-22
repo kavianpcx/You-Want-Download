@@ -5,6 +5,15 @@
  'use strict';
  const locales = ['es','tr','ar','fr','de','ja','ko','zh-Hans'];
  const rows = `
+Actions|Acciones|İşlemler|الإجراءات|Actions|Aktionen|操作|작업|操作
+Scheduled starts require the app to be open and awake.|Los inicios programados requieren que la aplicación esté abierta y activa.|Zamanlanmış başlangıçlar için uygulamanın açık ve uyanık olması gerekir.|يتطلب بدء التنزيل المجدول أن يكون التطبيق مفتوحًا والجهاز مستيقظًا.|Les démarrages planifiés nécessitent que l’application soit ouverte et active.|Geplante Starts erfordern eine geöffnete App und ein waches Gerät.|予約開始にはアプリが開いていてデバイスが起動している必要があります。|예약 시작을 위해 앱이 열려 있고 기기가 깨어 있어야 합니다.|计划启动要求应用保持打开且设备处于唤醒状态。
+Scheduling help|Ayuda de programación|Zamanlama yardımı|مساعدة الجدولة|Aide à la planification|Zeitplanhilfe|スケジュールのヘルプ|예약 도움말|计划帮助
+Unsaved schedule changes|Cambios de programación sin guardar|Kaydedilmemiş zamanlama değişiklikleri|تغييرات الجدولة غير المحفوظة|Modifications de planification non enregistrées|Nicht gespeicherte Zeitplanänderungen|未保存のスケジュール変更|저장되지 않은 예약 변경 사항|未保存的计划更改
+Choose a different stop time.|Elige otra hora de parada.|Farklı bir durdurma saati seçin.|اختر وقت توقف آخر.|Choisissez une autre heure d’arrêt.|Wählen Sie eine andere Stoppzeit.|異なる停止時刻を選択してください。|다른 중지 시간을 선택하세요.|请选择其他停止时间。
+Choose at least one weekday.|Elige al menos un día de la semana.|En az bir gün seçin.|اختر يومًا واحدًا على الأقل من الأسبوع.|Choisissez au moins un jour de la semaine.|Wählen Sie mindestens einen Wochentag.|曜日を少なくとも1つ選択してください。|요일을 하나 이상 선택하세요.|请至少选择一个星期中的日期。
+Stop and clear schedule|Detener y borrar programación|Durdur ve zamanlamayı temizle|إيقاف ومسح الجدولة|Arrêter et effacer la planification|Stoppen und Zeitplan löschen|停止してスケジュールを消去|중지하고 예약 지우기|停止并清除计划
+Move download up|Subir descarga|İndirmeyi yukarı taşı|نقل التنزيل لأعلى|Déplacer le téléchargement vers le haut|Download nach oben verschieben|ダウンロードを上へ移動|다운로드 위로 이동|上移下载
+Move download down|Bajar descarga|İndirmeyi aşağı taşı|نقل التنزيل لأسفل|Déplacer le téléchargement vers le bas|Download nach unten verschieben|ダウンロードを下へ移動|다운로드 아래로 이동|下移下载
 Retry pending|Reintento pendiente|Yeniden deneme bekleniyor|بانتظار إعادة المحاولة|Nouvelle tentative en attente|Erneuter Versuch ausstehend|再試行待ち|재시도 대기 중|等待重试
 Settings|Ajustes|Ayarlar|الإعدادات|Paramètres|Einstellungen|設定|설정|设置
 App language|Idioma de la aplicación|Uygulama dili|لغة التطبيق|Langue de l’application|App-Sprache|アプリの言語|앱 언어|应用语言
@@ -35,6 +44,10 @@ Queue settings|Ajustes de la cola|Kuyruk ayarları|إعدادات قائمة ا�
 Add URL|Añadir URL|URL ekle|أضف رابطًا|Ajouter une URL|URL hinzufügen|URL を追加|URL 추가|添加网址
 Add URLs|Añadir URL|URL’ler ekle|أضف روابط|Ajouter des URL|URLs hinzufügen|URL を追加|URL 추가|添加多个网址
 Paste links|Pegar enlaces|Bağlantıları yapıştır|الصق الروابط|Coller les liens|Links einfügen|リンクを貼り付け|링크 붙여넣기|粘贴链接
+Start download|Iniciar descarga|İndirmeyi başlat|ابدأ التنزيل|Démarrer le téléchargement|Download starten|ダウンロードを開始|다운로드 시작|开始下载
+Start {n} downloads|Iniciar {n} descargas|{n} indirmeyi başlat|ابدأ {n} تنزيلات|Démarrer {n} téléchargements|{n} Downloads starten|{n} 件のダウンロードを開始|다운로드 {n}개 시작|开始 {n} 个下载
+Add download to queue|Añadir descarga a cola|İndirmeyi kuyruğa ekle|أضف التنزيل إلى قائمة الانتظار|Ajouter le téléchargement à la file|Download zur Warteschlange hinzufügen|ダウンロードをキューに追加|다운로드를 대기열에 추가|将下载加入队列
+Add {n} downloads to queue|Añadir {n} descargas a cola|{n} indirmeyi kuyruğa ekle|أضف {n} تنزيلات إلى قائمة الانتظار|Ajouter {n} téléchargements à la file|{n} Downloads zur Warteschlange hinzufügen|{n} 件のダウンロードをキューに追加|다운로드 {n}개를 대기열에 추가|将 {n} 个下载加入队列
 Start selected now|Iniciar selección ahora|Seçilenleri şimdi başlat|ابدأ المحدد الآن|Démarrer la sélection|Auswahl jetzt starten|選択項目を今すぐ開始|선택 항목 지금 시작|立即开始所选下载
 File name|Nombre del archivo|Dosya adı|اسم الملف|Nom du fichier|Dateiname|ファイル名|파일 이름|文件名
 Start at|Iniciar a las|Başlangıç zamanı|وقت البدء|Démarrer à|Startzeit|開始時刻|시작 시간|开始时间

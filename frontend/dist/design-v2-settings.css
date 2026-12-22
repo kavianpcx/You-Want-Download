@@ -720,3 +720,25 @@ html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .netw
  html[data-interface-design=v2] #settings-screen .setting-card.v2-network-proxy-row>.setting-path{grid-column:2}
  html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .setting-card.v2-network-proxy-row{grid-template-columns:minmax(0,1fr) minmax(0,1.02fr)}
 }
+
+/* Search results have explicit category context rather than an unrelated selected tab. */
+html[data-interface-design=v2] #settings-screen .v2-setting-result-label{font:600 15px/1.35 var(--v2-font);color:var(--v2-text);margin:12px 0 8px}
+html[data-interface-design=v2] #settings-screen .v2-settings-search-neutral.selected{background:transparent;color:var(--v2-secondary);box-shadow:none;border-color:transparent}
+html[data-interface-design=v2] #settings-screen .v2-settings-no-results{display:grid;justify-items:center;gap:12px}
+html[data-interface-design=v2] #settings-screen .v2-settings-no-results[hidden],.v2-switch-actions[hidden]{display:none}
+html[data-interface-design=v2] #settings-form .v2-setting-savebar-retry .save-settings{display:inline-flex}
+.appearance-choice .theme-committed-marker{color:var(--text);font-weight:550}
+.appearance-choice .theme-committed-marker[hidden]{display:none}
+.appearance-choice:has(input:checked){box-shadow:none}
+.v2-mini-window{background:var(--swatch-bg)}
+.v2-mini-rail{background:var(--swatch-rail,var(--swatch-bg))}
+.v2-mini-content{background:var(--swatch-surface,var(--swatch-bg))}
+html:not([data-interface-design=v2]) .appearance-swatch{inline-size:min(100%,104px);block-size:38px;background:var(--swatch-bg)}
+html:not([data-interface-design=v2]) .appearance-swatch::before{display:none}
+html:not([data-interface-design=v2]) .v2-mini-window{grid-template-rows:6px minmax(0,1fr)}
+html:not([data-interface-design=v2]) .v2-mini-content{gap:2px;padding:3px}
+html:not([data-interface-design=v2]) .v2-mini-rail{gap:2px;padding:3px}
+html:not([data-interface-design=v2]) .v2-mini-row{padding-block-end:0}
+html:not([data-interface-design=v2]) .v2-mini-control,.v2-mini-row i{block-size:3px}
+.appearance-choice .theme-preview-marker{font-weight:550;color:var(--accent)}
+.appearance-choice .theme-preview-marker[hidden]{display:none}

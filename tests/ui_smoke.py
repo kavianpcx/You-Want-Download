@@ -142,7 +142,7 @@ def main():
         expect(page.locator('#paste-rows bdi')).to_have_text('https://example.com/my-archive.zip')
         page.locator('#add-advanced summary').click()
         page.locator('#add-checksum').evaluate('(field, value) => { field.value = value; }', 'a' * 64)
-        page.get_by_role('button', name='Start selected now').click()
+        page.get_by_role('button', name='Start download').click()
         assert page.locator('.download-row').count() == 5
         page.get_by_role('grid', name='Downloads').locator('.download-row').first.locator('.file-text').click()
         assert page.locator('#details').is_visible()

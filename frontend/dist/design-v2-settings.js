@@ -8,6 +8,8 @@
  const button=(copy,fn,classes='secondary-btn')=>{const b=node('button',copy,classes);b.type='button';b.addEventListener('click',fn);return b};
  const languageOrder=['fa','es','tr','ar','fr','de','ja','ko','zh-Hans'];
  const newCopy={
+ "Preview":["پیش‌نمایش","Vista previa","Önizleme","معاينة","Aperçu","Vorschau","プレビュー","미리보기","预览"],
+ "Proxy changes not applied.":["تغییرات پروکسی اعمال نشده‌اند.","Cambios de proxy sin aplicar.","Proxy değişiklikleri uygulanmadı.","لم تُطبَّق تغييرات الوكيل.","Modifications proxy non appliquées.","Proxy-Änderungen nicht angewendet.","プロキシの変更は未適用です。","프록시 변경 사항이 적용되지 않았습니다.","代理更改尚未应用。"],
  "Read links from clipboard":["خواندن لینک‌ها از کلیپ‌بورد", "Leer enlaces del portapapeles", "Panodan bağlantıları oku", "قراءة الروابط من الحافظة", "Lire les liens du presse-papiers", "Links aus der Zwischenablage lesen", "クリップボードからリンクを読む", "클립보드에서 링크 읽기", "读取剪贴板中的链接"],
  "Reads copied links only when Add URL opens.":["لینک‌های کپی‌شده فقط هنگام باز کردن «افزودن لینک» خوانده می‌شوند.", "Lee los enlaces copiados solo al abrir Añadir URL.", "Kopyalanan bağlantıları yalnızca URL Ekle açıldığında okur.", "يقرأ الروابط المنسوخة فقط عند فتح «إضافة رابط».", "Lit les liens copiés uniquement à l’ouverture d’Ajouter une URL.", "Liest kopierte Links nur beim Öffnen von „URL hinzufügen“.", "「URL を追加」を開いたときだけコピー済みリンクを読みます。", "URL 추가를 열 때만 복사한 링크를 읽습니다.", "仅在打开“添加链接”时读取已复制的链接。"],
  "Send links from a supported Chromium browser.":["از مرورگرهای سازگار با کرومیوم لینک بفرستید.", "Envía enlaces desde un navegador Chromium compatible.", "Desteklenen bir Chromium tarayıcıdan bağlantı gönderin.", "أرسل الروابط من متصفح Chromium مدعوم.", "Envoyez des liens depuis un navigateur Chromium compatible.", "Links aus einem unterstützten Chromium-Browser senden.", "対応する Chromium ブラウザーからリンクを送信します。", "지원되는 Chromium 브라우저에서 링크를 보냅니다.", "从受支持的 Chromium 浏览器发送链接。"],
@@ -124,7 +126,7 @@
  }
  function install(){
   if(!by('appearance-settings')||window.ywdQueueCompanion||window.ywdPropertiesCompanion)return;
-  const existing=by('v2-design-picker'); if(existing){if(root.dataset.interfaceDesign!=='v2'||document.querySelector('.v2-settings-nav'))return; existing.remove();document.querySelector('.v2-update-design')?.remove();}
+  const existing=by('v2-design-picker'); if(existing){if(root.dataset.interfaceDesign!=='v2'||document.querySelector('.v2-settings-nav'))return; existing.remove();}
   const api=window.go?.main?.App, v2=root.dataset.interfaceDesign==='v2';
   for(let i=0;i<languageOrder.length;i++){const map=window.ywdDesignV2LocaleCopy?.[languageOrder[i]]||window.ywdLocaleCopy?.[languageOrder[i]];if(map)for(const [key,names] of Object.entries(newCopy))if(!map.has(key))map.set(key,names[i])}
   const choice=node('fieldset',null,'appearance-field');choice.id='v2-design-picker';
@@ -140,28 +142,48 @@
     const info=node('span',null,'v2-design-info'), heading=node('span',null,'v2-design-option-heading');
     const title=own(node('strong',caption),caption), help=own(node('span',null,'v2-design-help'),description);
     title.id='v2-design-name-'+key;help.id='v2-design-help-'+key;
-    const marker=node('span',null,'v2-design-marker');marker.setAttribute('aria-hidden','true');
+    
     const badges=node('span',null,'v2-design-badges'), descriptions=[help.id];
     const addBadge=(copy,classes)=>{
      const badge=own(node('span',null,classes),copy);badge.id='v2-design-'+key+'-'+classes;badges.append(badge);descriptions.push(badge.id);
     };
-    if(key==='original')addBadge('Default design','v2-design-default');
+    
     if(current)addBadge('In use','v2-design-active');
     b.setAttribute('aria-labelledby',title.id);b.setAttribute('aria-describedby',descriptions.join(' '));
     b.setAttribute('aria-pressed',String(current));if(current)b.disabled=true;
-    heading.append(title,marker);info.append(heading,help);if(badges.children.length)info.append(badges);
+    heading.append(title);info.append(heading,help);if(badges.children.length)info.append(badges);
     b.append(designPreview(key),info);options.append(b);
   }
   choice.append(options);
   const appearance=by('appearance-settings');
+  const paintThemeCards=()=>{
+   const dirty=window.ywdAppearance?.themeDirty();
+   const committed=window.ywdAppearance?.committedTheme();
+   for(const field of appearance.querySelectorAll('input[name=app-theme]')){
+    const name=field.parentElement;
+    const caption=name.querySelector('.appearance-choice-caption');
+    let marker=caption.querySelector('.theme-committed-marker');
+    if(!marker){marker=own(node('small',null,'theme-committed-marker'),'In use');caption.append(marker);}
+    marker.hidden=!(dirty&&field.value===committed);
+    let previewMarker=caption.querySelector('.theme-preview-marker');
+    if(!previewMarker){previewMarker=own(node('small',null,'theme-preview-marker'),'Preview');caption.append(previewMarker);}
+    previewMarker.hidden=!(dirty&&field.checked);
+    name.classList.toggle('theme-previewed',Boolean(dirty&&field.checked));
+   }
+   appearance.classList.toggle('theme-preview-active',Boolean(dirty));
+   labels();
+  };
+  window.addEventListener('ywd-appearance-state',paintThemeCards);paintThemeCards();
+  for(const swatch of appearance.querySelectorAll('.appearance-swatch'))swatch.replaceChildren(swatchWindow());
+
+  const clipboardInfo=by('settings-autopaste')?.closest('.setting-card')?.querySelector('.setting-info');
+  if(clipboardInfo){
+   own(clipboardInfo.querySelector('h2'),'Read URL from clipboard when adding');
+   own(clipboardInfo.querySelector('p'),'Reads copied links only when Add URL opens.');
+   clipboardInfo.closest('[data-setting-group]')?.querySelector('.setting-foot')?.remove();
+  }
   const heading=by('appearance-heading');
   if(heading?.parentNode===appearance)heading.after(choice);else appearance.prepend(choice);
-  if(!v2){
-   const update=node('section',null,'update-card v2-update-design'), copy=node('div',null,'update-copy');
-   copy.append(own(node('h2','Try Design Version 2'),'Try Design Version 2'));
-   copy.append(own(button('Try Design Version 2',()=>showPicker('v2',api)),'Try Design Version 2'));
-   update.append(copy);by('updates-screen').append(update);
-  }
   labels();new MutationObserver(labels).observe(root,{attributes:true,attributeFilter:['lang']});
   if(!v2){if(api?.InterfaceDesign)originalAppearance();return;}
   modernSettings();modernUpdates();modernQueueWorkspace();
@@ -249,7 +271,7 @@
   const searchFrame=node('div',null,'v2-settings-search');searchFrame.append(sharedIcon('magnify'),search);
   const navLabel=node('div',null,'v2-settings-nav-heading'), shellTitle=by('settings-screen').querySelector('.screen-heading h1');
   navLabel.append(sharedIcon('settings'),shellTitle);nav.prepend(navLabel,searchFrame);
-  const missing=own(node('p','No settings found','v2-settings-no-results'),'No settings found');missing.hidden=true;container.append(missing);
+  const missing=node('div',null,'v2-settings-no-results');missing.append(own(node('p','No settings found'),'No settings found'),own(button('Clear search',()=>{search.value='';filter();search.focus();}),'Clear search'));missing.hidden=true;container.append(missing);
   if(!currentAppearance){
    const appearance=own(node('button','Appearance','settings-tab'),'Appearance');
    appearance.type='button';appearance.dataset.settingsTab='appearance';appearance.setAttribute('role','tab');appearance.setAttribute('aria-selected','false');
@@ -292,7 +314,7 @@
   headingLine.append(crumb,divider,heading);sectionHeader.append(headingLine,subtitle);
   container.prepend(sectionHeader);
   const descriptions={
-   general:'Manage startup, clipboard, browser and language preferences.',
+   general:'',
    appearance:'',
    downloads:'',
    save:'',
@@ -305,11 +327,11 @@
   paintSection();
   const controls=id=>{const item=by(id);return item.closest('.setting-card')};
   const clipboardFoot=group('general').querySelector('.setting-foot');
-  if(clipboardFoot){
+  if(group('general')){
    const info=controls('settings-autopaste').querySelector('.setting-info');
    own(info.querySelector('h2'),'Read links from clipboard');
    own(info.querySelector('p'),'Reads copied links only when Add URL opens.');
-   clipboardFoot.remove();
+   clipboardFoot?.remove();
   }
   own(controls('browser-ext-setup').querySelector('.setting-info p'),'Send links from a supported Chromium browser.');
   controls('settings-concurrency').after(controls('settings-segments'));
@@ -323,12 +345,13 @@
   const language=node('select');language.id='v2-settings-language';language.setAttribute('aria-label','App language');language.setAttribute('data-native-select','');language.setAttribute('data-v2-enhanced-select','');
   for(const field of hidden.querySelectorAll('input')){const opt=node('option',field.parentElement.querySelector('span').textContent);opt.value=field.value;opt.lang=field.value;language.append(opt)}
   language.value=root.lang;
-  language.addEventListener('change',()=>{const field=[...hidden.querySelectorAll('input')].find(x=>x.value===language.value);if(field){field.checked=true;field.dispatchEvent(new Event('change',{bubbles:true}));void saveSettings();}});
+  language.addEventListener('change',()=>{const field=[...hidden.querySelectorAll('input')].find(x=>x.value===language.value);if(field){field.checked=true;field.dispatchEvent(new Event('change',{bubbles:true}));void saveSettings('language');}});
   const languageRow=node('div',null,'setting-card');const instructions=node('div',null,'setting-info');instructions.append(node('h2','App language'),node('p','Change the interface language.'));languageRow.append(instructions,language);group('general').append(languageRow);
   new MutationObserver(()=>{if(language.value!==root.lang){language.value=root.lang;language.dispatchEvent(new Event('ywd:select-refresh'));}}).observe(root,{attributes:true,attributeFilter:['lang']});
-  const themeActions=node('div',null,'v2-switch-actions');themeActions.append(own(button('Revert',()=>{window.ywdAppearance?.discard();showSettingsDraft()}),'Revert'),own(button('Keep',()=>void saveSettings(),'primary-btn'),'Keep'));
+  const themeActions=node('div',null,'v2-switch-actions');themeActions.append(own(button('Revert',()=>{window.ywdAppearance?.discardTheme();showSettingsDraft()}),'Revert'),own(button('Keep',()=>void saveSettings('theme'),'primary-btn'),'Keep'));
   styleSettings.querySelector('fieldset.appearance-field:not(#v2-design-picker)').append(themeActions);
-  for(const swatch of styleSettings.querySelectorAll('.appearance-swatch'))swatch.replaceChildren(swatchWindow());
+  const reflectThemeActions=()=>{themeActions.hidden=!window.ywdAppearance?.themeDirty();};
+  window.addEventListener('ywd-appearance-state',reflectThemeActions);reflectThemeActions();
   const installerInfo=controls('settings-programs-dir').querySelector('.setting-info p');
   if(installerInfo)own(installerInfo,'Used only when Separate software installers is enabled.');
   const installerSplit=by('settings-separate-programs'), installerBrowse=by('choose-programs-dir'), installerPath=by('settings-programs-dir');
@@ -340,7 +363,10 @@
   let saveTimer=0, automaticSave=Promise.resolve();
   const savedIndicator=by('settings-saved-hint'), persistSettings=saveSettings;
   const priorDraftNotice=showSettingsDraft;
-  const reflectStatus=()=>{savedIndicator.parentElement.classList.toggle('v2-setting-savebar-idle',!savedIndicator.textContent.trim());};
+  const reflectStatus=()=>{
+   savedIndicator.parentElement.classList.toggle('v2-setting-savebar-idle',!savedIndicator.textContent.trim());
+   savedIndicator.parentElement.classList.toggle('v2-setting-savebar-retry',savedIndicator.dataset.saveResult==='error'&&hasSettingsDraft()&&!window.ywdAppearance?.themeDirty());
+  };
   showSettingsDraft=function(){
    if(view!=='settings'||settingsSaving)return;
    priorDraftNotice();
@@ -351,12 +377,13 @@
   };
   if(!hasSettingsDraft())savedIndicator.textContent='';
   reflectStatus();
-  saveSettings=async function(){
+  saveSettings=async function(scope='all'){
    if(settingsSaving)return false;
+   if(!hasSettingsDraft())return true;
    savedIndicator.dataset.saveResult='saving';
-   const ok=await persistSettings();
+   const ok=await persistSettings(scope);
    savedIndicator.dataset.saveResult=ok?'saved':'error';
-   if(ok)savedIndicator.textContent=local('Settings saved.');
+   if(ok)savedIndicator.textContent=hasSettingsDraft()?local('Unsaved changes.'):local('Settings saved.');
    reflectStatus();
    return ok;
   };
@@ -376,8 +403,9 @@
   proxyRow.append(proxyState,proxyFeedback);
   let proxyDirty=false, proxyApplying=false;
   const refreshProxy=()=>{if(!proxyDirty&&document.activeElement!==proxyDraft)proxyDraft.value=proxy.value;
-   const stateCopy=proxy.value.trim()?'Proxy configured; connection not verified.':'System default checks proxy environment variables when no URL is entered.';
+   const stateCopy=proxyDirty?'Proxy changes not applied.':proxy.value.trim()?'Proxy configured; connection not verified.':'System default checks proxy environment variables when no URL is entered.';
    own(proxyState,stateCopy).textContent=local(stateCopy);
+   applyProxy.disabled=proxyApplying||!proxyDirty;
    const opt=mode.querySelector('[value=combine]');if(opt){opt.disabled=Boolean(proxy.value.trim());mode.dispatchEvent(new Event('ywd:select-refresh'));}
   };
   const showProxyFeedback=message=>{proxyFeedback.textContent=local(message);proxyDraft.toggleAttribute('aria-invalid',Boolean(message));};
@@ -398,16 +426,16 @@
      return;
     }
     const previous=proxy.value;proxy.value=value;
-    if(!(await saveSettings()))proxy.value=previous;
-    else proxyDirty=false;
+    if(!(await saveSettings('preferences')))proxy.value=previous;
+    else {proxyDirty=false;showProxyFeedback('');}
     refreshProxy();
-   }finally{proxyApplying=false;applyProxy.disabled=false;}
+   }finally{proxyApplying=false;refreshProxy();}
   },'primary-btn'),'Apply');
   proxyDraft.after(applyProxy);
   proxyDraft.addEventListener('keydown',event=>{
    if(event.key==='Enter'&&!event.isComposing){event.preventDefault();applyProxy.click();}
   });
-  proxyDraft.addEventListener('input',()=>{proxyDirty=true;showProxyFeedback('');});
+  proxyDraft.addEventListener('input',()=>{proxyDirty=proxyDraft.value.trim()!==proxy.value.trim();showProxyFeedback('');refreshProxy();});
   const speed=by('settings-speed-limit'), speedControl=node('div',null,'v2-speed-control'), speedToggle=node('input');speedToggle.type='checkbox';speedToggle.setAttribute('aria-label','Speed limit per file');
   const speedLabel=node('label','KiB/s','v2-speed-label');speedLabel.prepend(speedToggle);
   speed.before(speedControl);speedControl.append(speed,speedLabel);
@@ -454,10 +482,17 @@
     const query=search.value.trim().toLocaleLowerCase();
     sectionHeader.hidden=Boolean(query);
     let any=false;
+    for(const item of visibleTabs()){
+     item.classList.toggle('v2-settings-search-neutral',Boolean(query));
+     item.setAttribute('aria-selected',String(!query&&item.dataset.settingsTab===section));
+    }
     for(const panel of container.querySelectorAll('[data-setting-group]')){
      const label=tab(panel.dataset.settingGroup)?.textContent||'';
      if(query&&panel.dataset.settingGroup==='downloads'&&((advanced.textContent+' '+label).toLocaleLowerCase().includes(query)))advanced.open=true;
      if(query){panel.hidden=panel.dataset.settingGroup==='connection';}
+     let resultLabel=panel.querySelector('.v2-setting-result-label');
+     if(!resultLabel){resultLabel=node('h3',null,'v2-setting-result-label');panel.prepend(resultLabel);}
+     resultLabel.textContent=label;resultLabel.hidden=!query;
      for(const row of panel.querySelectorAll('.setting-card,.appearance-field,.setting-foot')){
       const hidden=!!query&&!((row.textContent+' '+label+' '+(row.closest('.v2-setting-cluster')?.querySelector('h3')?.textContent||'')).toLocaleLowerCase().includes(query));
       row.classList.toggle('v2-settings-search-hide',hidden);
@@ -466,9 +501,12 @@
      for(const block of panel.querySelectorAll('.v2-setting-cluster')){
       block.hidden=Boolean(query)&&![...block.querySelectorAll('.setting-card,.setting-foot')].some(row=>!row.hidden&&!row.classList.contains('v2-settings-search-hide'));
      }
+     if(query&&!panel.hidden){
+      panel.hidden=![...panel.querySelectorAll('.setting-card,.appearance-field,.setting-foot')].some(row=>!row.hidden&&!row.classList.contains('v2-settings-search-hide'));
+     }
     }
     missing.hidden=!query||any;
-    if(!query){const selected=tabs.querySelector('.selected');initialShow(selected?.dataset.settingsTab||'general')}
+    if(!query){initialShow(section);paintSection();}
   };
   search.addEventListener('input',filter);
   tabs.addEventListener('click',e=>{if(e.target.closest('[data-settings-tab]')&&search.value){search.value='';filter();}});
@@ -476,7 +514,7 @@
     clearTimeout(saveTimer);
     saveTimer=setTimeout(()=>{
      automaticSave=automaticSave.then(()=>{
-      if(!form.matches(':invalid')&&typeof hasSettingsDraft==='function'&&hasSettingsDraft()&&!window.ywdAppearance?.dirty())return saveSettings();
+      if(!form.matches(':invalid')&&typeof hasSettingsDraft==='function'&&hasSettingsDraft())return saveSettings('preferences');
      });
     },180);
   };

@@ -170,14 +170,11 @@ Function NovaWelcome
   ${NSD_OnClick} $0 NovaBrowse
   !insertmacro NovaSurfaceText 8% 65% 84% 7% "" ${NOVA_DIM} $NovaBodyFont
   StrCpy $NovaDisk $R0
-  ${NSD_CreateCheckbox} 8% 74% 44% 8% "Create a &desktop shortcut"
+  ${NSD_CreateCheckbox} 8% 74% 84% 8% "Create a &desktop shortcut"
   Pop $NovaDesktop
   !insertmacro NovaCheckbox $NovaDesktop
   ${NSD_SetState} $NovaDesktop $DesktopChoice
-  ${NSD_CreateCheckbox} 54% 74% 39% 8% "&Launch after installation"
-  Pop $NovaLaunch
-  !insertmacro NovaCheckbox $NovaLaunch
-  ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
+  ; Launch is offered once, on successful completion, not before installation.
   !insertmacro NovaText 5% 88% 90% 9% "Start Menu shortcut included. Downloads, history, queues and settings are kept." ${NOVA_DIM} $NovaBodyFont
   ${NSD_OnChange} $NovaPath NovaPathChanged
   Call NovaDiskSpace
@@ -191,7 +188,6 @@ FunctionEnd
 Function NovaWelcomeLeave
   ${NSD_GetText} $NovaPath $INSTDIR
   ${NSD_GetState} $NovaDesktop $DesktopChoice
-  ${NSD_GetState} $NovaLaunch $NovaLaunchChoice
   Call NovaValidatePath
   ${If} $NovaFailure != ""
     MessageBox MB_OK|MB_ICONEXCLAMATION "$NovaFailure"
@@ -343,6 +339,7 @@ Section "Install" YWD_INSTALL_SECTION
   IfFileExists "$INSTDIR\Uninstall.exe" DirectoryAlreadyOwned
   InstallOwnerAccepted:
   DetailPrint "Preparing the selected installation folder..."
+  SetDetailsPrint listonly
   ClearErrors
   CreateDirectory "$INSTDIR"
   ${If} ${Errors}
@@ -380,13 +377,13 @@ Section "Install" YWD_INSTALL_SECTION
     Goto Failed
   ${EndIf}
   SetOutPath "$StageDir"
+  SetDetailsPrint both
   DetailPrint "Installing application files..."
   ; Keep the native extraction filenames in Show details. The visible
   ; status describes the real phase; NSIS still owns the live progress.
   SetDetailsPrint listonly
   ClearErrors
   File "..\bin\You-Want-Download.exe"
-  SetDetailsPrint both
   ${If} ${Errors}
     StrCpy $NovaFailure "Setup could not extract the application. Check the drive and available space."
     Goto Rollback
@@ -441,7 +438,9 @@ Section "Install" YWD_INSTALL_SECTION
 
   RegisterInstall:
 
+  SetDetailsPrint both
   DetailPrint "Registering the installation and creating shortcuts..."
+  SetDetailsPrint listonly
   ReadRegStr $OldDisplayName HKCU "${YWD_UNINSTALL}" "DisplayName"
   ReadRegStr $OldDisplayVersion HKCU "${YWD_UNINSTALL}" "DisplayVersion"
   ReadRegStr $OldDisplayIcon HKCU "${YWD_UNINSTALL}" "DisplayIcon"
@@ -483,7 +482,9 @@ Section "Install" YWD_INSTALL_SECTION
   CreateDirectory "$SMPROGRAMS\You Want Download"
   CreateShortCut "$SMPROGRAMS\You Want Download\You Want Download.lnk" "$INSTDIR\You-Want-Download.exe"
   CreateShortCut "$SMPROGRAMS\You Want Download\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
+  SetDetailsPrint both
   DetailPrint "Finishing installation..."
+  SetDetailsPrint listonly
   Delete "$StageDir\previous-app.exe"
   Delete "$StageDir\previous-uninstaller.exe"
   RMDir "$StageDir"
@@ -517,10 +518,12 @@ Section "Install" YWD_INSTALL_SECTION
   DirectoryAlreadyOwned:
     StrCpy $NovaFailure "Choose another folder. This destination already contains application files not owned by this installation."
   Failed:
+    SetDetailsPrint both
     DetailPrint "$NovaFailure"
     SetErrorLevel 1
     ${IfThen} ${Silent} ${|} Abort ${|}
   InstallDone:
+    SetDetailsPrint both
 SectionEnd
 
 Function NovaDiskSpace
@@ -595,6 +598,7 @@ Section "Uninstall"
   ${EndIf}
   UninstallOwnerAccepted:
   DetailPrint "Removing the installed application..."
+  SetDetailsPrint listonly
   ClearErrors
   IfFileExists "$INSTDIR\You-Want-Download.exe" 0 UninstallRemoveSelf
   Delete "$INSTDIR\You-Want-Download.exe"
@@ -609,7 +613,9 @@ Section "Uninstall"
     StrCpy $NovaFailure "Windows could not remove all installation files."
     Goto UninstallFailed
   ${EndIf}
+  SetDetailsPrint both
   DetailPrint "Removing application shortcuts..."
+  SetDetailsPrint listonly
   ; Only remove the sign-in entry if it belongs to this exact installed copy.
   ReadRegStr $0 HKCU "${YWD_RUN}" "KavianPCX.YouWantDownload"
   ${If} $0 == '"$INSTDIR\You-Want-Download.exe" --windows-sign-in'
@@ -631,6 +637,7 @@ Section "Uninstall"
   ; User download files, settings, resumable downloads and browser preferences are preserved.
   Goto UninstallFinish
   UninstallFailed:
+    SetDetailsPrint both
     DetailPrint "$NovaFailure"
     SetErrorLevel 1
     ${IfThen} ${Silent} ${|} Abort ${|}
@@ -640,4 +647,5 @@ Section "Uninstall"
   ; the directory first: that would make GetLongPathNameW fail after deletion.
   RMDir "$INSTDIR"
   UninstallDone:
+    SetDetailsPrint both
 SectionEnd

@@ -188,17 +188,20 @@
  const top=el('div','v2-download-top');
  const heading=el('header','v2-download-heading');
  const workspaceSummary=el('p','v2-download-summary','');
- workspaceSummary.setAttribute('aria-live','off');
+ workspaceSummary.setAttribute('aria-live','off');workspaceSummary.dataset.noTranslate='';
  // This is a complete localized phrase, not independently translated nouns
  // around numbers. Refresh it on a language change even if no transfer ticks.
- let headlineTotal=0, headlineLoading=false;
+ let headlineTotal=0, headlineLoading=false, headlineFiltered=false;
+ const workspaceTitle=el('h1','','All downloads');
  function renderWorkspaceSummary(){
+  const labels={all:'All downloads',downloading:'Downloading',completed:'Completed',error:'Failed',paused:'Paused',queued:'Waiting or paused'};
+  textValue(workspaceTitle,t(labels[view]||'Downloads'));
   const message=headlineLoading?t('Loading download history…'):
-   t('{total} downloads').replace('{total}',localNumber(headlineTotal));
+   t(headlineFiltered?(headlineTotal===1?'{total} matching file':'{total} matching files'):(headlineTotal===1?'{total} file':'{total} files')).replace('{total}',localNumber(headlineTotal));
   textValue(workspaceSummary,message);
  }
  new MutationObserver(renderWorkspaceSummary).observe(root,{attributes:true,attributeFilter:['lang']});
- heading.append(el('h1','','Downloads'),workspaceSummary);
+ heading.append(workspaceTitle,workspaceSummary);
  const heroLane=el('div','v2-download-hero-lane');
  hero.append(speedMark,flux,chartBox,progressMetric);heroLane.append(hero,actions);
  top.append(heading,heroLane);pane.prepend(top);
@@ -245,7 +248,8 @@
  const searchBox=toolbar.querySelector('.searchbox');
  searchBox?.classList.add('v2-quiet-search');
  const contextual=el('div','v2-contextual-list-actions');
- contextual.append(toolbar.querySelector('.transfer-actions'),$('selection-count'));
+ const clearSelection=command('Clear selection','close',()=>selectVisible(false));
+ contextual.append($('selection-count'),clearSelection,toolbar.querySelector('.transfer-actions'));
  const filterPanel=el('div','v2-secondary-filters');filterPanel.id='v2-secondary-filters';
  const filterToggle=command('Filter and sort','sliders',()=>setFilterPanel(filterToggle.getAttribute('aria-expanded')!=='true'));
  filterToggle.classList.add('v2-secondary-trigger');
@@ -278,7 +282,7 @@
  filterPanel.append(filterSection('status','Status',chips),filterSection('type','File type',typeChoices),
     filterSection('sort','Sort by',sortTools));
  filterGroup.append(filterToggle,filterPanel);
- tools.append(filterGroup,selectionTool);
+ tools.append(selectionTool,filterGroup);
  toolbar.prepend(tools);toolbar.append(contextual);
  function setFilterPanel(open,restoreFocus=false){
   filterToggle.setAttribute('aria-expanded',String(open));
@@ -392,7 +396,7 @@
   });
  const packageIcon=el('span','v2-package-icon');putFileGlyph(packageIcon,'package');
  const groupTitle=el('div','v2-package-title');
- const groupMeta=el('small','v2-package-meta');groupMeta.append(el('span','',partCount(g.entries.length)));
+ const groupMeta=el('small','v2-package-meta');groupMeta.append(el('span','',partCount(g.entries.length)),el('span','v2-package-completion',t('{total} completed').replace('{total}',localNumber(items.filter(item=>item.status==='completed').length))));
  const packageSize=el('bdi','v2-file-size',a.unknown?'—':formatSize(a.size));packageSize.dir='ltr';groupMeta.append(packageSize);
  try{const source=el('span','',new URL(items[0].url).hostname);source.dir='ltr';groupMeta.append(source);}catch{}
  groupTitle.append(toggle,groupMeta);name.append(mark,packageIcon,groupTitle);
@@ -570,6 +574,7 @@
     textValue(progress.children[0],ratio);textValue(progress.children[1],formatSize(a.bytes));
     textValue(progress.children[2],a.speed&&!a.unknown?formatETA({total:a.size,downloaded:a.bytes,speed:a.speed,status:'downloading'}):'—');
     textValue(node.querySelector('.v2-file-size'),a.unknown?'—':formatSize(a.size));
+    textValue(node.querySelector('.v2-package-completion'),t('{total} completed').replace('{total}',localNumber(members.filter(item=>item.status==='completed').length)));
     textValue(statistics?.firstElementChild,ratio);textValue(statistics?.lastElementChild,a.speed?formatSpeed(a.speed):'—');
    }else{
     const detail=node.querySelector('.progress-description');
@@ -624,7 +629,8 @@
   const pill=node.querySelector('.status-chip');
   pill.classList.add('v2-state-pill');
   pill.prepend(icon(statusGlyph[item.status]||'queue'));
-  pill.removeAttribute('title');
+  if(item.queueHeld){pill.title=t('Waiting to start');}
+  else if(item.error){pill.title=item.error;}
   node.replaceChildren(node.querySelector('.file-cell'),stats,progress,node.querySelector('.status-cell'),node.querySelector('.row-controls'));
   if(item.status==='error'){
    const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry');
@@ -814,10 +820,14 @@
    if(b.getAttribute('aria-pressed')!==pressed)b.setAttribute('aria-pressed',pressed);
   }
   fields.classList.toggle('v2-details-hidden',mode!=='Details');section.hidden=mode!=='Parts';advanced.hidden=mode!=='Advanced';controls.hidden=mode!=='Details';
-  const values=[
-   ['Queue',state.queues?.find(q=>q.id===item.queueId)?.name||'—'],
-   ['Remaining',item.total!=null?formatSize(Math.max(0,item.total-item.downloaded)):'—']
-  ];
+  const queueName=state.queues?.find(q=>q.id===item.queueId)?.name;
+  const completed=item.status==='completed';
+  $('detail-eta').parentElement.hidden=completed||formatETA(item)==='—';
+  textValue($('detail-size').parentElement.querySelector('label'),completed?t('File size'):t('Downloaded'));
+  if(completed)textValue($('detail-size'),formatSize(item.total));
+  const values=[];
+  if(queueName)values.push(['Queue',queueName]);
+  if(!completed&&item.total>0)values.push(['Remaining',formatSize(Math.max(0,item.total-item.downloaded))]);
   if(item.startedAt){const start=new Date(item.startedAt);if(!isNaN(start))values.push(['Started',start.toLocaleString()]);}
   const diagnosticValues=[];
   const transfer=item.transferDiagnostics;
@@ -844,7 +854,7 @@
    const partsShape=JSON.stringify([item.id,g?.entries.map(x=>[x.item.id,x.item.fileName]),item.total,item.parts?.map(p=>[p.start,p.end]),locale()]);
    if(section.dataset.shape!==partsShape){
     section.dataset.shape=partsShape;
-    const label=el('span','v2-details-note',g?partCount(g.entries.length):item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
+    const label=el('span','v2-details-note',g?t('Archive package')+' · '+g.name+' · '+partCount(g.entries.length):item.parts?.length?'Transfer byte ranges':'No matching archive parts.');
     section.replaceChildren(label);
     if(g)for(const {item:p} of g.entries) {
       const button=command(p.fileName,'chevron',()=>selectRow(p.id,{openDetails:true}));
@@ -904,12 +914,17 @@
  // A long-name tooltip must never sit behind or over the file context menu.
  pane.addEventListener('contextmenu',hideTip,true);
  pane.addEventListener('pointerdown',hideTip,true);
- renderSelected=function(visible){
+ renderSelected=function(visible=visibleDownloads()){
   originalRenderSelected(visible);
   const items=selectedItems(visible);
   const showActions=items.length>0&&items.some(i=>canPause(i)||canResume(i));
   toolbar.querySelector('.transfer-actions').hidden=!showActions;
-  contextual.hidden=!showActions&&items.length<2;
+  contextual.hidden=!items.length;
+  const selectedLabel=t('{total} selected').replace('{total}',localNumber(items.length));
+  textValue($('selection-count'),items.length?selectedLabel:'');
+  headlineTotal=visible.length;
+  headlineFiltered=Boolean(query||typeFilter.value!=='all');
+  renderWorkspaceSummary();
   if(!panel.hidden){
     const filename=$('details-title'), item=items[0];
     if(item)filename.dataset.v2Tip=item.fileName;
@@ -939,13 +954,13 @@
    direction.setAttribute('aria-label',dirText);
   }
    if(!$('downloads-screen').hidden)textValue(speed,waiting?'—':formatSpeed(active.speed));
-   headlineTotal=state.items.length;
    headlineLoading=waiting;
-   renderWorkspaceSummary();
    const known=!waiting&&active.size&&!active.unknown;
    bar.hidden=!waiting&&!activeCount;
+   hero.classList.toggle('v2-idle-transfer',!waiting&&!activeCount);
+   progressMetric.removeAttribute('aria-hidden');
    hero.classList.toggle('v2-no-progress-total',!known);
-   textValue(summary,waiting||!activeCount?'—':formatSize(active.bytes)+' / '+(active.unknown?'—':formatSize(active.size)));
+   textValue(summary,!waiting&&!activeCount?t('No active downloads'):waiting?'—':formatSize(active.bytes)+' / '+(active.unknown?'—':formatSize(active.size)));
    const remaining=!waiting&&!active.unknown&&active.size&&active.speed
     ?formatETA({status:'downloading',total:active.size,downloaded:active.bytes,speed:active.speed}):'—';
    if(etaMetric.hidden!==(remaining==='—'))etaMetric.hidden=remaining==='—';
