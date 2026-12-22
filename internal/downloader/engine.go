@@ -202,14 +202,24 @@ func (e *Engine) Init() error {
 			e.settings.Segments = stored.Settings.Segments
 			e.settings.SegmentsAuto = stored.Settings.SegmentsAuto
 		}
+		// Legacy snapshots can omit NetworkMode even when a download directory
+		// exists. Ordinary transfers and the UI historically treated an empty
+		// mode as System default. Retain the initialized system default only
+		// if no explicit adapter selection implies an ambiguous saved route.
+		// Explicit combine, unknown modes, adapters and proxies are preserved:
+		// protected transfers must still reject unsupported routing, including
+		// a missing mode with a nonempty adapter list. Routing preferences are
+		// independent of whether the old snapshot has a download directory.
+		if stored.Settings.NetworkMode != "" || len(stored.Settings.Interfaces) != 0 {
+			e.settings.NetworkMode = stored.Settings.NetworkMode
+		}
+		e.settings.Interfaces = append([]string(nil), stored.Settings.Interfaces...)
+		e.settings.ProxyURL = stored.Settings.ProxyURL
 		// v0.2 settings contained only concurrency and segments.
 		if stored.Settings.DownloadDirectory != "" {
 			e.settings.DownloadDirectory = stored.Settings.DownloadDirectory
 			e.settings.ProgramsDirectory = stored.Settings.ProgramsDirectory
 			e.settings.SeparatePrograms = stored.Settings.SeparatePrograms
-			e.settings.NetworkMode = stored.Settings.NetworkMode
-			e.settings.Interfaces = append([]string(nil), stored.Settings.Interfaces...)
-			e.settings.ProxyURL = stored.Settings.ProxyURL
 			e.settings.Retries = stored.Settings.Retries
 			e.settings.AutoPaste = stored.Settings.AutoPaste
 			e.settings.SpeedLimitKiB = stored.Settings.SpeedLimitKiB

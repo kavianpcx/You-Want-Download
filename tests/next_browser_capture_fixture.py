@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread, Lock
 from contextlib import contextmanager
-import json, time
+import json, os, time
 from urllib.request import build_opener, HTTPRedirectHandler, Request
 from urllib.error import URLError, HTTPError
 
@@ -187,6 +187,20 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
         fixture_record={'url':SSE_FILE,'document':SSE_PAGE,'expected_bytes':SSE_BYTES,
                         'expected_sha256':SSE_SHA256,'publisher_algorithm_verified':True}
         report['sse_public_fixture']=fixture_record
+        # The disposable browser profile intentionally starts from legacy
+        # settings lacking networkMode. Init must preserve its system default;
+        # the new durable admission will prove the actual migrated route.
+        # Never change an explicit user route or strip proxy variables.
+        settings=json.loads(db.read_text('utf-8')).get('settings',{})
+        configured_proxy_environment=[k for k in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy') if os.environ.get(k)]
+        fixture_record['persisted_capture_route']={
+            'network_mode':settings.get('networkMode'),'explicit_adapter_count':len(settings.get('interfaces') or []),
+            'custom_proxy_configured':bool(settings.get('proxyUrl')),'configured_proxy_environment':configured_proxy_environment}
+        assert settings.get('networkMode') in (None,'','system') and not settings.get('interfaces') and not settings.get('proxyUrl'),'Unexpected explicit incompatible route in isolated legacy fixture'
+        if configured_proxy_environment:
+            report['checks']['direct-sse-public-source']='unverified-route-restricted'
+            report['limits'].append('Environment proxy is configured; guarded anonymous capture intentionally unavailable. No proxy bypass or native completion claimed.')
+            return
         try:
             expected,headers=public_sse_reference()
             fixture_record['reference_checks']=headers
@@ -268,7 +282,9 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
                     source_matches=row.get('url')==SSE_FILE,has_capture_pin=bool(row.get('browserCapture')),
                     file_exists=path.is_file(),actual_bytes=path.stat().st_size if path.is_file() else None)
                 result.append(item)
-            return rows,{'rows':result,'decisions':capture_decision(),'receipts':receipts,'browser_events':len(observed)-start_browser_events}
+            route=state.get('settings',{})
+            return rows,{'rows':result,'decisions':capture_decision(),'receipts':receipts,'browser_events':len(observed)-start_browser_events,
+                'persisted_route':{'network_mode':route.get('networkMode'),'explicit_adapter_count':len(route.get('interfaces') or []),'custom_proxy_configured':bool(route.get('proxyUrl'))}}
         fixture_record['native_confirmation_trace']=[]
         end=time.monotonic()+40;row=None;last=None
         try:
@@ -346,6 +362,7 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
             wait(lambda:not modal_now(),'Native SSE review remained open after acceptance',10)
             rows,final_snapshot=snapshot();fixture_record['native_confirmation_trace'].append(final_snapshot)
             assert len(observed)==start_browser_events and len(rows)==1 and len(history(db)-start_history)==1,'Browser or duplicate desktop completion occurred'
+            assert final_snapshot['persisted_route']=={'network_mode':'system','explicit_adapter_count':0,'custom_proxy_configured':False},'Actual accepted job did not persist the migrated safe legacy network route'
             assert len(final_snapshot['receipts'])==1 and final_snapshot['receipts'][0]['jobId']==row['id'],'Durable admission receipt missing or wrong job'
             assert final_snapshot['decisions'].get('final',{}).get('state')=='desktop' and final_snapshot['decisions']['final'].get('jobId')==row['id'],'Capture did not finish in one durable desktop decision'
             fixture_record['native_file_sha256']=sha256(target.read_bytes()).hexdigest()

@@ -107,7 +107,49 @@ def run(exe,out):
                     def act(label,kinds=('Button',),scope=None,prefix=False):
                         target=control(label,kinds,scope,prefix);target.click_input();return target
                     def enter(label,value,kinds=('Edit',),scope=None):
-                        target=control(label,kinds,scope);target.click_input();clipboard(w,value);send_keys('^a^v',pause=.08)
+                        # P8 failed in the Windows clipboard helper, before the
+                        # application received "128". Use genuine native
+                        # keyboard entry for ordinary fixture text and numbers;
+                        # retain clipboard for complex/Unicode input.
+                        w.set_focus()
+                        target=control(label,kinds,scope)
+                        target.set_focus()
+                        def focused_edit():
+                            # HTML numeric inputs and editable comboboxes may
+                            # expose a Spinner/ComboBox parent and an Edit child.
+                            # Only accept focus inside this exact named control,
+                            # never an arbitrary focused edit elsewhere.
+                            candidates=[target]+descendants(target,control_type='Edit')
+                            return next((c for c in candidates if c.is_enabled() and c.element_info.element.CurrentHasKeyboardFocus
+                                         and user32.GetForegroundWindow()==w.handle),None)
+                        receiver=wait(focused_edit,'Exact editable control did not receive native keyboard focus: '+label,6)
+                        # Avoid interpreting pywinauto special-key grammar as
+                        # literal text. Unicode/complex punctuation retains
+                        # the original clipboard path. Numeric text uses
+                        # ordinary digit key codes, not a ValuePattern setter.
+                        simple_ascii=value.isascii() and all(32<=ord(ch)<=126 and ch not in '+^%~{}[]()' for ch in value)
+                        if simple_ascii:
+                            send_keys('^a{BACKSPACE}',pause=.08)
+                            send_keys(value,with_spaces=True,pause=.025,vk_packet=not value.isdecimal())
+                        else:
+                            clipboard(w,value);send_keys('^a^v',pause=.08)
+                        # Prove the field actually received the requested
+                        # value before continuing to Apply or other actions.
+                        # Read the focused element's real UIA ValuePattern,
+                        # or its exact named Spinner's numeric RangeValue.
+                        def entered_value():
+                            for candidate in (receiver,target):
+                                try:
+                                    if str(candidate.iface_value.CurrentValue)==value:return True
+                                except NoPatternInterfaceError:
+                                    pass
+                                if value.isdecimal():
+                                    try:
+                                        if candidate.iface_range_value.CurrentValue==int(value):return True
+                                    except NoPatternInterfaceError:
+                                        pass
+                            return False
+                        wait(entered_value,'Exact native field value did not match entered fixture: '+label,6)
                     def text_found(label,prefix=False,scope=None):return control(label,('Text','Heading','Header','HeaderItem','DataItem','Group'),scope,prefix)
                     def container(title,action,kind=('Text','Heading','Header','DataItem')):
                         # Unique scoped action under the exact card/fieldset title.

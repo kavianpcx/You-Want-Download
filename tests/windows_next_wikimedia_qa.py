@@ -65,7 +65,7 @@ def seed(profile,interface):
     (cfg/'interface-design').write_text(interface+'\n',encoding='ascii')
     (cfg/'startup-choice-v1').write_text('dismissed\n',encoding='ascii')
     # The only state is an empty library plus the disposable destination.
-    state={'items':[],'queues':[],'settings':{'concurrency':2,'segments':1,'downloadDirectory':str(downloads),'autoPaste':False}}
+    state={'items':[],'queues':[],'settings':{'concurrency':2,'segments':1,'downloadDirectory':str(downloads),'autoPaste':False,'networkMode':'system','proxyUrl':''}}
     db=cfg/'downloads.json';db.write_text(json.dumps(state),encoding='utf-8')
     return cfg,db,downloads
 
@@ -155,7 +155,15 @@ def run(exe,out):
                         click(w,'Inspect link',('Button',),False,10)
                         wait(lambda:next((c for c in w.descendants() if c.element_info.control_type in ('ComboBox','Button') and c.window_text()=='Quality and format'),None),'Actual source did not expose accessible format controls',45)
                         select_original(w)
-                        assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Analysis/format selection created unconfirmed transfer'
+                        persisted=read_shared_json(db)
+                        assert persisted['items']==[] and not list(download.iterdir()),'Analysis/format selection created unconfirmed transfer'
+                        # This disposable profile explicitly selects the
+                        # supported System default direct route. Do not clear
+                        # or override a real proxy/adapter policy to pass QA.
+                        routing=persisted['settings']
+                        case['preconfirmation_route']={'networkMode':routing.get('networkMode'),'proxyConfigured':bool(routing.get('proxyUrl')),'interfaces':routing.get('interfaces') or []}
+                        assert routing.get('networkMode')=='system' and not routing.get('proxyUrl') and not routing.get('interfaces'),'Invalid fixture route before confirmation'
+                        assert not any(os.environ.get(k) for k in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy')),'Environment route no longer matches eligible preflight'
                         shot('03-exact-original-review')
                         # In P7 the initial button was at y~860; ScrollIntoView
                         # moved it to y~466, but the mouse click still landed

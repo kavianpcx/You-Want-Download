@@ -22,7 +22,7 @@ func (a *App) mediaNetworkAllowed() error {
 		return err
 	}
 	cfg := a.engine.Snapshot().Settings
-	if cfg.ProxyURL != "" || cfg.NetworkMode == "combine" {
+	if cfg.ProxyURL != "" || cfg.NetworkMode != "system" {
 		return errors.New("Media component network operations cannot bypass your configured proxy or adapter routing")
 	}
 	for _, key := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"} {

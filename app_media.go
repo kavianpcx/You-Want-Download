@@ -128,7 +128,7 @@ func (a *App) resolveMedia(raw, token string, collection bool) (MediaResolution,
 	settings := a.engine.Snapshot().Settings
 	local := media.Classify(raw)
 	if local.Kind != media.KindDirect && local.Kind != media.KindInvalid && local.Source != "spotify" {
-		routed := settings.ProxyURL != "" || settings.NetworkMode == "combine"
+		routed := settings.ProxyURL != "" || settings.NetworkMode != "system"
 		for _, name := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"} {
 			routed = routed || os.Getenv(name) != ""
 		}

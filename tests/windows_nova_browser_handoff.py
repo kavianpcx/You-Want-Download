@@ -161,6 +161,9 @@ def run(exe,helper,source,out,extension):
         dst=profile/'Downloads';dst.mkdir()
         (config/'interface-design').write_text('v2\n')
         (config/'startup-choice-v1').write_text('dismissed\n')
+        # Deliberately retain a legacy minimal settings snapshot with no
+        # networkMode. The positive capture must prove safe default migration
+        # when this actual package persists its original download admission.
         write_json(config/'downloads.json',dict(items=[],settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst),autoPaste=False)))
         # Every participant gets identical APPDATA/USERPROFILE. No startup or
         # empty-profile switching, no diagnostic browser args in WebView2.
