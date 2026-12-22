@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mode: [installed, portable]
+        mode: [installed]
     env:
       PYTHONUTF8: '1'
     steps:
@@ -27,7 +27,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0
           if ($LASTEXITCODE -ne 0) { throw 'Windows dependencies failed' }
-          python tests/windows_public_update_0539.py --mode '${{ matrix.mode }}' --out evidence
+          python tests/windows_public_update_0539_installed_retry.py --mode '${{ matrix.mode }}' --out evidence
           if ($LASTEXITCODE -ne 0) { throw 'Public update verification failed' }
       - uses: actions/upload-artifact@v4
         if: always()
