@@ -5,6 +5,9 @@
 !include "WinMessages.nsh"
 
 !define NOVA_BG 0D1420
+!define NOVA_CARD 131E2D
+!define NOVA_FIELD 101925
+!define NOVA_BORDER 29394D
 !define NOVA_FG F1F5F9
 !define NOVA_DIM A2B0C3
 !define NOVA_BLUE 86B5FF
@@ -14,10 +17,13 @@ Var NovaDlg
 Var NovaWidth
 Var NovaHeight
 Var NovaBodyHeight
+Var NovaBodyTop
 Var NovaDPI
 Var NovaContrast
 Var NovaHeadingFont
 Var NovaBodyFont
+Var NovaLabelFont
+Var NovaProgressBitmap
 Var NovaBitmap
 Var NovaFailure
 Var NovaLayout
@@ -40,14 +46,57 @@ Var NovaErrorDetails
   SendMessage $R0 ${WM_SETFONT} ${font} 1
 !macroend
 
+!macro NovaPillRegion HWND RADIUS
+  ; Use a DPI-scaled rounded static surface; keep all real input controls
+  ; as dialog siblings so the accessible tab order remains unchanged.
+  System::Call '*(i 0,i 0,i 0,i 0)p.R5'
+  System::Call 'user32::GetClientRect(p ${HWND},p $R5)'
+  System::Call '*$R5(i,i,i.R6,i.R7)'
+  System::Free $R5
+  IntOp $R8 $NovaDPI * ${RADIUS}
+  IntOp $R8 $R8 / 96
+  System::Call 'gdi32::CreateRoundRectRgn(i 0,i 0,i $R6,i $R7,i $R8,i $R8)p.R5'
+  System::Call 'user32::SetWindowRgn(p ${HWND},p $R5,i 1)i.R9'
+  ${If} $R9 == 0
+    System::Call 'gdi32::DeleteObject(p $R5)'
+  ${EndIf}
+!macroend
+
+!macro NovaSurface x y w h fill radius
+  ${If} $NovaContrast == 0
+    ${NSD_CreateLabel} "${x}" "${y}" "${w}" "${h}" " "
+    Pop $R0
+    SetCtlColors $R0 ${fill} ${fill}
+    !insertmacro NovaPillRegion $R0 ${radius}
+    System::Call 'user32::SetWindowPos(p $R0,p 1,i 0,i 0,i 0,i 0,i 0x13)'
+  ${EndIf}
+!macroend
+
+!macro NovaSurfaceText x y w h body color font
+  !insertmacro NovaText "${x}" "${y}" "${w}" "${h}" "${body}" ${color} ${font}
+  ${If} $NovaContrast == 0
+    SetCtlColors $R0 ${color} ${NOVA_CARD}
+  ${EndIf}
+!macroend
+
+!macro NovaOutcomeMark ROLE
+  ${If} $NovaContrast == 0
+    IntOp $R3 $NovaDPI * 54
+    IntOp $R3 $R3 / 96
+    ${NSD_CreateLabel} 5% 10% $R3 $R3 ""
+    Pop $R0
+    !insertmacro NovaButton $R0 ${ROLE}
+  ${EndIf}
+!macroend
+
 !macro NovaColorField hwnd
   ${If} $NovaContrast == 0
-    SetCtlColors ${hwnd} ${NOVA_FG} 192638
+    SetCtlColors ${hwnd} ${NOVA_FG} ${NOVA_FIELD}
   ${EndIf}
   SendMessage ${hwnd} ${WM_SETFONT} $NovaBodyFont 1
   ; Use the native single-line edit's margins without changing its text model,
   ; accessibility, Unicode behavior or read-only selection.
-  IntOp $R1 $NovaDPI * 8
+  IntOp $R1 $NovaDPI * 12
   IntOp $R1 $R1 / 96
   IntOp $R2 $R1 << 16
   IntOp $R2 $R2 | $R1
@@ -189,6 +238,7 @@ Function ${P}NovaInit
     CreateFont $NovaHeadingFont "Segoe UI" 19 650
   ${EndIf}
   CreateFont $NovaBodyFont "Segoe UI" 10 400
+  CreateFont $NovaLabelFont "Segoe UI" 10 600
   GetDlgItem $0 $HWNDPARENT 1
   GetDlgItem $1 $HWNDPARENT 2
   ${If} $NovaContrast == 0
@@ -197,13 +247,27 @@ Function ${P}NovaInit
   ${EndIf}
   !insertmacro NovaButton $0 1
   !insertmacro NovaButton $1 0
+  StrCpy $NovaBodyTop 0
+  ${If} $NovaContrast == 0
+    System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $HWNDPARENT,i 8)i.R0'
+    ${If} $R0 != 0
+      IntOp $NovaBodyTop $NovaDPI * 40
+      IntOp $NovaBodyTop $NovaBodyTop / 96
+      IntOp $NovaBodyHeight $NovaBodyHeight - $NovaBodyTop
+    ${EndIf}
+  ${EndIf}
 FunctionEnd
 
 Function ${P}NovaPage
+  ${If} $NovaProgressBitmap != 0
+  ${AndIf} $NovaProgressBitmap != ""
+    System::Call 'gdi32::DeleteObject(p $NovaProgressBitmap)'
+    StrCpy $NovaProgressBitmap 0
+  ${EndIf}
   nsDialogs::Create 1018
   Pop $NovaDlg
   ${IfThen} $NovaDlg == error ${|} Abort ${|}
-  System::Call 'user32::SetWindowPos(p $NovaDlg,p 0,i 0,i 0,i $NovaWidth,i $NovaBodyHeight,i 0x14)'
+  System::Call 'user32::SetWindowPos(p $NovaDlg,p 0,i 0,i $NovaBodyTop,i $NovaWidth,i $NovaBodyHeight,i 0x14)'
   ${If} $NovaContrast == 0
     SetCtlColors $NovaDlg ${NOVA_FG} ${NOVA_BG}
   ${EndIf}
@@ -238,13 +302,34 @@ Function ${P}NovaProgress
   ${If} $NovaDlg == 0
     Return
   ${EndIf}
-  System::Call 'user32::SetWindowPos(p $NovaDlg,p 0,i 0,i 0,i $NovaWidth,i $NovaBodyHeight,i 0x14)'
+  System::Call 'user32::SetWindowPos(p $NovaDlg,p 0,i 0,i $NovaBodyTop,i $NovaWidth,i $NovaBodyHeight,i 0x14)'
   ${If} $NovaContrast == 0
     SetCtlColors $NovaDlg ${NOVA_FG} ${NOVA_BG}
   ${EndIf}
-  IntOp $0 $NovaWidth * 6
+  ; A branded fixed heading is independent of the engine-owned operation.
+  ${If} $NovaContrast == 0
+    InitPluginsDir
+    File /oname=$PLUGINSDIR\nova-logo.bmp "yd-installer-brand.bmp"
+    IntOp $0 $NovaWidth * 5
+    IntOp $0 $0 / 100
+    IntOp $2 $NovaBodyHeight * 10
+    IntOp $2 $2 / 100
+    IntOp $3 $NovaDPI * 64
+    IntOp $3 $3 / 96
+    System::Call 'user32::LoadImageW(p 0,w "$PLUGINSDIR\nova-logo.bmp",i 0,i r3,i r3,i 0x10)p.R4'
+    System::Call 'user32::CreateWindowExW(i 0,w "Static",w "",i 0x5000000E,i r0,i r2,i r3,i r3,p $NovaDlg,p 0,p 0,p 0)p.R0'
+    ${If} $R0 != 0
+    ${AndIf} $R4 != 0
+      SendMessage $R0 0x0172 0 $R4 $NovaProgressBitmap
+      ${IfThen} $NovaProgressBitmap != 0 ${|} System::Call 'gdi32::DeleteObject(p $NovaProgressBitmap)' ${|}
+      StrCpy $NovaProgressBitmap $R4
+    ${ElseIf} $R4 != 0
+      System::Call 'gdi32::DeleteObject(p $R4)'
+    ${EndIf}
+  ${EndIf}
+  IntOp $0 $NovaWidth * 19
   IntOp $0 $0 / 100
-  IntOp $1 $NovaWidth * 88
+  IntOp $1 $NovaWidth * 75
   IntOp $1 $1 / 100
   ; IDC_INTROTEXT is rewritten repeatedly by NSIS as operations advance.
   ; A transparent background leaves the previous glyphs in the child
@@ -266,31 +351,55 @@ Function ${P}NovaProgress
       SetCtlColors $R0 ${NOVA_FG} ${NOVA_BG}
     ${EndIf}
   ${EndIf}
-  IntOp $2 $NovaBodyHeight * 28
+  IntOp $0 $NovaWidth * 8
+  IntOp $0 $0 / 100
+  IntOp $1 $NovaWidth * 84
+  IntOp $1 $1 / 100
+  ${If} $NovaContrast == 0
+    IntOp $R1 $NovaWidth * 4
+    IntOp $R1 $R1 / 100
+    IntOp $R2 $NovaWidth - $R1
+    IntOp $R2 $R2 - $R1
+    IntOp $R3 $NovaBodyHeight * 34
+    IntOp $R3 $R3 / 100
+    IntOp $R4 $NovaBodyHeight * 62
+    IntOp $R4 $R4 / 100
+    System::Call 'user32::CreateWindowExW(i 0,w "Static",w " ",i 0x50000000,i $R1,i $R3,i $R2,i $R4,p $NovaDlg,p 0,p 0,p 0)p.R0'
+    ${If} $R0 != 0
+      SetCtlColors $R0 ${NOVA_CARD} ${NOVA_CARD}
+      !insertmacro NovaPillRegion $R0 24
+      System::Call 'user32::SetWindowPos(p $R0,p 1,i 0,i 0,i 0,i 0,i 0x13)'
+    ${EndIf}
+  ${EndIf}
+  IntOp $2 $NovaBodyHeight * 39
   IntOp $2 $2 / 100
-  IntOp $3 $NovaDPI * 24
+  IntOp $2 $2 + 5
+  IntOp $3 $NovaDPI * 20
   IntOp $3 $3 / 96
   GetDlgItem $R0 $NovaDlg 1006
-  System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
+  IntOp $R4 $1 * 75
+  IntOp $R4 $R4 / 100
+  System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i $R4,i r3,i 0x10)'
   ${If} $NovaContrast == 0
-    SetCtlColors $R0 ${NOVA_DIM} ${NOVA_BG}
+    SetCtlColors $R0 ${NOVA_DIM} ${NOVA_CARD}
   ${EndIf}
   SendMessage $R0 ${WM_SETFONT} $NovaBodyFont 1
-  IntOp $2 $NovaBodyHeight * 38
+  IntOp $2 $NovaBodyHeight * 39
   IntOp $2 $2 / 100
-  IntOp $3 $NovaDPI * 8
+  IntOp $3 $NovaDPI * 44
   IntOp $3 $3 / 96
   GetDlgItem $R0 $NovaDlg 1004
+  System::Call 'user32::GetWindowLongW(p $R0,i -16)i.R4'
+  IntOp $R4 $R4 | 0x04000000 ; WS_CLIPSIBLINGS
+  System::Call 'user32::SetWindowLongW(p $R0,i -16,i $R4)'
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'
   ${If} $NovaContrast == 0
-    System::Call 'uxtheme::SetWindowTheme(p $R0,w " ",w " ")'
-    SendMessage $R0 0x409 0 0xF67834
-    SendMessage $R0 0x2001 0 0x382619
+    !insertmacro NovaButton $R0 4
   ${EndIf}
   GetDlgItem $R0 $NovaDlg 1031
   ShowWindow $R0 ${SW_HIDE}
   ; Use the existing NSIS command and log rather than duplicating status.
-  IntOp $2 $NovaBodyHeight * 45
+  IntOp $2 $NovaBodyHeight * 55
   IntOp $2 $2 / 100
   IntOp $3 $NovaDPI * 34
   IntOp $3 $3 / 96
@@ -299,9 +408,9 @@ Function ${P}NovaProgress
   GetDlgItem $R0 $NovaDlg 1027
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i $R3,i r3,i 0x14)'
   !insertmacro NovaButton $R0 0
-  IntOp $2 $NovaBodyHeight * 57
+  IntOp $2 $NovaBodyHeight * 67
   IntOp $2 $2 / 100
-  IntOp $3 $NovaBodyHeight * 37
+  IntOp $3 $NovaBodyHeight * 25
   IntOp $3 $3 / 100
   GetDlgItem $R0 $NovaDlg 1016
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i r1,i r3,i 0x14)'

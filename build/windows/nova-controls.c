@@ -125,11 +125,286 @@ static LRESULT CALLBACK control(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR
     }
     return DefSubclassProc(w,msg,wp,lp);
 }
+/* Keep NSIS in charge of the real progress state and accessibility provider.
+   Only paint the progress HWND differently; no animation clock or synthetic
+   counter. A marquee style or invalid range is explicitly indeterminate. */
+static void paintProgress(HWND w,HDC dc) {
+    RECT r,track,fill,label;
+    PBRANGE range={0,0};
+    WCHAR title[32];
+    const COLORREF accent=RGB(52,120,246), card=RGB(19,30,45);
+    LRESULT pos=SendMessageW(w,PBM_GETPOS,0,0);
+    int dpi=GetDeviceCaps(dc,LOGPIXELSX), h=px(8,dpi), percent=-1;
+    HBRUSH base=CreateSolidBrush(card);
+    GetClientRect(w,&r);
+    if(base){FillRect(dc,&r,base);DeleteObject(base);}
+    SendMessageW(w,PBM_GETRANGE,TRUE,(LPARAM)&range);
+    if(!(GetWindowLongPtrW(w,GWL_STYLE)&PBS_MARQUEE) && range.iHigh>range.iLow &&
+        pos>=range.iLow && pos<=range.iHigh)
+        percent=(int)(((LONGLONG)pos-range.iLow)*100/((LONGLONG)range.iHigh-range.iLow));
+    track=r;
+    track.top=r.bottom>h ? r.bottom-h : 0;
+    if(r.right>0&&r.bottom>0) {
+        panel(dc,track,RGB(16,25,37),RGB(41,57,77),h);
+        if(percent>0) {
+            fill=track;
+            fill.right=MulDiv(r.right,percent,100);
+            if(fill.right>0) {
+                int clip=SaveDC(dc);
+                if(clip) {
+                    IntersectClipRect(dc,track.left,track.top,fill.right,track.bottom);
+                    panel(dc,track,accent,accent,h);
+                    RestoreDC(dc,clip);
+                }
+            }
+        }
+    }
+    if(r.bottom>=px(36,dpi)) {
+        HFONT f=CreateFontW(-px(percent>=0?30:14,dpi),0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,
+          DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        HGDIOBJ old=f?SelectObject(dc,f):NULL;
+        if(percent>=0) wsprintfW(title,L"%d%%",percent);
+        else lstrcpyW(title,L"In progress");
+        SetBkMode(dc,TRANSPARENT);
+        SetTextColor(dc,RGB(241,245,249));
+        label=r; label.bottom=track.top-px(3,dpi);
+        DrawTextW(dc,title,-1,&label,DT_SINGLELINE|DT_RIGHT|DT_VCENTER|DT_NOPREFIX);
+        if(old)SelectObject(dc,old);
+        if(f)DeleteObject(f);
+    }
+}
+static void paintOutcome(HWND w,HDC dc,DWORD_PTR kind) {
+    RECT r;
+    int x,y,d,s;
+    COLORREF accent=(kind==6)?RGB(54,201,139):RGB(240,100,112);
+    HBRUSH bg=CreateSolidBrush(RGB(13,20,32));
+    HPEN pen;
+    HGDIOBJ old;
+    GetClientRect(w,&r);
+    if(bg){FillRect(dc,&r,bg);DeleteObject(bg);}
+    d=min(r.right,r.bottom); x=(r.right-d)/2; y=(r.bottom-d)/2;
+    if(d<=0)return;
+    r.left=x; r.top=y; r.right=x+d; r.bottom=y+d;
+    panel(dc,r,(kind==6)?RGB(21,51,48):RGB(54,33,45),(kind==6)?RGB(30,75,60):RGB(89,48,62),d);
+    s=max(1,d/20); pen=CreatePen(PS_SOLID,s,accent); old=SelectObject(dc,pen);
+    if(kind==6) {
+        MoveToEx(dc,x+d*30/100,y+d*52/100,NULL);LineTo(dc,x+d*44/100,y+d*66/100);
+        LineTo(dc,x+d*71/100,y+d*36/100);
+    } else {
+        MoveToEx(dc,x+d*50/100,y+d*31/100,NULL);LineTo(dc,x+d*50/100,y+d*56/100);
+        MoveToEx(dc,x+d*50/100,y+d*66/100,NULL);LineTo(dc,x+d*50/100,y+d*71/100);
+    }
+    SelectObject(dc,old); DeleteObject(pen);
+}
+static void paintProgressOrOutcome(HWND w,HDC dc,DWORD_PTR role) {
+    if(role==4)paintProgress(w,dc);
+    else paintOutcome(w,dc,role);
+}
+static LRESULT CALLBACK progressControl(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR role) {
+    switch(msg) {
+    case WM_ERASEBKGND:return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps;
+        HDC dc=BeginPaint(w,&ps);
+        paintProgressOrOutcome(w,dc,role);
+        EndPaint(w,&ps);
+        return 0;
+    }
+    case WM_PRINTCLIENT:paintProgressOrOutcome(w,(HDC)wp,role);return 0;
+    case WM_NCDESTROY:RemoveWindowSubclass(w,progressControl,token);break;
+    case PBM_SETPOS: case PBM_DELTAPOS: case PBM_STEPIT: case PBM_SETRANGE: case PBM_SETRANGE32:
+    case PBM_SETMARQUEE: case WM_STYLECHANGED: case WM_SIZE: {
+        LRESULT result=DefSubclassProc(w,msg,wp,lp);
+        InvalidateRect(w,NULL,FALSE);
+        return result;
+    }
+    }
+    return DefSubclassProc(w,msg,wp,lp);
+}
+
+/* The NSIS root remains the real dialog and continues to own the system
+   menu and close/minimize behavior. Add native child HWNDs for its chrome. */
+enum { NOVA_CAPTION=4700, NOVA_MINIMIZE=4701, NOVA_CLOSE=4702 };
+static int captionDpi(HWND w) {
+    HDC dc=GetDC(w);
+    int dpi=dc?GetDeviceCaps(dc,LOGPIXELSX):96;
+    if(dc)ReleaseDC(w,dc);
+    return dpi>0?dpi:96;
+}
+static void captionPaint(HWND w,HDC dc,DWORD_PTR data) {
+    RECT r,tr;
+    int dpi=GetDeviceCaps(dc,LOGPIXELSX), id=GetDlgCtrlID(w), x,y;
+    HWND root=GetParent(w);
+    COLORREF background=RGB(13,20,32), color=RGB(241,245,249);
+    HBRUSH b;
+    GetClientRect(w,&r);
+    if(id!=NOVA_CAPTION) {
+        UINT state=(UINT)SendMessageW(w,BM_GETSTATE,0,0);
+        if(state&BST_PUSHED)background=id==NOVA_CLOSE?RGB(154,48,66):RGB(38,59,86);
+        else if(data&HOVER)background=id==NOVA_CLOSE?RGB(133,40,58):RGB(26,42,62);
+    }
+    b=CreateSolidBrush(background);
+    if(b){FillRect(dc,&r,b);DeleteObject(b);}
+    if(id==NOVA_CAPTION) {
+        WCHAR title[160];
+        HICON icon=(HICON)SendMessageW(root,WM_GETICON,ICON_SMALL2,0);
+        HFONT font=CreateFontW(-px(12,dpi),0,0,0,FW_MEDIUM,FALSE,FALSE,FALSE,
+          DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        HGDIOBJ old=font?SelectObject(dc,font):NULL;
+        if(!icon)icon=(HICON)GetClassLongPtrW(root,GCLP_HICONSM);
+        if(!icon)icon=(HICON)SendMessageW(root,WM_GETICON,ICON_BIG,0);
+        if(icon)DrawIconEx(dc,px(16,dpi),(r.bottom-px(18,dpi))/2,icon,px(18,dpi),px(18,dpi),0,NULL,DI_NORMAL);
+        GetWindowTextW(root,title,ARRAYSIZE(title));
+        SetBkMode(dc,TRANSPARENT); SetTextColor(dc,color);
+        tr=r; tr.left=px(icon?44:16,dpi); tr.right-=px(12,dpi);
+        DrawTextW(dc,title,-1,&tr,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS|DT_NOPREFIX);
+        if(old)SelectObject(dc,old);
+        if(font)DeleteObject(font);
+    } else {
+        HPEN pen=CreatePen(PS_SOLID,max(1,px(1,dpi)),color);
+        HGDIOBJ old=SelectObject(dc,pen);
+        int d=max(4,px(5,dpi));
+        x=r.right/2; y=r.bottom/2;
+        if(id==NOVA_CLOSE) {
+            MoveToEx(dc,x-d,y-d,NULL);LineTo(dc,x+d+1,y+d+1);
+            MoveToEx(dc,x+d,y-d,NULL);LineTo(dc,x-d-1,y+d+1);
+        } else {
+            MoveToEx(dc,x-d,y+px(2,dpi),NULL);LineTo(dc,x+d+1,y+px(2,dpi));
+        }
+        SelectObject(dc,old); DeleteObject(pen);
+        if(GetFocus()==w && !(SendMessageW(w,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
+            InflateRect(&r,-px(4,dpi),-px(4,dpi));
+            DrawFocusRect(dc,&r);
+        }
+    }
+}
+static LRESULT CALLBACK captionChild(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
+    switch(msg) {
+    case WM_MOUSEMOVE:
+        if(!(data&HOVER)) {
+            TRACKMOUSEEVENT t={sizeof(t),TME_LEAVE,w,0};
+            TrackMouseEvent(&t);
+            SetWindowSubclass(w,captionChild,token,data|HOVER);
+            InvalidateRect(w,NULL,FALSE);
+        }
+        break;
+    case WM_MOUSELEAVE:
+        SetWindowSubclass(w,captionChild,token,data&~HOVER);
+        InvalidateRect(w,NULL,FALSE);
+        break;
+    case WM_NCHITTEST:
+        if(GetDlgCtrlID(w)==NOVA_CAPTION)return HTTRANSPARENT;
+        break;
+    case WM_ERASEBKGND:return 1;
+    case WM_PAINT: {
+        PAINTSTRUCT ps; HDC dc=BeginPaint(w,&ps);
+        captionPaint(w,dc,data); EndPaint(w,&ps);return 0;
+    }
+    case WM_PRINTCLIENT:captionPaint(w,(HDC)wp,data);return 0;
+    case WM_NCDESTROY:RemoveWindowSubclass(w,captionChild,token);break;
+    case WM_SETFOCUS:case WM_KILLFOCUS:case WM_ENABLE:case WM_UPDATEUISTATE:
+    case BM_SETSTATE:case WM_LBUTTONUP:case WM_LBUTTONDOWN:
+    case WM_KEYUP:case WM_KEYDOWN:case WM_CAPTURECHANGED: {
+        LRESULT r=DefSubclassProc(w,msg,wp,lp);
+        InvalidateRect(w,NULL,FALSE);return r;
+    }
+    }
+    return DefSubclassProc(w,msg,wp,lp);
+}
+static void captionLayout(HWND w) {
+    RECT r;
+    int dpi=captionDpi(w), h=px(40,dpi), b=px(46,dpi);
+    UINT flags=SWP_NOACTIVATE|SWP_SHOWWINDOW;
+    GetClientRect(w,&r);
+    SetWindowPos(GetDlgItem(w,NOVA_CAPTION),HWND_TOP,0,0,max(0,r.right-b*2),h,flags);
+    SetWindowPos(GetDlgItem(w,NOVA_MINIMIZE),HWND_TOP,max(0,r.right-b*2),0,b,h,flags);
+    SetWindowPos(GetDlgItem(w,NOVA_CLOSE),HWND_TOP,max(0,r.right-b),0,b,h,flags);
+}
+static LRESULT CALLBACK captionRoot(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
+    (void)data;
+    switch(msg) {
+    case WM_NCCALCSIZE:
+    case WM_NCPAINT:
+        if(!IsIconic(w))return 0;
+        break;
+    case WM_NCACTIVATE:
+        if(!IsIconic(w))return TRUE;
+        break;
+    case WM_NCHITTEST: {
+        RECT r;
+        POINT p={(SHORT)LOWORD(lp),(SHORT)HIWORD(lp)};
+        int dpi=captionDpi(w);
+        ScreenToClient(w,&p);GetClientRect(w,&r);
+        if(p.x>=0&&p.x<r.right&&p.y>=0&&p.y<r.bottom) {
+            if(p.y<px(40,dpi)&&p.x<r.right-px(92,dpi))return HTCAPTION;
+            return HTCLIENT;
+        }
+        break;
+    }
+    case WM_NCLBUTTONDBLCLK:
+        if(wp==HTCAPTION)return 0; /* The fixed dialog never maximizes. */
+        break;
+    case WM_NCRBUTTONUP:
+        if(wp==HTCAPTION) {
+            HMENU menu=GetSystemMenu(w,FALSE);
+            UINT cmd=menu?TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,
+                         (SHORT)LOWORD(lp),(SHORT)HIWORD(lp),0,w,NULL):0;
+            if(cmd)PostMessageW(w,WM_SYSCOMMAND,cmd,0);
+            return 0;
+        }
+        break;
+    case WM_COMMAND:
+        if(HIWORD(wp)==BN_CLICKED && lp &&
+           (LOWORD(wp)==NOVA_MINIMIZE||LOWORD(wp)==NOVA_CLOSE) &&
+           (HWND)lp==GetDlgItem(w,LOWORD(wp))) {
+            PostMessageW(w,WM_SYSCOMMAND,LOWORD(wp)==NOVA_CLOSE?SC_CLOSE:SC_MINIMIZE,0);
+            return 0;
+        }
+        break;
+    case WM_SIZE:case WM_WINDOWPOSCHANGED: {
+        LRESULT r=DefSubclassProc(w,msg,wp,lp);
+        if(!IsIconic(w))captionLayout(w);
+        return r;
+    }
+    case WM_NCDESTROY:RemoveWindowSubclass(w,captionRoot,token);break;
+    }
+    return DefSubclassProc(w,msg,wp,lp);
+}
+static int prepareCaption(HWND w) {
+    HWND h[3];
+    RECT oldClient,oldWindow;
+    int i;
+    const DWORD button=WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON;
+    UINT f=SWP_NOACTIVATE|SWP_NOZORDER|SWP_FRAMECHANGED;
+    if(GetDlgItem(w,NOVA_CAPTION))return 1;
+    if(!GetClientRect(w,&oldClient)||!GetWindowRect(w,&oldWindow)||
+       oldClient.right<=0||oldClient.bottom<=0)return 0;
+    h[0]=CreateWindowExW(0,L"Static",L"",WS_CHILD,0,0,0,0,w,(HMENU)(INT_PTR)NOVA_CAPTION,NULL,NULL);
+    h[1]=CreateWindowExW(0,L"Button",L"Minimize",button,0,0,0,0,w,(HMENU)(INT_PTR)NOVA_MINIMIZE,NULL,NULL);
+    h[2]=CreateWindowExW(0,L"Button",L"Close",button,0,0,0,0,w,(HMENU)(INT_PTR)NOVA_CLOSE,NULL,NULL);
+    for(i=0;i<3;i++)if(!h[i]||!SetWindowSubclass(h[i],captionChild,1,0))goto fail;
+    if(!SetWindowSubclass(w,captionRoot,1,0))goto fail;
+    /* Save the pre-existing logical client geometry, not the old dialog's
+       outer size: the custom caption consumes part of that same client. */
+    if(!SetWindowPos(w,NULL,oldWindow.left+(oldWindow.right-oldWindow.left-oldClient.right)/2,
+          oldWindow.top+(oldWindow.bottom-oldWindow.top-oldClient.bottom)/2,
+          oldClient.right,oldClient.bottom,f)) {
+        RemoveWindowSubclass(w,captionRoot,1);
+        goto fail;
+    }
+    captionLayout(w);
+    return 1;
+fail:
+    for(i=0;i<3;i++)if(h[i])DestroyWindow(h[i]);
+    return 0;
+}
+
 int WINAPI NovaStyle(HWND w, int kind) {
     HMODULE module;
-    if(!IsWindow(w) || kind<SECONDARY || kind>CHECKBOX)return 0;
+    if(!IsWindow(w) || kind<SECONDARY || kind>8 || kind==5)return 0;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
                          (LPCWSTR)(ULONG_PTR)NovaStyle,&module))return 0;
-    if(!SetWindowSubclass(w,control,1,(DWORD_PTR)kind))return 0;
+    if(kind==8)return prepareCaption(w);
+    if(!SetWindowSubclass(w,kind>=4?progressControl:control,1,(DWORD_PTR)kind))return 0;
     InvalidateRect(w,NULL,TRUE);return 1;
 }

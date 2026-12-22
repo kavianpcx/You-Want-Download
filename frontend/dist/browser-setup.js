@@ -86,6 +86,12 @@
  try { selection=localStorage.getItem(storageKey)||''; } catch {}
  const active=()=>choices.find(c=>c.id===browser.value);
  const unavailable=c=>c?.id!=='manual'&&c?.installed===false;
+ const cannotSetUp=(choice,record)=>unavailable(choice)||record?.state==='unsupported'||
+  ['detection-only','signed-xpi-unavailable'].includes(choice?.installMode);
+ const unsupportedMessage=choice=>choice?.installMode==='signed-xpi-unavailable'?
+  'A signed Firefox extension is not available. The Chromium package cannot be used with Firefox.':
+  'This browser is detected, but compatible extension setup is not available.';
+
  const errorText=e=>e?.message||String(e);
  function showStatus(target,message,state){
   target.textContent=message;
@@ -98,10 +104,10 @@
   const phase=setupStates.get(browser.value);
   if(!choice)return setStatus('No supported browser was found. You can still prepare the extension manually.');
   if(unavailable(choice))return setStatus('Installation not detected. Install this browser before setting up its extension.');
+  if(cannotSetUp(choice,record))return setStatus(unsupportedMessage(choice));
   if(record?.connected===true)return setStatus('Browser connection verified.','success');
   if(record?.state==='repair-required')return setStatus('The desktop connector needs repair. Run setup again.','warning');
   if(phase==='awaiting-browser')return setStatus('Finish installing in your browser, then test the desktop connection.');
-  if(record?.state==='unsupported'||['detection-only','signed-xpi-unavailable'].includes(choice.installMode))return setStatus('Automatic setup is not available for this browser. Use Manual.');
   if(record?.registered||item?.nativeHandoff)return setStatus('Desktop connector ready. Browser connection not yet verified.');
   if(item?.directory)return setStatus('Extension files are ready. Browser approval is still required.');
   if(choice.id==='manual')return setStatus('Prepare the extension for a manual installation.');
@@ -110,7 +116,7 @@
  function toggleControls(){
   const choice=active(), item=prepared.get(browser.value), record=statuses.get(browser.value);
   const phase=setupStates.get(browser.value), hasSetup=!!(api?.SetupBrowserExtension||api?.PrepareBrowserExtension);
-  const unsupported=['detection-only','signed-xpi-unavailable'].includes(choice?.installMode)||unavailable(choice);
+  const unsupported=cannotSetUp(choice,record);
   const page=unsupported?'':item?.page||choice?.setupURL||choice?.page||'';
   d.dataset.browserChoice=choice?.id||'';
   browser.disabled=loading||busy||!choices.length;
@@ -122,23 +128,23 @@
   manualButton.disabled=loading||busy;
   manualButton.setAttribute('aria-expanded',String(showManual));
   instructions.hidden=!showManual;
-  copy.disabled=busy||!item?.directory||!api?.CopyBrowserSetupPath;
-  reveal.hidden=!item?.directory||!api?.RevealBrowserExtensionFolder;
+  copy.disabled=unsupported||busy||!item?.directory||!api?.CopyBrowserSetupPath;
+  reveal.hidden=unsupported||!item?.directory||!api?.RevealBrowserExtensionFolder;
   reveal.disabled=busy;
   reopen.hidden=!page||!api?.OpenBrowserForExtensionSetup;
   reopen.disabled=busy;
   addressHelp.hidden=!page;
   address.value=page;
   copyAddress.disabled=busy||!page;
-  directoryHelp.hidden=!item?.directory;
+  directoryHelp.hidden=unsupported||!item?.directory;
   directory.value=item?.directory||'';
   localSteps.hidden=unsupported;
   portable.hidden=!api?.InspectPortableBrowser||(choice?.id!=='manual'&&choice?.id!=='other');
   portable.disabled=busy;
   prepareManual.hidden=!choice||unsupported||!!item?.directory||!api?.PrepareBrowserExtension;
   prepareManual.disabled=busy;
-  next.textContent=unavailable(choice)?'Installation not detected in a recognized location.':choice?.installMode==='signed-xpi-unavailable'?'A signed Firefox extension is not available. The Chromium package cannot be used with Firefox.':
-    unsupported?'This browser is detected, but compatible extension setup is not available.':
+  next.textContent=unavailable(choice)?'Installation not detected in a recognized location.':
+    unsupported?unsupportedMessage(choice):
     item?.directory?'Use the prepared folder below.':
     choice?.id==='manual'?'Choose Prepare extension folder first.':'Choose Set up extension first to prepare the bundled extension.';
   help.hidden=!api?.OpenBrowserExtensionGuide;
@@ -229,8 +235,8 @@
  }
  button.addEventListener('click',()=>{
   const choice=active(), id=choice?.id;
-  if(!id||unavailable(choice))return;
   const record=statuses.get(id), item=prepared.get(id);
+  if(!id||cannotSetUp(choice,record))return;
   if(record?.connected===true){d.close();return;}
   if(api?.BrowserSetupStatus&&record?.state!=='repair-required'&&(setupStates.get(id)==='awaiting-browser'||record?.registered||item?.nativeHandoff)){
    void act('Checking the browser connection…',()=>verify({report:true}),e=>errorText(e));

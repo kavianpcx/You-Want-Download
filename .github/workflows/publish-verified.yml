@@ -11,6 +11,10 @@ on:
         description: Exact tested commit SHA already merged to main
         required: true
         type: string
+      delivered_visual_zip_sha256:
+        description: SHA-256 of exact-build visual ZIP already delivered to the owner
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -30,6 +34,7 @@ jobs:
     env:
       CANDIDATE_RUN: ${{ inputs.candidate_run }}
       CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+      DELIVERED_VISUAL_ZIP_SHA256: ${{ inputs.delivered_visual_zip_sha256 }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +54,11 @@ jobs:
           version="$(git show "$CANDIDATE_SHA:wails.json" | jq -er '.info.productVersion')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git show "$CANDIDATE_SHA:docs/release-$version.md" > release-notes.md
+          if [[ "$version" == '0.5.39' ]]; then
+            [[ "$DELIVERED_VISUAL_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
+              { echo 'Deliver exact-build visual evidence before invoking publication' >&2; exit 1; }
+            printf '\nPre-release visual evidence ZIP SHA-256: `%s`.\n' "$DELIVERED_VISUAL_ZIP_SHA256" >> release-notes.md
+          fi
           printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v4
         with:
@@ -62,7 +72,7 @@ jobs:
           path: release
           github-token: ${{ github.token }}
           run-id: ${{ inputs.candidate_run }}
-      - name: Verify the exact file list and publish tested assets
+      - name: Verify the exact file list and stage a draft release
         run: |
           set -euo pipefail
           if [[ "$VERSION" == '0.5.39' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
@@ -80,5 +90,25 @@ jobs:
           )
           files=()
           for artifact in "${expected[@]}"; do files+=("release/$artifact"); done
-          gh release create "v$VERSION" "${files[@]}" release/update-manifest.json release/SHA256SUMS.txt \
-            --target "$CANDIDATE_SHA" --title "You Want Download v$VERSION" --notes-file release-notes.md
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1 || [[ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]]; then
+            echo "Refusing to overwrite an existing release or tag: $tag" >&2
+            exit 1
+          fi
+          gh release create "$tag" "${files[@]}" release/update-manifest.json release/SHA256SUMS.txt \
+            --draft --target "$CANDIDATE_SHA" --title "You Want Download $tag" --notes-file release-notes.md
+      - name: Verify hosted draft bytes, publish, and check the public updater manifest
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          gh release view "$tag" --json isDraft,targetCommitish |
+            jq -e --arg sha "$CANDIDATE_SHA" '.isDraft and .targetCommitish == $sha'
+          gh release download "$tag" --pattern '*' --dir verified-upload
+          diff -qr release verified-upload
+          (cd verified-upload && sha256sum --check SHA256SUMS.txt)
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json isDraft,url | jq -e '.isDraft == false and (.url | startswith("https://github.com/"))'
+          git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" | grep -q "^$CANDIDATE_SHA[[:space:]]"
+          manifest="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/update-manifest.json"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --max-time 25 "$manifest" -o public-manifest.json
+          cmp release/update-manifest.json public-manifest.json

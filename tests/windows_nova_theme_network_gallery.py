@@ -15,7 +15,8 @@ from windows_premium_compact_queue import QUEUE, install_fixture
 
 THEMES = (('Classic','classic'), ('Cinema','cinema'), ('Light','light'),
           ('Pink','cute'), ('Matrix','matrix'), ('Pure Black','black'))
-PAGES = ('Appearance', 'Network', 'Downloads', 'Updates', 'Queue-Overview', 'Queue-Details')
+PAGES = ('Appearance', 'Network', 'Downloads', 'Updates', 'Queue-Overview', 'Queue-Details', 'General-Settings', 'Downloads-Settings',
+         'Files-Settings', 'Browser-Integration', 'Add-Download', 'Proxy-Settings')
 
 
 
@@ -115,8 +116,27 @@ def capture(exe, root):
                             pick(win,'Adaptive connections',('Text','Group','Header','CheckBox','Button'),True,8)
                             time.sleep(.25)
                             snapshot(display_key,'Network')
+                            invoke('Proxy / SOCKS' if flag=='original' else 'Network',('TabItem',))
+                            pick(win,'HTTP / HTTPS / SOCKS5 proxy' if flag=='original' else 'Proxy URL',
+                                 ('Text','Header','Group','Edit'),True,8)
+                            snapshot(display_key,'Proxy-Settings')
+                            invoke('Downloads',('TabItem',))
+                            snapshot(display_key,'Downloads-Settings')
+                            invoke('Save To' if flag=='original' else 'Files',('TabItem',))
+                            snapshot(display_key,'Files-Settings')
+                            invoke('General',('TabItem',))
+                            pick(win,'Set up in browser',('Button',),False,8)
+                            snapshot(display_key,'General-Settings')
+                            invoke('Set up in browser',('Button',))
+                            pick(win,'Browser',('ComboBox','Button'),False,8)
+                            snapshot(display_key,'Browser-Integration')
+                            invoke('Close browser setup',('Button',))
                             leave_settings_for_downloads()
                             snapshot(display_key,'Downloads')
+                            invoke('Add URL',('Button',))
+                            pick(win,'Close Add URLs',('Button',),False,8)
+                            snapshot(display_key,'Add-Download')
+                            invoke('Close Add URLs',('Button',))
                             invoke('Updates',('Button',))
                             pick(win,'Check for updates',('Button',),False,8)
                             snapshot(display_key,'Updates')

@@ -24,7 +24,7 @@ test('desktop setup lists detected browsers ahead of catalog entries, without en
       {id:'edge',name:'Microsoft Edge',installed:true,preferred:true,installMode:'guided-local'},
       {id:'tor',name:'Tor Browser',installed:true,installMode:'detection-only'},
     ];},
-    async BrowserSetupStatus(id){calls.push(id);return {};},
+    async BrowserSetupStatus(id){calls.push(id);return id==='chrome'?{state:'unsupported'}:{};},
     async SetupBrowserExtension(){assert.fail('unavailable browser started setup');},
   }}}};
   runInNewContext(readFileSync(new URL('../frontend/dist/browser-setup.js',import.meta.url),'utf8'),{
@@ -50,6 +50,15 @@ test('desktop setup lists detected browsers ahead of catalog entries, without en
   select.value='tor';
   select.events.change();
   assert.equal(primary.disabled,true);
-  assert.match(status.textContent,/Automatic setup is not available/);
-  assert.deepEqual(calls,['edge','tor']);
+  assert.equal(status.textContent,'This browser is detected, but compatible extension setup is not available.');
+  primary.events.click();
+  assert.equal(elements.get('#browser-setup-local-steps').hidden,true);
+  assert.equal(elements.get('#browser-setup-prepare-manual').hidden,true);
+  select.value='chrome';
+  select.events.change();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(primary.disabled,true);
+  assert.equal(status.textContent,'This browser is detected, but compatible extension setup is not available.');
+  primary.events.click();
+  assert.deepEqual(calls,['edge','tor','chrome']);
 });

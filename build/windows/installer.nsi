@@ -157,28 +157,29 @@ FunctionEnd
 Function NovaWelcome
   Call NovaPage
   Call NovaLogo
-  !insertmacro NovaText 19% 9% 76% 7% "SETUP  /  VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
-  !insertmacro NovaText 19% 18% 76% 14% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
-  !insertmacro NovaText 19% 29% 76% 10% "A lightweight download manager for Windows." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaText 5% 43% 90% 8% "Installation location" ${NOVA_FG} $NovaBodyFont
-  ${NSD_CreateText} 5% 53% 69% 6% "$INSTDIR"
+  !insertmacro NovaText 19% 10% 76% 7% "YD NOVA   /   VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaLabelFont
+  !insertmacro NovaText 19% 17% 76% 13% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
+  !insertmacro NovaText 19% 30% 76% 8% "Choose where to install your download manager." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurface 5% 43% 90% 41% ${NOVA_CARD} 22
+  !insertmacro NovaSurfaceText 8% 46% 84% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
+  ${NSD_CreateText} 8% 54% 66% 9% "$INSTDIR"
   Pop $NovaPath
   !insertmacro NovaColorField $NovaPath
-  ${NSD_CreateButton} 76% 52% 19% 8% "&Browse..."
+  ${NSD_CreateButton} 76% 54% 16% 9% "&Browse..."
   Pop $0
   !insertmacro NovaButton $0 0
   ${NSD_OnClick} $0 NovaBrowse
-  ${NSD_CreateCheckbox} 5% 66% 45% 9% "Create a &desktop shortcut"
+  !insertmacro NovaSurfaceText 8% 65% 84% 7% "" ${NOVA_DIM} $NovaBodyFont
+  StrCpy $NovaDisk $R0
+  ${NSD_CreateCheckbox} 8% 74% 44% 8% "Create a &desktop shortcut"
   Pop $NovaDesktop
   !insertmacro NovaCheckbox $NovaDesktop
   ${NSD_SetState} $NovaDesktop $DesktopChoice
-  ${NSD_CreateCheckbox} 51% 66% 44% 9% "&Launch after installation"
+  ${NSD_CreateCheckbox} 54% 74% 39% 8% "&Launch after installation"
   Pop $NovaLaunch
   !insertmacro NovaCheckbox $NovaLaunch
   ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
-  !insertmacro NovaText 5% 77% 90% 8% "Start Menu shortcut included. Downloads, history, queues and settings are kept." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaText 5% 87% 90% 7% "" ${NOVA_DIM} $NovaBodyFont
-  StrCpy $NovaDisk $R0
+  !insertmacro NovaText 5% 88% 90% 9% "Start Menu shortcut included. Downloads, history, queues and settings are kept." ${NOVA_DIM} $NovaBodyFont
   ${NSD_OnChange} $NovaPath NovaPathChanged
   Call NovaDiskSpace
   GetDlgItem $0 $HWNDPARENT 1
@@ -206,44 +207,49 @@ FunctionEnd
 !macro NovaOutcomePage Prefix SuccessTitle SuccessDescription FailureTitle
 Function ${Prefix}NovaOutcome
   Call ${Prefix}NovaPage
-  Call ${Prefix}NovaLogo
   GetDlgItem $0 $HWNDPARENT 2
   ShowWindow $0 ${SW_HIDE}
   GetDlgItem $0 $HWNDPARENT 1
   !insertmacro NovaButton $0 1
   ${If} $NovaFailure == ""
     ${NSD_SetText} $0 "&Finish"
-    !insertmacro NovaText 19% 9% 76% 7% "✓  COMPLETED" ${NOVA_GREEN} $NovaBodyFont
-    !insertmacro NovaText 19% 18% 76% 14% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
-    !insertmacro NovaText 19% 33% 76% 15% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
+    !insertmacro NovaOutcomeMark 6
+    !insertmacro NovaText 18% 9% 77% 7% "COMPLETED" ${NOVA_GREEN} $NovaLabelFont
+    !insertmacro NovaText 18% 17% 77% 14% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
+    !insertmacro NovaText 18% 31% 77% 9% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
     !if "${Prefix}" == ""
-      !insertmacro NovaText 5% 48% 90% 8% "Installation location  /  Version ${APP_VERSION}" ${NOVA_BLUE} $NovaBodyFont
-      ${NSD_CreateText} 5% 58% 90% 7% "$INSTDIR"
+      !insertmacro NovaSurface 5% 44% 90% 30% ${NOVA_CARD} 22
+      !insertmacro NovaSurfaceText 8% 48% 53% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
+      !insertmacro NovaSurfaceText 68% 48% 24% 7% "Version ${APP_VERSION}" ${NOVA_DIM} $NovaBodyFont
+      ${NSD_CreateText} 8% 57% 84% 10% "$INSTDIR"
       Pop $R0
       !insertmacro NovaColorField $R0
       SendMessage $R0 ${EM_SETREADONLY} 1 0
-      ${NSD_CreateCheckbox} 5% 73% 56% 10% "&Launch You Want Download"
+      ${NSD_CreateCheckbox} 6% 80% 53% 10% "&Launch You Want Download"
       Pop $NovaLaunch
       !insertmacro NovaCheckbox $NovaLaunch
       ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
-      ${NSD_CreateButton} 62% 73% 33% 10% "&Open Install Folder"
+      ${NSD_CreateButton} 64% 80% 31% 10% "&Open Install Folder"
       Pop $R0
       !insertmacro NovaButton $R0 0
       ${NSD_OnClick} $R0 NovaOpenFolder
     !else
-      !insertmacro NovaText 19% 54% 76% 9% "Preserved on this computer" ${NOVA_FG} $NovaBodyFont
-      !insertmacro NovaText 19% 65% 76% 11% "Downloaded files · history · queues · settings" ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurface 5% 45% 90% 32% ${NOVA_CARD} 22
+      !insertmacro NovaSurfaceText 8% 50% 84% 9% "Preserved on this computer" ${NOVA_FG} $NovaLabelFont
+      !insertmacro NovaSurfaceText 8% 62% 84% 11% "Downloaded files, history, queues and settings." ${NOVA_DIM} $NovaBodyFont
     !endif
   ${Else}
     ${NSD_SetText} $0 "&Close"
-    !insertmacro NovaText 19% 9% 76% 7% "!  ACTION REQUIRED" ${NOVA_RED} $NovaBodyFont
-    !insertmacro NovaText 19% 18% 76% 14% "${FailureTitle}" ${NOVA_FG} $NovaHeadingFont
-    !insertmacro NovaText 5% 42% 90% 18% "$NovaFailure" ${NOVA_DIM} $NovaBodyFont
-    ${NSD_CreateButton} 5% 63% 34% 11% "Show technical details"
+    !insertmacro NovaOutcomeMark 7
+    !insertmacro NovaText 18% 9% 77% 7% "ACTION REQUIRED" ${NOVA_RED} $NovaLabelFont
+    !insertmacro NovaText 18% 17% 77% 14% "${FailureTitle}" ${NOVA_FG} $NovaHeadingFont
+    !insertmacro NovaSurface 5% 42% 90% 51% ${NOVA_CARD} 22
+    !insertmacro NovaSurfaceText 8% 46% 84% 15% "$NovaFailure" ${NOVA_FG} $NovaBodyFont
+    ${NSD_CreateButton} 8% 64% 34% 10% "Show technical details"
     Pop $R0
     !insertmacro NovaButton $R0 0
     ${NSD_OnClick} $R0 ${Prefix}NovaToggleError
-    !insertmacro NovaText 5% 77% 90% 19% "Package ${APP_VERSION}. Destination: $INSTDIR. Downloaded files and personal settings were not removed." ${NOVA_DIM} $NovaBodyFont
+    !insertmacro NovaSurfaceText 8% 77% 84% 15% "Package ${APP_VERSION}. Destination: $INSTDIR. Downloaded files and personal settings were not removed." ${NOVA_DIM} $NovaBodyFont
     StrCpy $NovaErrorDetails $R0
     StrCpy $NovaErrorExpanded 0
     ShowWindow $NovaErrorDetails ${SW_HIDE}
@@ -251,7 +257,6 @@ Function ${Prefix}NovaOutcome
   GetDlgItem $0 $HWNDPARENT 1
   ShowWindow $0 ${SW_SHOW}
   nsDialogs::Show
-  ${NSD_FreeBitmap} $NovaBitmap
 FunctionEnd
 
 Function ${Prefix}NovaToggleError
@@ -285,12 +290,14 @@ Function un.NovaConfirm
   Call un.NovaLogo
   !insertmacro NovaText 19% 9% 76% 7% "REMOVE APPLICATION" ${NOVA_BLUE} $NovaBodyFont
   !insertmacro NovaText 19% 18% 76% 14% "Uninstall You Want Download" ${NOVA_FG} $NovaHeadingFont
-  !insertmacro NovaText 5% 43% 90% 16% "Remove the application and its shortcuts. Downloads, history, queues and settings will be kept." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaText 5% 61% 90% 8% "Installation location  /  Version $NovaUninstallVersion" ${NOVA_BLUE} $NovaBodyFont
-  ${NSD_CreateText} 5% 73% 90% 6% "$INSTDIR"
+  !insertmacro NovaSurface 5% 43% 90% 46% ${NOVA_CARD} 22
+  !insertmacro NovaSurfaceText 8% 47% 84% 7% "Installation location  /  Version $NovaUninstallVersion" ${NOVA_FG} $NovaLabelFont
+  ${NSD_CreateText} 8% 55% 84% 9% "$INSTDIR"
   Pop $R0
   !insertmacro NovaColorField $R0
   SendMessage $R0 ${EM_SETREADONLY} 1 0
+  !insertmacro NovaSurfaceText 8% 69% 84% 7% "Remove: the application and its shortcuts." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurfaceText 8% 78% 84% 8% "Keep: downloads, history, queues and settings." ${NOVA_DIM} $NovaBodyFont
   GetDlgItem $0 $HWNDPARENT 1
   ${NSD_SetText} $0 "&Uninstall"
   !insertmacro NovaButton $0 2

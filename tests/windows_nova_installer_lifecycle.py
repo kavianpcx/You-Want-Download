@@ -131,6 +131,39 @@ def capture(out, report, dialog, scenario):
     report["screenshots"].append(dict(name=image.name, sha256=digest(image), **geometry(dialog)))
 
 
+
+def rounded_progress_pixels(frame, dialog_rect, bar_rect, dpi):
+    """Measure exact-color runs in the unretouched native capture; no golden image."""
+    pixels = frame.convert("RGB")
+    if pixels.size != (dialog_rect.right-dialog_rect.left, dialog_rect.bottom-dialog_rect.top):
+        return {"result": "not-measured", "reason": "capture/window bounds differ"}
+    left, top, right, bottom = (
+        bar_rect[0]-dialog_rect.left, bar_rect[1]-dialog_rect.top,
+        bar_rect[2]-dialog_rect.left, bar_rect[3]-dialog_rect.top)
+    if not (0 <= left < right <= pixels.width and 0 <= top < bottom <= pixels.height):
+        return {"result": "fail", "reason": "native progress control clips outside its window"}
+    track = max(6, round(8*dpi/96))
+    y = bottom-track//2-1
+    if y < top or right-left < round(100*dpi/96):
+        return {"result": "fail", "reason": "progress bounds too small"}
+    fill, inactive, border = (52,120,246), (16,25,37), (41,57,77)
+    colors = [pixels.getpixel((x,y)) for x in range(left,right)]
+    active = [i for i,c in enumerate(colors) if c == fill]
+    painted = sum(c in (fill,inactive,border) for c in colors)
+    if painted < .9*len(colors):
+        return {"result": "fail", "reason": "legacy/unexpected progress track paint", "painted_pixels": painted}
+    if not active:
+        return {"result": "not-measured", "reason": "track sampled before active fill was painted"}
+    gaps = active[-1]-active[0]+1-len(active)
+    # Rounded endcaps must leave the track's outer corners painted in the card
+    # surface. Pixel count tolerance covers the rounded edge rasterization.
+    vertical = bottom-track
+    surface = (19,30,45)
+    rounded = all(pixels.getpixel(point) == surface for point in
+        ((left,vertical),(right-1,vertical),(left,bottom-1),(right-1,bottom-1)))
+    return {"result": "pass" if gaps <= 2 and rounded else "fail",
+            "active_fill_pixels": len(active), "fill_gap_pixels": gaps, "rounded_corners": rounded}
+
 def progress_evidence(out, report, dialog, scenario):
     """Observe the genuine NSIS progress control; never slow down installation."""
     if scenario in report["progress"]:
@@ -159,6 +192,9 @@ def progress_evidence(out, report, dialog, scenario):
         report["progress"][scenario] = receipt
         # The result page might replace this one during GDI capture. Verify
         # that the same progress HWND still exists and is visible afterward.
+        from PIL import Image
+        outer = dialog.rectangle()
+        bar = win32gui.GetWindowRect(hwnd)
         capture(out, report, dialog, scenario+"-progress")
         if not win32gui.IsWindow(hwnd) or not win32gui.IsWindowVisible(hwnd):
             report["screenshots"].pop()
@@ -166,6 +202,9 @@ def progress_evidence(out, report, dialog, scenario):
             receipt["screenshot_unavailable"] = "page changed during capture"
         else:
             receipt["screenshot"] = scenario+"-progress.png"
+            with Image.open(out / receipt["screenshot"]) as frame:
+                receipt["premium_pixels"] = rounded_progress_pixels(
+                    frame, outer, bar, USER32.GetDpiForWindow(dialog.handle))
     except (pywintypes.error, RuntimeError, AssertionError) as error:
         # A disappearing child is not proof of progress unless already read.
         receipt = report["progress"].get(scenario)
@@ -476,6 +515,14 @@ def main():
                 active = readreg(UNINSTALL, "InstallLocation")
                 if active and Path(active).resolve() in (fresh, install):
                     uninstall(Path(active))
+            measured = {case: item.get("premium_pixels", {})
+                        for case, item in report["progress"].items()}
+            failures = {case: result for case, result in measured.items()
+                        if result.get("result") == "fail"}
+            assert not failures, ("Premium continuous progress rendering failed", failures)
+            assert any(case.startswith("candidate-") and "uninstall" not in case
+                       and result.get("result") == "pass" for case,result in measured.items()), (
+                "No genuine installer frame verified the continuous rounded progress", measured)
             report["passed"] = True
     except Exception as error:
         report["error"] = repr(error)
