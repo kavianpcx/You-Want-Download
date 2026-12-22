@@ -35,7 +35,7 @@
   <label class="inline"><input id="hide-pages" type="checkbox" checked disabled> Hide HTML and web pages</label>
   <label class="inline"><input id="hide-nav" type="checkbox" checked disabled> Hide folder and navigation links</label>
   <label class="inline"><input id="hide-images" type="checkbox" disabled> Hide images</label>
-  <div class="review-counts"><span id="visible-count" aria-live="polite"></span><span id="hidden-count" aria-live="polite"></span></div>
+  <div class="review-counts"><span id="detected-count" aria-live="polite"></span><span id="visible-count" aria-live="polite"></span><span id="hidden-count" aria-live="polite"></span><span id="selection-count" aria-live="polite"></span></div>
  </fieldset>
 </div>
 <p id="feedback" aria-live="polite">Loading download links…</p>
@@ -44,10 +44,11 @@
  <button type="button" class="secondary" id="duplicate-keep">Keep a copy</button>
 </div>
 <footer>
- <button id="cancel" type="button" aria-label="Cancel" title="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+ <button id="cancel" type="button" aria-label="Cancel" title="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span class="review-action-caption">Cancel</span></button>
  <button id="primary" type="button" aria-label="Start download" title="Start download" disabled>
   <svg id="start-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
   <svg id="queue-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M3 6h18M3 11h13M3 16h8m7-3v8m-4-4h8"/></svg>
+  <span class="review-action-caption">Start download</span>
  </button>
 </footer>
 </main>

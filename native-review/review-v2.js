@@ -13,10 +13,12 @@
    ['Queued files wait until you start the queue.','فایل‌های صف تا زمان راه‌اندازی صف منتظر می‌مانند.','Los archivos esperan hasta que inicies la cola.','Dosyalar, kuyruğu başlatana kadar bekler.','تنتظر الملفات حتى تبدأ قائمة الانتظار.','Les fichiers attendent que vous démarriez la file.','Dateien warten, bis Sie die Warteschlange starten.','ファイルはキューを開始するまで待機します。','파일은 대기열을 시작할 때까지 기다립니다.','文件会等待您启动队列。'],
    ['{n} parts','{n} بخش','{n} partes','{n} parça','{n} أجزاء','{n} parties','{n} Teile','{n} パーツ','{n}개 파트','{n} 个分卷'],
    ['Type','نوع','Tipo','Tür','النوع','Type','Typ','種類','유형','类型'],
+   ['{n} links detected','{n} پیوند شناسایی‌شده','{n} enlaces detectados','{n} bağlantı algılandı','{n} روابط مكتشفة','{n} liens détectés','{n} Links erkannt','{n} 件のリンクを検出','감지된 링크 {n}개','检测到 {n} 个链接'],
    ['{n} links visible','{n} پیوند قابل مشاهده','{n} enlaces visibles','{n} bağlantı görünür','{n} روابط ظاهرة','{n} liens visibles','{n} sichtbare Links','{n} 件のリンクを表示','표시된 링크 {n}개','显示 {n} 个链接'],
    ['{n} link hidden','{n} پیوند پنهان','{n} enlace oculto','{n} bağlantı gizli','{n} رابط مخفي','{n} lien masqué','{n} ausgeblendeter Link','{n} 件のリンクを非表示','숨겨진 링크 {n}개','隐藏 {n} 个链接'],
    ['{n} links hidden','{n} پیوند پنهان','{n} enlaces ocultos','{n} bağlantı gizli','{n} روابط مخفية','{n} liens masqués','{n} ausgeblendete Links','{n} 件のリンクを非表示','숨겨진 링크 {n}개','隐藏 {n} 个链接'],
    ['{n} selected · {n} unknown size','{n} انتخاب‌شده · اندازهٔ {n} مورد نامشخص','{n} seleccionados · {n} de tamaño desconocido','{n} seçili · {n} bilinmeyen boyut','{n} محددة · {n} مجهولة الحجم','{n} sélectionnés · taille inconnue pour {n}','{n} ausgewählt · {n} mit unbekannter Größe','{n} 件選択 · {n} 件のサイズ不明','{n}개 선택 · {n}개 크기 알 수 없음','已选择 {n} 项 · {n} 项大小未知'],
+   ['{n} hidden selected','{n} پیوند پنهان انتخاب‌شده','{n} ocultos seleccionados','{n} gizli bağlantı seçili','{n} رابط مخفي محدد','{n} liens masqués sélectionnés','{n} ausgeblendete Links ausgewählt','{n} 件の非表示リンクを選択','숨겨진 링크 {n}개 선택','已选择 {n} 个隐藏链接'],
    ['No links selected','پیوندی انتخاب نشده','Ningún enlace seleccionado','Bağlantı seçilmedi','لم يتم تحديد روابط','Aucun lien sélectionné','Keine Links ausgewählt','リンクが選択されていません','선택된 링크 없음','未选择链接'],
    ['No matching links','پیوند مطابقی پیدا نشد','No hay coincidencias','Eşleşen bağlantı yok','لا توجد روابط مطابقة','Aucun lien correspondant','Keine passenden Links','一致するリンクなし','일치하는 링크 없음','没有匹配的链接'],
    ['Unknown','نامشخص','Desconocido','Bilinmiyor','غير معروف','Inconnue','Unbekannt','不明','알 수 없음','未知'],
@@ -51,8 +53,8 @@
    reviewLanguage=catalog[model.language]?model.language:'en';
    numberFormat=new Intl.NumberFormat(reviewLanguage);
    root.dataset.interfaceDesign='v2';
-   const cancel=document.createElement('span');cancel.textContent='Cancel';by('cancel').append(cancel);
-   label=document.createElement('span');by('primary').append(label);
+   const cancel=by('cancel').querySelector('.review-action-caption');
+   label=by('primary').querySelector('.review-action-caption');
    by('directory').dir='ltr';
    const main=document.querySelector('main');
    main.querySelector('h1').textContent='Import from browser';

@@ -41,7 +41,7 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
  };
  const describe = info => {
   const available = info?.status === 'available';
-  visualState(available ? (info.canInstall ? 'available' : 'unsupported') : info?.status === 'current' ? 'current' : 'failure');
+  visualState(available ? (info.canInstall ? 'available' : 'unsupported') : info?.status === 'current' ? 'current' : info?.status === 'newer' ? 'newer' : 'failure');
   if(updateScreen){
    if(available)updateScreen.dataset.availableVersion=info.version;
    else delete updateScreen.dataset.availableVersion;

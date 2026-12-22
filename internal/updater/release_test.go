@@ -257,3 +257,38 @@ func TestDownloadRetriesOnlyTemporaryFailures(t *testing.T) {
 type interruptedReader struct{}
 
 func (interruptedReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+func TestCheckDistinguishesAheadCurrentAndOffline(t *testing.T) {
+	r, _ := fixture("fixture")
+	data, _ := json.Marshal(r)
+	target := releaseURL + "/download/" + r.Tag + "/" + manifestName
+	for _, tc := range []struct {
+		current, want string
+		offline       bool
+	}{
+		{"v99.0.0", "newer", false},
+		{r.Tag, "current", false},
+		{"v0.0.1", "available", false},
+		{r.Tag, "error", true},
+	} {
+		client := manifestClient()
+		client.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if tc.offline {
+				return response(req, 503, ""), nil
+			}
+			if req.URL.String() == target {
+				return response(req, 200, string(data)), nil
+			}
+			res := response(req, 302, "")
+			res.Header.Set("Location", target)
+			return res, nil
+		})
+		info := checkWithClient(context.Background(), tc.current, client)
+		if info.Status != tc.want {
+			t.Fatalf("%+v => %+v", tc, info)
+		}
+		if tc.want != "available" && info.CanInstall {
+			t.Fatalf("Unexpected install action: %+v", info)
+		}
+	}
+}

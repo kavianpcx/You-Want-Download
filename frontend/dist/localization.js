@@ -2,6 +2,7 @@
 (() => {
  'use strict';
  const fa = new Map(Object.entries({
+  "Retry pending":"در انتظار تلاش مجدد",
   'Duplicate download':'دانلود تکراری',
   'A selected link or filename already exists. Nothing was added.':'پیوند یا نام فایل از قبل وجود دارد. چیزی اضافه نشد.',
   'Review replacement link':'بررسی پیوند جایگزین',

@@ -5,6 +5,7 @@
  'use strict';
  const locales = ['es','tr','ar','fr','de','ja','ko','zh-Hans'];
  const rows = `
+Retry pending|Reintento pendiente|Yeniden deneme bekleniyor|بانتظار إعادة المحاولة|Nouvelle tentative en attente|Erneuter Versuch ausstehend|再試行待ち|재시도 대기 중|等待重试
 Settings|Ajustes|Ayarlar|الإعدادات|Paramètres|Einstellungen|設定|설정|设置
 App language|Idioma de la aplicación|Uygulama dili|لغة التطبيق|Langue de l’application|App-Sprache|アプリの言語|앱 언어|应用语言
 Change the interface language.|Cambia el idioma de la interfaz.|Arayüz dilini değiştirin.|غيّر لغة الواجهة.|Changez la langue de l’interface.|Oberflächensprache ändern.|画面の表示言語を変更します。|인터페이스 언어를 변경합니다.|更改界面语言。

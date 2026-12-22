@@ -45,6 +45,7 @@
  'Read release notes and find manual downloads on GitHub.':['یادداشت‌های انتشار و دانلودهای دستی را در گیت‌هاب ببینید.','Consulta las notas de la versión y las descargas manuales en GitHub.','Sürüm notlarına ve elle indirme seçeneklerine GitHub’dan ulaşın.','اطّلع على ملاحظات الإصدار والتنزيلات اليدوية على GitHub.','Consultez les notes de version et les téléchargements manuels sur GitHub.','Versionshinweise und manuelle Downloads gibt es auf GitHub.','リリースノートと手動ダウンロードは GitHub で確認できます。','릴리스 노트와 수동 다운로드는 GitHub에서 확인하세요.','在 GitHub 上查看发行说明和手动下载。'],
  'Current version:':['نسخهٔ فعلی:','Versión actual:','Mevcut sürüm:','الإصدار الحالي:','Version actuelle :','Aktuelle Version:','現在のバージョン:','현재 버전:','当前版本：'],
  'Checking for updates':['در حال بررسی به‌روزرسانی‌ها','Buscando actualizaciones','Güncellemeler denetleniyor','جارٍ التحقق من التحديثات','Recherche de mises à jour','Updates werden geprüft','更新を確認中','업데이트 확인 중','正在检查更新'],
+ 'Newer than public release':['جدیدتر از انتشار عمومی','Más reciente que la versión pública','Genel sürümden daha yeni','أحدث من الإصدار العام','Plus récent que la version publique','Neuer als die öffentliche Version','公開版より新しい','공개 버전보다 최신','比公开版本更新'],
  'Up to date':['به‌روز است','Al día','Güncel','محدّث','À jour','Aktuell','最新です','최신 상태','已是最新'],
  'Update available':['به‌روزرسانی موجود است','Actualización disponible','Güncelleme mevcut','تحديث متاح','Mise à jour disponible','Update verfügbar','更新があります','업데이트 가능','有可用更新'],
  'Downloading update':['در حال دانلود به‌روزرسانی','Descargando actualización','Güncelleme indiriliyor','جارٍ تنزيل التحديث','Téléchargement de la mise à jour','Update wird geladen','更新をダウンロード中','업데이트 다운로드 중','正在下载更新'],
@@ -203,8 +204,8 @@
   if(progress)updateCopy.append(progress);
   if(note)updateCopy.append(note);
   release.append(visit);
-  const captions={idle:'Update status',checking:'Checking for updates',current:'Up to date',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};
-  const glyphs={current:['v2-done','check'],available:['download','arrow-up'],unsupported:['info','alert'],failure:['alert','info'],ready:['v2-done','check'],verifying:['shield','clock'],downloading:['download','download'],checking:['refresh','update'],idle:['refresh','update']};
+  const captions={idle:'Update status',checking:'Checking for updates',current:'Up to date',newer:'Newer than public release',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};
+  const glyphs={current:['v2-done','check'],newer:['info','alert'],available:['download','arrow-up'],unsupported:['info','alert'],failure:['alert','info'],ready:['v2-done','check'],verifying:['shield','clock'],downloading:['download','download'],checking:['refresh','update'],idle:['refresh','update']};
   const paint=()=>{
    const state=screen.dataset.updateState||'idle';
    // Keep the controller's actual buttons and steady announcement in place.

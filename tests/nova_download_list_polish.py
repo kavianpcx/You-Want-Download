@@ -24,6 +24,41 @@ with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=BASE 
             if mode == "v2":
                 expect(row.locator(".v2-card-transfer")).to_be_visible()
                 expect(page.locator('#download-list [data-id="complete"] .v2-card-transfer')).to_be_hidden()
+            if mode == "original":
+                expect(row).to_have_attribute("data-original-progress", "active")
+                expect(page.locator('#download-list [data-id="complete"] .progress-wrapper')).to_be_hidden()
+                assert page.evaluate("""() => {
+                    fixture.jobs.push({id:'unknown',fileName:'unknown.bin',url:'https://example.test/unknown',status:'downloading',total:null,downloaded:100,speed:0},
+                      {id:'held',fileName:'held.bin',url:'https://example.test/held',status:'queued',queueHeld:true,total:100,downloaded:0,speed:0});
+                    fixture.emit();
+                    const current=document.querySelector('[data-id="older"]'), rail=current.querySelector('.bar-track');
+                    const unknown=document.querySelector('[data-id="unknown"]'), held=document.querySelector('[data-id="held"]');
+                    fixture.jobs.find(j=>j.id==='older').speed=0;
+                    fixture.jobs.find(j=>j.id==='older').downloaded=35;
+                    fixture.jobs.find(j=>j.id==='held').status='paused';
+                    fixture.emit();
+                    return current===document.querySelector('[data-id="older"]')&&rail===current.querySelector('.bar-track')&&
+                      rail.getAttribute('aria-valuenow')==='35'&&current.dataset.originalProgress==='active'&&
+                      unknown.dataset.originalProgress==='indeterminate'&&!unknown.querySelector('.bar-track').hasAttribute('aria-valuenow')&&held.dataset.originalProgress==='none';
+                }""")
+                # Keep the actual active row while the filtered mounted set changes.
+                page.evaluate("window.originalStableRow=document.querySelector('[data-id=older]')")
+                page.locator('#search').fill('Existing.zip')
+                expect(page.locator('#download-list [data-id="unknown"]')).to_have_count(0)
+                assert page.evaluate("window.originalStableRow===document.querySelector('[data-id=older]')")
+                page.locator('#search').fill('')
+                assert page.evaluate("window.originalStableRow===document.querySelector('[data-id=older]')")
+            else:
+                expect(page.locator(".v2-progress-heading span").first).to_have_text("Active download progress")
+                assert page.evaluate("""() => {
+                    fixture.jobs=[{id:'active',fileName:'active.bin',url:'https://example.test/active',status:'downloading',total:100,downloaded:25,speed:0},
+                      {id:'held',fileName:'held.bin',url:'https://example.test/held',status:'queued',queueHeld:true,total:900,downloaded:0,speed:0},
+                      {id:'older',fileName:'Existing.zip',url:'https://files.example/existing.zip',status:'downloading',downloaded:20,total:100,connections:4},
+                      {id:'complete',fileName:'complete.bin',url:'https://example.test/complete',status:'completed',total:1000,downloaded:1000}];
+                    fixture.emit();
+                    const p=document.querySelector('.v2-transfer-progress>progress');
+                    return p.value===22.5 && !p.hidden;
+                }""")
             track = row.locator(".bar-track")
             mark = row.get_by_role("checkbox")
             for width in (800, 1440, 1920):

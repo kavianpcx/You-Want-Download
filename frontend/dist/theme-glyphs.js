@@ -9,7 +9,7 @@
       'M5 4h14l2 2v12l-2 2H5l-2-2V6zM12 7v8m-3-3 3 3 3-3',
       'M4 6h16M4 10v9h16v-9M12 9v6m-2-2 2 2 2-2',
       'M4 8q0-4 4-4h8q4 0 4 4v8q0 4-4 4H8q-4 0-4-4zM12 8v7m-3-3 3 3 3-3',
-      'M3 5h18v14H3zM6 8l3 3-3 3m6 1h5M12 8h5',
+      'M3 5h18v14H3zM6 8h12M6 12h12M6 16h8',
       'M3 7v12h18V7M12 4v10m-3-3 3 3 3-3'
     ],
     queue:[
@@ -27,6 +27,22 @@
       'M12 4v11m-4-4 4 4 4-4M4 17v1q0 3 3 3h10q3 0 3-3v-1',
       'M12 3v12m-4-4v1h1v1h1v1h1v1h2v-1h1v-1h1v-1h1v-1M4 17v4h16v-4',
       'M12 4v11m-4-4 4 4 4-4M4 20h16'
+    ],
+    active:[
+      'M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4',
+      'M12 3v12m-5-5 5 5 5-5M3 17l3 4h12l3-4',
+      'M12 3v12m-4-4 4 4 4-4M5 20h14',
+      'M12 4v11m-4-4 4 4 4-4M4 17v1q0 3 3 3h10q3 0 3-3v-1',
+      'M12 3v12m-4-4v1h1v1h1v1h1v1h2v-1h1v-1h1v-1h1v-1M4 17v4h16v-4',
+      'M12 4v11m-4-4 4 4 4-4M4 20h16'
+    ],
+    update:[
+      'M20 5v5h-5m5 0A8 8 0 0 0 5 8M4 19v-5h5m-5 0a8 8 0 0 0 15 2',
+      'M20 4v6h-6m6 0-5-5H8L4 9m0 11v-6h6m-6 0 5 5h7l4-4',
+      'M19 5v5h-5m5 0a7.5 7.5 0 0 0-14-2M5 19v-5h5m-5 0a7.5 7.5 0 0 0 14 2',
+      'M20 6v5h-5m5 0a8 8 0 0 0-15-3M4 18v-5h5m-5 0a8 8 0 0 0 15 3',
+      'M20 4v6h-6m6 0V7h-3V4H7v3H4m0 13v-6h6m-6 0v3h3v3h10v-3h3',
+      'M20 5v5h-5m5 0a8 8 0 0 0-14-3M4 19v-5h5m-5 0a8 8 0 0 0 14 3'
     ],
     complete:[
       'M5 12l4 4L19 6',
@@ -79,7 +95,8 @@
   };
   const names = ['classic','cinema','light','cute','matrix','black'];
   const aliases = {library:['i-download-library'], queue:['i-queue'], download:['i-download'],
-                   complete:['i-check'], alert:['i-alert'], settings:['i-settings'], network:['i-network'], clock:['i-clock'], folder:['i-folder']};
+                   active:['i-active'], update:['i-update'], complete:['i-check'], alert:['i-alert'],
+                   settings:['i-settings'], network:['i-network'], clock:['i-clock'], folder:['i-folder']};
   const empty = ['M4 15h5l2 2h2l2-2h5v5H4z','M3 14h6l2 2h2l2-2h6l-2 6H5z',
                  'M4 14h5l2 2h2l2-2h5v5H4z','M4 15h5l2 2h2l2-2h5v3q0 2-2 2H6q-2 0-2-2z',
                  'M3 14h6v2h6v-2h6v6H3z','M4 14v6h16v-6m-16 0h5l2 2h2l2-2h5'];
@@ -102,6 +119,11 @@
       path.setAttribute('d',empty[i]);
       emptySymbol.replaceChildren(path);
     }
+  }
+  // These two controls specifically add a URL; ordinary Create/Add controls
+  // keep their standard plus symbol.
+  for (const use of document.querySelectorAll('#new-download svg use,.app-menu [data-command="add"] svg use')) {
+    use.setAttribute('href','#i-link');
   }
   paint();
   new MutationObserver(paint).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});

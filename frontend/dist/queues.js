@@ -922,7 +922,7 @@
    }
    for(const [i,job] of downloads.entries()){
      const row=memberRows[i];
-     row.row.draggable=manager.classList.contains('v2-queues-page')&&!busy&&downloads.length>1&&typeof api?.MoveQueueJob==='function';
+     row.row.draggable=!busy&&downloads.length>1&&typeof api?.MoveQueueJob==='function';
      const progress=job.status==='downloading'&&job.total>0?` · ${percent(job)}%`:'';
      const eta=job.status==='queued'&&job.queueRetryAt&&!job.queueHeld?'in '+formatDelay(job.queueRetryAt):formatETA(job);
      const text=[formatSize(job.total),displayStatus(job)+progress,eta];
@@ -946,8 +946,40 @@
    });
    focusMember(jobID,delta);
  }
+ // Original keeps the table and keyboard move controls; pointer reorder uses
+ // the same persisted backend operation as V2. Limit this listener to Original
+ // because the modern interface already provides its own drag affordance.
+ let originalDrag='';
+ const originalRow=event=>event.target.closest?.('[data-queue-member]');
+ const clearOriginalDrag=()=>{originalDrag='';members.querySelectorAll('[data-original-drop]').forEach(row=>delete row.dataset.originalDrop);};
+ const originalDropSide=(event,row)=>event.clientY<row.getBoundingClientRect().top+row.getBoundingClientRect().height/2?'before':'after';
+ members.addEventListener('dragstart',event=>{
+   if(modernWorkspace())return;
+   const source=originalRow(event);
+   if(!source?.draggable||event.target.closest?.('button')){event.preventDefault();return;}
+   originalDrag=source.dataset.queueMember;
+   event.dataTransfer.setData('text/plain',originalDrag);event.dataTransfer.effectAllowed='move';
+ });
+ members.addEventListener('dragover',event=>{
+   if(modernWorkspace()||!originalDrag)return;
+   const target=originalRow(event);
+   if(!target||target.dataset.queueMember===originalDrag)return;
+   event.preventDefault();event.dataTransfer.dropEffect='move';
+   members.querySelectorAll('[data-original-drop]').forEach(row=>delete row.dataset.originalDrop);
+   target.dataset.originalDrop=originalDropSide(event,target);
+ });
+ members.addEventListener('drop',event=>{
+   if(modernWorkspace()||!originalDrag)return;
+   const target=originalRow(event), source=originalDrag;
+   const side=target&&originalDropSide(event,target);
+   clearOriginalDrag();
+   if(!target||source===target.dataset.queueMember)return;
+   event.preventDefault();
+   manager.dispatchEvent(new CustomEvent('ywd:reorder-queue',{detail:{source,target:target.dataset.queueMember,side}}));
+ });
+ members.addEventListener('dragend',clearOriginalDrag);
  manager.addEventListener('ywd:reorder-queue',event=>{
-   if(!manager.classList.contains('v2-queues-page')||busy||!api?.MoveQueueJob)return;
+   if(busy||!api?.MoveQueueJob)return;
    const q=currentQueue(), {source,target,side}=event.detail||{};
    if(!q||!source||!target||source===target)return;
    const ordered=[...members.querySelectorAll('[data-queue-member]')].map(row=>row.dataset.queueMember);
@@ -1017,6 +1049,12 @@
    const downloads=q?jobs.filter(j=>j.queueId===q.id).reverse().sort((a,b)=>(a.queuePosition||0)-(b.queuePosition||0)):[];
    const waiting=downloads.filter(j=>j.queueHeld).length;
    const paused=downloads.filter(j=>!j.queueHeld&&['paused','error'].includes(j.status)).length;
+   // StopQueue clears every occurrence and holds all released queued/active
+   // members. Clear schedule is distinct: it does not stop running transfers.
+   const active=downloads.some(j=>!j.queueHeld&&j.status==='downloading');
+   const released=downloads.some(j=>!j.queueHeld&&j.status==='queued');
+   const scheduled=!!(q?.scheduledAt||q?.stopAt||q?.weeklySchedule);
+   const canStop=active||released;
    const limitKey=q ? q.id+':'+(q.concurrency||0) : '';
    if(limitKey!==shownLimitKey) {
      shownLimitKey=limitKey;dirtyLimit=false;limitPicker.value=String(effectiveQueueLimit(q));
@@ -1045,7 +1083,7 @@
    newQueue.classList.toggle('secondary-btn',!empty);
    if(companionHasState)queueCompanion?.syncCompact(empty);
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
-   if(modernWorkspace())byId('queue-selected-name').title=q?.name||'';
+   byId('queue-selected-name').title=q?.name||'';
    byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    if(manager.classList.contains('v2-queues-page')){
      let indicator=byId('v2-queue-operating-state');
@@ -1054,11 +1092,9 @@
        indicator.id='v2-queue-operating-state';
        byId('queue-summary').after(indicator);
      }
-     const active=downloads.some(job=>job.status==='downloading');
-     const scheduled=!!(q?.scheduledAt||q?.weeklySchedule||q?.stopAt);
-     indicator.hidden=!q||!(active||scheduled);
+     indicator.hidden=!q||!(active||released||scheduled);
      indicator.dataset.status=active?'active':'scheduled';
-     const label=active?'Downloading':'Scheduled';
+     const label=active?'Downloading':released?'Queued':'Scheduled';
      if(indicator.dataset.label!==label){
        indicator.dataset.label=label;
        indicator.replaceChildren(icon(active?'active':'calendar-clock'),el('span','',label));
@@ -1068,19 +1104,20 @@
    renderImport(q);
    hydrateSchedule(q);renderRetry(q);
    updateScheduleMode();
-   byId('queue-current').textContent=scheduleDisplay(q);
-   byId('queue-clear').disabled=busy||!(q?.scheduledAt||q?.weeklySchedule||q?.stopAt);
-   byId('queue-start').disabled=busy||!(waiting||paused);
-   byId('queue-stop').disabled=busy||!api?.StopQueue||!(q?.scheduledAt||q?.stopAt||q?.weeklySchedule||downloads.some(j=>!j.queueHeld&&['queued','downloading'].includes(j.status)));
+   byId('queue-current').textContent=scheduleDisplay(q)+(canStop&&scheduled?' · Stop queue also clears this schedule.':'');
+   const clear=byId('queue-clear'), start=byId('queue-start'), stop=byId('queue-stop');
+   clear.disabled=busy||!scheduled||!(api?.ScheduleQueueWindow||api?.ScheduleQueue);
+   start.disabled=busy||!api?.StartQueue||!(waiting||paused);
+   stop.disabled=busy||!api?.StopQueue||!canStop;
+   // A pending schedule is not an active transfer. Keep the two actions
+   // distinct; only Stop has the combined stop-and-clear semantics.
+   stop.title=canStop?'Pause this queue and cancel its scheduled start':'No running or released downloads. Use Clear schedule to disable a schedule.';
    byId('queue-start-label').textContent=modernWorkspace()?'Start queue':paused?'Start / resume selected queue':'Start selected queue';
-   if(modernWorkspace()){
-     const start=byId('queue-start'), stop=byId('queue-stop');
-     stop.hidden=stop.disabled&&!busy;start.hidden=start.disabled&&!stop.hidden&&!busy;
-     stop.classList.toggle('primary-btn',!stop.disabled);
-     stop.classList.toggle('secondary-btn',stop.disabled);
-     start.classList.toggle('primary-btn',stop.hidden);
-     start.classList.toggle('secondary-btn',!stop.hidden);
-   }
+   start.hidden=false;stop.hidden=false;
+   stop.classList.toggle('primary-btn',canStop);
+   stop.classList.toggle('secondary-btn',!canStop);
+   start.classList.toggle('primary-btn',!canStop);
+   start.classList.toggle('secondary-btn',canStop);
    byId('queue-schedule-settings').disabled=busy||!q;
    scheduleMode.disabled=!api?.ScheduleQueueWeekly;
    byId('queue-set').disabled=busy||!q||(!startEnabled.checked&&!endEnabled.checked)||(!scheduleMode.checked&&startEnabled.checked&&!waiting)||(scheduleMode.checked&&!api?.ScheduleQueueWeekly);

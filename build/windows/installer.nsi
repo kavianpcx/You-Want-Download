@@ -234,9 +234,9 @@ Function ${Prefix}NovaOutcome
       ${NSD_OnClick} $R0 NovaOpenFolder
       !insertmacro NovaSurface 5% 44% 90% 30% ${NOVA_CARD} 22
     !else
-      !insertmacro NovaSurfaceText 8% 50% 84% 9% "Preserved on this computer" ${NOVA_FG} $NovaLabelFont
-      !insertmacro NovaSurfaceText 8% 62% 84% 11% "Downloaded files, history, queues and settings." ${NOVA_DIM} $NovaBodyFont
-      !insertmacro NovaSurface 5% 45% 90% 32% ${NOVA_CARD} 22
+      !insertmacro NovaSurfaceText 8% 49% 84% 7% "Preserved on this computer" ${NOVA_FG} $NovaLabelFont
+      !insertmacro NovaSurfaceText 8% 58% 84% 7% "Downloads, history, queues, settings and resumable data." ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurface 5% 45% 90% 24% ${NOVA_CARD} 22
     !endif
   ${Else}
     ${NSD_SetText} $0 "&Close"
@@ -248,8 +248,13 @@ Function ${Prefix}NovaOutcome
     Pop $R0
     !insertmacro NovaButton $R0 0
     ${NSD_OnClick} $R0 ${Prefix}NovaToggleError
-    !insertmacro NovaSurfaceText 8% 77% 84% 15% "Package ${APP_VERSION}. Destination: $INSTDIR. Downloaded files and personal settings were not removed." ${NOVA_DIM} $NovaBodyFont
-    StrCpy $NovaErrorDetails $R0
+    ; Read-only, selectable native edit: the actual failure, not a generic
+    ; placeholder. Ctrl+A/Ctrl+C work without changing the user clipboard
+    ; unless they explicitly copy.
+    ${NSD_CreateMLText} 8% 77% 84% 16% "$NovaFailure$\r$\nPackage ${APP_VERSION}$\r$\nInstallation folder: $INSTDIR"
+    Pop $NovaErrorDetails
+    !insertmacro NovaColorField $NovaErrorDetails
+    SendMessage $NovaErrorDetails ${EM_SETREADONLY} 1 0
     StrCpy $NovaErrorExpanded 0
     ShowWindow $NovaErrorDetails ${SW_HIDE}
     !insertmacro NovaSurface 5% 42% 90% 51% ${NOVA_CARD} 22
@@ -295,8 +300,8 @@ Function un.NovaConfirm
   Pop $R0
   !insertmacro NovaColorField $R0
   SendMessage $R0 ${EM_SETREADONLY} 1 0
-  !insertmacro NovaSurfaceText 8% 69% 84% 7% "Remove: the application and its shortcuts." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaSurfaceText 8% 78% 84% 8% "Keep: downloads, history, queues and settings." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurfaceText 8% 69% 84% 7% "Remove: application, shortcuts and owned browser registration." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurfaceText 8% 78% 84% 8% "Keep: downloads, history, queues, settings and resumable data." ${NOVA_DIM} $NovaBodyFont
   !insertmacro NovaSurface 5% 43% 90% 46% ${NOVA_CARD} 22
   GetDlgItem $0 $HWNDPARENT 1
   ${NSD_SetText} $0 "&Uninstall"

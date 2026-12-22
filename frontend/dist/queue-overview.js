@@ -63,18 +63,19 @@
    const rename=action('Rename queue',()=>{const q=available().find(q=>q.id===id);if(q)showForm(q)});
    const start=action('Start queue',()=>manage('StartQueue',id));
    const stop=action('Stop queue',()=>manage('StopQueue',id));
+   const clear=action('Clear schedule',()=>api?.ScheduleQueueWindow?manage('ScheduleQueueWindow',id,'',''):manage('ScheduleQueue',id,''));
    action('Open queue',()=>detail(id));
    // Reuse the established deletion confirmation and its ownership behavior.
    const remove=action('Delete queue',()=>window.ywdConfirmQueueOverviewDelete?.(id,toggle));
    menu.append(actions);toggle.onclick=()=>closeMenus(menu);
    menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();menu.open=false;toggle.focus();}});
    item.append(button,menu);
-   return {item,button,title,stats,status,schedule,track,bar,toggle,rename,start,stop,remove};
+   return {item,button,title,stats,status,schedule,track,bar,toggle,rename,start,stop,clear,remove};
  }
- async function manage(method,id){
+ async function manage(method,id,...args){
    if(pending||!api?.[method])return;
    pending=true;
-   try{await operation(method,id);await refresh();}
+   try{await operation(method,id,...args);await refresh();}
    catch{set(feedback,'Could not update the queue. Try again.');}
    finally{pending=false;render();}
  }
@@ -89,7 +90,7 @@
      if(knownSize(job.total)){data.total+=job.total;data.unique+=job.status==='completed'?job.total:Math.min(job.total,Math.max(0,job.downloaded||0));}
      if(job.status==='downloading'&&!job.queueHeld){data.active=true;data.speed+=Math.max(0,job.speed||0);}
      data.held||=!!job.queueHeld;data.queued||=job.status==='queued'&&!job.queueHeld;
-     data.paused||=job.status==='paused'||job.status==='error';data.done+=Number(job.status==='completed');
+     data.paused||=job.status==='paused';data.failed||=job.status==='error';data.done+=Number(job.status==='completed');
    }
    for(const [id,card] of cards)if(!ids.has(id)){card.item.remove();cards.delete(id);}
    let cursor=list.firstElementChild;
@@ -107,10 +108,11 @@
      set(c.stats,(fa()?new Intl.NumberFormat('fa').format(d.count)+' فایل':d.count===1?'1 file':d.count+' files')+(d.count&&d.allKnown?' · '+formatSize(d.total):''));
      let status='Empty';
      if(d.active)status='Downloading';
-     else if(tim||weekly)status='Scheduled';
      else if(d.queued)status='Queued';
+     else if(tim||weekly)status='Scheduled';
      else if(d.held)status='Held';
-     else if(d.paused)status='Paused or failed';
+     else if(d.failed)status='Failed';
+     else if(d.paused)status='Paused';
      else if(d.count&&d.count===d.done)status='Completed';
      else if(d.count)status='Idle';
      set(c.status,status+(d.active&&d.speed?' · '+formatSpeed(d.speed):''));
@@ -130,8 +132,9 @@
      if(c.toggle.getAttribute('aria-label')!==menuName)c.toggle.setAttribute('aria-label',menuName);
      c.rename.disabled=pending||!api?.RenameQueue;
      c.remove.disabled=pending||!api?.DeleteQueue;
-     c.start.disabled=pending||!api?.StartQueue||!(d.held||d.paused);
-     c.stop.disabled=pending||!api?.StopQueue||!(d.active||d.queued||tim||weekly);
+     c.start.disabled=pending||!api?.StartQueue||!(d.held||d.paused||d.failed);
+     c.stop.disabled=pending||!api?.StopQueue||!(d.active||d.queued);
+     c.clear.disabled=pending||!(api?.ScheduleQueueWindow||api?.ScheduleQueue)||!(q.scheduledAt||q.stopAt||weekly);
      if(cursor!==c.item)list.insertBefore(c.item,cursor);else cursor=cursor.nextElementSibling;
    }
    $('queue-overview-empty').hidden=queues.length!==0;

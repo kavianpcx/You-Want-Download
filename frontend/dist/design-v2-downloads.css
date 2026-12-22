@@ -640,3 +640,6 @@ html[data-interface-design="v2"] #downloads-screen .v2-package-child .file-icon 
 html[data-interface-design="v2"] #details .v2-details-glyph .windows-file-icon{
  inline-size:37px;block-size:37px;
 }
+
+/* The aggregate describes currently active transfers, not the entire history. */
+html[data-interface-design="v2"] .v2-transfer-progress>progress[hidden]{display:none}

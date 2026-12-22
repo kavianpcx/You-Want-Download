@@ -134,9 +134,9 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 #queue-picker{min-inline-size:0;inline-size:100%}
 
 
-/* SVG-only footer actions retain their semantic names and labeled focus cues. */
+/* Keep explicit captions next to recognizable icons. */
 footer button{
- position:relative;display:grid;place-items:center;inline-size:42px;block-size:38px;padding:0;
+ position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;inline-size:auto;min-block-size:38px;block-size:auto;padding:6px 12px;white-space:normal;
 }
 :is(footer button,#folder) svg{
  inline-size:22px;block-size:22px;fill:none;stroke:currentColor;stroke-width:1.75;
@@ -175,3 +175,5 @@ html[data-theme] input[type=checkbox]:disabled{opacity:.52;cursor:not-allowed}
  button:focus-visible,input:focus-visible,#queue-picker:focus-visible{outline-color:Highlight}
 }
 #duplicate-actions:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-block:8px}
+
+.review-counts span:empty{display:none}

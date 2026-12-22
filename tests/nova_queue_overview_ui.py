@@ -54,11 +54,111 @@ def queue_schedule_contrast(browser, url):
             assert any(row["checked"] for row in contrast) and any(not row["checked"] for row in contrast)
             assert min(row["ratio"] for row in contrast) >= 4.5, (mode, theme, contrast)
             print(f"PASS: {mode}, {theme}, schedule-chip contrast ≥ {min(row['ratio'] for row in contrast):.2f}:1", flush=True)
+            for width in (800,1024,1440):
+                page.set_viewport_size({"width":width,"height":900})
+                if not page.locator("#queue-schedule-panel").is_visible():
+                    page.locator("#queue-tab-schedule").click()
+                rows=page.locator(".scheduler-weekdays label").evaluate_all("""els=>{
+                    const rows=new Map();
+                    for(const e of els){const r=e.getBoundingClientRect();const y=Math.round(r.top);rows.set(y,(rows.get(y)||0)+1);}
+                    return [...rows.values()];
+                }""")
+                assert rows in ([7],[4,3]), (mode,theme,width,rows)
             page.close()
+
+
+def queue_actions(browser, url):
+    """Distinguish a future schedule from active/released transfers, in both modes."""
+    for mode in ("original", "v2"):
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+        page.add_init_script(f"""(() => {{
+            const q={{id:"q",name:"Scheduled transfers",concurrency:1,scheduledAt:"2099-01-01T10:00:00Z"}};
+            const job={{id:"file-a",fileName:"File.zip",queueId:"q",queueHeld:true,status:"held",total:100}};
+            const data={{queues:[q],items:[job],version:"0.5.39",settings:{{concurrency:3,segments:4,interfaces:[],networkMode:"system"}}}};
+            window.queueCalls=[];
+            window.go={{main:{{App:{{
+                InterfaceDesign:async()=>"{mode}",State:async()=>data,
+                ScheduleQueueWindow:async(id,start,end)=>{{window.queueCalls.push(["clear",id,start,end]);q.scheduledAt=start;q.stopAt=end;}},
+                StartQueue:async id=>{{window.queueCalls.push(["start",id]);q.scheduledAt="";job.queueHeld=false;job.status="queued";return 1;}},
+                StopQueue:async id=>{{window.queueCalls.push(["stop",id]);q.scheduledAt="";job.queueHeld=true;job.status="held";return 1;}}
+            }}}}}};
+        }})();""")
+        page.goto(url)
+        page.evaluate("window.ywdStartupReady")
+        page.locator("#open-named-queues").click()
+        card = page.locator(".queue-overview-card")
+        expect(card.locator(".queue-card-status")).to_have_text("Scheduled")
+        card.locator("summary").click()
+        expect(card.get_by_role("button", name="Stop queue", exact=True)).to_be_disabled()
+        expect(card.get_by_role("button", name="Clear schedule", exact=True)).to_be_enabled()
+        card.locator("summary").click()
+        card.locator(".queue-overview-card-open").click()
+        start, stop, clear = [page.locator("#queue-"+x) for x in ("start","stop","clear")]
+        expect(start).to_be_enabled()
+        expect(stop).to_be_disabled()
+        expect(clear).to_be_enabled()
+        if not clear.is_visible():
+            page.locator("#queue-tab-schedule").click()
+        clear.click()
+        expect(clear).to_be_disabled()
+        expect(stop).to_be_disabled()
+        assert page.evaluate("window.queueCalls") == [["clear","q","",""]]
+        start.click()
+        expect(start).to_be_disabled()
+        expect(stop).to_be_enabled()
+        stop.click()
+        expect(start).to_be_enabled()
+        expect(stop).to_be_disabled()
+        assert page.evaluate("window.queueCalls") == [["clear","q","",""],["start","q"],["stop","q"]]
+        page.close()
+        print(f"PASS: {mode}, held/scheduled versus released start/stop/clear semantics", flush=True)
+
+
+def original_pointer_reorder(browser, url):
+    page=browser.new_page(viewport={"width":1440,"height":900})
+    page.add_init_script("""(() => {
+      const jobs=["one","two","three"].map((id,i)=>({id,fileName:id+".zip",queueId:"q",queueHeld:true,status:"held",total:100,queuePosition:i+1}));
+      window.moves=[];
+      window.go={main:{App:{
+        InterfaceDesign:async()=>"original",
+        State:async()=>({queues:[{id:"q",name:"Order fixture",concurrency:1}],items:jobs,version:"0.5.39",settings:{concurrency:3,segments:4,interfaces:[],networkMode:"system"}}),
+        MoveQueueJob:async(q,id,delta)=>{
+          const ordered=[...jobs].sort((a,b)=>a.queuePosition-b.queuePosition);
+          const index=ordered.findIndex(j=>j.id===id), next=index+delta;
+          [ordered[index].queuePosition,ordered[next].queuePosition]=[ordered[next].queuePosition,ordered[index].queuePosition];
+          window.moves.push([q,id,delta]);
+        }
+      }}};
+    })();""")
+    page.goto(url)
+    page.evaluate("window.ywdStartupReady")
+    page.locator("#open-named-queues").click()
+    page.locator(".queue-overview-card-open").click()
+    if not page.locator("#queue-files-panel").is_visible():
+        page.locator("#queue-tab-files").click()
+    assert page.evaluate("""() => {
+      const source=document.querySelector('[data-queue-member=one]');
+      const target=document.querySelector('[data-queue-member=three]');
+      if(!source.draggable||!target.draggable)return false;
+      const dataTransfer=new DataTransfer();
+      source.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer}));
+      const opts={bubbles:true,cancelable:true,dataTransfer,clientY:Math.round(target.getBoundingClientRect().bottom-2)};
+      target.dispatchEvent(new DragEvent('dragover',opts));
+      const after=target.dataset.originalDrop==='after';
+      target.dispatchEvent(new DragEvent('drop',opts));
+      return after&&!target.dataset.originalDrop;
+    }""")
+    page.wait_for_function("window.moves.length===2")
+    expect(page.locator("#queue-jobs tr[data-queue-member]").last).to_have_attribute("data-queue-member","one")
+    assert page.evaluate("window.moves")==[["q","one",1],["q","one",1]]
+    page.close()
+    print("PASS: Original drag marker, drop, persisted order through MoveQueueJob and refreshed rows",flush=True)
 
 
 def run(browser, url):
     queue_schedule_contrast(browser, url)
+    queue_actions(browser,url)
+    original_pointer_reorder(browser,url)
     for mode in ("original", "v2"):
         for count in (0, 1, 5, 20, 100):
             page = browser.new_page(viewport={"width":800 if count % 2 == 0 else 1440, "height":720})

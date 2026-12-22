@@ -20,6 +20,7 @@
   catalogs[language]=new Map(keys.map((key,i)=>[key,values[i]]));
  }
  const extras = [
+  "Active download progress|پیشرفت دانلودهای فعال|Progreso de descargas activas|Etkin indirmelerin ilerlemesi|تقدم التنزيلات النشطة|Progression des téléchargements actifs|Fortschritt aktiver Downloads|実行中のダウンロードの進捗|진행 중인 다운로드의 진행률|活动下载进度",
   "Byte range|بازهٔ بایت|Rango de bytes|Bayt aralığı|نطاق البايت|Plage d’octets|Bytebereich|バイト範囲|바이트 범위|字节范围",
   "Length|طول|Longitud|Uzunluk|الطول|Longueur|Länge|長さ|길이|长度",
   "Segments|قطعه‌های انتقال|Segmentos|Aktarım dilimleri|مقاطع النقل|Segments|Segmente|転送区間|전송 구간|传输区段",

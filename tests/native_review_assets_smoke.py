@@ -55,12 +55,13 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert not page.get_by_role('checkbox',name='index.html',exact=False).is_checked()
         page.get_by_role('checkbox',name='index.html',exact=False).check()
         page.get_by_role('checkbox',name='Hide HTML and web pages').check()
-        assert not page.locator('#files input').nth(1).is_checked()
+        assert page.locator('#files input').nth(1).is_checked()
+        expect(page.locator('#selection-count')).to_have_text('1 selected · 1 hidden selected')
         expect(page.get_by_role('button',name='Start selected now')).to_be_visible()
         for name in ('Cancel', 'Start selected now'):
             button = page.get_by_role('button', name=name)
             expect(button).to_have_attribute('title', name)
-            expect(button).to_have_text('')
+            expect(button).to_have_text(name)
             expect(button.locator('svg:visible')).to_be_visible()
         page.get_by_role('checkbox',name='Hide images').check()
         page.get_by_role('checkbox',name='Select all visible').check()
@@ -89,7 +90,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert queued_action.evaluate("el => getComputedStyle(el, '::after').content") == '"Add selected to queue"'
         page.get_by_role('button',name='Add selected to queue').click()
         expect(page.locator('#feedback')).to_have_text('Folder is not writable')
-        assert page.evaluate('calls[0]')==dict(action='queue',picked=[3,4,6],directory='C:/Videos',queueId='work')
+        assert page.evaluate('calls[0]')==dict(action='queue',picked=[1,3,4,6],directory='C:/Videos',queueId='work')
         page.get_by_role('button',name='Add selected to queue').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested

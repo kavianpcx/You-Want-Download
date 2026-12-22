@@ -108,10 +108,11 @@ def run(base):
         expect(dialog.locator(".paste-file-icon[data-file-type=pages] use")).to_have_attribute("href","#i-file-documents")
         assert dialog.get_by_role("checkbox", name="Select link 2").evaluate("el=>getComputedStyle(el).appearance")=="none"
         dialog.get_by_role("checkbox", name="Select link 1").check()
-        expect(dialog.get_by_role("checkbox", name="Select all addable")).to_have_js_property("indeterminate",True)
+        expect(dialog.get_by_role("checkbox", name="Select all visible")).to_have_js_property("indeterminate",True)
         show_html.check()
-        assert not dialog.locator("#paste-rows li").first.locator("input").is_checked()
-        dialog.get_by_role("checkbox", name="Select all addable").check()
+        assert dialog.locator("#paste-rows li").first.locator("input").is_checked()
+        expect(dialog.locator("#paste-summary")).to_contain_text("1 hidden selected")
+        dialog.get_by_role("checkbox", name="Select all visible").check()
         dialog.get_by_role("radio", name="Add to queue").check()
         dialog.get_by_role("combobox", name="Queue",exact=True).click()
         expect(dialog.get_by_role("option", name="Weekly (scheduled)")).to_have_attribute("aria-disabled", "true")
@@ -125,7 +126,7 @@ def run(base):
         page.set_viewport_size({"width":790,"height":500})
         dialog.get_by_role("button", name="Add selected to queue").click()
         expect(dialog).not_to_be_visible()
-        assert page.evaluate("calls") == [["queue", {"urls":[rar,other],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
+        assert page.evaluate("calls") == [["queue", {"urls":[html,rar,other],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
         page.evaluate("window.calls=[]")
         assert page.evaluate("urls=>window.reviewDownloadLinks(urls)", [rar,other])
         dialog.get_by_role("checkbox", name="Select link 1").check()

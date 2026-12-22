@@ -47,7 +47,7 @@
  }
  renderFileTypeIcon=renderV2FileGlyph;
  let scopedGroups=new Map();
- const num=x=>Math.max(0,Number(x)||0), speedOf=i=>i.status==='downloading'?num(i.speed):0;
+ const num=x=>Math.max(0,Number(x)||0), speedOf=i=>i.status==='downloading'&&!i.queueHeld?num(i.speed):0;
  const statusGlyph={downloading:'download',queued:'clock',held:'clock',paused:'pause',completed:'v2-done',error:'alert'};
  function statusBadge(status,label){
   const pill=el('span','status-chip v2-state-pill '+status);
@@ -161,11 +161,11 @@
  for(const metric of [speed,summary,eta])metric.dir='ltr';
  const flux=el('div','v2-transfer-metric');flux.append(el('span','v2-transfer-label','Total speed'),speed);
  const speedMark=el('span','v2-speed-emblem');speedMark.setAttribute('aria-hidden','true');speedMark.append(icon('download'));
- const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Overall progress');
+ const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Active download progress');
  const progressMetric=el('div','v2-transfer-progress');
  const progressHeading=el('div','v2-progress-heading');
  const progressText=el('strong','v2-transfer-percent','—');
- progressHeading.append(el('span','','Overall progress'),progressText);
+ progressHeading.append(el('span','','Active download progress'),progressText);
  const figures=el('div','v2-transfer-figures'), etaMetric=el('div','v2-transfer-remaining');
  etaMetric.append(el('span','v2-transfer-label','Time left'),eta);
  figures.append(summary,etaMetric);
@@ -451,7 +451,7 @@
  }
  const rowShape=i=>JSON.stringify(i.v2GroupMore?[i.id,i.v2Signature]:i.v2Group
   ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName])]
-  :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.v2Child,i.v2LastChild,busyRows.has(i.id)]);
+  :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.queueRetryAt,i.v2Child,i.v2LastChild,busyRows.has(i.id)]);
  function updateRowProgress(node,item){
   const kind=progressMode(item), track=node.querySelector('.bar-track'), fill=track.firstElementChild;
   if(node.dataset.v2Progress!==kind)node.dataset.v2Progress=kind;
@@ -886,11 +886,10 @@
  renderCounts=function(){
    originalRenderCounts();
    const waiting=typeof historyPending==='function'&&historyPending();
-   const counts={all:state.items.length}, a=blankTotals(), active=blankTotals();
+   const counts={all:state.items.length}, active=blankTotals();let activeCount=0;
   for(const item of state.items){
    counts[item.status]=(counts[item.status]||0)+1;
-   if(item.status==='downloading'&&!item.queueHeld)accumulate(active,item);
-   if(item.status!=='completed')accumulate(a,item);
+   if(activeTransfer(item)){activeCount++;accumulate(active,item);}
   }
   lastFilterCounts=counts;
   updateStatusCounts(counts,waiting);
@@ -903,26 +902,27 @@
    direction.title=dirText;
    direction.setAttribute('aria-label',dirText);
   }
-   if(!$('downloads-screen').hidden)textValue(speed,waiting?'—':formatSpeed(a.speed));
+   if(!$('downloads-screen').hidden)textValue(speed,waiting?'—':formatSpeed(active.speed));
    headlineTotal=state.items.length;
    headlineLoading=waiting;
    renderWorkspaceSummary();
-   const known=!waiting&&a.size&&!a.unknown;
+   const known=!waiting&&active.size&&!active.unknown;
+   bar.hidden=!waiting&&!activeCount;
    hero.classList.toggle('v2-no-progress-total',!known);
-   textValue(summary,waiting?'—':formatSize(a.bytes)+' / '+(a.unknown?'—':formatSize(a.size)));
+   textValue(summary,waiting||!activeCount?'—':formatSize(active.bytes)+' / '+(active.unknown?'—':formatSize(active.size)));
    const remaining=!waiting&&!active.unknown&&active.size&&active.speed
     ?formatETA({status:'downloading',total:active.size,downloaded:active.bytes,speed:active.speed}):'—';
    if(etaMetric.hidden!==(remaining==='—'))etaMetric.hidden=remaining==='—';
    textValue(eta,remaining);
    if(known){
-    const percent=Math.min(100,a.bytes/a.size*100);
+    const percent=Math.min(100,active.bytes/active.size*100);
     if(bar.value!==percent||!bar.hasAttribute('value'))bar.value=percent;
-   }else if(waiting||a.speed){
+   }else if(waiting||activeCount){
     if(bar.hasAttribute('value'))bar.removeAttribute('value');
    }else if(bar.value!==0||!bar.hasAttribute('value'))bar.value=0;
    refreshFormatters();
    textValue(progressText,known?percentages.format(bar.value/100):'—');
-   overallChart.setRate(waiting?0:a.speed,waiting?'loading':'overall',waiting,(counts.downloading||0)>0);
+   overallChart.setRate(waiting?0:active.speed,waiting?'loading':'overall',waiting,activeCount>0);
  };
  }
  window.addEventListener('ywd:design-v2',activate,{once:true});

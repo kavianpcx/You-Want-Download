@@ -105,6 +105,7 @@
   if(!choice)return setStatus('No supported browser was found. You can still prepare the extension manually.');
   if(unavailable(choice))return setStatus('Installation not detected. Install this browser before setting up its extension.');
   if(cannotSetUp(choice,record))return setStatus(unsupportedMessage(choice));
+  if(record?.verificationFailed)return setStatus('Could not verify the browser connection. Check connection again.','warning');
   if(record?.connected===true)return setStatus('Browser connection verified.','success');
   if(record?.state==='repair-required')return setStatus('The desktop connector needs repair. Run setup again.','warning');
   if(phase==='awaiting-browser')return setStatus('Finish installing in your browser, then test the desktop connection.');
@@ -123,7 +124,7 @@
   browser.dispatchEvent(new Event('ywd:select-refresh'));
   button.disabled=loading||busy||!choice||!hasSetup||unsupported;
   button.textContent=record?.connected===true?'Done':
-   api?.BrowserSetupStatus&&record?.state!=='repair-required'&&(phase==='awaiting-browser'||record?.registered||item?.nativeHandoff)?'Check connection':
+   api?.BrowserSetupStatus&&record?.state!=='repair-required'&&(phase==='awaiting-browser'||record?.registered||record?.verificationFailed||item?.nativeHandoff)?'Check connection':
    choice?.id==='manual'?'Prepare extension folder':'Set up extension';
   manualButton.disabled=loading||busy;
   manualButton.setAttribute('aria-expanded',String(showManual));
@@ -169,6 +170,7 @@
    try {
     const current=await api.BrowserSetupStatus(id);
     if(!d.open||browser.value!==id||revision!==version)return;
+    if(!current)throw new Error('No current connection status returned');
     if(current){
      let available=false;
      try {available=!!(current.connected===true&&await api?.BrowserArtifactReviewAvailable?.(id));}catch{}
@@ -179,7 +181,15 @@
     if(report||current?.connected===true||!busy)statusForSelection();
     toggleControls();
    } catch(e) {
-    if(report&&d.open&&browser.value===id)setStatus('Could not verify the browser connection: '+errorText(e),'warning');
+    if(d.open&&browser.value===id&&revision===version){
+     // A failed refresh cannot establish a live connection. Retain only the
+     // registration fact, never a previously successful connection receipt.
+     const previous=statuses.get(id);
+     statuses.set(id,{registered:previous?.registered===true,verificationFailed:true});
+     clearArtifact();
+     setStatus('Could not verify the browser connection: '+errorText(e),'warning');
+     toggleControls();
+    }
    }
   })();
   checking={id,version,promise};
@@ -192,6 +202,7 @@
   const version=++revision;
   loading=true;
   choices=[];
+  statuses.clear();
   browser.replaceChildren();
   setStatus('Checking for browsers…');
   toggleControls();
@@ -238,7 +249,7 @@
   const record=statuses.get(id), item=prepared.get(id);
   if(!id||cannotSetUp(choice,record))return;
   if(record?.connected===true){d.close();return;}
-  if(api?.BrowserSetupStatus&&record?.state!=='repair-required'&&(setupStates.get(id)==='awaiting-browser'||record?.registered||item?.nativeHandoff)){
+  if(api?.BrowserSetupStatus&&record?.state!=='repair-required'&&(setupStates.get(id)==='awaiting-browser'||record?.registered||record?.verificationFailed||item?.nativeHandoff)){
    void act('Checking the browser connection…',()=>verify({report:true}),e=>errorText(e));
    return;
   }

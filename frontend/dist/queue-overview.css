@@ -56,3 +56,27 @@ html[data-interface-design=v2] .queue-overview-card:hover{border-color:var(--v2-
  #queues-dialog.queue-original-page #queue-schedule-panel{grid-area:schedule;}
  #queues-dialog.queue-original-page #queue-files-panel{grid-area:files;}
 }
+
+/* Back belongs to the page heading, not its text. A balanced week grid
+   avoids orphan weekday buttons while retaining full hit targets. */
+#queues-dialog:is(.queue-original-page,.v2-queues-page) .scheduler-header:has(#queue-overview-back:not([hidden])){
+ gap:16px;justify-content:flex-start;align-items:center;flex-wrap:wrap;
+}
+#queues-dialog:is(.queue-original-page,.v2-queues-page) .scheduler-header>div{min-inline-size:0;}
+#queues-dialog .scheduler-weekdays{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;}
+#queues-dialog .scheduler-weekdays label{justify-content:center;min-inline-size:0;padding-inline:4px;}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays{
+ grid-template-columns:repeat(4,minmax(0,1fr));
+}
+#queue-repeat-fields{container-type:inline-size;}
+@container (min-width:420px){
+ #queues-dialog .scheduler-weekdays,
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays{grid-template-columns:repeat(7,minmax(0,1fr));}
+}
+@media(min-width:1000px){
+ #queues-dialog.queue-original-page .scheduler-grid{grid-template-columns:clamp(196px,19vw,236px) minmax(0,1fr);}
+}
+/* Original table reorder uses existing native-like row geometry. */
+html[data-interface-design=original] #queue-jobs tr[draggable=true]{cursor:grab;}
+html[data-interface-design=original] #queue-jobs tr[data-original-drop=before]>:is(th,td){box-shadow:inset 0 2px var(--accent);}
+html[data-interface-design=original] #queue-jobs tr[data-original-drop=after]>:is(th,td){box-shadow:inset 0 -2px var(--accent);}

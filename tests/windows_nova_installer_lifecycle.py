@@ -230,6 +230,24 @@ def progress_evidence(out, report, dialog, scenario):
             with Image.open(out / receipt["screenshot"]) as frame:
                 receipt["premium_pixels"] = rounded_progress_pixels(
                     frame, outer, bar, USER32.GetDpiForWindow(dialog.handle))
+            # Exercise the actual NSIS log button while the page is alive.
+            # Do not delay installation or create artificial progress to
+            # obtain a capture; rapid completion is an explicit limitation.
+            if scenario == "candidate-fresh" and win32gui.IsWindow(hwnd):
+                page = win32gui.GetParent(hwnd)
+                details = win32gui.GetDlgItem(page, 1027)
+                log = win32gui.GetDlgItem(page, 1016)
+                if details and log and win32gui.IsWindowVisible(details):
+                    win32gui.SendMessage(details, 0x00F5, 0, 0)  # BM_CLICK
+                    if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(log):
+                        capture(out, report, dialog, scenario+"-progress-expanded-details")
+                        if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(log):
+                            receipt["expanded_details_screenshot"] = scenario+"-progress-expanded-details.png"
+                        else:
+                            report["screenshots"].pop()
+                            (out/(scenario+"-progress-expanded-details.png")).unlink(missing_ok=True)
+                if "expanded_details_screenshot" not in receipt:
+                    receipt["expanded_details_screenshot_unavailable"] = "Live progress page completed before repeatable capture"
     except (pywintypes.error, RuntimeError, AssertionError) as error:
         # A disappearing child is not proof of progress unless already read.
         receipt = report["progress"].get(scenario)
@@ -352,6 +370,12 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 rendered_label(window, absent_error)
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
+                diagnostic = window.child_window(class_name="Edit")
+                diagnostic.wait("visible",timeout=8)
+                assert "Installation folder:" in diagnostic.window_text()
+                assert "Package 0.5.39" in diagnostic.window_text()
+                assert absent_error in diagnostic.window_text()
+                assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
                 capture(out, report, window, scenario+"-technical-details")
         if open_folder:
             # Evidence of the actual Shell dispatch, not just of the button.
@@ -394,7 +418,7 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 if control.exists(timeout=0) and control.is_visible():
                     return dialog
         window = until(find, "Actual NSIS uninstaller confirmation not found")
-        rendered_label(window, "Keep: downloads, history, queues and settings.")
+        rendered_label(window, "Keep: downloads, history, queues, settings and resumable data.")
         capture(out, report, window, scenario+"-confirmation")
         with record(out, window, scenario):
             start = time.monotonic()
@@ -412,6 +436,12 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 rendered_label(window, "Close You Want Download and run Uninstall again.")
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
+                diagnostic = window.child_window(class_name="Edit")
+                diagnostic.wait("visible",timeout=8)
+                assert "Installation folder:" in diagnostic.window_text()
+                assert "Package 0.5.39" in diagnostic.window_text()
+                assert "Close You Want Download and run Uninstall again." in diagnostic.window_text()
+                assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
                 capture(out, report, window, scenario+"-technical-details")
         button(window, "Close" if locked_app else "Finish").click_input()
         until(lambda: not window.exists(timeout=0), "Uninstaller stayed open after final action")

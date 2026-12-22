@@ -573,7 +573,15 @@ def settings_save_error_stays_inline(page,base):
     expect(save).to_be_enabled()
     page.evaluate('fixture.settingReject=false')
     save.click()
-    expect(page.locator('#settings-saved-hint')).to_have_text('Saved. Settings apply to new downloads.')
+    expect(page.locator('#settings-saved-hint')).to_have_text('Settings saved.')
+    expect(page.locator('#toast')).not_to_be_visible()
+    page.evaluate("report('Fixture notice')")
+    expect(page.locator('#toast')).to_be_visible()
+    page.wait_for_function("""() => {
+        const footer=document.querySelector('#settings-screen .setting-savebar').getBoundingClientRect();
+        const notice=document.querySelector('#toast').getBoundingClientRect();
+        return notice.bottom <= footer.top;
+    }""")
 
 
 def settings_guard_keeps_or_discards_drafts(page,base):

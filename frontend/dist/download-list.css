@@ -401,3 +401,11 @@ html:not([data-interface-design="v2"]) #download-list .download-row:focus-visibl
   border-inline-start-color:Highlight;
  }
 }
+
+/* Original: do not advertise progress for untouched or terminal transfers.
+   Retain established row geometry while an active transfer changes speed. */
+html:not([data-interface-design="v2"]) #download-list [data-original-progress=none] .progress-wrapper{visibility:hidden}
+html:not([data-interface-design="v2"]) #download-list [data-original-progress=retained] .bar-fill{background:var(--dim)}
+html:not([data-interface-design="v2"]) #download-list [data-original-progress=indeterminate] .bar-fill{
+ width:100%;background:repeating-linear-gradient(120deg,var(--accent) 0 6px,transparent 6px 12px);
+}

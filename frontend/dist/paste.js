@@ -86,7 +86,8 @@
    unavailable:['Unavailable','close','The server rejected the HEAD request.'],
    unknown:['Not confirmed','info','An availability check could not confirm this link.']
  };
- const addable=row=>!row.filtered&&row.status!=='invalid'&&row.status!=='duplicate';
+ const eligible=row=>row.status!=='invalid'&&row.status!=='duplicate';
+ const addable=row=>!row.filtered&&eligible(row);
  const feedback=(message,error=false)=>{
    $('paste-feedback').textContent=message;
    $('paste-feedback').classList.toggle('error',error);
@@ -132,7 +133,7 @@
    row.reason=result.reason||'';
    row.size=Number.isSafeInteger(result.sizeBytes)&&result.sizeBytes>=0?result.sizeBytes:null;
    row.checked=true;
-   if(!addable(row)||row.status==='unavailable')row.selected=false;
+   if(!eligible(row)||row.status==='unavailable')row.selected=false;
    syncRow(row);
  }
  function lockAll(){return Boolean(currentCheck)||submitting||choosing;}
@@ -163,7 +164,7 @@
        (hideNav.checked&&row.navigation)||
        (hideImages.checked&&row.fileKind==='images'));
      row.element.hidden=Boolean(row.filtered||row.group?.collapsed);
-     if(row.filtered){row.selected=false;hiddenCount++;}
+     if(row.filtered)hiddenCount++;
    }
    for(const {heading,check,members} of groups){
      heading.hidden=members.every(r=>r.filtered);
@@ -173,7 +174,8 @@
      check.indeterminate=selected>0&&selected<active.length;
      check.disabled=lockAll()||!active.length;
    }
-   const selectedRows=rows.filter(r=>r.selected&&addable(r));
+   const selectedRows=rows.filter(r=>r.selected&&eligible(r));
+   const hiddenPicked=selectedRows.filter(r=>r.filtered).length;
    const defaultRows=rows.filter(r=>addable(r)&&r.status!=='unavailable');
    const marked=defaultRows.filter(r=>r.selected).length;
    const duplicates=rows.filter(r=>r.status==='duplicate').length,invalid=rows.filter(r=>r.status==='invalid').length;
@@ -186,12 +188,15 @@
    if(advanced.hidden)advanced.open=false;
    for(const field of advanced.querySelectorAll('input,select'))field.disabled=locked||advanced.hidden;
    checkAll.disabled=locked||parsing||!rows.some(addable);
+   const selectLabel=selectAll.parentElement.lastChild;
+   const scopeLabel=browserBatch?'Select all visible':'Select all addable';
+   if(selectLabel?.nodeType===Node.TEXT_NODE&&selectLabel.__ywdScope!==scopeLabel){selectLabel.nodeValue=scopeLabel;selectLabel.__ywdScope=scopeLabel;}
    selectAll.disabled=locked||parsing||defaultRows.length===0;
    selectAll.checked=marked>0&&marked===defaultRows.length;
    selectAll.indeterminate=marked>0&&marked<defaultRows.length;
    const noQueue=!queuePicker.value;
    $('paste-queue-fields').hidden=!canQueue()||noQueue;
-   $('paste-no-queues').hidden=!canQueue()||!noQueue;
+   $('paste-no-queues').hidden=!browserBatch||!canQueue()||!noQueue;
    queuePicker.disabled=!savingQueue||locked||noQueue;
    $('paste-now').disabled=locked;
    queueChoice.disabled=locked||!api?.SaveBatch||noQueue;
@@ -216,7 +221,7 @@
      const n=currentCheck.checked.size;
      $('paste-summary').textContent=`Checking ${n} of ${currentCheck.rows.length}…`;
    }else{
-     $('paste-summary').textContent=[`${selectedRows.length} selected` ,designV2()&&browserBatch?(rows.length-hiddenCount)+' visible':null,hiddenCount?hiddenCount+' hidden':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
+     $('paste-summary').textContent=[`${selectedRows.length} selected` ,browserBatch?rows.length+' detected':null,browserBatch?(rows.length-hiddenCount)+' visible':null,hiddenCount?hiddenCount+' hidden':null,hiddenPicked?hiddenPicked+' hidden selected':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
    }
  }
  function rowUI(value,index){
@@ -501,7 +506,7 @@
  };
  form.addEventListener('submit',async e=>{
    e.preventDefault();
-   const picked=rows.filter(r=>r.selected&&addable(r));
+   const picked=rows.filter(r=>r.selected&&eligible(r));
    if(lockAll()||parsing||!picked.length)return;
    if(!form.reportValidity())return;
    const single=advancedEligible()&&!(canQueue()&&queueChoice.checked);

@@ -343,10 +343,14 @@ func checkBytesWithProgress(in io.Reader, out io.Writer, a asset, notify func(Pr
 func InstalledUpdateNotifications() bool { return true }
 
 func Check(ctx context.Context, current string) Info {
+	return checkWithClient(ctx, current, manifestClient())
+}
+
+func checkWithClient(ctx context.Context, current string, client *http.Client) Info {
 	var i Info
 	i.URL = releaseURL
 	i.Mode = installMode()
-	r, err := latest(ctx, manifestClient())
+	r, err := latest(ctx, client)
 	if err != nil {
 		i.Status = "error"
 		i.Message = "Couldn't read the update list. Try again or use Open releases."
@@ -362,7 +366,7 @@ func Check(ctx context.Context, current string) Info {
 		return i
 	}
 	if newer(current, r.Tag) {
-		i.Status = "current"
+		i.Status = "newer"
 		i.Message = "This build is newer than the latest published release."
 		return i
 	}

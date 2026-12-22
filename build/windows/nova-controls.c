@@ -28,6 +28,16 @@ static void paintCard(HWND page,HDC dc,HWND marker) {
     int saved;
     if(!IsWindow(marker)||!GetWindowRect(marker,&card))return;
     MapWindowPoints(NULL,page,(POINT*)&card,2);
+    /* Only the engine's actual log visibility expands the progress card.
+       The installer layout stays fixed; no artificial progress waiting. */
+    {
+        HWND log=GetDlgItem(page,1016),details=GetDlgItem(page,1027);
+        RECT button;
+        if(log&&details&&!IsWindowVisible(log)&&IsWindowVisible(details)&&GetWindowRect(details,&button)) {
+            MapWindowPoints(NULL,page,(POINT*)&button,2);
+            card.bottom=min(card.bottom,button.bottom+px(20,GetDeviceCaps(dc,LOGPIXELSX)));
+        }
+    }
     saved=SaveDC(dc);
     if(!saved)return;
     for(child=GetWindow(page,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
@@ -49,6 +59,11 @@ static LRESULT CALLBACK cardParent(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR 
         LRESULT r=DefSubclassProc(w,msg,wp,lp);
         HDC dc=GetDC(w);
         if(dc){paintCard(w,dc,(HWND)marker);ReleaseDC(w,dc);}
+        return r;
+    }
+    if(msg==WM_COMMAND&&LOWORD(wp)==1027) {
+        LRESULT r=DefSubclassProc(w,msg,wp,lp);
+        InvalidateRect(w,NULL,TRUE);
         return r;
     }
     if(msg==WM_NCDESTROY)RemoveWindowSubclass(w,cardParent,token);
@@ -161,7 +176,7 @@ static void paint(HWND w,HDC dc,UINT_PTR kind,DWORD_PTR data) {
             int radius=px(8,dpi);
             RoundRect(dc,focus.left,focus.top,focus.right,focus.bottom,radius,radius);
             SelectObject(dc,old_brush);SelectObject(dc,old_pen);DeleteObject(pen);
-        } else DrawFocusRect(dc,&focus);
+        }
     }
 }
 static LRESULT CALLBACK control(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR token, DWORD_PTR data) {
@@ -189,7 +204,7 @@ static LRESULT CALLBACK control(HWND w, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR
     case WM_NCDESTROY:
         RemoveWindowSubclass(w,control,token);break;
     case WM_SETTEXT:case WM_SETFONT:case WM_SETFOCUS:case WM_KILLFOCUS:
-    case WM_ENABLE: {
+    case WM_ENABLE:case BM_SETSTYLE: {
         /* BUTTON may draw its stock frame synchronously on enable changes.
            Keep the notification and paired native state; repaint our actual
            disabled/enabled state before the next page frame is presented. */
@@ -489,5 +504,12 @@ int WINAPI NovaStyle(HWND w, int kind) {
     if(kind==8)return prepareCaption(w);
     if(kind==5)return prepareEdit(w);
     if(!SetWindowSubclass(w,kind>=4?progressControl:control,1,(DWORD_PTR)kind))return 0;
+    if(kind==4) {
+        /* The native progress HWND remains responsible for the engine value.
+           Its old non-client edge must not surround the custom 8px track. */
+        SetWindowLongPtrW(w,GWL_STYLE,GetWindowLongPtrW(w,GWL_STYLE)&~WS_BORDER);
+        SetWindowLongPtrW(w,GWL_EXSTYLE,GetWindowLongPtrW(w,GWL_EXSTYLE)&~(WS_EX_CLIENTEDGE|WS_EX_STATICEDGE|WS_EX_DLGMODALFRAME));
+        SetWindowPos(w,NULL,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+    }
     InvalidateRect(w,NULL,TRUE);return 1;
 }

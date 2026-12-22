@@ -41,6 +41,7 @@ fixture.nextUpdate='current';
 window.go.main.App.CheckUpdate=async()=>{
  if(fixture.nextUpdate==='deferred')return new Promise(resolve=>fixture.finishCheck=resolve);
  if(fixture.nextUpdate==='current')return {status:'current',message:'You are up to date.'};
+ if(fixture.nextUpdate==='newer')return {status:'newer',message:'This build is newer than the latest published release.'};
  if(fixture.nextUpdate==='failure')return {status:'error',message:'Could not check for releases.'};
  return {status:'available',message:'A fixture update is available.',canInstall:fixture.nextUpdate!=='unsupported',version:'v9.0.0'};
 };
@@ -65,6 +66,20 @@ def run(base):
         original.get_by_role('button',name='Version 2',exact=True).click()
         original.get_by_role('button',name='Cancel',exact=True).click()
         expect(original.locator('.v2-switch-dialog')).to_have_count(0)
+        original.locator('[data-settings-tab="save"]').click()
+        split=original.locator('#settings-separate-programs')
+        folder=original.locator('#settings-programs-dir')
+        expect(folder).to_be_disabled()
+        split.check()
+        expect(folder).to_be_enabled()
+        split.uncheck()
+        expect(folder).to_be_disabled()
+        original.locator('[data-view="updates"]').first.click()
+        original.evaluate("fixture.nextUpdate='newer'")
+        original.locator('#check-update').click()
+        expect(original.locator('#updates-screen')).to_have_attribute('data-update-state','newer')
+        expect(original.locator('#update-status')).to_have_text('This build is newer than the latest published release.')
+        expect(original.locator('#install-update')).to_be_hidden()
         original.close()
         page=shell(base,browser,True)
         expect(page.get_by_role('tab',name='Appearance')).to_be_visible()
@@ -223,10 +238,14 @@ def run(base):
                 r.top>=description.bottom || r.left>=description.right || r.right<=description.left,
                 b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))].every(Boolean)
             }'''),(w,h)
-        for fixture_name in ('failure','unsupported','available'):
+        for fixture_name in ('newer','failure','unsupported','available'):
             update_page.evaluate('status=>fixture.nextUpdate=status',fixture_name)
             update_page.locator('#check-update').click()
             update_state(fixture_name)
+            if fixture_name=='newer':
+                expect(screen.get_by_role('heading',name='Newer than public release')).to_be_visible()
+                expect(screen.get_by_role('heading',name='Up to date')).to_have_count(0)
+                expect(screen.locator('#install-update')).to_be_hidden()
         update_page.locator('#install-update').click()
         update_page.evaluate("fixture.updateProgress('downloading', 60, 100)")
         update_state('downloading')

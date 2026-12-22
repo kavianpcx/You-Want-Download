@@ -28,7 +28,7 @@
      e.filtered=(hiding.checked&&e.kind==='page')||(navigation.checked&&e.kind==='nav')||(images.checked&&e.image);
      e.filtered ||= Boolean(search&&!e.searchText.includes(search));
      e.row.hidden=e.filtered||Boolean(e.group?.collapsed);
-     if(e.filtered){if(!sizeSummary)e.box.checked=false;hidden++}
+     if(e.filtered)hidden++
    }
    byId('hidden-count').textContent=hidden?(sizeSummary?
      window.ywdNativeReviewV2.count(hidden===1?'{n} link hidden':'{n} links hidden',hidden):
@@ -77,8 +77,12 @@
  const sync=()=>{
    const toQueue=withQueue.checked;
    const shown=visible(), visiblePicked=shown.filter(e=>e.box.checked).length;
-   const picked=sizeSummary?entries.filter(e=>e.box.checked).length:visiblePicked;
+   const picked=entries.filter(e=>e.box.checked).length;
+   const hiddenPicked=picked-visiblePicked;
+   const selection=byId('selection-count');
+   if(selection)selection.textContent=sizeSummary?(hiddenPicked?window.ywdNativeReviewV2.count('{n} hidden selected',hiddenPicked):''):picked+' selected'+(hiddenPicked?' · '+hiddenPicked+' hidden selected':'');
    const empty=byId('review-empty');if(empty)empty.hidden=mounting||shown.length>0;
+   byId('detected-count').textContent=shown.length===entries.length?'':sizeSummary?window.ywdNativeReviewV2.count('{n} links detected',entries.length):entries.length+' links detected';
    byId('visible-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links visible',shown.length):shown.length+' links visible';
    if(sizeSummary){
      sizeSummary.textContent=picked?window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked):'No links selected';
@@ -99,6 +103,8 @@
    const actionName=toQueue?'Add selected to queue':checks.length===1?'Start download':'Start selected now';
    primary.setAttribute('aria-label',actionName);
    primary.title=actionName;
+   const actionLabel=primary.querySelector('.review-action-caption');
+   if(actionLabel)actionLabel.textContent=busy?'Adding…':actionName;
    window.ywdNativeReviewV2?.primary(actionName,busy);
    byId('start-icon').toggleAttribute('hidden',toQueue);
    byId('queue-icon').toggleAttribute('hidden',!toQueue);
@@ -200,7 +206,7 @@
    byId('duplicate-keep').onclick=()=>submit('keep');
    primary.onclick=()=>submit('');
    async function submit(action){
-     const picked=entries.flatMap((e,i)=>e.box.checked&&(sizeSummary||!e.filtered)?[i]:[]);
+     const picked=entries.flatMap((e,i)=>e.box.checked?[i]:[]);
      if(busy||!picked.length)return;
      busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {

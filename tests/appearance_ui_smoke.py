@@ -22,6 +22,36 @@ def contrast(hex_a, hex_b):
     return (light+.05)/(dark+.05)
 
 
+def semantic_icons(page):
+    """Functional controls retain their semantic SVG, rather than decorative masks."""
+    mapping = {
+        '.nav-btn[data-view=all]':'i-download-library',
+        '.nav-btn[data-view=downloading]':'i-active',
+        '.nav-btn[data-view=completed]':'i-check',
+        '.nav-btn[data-view=error]':'i-alert',
+        '.nav-btn[data-view=updates]':'i-update',
+        '.nav-btn[data-view=settings]':'i-settings',
+        '#new-download':'i-link',
+        '#open-named-queues':'i-queue',
+        '#queue-start':'i-play',
+        '#queue-stop':'i-pause',
+        '#action-resume':'i-play',
+        '#action-pause':'i-pause',
+        '#paste-start':'i-download',
+        '#check-update':'i-update-check',
+    }
+    if page.evaluate("document.documentElement.dataset.interfaceDesign") == 'v2':
+        mapping.update({'.nav-btn[data-view=all]':'i-v2-grid',
+                        '.nav-btn[data-view=downloading]':'i-download',
+                        '.nav-btn[data-view=completed]':'i-v2-done',
+                        '.nav-btn[data-view=updates]':'i-refresh',
+                        '#open-named-queues':'i-layers'})
+    for target, glyph in mapping.items():
+        control = page.locator(target)
+        assert control.evaluate("el=>getComputedStyle(el,'::before').maskImage") == 'none', target
+        expect(control.locator('svg use').first).to_have_attribute('href','#'+glyph)
+        assert control.locator('svg').first.evaluate("el=>getComputedStyle(el).display") != 'none', target
+
 def run(page, base):
     errors = []
     page.on('pageerror', lambda error: errors.append(str(error)))
@@ -34,12 +64,11 @@ def run(page, base):
     for theme in ['classic', 'cinema', 'light', 'cute', 'black', 'matrix']:
         panel.locator(f'input[value={theme}]').check()
         colors[theme] = page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()')
-        icons[theme] = page.locator('.nav-btn[data-view=all]').evaluate("el=>getComputedStyle(el,'::before').maskImage")
+        icons[theme] = page.locator('#i-download-library path').get_attribute('d')
+        semantic_icons(page)
         assert page.evaluate('document.documentElement.dataset.theme') == (None if theme == 'classic' else theme)
     panel.locator('input[value=cinema]').check()
-    for target in ['.nav-btn[data-view=updates]', '#queue-start', '.app-menu .menu:nth-child(5)>summary']:
-        art = page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage")
-        assert "stroke-width" in art and "1.55" in art, target
+    semantic_icons(page)
     panel.locator('input[value=cute]').check()
     pink = page.evaluate("""() => {
       const css=getComputedStyle(document.documentElement);
@@ -59,8 +88,7 @@ def run(page, base):
     on_action = '#ffffff' if on_action == '#fff' else on_action
     assert contrast(text,surface) >= 7 and contrast(muted,surface) >= 4.5, pink
     assert contrast(action,on_action) >= 4.5 and contrast(track,thumb) >= 3, pink
-    for target in ['.nav-btn[data-view=updates]', '#new-download', '#browser-ext-setup', '.save-settings']:
-        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
+    semantic_icons(page)
     for target in ['.brand-icon','.window-app-icon']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::after').content") == 'none'
         expect(page.locator(target+' > img')).to_have_attribute('src','application-brand.png')
@@ -69,15 +97,12 @@ def run(page, base):
         ), target
 
     for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
-        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
+        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") == 'none', target
     assert colors['matrix'] == '#000' and len(set(colors.values())) == 4, colors
     for target in ['#queue-start','#queue-stop','#paste-start','#browse-directory','#action-resume']:
-        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
+        assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") == 'none', target
         label = page.locator(target+' > span')
-        if target == '#action-resume':
-            assert label.evaluate("el=>getComputedStyle(el).clipPath") == 'inset(50%)', target
-        else:
-            assert label.evaluate("el=>getComputedStyle(el).clipPath === 'none' && getComputedStyle(el).display !== 'none'"), target
+        assert label.evaluate("el=>getComputedStyle(el).clipPath === 'none' && getComputedStyle(el).display !== 'none'"), target
     panel.locator('input[value=matrix]').check()
     assert icons['matrix'] not in ['none', icons['cinema'], icons['cute']]
     assert page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()') == '#80ffa5'
@@ -96,8 +121,7 @@ def run(page, base):
         const style = getComputedStyle(label);
         return style.clipPath === 'none' && style.display !== 'none';
     }"""), "Pink primary Add URL caption must not be visually hidden"
-    assert icons['classic'] == icons['light'] == 'none', icons
-    assert icons['cinema'] != 'none' and icons['cute'] not in ['none', icons['cinema']], icons
+    assert len(set(icons.values())) == 6, icons
     assert page.evaluate("CSS.supports('scrollbar-width: thin') && [...document.querySelectorAll('.settings-screen, .main, #settings-form')].some(el=>getComputedStyle(el).scrollbarWidth==='thin')")
 
     heading = panel.locator('h2')
@@ -197,6 +221,10 @@ def pink_workflow_labels(browser, base):
         }})();""")
         page.goto(base.rstrip('/') + '/')
         page.evaluate('window.ywdStartupReady')
+        for theme in ('classic','cinema','light','cute','matrix','black'):
+            page.evaluate("(theme)=>{document.documentElement.dataset.theme=theme}",theme)
+            semantic_icons(page)
+        page.evaluate("document.documentElement.dataset.theme='cute'")
         page.locator('#open-named-queues').click()
         page.locator('.queue-overview-card-open').click()
 
@@ -210,7 +238,7 @@ def pink_workflow_labels(browser, base):
                     r.width>8 && r.height>8 && r.left>=b.left-.5 && r.right<=b.right+.5 &&
                     r.left>=0 && r.right<=innerWidth+.5 && r.top>=0 && r.bottom<=innerHeight+.5;
             }"""), (mode,width,language,target)
-            assert loc.evaluate("label=>getComputedStyle(label.parentElement,'::before').maskImage")!='none', target
+            assert loc.evaluate("label=>getComputedStyle(label.parentElement,'::before').maskImage")=='none', target
 
         for width in (800,1440,1920):
             page.set_viewport_size({'width':width,'height':720})
