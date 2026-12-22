@@ -10,7 +10,55 @@ from everyday_ui_smoke import QuietHandler
 BASE = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
 
+def queue_schedule_contrast(browser, url):
+    """Measure production schedule-chip text in all six themes and both
+    layouts, with checked and unchecked options visible together."""
+    for mode in ("original", "v2"):
+        for theme in ("classic", "cinema", "light", "cute", "matrix", "black"):
+            page = browser.new_page(viewport={"width": 1440, "height": 900}, reduced_motion="reduce")
+            page.add_init_script(f"""(() => {{
+              localStorage.setItem("ywd.appearance.v1", JSON.stringify({{theme:"{theme}",language:"en"}}));
+              window.go={{main:{{App:{{
+                InterfaceDesign:async()=>"{mode}",ScheduleQueueWeekly:async()=>0,ScheduleQueueWindow:async()=>0,
+                State:async()=>({{queues:[{{id:"q",name:"Scheduled transfers",concurrency:1}}],
+                  items:[],version:"0.5.39",settings:{{concurrency:3,segments:4,interfaces:[],networkMode:"system"}}}})
+              }}}}}};
+            }})();""")
+            page.set_default_timeout(7000)
+            page.goto(url)
+            page.evaluate("window.ywdStartupReady")
+            page.locator("#open-named-queues").click()
+            page.locator(".queue-overview-card-open").click()
+            if not page.locator("#queue-schedule-panel").is_visible():
+                page.locator("#queue-tab-schedule").click()
+            page.locator("label:has(#queue-mode-repeat)").click()
+            expect(page.locator(".scheduler-weekdays")).to_be_visible()
+            page.locator(".scheduler-weekdays label").first.click()
+            contrast = page.locator("#queue-schedule-panel :is(.scheduler-choice,.scheduler-weekdays) label").evaluate_all(
+                r"""els=>els.map(el=>{
+                  const rgba=s=>s.match(/[\d.]+/g).map(Number);
+                  const luminance=c=>c.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;})
+                    .reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+                  const over=(top,bottom)=>{
+                    const opacity=top[3]??1;
+                    return top.slice(0,3).map((value,i)=>value*opacity+bottom[i]*(1-opacity));
+                  };
+                  const layers=[];
+                  for(let p=el;p;p=p.parentElement){layers.push(rgba(getComputedStyle(p).backgroundColor));}
+                  const bg=layers.reverse().reduce((base,layer)=>over(layer,base),[255,255,255]);
+                  const fg=over(rgba(getComputedStyle(el).color),bg);
+                  const a=luminance(fg),b=luminance(bg);
+                  return {text:el.textContent.trim(),checked:el.querySelector('input').checked,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),fg,bg};
+                })""")
+            assert len(contrast) == 9, (mode, theme, contrast)
+            assert any(row["checked"] for row in contrast) and any(not row["checked"] for row in contrast)
+            assert min(row["ratio"] for row in contrast) >= 4.5, (mode, theme, contrast)
+            print(f"PASS: {mode}, {theme}, schedule-chip contrast ≥ {min(row['ratio'] for row in contrast):.2f}:1", flush=True)
+            page.close()
+
+
 def run(browser, url):
+    queue_schedule_contrast(browser, url)
     for mode in ("original", "v2"):
         for count in (0, 1, 5, 20, 100):
             page = browser.new_page(viewport={"width":800 if count % 2 == 0 else 1440, "height":720})

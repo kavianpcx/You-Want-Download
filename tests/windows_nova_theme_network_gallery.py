@@ -80,6 +80,10 @@ def capture(exe, root):
                             invoke('Save and leave', ('Button',))
                         search=pick(win,'Search downloads',('Edit',),False,8)
                         assert search.is_enabled(), 'Downloads remains blocked by a dialog'
+                        if blocked:
+                            # The real Settings saved toast expires after 2.8s.
+                            # Record steady-state pages instead of masking the queue footer.
+                            time.sleep(3.1)
                     def appearance():
                         invoke('Settings',('Button',))
                         invoke('Appearance',('TabItem','Button'))

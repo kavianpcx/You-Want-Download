@@ -71,9 +71,13 @@ def run(page, base):
     for target in ['[data-settings-tab=general]','[data-settings-tab=connection]','[data-settings-tab=save]','[data-settings-tab=downloads]','[data-settings-tab=proxy]']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
     assert colors['matrix'] == '#000' and len(set(colors.values())) == 4, colors
-    for target in ['#queue-start','#queue-stop','#paste-start','#action-resume']:
+    for target in ['#queue-start','#queue-stop','#paste-start','#browse-directory','#action-resume']:
         assert page.locator(target).evaluate("el=>getComputedStyle(el,'::before').maskImage") != 'none', target
-        assert page.locator(target+' > span').evaluate("el=>getComputedStyle(el).clipPath") == 'inset(50%)', target
+        label = page.locator(target+' > span')
+        if target == '#action-resume':
+            assert label.evaluate("el=>getComputedStyle(el).clipPath") == 'inset(50%)', target
+        else:
+            assert label.evaluate("el=>getComputedStyle(el).clipPath === 'none' && getComputedStyle(el).display !== 'none'"), target
     panel.locator('input[value=matrix]').check()
     assert icons['matrix'] not in ['none', icons['cinema'], icons['cute']]
     assert page.evaluate('getComputedStyle(document.documentElement).getPropertyValue("--accent").trim()') == '#80ffa5'
@@ -176,6 +180,57 @@ def run(page, base):
     assert not errors, errors
 
 
+def pink_workflow_labels(browser, base):
+    """The Pink icon family never replaces essential visible workflow captions."""
+    for mode in ('original', 'v2'):
+        page = browser.new_page(viewport={'width': 1440, 'height': 900}, reduced_motion='reduce')
+        page.add_init_script(f"""(() => {{
+          localStorage.setItem('ywd.appearance.v1', JSON.stringify({{theme:'cute',language:'en'}}));
+          window.go={{main:{{App:{{
+            InterfaceDesign:async()=>'{mode}',
+            Clipboard:async()=> 'https://example.net/example.zip',
+            PreviewPastedLinks:async()=> [{{url:'https://example.net/example.zip',status:'valid'}}],
+            StartQueue:async()=>0,StopQueue:async()=>0,
+            State:async()=>({{queues:[{{id:'q',name:'Review queue',concurrency:1,scheduledAt:'2035-01-01T10:00:00Z'}}],
+              items:[{{id:'job',fileName:'Sample file.zip',url:'https://example.net/example.zip',queueId:'q',queueHeld:true,status:'held',total:100}}],version:'0.5.39',settings:{{concurrency:3,segments:4,interfaces:[],networkMode:'system'}}}})
+          }}}}}};
+        }})();""")
+        page.goto(base.rstrip('/') + '/')
+        page.evaluate('window.ywdStartupReady')
+        page.locator('#open-named-queues').click()
+        page.locator('.queue-overview-card-open').click()
+
+        def visible_label(target, width, language):
+            loc = page.locator(target + ' > span')
+            expect(loc).to_be_visible()
+            assert loc.evaluate("""label=>{
+                const style=getComputedStyle(label),r=label.getBoundingClientRect(),
+                    b=label.parentElement.getBoundingClientRect();
+                return style.clipPath==='none' && style.display!=='none' &&
+                    r.width>8 && r.height>8 && r.left>=b.left-.5 && r.right<=b.right+.5 &&
+                    r.left>=0 && r.right<=innerWidth+.5 && r.top>=0 && r.bottom<=innerHeight+.5;
+            }"""), (mode,width,language,target)
+            assert loc.evaluate("label=>getComputedStyle(label.parentElement,'::before').maskImage")!='none', target
+
+        for width in (800,1440,1920):
+            page.set_viewport_size({'width':width,'height':720})
+            for language in ('en','fa'):
+                page.evaluate('(lang)=>window.ywdSetLanguage(lang)', language)
+                for target in ('#queue-start','#queue-stop'):
+                    visible_label(target,width,language)
+                page.locator('#queue-overview-back').click()
+                page.locator('.nav-btn[data-view=all]').click()
+                page.locator('#new-download').click()
+                expect(page.locator('#add-dialog')).to_be_visible()
+                for target in ('#paste-start','#browse-directory'):
+                    visible_label(target,width,language)
+                page.locator('#add-dialog [data-paste-dismiss]').first.click()
+                page.locator('#open-named-queues').click()
+                page.locator('.queue-overview-card-open').click()
+        page.close()
+        print(f'PASS: Pink workflow captions, {mode}, English/Persian, 800/1440/1920', flush=True)
+
+
 if __name__ == '__main__':
     root = Path(__file__).resolve().parents[1] / 'frontend' / 'dist'
     with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=root)) as server:
@@ -183,6 +238,7 @@ if __name__ == '__main__':
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=os.environ.get('CHROMIUM') or os.environ.get('CHROMIUM_EXECUTABLE'), args=['--no-sandbox'])
             run(browser.new_page(viewport={'width': 790, 'height': 500}), f'http://127.0.0.1:{server.server_port}')
+            pink_workflow_labels(browser, f'http://127.0.0.1:{server.server_port}')
             browser.close()
         server.shutdown()
     print('PASS: theme switching, persistence, Persian with LTR layout, scrollbar styling and original filenames')

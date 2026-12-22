@@ -1,4 +1,4 @@
-name: Nova exact-package installer and silent-updater evidence
+name: Exact-package installer and silent-updater evidence
 on:
   workflow_call:
     inputs:

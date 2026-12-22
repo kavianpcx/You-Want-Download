@@ -1,4 +1,4 @@
-name: Nova exact-package stress and performance
+name: Exact-package stress and performance
 on:
   workflow_call:
     inputs:

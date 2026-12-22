@@ -1,4 +1,4 @@
-# YD Nova trust and compatibility preflight
+# You Want Download trust and compatibility preflight
 
 This is a functional QA workstream, not a released v0.5.38 or a signature claim. Source baseline: public v0.5.37, production commit `76548ec592fe1343a4bc9615857b1393ba8690ce` (tag `271adee`, matching main tree `be6ce77`). Public binaries were not changed.
 

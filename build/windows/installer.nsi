@@ -157,7 +157,7 @@ FunctionEnd
 Function NovaWelcome
   Call NovaPage
   Call NovaLogo
-  !insertmacro NovaText 19% 10% 76% 7% "YD NOVA   /   VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaLabelFont
+  !insertmacro NovaText 19% 10% 76% 7% "YWD   /   VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaLabelFont
   !insertmacro NovaText 19% 17% 76% 13% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaText 19% 30% 76% 8% "Choose where to install your download manager." ${NOVA_DIM} $NovaBodyFont
   !insertmacro NovaSurfaceText 8% 46% 84% 7% "Installation location" ${NOVA_FG} $NovaLabelFont

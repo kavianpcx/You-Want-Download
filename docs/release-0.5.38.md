@@ -1,4 +1,4 @@
-# You Want Download 0.5.38: YD Nova
+# You Want Download v0.5.38
 
 - New Concept B branding and a lightweight Windows installer and uninstaller.
 - Improved interrupted-transfer recovery, HTTP range validation, and cleanup of application-owned temporary files. Existing compatible partial downloads are preserved.

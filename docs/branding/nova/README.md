@@ -1,4 +1,4 @@
-# Approved YD Nova branding
+# Approved You Want Download branding
 
 Concept B is the approved YD mark for You Want Download. The nine source SVGs here are from the approved design package, with no geometry changes. The logo, project name, app identifier, download data location and existing extension key are independent; branding does not change installation or extension identity.
 

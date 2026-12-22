@@ -65,8 +65,8 @@
 .scheduler-panel legend,.scheduler-date>label,.scheduler-fields>label{font-weight:650;font-size:12px;color:#e4ecf8}
 .scheduler-panel legend{padding:0;margin-bottom:6px}
 .scheduler-choice,.scheduler-weekdays,.scheduler-inline-actions{display:flex;flex-wrap:wrap;gap:7px}
-.scheduler-choice label,.scheduler-weekdays label{display:flex;align-items:center;gap:5px;padding:4px 7px;margin:0;border:1px solid #43546b;border-radius:6px;background:#1a2534}
-.scheduler-choice label:has(input:checked),.scheduler-weekdays label:has(input:checked){border-color:#80b0ef;background:#263a54;color:#eef6ff}
+.scheduler-choice label,.scheduler-weekdays label{display:flex;align-items:center;gap:5px;padding:4px 7px;margin:0;border:1px solid var(--theme-control-boundary,#43546b);border-radius:6px;background:var(--theme-control-surface,#1a2534);color:var(--text,#e4ecf8)}
+.scheduler-choice label:has(input:checked),.scheduler-weekdays label:has(input:checked){border-color:var(--theme-control-selected-boundary,#80b0ef);background:var(--accent-bg,#263a54);color:var(--accent,#eef6ff)}
 .scheduler-choice input,.scheduler-weekdays input{accent-color:var(--accent);margin:0!important}
 .scheduler-fields{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;margin:8px 0}
 .scheduler-fields>label,.scheduler-date>label{margin:0}

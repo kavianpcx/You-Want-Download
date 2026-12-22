@@ -199,7 +199,7 @@ jobs:
           exit /b %errorlevel%
           "@ | Set-Content -Encoding ascii nova-build-controls.cmd
           & cmd.exe /d /c nova-build-controls.cmd
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path nova-controls.dll -PathType Leaf)) { throw 'Nova installer native controls build failed' }
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path nova-controls.dll -PathType Leaf)) { throw 'Installer native controls build failed' }
           & 'C:\Program Files (x86)\NSIS\makensis.exe' "/DAPP_VERSION=$version" installer.nsi
           if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed' }
           Pop-Location
@@ -352,7 +352,7 @@ jobs:
           name: windows-pasted-links-evidence
           path: qa-output/**
           if-no-files-found: ignore
-      - name: Prepare exact Nova portable for native QA
+      - name: Prepare exact portable for native QA
         id: nova-native-ready
         if: ${{ !cancelled() && (github.ref == 'refs/heads/feat/ywd-v0538-stageb-preview' || github.ref == 'refs/heads/feat/ywd-v0539-preview') && steps.windows-package.outcome == 'success' }}
         shell: pwsh

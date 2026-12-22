@@ -34,7 +34,7 @@ for name, (secondary, primary) in TEAMS.items():
         marks = ''.join(f'<path fill="{fill}" d="{d}"/>' for fill,d in zip(fills,SHAPES))
         target.write_text(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="58 57 420 420">'
-            f'<title>YD Nova {name} {variant}</title>{marks}</svg>\n', encoding='utf-8')
+            f'<title>You Want Download (YWD) - {name} {variant}</title>{marks}</svg>\n', encoding='utf-8')
         if args.png:
             for n in SIZES:
                 png = folder / f'{variant}-{n}.png'

@@ -24,7 +24,7 @@ parser.add_argument('--check', action='store_true')
 args = parser.parse_args()
 for name,(surface,edge,arc,arc_end,mark,stem,detail) in THEMES.items():
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 535 535">'
-           f'<title>YD Nova {name}</title><defs><linearGradient id="d" x2="1" y2="1">'
+           f'<title>You Want Download (YWD) - {name}</title><defs><linearGradient id="d" x2="1" y2="1">'
            f'<stop stop-color="{arc}"/><stop offset="1" stop-color="{arc_end}"/></linearGradient>'
            f'<linearGradient id="y" x2="0" y2="1"><stop offset=".58" stop-color="{mark}"/>'
            f'<stop offset="1" stop-color="{stem}"/></linearGradient></defs>'
