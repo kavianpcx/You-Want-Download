@@ -23,6 +23,7 @@ import pywintypes
 from windows_design_v2_qa import click,clipboard,pick,screen_mode,wait
 from windows_portable_capture import NativeManifest,require_expected_receipt,record_region,write_json
 from windows_next_mediajobs_qa import read_shared_json,actual_tool,run_tool
+from native_uia_retry import read_uia
 
 PAGE='https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv'
 SOURCE='https://upload.wikimedia.org/wikipedia/commons/c/c4/Big_buck_bunny_ecu.ogv'
@@ -70,17 +71,19 @@ def seed(profile,interface):
     return cfg,db,downloads
 
 def element_visible(w,label,kinds=('Text','DataItem','Heading','Group'),fragment=False):
-    for c in w.descendants():
-        if c.element_info.control_type not in kinds or not c.is_visible(): continue
-        name=c.window_text()
-        if name==label or fragment and label in name: return c
-    return None
+    def scan():
+        for c in w.descendants():
+            if c.element_info.control_type not in kinds or not c.is_visible(): continue
+            name=c.window_text()
+            if name==label or fragment and label in name: return c
+        return None
+    return read_uia(scan)
 
 def native_control(w,label,kinds=('Button',),timeout=15):
     # WebView2 accessibility can exclude controls below the visible scroll
     # container. Scroll using UIA ScrollItem or bounded ordinary wheel input.
     def find():
-        return next((c for c in w.descendants() if c.element_info.control_type in kinds and c.window_text()==label),None)
+        return read_uia(lambda:next((c for c in w.descendants() if c.element_info.control_type in kinds and c.window_text()==label),None))
     deadline=time.monotonic()+timeout
     while time.monotonic()<deadline:
         c=find()
@@ -95,6 +98,19 @@ def native_control(w,label,kinds=('Button',),timeout=15):
         mouse.scroll(coords=(frame.left+frame.width()*3//4,frame.top+frame.height()*2//3),wheel_dist=direction)
         time.sleep(.25)
     raise AssertionError('Native accessible control not exposed: '+label)
+
+def focus_native(w,label,kinds=('Button',),timeout=12):
+    # A resize or ScrollIntoView can move the native coordinates between
+    # discovery and click_input. Verify actual keyboard focus in the exact
+    # native control and active HWND, not stale screen coordinates.
+    w.set_focus()
+    target=native_control(w,label,kinds,timeout)
+    assert target.is_enabled(),'Native control disabled: '+label
+    target.set_focus()
+    def focused():
+        c=element_visible(w,label,kinds)
+        return c if c is not None and c.is_enabled() and c.element_info.element.CurrentHasKeyboardFocus and ctypes.windll.user32.GetForegroundWindow()==w.handle else None
+    return wait(focused,'Exact native keyboard focus missing: '+label,8)
 
 def select_original(w):
     # Open the actual accessible native select, then choose the explicit OGV
@@ -142,8 +158,22 @@ def run(exe,out):
                     pick(w,'All downloads',('Button',),True,25)
                     if user32.GetSystemMetrics(0)>=1440 and user32.GetSystemMetrics(1)>=900:
                         assert user32.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,1440,900,0x04)
-                    click(w,'Media',('Button',),False,12)
-                    field=pick(w,'Media URL',('Edit',),False,10);field.click_input();clipboard(w,PAGE);send_keys('^a^v',pause=.08)
+                    # P9 V2 stayed on All downloads after the sidebar
+                    # pointer click immediately following a window resize.
+                    # Activate the real Media navigation button by keyboard
+                    # and require the actual destination field to appear.
+                    nav=focus_native(w,'Media')
+                    case['media_navigation_focus']={'name':nav.window_text(),'rectangle':str(nav.rectangle()),'actual_keyboard_focus':True}
+                    send_keys('{ENTER}',pause=.12)
+                    pick(w,'Media URL',('Edit',),False,15)
+                    field=focus_native(w,'Media URL',('Edit',))
+                    # The licensed fixture URL is ordinary ASCII. Enter it
+                    # by genuine keyboard input, no clipboard dependency, and
+                    # verify its actual UIA value before Inspect link.
+                    send_keys('^a{BACKSPACE}',pause=.08)
+                    send_keys(PAGE,with_spaces=True,pause=.025)
+                    wait(lambda:field.iface_value.CurrentValue==PAGE,'Licensed source page URL was not entered in the real field',8)
+                    case['media_navigation']='pass'
                     def shot(name):
                         w.set_focus();r=w.rectangle();mouse.move(coords=(max(0,r.left-3),max(0,r.top-3)));time.sleep(.15)
                         p=evidence/(name+'.png');im=w.capture_as_image().convert('RGB');assert im.getbbox() and not all(a==b for a,b in im.getextrema()),'Blank capture';im.save(p)
@@ -152,7 +182,8 @@ def run(exe,out):
                     assert read_shared_json(db)['items']==[]
                     r=w.rectangle();movie=evidence/'02-inspect-select-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
-                        click(w,'Inspect link',('Button',),False,10)
+                        focus_native(w,'Inspect link')
+                        send_keys('{ENTER}',pause=.12)
                         wait(lambda:next((c for c in w.descendants() if c.element_info.control_type in ('ComboBox','Button') and c.window_text()=='Quality and format'),None),'Actual source did not expose accessible format controls',45)
                         select_original(w)
                         persisted=read_shared_json(db)

@@ -7,6 +7,7 @@ import subprocess
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("baseline", type=Path)
 parser.add_argument("--version", choices=("0.5.38", "0.5.39"), default="0.5.38")
+parser.add_argument("--portable-too", action="store_true", help="For a joint isolated Setup/Portable test, permit the pinned Portable route too.")
 args = parser.parse_args()
 here = Path(__file__).resolve().parents[1]
 baseline = args.baseline.resolve(strict=True)
@@ -33,6 +34,16 @@ fixture = (here / "tests" / "fixtures" / "nova_update_transport_windows.go.txt")
 # Keep the fixture narrowly restricted to exact candidate manifest and Setup
 # routes, while preserving all stock redirect and SHA-256 verification code.
 fixture = fixture.replace('v0.5.39', 'v'+candidate).replace('You-Want-Download-0.5.39-x64-Setup.exe', 'You-Want-Download-'+candidate+'-x64-Setup.exe').replace('v0.5.38', 'v'+args.version)
+if args.portable_too:
+    # The same exact baseline fixture can exercise both updater modes, but
+    # only these two exact candidate routes are allowed. Each localhost feed
+    # independently returns one manifest/asset; the actual updater still
+    # selects the package based on the executable's mode.
+    setup = f'req.URL.String() != releaseURL+"/download/v{candidate}/You-Want-Download-{candidate}-x64-Setup.exe"'
+    portable = f'req.URL.String() != releaseURL+"/download/v{candidate}/You-Want-Download-{candidate}-Portable.exe"'
+    if fixture.count(setup) != 1:
+        raise ValueError("Pinned fixture does not contain one exact Setup route")
+    fixture = fixture.replace(setup, setup + " &&\n\t\t" + portable)
 with (source.parent / "nova_fixture_windows.go").open("x", encoding="utf-8") as stub:
     stub.write(fixture)
 source.write_text(text, encoding="utf-8")

@@ -75,7 +75,7 @@
   active=next.enabled;pinned=Boolean(next.alwaysOnTop);
   panel.hidden=!active;root.toggleAttribute('data-mini-mode',active);
   get('mini-top').setAttribute('aria-pressed',String(pinned));
-  if(active){render();get('mini-restore').focus()}
+  if(active)render()
  }
  async function transition(enabled){
   if(!enabled){while(switching)await new Promise(resolve=>waiting.push(resolve));}
@@ -95,7 +95,7 @@
    }
    return true;
   }catch(e){if(active)label('mini-message',e?.message||'Could not restore the main window.');return false}
-  finally{finishSwitch();get('mini-restore').disabled=false;}
+  finally{finishSwitch();get('mini-restore').disabled=false;if(active&&enabled)get('mini-restore').focus();}
  }
  window.ywdMiniOpen=()=>transition(true);
  window.ywdMiniRestore=()=>transition(false);

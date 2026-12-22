@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 from threading import Lock, Thread
 import time
+import winreg
 
 import psutil
 from pywinauto import Desktop
@@ -34,7 +35,7 @@ from windows_nova_installer_upgrade import (
 
 BASELINE_ASSET = f"You-Want-Download-{BASELINE_VERSION}-Portable.exe"
 PORTABLE_ASSET = f"You-Want-Download-{VERSION}-Portable.exe"
-BASELINE_BYTES = 18_251_264
+BASELINE_BYTES = 18_406_912 if BASELINE_VERSION == "0.5.39" else 18_251_264
 
 def hosted():
     return (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true"
@@ -44,7 +45,7 @@ def volume_info(path):
     drive = Path(path).resolve(strict=True).anchor
     return (drive, win32api.GetVolumeInformation(drive)[1], win32file.GetDriveType(drive))
 
-def non_system_workspace(requested):
+def non_system_workspace(requested, allow_same_volume=False):
     system = volume_info(os.environ["SystemRoot"])
     paths = [requested] if requested else [
         os.getenv("GITHUB_WORKSPACE"), os.getenv("RUNNER_TEMP"), os.getenv("RUNNER_WORKSPACE"),
@@ -55,12 +56,39 @@ def non_system_workspace(requested):
         if p.is_dir() and drive.casefold() != system[0].casefold() and serial != system[1] and kind == 3:
             return p, {"system_drive": system[0], "portable_drive": drive,
                        "different_local_volume": True}
+    if allow_same_volume:
+        # Relocation and self-upgrade on a fixed local volume remain valid
+        # even if this disposable host lacks a second distinct drive.
+        p = Path(requested or os.environ["RUNNER_TEMP"]).resolve(strict=True)
+        drive, serial, kind = volume_info(p)
+        if p.is_dir() and kind == 3:
+            return p, {"system_drive": system[0], "portable_drive": drive,
+                       "different_local_volume": drive.casefold() != system[0].casefold() and serial != system[1]}
     raise RuntimeError("No second distinct writable local fixed volume available. Non-system-drive acceptance not exercised.")
 
 def portable_mode_no_install(exe):
     assert readreg(UNINSTALL, "InstallLocation") is None, "Refusing an existing Setup installation"
     assert readreg(UNINSTALL, "DisplayVersion") is None, "Unexpected installer registration"
     assert not (exe.parent / "Uninstall.exe").exists(), "Portable unexpectedly created an uninstaller"
+
+def untouched_registration_snapshot():
+    """Compare only YWD-owned integration names, not unrelated account registry."""
+    from win32com.shell import shell, shellcon
+    desktop = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_DESKTOPDIRECTORY, None, 0))
+    programs = Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAMS, None, 0))
+    paths = (desktop / "You Want Download.lnk", programs / "You Want Download" / "You Want Download.lnk",
+             programs / "You Want Download" / "Uninstall.lnk")
+    # Include recognized browser registry roots exercised by Setup; without
+    # explicit integration setup a portable run must not change these.
+    families = (r"Google\Chrome", r"Microsoft\Edge", r"BraveSoftware\Brave-Browser", r"Vivaldi",
+                r"Chromium", r"Mozilla", r"Opera Software", r"Waterfox", r"LibreWolf")
+    return {
+        "uninstall_registration": current_registration(UNINSTALL),
+        "startup": readreg(r"Software\Microsoft\Windows\CurrentVersion\Run", "KavianPCX.YouWantDownload"),
+        "browser_hosts": [current_registration(fr"Software\{family}\NativeMessagingHosts\{HOST}") for family in families],
+        "shortcuts": [digest(path) if path.is_file() else None for path in paths],
+    }
+
 
 @contextmanager
 def portable_feed(portable):
@@ -187,6 +215,8 @@ def upgrade(args, root, report):
     (cfg / "interface-design").write_text("v2\n", encoding="utf-8")
     cache = Path(env["LOCALAPPDATA"]) / "YouWantDownload" / "updates"
     last_window = None
+    relocated_target = None
+    registration_before = untouched_registration_snapshot() if args.upgrade_only else None
     update_requests, request_lock = [], Lock()
 
     def feed_requests():
@@ -334,6 +364,39 @@ def upgrade(args, root, report):
             wait(lambda: not any((entry / "handoff.json").exists() or (entry / "ready").exists()
                                 for entry in cache.glob("update-*")), "Helper did not release staging artifacts", 35)
             portable_mode_no_install(target)
+            if args.upgrade_only:
+                # Relaunch the exact verified replacement after moving the
+                # executable to another Unicode/space-containing local path.
+                # This uses the documented per-user profile (not a fabricated
+                # adjacent-data portability claim).
+                expected["items"][-1] = job()
+                shutdown(target)
+                moved = root / "Relocated portable - منتقل شده"
+                moved.mkdir()
+                relocated_target = moved / PORTABLE_ASSET
+                shutil.move(str(target), str(relocated_target))
+                assert not target.exists() and digest(relocated_target) == updated_hash
+                portable_mode_no_install(relocated_target)
+                clean_env = dict(env)
+                clean_env.pop("YWD_NOVA_PRIVATE_UPDATE_FIXTURE", None)
+                relaunched = subprocess.Popen([str(relocated_target)], cwd=moved, env=clean_env)
+                last_window = wait_window(desktop, relocated_target, None, 45)
+                assert last_window.element_info.process_id == relaunched.pid
+                assert_mode(last_window, "v2")
+                for name in (FILE_NAME, "Upgrade completed proof.bin", "Upgrade queued proof.zip"):
+                    pick(last_window, "Select " + name, ("CheckBox",), False, 20)
+                assert_retained(state_path, expected, completed, preexisting)
+                assert digest(download) == EXPECTED_PAYLOAD
+                assert (cfg / "interface-design").read_text(encoding="utf-8-sig").strip() == "v2"
+                portable_mode_no_install(relocated_target)
+                assert registration_before == untouched_registration_snapshot(), "Portable altered installation, startup, shortcut or browser registration"
+                capture(last_window, args.out / "05-relocated-exact-candidate-retained.png")
+                mark(report, "relocated_exact_portable_retains_profile_without_system_registration", {
+                    "sha256": digest(relocated_target), "version": VERSION,
+                    "same_user_profile": True, "old_path_absent": True,
+                    "unmodified_startup_shortcuts_browser_registration": True,
+                    "partial_completed_sha256": digest(download),
+                })
     except Exception:
         if last_window is not None:
             try: capture(last_window, args.out / "failure-portable-window.png")
@@ -351,6 +414,8 @@ def upgrade(args, root, report):
             pass
         raise
     finally:
+        if relocated_target is not None:
+            shutdown(relocated_target)
         shutdown(target)
 
 def main():
@@ -359,6 +424,7 @@ def main():
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--workspace", type=Path, help="Workspace on a distinct local fixed drive; default is discovered from the runner")
     parser.add_argument("--artifact-id", required=True, type=int, help="Exact same-run distribution artifact ID")
+    parser.add_argument("--upgrade-only", action="store_true", help="Focused existing portable upgrade and relocation only (no unrelated browser setup; allow same fixed volume when another is unavailable).")
     args = parser.parse_args()
     if not hosted():
         raise RuntimeError("Run only on disposable GitHub-hosted Windows CI")
@@ -370,18 +436,22 @@ def main():
         baseline={"version": BASELINE_VERSION, "bytes": args.baseline.stat().st_size, "sha256": digest(args.baseline)},
         candidate={"version": VERSION, "portable_bytes": args.portable.stat().st_size, "portable_sha256": digest(args.portable)},
         limitations=["Disposable stock Windows runner; no user machine or removable storage qualification.",
-            "Public v0.5.38 portable runs stock, then pinned v0.5.38 source with fixture transport only exercises the same updater.",
-            "Candidate executable is exact and unmodified. No production feed or TLS settings changed.",
-            "Fresh Portable launches real stock Chrome and registers the scoped host via UI; extension permission, native messaging and browser traffic require the separate browser gate."])
+            f"Public v{BASELINE_VERSION} portable runs stock, then pinned v{BASELINE_VERSION} source with fixture transport only exercises the same updater.",
+            "Candidate executable is exact and unmodified. No production feed or TLS settings changed."])
+    if args.upgrade_only:
+        report["limitations"].append("Relocation keeps the documented per-user profile; no claim of roaming between accounts or removable-drive qualification. Browser setup is a separate acceptance lane.")
+    else:
+        report["limitations"].append("Fresh Portable launches real stock Chrome and registers the scoped host via UI; extension permission, native messaging and browser traffic require the separate browser gate.")
     try:
         assert re.fullmatch(r"[a-f0-9]{40}", report["candidate_commit"] or "")
         assert re.fullmatch(r"[1-9][0-9]*", report["ci_run_id"] or "") and args.artifact_id > 0
         assert args.portable.name == PORTABLE_ASSET and args.baseline.name == BASELINE_ASSET
         assert args.baseline.stat().st_size == BASELINE_BYTES and digest(args.baseline) == BASELINE_EXE_SHA
         assert digest(args.fixture_baseline) not in (BASELINE_EXE_SHA, report["candidate"]["portable_sha256"])
-        workspace, report["volume"] = non_system_workspace(args.workspace)
+        workspace, report["volume"] = non_system_workspace(args.workspace, allow_same_volume=args.upgrade_only)
         with tempfile.TemporaryDirectory(prefix="ywd nova portable ", dir=workspace, ignore_cleanup_errors=True) as folder:
-            fresh_exact_portable(args, Path(folder), report)
+            if not args.upgrade_only:
+                fresh_exact_portable(args, Path(folder), report)
             upgrade(args, Path(folder), report)
         report["passed"] = True
     except Exception as exc:

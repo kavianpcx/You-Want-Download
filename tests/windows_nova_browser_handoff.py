@@ -472,7 +472,17 @@ def run(exe,helper,source,out,extension):
                     native_single_link('first-native-import-after-browser-and-desktop-restart')
                     report['checks']['first-browser-import-after-browser-and-desktop-restart-without-reload']='pass'
                     # No public test-origin DNS override; only this explicit disposable fixture in Chromium.
-                    exercise_capture(context=context,page=page,desktop=desktop,app=app,main=main,profile=profile,config=config,source=source,commit=commit,out=out,manifest=manifest,extension=extension,server=capture_server,report=report,wait=wait,pick=pick,mouse=mouse,COMError=COMError,psutil=psutil,extension_icon_point=extension_icon_point)
+                    def restart_original():
+                        nonlocal app,main
+                        app.terminate();app.wait(timeout=10)
+                        # Only the disposable QA profile, while the app is closed.
+                        # Preserve completed history and existing browser profile.
+                        (config/'interface-design').write_text('original\n',encoding='utf-8')
+                        app=subprocess.Popen([str(exe)],cwd=profile,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                        main=wait(lambda:next((w for w in desktop.windows(title=TITLE) if w.is_visible() and w.element_info.process_id==app.pid),None),'Exact Original app did not restart',35)
+                        pick(main,'Tasks',('Button','MenuItem','Group','Text'),True,25)
+                        return app,main
+                    exercise_capture(context=context,page=page,desktop=desktop,app=app,main=main,profile=profile,config=config,source=source,commit=commit,out=out,manifest=manifest,extension=extension,server=capture_server,report=report,wait=wait,pick=pick,mouse=mouse,COMError=COMError,psutil=psutil,extension_icon_point=extension_icon_point,restart_original=restart_original)
                 finally:
                     context.close()
 

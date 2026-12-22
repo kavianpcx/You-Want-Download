@@ -35,6 +35,7 @@
  const friendlyModes={'video-audio':'Video + Audio','audio-only':'Audio only','video-only':'Video only'};
  let serial=0, busy=false, result=null, savedToken='', selectedMode='', selectedFormat='', directories='', collections=[], lastScope='', traffic=null,preferredPreset=null,presetApply=null,playlistDraft=null,playlistReview=[];
  function stop(message=''){
+  playlistDraft?.disconnect?.();playlistDraft=null;
   serial++;busy=false;presetApply=null;result=null;savedToken='';output.hidden=true;analyze.disabled=false;cancel.hidden=true;
   if(message)status.textContent=message;
   if(typeof api?.CancelMediaResolution==='function')return Promise.resolve(api.CancelMediaResolution()).catch(()=>{});
@@ -77,23 +78,89 @@
   meta.append(thumb,info);output.append(meta);
   if(result.canResolveCollection&&!result.items?.length)output.append(button('next-media-collection','Inspect collection instead',()=>inspect(true)));
   if(result.items?.length){
-   playlistDraft={result,token:savedToken,selected:new Set(),filter:''};
-   const search=node('input','next-media-items-search');search.placeholder='Search collection';search.setAttribute('aria-label','Search collection');
-   const entries=node('ul','next-media-items');entries.className='next-media-items';const summary=text('next-media-items-summary','');
-   const all=node('input');all.type='checkbox';all.setAttribute('aria-label','Select visible media items for review');const allLabel=node('label');allLabel.className='next-confirm-row';allLabel.append(all,node('span','','Select visible items for review'));
+   // Enumeration is bounded by the backend (currently 50). Page the actual
+   // returned items and respect the independent 20-item resolution budget;
+   // never silently issue a larger rejected batch or discard hidden choices.
+   const collection=result,collectionToken=savedToken,pageSize=10,reviewLimit=20;
+   playlistDraft={result:collection,token:collectionToken,selected:new Set(),filter:''};
    const selected=playlistDraft.selected;
-   const eligible=item=>Boolean(item.url&&!['private','premium_only','subscriber_only','needs_auth'].includes(item.availability));
-   const visibleItems=()=>result.items.filter(item=>String(item.title||'').toLowerCase().includes(search.value.toLowerCase()));
-   const review=button('next-media-review-items','Review selected items',()=>{const chosen=result.items.filter(i=>selected.has(i.id)&&eligible(i));if(api?.StartMediaBatch&&window.ywdMediaBatchOpen&&savedToken){window.ywdMediaBatchOpen(chosen.map(i=>i.url),savedToken);return}playlistReview=chosen.map(i=>({url:i.url,title:i.title}));reviewNext()},true);
-   const draw=()=>{const visible=visibleItems(),applicable=visible.filter(eligible);entries.replaceChildren();
-    for(const [index,item] of visible.entries()){const li=node('li');const check=node('input');check.type='checkbox';check.checked=selected.has(item.id);check.disabled=!eligible(item);check.setAttribute('aria-label','Select '+(item.title||'media item'));check.addEventListener('change',()=>{if(check.checked)selected.add(item.id);else selected.delete(item.id);draw()});
-     const title=node('span','',(index+1)+'. '+(item.title||'Media item'));title.setAttribute('data-no-translate','');li.append(check,title);
+   const search=node('input','next-media-items-search');search.placeholder='Search collection';search.setAttribute('aria-label','Search collection');
+   const entries=node('ul','next-media-items');entries.className='next-media-items';
+   const summary=text('next-media-items-summary','');summary.setAttribute('role','status');summary.dataset.noTranslate='';summary.tabIndex=-1;
+   const details=text('next-media-enumeration-summary','');details.dataset.noTranslate='';
+   const all=node('input');all.type='checkbox';const allCaption=node('span');allCaption.dataset.noTranslate='';
+   const allLabel=node('label');allLabel.className='next-confirm-row';allLabel.append(all,allCaption);
+   // Exact links, not display IDs, identify selected items. Repeated playlist
+   // entries with the same link cannot create duplicate backend batch jobs.
+   const seen=new Set(),items=collection.items.map((item,index)=>{const repeat=Boolean(item.url&&seen.has(item.url));if(item.url)seen.add(item.url);return {item,index,repeat}});
+   const allowed=r=>Boolean(r.item.url&&!r.repeat&&!['private','premium_only','subscriber_only','needs_auth'].includes(r.item.availability));
+   const words={
+    en:['Previous page','Next page','Select this page','Clear selection','Showing {a}–{b} of {m} matches · {s}/20 selected · {h} off this page','{e} inspected · {u} unavailable · {t} total reported','Total not reported','Partial enumeration','No matching items','Repeated link','Select up to 20 items for a review. Each download requires explicit confirmation. Total size is unknown until item inspection.'],
+    fa:['صفحه قبل','صفحه بعد','انتخاب این صفحه','پاک کردن انتخاب','نمایش {a} تا {b} از {m} نتیجه · {s}/۲۰ انتخاب‌شده · {h} خارج از صفحه','{e} بررسی‌شده · {u} در دسترس نیست · {t} کل گزارش‌شده','تعداد کل گزارش نشده','فهرست ناقص','نتیجه‌ای یافت نشد','پیوند تکراری','تا ۲۰ مورد برای بازبینی انتخاب کنید. هر دانلود به تأیید صریح نیاز دارد. حجم کل تا بررسی موارد نامشخص است.'],
+    ar:['الصفحة السابقة','الصفحة التالية','تحديد هذه الصفحة','مسح التحديد','عرض {a}–{b} من {m} نتيجة · {s}/٢٠ محددة · {h} خارج الصفحة','{e} مفحوصة · {u} غير متاحة · {t} الإجمالي المبلغ عنه','لم يبلّغ عن الإجمالي','تعداد جزئي','لا نتائج مطابقة','رابط مكرر','حدد حتى ٢٠ عنصراً للمراجعة. يتطلب كل تنزيل تأكيداً صريحاً. الحجم الكلي غير معلوم حتى فحص العناصر.'],
+    es:['Página anterior','Página siguiente','Seleccionar esta página','Borrar selección','Mostrando {a}–{b} de {m} coincidencias · {s}/20 seleccionados · {h} fuera de esta página','{e} inspeccionados · {u} no disponibles · {t} total informado','Total no informado','Enumeración parcial','Sin coincidencias','Enlace repetido','Seleccione hasta 20 elementos para revisar. Cada descarga requiere confirmación explícita. El tamaño total no se conoce hasta inspeccionar los elementos.'],
+    tr:['Önceki sayfa','Sonraki sayfa','Bu sayfayı seç','Seçimi temizle','{m} eşleşmeden {a}–{b} gösteriliyor · {s}/20 seçili · {h} bu sayfa dışında','{e} incelendi · {u} kullanılamıyor · {t} bildirilen toplam','Toplam bildirilmedi','Kısmi liste','Eşleşme yok','Tekrarlanan bağlantı','İnceleme için en çok 20 öğe seçin. Her indirme açık onay gerektirir. Öğeler incelenene kadar toplam boyut bilinmez.'],
+    fr:['Page précédente','Page suivante','Sélectionner cette page','Effacer la sélection','Affichage {a}–{b} sur {m} résultats · {s}/20 sélectionnés · {h} hors page','{e} inspectés · {u} indisponibles · {t} total annoncé','Total non indiqué','Énumération partielle','Aucun résultat','Lien répété','Sélectionnez jusqu’à 20 éléments à examiner. Chaque téléchargement exige une confirmation explicite. La taille totale reste inconnue avant inspection.'],
+    de:['Vorherige Seite','Nächste Seite','Diese Seite auswählen','Auswahl löschen','{a}–{b} von {m} Treffern · {s}/20 ausgewählt · {h} außerhalb der Seite','{e} geprüft · {u} nicht verfügbar · {t} gemeldete Gesamtzahl','Gesamtzahl nicht gemeldet','Teilliste','Keine Treffer','Wiederholter Link','Bis zu 20 Elemente zur Prüfung auswählen. Jeder Download erfordert eine Bestätigung. Die Gesamtgröße ist vor der Prüfung unbekannt.'],
+    ja:['前のページ','次のページ','このページを選択','選択を解除','{m} 件中 {a}–{b} 件 · {s}/20 件選択 · ページ外 {h} 件','{e} 件を確認 · {u} 件利用不可 · 報告総数 {t}','総数未報告','一部のみ取得','一致する項目がありません','重複リンク','一度に最大20件を確認できます。ダウンロードには明示的な確認が必要です。項目確認まで合計サイズは不明です。'],
+    ko:['이전 페이지','다음 페이지','이 페이지 선택','선택 지우기','{m}개 중 {a}–{b} 표시 · {s}/20 선택 · 페이지 밖 {h}개','{e}개 확인 · {u}개 사용 불가 · 보고된 전체 {t}개','전체 수 미보고','부분 목록','일치 항목 없음','중복 링크','한 번에 최대 20개를 검토합니다. 다운로드마다 명시적 확인이 필요합니다. 항목 검토 전 전체 크기는 알 수 없습니다.'],
+    'zh-Hans':['上一页','下一页','选择此页','清除选择','显示 {m} 个匹配项中的 {a}–{b} · 已选 {s}/20 · 页外 {h} 项','已检查 {e} 项 · {u} 项不可用 · 报告总数 {t}','未报告总数','部分枚举','没有匹配项','重复链接','每次最多选择 20 项进行审核。每个下载都需要明确确认。检查项目之前总大小未知。']
+   };
+   const lang=()=>words[document.documentElement.lang]||words.en;
+   const copy=(i,values={})=>{let v=lang()[i];for(const [k,n] of Object.entries(values))v=v.replace('{'+k+'}',()=>new Intl.NumberFormat(document.documentElement.lang).format(n));return v};
+   let pageIndex=0,displayed=[],matches=[],mountedRows=[];
+   const previous=button('next-media-items-previous','',()=>changePage(-1)),next=button('next-media-items-next','',()=>changePage(1));
+   const clear=button('next-media-items-clear','',()=>{selected.clear();syncSelection()});
+   for(const e of [previous,next,clear])e.dataset.noTranslate='';
+   const info=text('next-media-review-limit','');info.dataset.noTranslate='';
+   const pageActions=node('div');pageActions.className='next-actions';pageActions.append(previous,next,clear);
+   const getMatches=()=>{const q=search.value.trim().toLowerCase();return items.filter(({item})=>[item.title,item.creator,item.album].join(' ').toLowerCase().includes(q))};
+   const review=button('next-media-review-items','Review selected items',()=>{
+    if(result!==collection||savedToken!==collectionToken||!selected.size||selected.size>reviewLimit)return;
+    const chosen=items.filter(allowed).filter(r=>selected.has(r.item.url)).map(r=>r.item);
+    if(api?.StartMediaBatch&&window.ywdMediaBatchOpen&&collectionToken){window.ywdMediaBatchOpen(chosen.map(i=>i.url),collectionToken);return}
+    playlistReview=chosen.map(i=>({url:i.url,title:i.title}));reviewNext()
+   },true);
+   function syncSelection(){
+    const visibleAllowed=displayed.filter(allowed),current=visibleAllowed.filter(r=>selected.has(r.item.url)).length,hidden=selected.size-current;
+    for(const [row,check] of mountedRows){const chosen=selected.has(row.item.url)&&allowed(row);check.checked=chosen;check.disabled=!allowed(row)||!chosen&&selected.size>=reviewLimit}
+    all.checked=visibleAllowed.length>0&&current===visibleAllowed.length;all.indeterminate=current>0&&!all.checked;
+    all.disabled=!visibleAllowed.length||(!all.checked&&selected.size+visibleAllowed.length-current>reviewLimit);
+    clear.disabled=selected.size===0;review.disabled=selected.size===0||selected.size>reviewLimit;
+    summary.textContent=copy(4,{a:matches.length?pageIndex*pageSize+1:0,b:pageIndex*pageSize+displayed.length,m:matches.length,s:selected.size,h:hidden});
+   }
+   function renderPage(){
+    matches=getMatches();const maxPage=Math.max(0,Math.ceil(matches.length/pageSize)-1);pageIndex=Math.min(maxPage,Math.max(0,pageIndex));
+    displayed=matches.slice(pageIndex*pageSize,pageIndex*pageSize+pageSize);mountedRows=[];entries.replaceChildren();
+    previous.textContent=copy(0);next.textContent=copy(1);clear.textContent=copy(3);
+    allCaption.textContent=copy(2);all.setAttribute('aria-label',copy(2));info.textContent=copy(10);
+    const enumerated=collection.enumeratedCount||items.length,unavailable=Math.max(0,collection.unavailableCount||0),reported=collection.collectionCount||0;
+    details.textContent=(reported?copy(5,{e:enumerated,u:unavailable,t:reported}):copy(5,{e:enumerated,u:unavailable,t:0}).split(' · ').slice(0,2).join(' · ')+' · '+copy(6))+(collection.collectionTruncated?' · '+copy(7):'');
+    for(const row of displayed){
+     const item=row.item,li=node('li'),check=node('input');check.type='checkbox';check.setAttribute('aria-label','Select '+(item.title||'Media item'));
+     check.addEventListener('change',()=>{if(check.checked&&allowed(row)&&selected.size<reviewLimit)selected.add(item.url);else if(!check.checked)selected.delete(item.url);syncSelection()});
+     const title=node('span','',(row.index+1)+'. '+(item.title||'Media item'));title.dataset.noTranslate='';title.title=item.title||'';li.append(check,title);
      if(item.durationSeconds>0)li.append(text('',Math.floor(item.durationSeconds/60)+' min '+Math.floor(item.durationSeconds%60)+' sec'));
-     if(eligible(item))li.append(button('','Inspect item',()=>{urlInput.value=item.url;void inspect()}));else li.append(text('','Source unavailable'));entries.append(li)}
-    const count=applicable.filter(i=>selected.has(i.id)).length;all.disabled=!applicable.length;all.checked=applicable.length>0&&count===applicable.length;all.indeterminate=count>0&&count<applicable.length;review.disabled=selected.size===0;
-    summary.textContent=visible.length+' visible · '+selected.size+' selected'+(selected.size>count?' · '+(selected.size-count)+' hidden':'')+' · '+(result.collectionCount||result.items.length)+' total'+(result.collectionTruncated?' (partial enumeration)':'')+' · Total size unknown; availability checked per item.';
-   };search.addEventListener('input',draw);all.addEventListener('change',()=>{for(const i of visibleItems().filter(eligible)){if(all.checked)selected.add(i.id);else selected.delete(i.id)}draw()});
-   output.append(text('', 'Select items for sequential format review. Each download requires its own confirmation; a shared preset can be applied.'),search,allLabel,summary,entries,review);draw();
+     if(allowed(row))li.append(button('','Inspect item',()=>{urlInput.value=item.url;void inspect()}));
+     else if(row.repeat){const label=text('',copy(9));label.dataset.noTranslate='';li.append(label)}
+     else li.append(text('','Source unavailable'));entries.append(li);mountedRows.push([row,check])
+    }
+    if(!displayed.length){const empty=node('li','',copy(8));empty.dataset.noTranslate='';entries.append(empty)}
+    previous.disabled=pageIndex===0;next.disabled=pageIndex===maxPage;syncSelection()
+   }
+   function changePage(delta){const active=document.activeElement;pageIndex+=delta;renderPage();entries.scrollTop=0;if(active.disabled)summary.focus({preventScroll:true})}
+   search.addEventListener('input',()=>{pageIndex=0;renderPage();entries.scrollTop=0});
+   all.addEventListener('change',()=>{
+    const available=displayed.filter(allowed),pending=available.filter(r=>!selected.has(r.item.url));
+    if(all.checked&&selected.size+pending.length<=reviewLimit){for(const r of available)selected.add(r.item.url)}
+    else if(!all.checked){for(const r of available)selected.delete(r.item.url)}
+    syncSelection()
+   });
+   // Language changes affect only these labels; disconnect when the inspected
+   // collection is replaced so obsolete drafts never repaint a new result.
+   const observer=new MutationObserver(()=>{if(!entries.isConnected||result!==collection){observer.disconnect();return}renderPage()});
+   observer.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});playlistDraft.disconnect=()=>observer.disconnect();
+   output.append(info,search,allLabel,summary,details,entries,pageActions,review);renderPage();
   }
   if(playlistReview.length&&!result.items?.length){output.append(text('',playlistReview.length+' items remain to review, including this item.'),button('','Skip this item',()=>{playlistReview.shift();reviewNext()}),button('','Cancel collection review',()=>{playlistReview=[];status.textContent='Collection review canceled.'}))}
 
@@ -323,10 +390,11 @@
    const searchAll={label:'Search downloads',group:'Library',run:()=>switchView('all',()=>{
     window.ywdNextClearCollection?.();const filter=$('file-type-filter');filter.value='all';syncCustomSelect(filter);const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()
    })};
-   const available=[searchAll,...window.ywdNextCommands(),{label:'Open queues',group:'Queue',run:()=>switchView('queue-overview')},{label:'Create queue',group:'Queue',run:()=>switchView('queue-overview',()=>document.querySelector('#queue-overview-new')?.click())},{label:'Settings',group:'Tools',run:()=>switchView('settings')}];
+   const available=[searchAll,...window.ywdNextCommands(),{label:'Mini Mode',group:'Tools',run:()=>window.ywdMiniOpen?.()},{label:'Open queues',group:'Queue',run:()=>switchView('queue-overview')},{label:'Create queue',group:'Queue',run:()=>switchView('queue-overview',()=>document.querySelector('#queue-overview-new')?.click())},{label:'Settings',group:'Tools',run:()=>switchView('settings')}];
    let href='';try{const u=new URL(value);if(['http:','https:'].includes(u.protocol)&&!u.username&&!u.password)href=u.href}catch{}
    if(href)available.unshift({label:'Open link',group:'Add URL',run:()=>openDirect(href)});
    entries=available.filter(a=>!needle||a===searchAll||a.label==='Open link'||[a.label,a.group,...(a.userData?[]:[localized(a.label)]),localized(a.group)].some(x=>String(x||'').toLocaleLowerCase().includes(needle)));
+   if(needle){entries=entries.filter(a=>a!==searchAll);entries.push(searchAll)}
    entries.forEach((entry,index)=>{const b=node('div','next-command-'+index);b.className='next-command-option';b.setAttribute('role','option');
     const caption=node('span','',entry.label);if(entry.userData)caption.setAttribute('data-no-translate','');b.append(caption,node('small','',entry.group||''));
     b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>execute(entry));options.append(b)

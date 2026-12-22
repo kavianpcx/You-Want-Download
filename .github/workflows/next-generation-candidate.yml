@@ -58,12 +58,14 @@ jobs:
           python tests/next_design_columns_selection.py
           python tests/next_design_inspector_resize.py
           python tests/next_design_field_affordance.py
+          python tests/next_design_modal_affordance.py
           python tests/next_startup_collection_calls.py
           python tests/test_native_uia_retry.py
           python tests/next_design_queue_footer.py
           python tests/next_design_summary_stability.py
           python tests/next_design_toolbar_stability.py
           python tests/next_design_command_toolbar.py
+          python tests/next_design_mini_command.py
           python tests/next_localization_ui.py
           python tests/next_native_capture_locale_ui.py
           python tests/next_media_jobs_ui.py
@@ -422,7 +424,7 @@ jobs:
     name: Actual v0.5.39 in-app update, partial resume and stock silent removal
     needs: package
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
         with:
@@ -448,7 +450,7 @@ jobs:
       - name: Build transport-only public v0.5.39 fixture from pinned tag source
         shell: pwsh
         run: |
-          python tests/prepare_nova_update_baseline.py baseline-v0539 --version 0.5.39
+          python tests/prepare_nova_update_baseline.py baseline-v0539 --version 0.5.39 --portable-too
           if ($LASTEXITCODE -ne 0) { throw 'Fixture injection rejected the public tag' }
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
           if ($LASTEXITCODE -ne 0) { throw 'Wails installation failed' }
@@ -479,6 +481,28 @@ jobs:
         with:
           name: ywd-next-installed-upgrade
           path: evidence
+          if-no-files-found: warn
+      - name: Verify the exact v0.5.39 Portable and run actual self-update, partial resume and relocation
+        shell: pwsh
+        env:
+          YWD_QA_BASELINE: 0.5.39
+          YWD_QA_CANDIDATE_VERSION: 0.6.0
+          PACKAGE_ARTIFACT_ID: ${{ needs.package.outputs.package-artifact-id }}
+          PYTHONUTF8: '1'
+        run: |
+          if ($env:PACKAGE_ARTIFACT_ID -notmatch '^[1-9][0-9]*$') { throw 'Expected same-run artifact ID' }
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.0 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.39-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.39/You-Want-Download-0.5.39-Portable.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '8e74a8e3fab269840e1a7bfe0159b793130fd3313853b0ae9e5d2cf22951b9a4' -or (Get-Item $baseline).Length -ne 18406912) { throw 'Published .39 Portable baseline changed or unavailable' }
+          python tests/windows_nova_portable_upgrade.py --upgrade-only --baseline $baseline --fixture-baseline baseline-v0539/build/bin/YWD-v0539-Fixture.exe --portable candidate-distribution/You-Want-Download-0.6.0-Portable.exe --artifact-id $env:PACKAGE_ARTIFACT_ID --out portable-evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native Portable self-update or relocation failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-portable-upgrade
+          path: portable-evidence
           if-no-files-found: warn
 # Optional targeted native performance job for next-generation-candidate.yml.
 # Uses real published v0.5.39 pinned receipt and exact SAME run candidate.

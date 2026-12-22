@@ -272,8 +272,47 @@ def run(exe,out):
                     # measured DPI, topmost extended style, and restoration.
                     resize(1440,900);normal=w.rectangle();normal_size=(normal.width(),normal.height())
                     send_keys('^k',pause=.15)
-                    enter('Search commands or paste link' if interface=='original' else 'Search or paste a link','Mini Mode',('Edit','ComboBox'))
-                    send_keys('{ENTER}',pause=.1)
+                    # ARIA comboboxes use aria-activedescendant: WebView2 can expose
+                    # accessibility focus on the active option instead of the edit.
+                    # Click the actual input, use keys and verify its ValuePattern
+                    # plus the exact filtered option; do not rely on raw UIA
+                    # CurrentHasKeyboardFocus of the combobox.
+                    command_label='Search commands or paste link' if interface=='original' else 'Search or paste a link'
+                    def command_diagnostic():
+                        try:shot('command-focus-diagnostic')
+                        except Exception:pass
+                        lines=[]
+                        for c in descendants(w):
+                            try:
+                                if c.is_visible():
+                                    lines.append(f'{c.element_info.control_type} {c.window_text()!r} focused={c.element_info.element.CurrentHasKeyboardFocus} rect={c.rectangle()}')
+                            except Exception:pass
+                        (evidence/'command-focus-diagnostic.txt').write_text('\n'.join(lines),encoding='utf-8')
+                    try:
+                        field=pick(w,command_label,('Edit','ComboBox'),False,8)
+                        field.click_input()
+                        assert user32.GetForegroundWindow()==w.handle,'Command palette not foreground'
+                        send_keys('^a{BACKSPACE}',pause=.08)
+                        send_keys('Mini Mode',with_spaces=True,pause=.035,vk_packet=True)
+                        def command_entered():
+                            fresh=pick(w,command_label,('Edit','ComboBox'),False,1)
+                            for c in [fresh]+descendants(fresh,control_type='Edit'):
+                                try:
+                                    if str(c.iface_value.CurrentValue)=='Mini Mode':return True
+                                except NoPatternInterfaceError:pass
+                            return False
+                        wait(command_entered,'Command field did not receive exact typed text',6)
+                        # Confirm that typing filtered the list to the exact Mini Mode
+                        # command, and activate it by Enter (first ranked command).
+                        command_option=pick(w,'Mini Mode',('ListItem','DataItem','Text'),True,8)
+                        assert command_option.is_visible()
+                        shot('mini-command-filtered')
+                        field=pick(w,command_label,('Edit','ComboBox'),False,2)
+                        field.click_input()
+                        send_keys('{ENTER}',pause=.1)
+                    except Exception:
+                        command_diagnostic()
+                        raise
                     pick(w,'Restore main window',('Button',),False,12)
                     def mini_size():
                         rr=w.rectangle();dpi=user32.GetDpiForWindow(w.handle)
