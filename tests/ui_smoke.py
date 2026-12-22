@@ -115,11 +115,20 @@ def main():
         page.get_by_role('tab', name='Proxy / SOCKS').click()
         assert page.locator('#settings-proxy').is_visible()
         page.get_by_role('button', name='Save settings').click()
-        expect(page.locator('#toast')).to_be_visible()
-        assert 'saved' in page.locator('#toast').text_content().lower()
-        assert 'saved' in page.locator('#toast-status').text_content().lower()
-        expect(page.locator('#toast')).not_to_be_visible(timeout=3400)
-        assert 'saved' in page.locator('#settings-saved-hint').text_content().lower()
+        # Settings now use the single accessible footer status, not a second
+        # overlapping success toast. Assert actual save, not merely a message.
+        indicator = page.locator('#settings-saved-hint')
+        expect(indicator).to_be_visible()
+        expect(indicator).to_have_attribute('role', 'status')
+        expect(indicator).to_have_text('Settings saved.')
+        expect(page.locator('#toast')).not_to_be_visible()
+        assert page.evaluate('state.settings.segments') == 10
+        assert page.evaluate('state.settings.retries') == 3
+        assert page.evaluate('state.settings.speedLimitKiB') == 512
+        assert page.evaluate('state.settings.separatePrograms') is True
+        assert page.evaluate('state.settings.downloadDirectory') == 'C:\\Selected Downloads'
+        assert page.evaluate('state.settings.programsDirectory') == 'C:\\Selected Downloads'
+        assert not page.evaluate('hasSettingsDraft()')
         page.get_by_role('button', name='Updates').click()
         page.locator('#check-update').click()
         assert 'Preview only' in page.locator('#update-status').text_content()
