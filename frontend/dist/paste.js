@@ -308,6 +308,7 @@
      const found=await call('ReviewPastedLinks',text);
      if(!dialog.open||generation!==token)return;
      rows=Array.isArray(found)?found.map(rowUI):[];
+     if(rows.length===1&&rows[0].status!=='invalid'&&window.ywdNextInspectAdd)void window.ywdNextInspectAdd(rows[0].url,()=>dialog.open&&generation===token);
      feedback(rows.length?'':'No links found. Paste an HTTP(S) URL to get started.');
    }catch(error){
      if(dialog.open&&generation===token)feedback(error?.message||String(error),true);
@@ -400,6 +401,7 @@
      // can change a signed link. Submission still validates on the backend.
      rows=[rowUI({url:browserUrl,status:'valid'},0)];
      sync();
+     if(window.ywdNextInspectAdd)void window.ywdNextInspectAdd(browserUrl,()=>dialog.open&&generation===token);
      return true;
    }
    if(!forceClipboard&&(state.settings.autoPaste===false||(designV2()&&!preview&&!historyBoot.settingsReady)))return true;
@@ -512,6 +514,15 @@
    const picked=rows.filter(r=>r.selected&&eligible(r));
    if(lockAll()||parsing||!picked.length||(canQueue()&&queueChoice.checked&&!queuePicker.value))return;
    if(!form.reportValidity())return;
+   if(window.ywdNextCheckBatch&&api?.ClassifyLinks){
+     const token=generation;let check;
+     submitting=true;sync();
+     try{check=await window.ywdNextCheckBatch(picked.map(r=>r.url),()=>dialog.open&&generation===token)}
+     catch(e){feedback(e?.message||String(e),true);return}
+     finally{submitting=false;sync()}
+     if(check?.handled){if(check.message)feedback(check.message,true);return;}
+     if(!dialog.open||generation!==token)return;
+   }
    const single=advancedEligible()&&!(canQueue()&&queueChoice.checked);
    const schedule=$('add-schedule'), startAt=single?schedule.value:'';
    let scheduledAt='';

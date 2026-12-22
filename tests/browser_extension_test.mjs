@@ -135,7 +135,7 @@ const removedSelection = menus.splice(menus.findIndex(m => m.contexts.includes('
 await startup();
 equal(menus.filter(m => m.id === removedSelection.id).length, 1);
 await install();
-equal(menus.length, 5);
+equal(menus.length, 6);
 equal(menus.filter(m => m.id === "test-ywd-native-host").length, 1);
 const toggle=menus.find(m => m.id === "toggle-ywd-selection-popup");
 equal(toggle.checked, true);
@@ -205,6 +205,38 @@ blocked=false;
 equal(opened.length,0);
 deepEqual(session,{});
 console.log('Direct, selection and scoped page handoff, exact URLs, cap and actionable errors without opening tabs passed');
+
+// A media page menu uses only the explicit page URL and the existing native
+// review packet. Attempted retry after a transient native disconnect reuses
+// the transaction identity, and never opens a browser download.
+const mediaMenu = menus.find(m => m.id === 'review-ywd-media-page');
+deepEqual(mediaMenu.contexts,['page','video','audio']);
+deepEqual(mediaMenu.documentUrlPatterns,['http://*/*','https://*/*']);
+mode='ready';
+const mediaURL='https://www.youtube.com/watch?v=example&list=PL-example';
+const mediaClick={menuItemId:mediaMenu.id,pageUrl:mediaURL,srcUrl:'https://secret.example.org/video?token=private',selectionText:'https://other.example.org/'};
+const entriesBefore=payloads.length;
+await click(mediaClick,{id:5,url:'https://unexpected.example.org/'});
+equal(payloads.length,entriesBefore+1);
+deepEqual(payloads.at(-1)[1].links,[mediaURL]);
+match(payloads.at(-1)[1].requestId,/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+const firstId=payloads.at(-1)[1].requestId;
+mode='transient';
+await click(mediaClick,{id:5});
+deepEqual(payloads.at(-1),payloads.at(-2),'retry reuses the same durable review transaction');
+equal(payloads.at(-1)[1].requestId===firstId,false,'separate explicit user actions remain separate transactions');
+mode='rejected';
+await click(mediaClick,{id:5});
+match(notices.at(-1).args[0],/could not accept/);
+mode='throw';
+await click(mediaClick,{id:5});
+match(notices.at(-1).args[0],/could not be confirmed/);
+const beforeInvalidMedia=payloads.length;
+for(const pageUrl of ['file:///private.mp4','chrome://media-internals','https://admin:secret@example.org/watch', undefined])
+  await click({menuItemId:mediaMenu.id,pageUrl,srcUrl:mediaURL},{id:5,url:mediaURL});
+equal(payloads.length,beforeInvalidMedia);
+equal(opened.length,0);
+console.log('Explicit media page review: durable identity, no stream sniffing, no implicit tab fallback, no browser-owned transfer');
 
 mode='ready';
 const badgeCount=badges.length;

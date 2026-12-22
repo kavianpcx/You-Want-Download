@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var Version = "0.5.39"
+var Version = "0.6.0"
 
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 
@@ -48,6 +48,7 @@ type App struct {
 	failureNotices    downloadFailureNotices
 	noticeLanguage    atomic.Pointer[string]
 	interfaceDesign   interfaceDesignState
+	media             mediaDraft
 }
 type AppState struct {
 	downloader.Snapshot
@@ -139,6 +140,7 @@ func shouldHideForWindowClose(tray, enabled, exiting, updating bool) bool {
 	return tray && enabled && !exiting && !updating
 }
 func (a *App) Shutdown(_ context.Context) {
+	a.CancelMediaResolution()
 	a.stopBootstrapHistory()
 	a.failureNotices.stop()
 	if a.stopTray != nil {

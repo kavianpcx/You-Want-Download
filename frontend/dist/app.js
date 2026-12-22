@@ -6,7 +6,7 @@ const queueCompanion = window.ywdQueueCompanion;
 const propertiesCompanion = window.ywdPropertiesCompanion;
 const backend = propertiesCompanion?.api || queueCompanion?.api || window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
-let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.5.38' };
+let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.6.0' };
 let view = 'all', query = '', selected = null;
 const selectedIds = new Set(), busyRows = new Set();
 let selectionAnchor = null, contextRow = null, contextInvoker = null, contextScrollTop = 0;
@@ -30,7 +30,7 @@ const mock = {
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
  ResumeAll:async()=>{state.items.filter(i=>i.status==='paused').forEach(i=>i.status='queued');refresh()},
  ClearCompleted:async()=>{state.items=state.items.filter(i=>i.status!=='completed');refresh()}, OpenDownloadDirectory:async()=>{},
- CheckUpdate:async()=>({status:'error',message:'Preview only. Update checks require the installed application.',version:'0.5.38'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
+ CheckUpdate:async()=>({status:'error',message:'Preview only. Update checks require the installed application.',version:'0.6.0'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
 };
 const api = preview ? mock : backend;
 let updateController = null;
@@ -399,7 +399,7 @@ function fileType(name){
 function matches(i){
  const byView=view==='all'||(view==='queued'?isQueued(i):i.status===view);
  const filter=$('file-type-filter').value;
- return byView&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query));
+ return byView&&(view!=='all'||!window.ywdNextCollectionMatches||window.ywdNextCollectionMatches(i))&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query));
 }
 function count(s){return state.items.filter(i=>s==='all'||(s==='queued'?isQueued(i):i.status===s)).length}
 function switchView(next, onEntered){
@@ -418,7 +418,7 @@ function renderView(next){
  }
  const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting or paused',
   completed:'Completed',error:'Failed'};
- const isLibrary=view!=='settings'&&view!=='updates'&&view!=='queues'&&view!=='queue-overview';
+ const isLibrary=view!=='settings'&&view!=='updates'&&view!=='queues'&&view!=='queue-overview'&&view!=='media'&&view!=='collections';
  $('page-title').textContent=labels[view]||'Downloads';
  $('page-title').closest('.toolbar').hidden=!isLibrary;
  for(const sec of ['downloads','settings','updates','queue-overview']){
@@ -430,6 +430,7 @@ function renderView(next){
   hydrateSettings();$('settings-scroll').scrollTop=0;if(!isV2()||['proxy','connection'].includes(settingsTab))void loadAdapters();if(settingsTab==='general')void showWindowsStartupSetting();
  }
  if(next==='queue-overview')window.ywdQueueOverview?.render();
+ if(window.ywdNextNavigate)window.ywdNextNavigate(next);
  if(document.documentElement.dataset.interfaceDesign==='v2'){
   document.documentElement.dataset.v2View=next;
   const queueBtn=$('open-named-queues');
@@ -454,7 +455,7 @@ function syncBulkTransferAvailability(){
  pause.disabled=!known||!state.items.some(i=>!i.queueHeld&&['queued','downloading'].includes(i.status));
  resume.disabled=!known||!state.items.some(i=>!i.queueHeld&&i.status==='paused');
 }
-function renderCounts(){syncBulkTransferAvailability();for(const s of ['all','downloading','completed','error'])$('cnt-'+s).textContent=historyTotalsUnknown()?'—':count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
+function renderCounts(){window.ywdNextRefreshCollections?.();syncBulkTransferAvailability();for(const s of ['all','downloading','queued','completed','error'])if($('cnt-'+s))$('cnt-'+s).textContent=historyTotalsUnknown()?'—':count(s);$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${state.items.length} download${state.items.length===1?'':'s'} · ${count('downloading')} active · ${count('queued')} queued`}
 function closeDetails(){
  clearTimeout(detailsTimer);
  detailsID=deferredDetailsFor=null;
@@ -667,6 +668,9 @@ function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
    group.every(j=>!busyRows.has(j.id)&&j.status!=='completed'),
    'Choose a destination. Running files pause without losing progress.',true);
+ if(api?.SetDownloadPriority)add('Set priority…','sliders',jobs=>window.ywdNextPriority?.(jobs),group.every(j=>j.status!=='completed'));
+ if(window.ywdNextManualCollection?.())add('Remove from collection','close',jobs=>void window.ywdNextRemoveCollectionItems?.(jobs));
+ if(api?.ListCollections)add('Add to collection…','layers',jobs=>void window.ywdNextAssignCollection?.(jobs));
  if(!packageScope){
   const propertiesAction=add(isV2()?'Download properties…':'Properties…',isV2()?'file':'info',()=>openPropertiesSurface(i.id),true);
   if(isV2()&&group.length===1){
@@ -870,10 +874,12 @@ function patchOriginalWindow(list,show,first,stop,length,windowed){
  return true;
 }
 const windowingThreshold=120, rowOverscan=8;
+// The two interface row contracts match their scoped CSS dimensions.
+const originalRowHeight=42, premiumRowHeight=58, premiumChildRowHeight=40;
 function virtualThreshold(list){
- return window.ywdV2Downloads?Math.max(24,Math.ceil((list.clientHeight||720)/64)+rowOverscan+3):windowingThreshold;
+ return window.ywdV2Downloads?Math.max(24,Math.ceil((list.clientHeight||720)/premiumRowHeight)+rowOverscan+3):windowingThreshold;
 }
-let windowedRowHeight=48;
+let windowedRowHeight=originalRowHeight;
 let listSignature=null, listFilter=null, listRows=[], listFrame=0, listOffsets=null;
 const offsetForRow=i=>listOffsets?.[i]??i*windowedRowHeight;
 function rowAtOffset(top){
@@ -903,14 +909,14 @@ function renderList(){
  if(selected&&!live.has(selected))selected=null;
  if(detailsID&&!live.has(detailsID))closeDetails();
  const fileType=$('file-type-filter').value;
- const nextFilter=JSON.stringify([view,query,fileType,sortKey,sortDir]);
+ const nextFilter=JSON.stringify([view,query,fileType,sortKey,sortDir,window.ywdNextCollectionName?.()||'']);
  if(listFilter!==null&&nextFilter!==listFilter)list.scrollTop=0;
  listFilter=nextFilter;
  const shown=visibleDownloads();
  listRows=window.ywdV2Downloads?.group(shown)||shown;
  if(window.ywdV2Downloads){
   listOffsets=[0];
-  for(const item of listRows)listOffsets.push(listOffsets.at(-1)+(item.v2Child?40:windowedRowHeight));
+  for(const item of listRows)listOffsets.push(listOffsets.at(-1)+(item.v2Child?premiumChildRowHeight:windowedRowHeight));
  }
  paintDownloadWindow();
  renderSelected(shown);
@@ -1245,7 +1251,7 @@ function bindClicks(){
   const focus=()=>{$('search').focus();$('search').select()};
   if($('downloads-screen').hidden)switchView('all',focus);else focus();
  },
- settings:()=>switchView('settings'),connection:()=>{switchView('settings');showSettingsTab('connection')},updates:()=>switchView('updates'),repository:()=>task('OpenRepository'),releases:()=>task('OpenReleases')};
+ media:()=>switchView('media'),collections:()=>switchView('collections'),settings:()=>switchView('settings'),connection:()=>{switchView('settings');showSettingsTab('connection')},updates:()=>switchView('updates'),repository:()=>task('OpenRepository'),releases:()=>task('OpenReleases')};
  document.querySelectorAll('[data-command]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);commands[btn.dataset.command]?.()}));
  document.querySelectorAll('.menu').forEach(m=>m.addEventListener('toggle',()=>{if(m.open)document.querySelectorAll('.menu').forEach(other=>{if(other!==m)other.open=false})}));
  document.addEventListener('pointerdown',e=>{if(!e.target.closest('.app-menu'))document.querySelectorAll('.menu[open]').forEach(m=>m.open=false)});
@@ -1392,7 +1398,7 @@ function historyPlaceholder(list){
  const outer=el('div','v2-history-placeholder');
  const label=el('div','v2-history-note','Loading download history…');label.setAttribute('role','status');outer.append(label);
  const rows=el('div','v2-history-rows');rows.setAttribute('aria-hidden','true');
- const count=Math.max(2,Math.min(12,Math.ceil((list.clientHeight||464)/64)));
+ const count=Math.max(2,Math.min(12,Math.ceil((list.clientHeight||464)/premiumRowHeight)));
  for(let i=0;i<count;i++){
   const row=el('div','v2-history-skeleton-row');
   for(const slot of ['identity','stats','progress','status','actions']){
@@ -1509,7 +1515,7 @@ async function loadV2History(){
   setHistoryPhase('paging');
   let staged=initial;
   syncStartupState(preserveRows?{...seed,items:state.items}:seed,'first');
-  let limit=Math.max(32,Math.min(256,Math.ceil(($('download-list').clientHeight||640)/64)*5));
+  let limit=Math.max(32,Math.min(256,Math.ceil(($('download-list').clientHeight||640)/premiumRowHeight)*5));
   while(offset<total){
    await idleFrame();
    if(epoch!==historyBoot.epoch)return;

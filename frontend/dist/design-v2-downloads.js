@@ -327,7 +327,7 @@
  const listHeading=pane.querySelector('.table-header');
  listHeading.classList.add('v2-legacy-table-heading');
 
- windowedRowHeight=64;
+ windowedRowHeight=premiumRowHeight;
  // Group only clear numbered archive parts sharing the same stem, format and source.
  function part(i){
   const match=/^(.*?)[._ -]part[._ -]?([0-9٠-٩۰-۹]{1,6})\.(rar|zip|7z)$/i.exec(i.fileName||'');

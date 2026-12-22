@@ -42,7 +42,7 @@
     return !listeners.signal.aborted;
   };
   let popupReady = !chrome.storage?.local, popupEnabled = popupReady, pendingGesture = false;
-  let host, bar, action, count, status, chosen = [], dismissed = '', displayed = '', pointerStart;
+  let host, bar, action, count, countCaption, status, chosen = [], dismissed = '', displayed = '', pointerStart;
   let pendingReview, scanFrame=0, positionFrame=0, scannedPoints=[], anchors=[], anchorBox, lastView;
   let directStatus, inFlight, selectChord = false, selectDeadline = 0, pinned, drag;
   // Only short-lived per-document suppression, not permanent URL deduplication.
@@ -210,6 +210,7 @@
     action.setAttribute('aria-label',caption);
     action.title=caption;
     count.textContent=value==='limited'?`${maxLinks}+`:String(number);
+    countCaption.textContent=number===1?'link':'links';
     status.textContent=message;
     status.hidden=!message;
   }
@@ -220,21 +221,23 @@
     host.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important;display:none!important;color-scheme:dark!important';
     const shadow=host.attachShadow({mode:'closed'});
     const css=`
-      .ywd{--surface:#16181e;--accent:#4c7dff;--text:#f4f5f7;--secondary:#a3a9b6;
+      .ywd{--surface:#111720;--accent:#528bff;--text:#edf2f8;--secondary:#a5b3c5;
         box-sizing:border-box;display:grid;grid-template-columns:auto 1px 26px 26px;align-items:center;gap:5px;
         min-height:42px;width:max-content;padding:4px 5px 4px 4px;border:1px solid rgba(255,255,255,.10);
-        border-radius:12px;background:var(--surface);color:var(--text);box-shadow:0 3px 12px rgba(0,0,0,.24),0 1px 2px rgba(0,0,0,.2);
+        border-radius:21px;background:var(--surface);color:var(--text);box-shadow:0 3px 12px rgba(0,0,0,.24),0 1px 2px rgba(0,0,0,.2);
         font:500 14px/1.35 "Segoe UI",system-ui,sans-serif;white-space:nowrap;user-select:none}
       button{box-sizing:border-box;display:grid;place-items:center;min-width:0;width:26px;height:30px;color:var(--secondary);
         background:transparent;border:0;border-radius:7px;cursor:pointer;padding:0;font:inherit}
-      .action{display:flex;align-items:center;gap:7px;min-width:55px;width:auto;height:32px;padding-inline-end:6px;color:var(--text)}
+      .action{display:flex;align-items:center;gap:6px;min-width:55px;width:auto;height:32px;padding-inline-end:4px;color:var(--text)}
       .brand{position:relative;display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:8px;
         color:#fff;background:transparent}
-      .count{font-variant-numeric:tabular-nums;min-width:9px;text-align:center;direction:ltr;unicode-bidi:isolate}
+      .selection-summary{display:grid;justify-items:center;line-height:1.04;width:32px;min-width:32px;max-height:28px;overflow:hidden}
+      .selection-caption{font:400 10px/1.2 "Segoe UI",system-ui,sans-serif;color:var(--secondary)}
+      .count{font-variant-numeric:tabular-nums;font-weight:600;min-width:9px;text-align:center;direction:ltr;unicode-bidi:isolate}
       .separator{width:1px;height:17px;background:rgba(255,255,255,.10)}
       .grip{cursor:grab;touch-action:none}
       .grip:active,.grip[data-dragging]{cursor:grabbing}
-      button:enabled:hover{background:#242934;color:var(--text)}
+      button:enabled:hover{background:#233044;color:var(--text)}
       button:enabled:active{background:#2b3345}
       .brand canvas{display:block;width:32px;height:32px}
       button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
@@ -245,6 +248,7 @@
       .status{grid-column:1/-1;width:245px;max-width:100%;margin:1px 4px 3px;padding:4px 0 1px;border-top:1px solid rgba(255,255,255,.1);
         color:#f1c0c5;font:400 12px/1.45 "Segoe UI",system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere}
       .status[hidden]{display:none}
+      .ywd:has(.status:not([hidden])){border-radius:12px}
       svg{display:block;flex:none}
       @media(prefers-reduced-motion:no-preference){
         button,.brand{transition:background-color 120ms ease-out,color 120ms ease-out}
@@ -262,7 +266,10 @@
     void paintBrand(mark);
     const activity=document.createElement('span');activity.className='activity';brand.append(activity);
     count=document.createElement('span');count.className='count';count.setAttribute('aria-hidden','true');
-    action.append(brand,count);
+    const summary=document.createElement('span');summary.className='selection-summary';summary.setAttribute('aria-hidden','true');
+    countCaption=document.createElement('span');countCaption.className='selection-caption';
+    summary.append(count,countCaption);
+    action.append(brand,summary);
     const separator=document.createElement('span');separator.className='separator';separator.setAttribute('aria-hidden','true');
     const dismiss=document.createElement('button');dismiss.className='dismiss';dismiss.type='button';
     dismiss.append(glyph('M6 6l12 12M18 6 6 18'));
@@ -362,7 +369,7 @@
     bar.style.maxWidth=Math.min(status.hidden?155:268,right-left)+'px';
     host.style.setProperty('display','block','important');
     const width=bar.offsetWidth,height=bar.offsetHeight;
-    if(height>bottom-top){host.style.setProperty('display','none','important');return;}
+    if(height>bottom-top||width>right-left){host.style.setProperty('display','none','important');return;}
     const rect=anchorBox;
     const defaultLeft=rect?(bar.dir==='rtl'?rect.right-width:rect.left):left;
     const defaultTop=rect?(rect.bottom+5+height<=bottom?rect.bottom+5:rect.top-height-5):top;

@@ -54,6 +54,8 @@ type RouteUsage struct {
 }
 
 type Job struct {
+	PublicMedia         bool                 `json:"publicMedia,omitempty"`
+	Priority            string               `json:"priority,omitempty"`
 	QueueID             string               `json:"queueId,omitempty"`
 	QueuePosition       int                  `json:"queuePosition,omitempty"`
 	QueueHeld           bool                 `json:"queueHeld,omitempty"`
@@ -90,11 +92,13 @@ type Job struct {
 	QueueRetryCount     int          `json:"queueRetryCount,omitempty"`
 }
 type Snapshot struct {
-	Queues   []DownloadQueue `json:"queues,omitempty"`
-	Items    []*Job          `json:"items"`
-	Settings Settings        `json:"settings"`
+	TrafficMode string          `json:"trafficMode,omitempty"`
+	Queues      []DownloadQueue `json:"queues,omitempty"`
+	Items       []*Job          `json:"items"`
+	Settings    Settings        `json:"settings"`
 }
 type AddRequest struct {
+	PublicMedia     bool   `json:"publicMedia,omitempty"`
 	DuplicateAction string `json:"duplicateAction,omitempty"`
 	URL             string `json:"url"`
 	FileName        string `json:"fileName"`
@@ -111,6 +115,7 @@ type Engine struct {
 	browserPreparations []browserPreparation
 	queues              []DownloadQueue
 	settings            Settings
+	trafficMode         string
 	stateFile           string
 	downloadDir         string
 	active              map[string]context.CancelFunc
@@ -186,6 +191,7 @@ func (e *Engine) Init() error {
 			e.settings.AutoPaste = stored.Settings.AutoPaste
 			e.settings.SpeedLimitKiB = stored.Settings.SpeedLimitKiB
 		}
+		e.trafficMode = storedTrafficMode(stored.TrafficMode)
 		e.queues = stored.Queues
 		if len(stored.BrowserPreparations) <= browserHandoffLimit {
 			e.browserPreparations = stored.BrowserPreparations
@@ -194,6 +200,7 @@ func (e *Engine) Init() error {
 			if j == nil {
 				continue
 			}
+			j.Priority = storedPriority(j.Priority)
 			if j.Status == "downloading" {
 				j.Status = "queued"
 			}
@@ -242,7 +249,7 @@ func (e *Engine) loop() {
 	}
 }
 func (e *Engine) snapshotLocked(withTransferDiagnostics bool) Snapshot {
-	s := Snapshot{Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
+	s := Snapshot{TrafficMode: storedTrafficMode(e.trafficMode), Items: make([]*Job, 0, len(e.jobs)), Settings: e.settings, Queues: append([]DownloadQueue(nil), e.queues...)}
 	for i := range s.Queues {
 		if policy := s.Queues[i].WeeklySchedule; policy != nil {
 			cp := *policy
@@ -410,6 +417,11 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 	e.mu.Lock()
 	settings := e.settings
 	e.mu.Unlock()
+	if arg.PublicMedia {
+		if err := validatePublicMediaTransfer(link, settings); err != nil {
+			return "", err
+		}
+	}
 	dir := arg.Directory
 	if dir == "" {
 		dir = settings.DownloadDirectory
@@ -443,7 +455,12 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 		if err != nil {
 			return err
 		}
-		j := &Job{ID: id, URL: link, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
+		if arg.PublicMedia {
+			if err := validatePublicMediaTransfer(link, e.settings); err != nil {
+				return err
+			}
+		}
+		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
 		setNewTransferLayout(j)
 		old := e.jobs
 		e.jobs = append([]*Job{j}, e.jobs...)
@@ -630,7 +647,8 @@ func (e *Engine) pump() {
 		e.mu.Unlock()
 		return
 	}
-	if len(e.active) >= e.settings.Concurrency {
+	limit := trafficSettings(e.settings, e.trafficMode).Concurrency
+	if len(e.active) >= limit {
 		e.mu.Unlock()
 		e.progressEvent()
 		return
@@ -654,8 +672,9 @@ func (e *Engine) pump() {
 			activeByQueue[j.QueueID]++
 		}
 	}
-	// Preserve the global FIFO slots, but choose the highest-priority eligible
-	// member each time a named queue gets one of those slots.
+	// Preserve historical FIFO admission and explicit queue order among
+	// equally ranked jobs. High/low priority changes the order of eligible
+	// waiting jobs only; held/scheduled/retrying work remains ineligible.
 	ready := make([]*Job, 0)
 	grouped := make(map[string][]*Job)
 	for i := len(e.jobs) - 1; i >= 0; i-- {
@@ -677,11 +696,9 @@ func (e *Engine) pump() {
 			grouped[j.QueueID] = append(grouped[j.QueueID], j)
 		}
 	}
-	for _, candidates := range grouped {
-		sortQueueJobs(candidates)
-	}
+	rankWaitingJobs(ready, grouped)
 	for _, slot := range ready {
-		if len(e.active) >= e.settings.Concurrency {
+		if len(e.active) >= limit {
 			break
 		}
 		j := slot
@@ -907,13 +924,16 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 		return err
 	}
 	e.mu.Lock()
-	settings := e.settings
+	settings := trafficSettings(e.settings, e.trafficMode)
 	settings.Interfaces = append([]string(nil), e.settings.Interfaces...)
 	meter := &transferMeter{configuredMax: settings.Segments}
 	j.transferMeter = meter
 	ctx = context.WithValue(ctx, transferMeterKey{}, meter)
 	mirror := j.MirrorURL != ""
 	e.mu.Unlock()
+	if j.PublicMedia {
+		return e.downloadPublicMedia(ctx, j, settings)
+	}
 	if j.BrowserPin != nil {
 		return e.downloadPinnedBrowserHandoff(ctx, j, settings)
 	}

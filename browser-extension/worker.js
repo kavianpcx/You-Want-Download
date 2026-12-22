@@ -14,6 +14,7 @@ async function supportsArtifactReview() {
 
 const selectionMenu = 'send-to-you-want-download';
 const pageMenu = 'review-ywd-page-files';
+const mediaPageMenu = 'review-ywd-media-page';
 const webPages = ['http://*/*', 'https://*/*'];
 const nativeHost = 'com.you_want_download.browser';
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -46,6 +47,8 @@ function registerBrowserMenus() {
       targetUrlPatterns: webPages}),
     ensureMenu({id: pageMenu, title: 'Review file links on this page', contexts: ['page'],
       documentUrlPatterns: webPages}),
+    ensureMenu({id: mediaPageMenu, title: 'Review media from this page in You Want Download…',
+      contexts: ['page', 'video', 'audio'], documentUrlPatterns: webPages}),
     ensureMenu({id: testHostMenu, title: 'Test desktop connection', contexts: ['action']}),
     chrome.storage.local.get(bubbleKey).catch(() => ({})).then(settings => ensureMenu({
       id: popupMenu, title: 'Show logo when selecting links', contexts: ['action'],
@@ -123,6 +126,7 @@ const outcomeHint={
   'no-links':'No supported download links found. Select HTTP(S) links or right-click a direct file link.',
   'frame-restricted':'The browser blocked access to links in this frame. Right-click a direct link to send it, or copy its URL into the desktop app.',
   'rejected':'The desktop helper could not accept these links. Try one direct link or paste the links into the desktop app.',
+  'unconfirmed':'Desktop review could not be confirmed. Check You Want Download before sending again.',
   'unavailable':'Desktop review unavailable. Open You Want Download and try again. If needed, check Browser integration in Settings.',
 };
 
@@ -213,6 +217,20 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
     if (isDirectLink(info.linkUrl)) {
       await notifyContext(info,tab,await forwardLinks({links:[info.linkUrl]}));
     }
+    return;
+  }
+  if (info.menuItemId === mediaPageMenu) {
+    // Explicit user action only. Send the actual page URL, not a guessed
+    // stream URL (which could contain credentials or be protected). The
+    // desktop's common classifier resolves support and asks for confirmation.
+    // No browser request, player inspection, or automatic download occurs.
+    const url = info.pageUrl;
+    if (!isDirectLink(url)) {
+      await notifyContext(info,tab,{ok:false,reason:'no-links'});
+      return;
+    }
+    const requestId = crypto.randomUUID();
+    await notifyContext(info,tab,await forwardLinks({links:[url]},requestId));
     return;
   }
   if (info.menuItemId !== selectionMenu && info.menuItemId !== pageMenu) return;

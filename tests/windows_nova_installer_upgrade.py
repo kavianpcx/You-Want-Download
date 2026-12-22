@@ -25,6 +25,15 @@ BASELINE_CHECK_CACHE_SECONDS = 15
 BASELINE_SETUP_SHA = "a4cecec38dbb285d525ce1b8fd4ca1a84572c80bf3cc21298af73107d76fe0d8"
 BASELINE_EXE_SHA = "f0c3723b2c9a73040551494cc0272933eef6179ca7ea89cde1119aa58fc3953d"
 BASELINE_SETUP_BYTES = 6193920
+# Test-only opt-in for the next-generation candidate. Keep the prior lane default.
+if os.environ.get("YWD_QA_BASELINE") == "0.5.39":
+    if os.environ.get("YWD_QA_CANDIDATE_VERSION") != "0.6.0":
+        raise ValueError("Unrecognized next-generation candidate/version pair")
+    VERSION = "0.6.0"
+    BASELINE_VERSION = "0.5.39"
+    BASELINE_SETUP_SHA = "471e10b0802f193129cc9480e9d2187d43f89123c7512bbc5c38586dd59b5e40"
+    BASELINE_EXE_SHA = "8e74a8e3fab269840e1a7bfe0159b793130fd3313853b0ae9e5d2cf22951b9a4"
+    BASELINE_SETUP_BYTES = 6362304
 MAXIMUM_SETUP_BYTES = 7500000
 FILE_NAME = "Nova interrupted update transfer.bin"
 FILE_ID = "nova-stageb-update-active"

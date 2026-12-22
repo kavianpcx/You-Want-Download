@@ -230,7 +230,8 @@ def run(port):
           const [action, close]=testShadows[0].querySelectorAll('button');
           return action.getAttribute('aria-label')==='Review 1 selected download link in You Want Download' &&
             close.getAttribute('aria-label')==='Dismiss download review' &&
-            action.querySelector('canvas') && action.querySelector('.count').textContent==='1' && !!close.querySelector('svg') && [action,close].every(by=>
+            action.querySelector('canvas') && action.querySelector('.count').textContent==='1' && action.querySelector('.selection-caption').textContent==='link' &&
+            action.querySelector('.selection-summary').getBoundingClientRect().width <= 36 && !!close.querySelector('svg') && [action,close].every(by=>
               by.offsetWidth>=24 && by.offsetHeight>=24);
         }""")
         rect = bubble.bounding_box()
@@ -357,7 +358,7 @@ def run(port):
         expect(bubble).to_be_visible()
         page.wait_for_function("""testShadows.at(-1).querySelector('p[role=status]')
             ?.textContent.includes('Open You Want Download')""")
-        assert page.evaluate("testShadows.at(-1).querySelector('button').textContent")=="2"
+        assert page.evaluate("testShadows.at(-1).querySelector('button .count').textContent")=="2"
         assert page.evaluate("testShadows.at(-1).querySelector('button').getAttribute('aria-label')")=="Retry download review"
         assert page.evaluate("sentMessages.length")==count+1
         assert len(page.context.pages)==1

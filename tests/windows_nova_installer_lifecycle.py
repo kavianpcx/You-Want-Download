@@ -420,7 +420,7 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             assert actual == expected, (actual, expected)
             if not absent_error:
                 rendered_label(window, "Installation location")
-                rendered_label(window, "Version 0.5.39")
+                rendered_label(window, f"Version {VERSION}")
                 if scenario == "candidate-fresh":
                     inspect_completion_launch_choice(out, report, window, scenario)
             if absent_error:
@@ -430,7 +430,7 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 diagnostic = window.child_window(class_name="Edit")
                 diagnostic.wait("visible",timeout=8)
                 assert "Installation folder:" in diagnostic.window_text()
-                assert "Package 0.5.39" in diagnostic.window_text()
+                assert f"Package {VERSION}" in diagnostic.window_text()
                 assert absent_error in diagnostic.window_text()
                 assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
                 capture(out, report, window, scenario+"-technical-details")
@@ -499,7 +499,7 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 diagnostic = window.child_window(class_name="Edit")
                 diagnostic.wait("visible",timeout=8)
                 assert "Installation folder:" in diagnostic.window_text()
-                assert "Package 0.5.39" in diagnostic.window_text()
+                assert f"Package {VERSION}" in diagnostic.window_text()
                 assert "Close You Want Download and run Uninstall again." in diagnostic.window_text()
                 assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
                 capture(out, report, window, scenario+"-technical-details")
