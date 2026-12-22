@@ -81,7 +81,7 @@ try:
     assert checkbox.get_check_state() == 1
     dlg.child_window(control_id=1, class_name="Button").click_input()
     wait_for(shortcut.is_file, "Opt-in did not create a desktop shortcut")
-    outcome=dlg.child_window(title_re=r"(?:&)?(?:Finish|Close)", class_name="Button")
+    outcome=dlg.child_window(control_id=1, title_re=r"^(?:&)?(?:Finish|Close)$", class_name="Button")
     outcome.wait("visible enabled", timeout=30)
     if evidence and nova:
         dlg.capture_as_image().save(evidence / "02-setup-outcome.png")

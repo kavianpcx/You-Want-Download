@@ -576,7 +576,7 @@ def verify_recovery(args, out, report, temp):
         details.wait("visible enabled",timeout=10).click_input()
         window.child_window(title="Hide technical details",class_name="Button").wait("visible",timeout=8)
         window.capture_as_image().save(out/"05-setup-real-error-details.png")
-        window.child_window(title_re=r"(?:&)?Close",class_name="Button").click_input()
+        window.child_window(control_id=1, title_re=r"^(?:&)?Close$",class_name="Button").click_input()
         assert proc.wait(timeout=20)!=0,"Interactive setup falsely reported success"
     finally:
         if proc.poll() is None:proc.terminate()

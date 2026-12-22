@@ -19,6 +19,87 @@ static void panel(HDC dc, RECT r, COLORREF fill, COLORREF line, int radius) {
     RoundRect(dc,r.left,r.top,r.right,r.bottom,radius,radius);
     SelectObject(dc,op); SelectObject(dc,ob); DeleteObject(p); DeleteObject(b);
 }
+/* The card is drawn into the page background, not into a visible
+   overlapping sibling. The hidden marker is geometry only; never a hit target.
+   Explicitly clip every live child before painting the background. */
+static void paintCard(HWND page,HDC dc,HWND marker) {
+    RECT card,childRect;
+    HWND child;
+    int saved;
+    if(!IsWindow(marker)||!GetWindowRect(marker,&card))return;
+    MapWindowPoints(NULL,page,(POINT*)&card,2);
+    saved=SaveDC(dc);
+    if(!saved)return;
+    for(child=GetWindow(page,GW_CHILD);child;child=GetWindow(child,GW_HWNDNEXT)) {
+        if(child!=marker&&IsWindowVisible(child)&&GetWindowRect(child,&childRect)) {
+            MapWindowPoints(NULL,page,(POINT*)&childRect,2);
+            ExcludeClipRect(dc,childRect.left,childRect.top,childRect.right,childRect.bottom);
+        }
+    }
+    panel(dc,card,RGB(19,30,45),RGB(41,57,77),px(24,GetDeviceCaps(dc,LOGPIXELSX)));
+    RestoreDC(dc,saved);
+}
+static LRESULT CALLBACK cardParent(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR marker) {
+    if(msg==WM_ERASEBKGND) {
+        DefSubclassProc(w,msg,wp,lp);
+        paintCard(w,(HDC)wp,(HWND)marker);
+        return 1;
+    }
+    if(msg==WM_PAINT) {
+        LRESULT r=DefSubclassProc(w,msg,wp,lp);
+        HDC dc=GetDC(w);
+        if(dc){paintCard(w,dc,(HWND)marker);ReleaseDC(w,dc);}
+        return r;
+    }
+    if(msg==WM_NCDESTROY)RemoveWindowSubclass(w,cardParent,token);
+    return DefSubclassProc(w,msg,wp,lp);
+}
+static COLORREF controlBackground(HWND w) {
+    HWND parent=GetParent(w);
+    DWORD_PTR marker=0;
+    RECT r,card;
+    if(GetWindowSubclass(parent,cardParent,2,&marker)&&GetWindowRect((HWND)marker,&card)
+        &&GetWindowRect(w,&r)&&r.left>=card.left&&r.top>=card.top&&r.right<=card.right&&r.bottom<=card.bottom)
+        return RGB(19,30,45);
+    return GetAncestor(w,GA_ROOT)==parent?RGB(19,30,45):RGB(13,20,32);
+}
+static int prepareCard(HWND marker) {
+    HWND page=GetParent(marker);
+    ShowWindow(marker,SW_HIDE);
+    if(!SetWindowSubclass(page,cardParent,2,(DWORD_PTR)marker))return 0;
+    InvalidateRect(page,NULL,TRUE);
+    return 1;
+}
+/* Real EDIT HWND and provider remain unchanged. Single native border and
+   native editing semantics, with no imitation window overlay. */
+static void paintEditBorder(HWND w) {
+    HDC dc=GetWindowDC(w);
+    RECT r;
+    HBRUSH brush;
+    if(!dc)return;
+    GetWindowRect(w,&r);
+    OffsetRect(&r,-r.left,-r.top);
+    brush=CreateSolidBrush(GetFocus()==w?RGB(134,181,255):RGB(41,57,77));
+    if(brush){FrameRect(dc,&r,brush);DeleteObject(brush);}
+    ReleaseDC(w,dc);
+}
+static LRESULT CALLBACK editControl(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
+    (void)data;
+    if(msg==WM_NCDESTROY)RemoveWindowSubclass(w,editControl,token);
+    if(msg==WM_NCPAINT||msg==WM_SETFOCUS||msg==WM_KILLFOCUS) {
+        LRESULT r=DefSubclassProc(w,msg,wp,lp);
+        paintEditBorder(w);
+        return r;
+    }
+    return DefSubclassProc(w,msg,wp,lp);
+}
+static int prepareEdit(HWND w) {
+    if(!SetWindowSubclass(w,editControl,1,0))return 0;
+    SetWindowLongPtrW(w,GWL_EXSTYLE,GetWindowLongPtrW(w,GWL_EXSTYLE)&~WS_EX_CLIENTEDGE);
+    SetWindowLongPtrW(w,GWL_STYLE,GetWindowLongPtrW(w,GWL_STYLE)|WS_BORDER);
+    SetWindowPos(w,NULL,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED);
+    return 1;
+}
 static void paint(HWND w,HDC dc,UINT_PTR kind,DWORD_PTR data) {
     RECT r, tr, focus; WCHAR title[512];
     int dpi=GetDeviceCaps(dc,LOGPIXELSX);
@@ -29,7 +110,7 @@ static void paint(HWND w,HDC dc,UINT_PTR kind,DWORD_PTR data) {
     COLORREF fg=RGB(241,245,249), bg=RGB(25,38,56), border=RGB(69,88,113);
     GetClientRect(w,&r); tr=r; focus=r;
     {
-        HBRUSH base=CreateSolidBrush(GetParent(w)!=GetAncestor(w,GA_ROOT) ? RGB(13,20,32):RGB(19,30,45));
+        HBRUSH base=CreateSolidBrush(controlBackground(w));
         FillRect(dc,&r,base); DeleteObject(base);
     }
     if (!enabled) { bg=RGB(27,38,54); border=RGB(68,79,95);fg=RGB(150,162,179); }
@@ -401,10 +482,12 @@ fail:
 
 int WINAPI NovaStyle(HWND w, int kind) {
     HMODULE module;
-    if(!IsWindow(w) || kind<SECONDARY || kind>8 || kind==5)return 0;
+    if(!IsWindow(w) || kind<SECONDARY || kind>9)return 0;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
                          (LPCWSTR)(ULONG_PTR)NovaStyle,&module))return 0;
+    if(kind==9)return prepareCard(w);
     if(kind==8)return prepareCaption(w);
+    if(kind==5)return prepareEdit(w);
     if(!SetWindowSubclass(w,kind>=4?progressControl:control,1,(DWORD_PTR)kind))return 0;
     InvalidateRect(w,NULL,TRUE);return 1;
 }

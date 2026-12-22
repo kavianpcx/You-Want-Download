@@ -64,12 +64,10 @@ Var NovaErrorDetails
 
 !macro NovaSurface x y w h fill radius
   ${If} $NovaContrast == 0
-    ; Declare backgrounds after the real controls and keep them behind siblings.
-    nsDialogs::CreateControl "STATIC" ${WS_CHILD}|${WS_VISIBLE}|${WS_CLIPSIBLINGS} ${WS_EX_TRANSPARENT} "${x}" "${y}" "${w}" "${h}" ""
+    ; Hidden geometry marker; the native page paints the card background.
+    nsDialogs::CreateControl "STATIC" ${WS_CHILD} 0 "${x}" "${y}" "${w}" "${h}" ""
     Pop $R0
-    SetCtlColors $R0 ${fill} ${fill}
-    !insertmacro NovaPillRegion $R0 ${radius}
-    System::Call 'user32::SetWindowPos(p $R0,p 1,i 0,i 0,i 0,i 0,i 0x13)'
+    System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $R0,i 9)i'
   ${EndIf}
 !macroend
 
@@ -93,6 +91,7 @@ Var NovaErrorDetails
 !macro NovaColorField hwnd
   ${If} $NovaContrast == 0
     SetCtlColors ${hwnd} ${NOVA_FG} ${NOVA_FIELD}
+    System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p ${hwnd},i 5)i'
   ${EndIf}
   SendMessage ${hwnd} ${WM_SETFONT} $NovaBodyFont 1
   ; Use the native single-line edit's margins without changing its text model,
@@ -367,11 +366,9 @@ Function ${P}NovaProgress
     IntOp $R3 $R3 / 100
     IntOp $R4 $NovaBodyHeight * 62
     IntOp $R4 $R4 / 100
-    System::Call 'user32::CreateWindowExW(i 0,w "Static",w " ",i 0x50000000,i $R1,i $R3,i $R2,i $R4,p $NovaDlg,p 0,p 0,p 0)p.R0'
+    System::Call 'user32::CreateWindowExW(i 0,w "Static",w "",i 0x40000000,i $R1,i $R3,i $R2,i $R4,p $NovaDlg,p 0,p 0,p 0)p.R0'
     ${If} $R0 != 0
-      SetCtlColors $R0 ${NOVA_CARD} ${NOVA_CARD}
-      !insertmacro NovaPillRegion $R0 24
-      System::Call 'user32::SetWindowPos(p $R0,p 1,i 0,i 0,i 0,i 0,i 0x13)'
+      System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $R0,i 9)i'
     ${EndIf}
   ${EndIf}
   IntOp $2 $NovaBodyHeight * 39

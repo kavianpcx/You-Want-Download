@@ -59,6 +59,31 @@ def label(window, caption):
     window.child_window(title=caption, class_name="Static").wait("visible", timeout=45)
 
 
+def rendered_label(window, caption, *, regex=False):
+    """Check pixels of the actual label, not just its accessible HWND."""
+    from collections import Counter
+    criteria = {"title_re": caption} if regex else {"title": caption}
+    control = window.child_window(class_name="Static", **criteria)
+    control.wait("visible", timeout=10)
+    r = control.rectangle()
+    outer = window.rectangle()
+    # GDI may paint one frame after the HWND is exposed. Retry a bounded
+    # period, never accept an accessibility-only label without visible ink.
+    def ink():
+        frame = window.capture_as_image().convert("RGB")
+        area = (r.left-outer.left, r.top-outer.top, r.right-outer.left, r.bottom-outer.top)
+        if not (0 <= area[0] < area[2] <= frame.width and 0 <= area[1] < area[3] <= frame.height):
+            return False
+        pixels = Counter(frame.crop(area).getdata())
+        if not pixels:
+            return False
+        background = pixels.most_common(1)[0][0]
+        contrast = sum(n for rgb, n in pixels.items()
+                       if abs(sum(rgb)-sum(background)) >= 225)
+        return contrast >= 12
+    until(ink, "Native label has no rendered text: "+caption, 3)
+
+
 def geometry(window):
     client = wintypes.RECT()
     assert USER32.GetClientRect(window.handle, ctypes.byref(client))
@@ -289,6 +314,8 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
         destination = window.child_window(class_name="Edit")
         destination.wait("visible", timeout=12)
         assert Path(destination.window_text()).resolve() == target.resolve(), "Unexpected destination in actual welcome"
+        rendered_label(window, "Installation location")
+        rendered_label(window, r"^Required:.*Available:", regex=True)
         capture(out, report, window, scenario+"-welcome")
         visible_time = time.monotonic() - started
         with record(out, window, scenario):
@@ -318,8 +345,11 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             capture(out, report, window, scenario+"-result")
             report["checks"][scenario+"-outcome"] = actual
             assert actual == expected, (actual, expected)
+            if not absent_error:
+                rendered_label(window, "Installation location")
+                rendered_label(window, "Version 0.5.39")
             if absent_error:
-                label(window, absent_error)
+                rendered_label(window, absent_error)
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
                 capture(out, report, window, scenario+"-technical-details")
@@ -364,6 +394,7 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 if control.exists(timeout=0) and control.is_visible():
                     return dialog
         window = until(find, "Actual NSIS uninstaller confirmation not found")
+        rendered_label(window, "Keep: downloads, history, queues and settings.")
         capture(out, report, window, scenario+"-confirmation")
         with record(out, window, scenario):
             start = time.monotonic()
@@ -375,8 +406,10 @@ def ui_uninstall(target, out, report, *, locked_app=False):
             until(complete, "Actual uninstall outcome not observed", 45, interval=.02)
             elapsed = time.monotonic() - start
             capture(out, report, window, scenario+("-error" if locked_app else "-success"))
+            if not locked_app:
+                rendered_label(window, "Preserved on this computer")
             if locked_app:
-                label(window, "Close You Want Download and run Uninstall again.")
+                rendered_label(window, "Close You Want Download and run Uninstall again.")
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
                 capture(out, report, window, scenario+"-technical-details")
