@@ -41,16 +41,29 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Require this repository's successful package run and exact commit on main
+      - name: Require successful exact-package acceptance and exact commit on main
+        id: package-run
         run: |
           set -euo pipefail
           [[ "$CANDIDATE_RUN" =~ ^[0-9]{1,20}$ && "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
           git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
-            jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > original-run.json
+          # This one already-delivered package identity must not take a fresh green rebuild path.
+          if [[ "$CANDIDATE_SHA" != '422fd2a076e204f836ab6eabafbd08e0b33a446c' ]] && jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '
               .head_sha == $sha and (.head_branch | test("^feat/ywd-v[0-9]+-preview$"))
               and .head_repository.full_name == $repo and .event == "push"
-              and .path == ".github/workflows/release.yml" and .conclusion == "success"' >/dev/null
+              and .path == ".github/workflows/release.yml" and .conclusion == "success"' original-run.json >/dev/null; then
+            printf 'supplemental_run=\n' >> "$GITHUB_OUTPUT"
+          else
+            # A one-candidate, one-step alternate acceptance: NO generic failed-run override.
+            # It needs both independent tests on the exact original bytes, not a new build.
+            supplemental_run="$(python3 scripts/verify-422-exact-supplement.py supplemental-run "$CANDIDATE_SHA" "$CANDIDATE_RUN")"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?filter=latest&per_page=100" > original-jobs.json
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$supplemental_run" > supplemental-run.json
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$supplemental_run/jobs?filter=latest&per_page=100" > supplemental-jobs.json
+            python3 scripts/verify-422-exact-supplement.py metadata original-run.json original-jobs.json supplemental-run.json supplemental-jobs.json
+            printf 'supplemental_run=%s\n' "$supplemental_run" >> "$GITHUB_OUTPUT"
+          fi
           version="$(git show "$CANDIDATE_SHA:wails.json" | jq -er '.info.productVersion')"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           git show "$CANDIDATE_SHA:docs/release-$version.md" > release-notes.md
@@ -72,9 +85,30 @@ jobs:
           path: release
           github-token: ${{ github.token }}
           run-id: ${{ inputs.candidate_run }}
+      - uses: actions/download-artifact@v4
+        if: steps.package-run.outputs.supplemental_run != ''
+        with:
+          name: exact-v0539-stock-chrome-ownership
+          path: stock-acceptance
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.package-run.outputs.supplemental_run }}
+      - uses: actions/download-artifact@v4
+        if: steps.package-run.outputs.supplemental_run != ''
+        with:
+          name: exact-v0539-published-artifact-consent
+          path: consent-acceptance
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.package-run.outputs.supplemental_run }}
       - name: Verify the exact file list and stage a draft release
+        env:
+          SUPPLEMENTAL_RUN: ${{ steps.package-run.outputs.supplemental_run }}
         run: |
           set -euo pipefail
+          if [[ -n "$SUPPLEMENTAL_RUN" ]]; then
+            git show "$CANDIDATE_SHA:LICENSE" > exact-candidate-LICENSE
+            python3 scripts/verify-422-exact-supplement.py receipts release stock-acceptance consent-acceptance exact-candidate-LICENSE
+            printf '\nExact package acceptance: original run %s had one pre-consent native startup timeout; separate run %s passed the entire unchanged consent flow and independently verified stock Chrome ownership on the same original bytes.\n' "$CANDIDATE_RUN" "$SUPPLEMENTAL_RUN" >> release-notes.md
+          fi
           if [[ "$VERSION" == '0.5.39' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
             python3 scripts/verify-candidate-receipt.py release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
             rm -- release/nova-windows-receipt.json

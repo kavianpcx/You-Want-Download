@@ -18,26 +18,26 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 Version 2 has a compact Downloads toolbar, an adaptive Details panel, and a queue workspace that keeps files and scheduling accessible at small window sizes. The optional browser extension opens the independent native **Import from browser** window directly.
 
-## Windows screenshots (v0.5.38)
+## Windows screenshots (v0.5.39)
 
 | Original: Appearance | Version 2: Downloads |
 | --- | --- |
-| ![Original: Appearance](assets/nova-0.5.38/original-appearance.webp) | ![Version 2: Downloads](assets/nova-0.5.38/v2-downloads.webp) |
+| ![Original: Appearance](assets/ywd-0.5.39/original-appearance.webp) | ![Version 2: Downloads](assets/ywd-0.5.39/v2-downloads.webp) |
 
 <details>
 <summary>More captures from the published Windows build</summary>
 
 | Expanded archive and Details | Queues and scheduling |
 | --- | --- |
-| ![Expanded archive and Details](assets/nova-0.5.38/v2-details.webp) | ![Queues and scheduling](assets/nova-0.5.38/v2-queues.webp) |
+| ![Expanded archive and Details](assets/ywd-0.5.39/v2-details.webp) | ![Queues and scheduling](assets/ywd-0.5.39/v2-queues.webp) |
 
 | Native browser import | Compact Downloads at 800×560 |
 | --- | --- |
-| ![Native browser import](assets/nova-0.5.38/v2-import.webp) | ![Compact Downloads at 800×560](assets/nova-0.5.38/v2-compact.webp) |
+| ![Native browser import](assets/ywd-0.5.39/v2-import.webp) | ![Compact Downloads at 800×560](assets/ywd-0.5.39/v2-compact.webp) |
 
 | Version 2: six themes and interface selector | Updates |
 | --- | --- |
-| ![Version 2: six themes and interface selector](assets/nova-0.5.38/v2-settings.webp) | ![Updates](assets/nova-0.5.38/v2-updates.webp) |
+| ![Version 2: six themes and interface selector](assets/ywd-0.5.39/v2-settings.webp) | ![Updates](assets/ywd-0.5.39/v2-updates.webp) |
 
 </details>
 
@@ -45,7 +45,7 @@ Version 2 has a compact Downloads toolbar, an adaptive Details panel, and a queu
 
 In the [controlled v0.5.38 connection tests](https://github.com/kavianpcx/You-Want-Download/actions/runs/50681982604), a 1 GB file on a server limited to four concurrent streams had median useful speed of about **102 MB/s with four connections**, **88 MB/s with Auto**, and **73 MB/s with 64 configured connections**. All three read the exact source payload size. These results are specific to the test server; Auto or a lower manual limit can help on constrained servers.
 
-Windows installers are not Authenticode-signed. Check [the release page](https://github.com/kavianpcx/You-Want-Download/releases/tag/v0.5.38) for package checksums and browser limitations.
+Windows installers are not Authenticode-signed. Check [the release page](https://github.com/kavianpcx/You-Want-Download/releases/latest) for package checksums and browser limitations.
 
 ## Download / install
 
