@@ -106,6 +106,10 @@ func (e *Engine) verifyRefreshedURL(id, link, dir, name string) (*refreshProof, 
 		e.mu.Unlock()
 		return nil, errBrowserHandoff
 	}
+	if j.BrowserCapture != nil {
+		e.mu.Unlock()
+		return nil, errCaptureRelink
+	}
 	if j.PublicMedia {
 		e.mu.Unlock()
 		return nil, errMediaRelink

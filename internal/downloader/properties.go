@@ -54,6 +54,9 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		if j.BrowserPin != nil {
 			return errBrowserHandoff
 		}
+		if j.BrowserCapture != nil && link != j.URL {
+			return errCaptureRelink
+		}
 		if j.PublicMedia && link != j.URL {
 			return errMediaRelink
 		}

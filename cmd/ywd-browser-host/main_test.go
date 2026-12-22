@@ -102,3 +102,30 @@ func TestNativeReservationCannotQueueOrUseOldRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptureFrameStrictAndNeverLegacyDispatch(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		valid bool
+	}{
+		{`{"capture":{"id":"10000000-0000-4000-8000-000000000001","mode":"ask","url":"https://example.com/x.zip","length":80,"mime":"application/zip"}}`, true},
+		{`{"capture":{"id":"10000000-0000-4000-8000-000000000001","action":"status"},"links":[]}`, false},
+		{`{"capture":{"id":"10000000-0000-4000-8000-000000000001","secret":"no"}}`, false},
+		{`{"capture":null}`, false},
+	} {
+		var frame bytes.Buffer
+		_ = binary.Write(&frame, binary.LittleEndian, uint32(len(tc.body)))
+		frame.WriteString(tc.body)
+		called := false
+		got, err := receiveWithCaptureFlows(&frame, func(string, []string) error { t.Fatal("capture routed to legacy inbox"); return nil }, nil, nil, func(r browserinbox.CaptureRequest) (browserinbox.CaptureResult, error) {
+			called = true
+			return browserinbox.CaptureResult{ID: "20000000-0000-4000-8000-000000000001", State: "pending"}, nil
+		})
+		if called != tc.valid || (err == nil) != tc.valid {
+			t.Fatalf("strict capture framing %s: %v %v", tc.body, called, err)
+		}
+		if tc.valid && (got.CaptureState != "pending" || got.CaptureID != "20000000-0000-4000-8000-000000000001") {
+			t.Fatalf("canonical ID missing: %+v", got)
+		}
+	}
+}

@@ -43,7 +43,8 @@ var nativeReviewRunning atomic.Bool
 
 var nativeReviewFallback struct {
 	sync.Mutex
-	links []string
+	links   []string
+	capture browserinbox.CaptureReview
 }
 
 func takeBrowserReviewLinks() ([]string, error) {
@@ -52,6 +53,13 @@ func takeBrowserReviewLinks() ([]string, error) {
 	links := nativeReviewFallback.links
 	nativeReviewFallback.links = nil
 	return links, nil
+}
+func (a *App) TakeBrowserReview() (browserinbox.CaptureReview, error) {
+	nativeReviewFallback.Lock()
+	defer nativeReviewFallback.Unlock()
+	capture := nativeReviewFallback.capture
+	nativeReviewFallback.capture = browserinbox.CaptureReview{}
+	return capture, nil
 }
 func (a *App) startNativeReviewInbox(ctx context.Context) {
 	go func() {
@@ -67,9 +75,29 @@ func (a *App) startNativeReviewInbox(ctx context.Context) {
 				return
 			}
 			nativeReviewFallback.Lock()
-			pending := len(nativeReviewFallback.links) > 0
+			pending := len(nativeReviewFallback.links) > 0 || nativeReviewFallback.capture.ID != ""
 			nativeReviewFallback.Unlock()
 			if pending {
+				continue
+			}
+			var capture browserinbox.CaptureReview
+			var captureErr error
+			if a.captureRecovered.Load() {
+				capture, captureErr = browserinbox.TakeCaptureReview()
+			}
+			if captureErr == nil && capture.ID != "" {
+				if capture.Mode == "automatic" {
+					accepted, _ := a.ConfirmBrowserCapture(capture.ID, BrowserCaptureOptions{Automatic: true})
+					if accepted.State == "desktop" || accepted.State == "cancelled" || accepted.State == "browser" {
+						continue
+					}
+				}
+				if !a.openNativeBrowserReviewRequest([]string{capture.URL}, &capture) && !a.forceQuit.Load() && ctx.Err() == nil {
+					nativeReviewFallback.Lock()
+					nativeReviewFallback.capture = capture
+					nativeReviewFallback.Unlock()
+					a.ShowBrowserReview()
+				}
 				continue
 			}
 			links, err := browserinbox.Take()
@@ -89,6 +117,9 @@ func (a *App) startNativeReviewInbox(ctx context.Context) {
 // Only browser inbox data is passed to the same executable over two inherited
 // stdio pipes, never via a command line, shell, local port, or state file.
 func (a *App) openNativeBrowserReview(links []string) bool {
+	return a.openNativeBrowserReviewRequest(links, nil)
+}
+func (a *App) openNativeBrowserReviewRequest(links []string, capture *browserinbox.CaptureReview) bool {
 	if a.ctx == nil || a.engine == nil || !nativeReviewRunning.CompareAndSwap(false, true) {
 		return false
 	}
@@ -97,6 +128,11 @@ func (a *App) openNativeBrowserReview(links []string) bool {
 	input.Theme = a.companionTheme()
 	input.Design = a.InterfaceDesign()
 	input.Language = a.companionLanguage()
+	if capture != nil {
+		input.CaptureID = capture.ID
+		input.CaptureMode = capture.Mode
+		input.CaptureLength = capture.Length
+	}
 	if err != nil {
 		return false
 	}
@@ -141,12 +177,35 @@ func (a *App) openNativeBrowserReview(links []string) bool {
 	if readReview(scanner, &first) != nil || first.Action != "ready" || !watchdog.Stop() {
 		return false
 	}
+	committed := false
+	if capture != nil {
+		defer func() {
+			if !committed {
+				_, _ = a.CancelBrowserCapture(capture.ID)
+			}
+		}()
+	}
 	// After the child presents its own window, closing or crashing must not
 	// reopen the old dialog, and one committed choice can never be replayed.
 	for attempts := 0; attempts < 20; attempts++ {
 		var choice reviewChoice
 		if readReview(scanner, &choice) != nil || choice.Action == "cancel" {
 			return true
+		}
+		if choice.Action == "browser" && capture != nil {
+			result, releaseErr := a.ReleaseBrowserCapture(capture.ID)
+			if releaseErr == nil && (result.State == "browser" || result.State == "desktop") {
+				committed = true
+				_ = writeReview(in, reviewReply{})
+				return true
+			}
+			if releaseErr == nil {
+				releaseErr = errors.New("Browser fallback is not available for this transaction")
+			}
+			if writeReview(in, reviewReply{Error: releaseErr.Error()}) != nil {
+				return true
+			}
+			continue
 		}
 		if choice.Directory != "" && (!filepath.IsAbs(choice.Directory) || len(filepath.VolumeName(choice.Directory)) != 2) {
 			if writeReview(in, reviewReply{Error: "Choose a folder on a local drive."}) != nil {
@@ -156,6 +215,7 @@ func (a *App) openNativeBrowserReview(links []string) bool {
 		}
 		err = a.applyNativeReview(input, choice)
 		if err == nil {
+			committed = true
 			_ = writeReview(in, reviewReply{})
 			return true
 		}
@@ -207,6 +267,29 @@ func (n *NativeReviewWindow) Confirm(choice reviewChoice) error {
 		return err
 	}
 	if writeReview(os.Stdout, choice) != nil {
+		return errors.New("The download manager is no longer available.")
+	}
+	select {
+	case ack, ok := <-n.reply:
+		if !ok {
+			return errors.New("The download manager closed.")
+		}
+		if ack.Error != "" {
+			return errors.New(ack.Error)
+		}
+		n.completed = true
+		return nil
+	case <-n.disconnected:
+		return errors.New("The download manager closed.")
+	}
+}
+func (n *NativeReviewWindow) ReleaseCapture() error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if n.input.CaptureID == "" || !n.ready || n.completed {
+		return errors.New("Browser fallback is unavailable")
+	}
+	if writeReview(os.Stdout, reviewChoice{Action: "browser"}) != nil {
 		return errors.New("The download manager is no longer available.")
 	}
 	select {

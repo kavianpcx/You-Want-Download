@@ -83,3 +83,9 @@ html[data-interface-design=v2] .next-collection-card,html[data-interface-design=
 html:not([data-interface-design=v2]) .next-original-status{order:99;flex:0 0 34px;border-top:1px solid var(--border);min-height:34px;padding-inline:12px}
 html:not([data-interface-design=v2]) .next-original-status .summary{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html:not([data-interface-design=v2]) .next-toolbar-hidden{display:none!important}
+#browser-capture-priority{min-height:32px;max-width:180px;margin-inline-start:auto}
+.next-media-job progress{height:8px;width:100%;accent-color:var(--accent)}
+.next-job-error{color:var(--bad);white-space:pre-wrap}
+.next-media-job .next-job-state{font-weight:600}
+#next-media-process-options [hidden]{display:none!important}
+#next-media-process-choice{width:100%;min-width:0}

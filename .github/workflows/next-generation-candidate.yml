@@ -45,6 +45,10 @@ jobs:
           export CHROMIUM="$CHROMIUM_EXECUTABLE"
           for script in frontend/dist/*.js native-review/*.js; do node --check "$script"; done
           node --test tests/browser_extension_test.mjs tests/nova_browser_catalog_test.mjs tests/nova_browser_icons_test.mjs tests/nova_theme_glyphs_test.mjs
+          go build -buildvcs=false -o "$RUNNER_TEMP/ywd-browser-host-qa" ./cmd/ywd-browser-host
+          YWD_NATIVE_HELPER="$RUNNER_TEMP/ywd-browser-host-qa" node tests/browser_extension_test.mjs
+          node tests/browser_setup_native_host_menu.mjs
+          python tests/browser_selection_button_ui.py
           python tests/next_generation_ui.py
           python tests/next_phase2_features_ui.py
           python tests/next_phase2_columns_ui.py
@@ -381,5 +385,116 @@ jobs:
         if: always()
         with:
           name: ywd-next-installer-lifecycle
+          path: evidence
+          if-no-files-found: warn
+  installed-upgrade:
+    name: Actual v0.5.39 in-app update, partial resume and stock silent removal
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: candidate-distribution
+      - uses: actions/checkout@v4
+        with:
+          ref: 422fd2a076e204f836ab6eabafbd08e0b33a446c
+          path: baseline-v0539
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build transport-only public v0.5.39 fixture from pinned tag source
+        shell: pwsh
+        run: |
+          python tests/prepare_nova_update_baseline.py baseline-v0539 --version 0.5.39
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture injection rejected the public tag' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails installation failed' }
+          Push-Location baseline-v0539
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline native host build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o YWD-v0539-Fixture.exe -ldflags '-X main.Version=0.5.39'
+          if ($LASTEXITCODE -ne 0) { throw 'Public v0.5.39 fixture build failed' }
+          Pop-Location
+      - name: Verify exact candidate and exact published baseline, then use the real installed-app updater
+        shell: pwsh
+        env:
+          YWD_QA_BASELINE: 0.5.39
+          YWD_QA_CANDIDATE_VERSION: 0.6.0
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'Native QA dependencies failed' }
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.0 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.39-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.39/You-Want-Download-0.5.39-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '471e10b0802f193129cc9480e9d2187d43f89123c7512bbc5c38586dd59b5e40' -or (Get-Item $baseline).Length -ne 6362304) { throw 'Published .39 baseline changed or unavailable' }
+          python tests/windows_nova_installer_upgrade.py --baseline $baseline --fixture-baseline baseline-v0539/build/bin/YWD-v0539-Fixture.exe --setup candidate-distribution/You-Want-Download-0.6.0-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.0-Portable.exe --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native installed upgrade or stock uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-installed-upgrade
+          path: evidence
+          if-no-files-found: warn
+# Optional targeted native performance job for next-generation-candidate.yml.
+# Uses real published v0.5.39 pinned receipt and exact SAME run candidate.
+# Not yet executed. Existing tests/windows_settled_idle.py records warm idle
+# process-tree CPU, memory, UIA hydration, stable membership and paired samples.
+  paired-settled-idle:
+    name: Native paired settled idle — ${{ matrix.interface }} (10k)
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        interface: [original, v2]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pinned paired settled-idle workload, real packaged applications
+        shell: pwsh
+        env:
+          DESIGN: ${{ matrix.interface }}
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install --disable-pip-version-check psutil==7.0.0 pywinauto==0.6.9
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.0 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.39-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.39/You-Want-Download-0.5.39-Portable.exe' -OutFile $old
+          $oldHash = '8e74a8e3fab269840e1a7bfe0159b793130fd3313853b0ae9e5d2cf22951b9a4'
+          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHash -or (Get-Item $old).Length -ne 18406912) { throw 'Wrong published v0.5.39 baseline' }
+          $assets = @(Get-ChildItem candidate-distribution -Filter 'You-Want-Download-0.6.0-Portable.exe' -Recurse)
+          if ($assets.Count -ne 1) { throw 'Wrong candidate artifact contents' }
+          $newHash = (Get-FileHash $assets[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          python tests/windows_settled_idle.py --baseline $old --baseline-tag v0.5.39 --baseline-sha256 $oldHash --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset 10000 --design $env:DESIGN --pairs 3 --extra-attempts 4 --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Insufficient valid native measurements' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-paired-idle-${{ matrix.interface }}-10000
           path: evidence
           if-no-files-found: warn

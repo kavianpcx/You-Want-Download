@@ -169,8 +169,23 @@ func exerciseSocketLimit(t *testing.T, limit int, legacy bool) {
 			t.Fatal(err)
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, "state.json"))
-		if err != nil || bytes.Contains(raw, []byte(`"connections"`)) {
-			t.Fatalf("legacy connection override persisted: %v", err)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Traffic profiles legitimately persist their own connection limits. The
+		// migration must remove only the legacy per-job override, not these
+		// unrelated settings. Verify the original job still exists as well.
+		var saved struct {
+			Items []map[string]json.RawMessage `json:"items"`
+		}
+		if err := json.Unmarshal(raw, &saved); err != nil {
+			t.Fatal(err)
+		}
+		if len(saved.Items) != 1 || string(saved.Items[0]["id"]) != `"legacy-file"` {
+			t.Fatalf("legacy job missing from persisted state: %+v", saved.Items)
+		}
+		if _, present := saved.Items[0]["connections"]; present {
+			t.Fatal("legacy per-job connection override persisted")
 		}
 	} else {
 		var err error

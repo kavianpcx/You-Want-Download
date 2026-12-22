@@ -247,3 +247,23 @@ func TestComponentLockSharedLeaseExcludesRemoval(t *testing.T) {
 	}
 	final()
 }
+
+func TestComponentDirectoryRejectsSymlinkBeforeMkdir(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "target")
+	if e := os.Mkdir(target, 0700); e != nil {
+		t.Fatal(e)
+	}
+	link := filepath.Join(root, "link")
+	if e := os.Symlink(target, link); e != nil {
+		t.Skipf("symlink creation unavailable: %v", e)
+	}
+	defer os.Remove(link)
+	if release, e := componentLock(link, false, true); e == nil {
+		release()
+		t.Fatal("symlink storage accepted")
+	}
+	if _, e := os.Stat(filepath.Join(target, "yt-dlp")); !os.IsNotExist(e) {
+		t.Fatal("rejected storage created files through symlink", e)
+	}
+}

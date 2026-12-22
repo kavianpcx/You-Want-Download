@@ -2,6 +2,7 @@ package downloader
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -280,7 +281,7 @@ func TestRejectCorruptRangeAndUnsafeURL(t *testing.T) {
 	t.Fatal("bad-range never rejected")
 }
 func TestGlobalDownloadSettingsAndNoOverwrite(t *testing.T) {
-	srv, _ := fixture(t, false)
+	srv, rangeTransfers := fixture(t, false)
 	dir := t.TempDir()
 	e := newEngine(t, dir)
 	if err := e.UpdateSettings(Settings{Concurrency: 2, Segments: 16}); err != nil {
@@ -289,7 +290,8 @@ func TestGlobalDownloadSettingsAndNoOverwrite(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "data.zip"), []byte("untouched"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	id, err := e.Add(AddRequest{URL: srv.URL + "/file", FileName: "data.zip", DuplicateAction: "keep", ScheduledAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)})
+	future := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	id, err := e.Add(AddRequest{URL: srv.URL + "/file", FileName: "data.zip", DuplicateAction: "keep", ScheduledAt: future})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,6 +303,20 @@ func TestGlobalDownloadSettingsAndNoOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := e.Resume(id); err != nil {
+		t.Fatal(err)
+	}
+	// Resume may restore an eligible transfer but cannot authorize a future
+	// schedule override. Unconfirmed explicit Start first also must not start.
+	if err := e.StartDownloadFirst(id, false); !errors.Is(err, errScheduledFirst) {
+		t.Fatalf("future schedule override did not require confirmation: %v", err)
+	}
+	// Observe a scheduler tick before confirming the override explicitly.
+	time.Sleep(400 * time.Millisecond)
+	j, err = e.Get(id)
+	if err != nil || j.ScheduledAt != future || j.Status != "queued" || j.Downloaded != 0 || rangeTransfers.Load() != 0 {
+		t.Fatalf("unconfirmed resume changed or started a future schedule: %+v, %v", j, err)
+	}
+	if err := e.StartDownloadFirst(id, true); err != nil {
 		t.Fatal(err)
 	}
 	checkFile(t, await(t, e, id))

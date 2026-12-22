@@ -395,7 +395,7 @@ def verify(args, out, report, temp):
       try:
         # First use the exact previously published installer and verify matching stock EXE.
         run_setup(args.baseline,app_dir,BASELINE_VERSION)
-        assert digest(exe)==BASELINE_EXE_SHA,"Baseline Setup did not install the verified public v0.5.38 bytes"
+        assert digest(exe)==BASELINE_EXE_SHA,f"Baseline Setup did not install the verified public {BASELINE_VERSION} bytes"
         check_shortcuts(app_dir)
         registered = readreg(UNINSTALL, 'InstallLocation')
         long_parent = win32api.GetLongPathName(str(app_dir))
@@ -404,7 +404,7 @@ def verify(args, out, report, temp):
             "registered_baseline": registered, "long_win32": long_parent,
             "eight_dot_three_alias_exercised": os.path.normcase(registered) != os.path.normcase(long_parent),
         }
-        mark("verified_public_v0538_install",{"setup_sha256":BASELINE_SETUP_SHA,"installed_sha256":BASELINE_EXE_SHA})
+        mark("verified_public_v"+BASELINE_VERSION.replace(".","")+"_install",{"setup_sha256":BASELINE_SETUP_SHA,"installed_sha256":BASELINE_EXE_SHA})
 
         # Only the installed baseline executable in this disposable folder is then
         # exchanged for the pinned source rebuild. Registry/install identity/profile
@@ -532,7 +532,19 @@ def verify(args, out, report, temp):
         wait(lambda:not any((entry/"handoff.json").is_file() or (entry/"ready").is_file()
                             for entry in cache.glob("update-*")),
              "Update helper did not release staging artifacts",35)
-        uninstall(app_dir)
+        if BASELINE_VERSION == "0.5.39":
+            # This is the actual installation just returned by the existing
+            # application's in-app updater, not a manual Setup substitution.
+            # Capture ordinary /S launcher and exact three-part removal.
+            from windows_nova_installer_lifecycle import diagnose_silent_uninstall
+            shutdown(exe)
+            before_removal = {"app_sha256": digest(exe), "uninstaller_sha256": digest(app_dir/"Uninstall.exe"),
+                              "registry_install_location": readreg(UNINSTALL, "InstallLocation")}
+            report["post_in_app_upgrade_uninstall_identity"] = before_removal
+            diagnose_silent_uninstall(app_dir, temp, report, cwd=Path.cwd())
+            assert report["checks"]["stock_silent_uninstall"]["passed"] is True
+        else:
+            uninstall(app_dir)
         assert not shortcut_targets(app_dir),"Installer-owned Start menu shortcuts remained after uninstall"
         assert state_path.exists() and digest(target)==EXPECTED_PAYLOAD and digest(completed)==preexisting
         assert (cfg/"interface-design").read_text(encoding="utf-8-sig").strip()=="v2"
@@ -616,7 +628,7 @@ def main():
                 candidate={"version":VERSION,
                            "setup_bytes":args.setup.stat().st_size,"setup_sha256":digest(args.setup),
                            "portable_bytes":args.portable.stat().st_size,"portable_sha256":digest(args.portable)},
-                transport_scope="The exact public installer is verified before substituting the pinned v0.5.38 "
+                transport_scope=f"The exact public installer is verified before substituting the pinned {BASELINE_VERSION} "
                   "fixture-only updater transport. Candidate uses exact distribution bytes; GitHub production "
                   "feed, account and TLS certificate trust store never touched.")
     try:

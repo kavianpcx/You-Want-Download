@@ -281,12 +281,8 @@ func installWithClient(parent context.Context, root string, p dependencyPin, c *
 		return info, errors.New("component version directory already exists but is not verified; no existing files were replaced")
 	}
 	base := filepath.Dir(dir)
-	if e = os.MkdirAll(base, 0700); e != nil {
+	if e = makeNoReparseDir(base); e != nil {
 		return info, e
-	}
-	canonical, e := filepath.EvalSymlinks(base)
-	if e != nil || !sameCleanPath(canonical, base) {
-		return info, errors.New("component directory cannot traverse a symbolic link")
 	}
 	stage, e := os.MkdirTemp(base, ".install-")
 	if e != nil {
@@ -384,13 +380,6 @@ func installWithClient(parent context.Context, root string, p dependencyPin, c *
 	info.Message = "Pinned executable installed and verified. No process has been started."
 	report("completed", n, n)
 	return info, nil
-}
-func sameCleanPath(a, b string) bool {
-	a, b = filepath.Clean(a), filepath.Clean(b)
-	if runtime.GOOS == "windows" {
-		return strings.EqualFold(a, b)
-	}
-	return a == b
 }
 func RemovePinnedExtractor(root string) error {
 	release, e := componentLock(root, false, false)
@@ -515,7 +504,7 @@ func componentLock(root string, shared, create bool) (func(), error) {
 	}
 	base := filepath.Join(root, "yt-dlp")
 	if create {
-		if e = os.MkdirAll(base, 0700); e != nil {
+		if e = makeNoReparseDir(base); e != nil {
 			return nil, e
 		}
 	}
@@ -545,4 +534,36 @@ func componentLock(root string, shared, create bool) (func(), error) {
 		return nil, e
 	}
 	return func() { f.Close() }, nil
+}
+
+// Check the closest existing ancestor BEFORE mkdir so a pre-existing
+// junction/symlink cannot cause component installation to create folders on
+// its target. Verify the resulting directory again before using it. This
+// does not claim isolation against a hostile concurrent local filesystem
+// actor; component paths remain app-owned and version directories immutable.
+func makeNoReparseDir(dir string) error {
+	for existing := dir; ; existing = filepath.Dir(existing) {
+		st, e := os.Lstat(existing)
+		if e == nil {
+			canonical, ce := filepath.EvalSymlinks(existing)
+			if !st.IsDir() || ce != nil || !sameCleanPath(canonical, existing) {
+				return errors.New("component directory cannot traverse a symbolic link or reparse point")
+			}
+			break
+		}
+		if !os.IsNotExist(e) {
+			return e
+		}
+		if filepath.Dir(existing) == existing {
+			return e
+		}
+	}
+	if e := os.MkdirAll(dir, 0700); e != nil {
+		return e
+	}
+	canonical, e := filepath.EvalSymlinks(dir)
+	if e != nil || !sameCleanPath(canonical, dir) {
+		return errors.New("component directory cannot traverse a symbolic link or reparse point")
+	}
+	return nil
 }

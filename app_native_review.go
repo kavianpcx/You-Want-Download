@@ -25,15 +25,22 @@ type reviewQueue struct {
 	Name string `json:"name"`
 }
 type reviewInput struct {
-	Design       string        `json:"design,omitempty"`
-	Language     string        `json:"language,omitempty"`
-	Theme        string        `json:"theme,omitempty"`
-	Links        []string      `json:"links"`
-	PreviewNames []string      `json:"previewNames"`
-	Directory    string        `json:"directory"`
-	Queues       []reviewQueue `json:"queues"`
+	CaptureID     string        `json:"captureId,omitempty"`
+	CaptureMode   string        `json:"captureMode,omitempty"`
+	CaptureLength int64         `json:"captureLength,omitempty"`
+	Design        string        `json:"design,omitempty"`
+	Language      string        `json:"language,omitempty"`
+	Theme         string        `json:"theme,omitempty"`
+	Links         []string      `json:"links"`
+	PreviewNames  []string      `json:"previewNames"`
+	Directory     string        `json:"directory"`
+	Queues        []reviewQueue `json:"queues"`
 }
 type reviewChoice struct {
+	Priority        string `json:"priority,omitempty"`
+	FileName        string `json:"fileName,omitempty"`
+	SHA256          string `json:"sha256,omitempty"`
+	SpeedLimitKiB   int    `json:"speedLimitKiB,omitempty"`
 	DuplicateAction string `json:"duplicateAction,omitempty"`
 	Action          string `json:"action"`
 	Picked          []int  `json:"picked,omitempty"`
@@ -113,6 +120,13 @@ func prepareNativeReview(links []string, state downloader.Snapshot) (reviewInput
 			return r
 		}, name))
 	}
+	if len(safe) == 1 && state.Settings.SeparatePrograms && state.Settings.ProgramsDirectory != "" {
+		parsed, _ := url.Parse(safe[0])
+		switch strings.ToLower(path.Ext(parsed.Path)) {
+		case ".exe", ".msi", ".msix", ".appx", ".deb", ".rpm", ".dmg", ".pkg", ".appimage", ".apk":
+			model.Directory = state.Settings.ProgramsDirectory
+		}
+	}
 	for _, q := range state.Queues {
 		if q.ScheduledAt == "" && q.StopAt == "" && q.WeeklySchedule == nil && len(model.Queues) < 200 {
 			model.Queues = append(model.Queues, reviewQueue{q.ID, q.Name})
@@ -121,6 +135,9 @@ func prepareNativeReview(links []string, state downloader.Snapshot) (reviewInput
 	return model, nil
 }
 func reviewSelected(input reviewInput, choice reviewChoice) ([]string, error) {
+	if choice.Priority != "" && choice.Priority != "normal" && choice.Priority != "high" && choice.Priority != "low" {
+		return nil, errors.New("invalid download priority")
+	}
 	if choice.Action != "start" && choice.Action != "queue" {
 		return nil, errors.New("invalid review action")
 	}
@@ -160,6 +177,19 @@ func (a *App) applyNativeReview(input reviewInput, choice reviewChoice) error {
 	links, err := reviewSelected(input, choice)
 	if err != nil {
 		return err
+	}
+	if input.CaptureID != "" {
+		if len(links) != 1 {
+			return errors.New("captured download must have exactly one selected source")
+		}
+		result, err := a.ConfirmBrowserCapture(input.CaptureID, BrowserCaptureOptions{Directory: choice.Directory, FileName: choice.FileName, SHA256: choice.SHA256, QueueID: choice.QueueID, Priority: choice.Priority, SpeedLimitKiB: choice.SpeedLimitKiB, DuplicateAction: choice.DuplicateAction})
+		if err != nil {
+			return err
+		}
+		if result.State != "desktop" {
+			return errors.New("browser download was not accepted")
+		}
+		return nil
 	}
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()

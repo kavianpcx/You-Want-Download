@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { deepEqual, equal, match } from 'node:assert/strict';
-import { collectLinks, isInlineLink, isInlineDirectFile, isInterceptableDirectClick, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
+import { collectLinks, isInlineLink, isInlineDirectFile, isInterceptableDirectClick, isCaptureCandidate, MAX_LINKS, MAX_SELECTION } from '../browser-extension/links.js';
 
 deepEqual(collectLinks('https://example.test/a\n http://127.0.0.1:8765/item https://example.test/a'), {
   links: ['https://example.test/a', 'http://127.0.0.1:8765/item'], limited: false
@@ -86,6 +86,7 @@ globalThis.chrome = {
       }
       if (mode === 'throw') throw new Error('Native host has exited.');
       if (mode === 'missing') throw new Error('Specified native messaging host not found.');
+      if(message.capture)return {ok:mode==='ready',captureId:message.capture.id,captureState:mode==='ready'?'pending':'browser'};
       return { ok: mode === 'ready' };
     }
   },
@@ -109,7 +110,7 @@ globalThis.chrome = {
     onClicked: { addListener(fn) { click = fn; } }
   },
   storage: { local: {
-    async get(key) { return {[key]:local[key]}; },
+    async get(key) { return Array.isArray(key)?Object.fromEntries(key.map(k=>[k,local[k]])):{[key]:local[key]}; },
     async set(x) { Object.assign(local,x); }
   }, session: {
     async set(x) { Object.assign(session,x); },
@@ -124,7 +125,7 @@ globalThis.chrome = {
     if(x.func?.name==='showContextNotice'){notices.push(x);return [{result:true}];}
     if(x.func?.name==='pageAnchors') return [{result:x.func()}];
     if(x.files){return [{result:true}];}
-    if(x.func?.name==='startDirect'){inlineActive=true;return [{result:true}];}
+    if(x.func?.name==='setDirectPaused'){inlineActive=!x.args[0];return [{result:true}];}
     if(x.func?.name==='stopInline'){const was=inlineActive;inlineActive=false;return [{result:was}];}
     return [{ result: selectedResult }];
   } }
@@ -135,7 +136,15 @@ const removedSelection = menus.splice(menus.findIndex(m => m.contexts.includes('
 await startup();
 equal(menus.filter(m => m.id === removedSelection.id).length, 1);
 await install();
-equal(menus.length, 6);
+equal(menus.length, 9);
+equal(local['ywd-capture-mode'],'ask','fresh profile defaults Ask');
+delete local['ywd-capture-mode'];local['ywd-selection-popup']=false;
+await install();
+equal(local['ywd-capture-mode'],'browser','legacy explicit popup/direct-interception opt-out is migrated');
+equal(menus.find(m=>m.id==='capture-mode-browser').checked,true);
+await click({menuItemId:'capture-mode-ask',checked:true});
+await click({menuItemId:'toggle-ywd-selection-popup',checked:true});
+await install();
 equal(menus.filter(m => m.id === "test-ywd-native-host").length, 1);
 const toggle=menus.find(m => m.id === "toggle-ywd-selection-popup");
 equal(toggle.checked, true);
@@ -244,27 +253,25 @@ await toolbarClick({id:9,url:'chrome://settings'});
 equal(badges.length,badgeCount);
 await toolbarClick({id:9,url:'https://public.example.org/list'});
 deepEqual(injected.at(-2),{target:{tabId:9},files:['selection-button.js']});
-deepEqual(badges.at(-1),{tabId:9,text:'ON'});
-equal(session['ywd-file-review-tab-9'],'https://public.example.org');
+deepEqual(badges.at(-1),{tabId:9,text:'OFF'});
+equal(session['ywd-capture-paused-tab-9'],'https://public.example.org');
 await updated(9,{status:'loading',url:'https://public.example.org/next'},{url:'https://public.example.org/next'});
 await updated(9,{status:'complete'},{url:'https://public.example.org/next'});
 deepEqual(injected.at(-2),{target:{tabId:9},files:['selection-button.js']});
 const injectionsAfterReload=injected.length;
 await updated(9,{status:'loading',url:'https://other.example.net/'},{url:'https://other.example.net/'});
-equal(session['ywd-file-review-tab-9'],undefined);
+equal(session['ywd-capture-paused-tab-9'],undefined);
 await updated(9,{status:'complete'},{url:'https://public.example.org/list'});
 await updated(10,{status:'complete'},{url:'https://public.example.org/list'});
 equal(injected.length,injectionsAfterReload);
-inlineActive=false;
 await toolbarClick({id:9,url:'https://public.example.org/list'});
-equal(session['ywd-file-review-tab-9'],'https://public.example.org');
+equal(session['ywd-capture-paused-tab-9'],'https://public.example.org');
 await toolbarClick({id:9,url:'https://public.example.org/list'});
-equal(session['ywd-file-review-tab-9'],undefined);
+equal(session['ywd-capture-paused-tab-9'],undefined);
 equal(badges.at(-1).text,'');
 await toolbarClick({id:9,url:'https://public.example.org/list'});
 await removed(9);
-equal(session['ywd-file-review-tab-9'],undefined);
-inlineActive=false;
+equal(session['ywd-capture-paused-tab-9'],undefined);
 const beforeUnknownOrigin=injected.length;
 await toolbarClick({id:11});
 equal(injected.length,beforeUnknownOrigin,'Missing tab URL cannot authorize capture');
@@ -298,89 +305,78 @@ for (const path of ['photo.webp', 'photo.JPG', 'picture.png', 'movie.vtt']) {
   equal(isInlineDirectFile('https://files.example.org/' + path), true, path);
 }
 equal(isInlineDirectFile('http://127.0.0.1/item.zip',true),false);
-const stableLink='https://files.example.org/book.zip';
+const stableLink='https://public.example.org/book.zip';
 const requestId='44444444-4444-4444-8444-444444444444';
-const inlineClick = {type:'ywd-inline-click',links:[stableLink],requestId};
-equal(isInterceptableDirectClick(stableLink),true);
-equal(isInterceptableDirectClick('https://files.example.org/book.7z.001'),true);
-for(const value of [chosen,'https://files.example.org/fetch','https://files.example.org/a.zip#f','http://files.example.org:8080/a.zip','blob:https://files.example.org/1','http://127.0.0.1/a.zip'])
-  equal(isInterceptableDirectClick(value),false,value);
-equal(message({...inlineClick,links:[chosen]},sender,()=>{}),false);
-equal(message({...inlineClick,links:[chosen,stableLink]},sender,()=>{}),false);
-equal(message({...inlineClick,requestId:'invalid'},sender,()=>{}),false);
-deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'disabled'});
-inlineActive=false;
+const capture = {type:'ywd-capture',url:stableLink,id:requestId,mode:'ask',length:65536,etag:'"fixture"',mime:'application/zip',attachment:true};
+equal(isCaptureCandidate(stableLink,sender.url),true);
+for(const value of [chosen,'https://files.example.org/book.zip',stableLink+'#f','http://public.example.org:8080/a.zip','blob:https://public.example.org/1','http://127.0.0.1/a.zip'])
+  equal(isCaptureCandidate(value,sender.url),false,value);
+for(const input of [{...capture,url:stableLink+'?sig=x'},{...capture,id:'invalid'},{...capture,length:0},{...capture,mime:'text/html; charset=x'}])
+  equal(message(input,sender,()=>{}),false);
+const sendCapture=(p=capture)=>new Promise(resolve=>equal(message(p,sender,resolve),true));
+deepEqual(await sendCapture(),{ok:true,state:'pending'});
+deepEqual(payloads.at(-1),['com.you_want_download.browser',{capture:{id:requestId,mode:'ask',url:stableLink,length:65536,etag:'"fixture"',mime:'application/zip',attachment:true}}]);
+const storedBefore=payloads.length;
+await click({menuItemId:'capture-mode-browser',checked:true});
+deepEqual(await sendCapture(),{ok:false,state:'browser'});
+equal(payloads.length,storedBefore);
+await click({menuItemId:'capture-mode-automatic',checked:true});
+deepEqual(await sendCapture(),{ok:false,state:'browser'},'mode mismatch may not upgrade Ask to automatic');
+deepEqual(await sendCapture({...capture,mode:'automatic'}),{ok:true,state:'pending'});
+equal(payloads.at(-1)[1].capture.mode,'automatic');
+await click({menuItemId:'capture-mode-ask',checked:true});
 await toolbarClick({id:9,url:sender.url});
-deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
-deepEqual(payloads.at(-1),['com.you_want_download.browser',{links:[stableLink],requestId}]);
-mode = 'missing';
-let beforeRetry = payloads.length;
-deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'unavailable'});
-equal(payloads.length,beforeRetry+1);
-mode = 'transient';
-beforeRetry = payloads.length;
-deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
-equal(payloads.length,beforeRetry+2);
-deepEqual(payloads.at(-2),payloads.at(-1));
-
-mode = 'throw';
-beforeRetry = payloads.length;
-deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:false,reason:'unconfirmed'});
-equal(payloads.length,beforeRetry+2);
-deepEqual(payloads.at(-2),payloads.at(-1));
-deepEqual(await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true)),{ok:false,reason:'unavailable'});
-mode = 'rejected';
-deepEqual(await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true)),{ok:false,reason:'rejected'});
+deepEqual(await sendCapture(),{ok:false,state:'browser'});
+await toolbarClick({id:9,url:sender.url});
+mode='missing';
+let beforeRetry=payloads.length;
+deepEqual(await sendCapture(),{ok:false,state:'browser'});equal(payloads.length,beforeRetry+1);
+mode='transient';beforeRetry=payloads.length;
+deepEqual(await sendCapture(),{ok:true,state:'pending'});equal(payloads.length,beforeRetry+2);deepEqual(payloads.at(-2),payloads.at(-1));
+mode='throw';beforeRetry=payloads.length;
+deepEqual(await sendCapture(),{ok:false,state:'unconfirmed'});equal(payloads.length,beforeRetry+3);
+deepEqual(payloads.at(-3),payloads.at(-2));deepEqual(payloads.at(-1)[1],{capture:{id:requestId,action:'status'}});
+mode='ready';
+const oldNative=chrome.runtime.sendNativeMessage;
+const statusReq={type:'ywd-capture-status',id:requestId,url:stableLink};
+const releaseReq={...statusReq,type:'ywd-capture-release'};
+deepEqual(await new Promise(resolve=>equal(message(statusReq,sender,resolve),true)),{state:'pending'});
+deepEqual(payloads.at(-1)[1],{capture:{id:requestId,action:'status'}});
+deepEqual(await new Promise(resolve=>equal(message(releaseReq,sender,resolve),true)),{state:'pending'});
+deepEqual(payloads.at(-1)[1],{capture:{id:requestId,action:'release'}});
+chrome.runtime.sendNativeMessage=async()=>({ok:true,captureState:'cancelled',captureId:requestId});
+deepEqual(await sendCapture(),{ok:false,state:'cancelled'},'cancelled desktop review must never become browser fallback');
+const canonical='55555555-5555-4555-8555-555555555555';
+chrome.runtime.sendNativeMessage=async()=>({ok:true,captureState:'pending',captureId:canonical});
+deepEqual(await sendCapture(),{ok:true,state:'pending',id:canonical},'same active URL coalesces to the durable native ID');
+chrome.runtime.sendNativeMessage=async()=>({ok:true,captureState:'browser',captureId:canonical});
+deepEqual(await sendCapture(),{ok:false,state:'unconfirmed'},'mismatched terminal state never authorizes browser fallback');
+chrome.runtime.sendNativeMessage=oldNative;
 equal(opened.length,0);
-equal(Object.hasOwn(session,'ywdReview'),false);
+console.log('Ask/automatic/browser modes, strict same-origin packet, durable retry, uncertain status, terminal cancellation and scoped per-tab pause passed');
 
-// Optional integration test invokes the actual Go executable with a browser
-// packet after the service worker accepts a mock content-script sender.
-if (process.env.YWD_NATIVE_HELPER) {
-  const box = await mkdtemp(join(tmpdir(),'ywd-check-native-'));
-  try {
-    let calls = 0;
-    chrome.runtime.sendNativeMessage = async (name, payload) => {
-      equal(name,'com.you_want_download.browser');
-      calls++;
-      const packet=Buffer.from(JSON.stringify(payload));
-      const size=Buffer.alloc(4);
-      size.writeUInt32LE(packet.length);
-      const child=spawnSync(process.env.YWD_NATIVE_HELPER, ['chrome-extension://'+id+'/'], {
-        input:Buffer.concat([size,packet]), env:{...process.env, APPDATA:box, XDG_CONFIG_HOME:box},
-      });
-      equal(child.status,0,child.stderr.toString());
-      equal(child.stdout.readUInt32LE(0),child.stdout.length-4);
-      const accepted = JSON.parse(child.stdout.subarray(4).toString());
-      if (calls === 1) {
-        equal(accepted.ok,true,'The actual helper must commit before we simulate a broken pipe');
-        throw new Error('Native host has exited.');
-      }
-      return accepted;
-    };
-    deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
-    equal(calls,2,'A new real helper process must accept the identical request after the disconnect');
-    const inboxRoot=join(box,'YouWantDownload','browser-inbox');
-    const requests=join(inboxRoot,'requests');
-    const expectedFile=requestId+'.json';
-    const inbox=JSON.parse(await readFile(join(requests,expectedFile),'utf8'));
-    deepEqual(inbox.links,[stableLink]);
-    // Repeat the exact browser packet at the real host, simulating a lost
-    // acknowledgment; replay must not create another native review packet.
-    deepEqual(await new Promise(resolve=>equal(message(inlineClick,sender,resolve),true)),{ok:true});
-    deepEqual(await readdir(requests),[expectedFile]);
-    deepEqual(await new Promise(resolve=>equal(message({...inlineClick,links:['https://files.example.org/different.zip']},sender,resolve),true)),
-      {ok:false,reason:'rejected'});
-    deepEqual(await readdir(requests),[expectedFile]);
-    await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true));
-    const batchInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
-    deepEqual(batchInbox.links,inlineBatch);
-    selectedResult=inlineBatch;
-    await click({menuItemId:multi.id,selectionText:'Selected names'}, {id:8});
-    const menuInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
-    deepEqual(menuInbox.links,inlineBatch);
-    equal(opened.length,0);
-    equal(calls,6);
-    console.log('Exact direct-link and batch URLs reached the review inbox through the real native host executable');
-  } finally { await rm(box,{recursive:true,force:true}); }
+// Optionally exercise the exact real helper and its durable capture receipt.
+if(process.env.YWD_NATIVE_HELPER){
+ const box=await mkdtemp(join(tmpdir(),'ywd-check-native-'));
+ try{
+  let calls=0;
+  chrome.runtime.sendNativeMessage=async(name,payload)=>{
+   equal(name,'com.you_want_download.browser');calls++;
+   const packet=Buffer.from(JSON.stringify(payload)),size=Buffer.alloc(4);size.writeUInt32LE(packet.length);
+   const child=spawnSync(process.env.YWD_NATIVE_HELPER,['chrome-extension://'+id+'/'],{input:Buffer.concat([size,packet]),env:{...process.env,APPDATA:box,XDG_CONFIG_HOME:box}});
+   equal(child.status,0,child.stderr.toString());equal(child.stdout.readUInt32LE(0),child.stdout.length-4);
+   const accepted=JSON.parse(child.stdout.subarray(4).toString());
+   if(calls===1){equal(accepted.ok,true);throw new Error('Native host has exited.');}
+   return accepted;
+  };
+  deepEqual(await sendCapture(),{ok:true,state:'pending'});
+  equal(calls,2,'Retry uses precisely the same submitted capture id');
+  deepEqual(await sendCapture(),{ok:true,state:'pending'});
+  const check=await chrome.runtime.sendNativeMessage('com.you_want_download.browser',{capture:{id:requestId,action:'status'}});
+  equal(check.captureState,'pending');
+  await new Promise(resolve=>equal(message({...request,links:inlineBatch},sender,resolve),true));
+  const batchInbox=JSON.parse(await readFile(join(box,'YouWantDownload','browser-inbox','review.json'),'utf8'));
+  deepEqual(batchInbox.links,inlineBatch);
+  console.log('Exact direct-link capture and manual batch reached the actual native host');
+ }finally{await rm(box,{recursive:true,force:true});}
 }

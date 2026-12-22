@@ -417,6 +417,9 @@ Function ${P}NovaProgress
   GetDlgItem $R0 $NovaDlg 1027
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i $R3,i r3,i 0x14)'
   !insertmacro NovaButton $R0 0
+  ; Reversible disclosure works in system high contrast too. The native log
+  ; is never copied, recreated or populated by the presentation layer.
+  System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $R0,i 12)i'
   IntOp $2 $NovaBodyHeight * 67
   IntOp $2 $2 / 100
   IntOp $3 $NovaBodyHeight * 25

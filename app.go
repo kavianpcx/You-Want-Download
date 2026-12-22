@@ -51,6 +51,7 @@ type App struct {
 	media             mediaDraft
 	mini              miniModeState
 	presetMu          sync.Mutex
+	captureRecovered  atomic.Bool
 }
 type AppState struct {
 	downloader.Snapshot
@@ -102,6 +103,11 @@ func (a *App) Startup(ctx context.Context) {
 	a.engine.SetOnChange(a.publishDownloads)
 	a.startupErr = a.engine.Init()
 	close(a.startupReady)
+	if a.startupErr == nil {
+		if a.recoverBrowserCaptures() == nil {
+			a.captureRecovered.Store(true)
+		}
+	}
 	// History failures are reported through State/OpenHistory. Do not block
 	// the native window or replace the history file on failed initialization.
 }

@@ -23,6 +23,7 @@ type temporaryCleanup struct {
 }
 
 type downloadState struct {
+	BrowserCaptureAdmissions []browserCaptureAdmission `json:"browserCaptureAdmissions,omitempty"`
 	Snapshot
 	BrowserPreparations []browserPreparation `json:"browserPreparations,omitempty"`
 	TemporaryCleanup    []*temporaryCleanup  `json:"temporaryCleanup,omitempty"`

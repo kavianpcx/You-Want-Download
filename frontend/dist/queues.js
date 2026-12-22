@@ -1084,7 +1084,7 @@
  let assignIDs=[], assignTrigger=null, assignAnchor=null, closeAssignmentParent=null, shownLimitKey='', dirtyLimit=false;
 
  let available = [], jobs = [], jobsVersion = 0, selectedQueue = '', busy = false, companionHasState = false;
- let taking = false, pendingBrowserLinks = [];
+ let taking = false, pendingBrowserLinks = [], pendingBrowserCapture=null;
  const setFeedback = (dialog, message) => byId('queue-feedback').textContent = message;
  const localFormat = new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
  byId('queue-timezone').textContent=scheduleZone;
@@ -1397,10 +1397,18 @@
  };
  window.runtime?.EventsOn?.('downloads:review-links',window.reviewDownloadLinks);
  async function takeBrowserLinks() {
-   if(taking||busy||document.querySelector('dialog[open]:not(.v2-queues-page)')||!api?.TakeBrowserLinks)return;
+   if(taking||busy||document.querySelector('dialog[open]:not(.v2-queues-page)')||(!api?.TakeBrowserLinks&&!api?.TakeBrowserReview))return;
    taking=true;
    try {
-     if (!pendingBrowserLinks.length) pendingBrowserLinks=(await api.TakeBrowserLinks())||[];
+     if(!pendingBrowserCapture&&api.TakeBrowserReview){const capture=await api.TakeBrowserReview();if(capture?.id)pendingBrowserCapture={...capture,requestId:capture.id,links:[capture.url]};}
+     if(pendingBrowserCapture&&!busy&&!document.querySelector('dialog[open]:not(.v2-queues-page)')){
+       const incoming=pendingBrowserCapture;
+       if(incoming.mode==='automatic'&&api.ConfirmBrowserCapture){
+        try{const accepted=await api.ConfirmBrowserCapture(incoming.requestId,{automatic:true});if(['desktop','browser','cancelled'].includes(accepted?.state)){pendingBrowserCapture=null;return}}catch(_){/* Explicit desktop review is the safe recovery path. */}
+       }
+       if(await window.openYwdCapturedLink?.(incoming)){pendingBrowserCapture=null;try{await api.ShowBrowserReview?.()}catch(_){}return;}
+     }
+     if (api.TakeBrowserLinks&&!pendingBrowserLinks.length) pendingBrowserLinks=(await api.TakeBrowserLinks())||[];
      // A regular dialog might have opened while awaiting the native inbox.
      // Keep the dequeued item in memory rather than dropping it in that race.
      if(pendingBrowserLinks.length&&!busy&&!document.querySelector('dialog[open]:not(.v2-queues-page)')){
@@ -1415,7 +1423,7 @@
      if(document.hasFocus()) report('Could not receive browser links: '+(error?.message||String(error)));
    } finally {taking=false}
  }
- if(api?.TakeBrowserLinks){
+ if(api?.TakeBrowserLinks||api?.TakeBrowserReview){
    setInterval(takeBrowserLinks,1500);
    window.addEventListener('focus',takeBrowserLinks);
    void takeBrowserLinks();

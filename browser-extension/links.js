@@ -53,3 +53,14 @@ export function isInterceptableDirectClick(value) {
   const url = new URL(value);
   return !url.port && (FILE_PATH.test(url.pathname) || SPLIT_ARCHIVE.test(url.pathname));
 }
+
+// Automatic capture is intentionally narrower than selected-link review: the
+// source must be the same authorized site, no signed/opaque query or fragment,
+// unusual port, private-looking host, or cross-origin navigation.
+export function isCaptureCandidate(value, pageURL) {
+ if(!isInlineLink(value)||/[?#]/.test(value))return false;
+ try{
+  const url=new URL(value), page=new URL(pageURL);
+  return !url.port&&url.origin===page.origin&&url.pathname!=='/'&&!page.username&&!page.password;
+ }catch{return false;}
+}

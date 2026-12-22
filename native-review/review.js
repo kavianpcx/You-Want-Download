@@ -7,7 +7,8 @@
  let directory='', busy=false,mounting=true,closed=false;
  window.addEventListener('pagehide',()=>{closed=true;},{once:true});
  const checks=[], entries=[];
- let modernGroups=[],sizeSummary=null;
+ let modernGroups=[],sizeSummary=null,captureSize=0;
+ const sizeText=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
  const list=files.closest('section'), loading=byId('review-loading');
  const finishLoading=()=>{mounting=false;loading.remove();list.setAttribute('aria-busy','false');};
  const yieldForPaint=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
@@ -85,7 +86,7 @@
    byId('detected-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links detected',entries.length):entries.length+' links detected';
    byId('visible-count').textContent=sizeSummary?window.ywdNativeReviewV2.count('{n} links visible',shown.length):shown.length+' links visible';
    if(sizeSummary){
-     sizeSummary.textContent=picked?window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked):'No links selected';
+     sizeSummary.textContent=picked?(captureSize?picked+' selected · '+sizeText(captureSize):window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked)):'No links selected';
      sizeSummary.parentElement.dataset.selected=String(picked>0);
    }
    for(const {row,box,members} of modernGroups){
@@ -119,6 +120,7 @@
  try {
    if(!api)throw Error('Open this review from the desktop app.');
    const model=await api.Review();
+   const capture=Boolean(model.captureId);if(capture){captureSize=Number(model.captureLength)||0;byId('capture-priority-field').hidden=false;document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Confirm destination, queue and priority. Cancel leaves this download unstarted.'}
    if (['cinema','light','cute','black','matrix'].includes(model.theme)) document.documentElement.dataset.theme=model.theme;
    const modern=window.ywdNativeReviewV2?.setup(model);
    if(model.links.length>32)await yieldForPaint();
@@ -161,10 +163,11 @@
        badge.textContent=ext.toUpperCase()||'FILE';format.append(badge);
      }else format.textContent=ext.toUpperCase()||'FILE';
      const size=cell('file-size');size.textContent='—';size.title='Size is not requested before you confirm the download.';
+     if(captureSize){size.textContent=sizeText(captureSize);size.title='Reported size from the anonymous download check.';}
      const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
      cell('source-cell').append(link);
      if(modern){
-       size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';
+       if(!captureSize)size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';
        const identity=document.createElement('span');identity.className='v2-review-identity';
        // Keep the source-cell node for Original; V2 displays source metadata with file identity.
        const source=link.cloneNode(true);identity.append(file,source);label.append(identity);
@@ -192,6 +195,7 @@
    feedback.textContent='';
    for(const q of model.queues)picker.add(new Option(q.name,q.id));
    if(!model.queues.length){picker.add(new Option('No queues', ''));queueHint.textContent='Create a queue in Queues first.';}
+   if(capture)byId('capture-browser-fallback').onclick=async()=>{if(busy)return;busy=true;sync();try{await api.ReleaseCapture();await api.Close()}catch(e){feedback.textContent=String(e?.message||e);busy=false;sync()}};
    const folderLabel=byId('directory');
    folderLabel.textContent=model.directory||'Default download folder';
    if(modern){folderLabel.title=model.directory||'';folderLabel.tabIndex=0;picker.title=picker.selectedOptions[0]?.textContent||'';}
@@ -210,9 +214,11 @@
    async function submit(action){
      const picked=entries.flatMap((e,i)=>e.box.checked?[i]:[]);
      if(busy||!picked.length||(withQueue.checked&&!picker.value))return;
+     if(capture&&(!byId('capture-checksum').reportValidity()||!byId('capture-speed-limit').reportValidity()))return;
+     if(capture&&Number(byId('capture-speed-limit').value)>0&&Number(byId('capture-speed-limit').value)<64){feedback.textContent='Use 0 or at least 64 KiB/s.';return;}
      busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {
-       await api.Confirm({action:withQueue.checked?'queue':'start',picked,directory,queueId:withQueue.checked?picker.value:'',...(action?{duplicateAction:action}:{})});
+       await api.Confirm({action:withQueue.checked?'queue':'start',picked,directory,queueId:withQueue.checked?picker.value:'',...(capture?{priority:byId('capture-priority').value,fileName:byId('capture-filename').value.trim(),sha256:byId('capture-checksum').value.trim(),speedLimitKiB:Number(byId('capture-speed-limit').value)||0}:{}),...(action?{duplicateAction:action}:{})});
        await api.Close();
      } catch(e) {
        const message=String(e?.message||e);

@@ -22,7 +22,7 @@ globalThis.chrome = {
     create:(item,done)=>{menus.push(item);done()},
     onClicked:{addListener:fn=>{onClick=fn}},
   },
-  storage:{local:{get:async()=>({})}},
+  storage:{local:{get:async()=>({}),set:async()=>{}}},
   action:{
     onClicked:{addListener:()=>{}},
     getBadgeText:async()=>currentBadge,

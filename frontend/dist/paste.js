@@ -11,6 +11,15 @@
  const designV2=()=>document.documentElement.dataset.interfaceDesign==='v2';
  const canQueue=()=>browserReview||Boolean(designV2()&&api?.SaveBatch);
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false, browserBatch=false;
+ let captureEnvelope=null, captureCommitted=false;
+ const captureSettings=document.createElement('section');captureSettings.className='next-rule-confirm';captureSettings.hidden=true;
+ const captureInfo=document.createElement('p');captureInfo.textContent='Review this download once in You Want Download. Cancel leaves it unstarted.';
+ const capturePriority=document.createElement('select');capturePriority.id='browser-capture-priority';capturePriority.dataset.nativeSelect='';capturePriority.setAttribute('aria-label','Download priority');
+ for(const [value,title] of [['normal','Normal'],['high','High'],['low','Low']])capturePriority.append(new Option(title,value));
+ const captureLabel=document.createElement('label');captureLabel.append(document.createTextNode('Priority'),capturePriority);
+ const browserFallback=document.createElement('button');browserFallback.type='button';browserFallback.className='secondary-btn';browserFallback.textContent='Use browser download manager';
+ browserFallback.onclick=async()=>{if(!captureEnvelope||submitting)return;submitting=true;sync();try{const result=await call('ReleaseBrowserCapture',captureEnvelope.requestId);if(!['browser','desktop'].includes(result?.state))throw Error('Browser fallback unavailable.');captureCommitted=true;dialog.close();report(result.state==='browser'?'Browser fallback authorized.':'You Want Download already accepted this download.')}catch(e){feedback(e?.message||String(e),true)}finally{submitting=false;sync()}};
+ captureSettings.append(captureInfo,captureLabel,browserFallback);$('paste-feedback').before(captureSettings);
  let rulePreview=null;
  const ruleRegion=document.createElement('section');ruleRegion.id='paste-rule-preview';ruleRegion.hidden=true;ruleRegion.className='next-rule-confirm';
  const ruleCaption=document.createElement('p');ruleCaption.setAttribute('role','status');
@@ -18,7 +27,7 @@
  const ruleLabel=document.createElement('label');ruleLabel.append(ruleChoice,document.createTextNode(' Apply matching smart rules'));
  ruleRegion.append(ruleLabel,ruleCaption);$('paste-feedback').before(ruleRegion);
  ruleChoice.addEventListener('change',()=>{rulePreview=null;ruleCaption.textContent=ruleChoice.checked?'Rules will be previewed before adding a single download.':'Ordinary download workflow; rules will not be applied.'});
- function resetRules(){rulePreview=null;ruleRegion.hidden=true;ruleChoice.checked=true;ruleCaption.textContent='';if(api?.ListSmartRules)void api.ListSmartRules().then(rules=>{if(dialog.open&&rules.some(r=>r.enabled)){ruleRegion.hidden=false;ruleCaption.textContent='Matching rules will be reviewed before a single download is added. Batch downloads use the ordinary workflow.'}}).catch(()=>{})}
+ function resetRules(){rulePreview=null;ruleRegion.hidden=true;ruleChoice.checked=true;ruleCaption.textContent='';if(api?.ListSmartRules)void api.ListSmartRules().then(rules=>{if(dialog.open&&!captureEnvelope&&rules.some(r=>r.enabled)){ruleRegion.hidden=false;ruleCaption.textContent='Matching rules will be reviewed before a single download is added. Batch downloads use the ordinary workflow.'}}).catch(()=>{})}
 
  // The draft lives outside state.items and outside the virtualized viewport.
  // Only the backend may create a download or update counts/queue membership.
@@ -189,7 +198,7 @@
    const marked=defaultRows.filter(r=>r.selected).length;
    const duplicates=rows.filter(r=>r.status==='duplicate').length,invalid=rows.filter(r=>r.status==='invalid').length;
    const locked=lockAll();
-   input.readOnly=locked;
+   input.readOnly=locked||Boolean(captureEnvelope);
    filters.hidden=!browserBatch;filters.disabled=locked;
    review.hidden=rows.length===0;
    const savingQueue=canQueue()&&queueChoice.checked;
@@ -212,7 +221,7 @@
    syncCustomSelect(queuePicker);
    buttonStart.disabled=locked||parsing||selectedRows.length===0||(savingQueue&&noQueue);
    buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
-   const scheduled=!savingQueue&&advancedEligible()&&$('add-schedule').value;
+   const scheduled=!captureEnvelope&&!savingQueue&&advancedEligible()&&$('add-schedule').value;
    const n=selectedRows.length;
    const action=rulePreview&&ruleChoice.checked?(rulePreview.queueId?'Confirm add to queue':'Confirm download with rules'):savingQueue?(n===1?'Add download to queue':n>1?`Add ${n} downloads to queue`:'Add selected to queue'):scheduled?'Schedule download':n===1?'Start download':n>1?`Start ${n} downloads`:'Start selected now';
    buttonStart.title=action;
@@ -367,18 +376,19 @@
    }
  }
  const close=()=>{if(!submitting&&!choosing)dialog.close();};
- async function open(forceClipboard=false,browserUrl='',browserRows=null){
+ async function open(forceClipboard=false,browserUrl='',browserRows=null,capture=null){
    if(window.ywdMiniRestore)await window.ywdMiniRestore();
    if(dialog.open){if(!browserUrl&&!lockAll())input.focus();return false;}
    if(submitting)return false;
    if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
    clearPendingFeedback();
+   captureEnvelope=capture;captureCommitted=false;captureSettings.hidden=!capture;capturePriority.value='normal';if(capture){captureInfo.textContent='Review this download once in You Want Download. Cancel leaves it unstarted.'+(capture.length?' Reported size: '+formatSize(capture.length)+'.':'')}
    browserBatch=Array.isArray(browserRows);
    browserReview=Boolean(browserUrl||browserRows);
    dialog.classList.toggle('browser-batch',browserBatch);
-   dialog.querySelector('.paste-stage').hidden=browserBatch;
-   $('dialog-heading').textContent=browserBatch?'Review browser downloads':'Add URLs';
-   $('paste-heading-description').textContent=browserBatch?'Choose the files you want to download or save to a queue.':'Paste links to review them and start the ones you choose.';
+   dialog.querySelector('.paste-stage').hidden=browserBatch||Boolean(captureEnvelope);
+   $('dialog-heading').textContent=captureEnvelope?'Import download':browserBatch?'Review browser downloads':'Add URLs';
+   $('paste-heading-description').textContent=captureEnvelope?'Choose destination, queue and priority, then confirm the download.':browserBatch?'Choose the files you want to download or save to a queue.':'Paste links to review them and start the ones you choose.';
    dialog.querySelector('.paste-heading [data-paste-dismiss]').setAttribute('aria-label',browserBatch?'Close browser download review':'Close Add URLs');
    batchMode.hidden=!canQueue();
    form.reset();folderOverride='';rows=[];groups=[];rowsUI.replaceChildren();
@@ -397,7 +407,7 @@
    currentCheck=null;submitting=choosing=false;
    resetAdvanced();parsing=false;feedback('');sync();
    const token=++generation;
-   dialog.showModal();resetRules();if(!browserBatch)input.focus();
+   dialog.showModal();resetRules();if(captureEnvelope){ruleRegion.hidden=true;capturePriority.focus();$('add-schedule').closest('label').hidden=true}else { $('add-schedule').closest('label').hidden=false;if(!browserBatch)input.focus();}
    if(browserRows){
      input.value=browserRows.map(row=>row.url).join('\n');
      rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=false;return row});
@@ -412,7 +422,7 @@
      // can change a signed link. Submission still validates on the backend.
      rows=[rowUI({url:browserUrl,status:'valid'},0)];
      sync();
-     if(window.ywdNextInspectAdd)void window.ywdNextInspectAdd(browserUrl,()=>dialog.open&&generation===token);
+     if(!captureEnvelope&&window.ywdNextInspectAdd)void window.ywdNextInspectAdd(browserUrl,()=>dialog.open&&generation===token);
      return true;
    }
    if(!forceClipboard&&(state.settings.autoPaste===false||(designV2()&&!preview&&!historyBoot.settingsReady)))return true;
@@ -456,6 +466,11 @@
    await window.ywdStartupReady;
    return open(false,url);
  };
+ window.openYwdCapturedLink=async envelope=>{
+   if(!envelope||typeof envelope.requestId!=='string'||!Array.isArray(envelope.links)||envelope.links.length!==1)return false;
+   await window.ywdStartupReady;
+   return open(false,envelope.links[0],null,envelope);
+ };
  window.openYwdBrowserBatch=async urls=>{
    if(!api?.ReviewBatch||!api?.AddReviewedDownloads)return false;
    await window.ywdStartupReady;
@@ -474,6 +489,7 @@
    // A previous close event can be queued when the keyboard immediately reopens the dialog.
    if(dialog.open)return;
    clearTimeout(timer);generation++;currentCheck=null;parsing=false;
+   const canceled=captureEnvelope;captureEnvelope=null;captureSettings.hidden=true;if(canceled&&!captureCommitted&&!submitting&&api?.CancelBrowserCapture)void api.CancelBrowserCapture(canceled.requestId).catch(e=>report(e?.message||String(e)));
  });
  dialog.querySelectorAll('[data-paste-dismiss]').forEach(button=>button.addEventListener('click',close));
  input.addEventListener('input',scheduleReview);
@@ -535,7 +551,7 @@
      if(!dialog.open||generation!==token)return;
    }
    const single=advancedEligible()&&!(canQueue()&&queueChoice.checked);
-   const schedule=$('add-schedule'), startAt=single?schedule.value:'';
+   const schedule=$('add-schedule'), startAt=single&&!captureEnvelope?schedule.value:'';
    let scheduledAt='';
    if(startAt){
      const date=new Date(startAt);
@@ -569,7 +585,7 @@
     }else smart={download:request,context,previewFingerprint:rulePreview.fingerprint};
    }
 
-   const background=designV2()&&!preview, submittedView=view;
+   const background=designV2()&&!preview&&!captureEnvelope, submittedView=view;
    submitting=true;feedback('');sync();
    if(background){
      dialog.close('pending');
@@ -577,6 +593,12 @@
      pendingFeedback('Waiting for confirmation…');
    }
    try{
+     if(captureEnvelope){
+       if(!api?.ConfirmBrowserCapture)throw Error('Browser capture acceptance is not available in this build.');
+       const captured=await call('ConfirmBrowserCapture',captureEnvelope.requestId,{directory:data.directory,fileName:data.fileName,sha256:data.sha256,duplicateAction:data.duplicateAction||'',priority:capturePriority.value,queueId:canQueue()&&queueChoice.checked?queuePicker.value:''});
+       if(captured?.state!=='desktop')throw Error('Browser capture was not accepted.');
+       captureCommitted=true;if(dialog.open)dialog.close();clearPendingFeedback();switchView('all');report('Browser download accepted by You Want Download.');return;
+     }
      if(smart){const applied=await call('AddSmartDownload',smart);if(!applied?.id)throw Error('Smart rule did not return a download ID.');if(dialog.open)dialog.close();clearPendingFeedback();switchView('all');report(applied.warnings?.length?applied.warnings.join(' · '):'Download added with confirmed smart rules.');return;}
      if(canQueue()&&queueChoice.checked){
        const queueId=queuePicker.value;

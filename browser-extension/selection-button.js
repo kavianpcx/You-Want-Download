@@ -22,6 +22,9 @@
   const options = {signal:listeners.signal};
   globalThis[key] = listeners;
   const bubbleKey = 'ywd-selection-popup';
+  const captureKey = 'ywd-capture-mode';
+  let captureMode=chrome.storage?.local?null:'ask';
+  const modeOf=value=>['ask','automatic','browser'].includes(value)?value:'ask';
   // The DOM outlives an extension Reload. A narrowly named marker lets the
   // new script remove old copies without touching unrelated page controls.
   const surfaceAttr='data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm';
@@ -46,7 +49,7 @@
   let pendingReview, scanFrame=0, positionFrame=0, scannedPoints=[], anchors=[], anchorBox, lastView;
   let directStatus, inFlight, selectChord = false, selectDeadline = 0, pinned, drag;
   // Only short-lived per-document suppression, not permanent URL deduplication.
-  const recentDirect = new Map(), repeatMs=1600, unconfirmedMs=30000;
+  const recentDirect = new Map(), pendingCaptures=new Map(), repeatMs=1600, unconfirmedMs=30000;
   function directRequestId() {
     // randomUUID is restricted to secure contexts; opted-in HTTP tabs still
     // have cryptographically secure getRandomValues.
@@ -75,12 +78,14 @@
   if (chrome.storage?.local && chrome.storage?.onChanged) {
     let changed = false;
     const onChanged = (changes, area) => {
+      if(area==='local'&&changes[captureKey])captureMode=modeOf(changes[captureKey].newValue);
       if (area === 'local' && changes[bubbleKey]) {
         changed = true;
         applyPopup(changes[bubbleKey].newValue);
       }
     };
     chrome.storage.onChanged.addListener(onChanged);
+    chrome.storage.local.get([captureKey,bubbleKey]).then(values=>{if(captureMode===null)captureMode=values[captureKey]===undefined&&values[bubbleKey]===false?'browser':modeOf(values[captureKey]);}).catch(()=>{captureMode='browser'});
     chrome.storage.local.get(bubbleKey).then(values => {
       if (!changed && !listeners.signal.aborted) applyPopup(values[bubbleKey]);
     }).catch(() => {});
@@ -414,9 +419,9 @@
       position(getSelection());
     });
   }
-  function browserFallback(link, url, download, reason) {
-    if(!isCurrent() || !popupEnabled)return;
-    const unsure=!['rejected','unavailable','disabled'].includes(reason);
+  function browserFallback(link, url, download, reason, entry=null) {
+    if(!isCurrent())return;
+    const waiting=reason==='waiting',unsure=reason!=='browser';
     const rect=link.getBoundingClientRect();
     resetSurfaces(host);
     const box=document.createElement('span');
@@ -424,25 +429,104 @@
     box.style.cssText='all:initial!important;position:fixed!important;z-index:2147483647!important';
     const shadow=box.attachShadow({mode:'closed'});
     const sheet=new CSSStyleSheet();
-    sheet.replaceSync('div{display:flex;align-items:center;gap:7px;padding:6px 8px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;font:12px system-ui,sans-serif;max-width:calc(100vw - 30px);box-shadow:0 3px 12px #0e162a70} a{color:#c3e1ff;white-space:nowrap}button{font:inherit;color:#fff;background:none;border:0;font-size:15px;cursor:pointer}');
+    sheet.replaceSync('div{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding:6px 8px;background:#1a2537;color:#fff;border:1px solid #536e9a;border-radius:6px;font:12px system-ui,sans-serif;max-width:calc(100vw - 30px);box-shadow:0 3px 12px #0e162a70} span{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}a{color:#c3e1ff;white-space:nowrap}button{font:inherit;color:#fff;background:none;border:0;font-size:15px;cursor:pointer}');
     shadow.adoptedStyleSheets=[sheet];
     const panel=document.createElement('div');panel.setAttribute('role','group');panel.setAttribute('aria-label','Download handoff unavailable');
     const text=document.createElement('span');
-    text.textContent=unsure?'Desktop receipt not confirmed. Check You Want Download before retrying.':'Desktop unavailable.';
+    text.textContent=waiting?'Waiting for desktop review. Open You Want Download if it is closed.':unsure?'Desktop receipt not confirmed. Check You Want Download before retrying.':'This link could not be captured safely.';
     const open=document.createElement('a');open.href=url;open.textContent='Open in browser';
     if(link.referrerPolicy)open.referrerPolicy=link.referrerPolicy;
     if(link.relList.contains('noreferrer'))open.rel='noreferrer';
     if(download!==null)open.setAttribute('download',download);
     const close=document.createElement('button');close.type='button';close.append(glyph('M6 6l12 12M18 6 6 18'));close.setAttribute('aria-label','Dismiss');
-    panel.append(text);if(!unsure)panel.append(open);panel.append(close);shadow.append(panel);document.documentElement.append(box);directStatus=box;
+    panel.append(text);if(!unsure)panel.append(open);
+    if(unsure&&entry){
+      const release=document.createElement('button');release.type='button';release.textContent='Use browser instead';release.style.fontSize='12px';
+      release.addEventListener('click',async e=>{
+        if(!e.isTrusted||entry.checking)return;
+        release.disabled=true;entry.checking=true;
+        try{
+          const answer=await chrome.runtime.sendMessage({type:'ywd-capture-release',id:entry.id,url:entry.url});
+          if(['browser','cancelled','desktop'].includes(answer?.state))resolveCapture(entry,answer.state);
+          else text.textContent='Desktop has not released this download. Check You Want Download.';
+        }catch{text.textContent='Could not confirm release. Check You Want Download.';}
+        finally{entry.checking=false;release.disabled=false;}
+      });
+      panel.append(release);
+    }
+    panel.append(close);shadow.append(panel);document.documentElement.append(box);directStatus=box;
     box.style.setProperty('left',Math.max(6,Math.min(innerWidth-panel.offsetWidth-6,rect.left))+'px','important');
     box.style.setProperty('top',Math.max(6,Math.min(innerHeight-panel.offsetHeight-6,rect.bottom+5))+'px','important');
     close.addEventListener('click',e=>{if(e.isTrusted)box.remove()});
     // A real click on the link now performs the browser's normal action.
     open.addEventListener('click',e=>{if(!e.isTrusted)e.preventDefault();});
+    return box;
+  }
+  // The gesture is explicit, but the file must also be suitable for an
+  // anonymous direct GET. A same-origin credential-omitted HEAD sends no
+  // browser cookies, never follows redirects and transfers no file body.
+  const allowedDownloadMimes=new Set(['application/octet-stream','application/pdf','application/zip','application/x-zip-compressed','application/x-7z-compressed','application/vnd.rar','application/x-rar-compressed','application/x-msdownload','application/x-msi','application/gzip','application/x-gzip','application/x-tar','application/x-bzip2','application/x-xz','application/zstd','application/x-iso9660-image','application/vnd.android.package-archive','application/x-apple-diskimage','application/x-debian-package','application/x-rpm','application/msword','application/vnd.ms-powerpoint','application/vnd.ms-excel','application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/vnd.openxmlformats-officedocument.presentationml.presentation','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','application/epub+zip']);
+  const allowedMediaMime=m=>/^(?:audio|video|image)\/[a-z0-9!#$&^_.+-]+$/i.test(m)&&m!=='image/svg+xml';
+  async function proveCapture(url){
+    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),3500);
+    try{
+      const response=await fetch(url,{method:'HEAD',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:abort.signal});
+      if(response.status!==200||response.url!==url||response.redirected||response.headers.has('vary')||response.headers.has('content-range')||response.headers.has('location'))return null;
+      const coding=response.headers.get('content-encoding');
+      if(coding&&coding.toLowerCase()!=='identity')return null;
+      const rawLength=response.headers.get('content-length'),length=Number(rawLength);
+      if(!/^([1-9]\d{0,14})$/.test(rawLength||'')||!Number.isSafeInteger(length)||length<=0)return null;
+      const mime=(response.headers.get('content-type')||'').split(';',1)[0].trim().toLowerCase();
+      const disposition=response.headers.get('content-disposition')||'',attachment=/^attachment(?:;|$)/i.test(disposition.trim());
+      if(mime==='text/html'||mime==='application/xhtml+xml'||mime==='application/json'||
+         !attachment&&!allowedDownloadMimes.has(mime)&&!allowedMediaMime(mime))return null;
+      const tag=response.headers.get('etag')||'',etag=/^"[!#-~]{1,253}"$/.test(tag)?tag:'';
+      return {length,etag,mime,attachment};
+    }catch{return null;}finally{clearTimeout(timer);}
+  }
+  function resolveCapture(entry,state){
+    if(!isCurrent()||pendingCaptures.get(entry.key)!==entry)return;
+    if(state==='browser'||state==='cancelled'||state==='desktop'){
+      pendingCaptures.delete(entry.key);rememberDirect(entry.key,repeatMs);entry.notice?.remove();
+      // A user cancellation is terminal. It never authorizes browser replay.
+      if(state==='browser')browserFallback(entry.anchor,entry.url,entry.download,'browser');
+      return;
+    }
+    if(state==='unconfirmed'&&!entry.noticeShown){
+      entry.noticeShown=true;entry.notice=browserFallback(entry.anchor,entry.url,entry.download,'unconfirmed',entry);
+    }
+  }
+  async function checkCapture(entry){
+    if(entry.checking||pendingCaptures.get(entry.key)!==entry||!isCurrent())return;
+    entry.checking=true;
+    try{
+      const latest=await chrome.runtime.sendMessage({type:'ywd-capture-status',id:entry.id,url:entry.url});
+      resolveCapture(entry,latest?.state||'unconfirmed');
+    }catch{resolveCapture(entry,'unconfirmed');}finally{entry.checking=false;}
+  }
+  // Ask has no extra confirmation. If the desktop does not present itself
+  // promptly, provide a small status with a deliberate release request.
+  // Automatic follows its short acceptance window. Neither polls forever or
+  // replays a browser action; an authorized browser terminal is required.
+  function watchCapture(entry,attempt=0){
+    if(!isCurrent()||pendingCaptures.get(entry.key)!==entry)return;
+    const schedule=entry.mode==='automatic'?[1000,2000,2000,3000,4000,5000,10000]:[1000,3000,7000,15000,30000];
+    if(attempt>=schedule.length){
+      if(!entry.notice)entry.notice=browserFallback(entry.anchor,entry.url,entry.download,'waiting',entry);
+      return;
+    }
+    setTimeout(async()=>{
+      if(!isCurrent()||pendingCaptures.get(entry.key)!==entry)return;
+      await checkCapture(entry);
+      if(pendingCaptures.get(entry.key)!==entry)return;
+      if((entry.mode==='ask'?attempt>=1:attempt>=2)&&!entry.notice){
+        entry.notice=browserFallback(entry.anchor,entry.url,entry.download,'waiting',entry);
+      }
+      watchCapture(entry,attempt+1);
+    },schedule[attempt]);
   }
   window.addEventListener('click',async e=>{
-    if(!isCurrent() || !popupEnabled || globalThis.__ywdDirectClicks!==true || !e.isTrusted || e.defaultPrevented || !e.cancelable || e.button!==0 ||
+    if(!isCurrent() || !e.isTrusted || e.defaultPrevented || !e.cancelable || e.button!==0 ||
         e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
     const anchor=e.composedPath().find(node=>node instanceof HTMLAnchorElement);
     if(!anchor || anchor.getRootNode()!==document || !anchor.hasAttribute('href') ||
@@ -459,7 +543,7 @@
     const download=anchor.getAttribute('download');
     // Do not export signed or opaque endpoints, browser-created downloads,
     // fragments, or unusual ports on an automatic opt-in click.
-    if(/[?#]/.test(url) || parsed.port || !(filePath.test(parsed.pathname)||splitArchive.test(parsed.pathname)))return;
+    if(download===null||parsed.origin!==current.origin||/[?#]/.test(url)||parsed.port||!(filePath.test(parsed.pathname)||splitArchive.test(parsed.pathname)))return;
     const sel=getSelection();
     if(sel&&!sel.isCollapsed&&sel.toString().trim())return;
     const key=parsed.href;
@@ -469,29 +553,35 @@
       // handler must not start a parallel transfer before the desktop reply.
       e.stopImmediatePropagation();
     };
+    if(pendingCaptures.has(key)){
+      suppress();void checkCapture(pendingCaptures.get(key));return;
+    }
     if(inFlight===key || (recentDirect.get(key)||0)>performance.now()){
       suppress();
       return;
     }
-    if(inFlight)return; // a different link stays browser-owned
+    if(!captureMode||captureMode==='browser'||globalThis.__ywdDirectClicks===false)return;
+    if(inFlight||pendingCaptures.size>=16)return; // additional distinct links stay browser-owned
     let requestId;
     try{requestId=directRequestId();}catch{return;} // no ownership without a request identity
     suppress();
     directStatus?.remove();
     inFlight=key;
     try{
-      const response=await chrome.runtime.sendMessage({type:'ywd-inline-click',links:[url],requestId});
-      if(response?.ok)rememberDirect(key,repeatMs);
-      else {
-        const reason=response?.reason;
-        if(!['rejected','unavailable','disabled'].includes(reason))rememberDirect(key,unconfirmedMs);
-        browserFallback(anchor,url,download,reason);
+      const mode=captureMode,proof=await proveCapture(url);
+      if(!proof||captureMode!==mode||globalThis.__ywdDirectClicks===false){
+        browserFallback(anchor,url,download,'browser');return;
       }
+      const response=await chrome.runtime.sendMessage({type:'ywd-capture',id:requestId,url,mode,...proof});
+      const entry={id:response?.id||requestId,key,url,anchor,download,mode,checking:false};
+      pendingCaptures.set(key,entry);
+      resolveCapture(entry,response?.state||'unconfirmed');
+      if(pendingCaptures.get(key)===entry)watchCapture(entry);
     }catch{
       // The worker may have completed the handoff before the reply was lost.
       // Never replay it in the browser or ask the user to guess that it failed.
-      rememberDirect(key,unconfirmedMs);
-      browserFallback(anchor,url,download,'unconfirmed');
+      const entry={id:requestId,key,url,anchor,download,mode:captureMode,checking:false};
+      pendingCaptures.set(key,entry);resolveCapture(entry,'unconfirmed');watchCapture(entry);
     }
     finally{inFlight=null;}
   },{...options,capture:true});
@@ -542,7 +632,7 @@
   window.addEventListener('pagehide',e=>{if(!e.persisted)listeners.abort();},options);
   listeners.signal.addEventListener('abort',()=>{
     cancelAnimationFrame(scanFrame);cancelAnimationFrame(positionFrame);
-    host?.remove();directStatus?.remove();controller.remove();
+    pendingCaptures.clear();host?.remove();directStatus?.remove();controller.remove();
     if(globalThis.__ywdReviewNotice===updateNotice)delete globalThis.__ywdReviewNotice;
     if(globalThis[key]===listeners)delete globalThis[key];
   },{once:true});

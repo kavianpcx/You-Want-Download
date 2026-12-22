@@ -231,8 +231,9 @@ Function ${Prefix}NovaOutcome
       !insertmacro NovaSurface 5% 44% 90% 30% ${NOVA_CARD} 22
     !else
       !insertmacro NovaSurfaceText 8% 49% 84% 7% "Preserved on this computer" ${NOVA_FG} $NovaLabelFont
-      !insertmacro NovaSurfaceText 8% 58% 84% 7% "Downloads, history, queues, settings and resumable data." ${NOVA_DIM} $NovaBodyFont
-      !insertmacro NovaSurface 5% 45% 90% 24% ${NOVA_CARD} 22
+      !insertmacro NovaSurfaceText 8% 58% 84% 7% "Downloads, history, queues, settings and partial/temporary data." ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurfaceText 8% 67% 84% 7% "Optional external media tools are untouched." ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurface 5% 45% 90% 33% ${NOVA_CARD} 22
     !endif
   ${Else}
     ${NSD_SetText} $0 "&Close"
@@ -296,9 +297,10 @@ Function un.NovaConfirm
   Pop $R0
   !insertmacro NovaColorField $R0
   SendMessage $R0 ${EM_SETREADONLY} 1 0
-  !insertmacro NovaSurfaceText 8% 69% 84% 7% "Remove: application, shortcuts and owned browser registration." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaSurfaceText 8% 78% 84% 8% "Keep: downloads, history, queues, settings and resumable data." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaSurface 5% 43% 90% 46% ${NOVA_CARD} 22
+  !insertmacro NovaSurfaceText 8% 66% 84% 7% "Remove: installed app, shortcuts and owned browser registration." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurfaceText 8% 74% 84% 7% "Keep: downloads, history, queues, settings and partial/temporary data." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurfaceText 8% 82% 84% 7% "Optional external media tools are untouched." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurface 5% 43% 90% 50% ${NOVA_CARD} 22
   GetDlgItem $0 $HWNDPARENT 1
   ${NSD_SetText} $0 "&Uninstall"
   !insertmacro NovaButton $0 2
@@ -544,11 +546,11 @@ Function NovaDiskSpace
   IntOp $3 $3 + 1023
   IntOp $3 $3 / 1024
   ${If} $1 == 0
-    ${NSD_SetText} $NovaDisk "Required: $3 MiB   |   Available: Could not check this path."
+    ${NSD_SetText} $NovaDisk "Required: $3 MiB (estimate)   |   Available: Could not check this path."
   ${Else}
     System::Int64Op $2 / 1048576
     Pop $2
-    ${NSD_SetText} $NovaDisk "Required: $3 MiB   |   Available: $2 MiB"
+    ${NSD_SetText} $NovaDisk "Required: $3 MiB (estimate)   |   Available: $2 MiB"
   ${EndIf}
 FunctionEnd
 

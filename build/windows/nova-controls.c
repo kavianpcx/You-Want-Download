@@ -534,11 +534,45 @@ static LRESULT CALLBACK progressStatus(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_
     return DefSubclassProc(w,msg,wp,lp);
 }
 
+/* NSIS's original Show details command is one-way: it hides its own
+   button. Retain the real engine-owned list view and logs, but intercept
+   only the explicit user disclosure command to permit both directions.
+   No timer, synthetic progress, added extraction or installation delay. */
+static LRESULT CALLBACK detailsToggleParent(HWND page,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
+    HWND button=(HWND)data;
+    if(msg==WM_COMMAND && LOWORD(wp)==1027 && HIWORD(wp)==BN_CLICKED && (HWND)lp==button) {
+        HWND log=GetDlgItem(page,1016);
+        if(IsWindow(button)&&IsWindow(log)) {
+            BOOL expanded=(GetWindowLongPtrW(log,GWL_STYLE)&WS_VISIBLE)!=0;
+            ShowWindow(log,expanded?SW_HIDE:SW_SHOW);
+            SetWindowTextW(button,expanded?L"Show details":L"Hide details");
+            // Focus remains on the same live HWND; stock TAB and Space work.
+            if(!expanded) {
+                LRESULT count=SendMessageW(log,LVM_GETITEMCOUNT,0,0);
+                if(count>0)SendMessageW(log,LVM_ENSUREVISIBLE,count-1,FALSE);
+            }
+            InvalidateRect(page,NULL,TRUE);
+            InvalidateRect(button,NULL,TRUE);
+            return 0;
+        }
+    }
+    if(msg==WM_NCDESTROY)RemoveWindowSubclass(page,detailsToggleParent,token);
+    return DefSubclassProc(page,msg,wp,lp);
+}
+static int prepareDetailsToggle(HWND button) {
+    HWND page=GetParent(button),log=GetDlgItem(page,1016);
+    if(GetDlgCtrlID(button)!=1027||!IsWindow(log))return 0;
+    if(!SetWindowSubclass(page,detailsToggleParent,3,(DWORD_PTR)button))return 0;
+    SetWindowTextW(button,(GetWindowLongPtrW(log,GWL_STYLE)&WS_VISIBLE)?L"Hide details":L"Show details");
+    return 1;
+}
+
 int WINAPI NovaStyle(HWND w, int kind) {
     HMODULE module;
-    if(!IsWindow(w) || kind<SECONDARY || kind>11)return 0;
+    if(!IsWindow(w) || kind<SECONDARY || kind>12)return 0;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
                          (LPCWSTR)(ULONG_PTR)NovaStyle,&module))return 0;
+    if(kind==12)return prepareDetailsToggle(w);
     if(kind==11) {
         WCHAR current[32];
         if(!SetWindowSubclass(w,progressStatus,1,0))return 0;

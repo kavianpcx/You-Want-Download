@@ -54,6 +54,8 @@ type RouteUsage struct {
 }
 
 type Job struct {
+	ExpectedMediaBytes  int64                `json:"expectedMediaBytes,omitempty"`
+	BrowserCapture      *BrowserCapturePin   `json:"browserCapture,omitempty"`
 	MediaIdentity       string               `json:"mediaIdentity,omitempty"`
 	SpeedLimitKiB       int                  `json:"speedLimitKiB,omitempty"`
 	FirstRequested      bool                 `json:"firstRequested,omitempty"`
@@ -108,45 +110,47 @@ type Snapshot struct {
 	Settings        Settings        `json:"settings"`
 }
 type AddRequest struct {
-	MediaIdentity   string `json:"mediaIdentity,omitempty"`
-	SpeedLimitKiB   int    `json:"speedLimitKiB,omitempty"`
-	Priority        string `json:"priority,omitempty"`
-	QueueID         string `json:"queueId,omitempty"`
-	PublicMedia     bool   `json:"publicMedia,omitempty"`
-	DuplicateAction string `json:"duplicateAction,omitempty"`
-	URL             string `json:"url"`
-	FileName        string `json:"fileName"`
-	Directory       string `json:"directory"`
-	ScheduledAt     string `json:"scheduledAt"`
-	SHA256          string `json:"sha256"`
+	ExpectedMediaBytes int64  `json:"expectedMediaBytes,omitempty"`
+	MediaIdentity      string `json:"mediaIdentity,omitempty"`
+	SpeedLimitKiB      int    `json:"speedLimitKiB,omitempty"`
+	Priority           string `json:"priority,omitempty"`
+	QueueID            string `json:"queueId,omitempty"`
+	PublicMedia        bool   `json:"publicMedia,omitempty"`
+	DuplicateAction    string `json:"duplicateAction,omitempty"`
+	URL                string `json:"url"`
+	FileName           string `json:"fileName"`
+	Directory          string `json:"directory"`
+	ScheduledAt        string `json:"scheduledAt"`
+	SHA256             string `json:"sha256"`
 }
 type Engine struct {
-	mu                  sync.Mutex
-	saveMu              sync.Mutex
-	cleanupWorkMu       sync.Mutex
-	cleanupPreview      *temporaryPreviewState
-	jobs                []*Job
-	browserPreparations []browserPreparation
-	queues              []DownloadQueue
-	settings            Settings
-	trafficMode         string
-	trafficProfiles     TrafficProfiles
-	priorityCursor      int
-	firstAdmission      bool
-	stateFile           string
-	downloadDir         string
-	active              map[string]context.CancelFunc
-	pendingCleanup      map[string]*temporaryCleanup
-	cleanupSignal       chan struct{}
-	signal              chan struct{}
-	done                chan struct{}
-	wg                  sync.WaitGroup
-	onChange            func()
-	onFinalFailure      func(FinalFailure)
-	lastEvent           atomic.Int64
-	routeCursor         atomic.Uint64
-	closed              bool
-	freezingForUpdate   bool
+	mu                       sync.Mutex
+	saveMu                   sync.Mutex
+	cleanupWorkMu            sync.Mutex
+	cleanupPreview           *temporaryPreviewState
+	jobs                     []*Job
+	browserPreparations      []browserPreparation
+	browserCaptureAdmissions []browserCaptureAdmission
+	queues                   []DownloadQueue
+	settings                 Settings
+	trafficMode              string
+	trafficProfiles          TrafficProfiles
+	priorityCursor           int
+	firstAdmission           bool
+	stateFile                string
+	downloadDir              string
+	active                   map[string]context.CancelFunc
+	pendingCleanup           map[string]*temporaryCleanup
+	cleanupSignal            chan struct{}
+	signal                   chan struct{}
+	done                     chan struct{}
+	wg                       sync.WaitGroup
+	onChange                 func()
+	onFinalFailure           func(FinalFailure)
+	lastEvent                atomic.Int64
+	routeCursor              atomic.Uint64
+	closed                   bool
+	freezingForUpdate        bool
 }
 
 func New(stateFile, downloadDir string) *Engine {
@@ -215,6 +219,13 @@ func (e *Engine) Init() error {
 		}
 		e.firstAdmission = stored.FirstAdmission
 		e.queues = stored.Queues
+		if len(stored.BrowserCaptureAdmissions) <= captureReceiptLimit {
+			for _, r := range stored.BrowserCaptureAdmissions {
+				if r.valid() {
+					e.browserCaptureAdmissions = append(e.browserCaptureAdmissions, r)
+				}
+			}
+		}
 		if len(stored.BrowserPreparations) <= browserHandoffLimit {
 			e.browserPreparations = stored.BrowserPreparations
 		}
@@ -290,6 +301,10 @@ func (e *Engine) snapshotLocked(withTransferDiagnostics bool) Snapshot {
 	for _, j := range e.jobs {
 		cp := *j
 		normalizeVerification(&cp)
+		if j.BrowserCapture != nil {
+			x := *j.BrowserCapture
+			cp.BrowserCapture = &x
+		}
 		if j.BrowserPin != nil {
 			x := *j.BrowserPin
 			cp.BrowserPin = &x
@@ -327,7 +342,7 @@ func (e *Engine) save() error {
 
 func (e *Engine) saveLocked() error {
 	// Keep history compact: this index stores records, never download payloads.
-	snapshot := downloadState{Snapshot: e.snapshotLocked(false), BrowserPreparations: e.browserPreparations}
+	snapshot := downloadState{Snapshot: e.snapshotLocked(false), BrowserPreparations: e.browserPreparations, BrowserCaptureAdmissions: e.browserCaptureAdmissions}
 	for _, r := range e.pendingCleanup {
 		snapshot.TemporaryCleanup = append(snapshot.TemporaryCleanup, r)
 	}
@@ -433,7 +448,11 @@ func (e *Engine) uniqueTargetLocked(dir, name string) (string, error) {
 	}
 	return "", errors.New("destination filename exhausted")
 }
-func (e *Engine) Add(arg AddRequest) (string, error) {
+func (e *Engine) Add(arg AddRequest) (string, error) { return e.add(arg, nil) }
+func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error) {
+	if !validExpectedMediaBytes(arg.PublicMedia, arg.ExpectedMediaBytes) {
+		return "", errExpectedMediaBytes
+	}
 	if arg.MediaIdentity != "" && (!arg.PublicMedia || !validMediaIdentity(arg.MediaIdentity)) {
 		return "", errors.New("media identity requires a guarded resolved media request")
 	}
@@ -462,6 +481,11 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 	e.mu.Lock()
 	settings := e.settings
 	e.mu.Unlock()
+	if capture != nil {
+		if err := validateCaptureRoute(link, settings); err != nil {
+			return "", err
+		}
+	}
 	if arg.PublicMedia {
 		if err := validatePublicMediaTransfer(link, settings); err != nil {
 			return "", err
@@ -496,6 +520,19 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 	}
 	id := newID()
 	err = e.queueChange(func() error {
+		if capture != nil {
+			previous, exists, err := e.captureReceiptLocked(capture.ID, capture.URL)
+			if err != nil {
+				return err
+			}
+			if exists {
+				id = previous
+				return nil
+			}
+			if err = validateCaptureRoute(capture.URL, e.settings); err != nil {
+				return err
+			}
+		}
 		position := 0
 		if arg.QueueID != "" {
 			i := e.queueIndexLocked(arg.QueueID)
@@ -517,16 +554,40 @@ func (e *Engine) Add(arg AddRequest) (string, error) {
 				return err
 			}
 		}
-		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, MediaIdentity: arg.MediaIdentity, SpeedLimitKiB: arg.SpeedLimitKiB, Priority: storedPriority(arg.Priority), FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
+		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, ExpectedMediaBytes: arg.ExpectedMediaBytes, MediaIdentity: arg.MediaIdentity, SpeedLimitKiB: arg.SpeedLimitKiB, Priority: storedPriority(arg.Priority), FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
 		if arg.QueueID != "" {
 			j.QueueID, j.QueuePosition, j.QueueHeld, j.Status = arg.QueueID, position, true, "held"
+		}
+		if arg.ExpectedMediaBytes > 0 {
+			expected := arg.ExpectedMediaBytes
+			j.Total = &expected
+		}
+		if capture != nil {
+			pin := *capture
+			j.BrowserCapture = &pin
+			j.Total = &pin.Length
+			j.Validator = pin.ETag
 		}
 		setNewTransferLayout(j)
 		normalizeVerification(j)
 		old := e.jobs
+		oldReceipts := e.browserCaptureAdmissions
+		if capture != nil {
+			keep := make([]browserCaptureAdmission, 0, len(oldReceipts)+1)
+			for _, r := range oldReceipts {
+				if time.Since(r.At) <= captureReceiptTTL {
+					keep = append(keep, r)
+				}
+			}
+			if len(keep) >= captureReceiptLimit {
+				return errors.New("browser admission receipt limit reached")
+			}
+			e.browserCaptureAdmissions = append(keep, browserCaptureAdmission{ID: capture.ID, JobID: id, Digest: captureDigest(capture.URL), At: time.Now().UTC()})
+		}
 		e.jobs = append([]*Job{j}, e.jobs...)
 		if err := e.saveLocked(); err != nil {
 			e.jobs = old
+			e.browserCaptureAdmissions = oldReceipts
 			return err
 		}
 		return nil
@@ -1006,6 +1067,9 @@ func (e *Engine) download(ctx context.Context, j *Job) error {
 	ctx = context.WithValue(ctx, transferMeterKey{}, meter)
 	mirror := j.MirrorURL != ""
 	e.mu.Unlock()
+	if j.BrowserCapture != nil {
+		return e.downloadCapturedBrowserFile(ctx, j, settings)
+	}
 	if j.PublicMedia {
 		return e.downloadPublicMedia(ctx, j, settings)
 	}
@@ -1898,6 +1962,10 @@ func (e *Engine) Get(id string) (*Job, error) {
 		return nil, err
 	}
 	cp := *j
+	if j.BrowserCapture != nil {
+		pin := *j.BrowserCapture
+		cp.BrowserCapture = &pin
+	}
 	normalizeVerification(&cp)
 	cp.CleanupPending = e.pendingCleanup[j.ID] != nil
 	cp.TransferDiagnostics = j.transferMeter.snapshot()

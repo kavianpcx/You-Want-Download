@@ -165,6 +165,129 @@ def exercise_one_popup(page, port):
     print("PASS: one popup across duplicate injection and Reload, shared status, close, and drag without changing selection or sending")
 
 
+def exercise_capture(page):
+    # Controlled origin is routed inside Chromium, never contacted externally.
+    # This proves actual click + fetch + packet, not live service support.
+    base="https://capture.example.org"
+    requests=[]
+    fixture="""<!doctype html><meta charset=utf-8><title>Explicit direct files</title>
+    <style>a{display:block;margin:10px;padding:4px;font:16px Arial}</style>
+    <a id="direct" download href="/safe.zip">Explicit download</a>
+    <a id="nav" href="/ordinary.zip">Ordinary page navigation</a>
+    <a id="vary" download href="/vary.zip">Cookie-varying download</a>
+    <a id="auth" download href="/auth.zip">Authenticated download</a>
+    <a id="uncertain" download href="/uncertain.zip">Uncertain review</a>
+    <a id="declined" download href="/declined.zip">Canceled review</a>
+    <a id="automatic" download href="/automatic.zip">Automatic capture</a>
+    <a id="waiting" download href="/waiting.zip">Waiting for desktop</a>
+    <a id="browser" download href="/browser.zip">Browser-only download</a>"""
+    def route_handler(route):
+        req=route.request
+        path=req.url.split(base,1)[-1]
+        if path=="/page":return route.fulfill(status=200,content_type="text/html",body=fixture)
+        requests.append((req.method,path,req.all_headers()))
+        if path=="/auth.zip" and req.method=="HEAD":return route.fulfill(status=401)
+        headers={"content-type":"application/zip","content-disposition":"attachment; filename=test.zip","content-length":"16","etag":'"fixture"'}
+        if path=="/vary.zip" and req.method=="HEAD":headers["vary"]="Cookie"
+        if req.method=="HEAD":return route.fulfill(status=200,headers=headers)
+        return route.fulfill(status=200,headers=headers,body=b"x"*16)
+    page.route(base+"/**",route_handler)
+    page.goto(base+"/page")
+    page.context.add_cookies([{"name":"private_fixture","value":"sentinel","domain":"capture.example.org","path":"/"}])
+    page.evaluate("""() => {
+      window.sentCapture=[];window.statusChecks=[];window.captureStates={};window.normalClicks=[];window.captureSetting='ask';window.captureReply='pending';
+      const original=Element.prototype.attachShadow;window.captureShadows=[];
+      Element.prototype.attachShadow=function(o){const root=original.call(this,o);captureShadows.push(root);return root};
+      window.chrome ||= {};
+      window.chrome.storage={local:{get:async()=>({'ywd-selection-popup':true,'ywd-capture-mode':captureSetting})},
+        onChanged:{addListener:fn=>{window.modeChanged=fn},removeListener:()=>{}}};
+      window.chrome.runtime={sendMessage:async msg=>{
+        if(msg.type==='ywd-capture-status'){statusChecks.push(msg);return {state:captureStates[msg.id]||'pending'}}
+        if(msg.type==='ywd-capture-release'){statusChecks.push(msg);captureStates[msg.id]='browser';return {state:'browser'}}
+        sentCapture.push(msg);
+        if(captureReply==='hold')await new Promise(resolve=>window.finishCapture=resolve);
+        captureStates[msg.id]=captureReply;return {ok:!['unconfirmed','cancelled','browser'].includes(captureReply),state:captureReply};
+      }};
+    }""")
+    assert page.evaluate(SCRIPT) is True
+    page.evaluate("""()=>window.addEventListener('click',e=>{const a=e.target.closest?.('a');if(a){normalClicks.push(a.id);if(a.id==='nav')e.preventDefault()}})""")
+    page.wait_for_selector('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm-controller="on"]',state="attached")
+    page.locator("#nav").click()
+    assert page.evaluate("normalClicks")==["nav"]
+    assert not page.evaluate("sentCapture")
+    page.evaluate("captureReply='hold'")
+    page.locator("#direct").click()
+    page.wait_for_function("sentCapture.length===1 && typeof finishCapture==='function'")
+    page.locator("#direct").click()
+    packet=page.evaluate("sentCapture[0]")
+    assert packet["type"]=="ywd-capture" and packet["mode"]=="ask" and packet["url"]==base+"/safe.zip"
+    assert packet["length"]==16 and packet["mime"]=="application/zip" and packet["etag"]=='"fixture"' and packet["attachment"] is True
+    assert re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}",packet["id"])
+    assert page.evaluate("sentCapture.length")==1
+    assert [(m,p) for m,p,_ in requests]==[("HEAD","/safe.zip")],requests
+    assert "cookie" not in requests[0][2],requests
+    page.evaluate("captureReply='pending';finishCapture()")
+    page.wait_for_timeout(30)
+    page.locator("#direct").click()
+    page.wait_for_function("statusChecks.length===1")
+    assert page.evaluate("sentCapture.length")==1
+    page.evaluate("captureStates[sentCapture[0].id]='desktop'")
+    fallback=page.locator('span[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm="direct"]')
+    page.locator("#vary").click()
+    expect(fallback).to_be_visible()
+    assert page.evaluate("sentCapture.length")==1
+    assert not any(m=="GET" for m,_,_ in requests)
+    r=page.evaluate("captureShadows.at(-1).querySelector('a').getBoundingClientRect().toJSON()")
+    with page.expect_download() as downloaded:page.mouse.click(r["x"]+r["width"]/2,r["y"]+r["height"]/2)
+    assert downloaded.value.url==base+"/vary.zip"
+    # Browser-owned downloads are outside this renderer route fixture. The
+    # download event proves deliberate fallback initiation, not payload integrity.
+    page.keyboard.press("Escape")
+    page.locator("#auth").click()
+    expect(fallback).to_be_visible()
+    assert page.evaluate("sentCapture.length")==1
+    page.keyboard.press("Escape")
+    page.evaluate("captureReply='unconfirmed'")
+    page.locator("#uncertain").click()
+    expect(fallback).to_be_visible()
+    assert not page.evaluate("!!captureShadows.at(-1).querySelector('a')")
+    page.evaluate("captureStates[sentCapture.at(-1).id]='cancelled'")
+    page.keyboard.press("Escape")
+    page.evaluate("captureReply='cancelled'")
+    page.locator("#declined").click()
+    page.wait_for_function("sentCapture.length===3")
+    expect(fallback).to_have_count(0)
+    assert not any(m=="GET" and p=="/declined.zip" for m,p,_ in requests)
+    page.evaluate("captureReply='pending';captureSetting='automatic';modeChanged({'ywd-capture-mode':{newValue:'automatic'}},'local')")
+    page.locator("#automatic").click()
+    page.wait_for_function("sentCapture.length===4")
+    assert page.evaluate("sentCapture.at(-1).mode")=="automatic"
+    page.evaluate("captureStates[sentCapture.at(-1).id]='browser'")
+    expect(fallback).to_be_visible(timeout=6000)
+    assert page.evaluate("sentCapture.length")==4
+    assert not any(m=="GET" and p=="/automatic.zip" for m,p,_ in requests)
+    assert page.evaluate("!!captureShadows.at(-1).querySelector('a')")
+    page.keyboard.press("Escape")
+    page.evaluate("captureReply='pending';captureSetting='ask';modeChanged({'ywd-capture-mode':{newValue:'ask'}},'local')")
+    page.locator("#waiting").click()
+    page.wait_for_function("sentCapture.length===5")
+    expect(fallback).to_be_visible(timeout=9000)
+    assert page.evaluate("captureShadows.at(-1).querySelector('span').textContent.includes('Waiting for desktop review')")
+    release=page.evaluate("captureShadows.at(-1).querySelector('button').getBoundingClientRect().toJSON()")
+    page.mouse.click(release['x']+release['width']/2,release['y']+release['height']/2)
+    page.wait_for_function("!!captureShadows.at(-1).querySelector('a')")
+    assert page.evaluate("statusChecks.at(-1).type")== 'ywd-capture-release'
+    assert not any(m=="GET" and p=="/waiting.zip" for m,p,_ in requests)
+    page.keyboard.press("Escape")
+    page.evaluate("captureSetting='browser';modeChanged({'ywd-capture-mode':{newValue:'browser'}},'local')")
+    with page.expect_download() as downloaded:page.locator("#browser").click()
+    assert downloaded.value.url==base+"/browser.zip"
+    assert not any(m=="HEAD" and p=="/browser.zip" for m,p,_ in requests)
+    assert page.evaluate("sentCapture.length")==5
+    page.context.clear_cookies()
+    page.unroute(base+"/**",route_handler)
+    print("PASS: authentic same-origin explicit click, anonymous HEAD without cookies, one capture, no premature GET, Vary/auth fallback, cancelled no replay, automatic mode, browser-only explicit download event")
+
 def run(port):
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"),
@@ -305,47 +428,18 @@ def run(port):
         assert page.evaluate("normalClicks.slice(-2)") == [["direct", False], ["explicit", False]]
         assert len(page.evaluate("sentMessages")) == 2
 
-        # A first genuine click reaches native, while a repeated click cannot
-        # run the site's click handlers or start another native request.
-        page.evaluate("window.holdDirect=true")
-        page.locator("#other").click()
-        page.locator("#other").click()
-        assert len(page.evaluate("sentMessages")) == 3
-        packet=page.evaluate("sentMessages.at(-1)")
-        assert re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}",packet.pop("requestId"))
-        assert packet == {"type":"ywd-inline-click", "links":["https://cdn.example.org/picture.png"]}
-        assert page.evaluate("normalClicks.every(r=>r[0] !== 'other')")
-        page.evaluate("holdDirect=false; releaseDirect()")
-        page.locator("#other").click()
-        assert len(page.evaluate("sentMessages")) == 3
-
-        page.evaluate("window.bridgeOK=false")
-        page.locator("#fallback").click()
-        # A known failure may offer the browser, but must not start it automatically.
-        direct_notice=page.locator("span[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm=direct]")
-        expect(direct_notice).to_be_visible()
-        assert page.evaluate("location.hostname") == "127.0.0.1"
-        assert page.evaluate("normalClicks.every(r=>r[0] !== 'fallback')")
-        assert direct_notice.bounding_box()["width"] > 170
-        page.keyboard.press("Escape")
-        expect(direct_notice).to_be_hidden()
-        page.evaluate("window.bridgeReason='unconfirmed'")
-        page.locator("#unknown").click()
-        expect(direct_notice).to_be_visible()
-        unknown_box=direct_notice.bounding_box()
-        assert unknown_box["width"] > 200
-        count=page.evaluate("sentMessages.length")
-        page.locator("#unknown").click()
-        assert page.evaluate("sentMessages.length")==count
-        assert page.evaluate("normalClicks.every(r=>r[0] !== 'unknown')")
-        page.keyboard.press("Escape")
-        expect(direct_notice).to_be_hidden()
-        page.evaluate("window.bridgeOK=true")
-        assert page.evaluate(SCRIPT) is True  # duplicate injection is harmless
+        # Automatic capture now requires same-origin explicit download markup
+        # and a successful anonymous metadata check. The previous cross-origin
+        # filename-only click must stay browser-owned.
+        for selector in ("#other","#fallback","#unknown"):
+            page.locator(selector).click()
+        assert page.evaluate("normalClicks.slice(-3)") == [["other",False],["fallback",False],["unknown",False]]
+        assert len(page.evaluate("sentMessages")) == 2
+        assert page.evaluate(SCRIPT) is True
         page.evaluate("globalThis.__ywdSelectionBubble.abort(); delete globalThis.__ywdSelectionBubble")
         expect(bubble).to_have_count(0)
         page.locator("#direct").click()
-        assert page.evaluate("normalClicks.at(-1)") == ["direct", False]
+        assert page.evaluate("normalClicks.at(-1)") == ["direct",False]
         # A failed batch gets explicit same-page instructions and Retry, with
         # no new browser tab, navigation, or automatic re-send.
         page.evaluate("window.bridgeOK=false; getSelection().removeAllRanges()")
@@ -394,6 +488,7 @@ def run(port):
         assert page.evaluate("sentMessages.length")==count+2
         exercise_plain_links(page, port)
         exercise_one_popup(page, port)
+        exercise_capture(page)
         assert not errors, errors
         print("PASS: opt-in, real drag, public/private link separation, explicit click, multiple links, dismissal, eligible native clicks, ordinary navigation, no-tab failure and successful retry")
 
