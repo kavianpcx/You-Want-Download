@@ -1,0 +1,167 @@
+name: Independent v0.6.0 public artifact audit
+on:
+  push:
+    branches: ['qa/independent-v060-release-audit']
+    paths: ['.github/workflows/independent-v060-audit.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 22
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [fresh, interface, progress, media, themes, browser, queue]
+    env:
+      CANDIDATE: '0e85d5968081468ac5999aeb90ee93e4a2c08cba'
+      EXPECTED_PORTABLE: '5deb891f92897823ece70aaa52565c0c7a80d300f959cedcf8bbd64f833f4fe2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.6.0
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and authenticate actual public release assets
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force audit/exact,audit/evidence | Out-Null
+          $base='https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0'
+          $exe='audit/exact/YWD-Premium-V2-Portable-QA.exe'
+          Invoke-WebRequest "$base/You-Want-Download-0.6.0-Portable.exe" -OutFile $exe
+          if ((Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -ne $env:EXPECTED_PORTABLE) {throw 'Public portable hash mismatch'}
+          "$env:EXPECTED_PORTABLE  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii audit/exact/SHA256SUMS.txt
+          $env:CANDIDATE | Set-Content -Encoding ascii audit/exact/COMMIT.txt
+          if ((git rev-parse HEAD).Trim() -ne $env:CANDIDATE) {throw 'Source commit mismatch'}
+          Get-AuthenticodeSignature $exe | Select-Object Status,StatusMessage | ConvertTo-Json | Set-Content audit/evidence/signature.json
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) {throw 'QA dependencies failed'}
+      - name: Inspect fresh, unseeded portable and installer
+        if: matrix.lane == 'fresh'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base='https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0'
+          $setup='audit/exact/You-Want-Download-0.6.0-x64-Setup.exe'
+          Invoke-WebRequest "$base/You-Want-Download-0.6.0-x64-Setup.exe" -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne '12f645198c7fef5e62df3a726953b6bd62e6419ea64ab747c189e2792d2640f5') {throw 'Setup hash mismatch'}
+          Get-AuthenticodeSignature $setup | Select-Object Status,StatusMessage | ConvertTo-Json | Set-Content audit/evidence/setup-signature.json
+          @'
+          from pathlib import Path
+          from pywinauto import Desktop
+          from pywinauto.keyboard import send_keys
+          import subprocess,time,os,tempfile
+          root=Path('audit').resolve()
+          with tempfile.TemporaryDirectory() as d:
+              p=Path(d)
+              env=dict(os.environ,APPDATA=str(p/'Roaming'),LOCALAPPDATA=str(p/'Local'),USERPROFILE=d,WEBVIEW2_USER_DATA_FOLDER=str(p/'WebView'))
+              proc=subprocess.Popen([str(root/'exact/YWD-Premium-V2-Portable-QA.exe')],cwd=d,env=env)
+              try:
+                  desk=Desktop(backend='uia')
+                  for t in range(60):
+                      windows=[w for w in desk.windows(title='You Want Download') if w.is_visible()]
+                      if windows: break
+                      time.sleep(1)
+                  else: raise RuntimeError('No fresh application window')
+                  w=windows[0]
+                  w.set_focus(); time.sleep(2)
+                  w.capture_as_image().save(root/'evidence/fresh-start.png')
+                  (root/'evidence/fresh-controls.txt').write_text('\n'.join(f'{c.element_info.control_type}: {c.window_text()}' for c in w.descendants() if c.is_visible()),encoding='utf-8')
+                  send_keys('^n'); time.sleep(2)
+                  w.capture_as_image().save(root/'evidence/fresh-add-url.png')
+                  send_keys('{ESC}')
+              finally:
+                  proc.terminate(); proc.wait(timeout=15)
+          '@ | Set-Content -Encoding utf8 audit/fresh.py
+          python audit/fresh.py
+          if ($LASTEXITCODE -ne 0) {throw 'Fresh startup inspection failed'}
+      - name: Run existing native UI regression on the exact public portable
+        if: matrix.lane != 'fresh'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe='audit/exact/YWD-Premium-V2-Portable-QA.exe'
+          $lane='${{ matrix.lane }}'
+          if ($lane -eq 'interface') {
+            ./tests/nova_windows_isolated_native.ps1 -Executable $exe -Run { python tests/windows_next_generation_qa.py $exe --out audit/evidence/Interface }
+          } elseif ($lane -eq 'progress') {
+            ./tests/nova_windows_isolated_native.ps1 -Executable $exe -Run { python tests/windows_nova_progress.py $exe --out audit/evidence/Progress }
+          } elseif ($lane -eq 'media') {
+            if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress; if ($LASTEXITCODE -ne 0) {throw 'FFmpeg provisioning failed'}; $env:PATH += ";$env:ChocolateyInstall\bin" }
+            ./tests/nova_windows_isolated_native.ps1 -Executable $exe -Run { python tests/windows_next_mediajobs_qa.py $exe --out audit/evidence/Media-Jobs }
+            ./tests/nova_windows_isolated_native.ps1 -Executable $exe -Run { python tests/windows_next_wikimedia_qa.py $exe --out audit/evidence/Wikimedia }
+          } elseif ($lane -eq 'themes') {
+            ./tests/nova_windows_isolated_native.ps1 -Executable $exe -Run { python tests/windows_nova_theme_network_gallery.py $exe audit/evidence/Themes }
+          } elseif ($lane -eq 'queue') {
+            ./tests/nova_windows_isolated_native.ps1 -Executable $exe -Run { python tests/windows_nova_timeline_pointer.py $exe --out audit/evidence/Queue }
+          } elseif ($lane -eq 'browser') {
+            python -m playwright install chromium
+            if ($LASTEXITCODE -ne 0) {throw 'Chromium provisioning failed'}
+            $base='https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0'
+            Invoke-WebRequest "$base/You-Want-Download-0.6.0-browser-windows-x64.zip" -OutFile audit/browser.zip
+            if ((Get-FileHash audit/browser.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '779e0c4e4ec5d005325e82c4a90a5a1d9f2bdc93197c37a4ee33333cd74afbdf') {throw 'Extension hash mismatch'}
+            Expand-Archive audit/browser.zip -DestinationPath audit/extension
+            ./tests/nova_windows_isolated_native.ps1 -Executable $exe -Run { python tests/windows_nova_browser_handoff.py --exe $exe --source . --native-helper audit/extension/ywd-browser-host.exe --extension audit/extension/browser-extension --out audit/evidence/Browser }
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-v060-windows-${{ matrix.lane }}
+          path: audit/evidence
+          if-no-files-found: warn
+          retention-days: 7
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Download exact deb and validate public asset
+        run: |
+          set -euxo pipefail
+          mkdir -p audit/evidence
+          curl -fL --retry 2 https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0/You-Want-Download-0.6.0-linux-amd64.deb -o audit/app.deb
+          echo '1d9b8f4628a6e3b0e0c968abf3741803a9fde53a586eebe738ad31158d504c5e  audit/app.deb' | sha256sum -c
+          dpkg-deb -I audit/app.deb | tee audit/evidence/package.txt
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool imagemagick openbox ./audit/app.deb
+      - name: Launch installed package in isolated X11 desktop
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/ywd-fresh-home"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+          mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME"
+          xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
+            set -eu
+            openbox > audit/evidence/window-manager.log 2>&1 &
+            you-want-download > audit/evidence/app.log 2>&1 &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            for i in $(seq 1 50); do
+              kill -0 "$app" || { echo "App exited before window"; exit 1; }
+              win=$(xdotool search --onlyvisible --name "You Want Download" 2>/dev/null | head -n1 || true)
+              [ -n "$win" ] && break
+              sleep 1
+            done
+            test -n "$win"
+            xdotool windowactivate --sync "$win"
+            sleep 3
+            import -window root audit/evidence/linux-fresh.png
+            xdotool key ctrl+n
+            sleep 2
+            import -window root audit/evidence/linux-add-url.png
+            xdotool key Escape
+            xdotool windowsize "$win" 800 560
+            sleep 2
+            import -window root audit/evidence/linux-compact.png
+            ps -p "$app" -o pid,etime,%cpu,rss,cmd > audit/evidence/process.txt
+            kill -0 "$app"
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-v060-linux
+          path: audit/evidence
+          if-no-files-found: warn
+          retention-days: 7
