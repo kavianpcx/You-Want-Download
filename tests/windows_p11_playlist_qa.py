@@ -563,8 +563,38 @@ def large_routes(w,app,shot,counts=(100,1000)):
             receipt.update(control='Select this page',semantic=name,collection=count)
             app.trace.append({'native_playlist_master_pixels':receipt})
         master_pixels(0,'unchecked')
-        focus_row(w,1,True);send_keys('{SPACE}',pause=.12)
-        summary(w,'1 selected')
+        first=focus_row(w,1,True)
+        first_label=first.window_text()
+        assert first.element_info.element.CurrentHasKeyboardFocus and ctypes.windll.user32.GetForegroundWindow()==w.handle
+        before=checkbox_states(w)
+        assert before.get('Select QA track 0001')==0 and native_selection_count(w)==0
+        assert exists(w,f'Page 1 of {count//25}',TEXT)
+        send_keys('{SPACE}',pause=.12)
+        def first_space_selected():
+            return native_selection_count(w)==1 and checkbox(w,1,True,True,timeout=2)
+        try:
+            wait(first_space_selected,'Initial physical Space did not select exact first row',5)
+        except AssertionError as initial_error:
+            # 13e0533 original/100 left the actual Page 1 summary and all
+            # checkboxes at zero. Native SetFocus can report a leaf without
+            # delivering the subsequent keyboard event to WebView. Never
+            # retry an ambiguous/partial change or toggle a checked item.
+            assert exists(w,f'Page 1 of {count//25}',TEXT),str(initial_error)
+            assert native_selection_count(w)==0 and checkbox(w,1,True,False,timeout=2)
+            assert checkbox_states(w)==before,('Unexpected other row change',before,checkbox_states(w))
+            point,proof=exact_pointer(w,first_label,'Button',alternate_hit=('1. QA track 0001','Text'))
+            mouse.click(coords=point)
+            first=focus_matches(w,'1. QA track 0001')
+            assert first.window_text()==first_label and first.element_info.control_type=='Button'
+            assert first.element_info.element.CurrentHasKeyboardFocus and ctypes.windll.user32.GetForegroundWindow()==w.handle
+            assert exists(w,f'Page 1 of {count//25}',TEXT)
+            assert native_selection_count(w)==0 and checkbox(w,1,True,False,timeout=2)
+            assert checkbox_states(w)==before,('Physical focus changed selection',before,checkbox_states(w))
+            app.trace.append({'first_space_attempt':str(initial_error),'page_unchanged':True,'exact_selection_unchanged':True,'physical_focus_retry':proof})
+            send_keys('{SPACE}',pause=.12)
+            wait(first_space_selected,'Second physical Space did not select exact first row',8)
+        assert native_selection_count(w)==1 and checkbox(w,1,True,True)
+        assert all(state==int(name=='Select QA track 0001') for name,state in checkbox_states(w).items())
         master_pixels(2,'mixed')
         first=focus_row(w,1,True)
         first_label=first.window_text()

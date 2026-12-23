@@ -50,10 +50,10 @@ jobs:
           YWD_NATIVE_HELPER="$RUNNER_TEMP/ywd-browser-host-qa" node tests/browser_extension_test.mjs
           node tests/browser_setup_native_host_menu.mjs
           # Current P13/P14 UI paths, exact product logic, and prior playlist protections.
-          export P14_TEXTBOX_OUT="$PWD/p14-renderer-proof/textbox" P14_FINAL_MEDIA_SHOTS="$PWD/p14-renderer-proof/final-media"
+          export P14_TEXTBOX_OUT="$PWD/p14-renderer-proof/textbox" P14_FINAL_MEDIA_SHOTS="$PWD/p14-renderer-proof/final-media" YWD_P14_RETRY_EVIDENCE="$PWD/p14-renderer-proof/retry-alignment"
           export YWD_TRAFFIC_EVIDENCE="$PWD/p14-renderer-proof/traffic" BATCH_EVIDENCE="$PWD/p14-renderer-proof/mixed" YWD_FOLLOWUP_SINGLE_SHOTS="$PWD/p14-renderer-proof/media"
           python tests/test_next_release_gates.py
-          python tests/p11_run_source.py p14-renderer-proof/source-results p13_playlist_context_ui.py p13_media_focus_ui.py p13_settings_precision.py p13_shell_refinement.py p14_final_media_ui.py p14_textbox_ui.py design_v2_downloads.py p14_traffic_scope.py p8_mixed_decision_ui.py followup_single_media_ui.py p8_playlist_route.py pasted_links_ui_smoke.py p8_shell_contract_ui.py v3_batch_timing_ui.py p8_queue_schedule_decisions_ui.py everyday_ui_smoke.py p9_mixed_master_checkbox_ui.py
+          python tests/p11_run_source.py p14-renderer-proof/source-results p13_playlist_context_ui.py p13_media_focus_ui.py p13_settings_precision.py p13_shell_refinement.py p14_final_media_ui.py p14_final_retry_alignment_ui.py p14_textbox_ui.py design_v2_downloads.py p14_traffic_scope.py p8_mixed_decision_ui.py followup_single_media_ui.py p8_playlist_route.py pasted_links_ui_smoke.py p8_shell_contract_ui.py v3_batch_timing_ui.py p8_queue_schedule_decisions_ui.py everyday_ui_smoke.py p9_mixed_master_checkbox_ui.py
       - name: Current playlist geometry and forced-color renderer emulation
         if: always()
         shell: bash

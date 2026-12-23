@@ -1080,3 +1080,26 @@ html[data-interface-design="v2"] #downloads-screen .row-controls{
   inline-size:min(100%,240px);justify-self:start;
  }
 }
+
+/* Retry is a small row command. A translated label must not paint outside
+   its target or collide with the independent overflow action. Keep the
+   written caption in the wider list, and the named icon in compact mode. */
+@container downloads-list (min-width:880px){
+ html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
+  grid-template-columns:minmax(0,1.35fr) clamp(120px,13cqw,140px) minmax(170px,.83fr) 124px;
+ }
+ html[data-interface-design="v2"] #downloads-screen .download-row[data-transfer-state=error] .row-transfer:has(.v2-retry-label){
+  inline-size:max-content;min-inline-size:32px;max-inline-size:86px;padding-inline:5px;
+ }
+ html[data-interface-design="v2"] #downloads-screen .download-row[data-transfer-state=error] .v2-retry-label{
+  min-inline-size:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ }
+}
+@container downloads-list (max-width:879px){
+ html[data-interface-design="v2"] #downloads-screen .download-row[data-transfer-state=error] .row-transfer:has(.v2-retry-label){
+  inline-size:32px;min-inline-size:32px;padding:0;
+ }
+ html[data-interface-design="v2"] #downloads-screen .download-row[data-transfer-state=error] .v2-retry-label{
+  display:none;
+ }
+}
