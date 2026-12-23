@@ -79,7 +79,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   native-playlist-fixture:
-    name: Exact P10 tagged fixture only: Premium V2 selection and actual outputs
+    name: "Exact P10 tagged fixture only: Premium V2 selection and actual outputs"
     runs-on: windows-latest
     timeout-minutes: 25
     env:
