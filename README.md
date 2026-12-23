@@ -12,7 +12,7 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
-> **v0.6.1 verified build:** Exact candidate [`b5ea2cac`](https://github.com/kavianpcx/You-Want-Download/commit/b5ea2cac20e5731a88029c86d476680851a58bc3) passed all [17 package, functional and UI checks](https://github.com/kavianpcx/You-Want-Download/actions/runs/51251848166) and [both authorized-source checks](https://github.com/kavianpcx/You-Want-Download/actions/runs/51251848157). Public availability is shown on the [release page](https://github.com/kavianpcx/You-Want-Download/releases/latest). [Release notes and limitations](docs/release-0.6.1.md).
+> **v0.6.2 verified release:** Exact candidate [`3eaf8967`](https://github.com/kavianpcx/You-Want-Download/commit/3eaf8967d0d3d2784e953257373af91c6c6c97d9) was [published](https://github.com/kavianpcx/You-Want-Download/releases/tag/v0.6.2) with verified checksums. [20 required production outcomes](https://github.com/kavianpcx/You-Want-Download/actions/runs/51450432917) succeeded (16 original jobs plus exact-package [installer](https://github.com/kavianpcx/You-Want-Download/actions/runs/51451182259), [media and mixed review](https://github.com/kavianpcx/You-Want-Download/actions/runs/51451887838), and [textbox](https://github.com/kavianpcx/You-Want-Download/actions/runs/51452319922) recoveries). [Six controlled native playlist cases](https://github.com/kavianpcx/You-Want-Download/actions/runs/51450432961) and [two authorized-source jobs](https://github.com/kavianpcx/You-Want-Download/actions/runs/51450433041) passed. [Release notes and limitations](docs/release-0.6.2.md).
 
 ## Two interfaces, one download manager
 
@@ -20,29 +20,32 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 Version 2 has a compact Downloads toolbar, an adaptive Details panel, and a queue workspace that keeps files and scheduling accessible at small window sizes. The optional browser extension opens the independent native **Import from browser** window directly.
 
-## Windows screenshots — v0.6.1 verified build
+## Windows screenshots — v0.6.2 verified build
 
 Genuine full-resolution native Windows captures from the exact candidate above, using a disposable QA library (100% display scaling). Original and Premium Version 2 remain free alternatives; screenshots do not prove every workflow, environment or media source.
 
 | Original: Downloads | Premium Version 2: Downloads |
 | --- | --- |
-| ![Original compact download table](assets/ywd-0.6.1/original-downloads.png) | ![Premium Version 2 download list](assets/ywd-0.6.1/v2-downloads.png) |
+| ![Original compact download table](assets/ywd-0.6.2/original-downloads.png) | ![Premium Version 2 download list](assets/ywd-0.6.2/v2-downloads.png) |
 
 | Original: licensed original media review | Premium Version 2: licensed original media review |
 | --- | --- |
-| ![Original media review with publisher original selected](assets/ywd-0.6.1/original-media-review.png) | ![Premium Version 2 media review with publisher original selected](assets/ywd-0.6.1/v2-media-review.png) |
+| ![Original media review with publisher original selected](assets/ywd-0.6.2/original-media-review.png) | ![Premium Version 2 media review with publisher original selected](assets/ywd-0.6.2/v2-media-review.png) |
 
 | Collections | Queue timeline and settings |
 | --- | --- |
-| ![Virtual collections](assets/ywd-0.6.1/v2-collection.png) | ![Queue scheduling](assets/ywd-0.6.1/v2-queue.png) |
+| ![Virtual collections](assets/ywd-0.6.2/v2-collection.png) | ![Queue scheduling](assets/ywd-0.6.2/v2-queue.png) |
 
-### v0.6.1 changes and verification boundaries
+### v0.6.2 changes and verification boundaries
+
+- Refined Smart Download intrinsic quality/format controls, media artwork and typography, queue row actions, weekday layout, and aligned Premium Version 2 transfer and Retry controls. Physical native textbox click, typing, editing, pasting and selection verified in four configurations.
+- YouTube and YouTube Music live video/audio/playlist downloading remain unverified; controlled playlist fixtures are not provider proof. Spotify is metadata-only, including honest unavailable-content fallback.
 
 - Mixed Files and Media links can be reviewed together and confirmed once. Where the source is Wikimedia Commons, **Original** selects the verified publisher original only; when it cannot be verified, the application explicitly reports that it is unavailable rather than silently substituting a derivative. Other genuinely available formats remain individually selectable.
 - Media processing phases, protected source disclosure, collection counts, keyboard-friendly collection actions, the Smart Rule editor, compact queue navigation and file destination controls were refined. Ordinary direct-file downloading remains independent of optional media components.
 - Actual licensed Wikimedia Commons original download and Spotify public episode metadata-only resolution passed the authorized Windows and Linux source tests. Spotify audio extraction, universal provider availability, advanced playlist/processing batch formats and all browser authentication/profile scenarios are **not** claimed. Scheduled media jobs and cross-restart draft retry are not promised.
 - Actual native Windows installer and portable upgrade, Linux installed direct downloads, targeted browser ownership checks, and both interface styles were tested in CI. Windows files are unsigned in this candidate; do not disable operating-system security. Native DPI evidence is limited to 100%; other scaling configurations are not claimed verified.
-- Existing releases and user data remain protected. See the [v0.6.1 release notes](docs/release-0.6.1.md) for detailed scope and limitations.
+- Existing releases and user data remain protected. See the [v0.6.2 release notes](docs/release-0.6.2.md) for detailed scope and limitations.
 
 ## Historical Windows screenshots — v0.6.0 verified build
 
