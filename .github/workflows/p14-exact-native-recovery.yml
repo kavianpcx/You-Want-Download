@@ -1,0 +1,178 @@
+name: P14 exact final candidate native test-only recovery (no rebuilding)
+on:
+  push:
+    branches: ['qa/ywd-v062-final-native-recovery']
+  workflow_dispatch:
+    inputs:
+      lane:
+        description: Only the unresolved native lane (no rebuild)
+        type: choice
+        options: [installer, textbox, spotify-metadata]
+        default: installer
+        required: true
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_COMMIT: 3eaf8967d0d3d2784e953257373af91c6c6c97d9
+  PRODUCT_RUN: '51450432917'
+  VERSION: 0.6.2
+jobs:
+  installer:
+    name: Exact candidate installer, rollback, v0.6.1 upgrade, protected cleanup
+    if: github.event_name == 'push' || inputs.lane == 'installer'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3eaf8967d0d3d2784e953257373af91c6c6c97d9
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: candidate-distribution
+          github-token: ${{ github.token }}
+          repository: kavianpcx/You-Want-Download
+          run-id: 51450432917
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the exact original production package and overlay only the test harness import
+        shell: pwsh
+        run: |
+          $head = (git rev-parse HEAD).Trim()
+          if ($head -ne $env:PRODUCT_COMMIT) { throw 'Incorrect product source checkout' }
+          if (git status --porcelain --untracked-files=no) { throw 'Unexpected pre-overlay tracked changes' }
+          $tree = (git rev-parse 'HEAD^{tree}').Trim()
+          python scripts/verify-candidate-receipt.py candidate-distribution $env:VERSION $env:PRODUCT_COMMIT $env:PRODUCT_RUN
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong original production artifact receipt' }
+          @'
+          from pathlib import Path
+          p=Path('tests/windows_nova_installer_lifecycle.py')
+          original=p.read_bytes()
+          s=original.decode('utf-8')
+          # Do not fake the retry runner's GITHUB_SHA or GITHUB_RUN_ID.
+          # The evidence application is the exact already-built product.
+          if 'from collections import Counter' not in s.split('from pywinauto',1)[0]:
+              assert s.count('from contextlib import contextmanager') == 1
+              s=s.replace('from contextlib import contextmanager', 'from contextlib import contextmanager\nfrom collections import Counter',1)
+          old='candidate_commit=os.getenv("GITHUB_SHA"), ci_run_id=os.getenv("GITHUB_RUN_ID")'
+          new='candidate_commit=os.getenv("CANDIDATE") or os.getenv("GITHUB_SHA"), ci_run_id=os.getenv("GITHUB_RUN_ID")'
+          assert s.count(old)==1
+          s=s.replace(old,new,1)
+          p.write_bytes(s.encode('utf-8'))
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Test-only overlay failed' }
+          python -m py_compile tests/windows_nova_installer_lifecycle.py
+          if ($LASTEXITCODE -ne 0) { throw 'Test-only harness syntax failed' }
+          $changed = @(git diff --name-only)
+          if ($changed.Count -ne 1 -or $changed[0] -ne 'tests/windows_nova_installer_lifecycle.py') { throw 'Unexpected tracked changes after test-only overlay' }
+          if ((git rev-parse 'HEAD^{tree}').Trim() -ne $tree) { throw 'Product tree changed' }
+          if (git diff --check) { throw 'Invalid overlay diff' }
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid overlay diff' }
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          git diff -- tests/windows_nova_installer_lifecycle.py | Set-Content -Encoding utf8 evidence/test-only-overlay.patch
+          Copy-Item candidate-distribution/nova-windows-receipt.json evidence/original-production-package-receipt.json
+          @{product_commit=$env:PRODUCT_COMMIT;product_tree=$tree;production_run=$env:PRODUCT_RUN;retry_workflow_sha=$env:GITHUB_SHA;retry_run=$env:GITHUB_RUN_ID;changed_tracked_files=$changed;product_binaries_rebuilt=$false;baseline_setup_verified='pending lifecycle step'} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 evidence/retry-provenance.json
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=$env:PRODUCT_COMMIT"
+      - name: Provision installer QA
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Verify the public v0.6.1 baseline and run real exact candidate lifecycle
+        shell: pwsh
+        env:
+          YWD_QA_BASELINE: 0.6.1
+          YWD_QA_CANDIDATE_VERSION: 0.6.2
+          PYTHONUTF8: '1'
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution $env:VERSION $env:PRODUCT_COMMIT $env:PRODUCT_RUN
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong original candidate receipt' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.1-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.1/You-Want-Download-0.6.1-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '409cec0343f5918d529e86f5d5a28ea7493cdb36da9222d6ce8ad6cf3048f644' -or (Get-Item $baseline).Length -ne 7308644) { throw 'Published .1 baseline changed or unavailable' }
+          python tests/windows_nova_installer_lifecycle.py --baseline $baseline --setup candidate-distribution/You-Want-Download-0.6.2-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.2-Portable.exe --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Native installer lifecycle failed' }
+          $report=Get-Content evidence/nova-installer-lifecycle-results.json -Raw | ConvertFrom-Json
+          if (-not $report.passed -or $report.candidate_commit -ne $env:PRODUCT_COMMIT -or $report.ci_run_id -ne $env:GITHUB_RUN_ID) { throw 'Retry report identity or assertions failed' }
+          $provenance=Get-Content evidence/retry-provenance.json -Raw | ConvertFrom-Json
+          $provenance.baseline_setup_verified=$true
+          $provenance | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 evidence/retry-provenance.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-installer-lifecycle-recovery
+          path: evidence
+          if-no-files-found: warn
+          retention-days: 7
+  optional-native:
+    name: Exact packaged native UI evidence (${{ inputs.lane }})
+    if: github.event_name == 'workflow_dispatch' && (inputs.lane == 'textbox' || inputs.lane == 'spotify-metadata')
+    runs-on: windows-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3eaf8967d0d3d2784e953257373af91c6c6c97d9
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: release
+          github-token: ${{ github.token }}
+          repository: kavianpcx/You-Want-Download
+          run-id: 51450432917
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify original candidate and prepare unchanged exact portable
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne $env:PRODUCT_COMMIT -or (git status --porcelain --untracked-files=no)) { throw 'Unexpected checkout' }
+          python scripts/verify-candidate-receipt.py release $env:VERSION $env:PRODUCT_COMMIT $env:PRODUCT_RUN
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect original candidate bytes' }
+          New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
+          $exe = 'nova-native/exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item "release/You-Want-Download-$env:VERSION-Portable.exe" $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii nova-native/exact/SHA256SUMS.txt
+          $env:PRODUCT_COMMIT | Set-Content -Encoding ascii nova-native/exact/COMMIT.txt
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=$env:PRODUCT_COMMIT"
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Could not provision isolated headed Chromium' }
+          Copy-Item release/nova-windows-receipt.json nova-native/evidence/original-production-package-receipt.json
+          @{product_commit=$env:PRODUCT_COMMIT;product_tree=(git rev-parse 'HEAD^{tree}').Trim();production_run=$env:PRODUCT_RUN;retry_workflow_sha=$env:GITHUB_SHA;retry_run=$env:GITHUB_RUN_ID;product_binaries_rebuilt=$false;portable_sha256=$sum} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 nova-native/evidence/retry-provenance.json
+      - name: Native physical textbox click, type, edit, paste, range selection in both shells
+        if: inputs.lane == 'textbox'
+        shell: pwsh
+        run: |
+          python tests/windows_p14_textbox.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Textbox
+          if ($LASTEXITCODE -ne 0) { throw 'Physical textbox behavior failed' }
+      - name: Actual Spotify public permitted metadata and no audio offer
+        if: inputs.lane == 'spotify-metadata'
+        shell: pwsh
+        run: |
+          python tests/windows_p11_spotify_metadata.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Spotify-Metadata
+          if ($LASTEXITCODE -ne 0) { throw 'Spotify metadata QA failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-native-${{ inputs.lane }}-recovery
+          path: nova-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7
