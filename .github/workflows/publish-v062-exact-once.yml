@@ -1,0 +1,197 @@
+name: Publish exact accepted You Want Download v0.6.2 once
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v062-exact-once.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-verified-ywd
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    permissions:
+      contents: write
+      actions: read
+    env:
+      CANDIDATE_RUN: '51450432917'
+      CANDIDATE_SHA: '3eaf8967d0d3d2784e953257373af91c6c6c97d9'
+      LIVE_MEDIA_RUN: '51450433041'
+      PLAYLIST_RUN: '51450432961'
+      DELIVERED_VISUAL_ZIP_SHA256: '788db87846f219fd12f65cda68f9b80c637dce1741c7e06fff7abdb762705f01'
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require this repository's successful package run and exact commit on main
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]{1,20}$ && "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$CANDIDATE_SHA" HEAD
+          version="$(git show "$CANDIDATE_SHA:wails.json" | jq -er '.info.productVersion')"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          workflow_path=".github/workflows/release.yml"
+          branch_regex="^feat/ywd-v[0-9]+-preview$"
+          windows_artifact="you-want-download-windows-x64"
+          linux_artifact="you-want-download-linux-amd64"
+          if [[ "$version" == '0.6.0' || "$version" == '0.6.1' || "$version" == '0.6.2' ]]; then
+            workflow_path=".github/workflows/next-generation-candidate.yml"
+            branch_regex="^qa/ywd-v060-next-generation$"
+            if [[ "$version" == '0.6.1' ]]; then branch_regex="^qa/ywd-v061-independent-fixes$"; fi
+            if [[ "$version" == '0.6.2' ]]; then branch_regex="^qa/ywd-product-logic-v3$"; fi
+            windows_artifact="ywd-next-windows-x64"
+            linux_artifact="ywd-next-linux-amd64"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
+            jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg path "$workflow_path" --arg branch "$branch_regex" '
+              .head_sha == $sha and (.head_branch | test($branch))
+              and .head_repository.full_name == $repo and .event == "push"
+              and .path == $path and .status == "completed" and (.conclusion == "failure" or .conclusion == "success")' >/dev/null
+          if [[ "$version" == '0.6.0' || "$version" == '0.6.1' || "$version" == '0.6.2' ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100" > jobs.json
+            # Each supplementary run uses the exact candidate's immutable
+            # package with only a reviewed test harness overlay. No failed
+            # job may be ignored, relabelled, or replaced by an unrelated job.
+            [[ "$version" == '0.6.2' && "$CANDIDATE_SHA" == '3eaf8967d0d3d2784e953257373af91c6c6c97d9' && "$CANDIDATE_RUN" == '51450432917' ]]
+            gh run download "$CANDIDATE_RUN" --name "$windows_artifact" --dir original-receipt
+            python3 scripts/verify-candidate-receipt.py original-receipt "$version" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
+            candidate_tree="$(git show -s --format=%T "$CANDIDATE_SHA")"
+            verify_recovery() {
+              local run="$1" sha="$2" branch="$3" workflow="$4" job="$5" artifact="$6"
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+                jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch" --arg path "$workflow" '
+                  .head_sha == $sha and .head_branch == $branch and .head_repository.full_name == $repo
+                  and .event == "push" and .path == $path and .status == "completed" and .conclusion == "success"' >/dev/null
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" |
+                jq -e --arg job "$job" '[.jobs[] | select(.name==$job)] | length==1 and all(.[]; .status=="completed" and .conclusion=="success")' >/dev/null
+              gh run download "$run" --name "$artifact" --dir "recovery-$run-$artifact"
+              local path="recovery-$run-$artifact"
+              cmp "original-receipt/nova-windows-receipt.json" "$path/original-production-package-receipt.json"
+              jq -e --arg product "$CANDIDATE_SHA" --arg tree "$candidate_tree" --arg run "$run" --arg sha "$sha" --arg original "$CANDIDATE_RUN" '
+                .product_commit==$product and .product_tree==$tree and .production_run==$original and
+                .retry_workflow_sha==$sha and .retry_run==$run and .product_binaries_rebuilt==false' "$path/retry-provenance.json" >/dev/null
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" |
+                jq -c --arg job "$job" '.jobs[] | select(.name==$job)' >> replacement-jobs.jsonl
+            }
+            : > replacement-jobs.jsonl
+            verify_recovery 51451182259 c8fa9c3a7b069c975693c59eccd76f8ddc61eb27 qa/ywd-v062-final-native-recovery .github/workflows/p14-exact-native-recovery.yml 'Exact candidate installer, rollback, v0.6.1 upgrade, protected cleanup' ywd-next-installer-lifecycle-recovery
+            verify_recovery 51451887838 82c4096b0a8aea6c08b7b070691bf454e9f8ec6c qa/ywd-v062-final-media-recovery .github/workflows/p14-exact-media-recovery.yml 'Exact packaged native UI evidence (spotify-metadata)' ywd-next-native-spotify-metadata-media-recovery
+            verify_recovery 51451887838 82c4096b0a8aea6c08b7b070691bf454e9f8ec6c qa/ywd-v062-final-media-recovery .github/workflows/p14-exact-media-recovery.yml 'Exact packaged native UI evidence (mixed-review)' ywd-next-native-mixed-review-media-recovery
+            verify_recovery 51452319922 c3b8a8e675a8a7c7381581288fffe9df0df2f9b3 qa/ywd-v062-final-textbox-recovery .github/workflows/p14-exact-textbox-recovery.yml 'Exact packaged native UI evidence (textbox)' ywd-next-native-textbox-physical-recovery
+            # Require all original statuses to be terminal, all supplements
+            # to cover exactly the actual failed job names, nothing else.
+            python3 - <<'PYGATE'
+          import json
+          from pathlib import Path
+          original=json.loads(Path("jobs.json").read_text())
+          rows=original["jobs"]
+          assert original["total_count"]==len(rows)==len({r["name"] for r in rows})
+          assert all(r["status"]=="completed" and r["conclusion"] in ("success","failure") for r in rows)
+          replacement=[json.loads(line) for line in Path("replacement-jobs.jsonl").read_text().splitlines() if line.strip()]
+          mapping={r["name"]:r for r in replacement}
+          assert len(mapping)==len(replacement)
+          assert all(r["status"]=="completed" and r["conclusion"]=="success" for r in replacement)
+          assert set(mapping)=={r["name"] for r in rows if r["conclusion"]=="failure"}, "Recovery must exactly match every original failure"
+          accepted=[mapping.get(r["name"],r) for r in rows]
+          Path("accepted-jobs.json").write_text(json.dumps({"total_count":len(accepted),"jobs":accepted},indent=2))
+          PYGATE
+            python3 scripts/verify-next-candidate-jobs.py accepted-jobs.json "$version"
+            [[ "$LIVE_MEDIA_RUN" =~ ^[0-9]{1,20}$ ]] || { echo 'Missing exact live media acceptance run' >&2; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LIVE_MEDIA_RUN" |
+              jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch_regex" '
+                .head_sha == $sha and (.head_branch | test($branch))
+                and .head_repository.full_name == $repo and .event == "push"
+                and .path == ".github/workflows/next-generation-live-media-qa.yml" and .conclusion == "success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LIVE_MEDIA_RUN/jobs?per_page=100" |
+              jq -e '.total_count == 2 and ([.jobs[].name] | sort) == ["Optional official component and licensed media (ubuntu-24.04)", "Optional official component and licensed media (windows-latest)"] and all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
+          fi
+          if [[ "$version" == '0.6.2' ]]; then
+            [[ "$PLAYLIST_RUN" =~ ^[0-9]{1,20}$ ]] || { echo 'Missing exact native playlist acceptance' >&2; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLAYLIST_RUN" |
+              jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch_regex" '
+                .head_sha == $sha and (.head_branch | test($branch))
+                and .head_repository.full_name == $repo and .event == "push"
+                and .path == ".github/workflows/p13-native-playlist-fixture.yml" and .conclusion == "success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLAYLIST_RUN/jobs?per_page=100" |
+              jq -e '.total_count == 6 and ([.jobs[].name] | sort) == ([
+                "Actual packaged playlist geometry and exact fixture outputs (original / ten)",
+                "Actual packaged playlist geometry and exact fixture outputs (original / 100)",
+                "Actual packaged playlist geometry and exact fixture outputs (original / 1000)",
+                "Actual packaged playlist geometry and exact fixture outputs (v2 / ten)",
+                "Actual packaged playlist geometry and exact fixture outputs (v2 / 100)",
+                "Actual packaged playlist geometry and exact fixture outputs (v2 / 1000)"] | sort)
+                and all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
+          fi
+          printf 'WINDOWS_ARTIFACT=%s\nLINUX_ARTIFACT=%s\n' "$windows_artifact" "$linux_artifact" >> "$GITHUB_ENV"
+          git show "$CANDIDATE_SHA:docs/release-$version.md" > release-notes.md
+          if [[ "$version" == '0.5.39' || "$version" == '0.6.0' || "$version" == '0.6.1' || "$version" == '0.6.2' ]]; then
+            [[ "$DELIVERED_VISUAL_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
+              { echo 'Deliver exact-build visual evidence before invoking publication' >&2; exit 1; }
+            printf '\nPre-release visual evidence ZIP SHA-256: `%s`.\n' "$DELIVERED_VISUAL_ZIP_SHA256" >> release-notes.md
+          fi
+          printf 'VERSION=%s\n' "$version" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.WINDOWS_ARTIFACT }}
+          path: release
+          github-token: ${{ github.token }}
+          run-id: '51450432917'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.LINUX_ARTIFACT }}
+          path: release
+          github-token: ${{ github.token }}
+          run-id: '51450432917'
+      - name: Verify the exact file list and stage a draft release
+        run: |
+          set -euo pipefail
+          if [[ "$VERSION" == '0.5.39' || "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
+            python3 scripts/verify-candidate-receipt.py release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
+            rm -- release/nova-windows-receipt.json
+          fi
+          if [[ "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' ]]; then
+            python3 scripts/verify-next-linux-receipt.py verify release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
+            rm -- release/ywd-linux-receipt.json
+          fi
+          expected=("You-Want-Download-$VERSION-Portable.exe" "You-Want-Download-$VERSION-x64-Setup.exe" "You-Want-Download-$VERSION-linux-amd64.deb" "You-Want-Download-$VERSION-browser-windows-x64.zip")
+          (
+            cd release
+            [[ "$(find . -type f | wc -l)" == "${#expected[@]}" ]]
+            for artifact in "${expected[@]}"; do [[ -f "$artifact" && ! -L "$artifact" ]]; done
+            python3 ../scripts/write-update-manifest.py "$VERSION" .
+            sha256sum -- "${expected[@]}" update-manifest.json > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          files=()
+          for artifact in "${expected[@]}"; do files+=("release/$artifact"); done
+          tag="v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1 || [[ -n "$(git ls-remote --tags origin "refs/tags/$tag")" ]]; then
+            echo "Refusing to overwrite an existing release or tag: $tag" >&2
+            exit 1
+          fi
+          gh release create "$tag" "${files[@]}" release/update-manifest.json release/SHA256SUMS.txt \
+            --draft --target "$CANDIDATE_SHA" --title "You Want Download $tag" --notes-file release-notes.md
+      - name: Verify hosted draft bytes, publish, and check the public updater manifest
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          gh release view "$tag" --json isDraft,targetCommitish |
+            jq -e --arg sha "$CANDIDATE_SHA" '.isDraft and .targetCommitish == $sha'
+          gh release download "$tag" --pattern '*' --dir verified-upload
+          diff -qr release verified-upload
+          (cd verified-upload && sha256sum --check SHA256SUMS.txt)
+          gh release edit "$tag" --draft=false --latest
+          gh release view "$tag" --json isDraft,url | jq -e '.isDraft == false and (.url | startswith("https://github.com/"))'
+          git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" | grep -q "^$CANDIDATE_SHA[[:space:]]"
+          manifest="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/update-manifest.json"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors --max-time 25 "$manifest" -o public-manifest.json
+          cmp release/update-manifest.json public-manifest.json
