@@ -45,44 +45,62 @@ def preflight(url):
         receipt['artwork'].update(status='unavailable-or-unsupported',reason=type(exc).__name__)
         return receipt,None
 
-def enter_review(w,url,db,destination):
+def enter_review(w,url,db,destination,case):
     focus_native(w,'Add URL');send_keys('{ENTER}',pause=.12)
-    clipboard(w,url)
+    def no_jobs():
+        assert read_shared_json(db)['items']==[] and not list(destination.iterdir()),'Unconfirmed metadata inspection admitted a download'
+    def inspect():
+        if element_visible(w,'Edit link',('Button',)) is not None:return ('inline-review',None)
+        field=element_visible(w,'Links',('Edit',))
+        if field is None:return ('unavailable',None)
+        try:return ('edit',field.iface_value.CurrentValue)
+        except Exception:return ('unavailable',None)
     def exact_clip():
         win32clipboard.OpenClipboard(w.handle)
         try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==url
         finally:win32clipboard.CloseClipboard()
-    assert wait(exact_clip,'Public URL clipboard readback missing',5)
-    field=focus_native(w,'Links',('Edit',))
-    assert field.iface_value.CurrentValue=='','Fresh link dialog unexpectedly prefilled'
-    send_keys('^v',pause=.12)
-    def captured():
-        if element_visible(w,'Edit link',('Button',)):return True
-        field=element_visible(w,'Links',('Edit',))
-        return field is not None and field.iface_value.CurrentValue==url
-    wait(captured,'Public Spotify URL never reached actual native field',10)
-    open_inline_media_review(w,db,destination,{})
-    # This provider is metadata-only regardless of whether oEmbed succeeded.
+    field=focus_native(w,'Links',('Edit',));assert field.iface_value.CurrentValue==''
+    attempts=case.setdefault('paste_attempts',[])
+    for i in range(2):
+        no_jobs();assert inspect()==('edit',''),'Input no longer proven empty; refusing repeat'
+        clipboard(w,url);assert wait(exact_clip,'Public URL clipboard readback missing',5)
+        field=focus_native(w,'Links',('Edit',));assert field.iface_value.CurrentValue==''
+        assert field.element_info.element.CurrentHasKeyboardFocus and ctypes.windll.user32.GetForegroundWindow()==w.handle
+        assert exact_clip();receipt={'attempt':i+1,'clipboard_exact':True,'actual_keyboard_focus':True};attempts.append(receipt)
+        send_keys('^v',pause=.12)
+        deadline=time.monotonic()+5;observed=[];success=False
+        while time.monotonic()<deadline:
+            state=inspect();observed.append(state)
+            if state in (('inline-review',None),('edit',url)):
+                success=True;break
+            assert state[0]!='edit' or state[1]=='',('Nonempty mismatch; refusing repeat',state)
+            time.sleep(.20)
+        receipt['readbacks']=observed;no_jobs()
+        if success:break
+        assert observed and all(s==('edit','') for s in observed) and inspect()==('edit',''),'Readback not continuously proven empty; refusing retry'
+    else:raise AssertionError('Public Spotify URL remained demonstrably blank after two verified focused paste attempts')
+    open_inline_media_review(w,db,destination,case)
     return wait(lambda:element_visible(w,'Open in Spotify',('Button',)),'Open in Spotify fallback missing',40)
 
-def run(exe,out):
+def run(exe,out,shells=('original','v2'),kinds=tuple(PUBLIC)):
+    selected={k:PUBLIC[k] for k in kinds}
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise RuntimeError('Disposable hosted Windows required')
     commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
     configured_proxy=any(os.environ.get(k) for k in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'))
     report={'source_commit':commit,'portable_sha256':sha,'provider':'Spotify possible public metadata only','payload_authorized':False,
             'method':'Actual native app UIA and independently retrieved official oEmbed title/cover; no account or payload.',
-            'limitations':['Official public oEmbed has no artist, duration or collection count fields; never fabricate.', 'Artist/account-specific metadata and unavailable items need separately authorized API access.', 'No YouTube live transfer or protected content was attempted.'], 'cases':{}}
+            'limitations':['Official public oEmbed has no artist, duration or collection count fields; never fabricate.', 'Artist/account-specific metadata and unavailable items need separately authorized API access.', 'No YouTube live transfer or protected content was attempted.'], 'cases':{},'requested_shells':list(shells),'requested_kinds':list(kinds)}
     expected={}
     if configured_proxy:
         report['preflight']={'status':'externally-restricted','reason':'Configured proxy; media safety policy remains in effect'}
     else:
-        for kind,url in PUBLIC.items():expected[kind]=preflight(url)
+        for kind,url in selected.items():expected[kind]=preflight(url)
         report['preflight']={k:r[0] for k,r in expected.items()}
     write_json(out/'run-notes.json',report)
     prior=screen_mode(prefer_large=True);u=ctypes.windll.user32;desk=Desktop(backend='uia')
     try:
         with tempfile.TemporaryDirectory(prefix='p11-spotify-native-',ignore_cleanup_errors=True) as outer:
-            for interface in ('original','v2'):
+            for interface in shells:
                 profile=Path(outer)/interface;profile.mkdir();cfg,db,destination=seed(profile,interface)
                 evidence=out/interface;evidence.mkdir();manifest=NativeManifest(evidence/'CAPTURE-MANIFEST.json',exe,'Exact uninstrumented P11 production package; public Spotify metadata only')
                 env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
@@ -92,9 +110,9 @@ def run(exe,out):
                     w=wait(lambda:next((c for c in desk.windows(title='You Want Download') if c.is_visible() and c.element_info.process_id==proc.pid),None),'Native app window absent',35)
                     pick(w,'All downloads',('Button',),True,25)
                     assert u.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,1440,900,0x04)
-                    for kind,url in PUBLIC.items():
+                    for kind,url in selected.items():
                         key=interface+'-'+kind;case=report['cases'][key]={'status':'started'}
-                        action=enter_review(w,url,db,destination)
+                        action=enter_review(w,url,db,destination,case)
                         assert action.is_enabled(),'Open in Spotify control not enabled'
                         native_labels=read_uia(lambda:[c.window_text() for c in w.descendants() if c.is_visible() and c.element_info.control_type in ('Button','RadioButton','Text','Heading','Group') and c.window_text()])
                         assert not any(name in ('Download now','Audio only','MP3','M4A','FLAC','Choose download timing') for name in native_labels),'Provider metadata presented an output or transfer action'
@@ -131,4 +149,4 @@ def run(exe,out):
         write_json(out/'run-notes.json',report)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);a=p.parse_args();run(a.exe.resolve(strict=True),a.out.resolve())
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--shell',choices=('original','v2'));p.add_argument('--kinds',default=','.join(PUBLIC));a=p.parse_args();kinds=tuple(a.kinds.split(','));assert all(k in PUBLIC for k in kinds) and len(kinds)==len(set(kinds));run(a.exe.resolve(strict=True),a.out.resolve(),(a.shell,) if a.shell else ('original','v2'),kinds)
