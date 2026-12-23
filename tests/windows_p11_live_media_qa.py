@@ -3,7 +3,7 @@
 No seeded media jobs or input bytes, no synthetic UI, no protected sources or proxy bypass.
 The caller pre-provisions trusted FFmpeg/ffprobe on the disposable hosted runner.
 """
-import argparse,ctypes,json,os,subprocess,tempfile,time
+import argparse,ctypes,json,os,re,subprocess,tempfile,time
 from hashlib import sha256
 from pathlib import Path
 from pywinauto import Desktop,mouse
@@ -95,7 +95,16 @@ def run(exe,out):
                             # accessible Next options control rather than stale
                             # screen coordinates. Short container names carry the
                             # conversion/copy explanation once in the footer.
+                            def static_format():
+                                scope=element_visible(w,'Media configuration',('Group',))
+                                if scope is None:return None
+                                nodes=[c for c in scope.descendants() if c.is_visible() and c.window_text()]
+                                save_idx=next((i for i,c in enumerate(nodes) if c.window_text()=='Save to' and c.element_info.control_type in ('Text','Edit')),len(nodes))
+                                exact=[c for c in nodes[:save_idx] if c.element_info.control_type=='Text' and c.window_text()==fmt]
+                                format_groups=[c for c in nodes if c.element_info.control_type=='Group' and c.window_text()=='Format' and any(x.is_visible() and x.element_info.control_type=='RadioButton' for x in c.descendants())]
+                                return exact[0] if len(exact)==1 and not format_groups else None
                             def choose_format():
+                                if static_format() is not None:return {'name':fmt,'static_single_choice':True,'rectangle':str(static_format().rectangle())}
                                 for scroll_attempt in range(5):
                                     try:
                                         target=focus_native(w,fmt,radio,3)
@@ -116,10 +125,34 @@ def run(exe,out):
                             expected_name='Big buck bunny ecu'+ext
                             expected_operation='Converts to FLAC' if kind=='audio' else 'Copies video stream'
                             def reviewed():
-                                filename=element_visible(w,expected_name)
-                                operation=element_visible(w,expected_operation,fragment=True)
-                                if filename is not None and operation is not None:return {'filename':filename.window_text(),'operation':operation.window_text()}
-                                return None
+                                def collect():
+                                    scope=element_visible(w,'Media configuration',('Group',))
+                                    if scope is None:return None
+                                    nodes=[c for c in scope.descendants() if c.is_visible() and c.window_text()]
+                                    exact=lambda kind,name:[c for c in nodes if c.element_info.control_type==kind and c.window_text()==name]
+                                    names=exact('Text',expected_name);formats=exact('RadioButton',fmt);modes=exact('RadioButton',mode)
+                                    if len(names)!=1 or len(modes)!=1 or (len(formats)!=1 and static_format() is None):return None
+                                    def selected(c):
+                                        try:return bool(c.iface_selection_item.CurrentIsSelected)
+                                        except Exception:return c.iface_toggle.CurrentToggleState==1
+                                    if not selected(modes[0]) or (len(formats)==1 and not selected(formats[0])):return None
+                                    cancels=[i for i,c in enumerate(nodes) if c.element_info.control_type=='Button' and c.window_text()=='Cancel']
+                                    actions=[i for i,c in enumerate(nodes) if c.element_info.control_type=='Button' and c.window_text()=='Download now']
+                                    if len(cancels)!=1 or len(actions)!=1 or actions[0]<=cancels[0] or not nodes[actions[0]].is_enabled():return None
+                                    ci=cancels[0];ai=actions[0];footer=[]
+                                    j=ci-1
+                                    while j>=0 and nodes[j].element_info.control_type=='Text' and len(footer)<8:
+                                        footer.insert(0,nodes[j]);j-=1
+                                    metric=r'(?:Size unknown|(?:Estimated size: )?[0-9]+(?:[.,][0-9]+)? (?:B|KB|MB|GB|TB))'
+                                    ar=nodes[ai].rectangle();cr=nodes[ci].rectangle();wr=w.rectangle()
+                                    for i in range(len(footer)):
+                                        parts=footer[i:];label=''.join(c.window_text() for c in parts)
+                                        if not re.fullmatch(metric+r' · '+re.escape(expected_operation),label):continue
+                                        rectangles=[c.rectangle() for c in parts]
+                                        if not all(r.width()>0 and r.height()>0 and wr.left<=r.left<r.right<=wr.right and wr.top<=r.top<r.bottom<=wr.bottom and min(ar.top,cr.top)-80<=r.top and r.bottom<=max(ar.bottom,cr.bottom)+16 for r in rectangles):continue
+                                        return {'filename':names[0].window_text(),'operation':expected_operation,'footer_combined':label,'footer_text_nodes':[c.window_text() for c in parts],'footer_rectangles':[str(r) for r in rectangles],'confirmation_rectangle':str(ar),'selected_format':fmt,'selected_mode':mode,'static_single_choice':not formats}
+                                    return None
+                                return read_uia(collect)
                             case['reviewed_output']=wait(reviewed,'Exact '+expected_name+' / '+expected_operation+' not selected; confirmation withheld',12)
                             assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Unconfirmed processor transfer'
                             if jobs.exists():assert read_shared_json(jobs)['jobs']==[],'Unconfirmed media job'
@@ -129,6 +162,7 @@ def run(exe,out):
                             # move must refresh the matching output filename and
                             # must leave the ledger empty.
                             def browse_choices(tag):
+                                if static_format() is not None:return {'not_applicable':'Only one compatible format; no rail exposed','format':fmt,'verified_output':wait(reviewed,'Static format output changed',12)}
                                 focus_native(w,fmt,radio,5)
                                 keyboard_trace=[]
                                 def selected_output():
@@ -165,7 +199,7 @@ def run(exe,out):
                                 assert user32.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,width,height,0x04)
                                 wait(lambda:abs(w.rectangle().width()-width)<=2 and abs(w.rectangle().height()-height)<=2,'Native window did not reach requested size',5)
                                 expect_state=wait(reviewed,'Output choice changed or disappeared during native resize',12)
-                                chosen=focus_native(w,fmt,radio,5)
+                                chosen=static_format() or focus_native(w,fmt,radio,5)
                                 assert chosen.window_text()==fmt
                                 action=native_control(w,'Download now',('Button',),8)
                                 assert action.is_enabled(),'Confirmation inaccessible after resize'

@@ -1,0 +1,58 @@
+name: Exact P12 authorized Commons media output recheck (private)
+on:
+  push:
+    branches: ['qa/ywd-v062-p12-exact-media-recheck']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  media:
+    name: Exact packaged P12 real audio-only and video-only outputs both interfaces
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: release
+          run-id: 51419075178
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact candidate package and provision native QA
+        shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.2 518b9c752507b2a5fabfd7277bfed9db9938066f 51419075178
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect candidate bytes' }
+          New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
+          $exe = 'nova-native/exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item 'release/You-Want-Download-0.6.2-Portable.exe' $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sum -ne '20e02b4c322fa189d46eab2c354b42497697d61f3d08e853034cd23ace078245') { throw 'P12 portable hash mismatch' }
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii nova-native/exact/SHA256SUMS.txt
+          '518b9c752507b2a5fabfd7277bfed9db9938066f' | Set-Content -Encoding ascii nova-native/exact/COMMIT.txt
+          Add-Content -Path $env:GITHUB_ENV -Value 'CANDIDATE=518b9c752507b2a5fabfd7277bfed9db9938066f'
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg provisioning failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Genuine publisher poster and actual authorized FLAC and MKV outputs
+        shell: pwsh
+        run: |
+          python tests/windows_p11_live_media_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Followup-Media
+          if ($LASTEXITCODE -ne 0) { throw 'Authorized media verification failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p12-recheck-native-media-jobs
+          path: nova-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7
