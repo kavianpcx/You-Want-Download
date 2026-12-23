@@ -62,6 +62,24 @@ def run(page,url,design,out):
   expect(rows).to_have_count(6)
   page.wait_for_function("()=>JSON.parse(document.querySelector('#next-media-batch').dataset.reviewState).needsDecision.includes('signed-06')")
  open_review()
+ # Compact keyboard boundary: closed row and timing details expose DOM
+ # rectangles but are not sequential focus stops. Test actual Tab behavior
+ # both with mixed list and media inspector, in both languages.
+ page.set_viewport_size({'width':800,'height':560})
+ for lang in ('en','fa'):
+  page.evaluate('lang=>window.ywdSetLanguage(lang)',lang)
+  for inspect_media in (False,True):
+   if inspect_media:row('video-02').click()
+   first=page.locator('#next-mixed-back');last=panel.locator('summary').last
+   expect(first).to_be_visible();expect(last).to_be_visible()
+   last.focus();expect(last).to_be_focused();page.keyboard.press('Tab');expect(first).to_be_focused()
+   page.keyboard.press('Shift+Tab');expect(last).to_be_focused()
+   assert page.evaluate('fixture.confirmed.length')==0
+   if inspect_media:
+    back=panel.get_by_role('button',name='Back to list' if lang=='en' else 'بازگشت به فهرست',exact=True)
+    if back.is_visible():back.click()
+ page.evaluate("window.ywdSetLanguage('en')")
+ page.set_viewport_size({'width':1440,'height':900})
  vm=state();record('initial-conflict-vs-unavailable');assert vm['intent']==['zip-01','video-02','audio-03','signed-05','signed-06'];assert vm['needsDecision']==['signed-06'];assert vm['rows'][3]['checked'] is False
  expect(panel.locator('.next-batch-issue-title')).to_contain_text('signed.zip');expect(panel.get_by_role('status')).to_contain_text('4 ready · 1 needs a decision');expect(confirm).to_be_disabled();page.screenshot(path=str(out/f'{design}-decision-before.png'))
  # Box unchecked is separate from row focus. Inspect archive: no media controls.

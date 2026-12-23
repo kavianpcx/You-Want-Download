@@ -219,6 +219,20 @@ def common_routes(w,app,shot):
     activate(w,'Playlist');wait_batch(w,10,app)
     shot('04-explicit-playlist-review');close_review(w,app)
 
+def reveal_collection_control(w,label,kinds,up,fragment=False):
+    # After End the real selection list is scrolled inside the dialog body.
+    # Do NOT press Home or activate a row: either could alter logical focus
+    # or the mounted page. Wheel inside the actual modal center preserves
+    # selection and source page while exposing offscreen summary/controls.
+    frame=w.rectangle()
+    coords=(frame.left+frame.width()//2,frame.top+frame.height()//2)
+    for i in range(10):
+        control=exists(w,label,kinds,fragment)
+        if control is not None:return control
+        mouse.scroll(coords=coords,wheel_dist=12 if up else -12)
+        time.sleep(.25)
+    raise AssertionError('Could not scroll native collection body to '+label)
+
 def large_routes(w,app,shot):
     for count in (100,1000):
         open_links(w,playlist(count),app)
@@ -232,12 +246,30 @@ def large_routes(w,app,shot):
         # source renderer separately checks exactly the mounted DOM count.
         native_rows=read_uia(lambda:[c.window_text() for c in w.descendants(control_type='CheckBox') if c.window_text().startswith('Select QA track ')])
         assert 0<len(native_rows)<=25,native_rows
+        end_focus=focused.window_text()
         send_keys('+{SPACE}',pause=.12)
-        summary(w,f'{count-2:,} selected')
+        # Exact P9 failure showed every last-page available row visibly
+        # checked, duplicate 99 clear and row 100 focused; the header count
+        # was outside the viewport. Prove last row and unavailable duplicate
+        # before scrolling, then retrieve the EXACT full range count.
+        checkbox(w,count,True,True)
         checkbox(w,count-1,False,False)
-        app.trace.append({'collection':count,'end_focus':focused.window_text(),'native_accessible_rows':len(native_rows),'range_count':count-2})
-        shot(f'05-{count}-keyboard-end-range')
+        focus_matches(w,f'{count}. QA track {count:04}')
+        shot(f'05-{count}-keyboard-end-range-bottom')
+        app.no_jobs()
+        wanted=f'{count-2:,} selected'
+        visible_summary=reveal_collection_control(w,wanted,TEXT,True,True)
+        count_text=visible_summary.window_text()
+        assert wanted in count_text and f'of {count:,}' in count_text,count_text
+        # No page navigation: the count must refer to the same last page.
+        assert f'{count-24:,}–{count:,}' in count_text,count_text
+        app.no_jobs()
+        app.trace.append({'collection':count,'end_focus':end_focus,'native_accessible_rows':len(native_rows),'range_count':count-2,'range_summary':count_text,'duplicate_unselected':True,'last_checked':True,'wheel_readback_same_page':True})
+        shot(f'05-{count}-keyboard-end-range-summary')
+        reveal_collection_control(w,'Clear selection',('Button',),False)
         activate(w,'Clear selection')
+        reveal_collection_control(w,'0 selected',TEXT,True,True)
+        reveal_collection_control(w,'Search collection',('Edit',),True)
         edit(w,'Search collection','QA track 0002')
         toggle(w,2,True)
         edit(w,'Search collection',f'QA track {count:04}')

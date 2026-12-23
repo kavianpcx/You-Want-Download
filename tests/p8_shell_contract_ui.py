@@ -54,6 +54,18 @@ def run(p,url,mode):
   measured=p.locator('#downloads-screen').evaluate("e=>e.style.getPropertyValue('--v2-compact-status-width')")
   assert measured.endswith('px') and float(measured[:-2])>30,measured
  assert_compact();shot(p,mode,'compact-waiting')
+ # Real keyboard-forward/reverse traversal of the blank modal must never
+ # visit the browser/WebView host during wrap. Test translated names too.
+ for lang,close,cancel in [('en','Close Add links','Cancel'),('fa','بستن افزودن لینک‌ها','لغو')]:
+  p.evaluate('lang=>window.ywdSetLanguage(lang)',lang)
+  p.keyboard.press('Control+n')
+  blank=p.locator('#add-dialog')
+  field=blank.locator('#add-url');close_button=blank.get_by_role('button',name=close,exact=True);cancel_button=blank.get_by_role('button',name=cancel,exact=True)
+  expect(field).to_be_focused()
+  for key,target in [('Tab',cancel_button),('Tab',close_button),('Tab',field),('Shift+Tab',close_button),('Shift+Tab',cancel_button)]:
+   p.keyboard.press(key);expect(target).to_be_focused()
+  p.keyboard.press('Escape');expect(blank).to_be_hidden()
+ p.evaluate("window.ywdSetLanguage('en')")
  for lang in ['de','fa']:
   p.evaluate('lang=>window.ywdSetLanguage(lang)',lang)
   assert_compact(lang)
@@ -99,6 +111,13 @@ def run(p,url,mode):
  expect(d.locator('.paste-folder-options>summary')).to_have_text('Organize into subfolders')
  expect(d.locator('#add-advanced>summary')).to_have_text('Filename, schedule and verification')
  shot(p,mode,'direct-compact')
+ # Direct review boundary: last visible timing button wraps to first
+ # visible header action; reverse traversal wraps back, without submitting.
+ first=d.get_by_role('button',name='Edit link',exact=True)
+ last=d.get_by_role('button',name='Choose download timing',exact=True)
+ expect(first).to_be_visible();expect(last).to_be_visible()
+ last.focus();p.keyboard.press('Tab');expect(first).to_be_focused()
+ p.keyboard.press('Shift+Tab');expect(last).to_be_focused()
  d.get_by_role('button',name='Change folder').click()
  d.locator('.paste-folder-options>summary').click()
  d.locator('.next-folder-organization select').select_option('Archives')

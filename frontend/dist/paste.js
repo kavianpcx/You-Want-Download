@@ -663,6 +663,26 @@
    return open(false,'',result);
  };
  dialog.addEventListener('click',e=>{if(e.target===dialog)close()});
+ // Native Chromium dialog traversal can otherwise move focus through the
+ // WebView host/browser chrome when wrapping after the last control or before
+ // the first. Keep only the Add links modal's boundary traversal inside it.
+ // Internal tab order, arrow keys and text editing remain native. A nested
+ // modal owns its keyboard navigation; never interfere with another dialog.
+ document.addEventListener('keydown',e=>{
+   if(e.key!=='Tab'||e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||!dialog.open||!dialog.matches(':modal')||document.querySelectorAll('dialog:modal').length!==1)return;
+   // Closed details content may still expose layout rectangles in Chromium;
+   // only its summary participates in native sequential focus.
+   const withinOpenDetails=node=>{for(let details=node.closest('details:not([open])');details;details=details.parentElement?.closest('details:not([open])')){if(!details.querySelector(':scope > summary')?.contains(node))return false}return true};
+   const stops=[...dialog.querySelectorAll('button,input,select,textarea,a[href],summary,[tabindex],[contenteditable="true"]')].filter(node=>node.tabIndex>=0&&!node.matches(':disabled')&&!node.closest('[inert]')&&withinOpenDetails(node)&&node.getClientRects().length&&getComputedStyle(node).visibility==='visible');
+   // The browser treats a named radio group as one tab stop. Respect that
+   // order at the boundary, as well as explicit positive tab indices.
+   const ordered=stops.filter(node=>!node.matches('input[type="radio"][name]')||node.checked||!stops.some(other=>other!==node&&other.matches('input[type="radio"]')&&other.name===node.name&&other.form===node.form&&other.checked))
+     .sort((a,b)=>(a.tabIndex||Number.MAX_SAFE_INTEGER)-(b.tabIndex||Number.MAX_SAFE_INTEGER));
+   if(!ordered.length)return;
+   const first=ordered[0],last=ordered[ordered.length-1],active=document.activeElement;
+   if(e.shiftKey&&(active===first||!dialog.contains(active)||active===dialog)){e.preventDefault();last.focus()}
+   else if(!e.shiftKey&&(active===last||!dialog.contains(active)||active===dialog)){e.preventDefault();first.focus()}
+ });
  dialog.addEventListener('cancel',e=>{if(submitting||choosing||window.ywdMediaBatchSubmitting?.())e.preventDefault()});
  dialog.addEventListener('close',cleanupClosedReview);
  dialog.querySelectorAll('[data-paste-dismiss]').forEach(button=>button.addEventListener('click',close));

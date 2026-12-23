@@ -9,6 +9,7 @@ import argparse,ctypes,json,os,subprocess,tempfile,time
 from pathlib import Path
 from pywinauto import Desktop,mouse
 from pywinauto.keyboard import send_keys
+from pywinauto.uia_defines import IUIA
 import win32api
 from windows_design_v2_qa import click,pick,screen_mode,wait
 from windows_portable_capture import NativeManifest,require_expected_receipt,write_json
@@ -22,15 +23,99 @@ def run(exe,out):
  out.mkdir(parents=True,exist_ok=True)
  report={'commit':commit,'portable_sha256':sha,'cases':{},'method':'Actual native UIA navigation and keys with no DevTools. Window DPI measured, original Persian conventional layout and V2 RTL inspected visually. Source renderer provides DOM direction and forced-color emulation separately.'}
  u=ctypes.windll.user32;prior=screen_mode(prefer_large=True)
+ def resize_compact_and_settle(w,names,case,key):
+  # SetWindowPos returns before WebView applies the resize. Wait for actual
+  # row action geometry inside the compact viewport, stable over two
+  # consecutive observations, instead of capturing stale wide-layout pixels.
+  start=time.monotonic()
+  assert u.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,800,560,0x04)
+  previous=None
+  def settled():
+   nonlocal previous
+   bounds=w.rectangle()
+   actions=[]
+   for control in read_uia(lambda:w.descendants()):
+    if control.element_info.control_type!='Button' or not control.is_visible():continue
+    label=control.window_text()
+    if not any(n in label for n in names):continue
+    if not (label.startswith('More actions for') or label.startswith('عملیات بیشتر برای')):continue
+    r=control.rectangle()
+    if r.bottom<=bounds.top or r.top>=bounds.bottom:continue
+    if not (bounds.left<=r.left<r.right<=bounds.right):
+     previous=None;return None
+    actions.append((label,r.left,r.top,r.right,r.bottom))
+   snapshot=sorted(actions)
+   stable=bool(snapshot) and snapshot==previous
+   previous=snapshot
+   return snapshot if stable else None
+  actions=wait(settled,'Compact layout row action geometry did not settle inside viewport',10)
+  case['steps'].append({key+'-compact-resize':{'elapsed_ms':round((time.monotonic()-start)*1000),'row_action_bounds':actions,'viewport':[w.rectangle().left,w.rectangle().top,w.rectangle().right,w.rectangle().bottom]}})
  def focused(w):
+  # UIA reports both the WebView host Pane and its keyboard-focused
+  # descendant as CurrentHasKeyboardFocus. Prefer the actual COM focused
+  # element. If it is only a provider ancestor, accept only an independently
+  # confirmed unique focused, enabled Button/Edit leaf in the app.
+  if u.GetForegroundWindow()!=w.handle:return None
   def scan():
+   raw=IUIA().iuia.GetFocusedElement()
+   if raw is None:return None
+   type_id=int(raw.CurrentControlType)
+   r=raw.CurrentBoundingRectangle
+   direct={'name':raw.CurrentName,'type':{50000:'Button',50004:'Edit',50033:'Pane'}.get(type_id,str(type_id)),
+           'bounds':[r.left,r.top,r.right,r.bottom]}
+   leaves=[]
    for c in w.descendants():
     try:
-     if c.is_visible() and c.element_info.element.CurrentHasKeyboardFocus:
-      box=c.rectangle();return {'name':c.window_text(),'type':c.element_info.control_type,'bounds':[box.left,box.top,box.right,box.bottom]}
+     k=c.element_info.control_type
+     if k not in ('Button','Edit') or not c.is_visible() or not c.is_enabled():continue
+     if not c.element_info.element.CurrentHasKeyboardFocus:continue
+     box=c.rectangle()
+     leaves.append({'name':c.window_text(),'type':k,'bounds':[box.left,box.top,box.right,box.bottom]})
     except Exception:continue
-   return None
+   if len(leaves)!=1:return {'name':None,'type':'Ambiguous','direct':direct,'leaves':leaves}
+   leaf=leaves[0]
+   if type_id in (50000,50004):
+    # The focused COM leaf must agree with the focused descendant.
+    if any(direct[k]!=leaf[k] for k in ('name','type','bounds')):
+     return {'name':None,'type':'Ambiguous','direct':direct,'leaves':leaves}
+    method='GetFocusedElement + CurrentHasKeyboardFocus'
+   elif type_id in (50025,50026,50030,50032,50033):
+    # Group, Window, Pane or Document can report focus for WebView2.
+    # Require that the focused leaf is actually contained in its bounds.
+    l,t,r,b=leaf['bounds'];L,T,R,B=direct['bounds']
+    if not (L<=l<r<=R and T<=t<b<=B):
+     return {'name':None,'type':'Ambiguous','direct':direct,'leaves':leaves}
+    method='Unique focused native leaf inside focused UIA ancestor'
+   else:return {'name':None,'type':'Unsupported','direct':direct,'leaves':leaves}
+   return dict(leaf,focus_method=method,raw_uia_focus=direct)
   return read_uia(scan)
+ def wait_modal_focus(w,entry_label,expected,case,step):
+  # Focus providers can briefly return an ancestor/stale leaf after a key.
+  # Wait for the specific next documented modal control, not just any
+  # allowable target. Record observations on timeout rather than treating
+  # an unexpected background leaf as success.
+  last=None
+  def check():
+   nonlocal last
+   if element_visible(w,entry_label,('Edit',)) is None:return None
+   last=focused(w)
+   return last if last and last['name']==expected else None
+  try:f=wait(check,'Actual native modal focus did not reach '+expected,6)
+  except Exception:
+   case['steps'].append({step+'-focus-failure':last,'expected':expected})
+   raise
+  case['steps'].append({step:f})
+  return f
+ def tab_cycle(w,labels,case,key):
+  # DOM order: header Close, Links Edit, Cancel; blank Continue is
+  # disabled. From Links, forward through Cancel, Close and Links;
+  # reverse to Close. The exact sequence proves a wrap without escape.
+  close,links,cancel=labels
+  for i,expected in enumerate((cancel,close,links)):
+   send_keys('{TAB}',pause=.12)
+   wait_modal_focus(w,links,expected,case,key+'-tab-'+str(i+1))
+  send_keys('+{TAB}',pause=.12)
+  wait_modal_focus(w,links,close,case,key+'-shift-tab')
  def entry(w,label):
   c=element_visible(w,label,('Edit',))
   if c is None or not c.is_enabled():return None
@@ -50,7 +135,7 @@ def run(exe,out):
   assert element_visible(w,entry_label,('Edit',)) is None,'Toolbar focus unexpectedly activated the modal'
   send_keys('^n',pause=.1)
   field=wait(lambda:entry(w,entry_label),f'Ctrl+N from focused {toolbar_label} did not focus native {entry_label} Edit',12)
-  case['steps'].append({key+'-entry':focused(w)})
+  wait_modal_focus(w,entry_label,entry_label,case,key+'-entry')
   return field
  try:
   for design in ('original','v2'):
@@ -58,7 +143,7 @@ def run(exe,out):
    evidence=out/design;evidence.mkdir(exist_ok=True)
    man=NativeManifest(evidence/'CAPTURE-MANIFEST.json',exe,'Exact packaged Windows keyboard UIA; no debugger')
    with tempfile.TemporaryDirectory(prefix='p8-locale-',ignore_cleanup_errors=True) as temp:
-    profile=Path(temp);cfg,_=install_fixture(profile)
+    profile=Path(temp);cfg,names=install_fixture(profile)
     (cfg/'interface-design').write_text(design+'\n',encoding='ascii')
     env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
     for k in ('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS','WEBVIEW2_PIPE_FOR_SCRIPT_DEBUGGER'):env.pop(k,None)
@@ -68,24 +153,13 @@ def run(exe,out):
      desk=Desktop(backend='uia')
      w=wait(lambda:next((w for w in desk.windows(title='You Want Download') if w.is_visible() and w.element_info.process_id==proc.pid),None),'App window not found',35)
      pick(w,'All downloads',('Button',),True,25)
-     assert u.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,800,560,0x04)
+     resize_compact_and_settle(w,names,case,'en')
      case['window_dpi']=u.GetDpiForWindow(ctypes.c_void_p(w.handle));case['scaling_percent']=round(case['window_dpi']/96*100)
      p=evidence/'en-compact-held-status.png';im=w.capture_as_image().convert('RGB');assert not all(a==b for a,b in im.getextrema());im.save(p)
      man.add_window(p,w,design+' compact held status before keyboard shortcut','classic','en')
      field=shortcut_entry(w,'Add URL','Links',case,'en')
      assert field.iface_value.CurrentValue=='','Unexpected prefilled input'
-     allowed={'Links','Close Add links','Cancel','Continue'}
-     # The standard blank modal exposes three available controls (or the
-     # disabled Continue is skipped). Require named focus on an actual modal
-     # control through the Tab and backwards traversal, never background nav.
-     for i in range(3):
-      send_keys('{TAB}',pause=.12)
-      f=wait(lambda:focused(w),'No native focused control after Tab',6)
-      assert f['name'] in allowed, f
-      case['steps'].append({'tab':f})
-     send_keys('+{TAB}',pause=.1)
-     f=wait(lambda:focused(w),'No focus after Shift+Tab',6);assert f['name'] in allowed,f
-     case['steps'].append({'shift-tab':f})
+     tab_cycle(w,('Close Add links','Links','Cancel'),case,'en')
      send_keys('{ESC}',pause=.1)
      wait(lambda:element_visible(w,'Links',('Edit',)) is None,'Escape did not close Add links',8)
      assert u.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,1440,900,0x04)
@@ -100,13 +174,14 @@ def run(exe,out):
      time.sleep(.5)
      possible=element_visible(w,'ذخیره و خروج',('Button',)) or element_visible(w,'Save and leave',('Button',))
      if possible:possible.click_input();time.sleep(.4)
-     assert u.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,800,560,0x04)
+     resize_compact_and_settle(w,names,case,'fa')
      p=evidence/'fa-compact-held-status.png';im=w.capture_as_image().convert('RGB');assert not all(a==b for a,b in im.getextrema());im.save(p)
      man.add_window(p,w,design+' Persian compact held status prior to keyboard','classic','fa')
      field=shortcut_entry(w,'افزودن لینک','پیوندها',case,'fa')
      r=w.rectangle();f=field.rectangle();assert r.left<=f.left<f.right<=r.right and r.top<=f.top<f.bottom<=r.bottom,(r,f)
      p=evidence/'persian-compact-add-links-focus.png';im=w.capture_as_image().convert('RGB');assert not all(a==b for a,b in im.getextrema());im.save(p)
      man.add_window(p,w,design+' Persian Add links keyboard focus','classic','fa')
+     tab_cycle(w,('بستن افزودن لینک‌ها','پیوندها','لغو'),case,'fa')
      send_keys('{ESC}',pause=.1);wait(lambda:element_visible(w,'پیوندها',('Edit',)) is None,'Persian Escape failed',8)
      assert len(json.loads((cfg/'downloads.json').read_text(encoding='utf-8-sig'))['items'])==6,'Opening and canceling altered held library'
      case['status']='pass';write_json(out/'run-notes.json',report)
