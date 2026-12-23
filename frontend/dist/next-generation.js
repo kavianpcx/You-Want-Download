@@ -36,6 +36,10 @@
  const error=failure;
  const call=async(method,...args)=>{if(typeof api?.[method]!=='function')throw new Error('Available in the installed application.');return api[method](...args)};
  const friendlyModes={'video-audio':'Video + Audio','audio-only':'Audio only','video-only':'Video only'};
+ // Extend existing locale catalogue, not a second language implementation.
+ for(const [lang,pair] of Object.entries({fa:['حفظ فایل اصلی','{n} قطعه'],ar:['الاحتفاظ بالملف الأصلي','{n} مقطع'],es:['Conservar archivo original','{n} pistas'],tr:['Orijinal dosyayı sakla','{n} parça'],fr:['Conserver le fichier original','{n} titres'],de:['Originaldatei behalten','{n} Titel'],ja:['元のファイルを保持','{n} 曲'],ko:['원본 파일 유지','{n} 트랙'],zh:['保留原始文件','{n} 首曲目']})){
+  const map=window.ywdNextLocaleCopy?.[lang];map?.set('Keep original file',pair[0]);map?.set('{n} tracks',pair[1])
+ }
  let serial=0, busy=false, result=null, savedToken='', selectedMode='', selectedFormat='', directories='', collections=[], lastScope='', traffic=null,preferredPreset=null,presetApply=null,playlistDraft=null,playlistReview=[];
  let inlineReview=null,preparedProcessing=[],submittingSingle=false;
  const durationLabel=value=>{const seconds=Math.floor(value);return Number.isFinite(seconds)&&seconds>0?(seconds>=3600?Math.floor(seconds/3600)+':'+String(Math.floor(seconds/60)%60).padStart(2,'0'):Math.floor(seconds/60))+':'+String(seconds%60).padStart(2,'0'):''};
@@ -59,7 +63,7 @@
  }
 
  function stop(message='',cancelResolution=true){
-  delete status.dataset.timingConflict;disposeMediaRails();
+  if(output.contains(status))output.before(status);delete status.dataset.timingConflict;disposeMediaRails();
   playlistDraft?.disconnect?.();playlistDraft=null;
   serial++;busy=false;presetApply=null;result=null;savedToken='';preparedProcessing=[];output.hidden=true;output.classList.remove('next-media-reviewed');output.replaceChildren();analyze.className='next-primary';analyze.hidden=false;analyze.disabled=false;cancel.hidden=true;
   sourceRow.hidden=false;if(message)status.textContent=message;
@@ -117,7 +121,7 @@
  function reviewNext(){if(!playlistReview.length){status.textContent='Collection review finished.';return}urlInput.value=playlistReview[0].url;void inspect()}
  function disposeMediaRails(){for(const rail of output.querySelectorAll('.next-choice-rail'))rail.ywdDisconnect?.();output.ywdDisconnectMetric?.();delete output.ywdDisconnectMetric}
  function renderMedia(restoredPlaylist=null,restoredConfig=null){
-  disposeMediaRails();
+  disposeMediaRails();if(output.contains(status))output.before(status);
   output.classList.remove('next-media-reviewed');output.replaceChildren();output.hidden=false;
   // Inspection is the primary action only before a result. Editing/pasting a new URL restores it.
   analyze.className='next-button';analyze.hidden=true;if(inlineReview){sourceRow.hidden=true;inlineReview.heading.textContent=capabilityHeading(result);inlineReview.description.textContent='';}
@@ -128,7 +132,7 @@
   // collection enumerations. Preserve their complete square artwork and
   // use the compact source identity rather than a widescreen video frame.
   const spotifyMetadata=result.source==='spotify';
-  output.classList.toggle('p11-single-media',!collectionKind||spotifyMetadata);
+  output.classList.toggle('p11-single-media',!collectionKind||spotifyMetadata);output.classList.toggle('p13-spotify-metadata',spotifyMetadata);
   if(audioKind&&(!collectionKind||spotifyMetadata)){meta.classList.add('next-audio-meta');thumb.classList.add('next-audio-art')}
   // Reserve the known media shape before decoding a vetted embedded image.
   // Obvious malformed headers need no reserved art. A later decode failure
@@ -169,6 +173,9 @@
   for(const [i,piece] of [...bylineParts,duration].filter(Boolean).entries()){if(i)byline.append(document.createTextNode(' · '));const value=node('bdi','',piece);value.dir='ltr';value.dataset.noTranslate='';byline.append(value)}
   if(result.kind==='live'&&!duration){if(byline.childElementCount)byline.append(document.createTextNode(' · '));byline.append(node('span','','Live'))}
   info.append(title,creator,byline);
+  if(spotifyMetadata&&collectionKind&&Number.isSafeInteger(result.collectionCount)&&result.collectionCount>0){
+   const count=text('','');count.classList.add('p13-spotify-count');const words=window.ywdNextLocaleCopy?.[document.documentElement.lang?.split('-')[0]];const label=words?.get('{n} tracks')||'{n} tracks';count.textContent=label.replace('{n}',new Intl.NumberFormat(document.documentElement.lang||'en').format(result.collectionCount));info.append(count)
+  }
   meta.append(thumb,info);output.append(meta);
   if(result.canResolveCollection&&!result.items?.length){
    const context=node('div');context.className='next-media-context';context.setAttribute('role','radiogroup');context.setAttribute('aria-label','Media scope');
@@ -232,13 +239,18 @@
    const pageActions=node('nav','next-playlist-pager');pageActions.setAttribute('aria-label','Collection pages');
    const pageIndicator=text('next-playlist-page-indicator','');pageIndicator.dataset.noTranslate='';pageIndicator.setAttribute('aria-live','polite');
    pageActions.append(previous,pageIndicator,next);
-   const selectionActions=node('div','next-playlist-selection-actions');selectionActions.append(selectLoaded,reveal,clear);
-   const selectionToggle=button('next-playlist-selection-toggle','Selection actions',()=>{const open=selectionToggle.getAttribute('aria-expanded')!=='true';selectionToggle.setAttribute('aria-expanded',String(open));selectionActions.classList.toggle('is-open',open)});
-   selectionToggle.setAttribute('aria-expanded','false');selectionToggle.setAttribute('aria-controls',selectionActions.id);
+   const selectionActions=node('div','next-playlist-selection-actions');selectionActions.append(selectLoaded,clear);
+   const selectionToggle=button('next-playlist-selection-toggle','More',()=>{const open=selectionToggle.getAttribute('aria-expanded')!=='true';selectionToggle.setAttribute('aria-expanded',String(open));selectionActions.classList.toggle('is-open',open)});
+   selectionToggle.setAttribute('aria-expanded','false');selectionToggle.setAttribute('aria-controls',selectionActions.id);selectionToggle.setAttribute('aria-label','More selection actions');
    const closeSelectionDisclosure=e=>{if(e.key==='Escape'&&selectionToggle.getAttribute('aria-expanded')==='true'&&selectionToggle.offsetParent){e.preventDefault();e.stopPropagation();selectionToggle.setAttribute('aria-expanded','false');selectionActions.classList.remove('is-open');selectionToggle.focus({preventScroll:true})}};
    selectionToggle.addEventListener('keydown',closeSelectionDisclosure);selectionActions.addEventListener('keydown',closeSelectionDisclosure);
    const chrome=node('div','next-playlist-chrome'),toolbar=node('div','next-playlist-toolbar'),selectionBar=node('div','next-playlist-selection');
-   toolbar.append(search,selectionToggle);selectionBar.append(allLabel,summary,selectionActions);
+   const more=node('div','next-playlist-more');more.append(selectionToggle,selectionActions);
+   toolbar.append(search,more);selectionBar.append(allLabel,summary,reveal);
+   selectionActions.addEventListener('click',e=>{if(e.target.closest('button:not(:disabled)')){selectionToggle.setAttribute('aria-expanded','false');selectionActions.classList.remove('is-open');selectionToggle.focus({preventScroll:true})}});
+   const closeMoreOutside=e=>{if(!more.contains(e.target)){selectionToggle.setAttribute('aria-expanded','false');selectionActions.classList.remove('is-open')}};
+   output.addEventListener('pointerdown',closeMoreOutside);
+   if(inlineReview&&collection.title){inlineReview.heading.textContent=collection.title;meta.querySelector('h2')?.setAttribute('hidden','');if(meta.classList.contains('next-media-fallback')&&!collection.creator&&!collection.album)meta.hidden=true}
    chrome.append(meta,toolbar,selectionBar,details,info);
    if(collection.status==='verified-downloadable'&&!collection.message)status.textContent='';
    const extraCopy={
@@ -277,9 +289,7 @@
     const rowSize=entries.querySelector('.next-playlist-row')?.offsetHeight||parseFloat(getComputedStyle(entries).getPropertyValue('--playlist-row-size'))||44;
     const desiredRows=Math.min(Math.max(1,displayed.length),2);
     const collapse=playlistBody.clientHeight<rowSize*desiredRows+chrome.offsetHeight+pageActions.offsetHeight+padding+gap*2+8;
-    if(collapse&&!playlistBody.classList.contains('next-playlist-secondary-collapsed')){const moveFocus=selectionActions.contains(document.activeElement);playlistBody.classList.add('next-playlist-secondary-collapsed');selectionToggle.setAttribute('aria-expanded','false');selectionActions.classList.remove('is-open');if(moveFocus)selectionToggle.focus({preventScroll:true})}
-    // A generous viewport always permits the ordinary selection bar.
-    else if(!collapse&&playlistBody.clientHeight>rowSize*3+chrome.offsetHeight+pageActions.offsetHeight+padding+gap*2+8){const moveFocus=document.activeElement===selectionToggle;playlistBody.classList.remove('next-playlist-secondary-collapsed');if(moveFocus)summary.focus({preventScroll:true})}
+    playlistBody.classList.toggle('next-playlist-secondary-collapsed',collapse);
     const space=playlistBody.clientHeight-chrome.offsetHeight-pageActions.offsetHeight-padding-gap*2;
     playlistBody.classList.toggle('next-playlist-short',space<rowSize*desiredRows+8);
     const focus=document.activeElement;if(focus&&entries.contains(focus))revealKeyboardTarget(focus);
@@ -312,7 +322,7 @@
     for(const [row,check] of mountedRows){const chosen=selected.has(row.item.url)&&allowed(row);check.checked=chosen;check.disabled=!allowed(row)||!chosen&&selected.size>=reviewLimit}
     all.checked=visibleAllowed.length>0&&current===visibleAllowed.length;all.indeterminate=current>0&&!all.checked;
     all.disabled=!visibleAllowed.length||(!all.checked&&selected.size+visibleAllowed.length-current>reviewLimit);
-    clear.disabled=selected.size===0;review.disabled=selected.size===0||selected.size>reviewLimit;selectLoaded.disabled=items.filter(allowed).every(r=>selected.has(r.item.url));reveal.hidden=hidden===0;review.textContent='Review selected items';
+    clear.disabled=selected.size===0;review.disabled=selected.size===0||selected.size>reviewLimit;selectLoaded.disabled=items.filter(allowed).every(r=>selected.has(r.item.url));reveal.hidden=hidden===0;const localNumber=new Intl.NumberFormat(document.documentElement.lang).format(hidden);reveal.textContent=document.documentElement.lang==='en'?'Show '+localNumber+' hidden':document.documentElement.lang==='fa'?'نمایش '+localNumber+' پنهان':document.documentElement.lang==='ar'?'إظهار '+localNumber+' مخفية':playlistCopy(6);review.textContent='Review selected items';
     summary.textContent=copy(4,{a:matches.length?pageIndex*pageSize+1:0,b:pageIndex*pageSize+displayed.length,m:matches.length,s:selected.size,h:hidden});
    }
    function focusPlaylistRow(row,control='identity'){
@@ -334,10 +344,12 @@
     matches=getMatches();const maxPage=Math.max(0,Math.ceil(matches.length/pageSize)-1);pageIndex=Math.min(maxPage,Math.max(0,pageIndex));
     displayed=matches.slice(pageIndex*pageSize,pageIndex*pageSize+pageSize);mountedRows=[];entries.replaceChildren();
     previous.textContent=playlistCopy(0);previous.setAttribute('aria-label',copy(0));next.textContent=playlistCopy(1);next.setAttribute('aria-label',copy(1));clear.textContent=copy(3);
-    entries.setAttribute('aria-label',({'fa':'موارد مجموعه','ar':'عناصر المجموعة'}[document.documentElement.lang]||'Collection items'));pageActions.setAttribute('aria-label',({'fa':'صفحه‌های مجموعه','ar':'صفحات المجموعة'}[document.documentElement.lang]||'Collection pages'));pageIndicator.textContent=playlistCopy(2,{p:pageIndex+1,n:maxPage+1});selectionToggle.textContent=playlistCopy(3);search.placeholder=playlistCopy(4);search.setAttribute('aria-label',playlistCopy(4));selectLoaded.textContent=playlistCopy(5);reveal.textContent=playlistCopy(6);
-    allCaption.textContent=maxPage?copy(2):search.value.trim()?playlistCopy(7):playlistCopy(5);all.setAttribute('aria-label',allCaption.textContent);info.textContent=collection.collectionTruncated?'Collection is incomplete. Only loaded items can be selected.':api?.StartMediaBatch?'':'Sequential inspection is required in this build. You can cancel at any time.';info.hidden=!info.textContent;selectLoaded.hidden=maxPage===0;
+    entries.setAttribute('aria-label',({'fa':'موارد مجموعه','ar':'عناصر المجموعة'}[document.documentElement.lang]||'Collection items'));pageActions.setAttribute('aria-label',({'fa':'صفحه‌های مجموعه','ar':'صفحات المجموعة'}[document.documentElement.lang]||'Collection pages'));pageIndicator.textContent=playlistCopy(2,{p:pageIndex+1,n:maxPage+1});selectionToggle.textContent=({'fa':'بیشتر','ar':'المزيد','es':'Más','tr':'Daha fazla','fr':'Plus','de':'Mehr','ja':'その他','ko':'더보기','zh-Hans':'更多'}[document.documentElement.lang]||'More');selectionToggle.setAttribute('aria-label',({'fa':'عملیات بیشتر انتخاب','ar':'المزيد من إجراءات التحديد'}[document.documentElement.lang]||'More selection actions'));search.placeholder=playlistCopy(4);search.setAttribute('aria-label',playlistCopy(4));selectLoaded.textContent=playlistCopy(5);reveal.textContent=playlistCopy(6);
+    allCaption.textContent=maxPage?copy(2):search.value.trim()?playlistCopy(7):playlistCopy(5);all.setAttribute('aria-label',allCaption.textContent);info.textContent=collection.collectionTruncated?'Collection is incomplete. Only loaded items can be selected.':api?.StartMediaBatch?'':'Sequential inspection is required in this build. You can cancel at any time.';info.hidden=!info.textContent;selectLoaded.hidden=maxPage===0&&!search.value.trim();
     const enumerated=collection.enumeratedCount||items.length,unavailable=Math.max(items.filter(r=>!allowed(r)).length,collection.unavailableCount||0),reported=collection.collectionCount||0;
-    details.textContent=(reported?copy(5,{e:enumerated,u:unavailable,t:reported}):copy(5,{e:enumerated,u:unavailable,t:0}).split(' · ').slice(0,2).join(' · ')+' · '+copy(6))+(collection.collectionTruncated?' · '+copy(7):'');
+    const complete=reported&&reported===enumerated&&!collection.collectionTruncated;
+    details.textContent=complete?(unavailable?copy(5,{e:enumerated,u:unavailable,t:reported}).split(' · ')[1]:''):(reported?copy(5,{e:enumerated,u:unavailable,t:reported}):copy(5,{e:enumerated,u:unavailable,t:0}).split(' · ').slice(0,2).join(' · ')+' · '+copy(6))+(collection.collectionTruncated?' · '+copy(7):'');
+    details.hidden=!details.textContent;
     for(const row of displayed){
      const item=row.item,li=node('li'),check=node('input');check.type='checkbox';const itemTitle=item.title||({'fa':'مورد رسانه‌ای','ar':'عنصر وسائط'}[document.documentElement.lang]||'Media item');check.setAttribute('aria-label',({'fa':'انتخاب ','ar':'تحديد '}[document.documentElement.lang]||'Select ')+itemTitle);li.className='next-playlist-row';li.dataset.ordinal=String(row.index+1);li.dataset.entryId=item.id||('entry-'+(row.index+1));li.addEventListener('keydown',e=>keyboardPlaylist(e,row));
      const checkTarget=node('label');checkTarget.className='next-playlist-check';checkTarget.append(check);
@@ -355,11 +367,12 @@
      else if(row.repeat){const label=text('',copy(9));label.dataset.noTranslate='';li.append(label)}
      else{const unavailable=text('',playlistCopy(8));unavailable.dataset.noTranslate='';li.append(unavailable)}entries.append(li);mountedRows.push([row,check])
     }
-    if(!displayed.length){const empty=node('li','',copy(8));empty.dataset.noTranslate='';entries.append(empty)}
+    if(!displayed.length){const empty=node('li','',copy(8));empty.dataset.noTranslate='';empty.className='next-playlist-empty';empty.append(button('','Clear filter',()=>{search.value='';playlistDraft.filter='';pageIndex=0;renderPage();search.focus({preventScroll:true})}));entries.append(empty)}
     previous.disabled=pageIndex===0;next.disabled=pageIndex===maxPage;pageActions.hidden=maxPage===0;search.hidden=items.length<=8;syncSelection();scheduleGeometry()
    }
    function changePage(delta){const active=document.activeElement;pageIndex+=delta;renderPage();entries.scrollTop=0;if(active.disabled)summary.focus({preventScroll:true})}
    search.addEventListener('input',()=>{playlistDraft.filter=search.value;pageIndex=0;renderPage();entries.scrollTop=0});
+   search.addEventListener('keydown',e=>{if(e.key==='Escape'&&search.value){e.preventDefault();e.stopPropagation();search.value='';playlistDraft.filter='';pageIndex=0;renderPage();entries.scrollTop=0;search.focus({preventScroll:true})}});
    all.addEventListener('change',()=>{
     const available=displayed.filter(allowed),pending=available.filter(r=>!selected.has(r.item.url));
     if(all.checked&&selected.size+pending.length<=reviewLimit){for(const r of available)selected.add(r.item.url)}
@@ -369,7 +382,7 @@
    // Language changes affect only these labels; disconnect when the inspected
    // collection is replaced so obsolete drafts never repaint a new result.
    const observer=new MutationObserver(()=>{if(!entries.isConnected||result!==collection){observer.disconnect();geometryObserver?.disconnect();return}const active=document.activeElement,ordinal=Number(active?.closest('.next-playlist-row')?.dataset.ordinal||0),control=active?.matches('input')?'checkbox':'identity';renderPage();const row=items.find(r=>r.index+1===ordinal);if(row)focusPlaylistRow(row,control)});
-   observer.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});playlistDraft.disconnect=()=>{observer.disconnect();geometryObserver?.disconnect();cancelAnimationFrame(geometryFrame)};
+   observer.observe(document.documentElement,{attributes:true,attributeFilter:['lang']});playlistDraft.disconnect=()=>{observer.disconnect();geometryObserver?.disconnect();cancelAnimationFrame(geometryFrame);output.removeEventListener('pointerdown',closeMoreOutside)};
    const footer=node('div');footer.className='next-media-confirm';footer.append(button('','Cancel',()=>inlineReview?finishInline(false):switchView('all')),review);
    output.append(chrome,entries,pageActions,footer);renderPage();arrangeMediaReview(footer);setupPlaylistGeometry();
    if(restoredPlaylist){requestAnimationFrame(()=>{entries.scrollTop=restoredPlaylist.scroll||0;const target=entries.querySelector('[aria-current=true]');target?.focus({preventScroll:true});revealKeyboardTarget(target)})}
@@ -382,8 +395,9 @@
    if(result.source==='spotify')status.textContent=result.status==='temporarily-unavailable'?'Metadata temporarily unavailable; audio downloading is not supported.':'Audio downloading is not supported for this source.';
    else if(result.kind==='webpage'&&result.status!=='requires-authorized-access'&&result.status!=='temporarily-unavailable')status.textContent='No downloadable file found.';
    const footer=node('div');footer.className='next-media-confirm';
-   if(result.source==='spotify')footer.append(button('next-media-review-close','Close',()=>inlineReview?finishInline(false):switchView('all')));
+   if(result.source==='spotify'){footer.classList.add('p13-spotify-actions');output.append(status)}
    if(result.status==='temporarily-unavailable')footer.append(button('next-media-retry','Retry inspection',()=>inspect(),true));
+   if(result.source==='spotify')footer.append(button('next-media-review-close','Close',()=>inlineReview?finishInline(false):switchView('all')));
    if(savedToken)footer.append(button('next-media-source',result.source==='spotify'?'Open in Spotify':result.kind==='webpage'?'Open page':'Open original source',async()=>{try{await call('OpenMediaSource',savedToken)}catch(e){status.textContent=error(e)}},result.status!=='temporarily-unavailable'));
    output.append(footer);arrangeMediaReview(footer);return;
   }
@@ -509,19 +523,23 @@
   const refreshRails=()=>{
    const options=currentChoices(),f=options.find(x=>x.id===selectedFormat);if(!f)return;exactToggle.hidden=options.length<=1;if(exactToggle.hidden){exactField.hidden=true;qualityField.hidden=false;formatField.hidden=false;exactToggle.textContent='Choose exact stream'}
    const recs=(result.recommendations||[]).filter(r=>r.mode===selectedMode&&options.some(x=>x.id===r.formatId));
-   const qualityOptions=[...new Map(options.map(x=>[qualityKey(x),qualityKey(x)])).entries()].sort(([a],[b])=>(parseFloat(a)||0)-(parseFloat(b)||0));const original=recs.find(r=>r.kind==='original');const best=recs.find(r=>r.kind==='best-quality');
+   // The recommendation kinds are aliases to frozen, eligible format IDs,
+   // not extra qualities or a dynamic Auto policy (metadata.go). A selected
+   // saved preset still resolves to its exact ID; derive the corresponding
+   // quality from that ID rather than changing the stream.
+   const qualityOptions=[...new Map(options.map(x=>[qualityKey(x),qualityKey(x)])).entries()].sort(([a],[b])=>(parseFloat(a)||0)-(parseFloat(b)||0));
    const oneQuality=qualityOptions.length===1;
-   if(!oneQuality&&original)qualityOptions.unshift(['original',best?.formatId===original.formatId?'Best available · Original':'Original']);if(!oneQuality&&best&&best.formatId!==original?.formatId)qualityOptions.unshift(['best','Best available']);
-   if(!chosenQuality|| !qualityOptions.some(([key])=>key===chosenQuality))chosenQuality=qualityKey(f);
-   if(chosenQuality==='best'&&best?.formatId===original?.formatId)chosenQuality='original';
-   const subset=chosenQuality==='original'?[options.find(x=>x.id===original?.formatId)].filter(Boolean):chosenQuality==='best'?[options.find(x=>x.id===best?.formatId)].filter(Boolean):options.filter(x=>qualityKey(x)===chosenQuality);
+   chosenQuality=qualityKey(f);
+   const subset=options.filter(x=>qualityKey(x)===chosenQuality);
+   const publisherOriginal=x=>result.source==='wikimedia'&&x.id==='original'&&!x.process&&recs.some(r=>r.kind==='original'&&r.formatId===x.id);
    const extKey=x=>String(x.extension||'').toUpperCase()||'Original stream';
    const operation=x=>x.process?x.process.mode:'original';
    // Preserve the actual representations even when two choices share a
    // container name. Show the operation/codec only where needed to disambiguate.
-   const formatKey=x=>extKey(x)+'|'+operation(x)+'|'+(x.process?'':(x.videoCodec||'')+'|'+(x.audioCodec||'')+'|'+(x.audioLanguage||''));
+   const formatKey=x=>extKey(x)+'|'+operation(x)+'|'+(x.process?'':(x.videoCodec||'')+'|'+(x.audioCodec||'')+'|'+(x.audioLanguage||''))+(publisherOriginal(x)?'|publisher-original':'');
    const labelsFor=new Map();for(const x of subset){if(labelsFor.has(formatKey(x)))continue;const ext=extKey(x),same=subset.filter(y=>extKey(y)===ext&&formatKey(y)!==formatKey(x));let caption=ext;
     if(same.length){const otherOperation=same.some(y=>operation(y)!==operation(x));if(otherOperation)caption+=' · '+(x.process?(x.process.mode==='merge'?'Combine':x.process.mode==='video-only'?'Video stream':'Convert'):'Original');const sameOperation=same.some(y=>operation(y)===operation(x));if(sameOperation){const codec=[x.videoCodec,x.audioCodec,x.audioLanguage].filter(Boolean).join(' / ');if(codec)caption+=' · '+codec}}
+    if(publisherOriginal(x))caption='Keep original file';
     labelsFor.set(formatKey(x),caption);
    }
    const formatOptions=[...labelsFor];
@@ -532,12 +550,20 @@
    const fixed=[];const concreteRecommendation=recs.find(r=>r.kind==='recommended'&&r.formatId===selectedFormat);
    if(modes.length===1)fixed.push({label:friendlyModes[selectedMode]||selectedMode});
    if(oneQuality)fixed.push({label:qualityKey(f),numeric:/^\d/.test(qualityKey(f))});
-   if(formatOptions.length===1)fixed.push({label:formatOptions[0][1],numeric:true});if(concreteRecommendation&&formatOptions.length===1)fixed.push({label:'Recommended'});
+   if(formatOptions.length===1){
+    if(publisherOriginal(f)){fixed.push({label:'Keep original file'});fixed.push({label:extKey(f),numeric:true});if(f.sizeBytes>0)fixed.push({label:formatSize(f.sizeBytes),numeric:true})}
+    else fixed.push({label:formatOptions[0][1],numeric:true})
+   }if(concreteRecommendation&&formatOptions.length===1)fixed.push({label:'Recommended'});
    for(const [i,x] of fixed.entries()){if(i)fixedOutput.append(document.createTextNode(' · '));fixedOutput.append(x.numeric?isolatedValue(x.label):node('span','',x.label))}
    fixedOutput.hidden=!fixed.length;grid.classList.toggle('p11-static-grid',contentsField.hidden&&qualityField.hidden&&formatField.hidden);
    replaceRail(contentsHost,choiceRail('next-media-contents-choices','Media type',modes.map(m=>[m,friendlyModes[m]||m]),selectedMode,v=>{changed();previousByMode.set(selectedMode,selectedFormat);selectedMode=v;mode.value=v;chosenQuality='';pick()}));
-   replaceRail(qualityHost,choiceRail('next-media-quality-choices','Quality',qualityOptions,chosenQuality,v=>{changed();chosenQuality=v;const candidate=v==='original'?options.find(x=>x.id===original?.formatId):v==='best'?options.find(x=>x.id===best?.formatId):options.filter(x=>qualityKey(x)===v).find(x=>formatKey(x)===formatKey(f))||options.find(x=>qualityKey(x)===v);if(!candidate)return;selectedFormat=candidate.id;fmt.value=candidate.id;updateSize();refreshRails()}));
+   replaceRail(qualityHost,choiceRail('next-media-quality-choices','Quality',qualityOptions,chosenQuality,v=>{changed();chosenQuality=v;const candidate=options.filter(x=>qualityKey(x)===v).find(x=>formatKey(x)===formatKey(f))||options.find(x=>qualityKey(x)===v);if(!candidate)return;selectedFormat=candidate.id;fmt.value=candidate.id;updateSize();refreshRails()}));
    replaceRail(formatHost,choiceRail('next-media-container-choices','Format',formatOptions,formatKey(f),v=>{changed();const candidate=subset.find(x=>x.id===selectedFormat&&formatKey(x)===v)||subset.find(x=>formatKey(x)===v);if(!candidate)return;selectedFormat=candidate.id;fmt.value=candidate.id;updateSize();refreshRails()}));
+   const originalCandidate=subset.find(publisherOriginal);
+   if(originalCandidate&&formatOptions.length>1){
+    const originalButton=[...formatHost.querySelectorAll('[data-value]')].find(x=>x.dataset.value===formatKey(originalCandidate));
+    if(originalButton){const details=isolatedValue(extKey(originalCandidate)+(originalCandidate.sizeBytes>0?' · '+formatSize(originalCandidate.sizeBytes):''));details.className='p13-original-metric';originalButton.append(details)}
+   }
    const recommendedCandidate=subset.find(x=>recs.some(r=>r.kind==='recommended'&&r.formatId===x.id));if(recommendedCandidate&&formatOptions.length>1){const recommendedButton=[...formatHost.querySelectorAll('[data-value]')].find(x=>x.dataset.value===formatKey(recommendedCandidate));if(recommendedButton){recommendedButton.title='Recommended';recommendedButton.setAttribute('aria-description','Recommended');const hint=node('span','','Recommended');hint.className='p11-recommendation-hint';hint.setAttribute('aria-hidden','true');recommendedButton.append(hint);recommendedButton.classList.add('p11-choice-recommended')}}
   };
   function pick(){const options=currentChoices();fmt.replaceChildren(...options.map(f=>new Option((f.recommended?'Recommended · ':'')+(f.label||[f.height?f.height+'p':'',f.extension].filter(Boolean).join(' ')),f.id)));const recs=(result.recommendations||[]).filter(r=>r.mode===selectedMode&&options.some(f=>f.id===r.formatId));preferenceField.hidden=true;recommendation.replaceChildren(new Option('Manual format',''),...recs.map(r=>new Option(({recommended:'Recommended compatible',compatible:'Compatible original',original:'Original stream','best-quality':'Best available'}[r.kind]||r.kind),r.formatId)));const recommended=recs.find(r=>r.kind==='recommended');const remembered=previousByMode.get(selectedMode);if(remembered&&options.some(f=>f.id===remembered))fmt.value=remembered;else if(recommended){fmt.value=recommended.formatId;recommendation.value=recommended.formatId}else{const native=options.find(f=>!f.process);if(native)fmt.value=native.id}selectedFormat=fmt.value;updateSize();refreshRails()}

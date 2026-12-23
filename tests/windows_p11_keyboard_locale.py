@@ -179,6 +179,16 @@ def run(exe,out):
    p=evidence/(key+'-entry-focus.png');im=w.capture_as_image().convert('RGB');assert not all(a==b for a,b in im.getextrema())
    im.save(p);man.add_window(p,w,design+' '+key+' blank editor native focus',theme,language)
    tab_cycle(w,(close,field_label,cancel),case,key)
+   if width in (800,1440):
+    send_keys('{TAB}',pause=.12)
+    tab_focus=wait_modal_focus(w,field_label,field_label,case,key+'-actual-tab-editor')
+    p=evidence/(key+'-tab-editor-focus.png');w.capture_as_image().convert('RGB').save(p);man.add_window(p,w,design+' '+key+' actual Tab editor focus',theme,language)
+    send_keys('+{TAB}',pause=.12);wait_modal_focus(w,field_label,close,case,key+'-before-pointer')
+    c=element_visible(w,field_label,('Edit',));assert c is not None
+    r2=c.rectangle();point=((r2.left+r2.right)//2,(r2.top+r2.bottom)//2)
+    mouse.click(coords=point);target=wait_modal_focus(w,field_label,field_label,case,key+'-actual-pointer-editor')
+    assert target['bounds']==tab_focus['bounds'],('Pointer changed geometry',target,tab_focus)
+    p=evidence/(key+'-pointer-editor-focus.png');w.capture_as_image().convert('RGB').save(p);man.add_window(p,w,design+' '+key+' actual pointer editor focus',theme,language)
    send_keys('{ESC}',pause=.12);wait(lambda:element_visible(w,field_label,('Edit',)) is None,'Escape did not dismiss at '+key,8)
    wait(lambda:focused(w) and focused(w)['name']==toolbar,'Native focus did not return to exact Add links opener after closing '+key,8)
    case['steps'].append({'entry_matrix':key,'actual_window':[r.width(),r.height()],'entry_bounds':[f.left,f.top,f.right,f.bottom],'blank':True,'escaped':True})

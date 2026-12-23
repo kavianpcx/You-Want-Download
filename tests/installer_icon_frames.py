@@ -113,3 +113,64 @@ def save_icon_sheet(out, entries):
             sheet.paste(image,(x,y+24),image)
             draw.text((x,y+5),str(size),fill='white')
     sheet.save(out)
+
+def validate_caption_frames(ico_dir):
+    """Caption artwork is a byte-for-byte size subset of the approved app ICO."""
+    app=ico_frames((ico_dir/'icon.ico').read_bytes())
+    caption=ico_frames((ico_dir/'yd-caption.ico').read_bytes())
+    assert set(caption)=={(s,s) for s in (16,20,24,32,48,64)}
+    assert all(value==app[size] for size,value in caption.items())
+    return {'caption_frames': {str(s[0]):sha(v) for s,v in caption.items()},
+            'plain_app_frames_exact': True}
+
+
+def caption_pixel_receipt(frame, ico_dir, dpi):
+    """Judge only actual native pixels at the measured caption icon location.
+
+    At 96 DPI LoadImage requests an exact 20px checked-in frame; other scales
+    may use Windows icon resampling and are reported separately, not implied.
+    The older package glyph and the uninstall variant are negative controls.
+    """
+    if dpi!=96:
+        return {'result':'not-measured','reason':'frame matching limited to exact 96 DPI'}
+    rgb=frame.convert('RGB')
+    box=(16,10,36,30)
+    assert rgb.width>=760 or rgb.width>100
+    bg=rgb.getpixel((8,20))
+    assert bg==(13,20,32), ('not custom dark caption', bg)
+    actual=rgb.crop(box)
+    def rendered_icon(name,size):
+        payload=ico_frames((ico_dir/name).read_bytes())[size,size]
+        layer=image_from_payload(payload,size)
+        if size!=20:
+            layer=layer.resize((20,20),Image.Resampling.LANCZOS)
+        base=Image.new('RGBA',(20,20),bg+(255,))
+        base.alpha_composite(layer)
+        return base.convert('RGB')
+    def distance(expected):
+        colors=[(a,b) for a,b in zip(actual.getdata(),expected.getdata())
+                if max(abs(x-y) for x,y in zip(a,bg))>24 or
+                   max(abs(x-y) for x,y in zip(b,bg))>24]
+        if not colors:return 255.
+        return sum(abs(x-y) for a,b in colors for x,y in zip(a,b))/(3*len(colors))
+    plain=distance(rendered_icon('yd-caption.ico',20))
+    installer=distance(rendered_icon('yd-installer.ico',20))
+    uninstaller=distance(rendered_icon('yd-uninstaller.ico',20))
+    return {'result':'pass' if plain<18 and plain+.01<.75*min(installer,uninstaller) else 'fail',
+            'window_crop_px':box,'plain_rgb_mae':round(plain,3),
+            'setup_package_rgb_mae':round(installer,3),'uninstall_package_rgb_mae':round(uninstaller,3),
+            'expected_frame_sha256':sha(ico_frames((ico_dir/'yd-caption.ico').read_bytes())[20,20])}
+
+
+def failure_card_disclosure_pixels(collapsed, expanded, collapsed_again, dpi):
+    """Use a clear sample area outside the diagnostic edit's right boundary."""
+    if dpi!=96:
+        return {'result':'not-measured','reason':'native exact 96 DPI sample only'}
+    a,b,c=(im.convert('RGB') for im in (collapsed,expanded,collapsed_again))
+    assert a.size==b.size==c.size
+    body=a.height-40-72
+    x,y=round(a.width*.935),40+round(body*.87)
+    observed=[im.getpixel((x,y)) for im in (a,b,c)]
+    expected=[(13,20,32),(19,30,45),(13,20,32)]
+    return {'result':'pass' if observed==expected else 'fail',
+            'sample_px':[x,y],'closed_open_closed_rgb':observed,'expected_rgb':expected}

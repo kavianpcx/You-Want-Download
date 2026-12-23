@@ -254,7 +254,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
                     return {height:row.height, rail:rail.height,
                       nameInRow:name.top>=row.top, metaInRow:meta.bottom<=row.bottom,
                       separate:Math.max(name.right,meta.right)<=rail.left,
-                      metricColumn:rail.left>=stats.left && rail.right<=status.left,
+                      metricColumn:rail.left>=stats.left && rail.right<=stats.right+1 &&
+                        (rail.right<=status.left || rail.left>=status.right),
                       within:rail.bottom<=row.bottom && stats.bottom-6<=rail.top+1};
                 }''')
                 assert bounds['height']==40 and bounds['rail']==4 and all(

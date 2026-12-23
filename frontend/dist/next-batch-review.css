@@ -284,3 +284,55 @@ html:root #add-dialog #next-media-batch .next-mixed-path-value:has(.next-mixed-p
  #next-media-batch .next-mixed-path-preview{display:none!important}
  html:root #add-dialog #next-media-batch .next-mixed-path-value input{color:CanvasText!important;caret-color:CanvasText}
 }
+
+/* P13 playlist batch toolbar: actual search line, one More menu, contextual
+   master/count/hidden action/bulk edit. Ordinary mixed review stays intact. */
+#next-media-batch.next-mixed-batch .next-batch-playlist-controls {
+ display:grid; grid-template-columns:minmax(0,1fr); gap:8px;
+ padding-inline:0; align-items:start;
+}
+#next-media-batch .next-batch-playlist-search {
+ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:center;
+ min-inline-size:0;
+}
+#next-media-batch .next-batch-playlist-search>input {
+ inline-size:100%; min-inline-size:0; max-inline-size:none; max-width:none;
+ block-size:30px; min-block-size:30px; margin:0; box-sizing:border-box; padding-inline:9px;
+}
+html[data-interface-design=v2] #next-media-batch .next-batch-playlist-search>input {
+ block-size:36px; min-block-size:36px; border-radius:8px; padding-inline:12px;
+}
+#next-media-batch .next-batch-more {position:relative; flex:none;}
+#next-media-batch .next-batch-more>button {min-block-size:30px;padding-inline:12px;}
+html[data-interface-design=v2] #next-media-batch .next-batch-more>button {min-block-size:36px;border-radius:8px;}
+#next-media-batch .next-batch-more-actions {
+ position:absolute; inset-inline-end:0; inset-block-start:calc(100% + 4px);
+ display:grid; gap:4px; z-index:8; inline-size:max-content; max-inline-size:min(260px,calc(100vw - 54px));
+ max-block-size:calc(100dvh - 120px); overflow:auto;
+ padding:6px; background:var(--panel); border:1px solid var(--theme-control-boundary,var(--border));
+ border-radius:6px; box-shadow:0 6px 16px #0003;
+}
+#next-media-batch .next-batch-more-actions button {min-block-size:30px;text-align:start;justify-content:flex-start;white-space:normal;}
+#next-media-batch .next-batch-playlist-selection {
+ display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; min-inline-size:0;
+}
+#next-media-batch .next-batch-playlist-selection .next-batch-master {
+ margin-inline-start:16px; min-inline-size:0; gap:8px;
+}
+#next-media-batch .next-batch-playlist-selection>p[role=status]{
+ flex:1 1 156px; min-inline-size:0; margin:0; line-height:18px; font-size:12px; font-weight:600;
+}
+#next-media-batch .next-batch-playlist-selection>button {
+ border-color:transparent;background:transparent;padding-inline:7px;min-block-size:30px;
+}
+#next-media-batch .next-batch-playlist-selection>button:hover:not(:disabled) {
+ border-color:var(--theme-control-boundary,var(--border));background:var(--panel2,var(--panel));
+}
+#next-media-batch .next-batch-empty {display:flex; align-items:center; gap:8px; padding:12px 8px;flex-wrap:wrap}
+#next-media-batch .next-batch-empty>p {margin:0;color:var(--muted)}
+#next-media-batch .next-batch-plan-pending {font-size:12px;color:var(--muted);margin:0;}
+@media(forced-colors:active){
+ #next-media-batch .next-batch-playlist-selection>button {border:1px solid ButtonText;}
+}
+
+html[data-interface-design=v2] #next-media-batch .next-batch-playlist-selection .next-batch-master {margin-inline-start:15px;}

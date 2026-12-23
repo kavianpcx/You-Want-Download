@@ -138,6 +138,33 @@ func playlistFixtureResolve(ctx context.Context, result Result, wantCollection b
 		result.Message = "Controlled metadata temporarily unavailable. Retry."
 		return result, true
 	}
+	// The P13 native race test may hold this exact retry until the operator
+	// has physically filtered to another row. This is compiled solely into
+	// the hosted tagged fixture; normal resolution never waits on files.
+	if gate := os.Getenv("YWD_PLAYLIST_QA_RETRY_GATE"); i == 3 && attempt == 2 && filepath.IsAbs(gate) {
+		playlistFixtureEvent("retry-begin", result.URL, attempt)
+		deadline := time.NewTimer(45 * time.Second)
+		ticker := time.NewTicker(50 * time.Millisecond)
+		defer deadline.Stop()
+		defer ticker.Stop()
+		for {
+			if _, err := os.Stat(gate); err == nil {
+				playlistFixtureEvent("retry-end", result.URL, attempt)
+				break
+			}
+			select {
+			case <-ctx.Done():
+				result.Status = StatusUnavailable
+				result.Message = "Controlled retry was canceled."
+				return result, true
+			case <-deadline.C:
+				result.Status = StatusUnavailable
+				result.Message = "Controlled retry gate timed out."
+				return result, true
+			case <-ticker.C:
+			}
+		}
+	}
 	result.plans = map[string]Plan{}
 	result.expiresAt = time.Now().Add(2 * time.Minute)
 	for _, spec := range []struct {
@@ -204,6 +231,10 @@ func (f fixtureRoundTripper) RoundTrip(req *http.Request) (*http.Response, error
 	http.ServeContent(w, req, "fixture."+m[2], time.Time{}, bytes.NewReader(data))
 	res := w.Result()
 	res.Request = req
-	playlistFixtureEvent(req.Method, req.URL.String(), w.Body.Len())
+	event := req.Method
+	if req.Method == "GET" && req.Header.Get("Range") == "bytes=0-0" && w.Body.Len() == 1 {
+		event = "GET-probe"
+	}
+	playlistFixtureEvent(event, req.URL.String(), w.Body.Len())
 	return res, nil
 }

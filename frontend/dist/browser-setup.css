@@ -222,3 +222,19 @@ html[data-interface-design=v2] .browser-setup-dialog #browser-setup-instructions
 @media(max-height:700px){
  .browser-setup-dialog[data-manual-visible=true] .browser-setup-head p{display:none}
 }
+
+/* Browser setup uses each shell's actual component geometry. Refresh is an
+   equal-height compact companion; the V2 secondary disclosure is quiet. */
+html:root:not([data-interface-design=v2]) #browser-setup-dialog .browser-setup-content{padding:16px;gap:10px}
+html:root:not([data-interface-design=v2]) #browser-setup-dialog .browser-setup-head{margin:0}
+html:root:not([data-interface-design=v2]) #browser-setup-dialog .browser-setup-body{gap:9px}
+html:root:not([data-interface-design=v2]) #browser-setup-dialog .browser-setup-picker-row{grid-template-columns:minmax(0,1fr) 32px}
+html:root:not([data-interface-design=v2]) #browser-setup-dialog .browser-setup-picker .select-trigger{min-block-size:32px;height:32px;border-radius:5px}
+html:root:not([data-interface-design=v2]) #browser-setup-dialog #browser-setup-refresh{min-block-size:32px;height:32px;width:32px;padding:0;border-radius:5px}
+html:root[data-interface-design=v2] #browser-setup-dialog .browser-setup-content{padding:20px;gap:12px}
+html:root[data-interface-design=v2] #browser-setup-dialog .browser-setup-head{margin:0}
+html:root[data-interface-design=v2] #browser-setup-dialog #browser-setup-refresh{min-block-size:40px;height:40px;width:40px;padding:0}
+html:root[data-interface-design=v2] #browser-setup-dialog #browser-setup-guide{background:transparent;border-color:transparent;color:var(--v2-secondary);padding-inline:4px}
+html:root[data-interface-design=v2] #browser-setup-dialog #browser-setup-guide:hover:not(:disabled){background:var(--v2-hover);color:var(--v2-text)}
+@media (forced-colors:active){html:root[data-interface-design=v2] #browser-setup-dialog #browser-setup-guide{border-color:ButtonText;color:ButtonText}}
+@media(max-height:560px){html:root #browser-setup-dialog[data-manual-visible=true] .browser-setup-content{padding:12px 16px;gap:8px}}

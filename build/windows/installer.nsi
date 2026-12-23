@@ -227,43 +227,43 @@ Function ${Prefix}NovaOutcome
   ${If} $NovaFailure == ""
     ${NSD_SetText} $0 "&Finish"
     !insertmacro NovaOutcomeMark 6
-    !insertmacro NovaText 18% 10% 77% 14% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
-    !insertmacro NovaText 18% 26% 77% 9% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
+    !insertmacro NovaText 18% 10% 77% 11% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
+    !insertmacro NovaText 18% 22% 77% 9% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
     !if "${Prefix}" == ""
-      !insertmacro NovaSurfaceText 8% 48% 53% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
-      !insertmacro NovaSurfaceText 68% 48% 24% 7% "Version ${APP_VERSION}" ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurfaceText 8% 43% 53% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
+      !insertmacro NovaSurfaceText 68% 43% 24% 7% "Version ${APP_VERSION}" ${NOVA_DIM} $NovaBodyFont
       ; One native read-only line, measured middle elision, exact explicit copy.
       ; Native single-line EDIT aligns ink to top. Center the read-only line
       ; within the taller Copy path hit area instead of faking vertical alignment
       ; with multiline/owner-drawn controls (which break selection and UIA).
-      ${NSD_CreateText} 8% 59% 67% 6% "$INSTDIR"
+      ${NSD_CreateText} 8% 54% 67% 6% "$INSTDIR"
       Pop $NovaPath
       !insertmacro NovaColorField $NovaPath
       SendMessage $NovaPath ${EM_SETREADONLY} 1 0
       System::Call '$PLUGINSDIR\nova-controls.dll::NovaDisplayPath(p $NovaPath, w "$INSTDIR")i'
-      ${NSD_CreateButton} 77% 57% 15% 10% "&Copy path"
+      ${NSD_CreateButton} 77% 52% 15% 10% "&Copy path"
       Pop $R0
       !insertmacro NovaButton $R0 0
       ${NSD_OnClick} $R0 NovaCopyPath
-      ${NSD_CreateCheckbox} 6% 80% 53% 10% "&Launch You Want Download"
+      ${NSD_CreateCheckbox} 6% 74% 53% 10% "&Launch You Want Download"
       Pop $NovaLaunch
       !insertmacro NovaCheckbox $NovaLaunch
       ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
-      ${NSD_CreateButton} 64% 80% 31% 10% "&Open Install Folder"
+      ${NSD_CreateButton} 64% 74% 31% 10% "&Open Install Folder"
       Pop $R0
       !insertmacro NovaButton $R0 0
       ${NSD_OnClick} $R0 NovaOpenFolder
-      !insertmacro NovaSurface 5% 44% 90% 30% ${NOVA_CARD} 22
+      !insertmacro NovaSurface 5% 39% 90% 30% ${NOVA_CARD} 22
     !else
-      !insertmacro NovaSurfaceText 8% 49% 84% 7% "Preserved on this computer" ${NOVA_FG} $NovaLabelFont
-      !insertmacro NovaSurfaceText 8% 58% 84% 7% "Downloads, history, queues, settings and partial/temporary data." ${NOVA_DIM} $NovaBodyFont
-      !insertmacro NovaSurfaceText 8% 67% 84% 7% "Optional external media tools are untouched." ${NOVA_DIM} $NovaBodyFont
-      !insertmacro NovaSurface 5% 45% 90% 33% ${NOVA_CARD} 22
+      !insertmacro NovaSurfaceText 8% 44% 84% 7% "Preserved on this computer" ${NOVA_FG} $NovaLabelFont
+      !insertmacro NovaSurfaceText 8% 53% 84% 7% "Downloads, history, queues, settings and partial/temporary data." ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurfaceText 8% 62% 84% 7% "Optional external media tools are untouched." ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurface 5% 40% 90% 33% ${NOVA_CARD} 22
     !endif
   ${Else}
     ${NSD_SetText} $0 "&Close"
     !insertmacro NovaOutcomeMark 7
-    !insertmacro NovaText 18% 17% 77% 14% "${FailureTitle}" ${NOVA_FG} $NovaHeadingFont
+    !insertmacro NovaText 18% 10% 77% 11% "${FailureTitle}" ${NOVA_FG} $NovaHeadingFont
     ; Readable distinct summary and recovery instruction. Longer actual
     ; errors (including rollback backup paths) remain available in the
     ; scrollable diagnostics, never in an overflowing static label.
@@ -273,21 +273,21 @@ Function ${Prefix}NovaOutcome
       StrCpy $R2 $NovaFailure 118
       StrCpy $R2 "$R2... (see details)"
     ${EndIf}
-    !insertmacro NovaSurfaceText 8% 44% 84% 12% "$R2" ${NOVA_FG} $NovaBodyFont
+    !insertmacro NovaSurfaceText 8% 36% 84% 12% "$R2" ${NOVA_FG} $NovaBodyFont
     !if "${Prefix}" == ""
       ${If} $NovaFailure == "This folder contains application files not owned by this installation."
-        !insertmacro NovaSurfaceText 8% 56% 84% 10% "Close Setup and restart it to choose another folder." ${NOVA_DIM} $NovaBodyFont
+        !insertmacro NovaSurfaceText 8% 48% 84% 10% "Close Setup and restart it to choose another folder." ${NOVA_DIM} $NovaBodyFont
       ${Else}
-        !insertmacro NovaSurfaceText 8% 56% 84% 10% "Close Setup, resolve the issue, then run Setup again." ${NOVA_DIM} $NovaBodyFont
+        !insertmacro NovaSurfaceText 8% 48% 84% 10% "Close Setup, resolve the issue, then run Setup again." ${NOVA_DIM} $NovaBodyFont
       ${EndIf}
     !else
-      !insertmacro NovaSurfaceText 8% 56% 84% 10% "Close this window before trying another removal." ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurfaceText 8% 48% 84% 10% "Close this window before trying another removal." ${NOVA_DIM} $NovaBodyFont
     !endif
-    ${NSD_CreateButton} 8% 67% 34% 9% "Show technical details"
+    ${NSD_CreateButton} 8% 59% 34% 9% "Show technical details"
     Pop $R0
     !insertmacro NovaButton $R0 0
     ${NSD_OnClick} $R0 ${Prefix}NovaToggleError
-    ${NSD_CreateButton} 45% 67% 29% 9% "Copy diagnostic details"
+    ${NSD_CreateButton} 45% 59% 29% 9% "Copy diagnostic details"
     Pop $NovaCopyDetails
     !insertmacro NovaButton $NovaCopyDetails 0
     ${NSD_OnClick} $NovaCopyDetails ${Prefix}NovaCopyError
@@ -295,13 +295,19 @@ Function ${Prefix}NovaOutcome
     ; Read-only, selectable native edit: the actual failure, not a generic
     ; placeholder. Ctrl+A/Ctrl+C work without changing the user clipboard
     ; unless they explicitly copy.
-    nsDialogs::CreateControl "EDIT" 0x50210844 ${WS_EX_CLIENTEDGE} 8% 79% 84% 14% "$NovaFailure$\r$\nPackage ${APP_VERSION}$\r$\nInstallation folder: $INSTDIR"
+    nsDialogs::CreateControl "EDIT" 0x50210844 ${WS_EX_CLIENTEDGE} 8% 71% 84% 21% "$NovaFailure$\r$\nPackage ${APP_VERSION}$\r$\nInstallation folder: $INSTDIR"
     Pop $NovaErrorDetails
     !insertmacro NovaColorField $NovaErrorDetails
     SendMessage $NovaErrorDetails ${EM_SETREADONLY} 1 0
     StrCpy $NovaErrorExpanded 0
     ShowWindow $NovaErrorDetails ${SW_HIDE}
-    !insertmacro NovaSurface 5% 40% 90% 55% ${NOVA_CARD} 22
+    ; Give the hidden diagnostic disclosure a compact card; reserve the
+    ; full child viewport but paint the longer card only when details are open.
+    StrCpy $NovaErrorCard 0
+    !insertmacro NovaSurface 5% 32% 90% 40% ${NOVA_CARD} 22
+    ${If} $NovaContrast == 0
+      StrCpy $NovaErrorCard $R0
+    ${EndIf}
   ${EndIf}
   GetDlgItem $0 $HWNDPARENT 1
   ShowWindow $0 ${SW_SHOW}
@@ -320,6 +326,20 @@ Function ${Prefix}NovaToggleError
     ShowWindow $NovaCopyDetails ${SW_HIDE}
     ${NSD_SetText} $0 "Show technical details"
     StrCpy $NovaErrorExpanded 0
+  ${EndIf}
+  ${If} $NovaErrorCard != 0
+    ; Resize only the card's hidden geometry marker. Keep the actual controls
+    ; and window stationary, and repaint both old and new card bounds.
+    IntOp $R2 $NovaWidth * 90
+    IntOp $R2 $R2 / 100
+    ${If} $NovaErrorExpanded == 1
+      IntOp $R3 $NovaBodyHeight * 63
+    ${Else}
+      IntOp $R3 $NovaBodyHeight * 40
+    ${EndIf}
+    IntOp $R3 $R3 / 100
+    System::Call 'user32::SetWindowPos(p $NovaErrorCard,p 0,i 0,i 0,i $R2,i $R3,i 0x16)'
+    System::Call 'user32::RedrawWindow(p $NovaDlg,p 0,p 0,i 0x185)'
   ${EndIf}
 FunctionEnd
 

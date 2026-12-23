@@ -30,7 +30,8 @@ from windows_nova_installer_upgrade import (
     EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall, shutdown, window_for,
 )
 from windows_portable_capture import record_region, write_json
-from installer_icon_frames import check_icon_identity, save_icon_sheet
+from installer_icon_frames import (check_icon_identity, save_icon_sheet, validate_caption_frames,
+    caption_pixel_receipt, failure_card_disclosure_pixels)
 from installer_link_info import parse_shell_link
 
 USER32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -835,6 +836,13 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 assert_diagnostic_copy(window, diagnostic)
                 report["checks"][scenario+"-diagnostic-copy"] = True
                 capture(out, report, window, scenario+"-technical-details")
+                diagnostic_hwnd=diagnostic.wrapper_object().handle
+                copy_hwnd=button(window, "Copy diagnostic details").wrapper_object().handle
+                button(window, "Hide technical details").click_input()
+                button(window, "Show technical details")
+                assert win32gui.IsWindow(diagnostic_hwnd) and not win32gui.IsWindowVisible(diagnostic_hwnd), "Collapsed failure diagnostics stayed visible or were replaced"
+                assert win32gui.IsWindow(copy_hwnd) and not win32gui.IsWindowVisible(copy_hwnd), "Hidden failure diagnostics left Copy active"
+                capture(out, report, window, scenario+"-technical-details-collapsed")
         if open_folder:
             # Evidence of the actual Shell dispatch, not just of the button.
             before = explorer_windows(target)
@@ -964,6 +972,13 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 assert_diagnostic_copy(window, diagnostic)
                 report["checks"][scenario+"-diagnostic-copy"] = True
                 capture(out, report, window, scenario+"-technical-details")
+                diagnostic_hwnd=diagnostic.wrapper_object().handle
+                copy_hwnd=button(window, "Copy diagnostic details").wrapper_object().handle
+                button(window, "Hide technical details").click_input()
+                button(window, "Show technical details")
+                assert win32gui.IsWindow(diagnostic_hwnd) and not win32gui.IsWindowVisible(diagnostic_hwnd), "Collapsed failure diagnostics stayed visible or were replaced"
+                assert win32gui.IsWindow(copy_hwnd) and not win32gui.IsWindowVisible(copy_hwnd), "Hidden failure diagnostics left Copy active"
+                capture(out, report, window, scenario+"-technical-details-collapsed")
         button(window, "Close" if locked_app else "Finish").click_input()
         until(lambda: not window.exists(timeout=0), "Uninstaller stayed open after final action")
         if locked_app:
@@ -1117,6 +1132,7 @@ def main():
         ico_dir=Path(__file__).resolve().parents[1]/"build/windows"
         sheet=[]
         report["exact_icon_frames"]={}
+        report["caption_source_identity"]=validate_caption_frames(ico_dir)
         for label,exe,expected in [("setup",setup,"yd-installer.ico"),("portable",portable,"icon.ico")]:
             receipt,frames=check_icon_identity(exe,ico_dir/expected)
             report["exact_icon_frames"][label]=receipt;sheet.append((label,frames))
@@ -1213,6 +1229,36 @@ def main():
             assert any(case.startswith("candidate-") and "uninstall" not in case
                        and result.get("result") == "pass" for case,result in measured.items()), (
                 "No genuine installer frame verified the continuous rounded progress", measured)
+            # Actual captured caption on each visited custom wizard step;
+            # exact source bytes alone do not prove that the window drew the logo.
+            from PIL import Image
+            caption_results={}
+            for screenshot in report["screenshots"]:
+                filename=screenshot["name"]
+                with Image.open(args.out/filename) as frame:
+                    caption_results[filename]=caption_pixel_receipt(frame,ico_dir,screenshot["dpi"])
+            report["checks"]["native_plain_caption"]=caption_results
+            assert not any(v["result"]=="fail" for v in caption_results.values()), caption_results
+            assert any(n.startswith("candidate-fresh") and v["result"]=="pass" for n,v in caption_results.items())
+            assert any(n.startswith("candidate-interactive-uninstall") and v["result"]=="pass" for n,v in caption_results.items())
+            # Captures remain unmodified and are individually included with
+            # digests. Probe both opening and closing; not just control visibility.
+            disclosure_results={}
+            for scenario,initial_suffix in (
+                ("candidate-foreign-destination","-result"),
+                ("candidate-failed-manual-upgrade","-result"),
+                ("candidate-locked-uninstall","-error")
+            ):
+                names=[scenario+initial_suffix+".png", scenario+"-technical-details.png",
+                       scenario+"-technical-details-collapsed.png"]
+                frames=[Image.open(args.out/n) for n in names]
+                try:
+                    dpi=next(s["dpi"] for s in report["screenshots"] if s["name"]==names[0])
+                    disclosure_results[scenario]=failure_card_disclosure_pixels(*frames,dpi)
+                finally:
+                    for frame in frames:frame.close()
+            report["checks"]["native_failure_disclosure_pixels"]=disclosure_results
+            assert all(v["result"]=="pass" for v in disclosure_results.values()), disclosure_results
             report["passed"] = True
     except Exception as error:
         report["error"] = repr(error)

@@ -1007,3 +1007,42 @@ html[data-interface-design="v2"] #downloads-screen .media-group-row:not([data-me
 html[data-interface-design="v2"] .v2-global-status #next-traffic-mode{
  min-block-size:28px;block-size:28px;padding-block:2px;line-height:1.4;
 }
+
+/* P13: retain virtual row height and all transfer slots. Group each row's
+   state beside identity; the measured statistics and progress remain one
+   aligned region. Disabled global commands no longer sit in a second card. */
+html[data-interface-design="v2"] .v2-download-hero-lane{
+ background:transparent;border:0;border-radius:0;padding:0;gap:8px;
+}
+html[data-interface-design="v2"] .v2-download-top{padding-block:5px;gap:12px}
+html[data-interface-design="v2"] #downloads-screen .action-strip{padding-block:2px}
+html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
+ grid-template-columns:minmax(0,1fr) clamp(96px,var(--v2-compact-status-width,116px),144px) minmax(74px,.42fr) 80px;
+ column-gap:12px;
+}
+html[data-interface-design="v2"] #downloads-screen .status-cell{grid-area:1/2/-1/3}
+html[data-interface-design="v2"] #downloads-screen .v2-row-stats{grid-area:1/3/-1/4;max-inline-size:240px}
+html[data-interface-design="v2"] #downloads-screen .v2-card-transfer{grid-area:1/3/-1/4;max-inline-size:240px}
+html[data-interface-design="v2"] #downloads-screen .v2-sk-status{grid-area:1/2/-1/3}
+html[data-interface-design="v2"] #downloads-screen .v2-sk-stats{grid-area:1/3/-1/4}
+html[data-interface-design="v2"] #downloads-screen .v2-sk-progress{grid-area:1/3/-1/4;align-self:end}
+html[data-interface-design="v2"] #downloads-screen .download-row[data-transfer-state=error] .file-cell{grid-column:1/2}
+html[data-interface-design="v2"] #downloads-screen .download-row[data-transfer-state=error] .row-transfer{padding-inline:4px}
+@container downloads-list (min-width:880px){
+ html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
+  grid-template-columns:minmax(0,1fr) 140px minmax(170px,.48fr) 92px;
+  column-gap:14px;
+ }
+}
+@container downloads-list (max-width:560px){
+ html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
+  grid-template-columns:minmax(0,1fr) clamp(84px,var(--v2-compact-status-width,116px),124px) minmax(62px,.2fr) 72px;
+  column-gap:8px;
+ }
+ html[data-interface-design="v2"] #downloads-screen .download-row[data-transfer-state=error] .row-transfer{padding-inline:0}
+}
+/* Expanded multipart children have a more-specific legacy metric position;
+   follow the parent column order without disturbing the compact 40px rows. */
+html[data-interface-design="v2"] #downloads-screen .v2-package-child .v2-card-transfer{
+ grid-area:1/3/-1/4;
+}

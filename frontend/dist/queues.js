@@ -1233,7 +1233,11 @@
          try{source.textContent=new URL(job.url).hostname}catch{}
          source.dir='ltr';if(source.textContent)info.append(source);
          name.append(grip,glyph,info);
-       }else name.append(glyph,title);
+       }else {
+         // The filename and its volume suffix are one line next to one
+         // native file icon, rather than a separate full-width flex block.
+         const info=el('span','original-queue-member-label');info.append(glyph,title);name.append(info);
+       }
        const controls=[];
        row.dataset.queueMember=job.id;
        for(const [delta,direction,atEnd] of [[-1,'up',i===0],[1,'down',i===downloads.length-1]]){

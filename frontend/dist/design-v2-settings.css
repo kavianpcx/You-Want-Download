@@ -881,3 +881,15 @@ html[data-theme=light]:not([data-interface-design=v2]) #settings-screen .setting
  border-color:var(--pick-line);background:var(--pick-selected);
 }
 #next-traffic-feedback:empty,#next-traffic-schedule-feedback:empty{display:none;margin:0}
+
+/* Tighten only the Network clusters. Quiet heading surfaces, useful labels,
+   full routing/test cautions, and the same independent configuration actions. */
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .v2-setting-cluster{margin-block-end:10px}
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .v2-setting-cluster-head{
+ background:transparent;padding-block:6px;min-block-size:34px;gap:8px;
+}
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .v2-setting-cluster-head svg{inline-size:17px;block-size:17px}
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] :is(.setting-card,.network-controls){padding-block:7px;min-block-size:0}
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .setting-info p{max-inline-size:none;margin-block:2px 0;line-height:1.4}
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .setting-foot{padding-block:5px 8px;margin-block:0;line-height:1.4}
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .v2-network-proxy-row{row-gap:5px}

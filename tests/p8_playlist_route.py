@@ -46,6 +46,7 @@ def run(page,design):
         rows.first.locator('.next-playlist-identity').focus();page.keyboard.press('Space');expect(summary).to_contain_text('1 selected')
         page.keyboard.press('End');expect(rows.last).to_have_attribute('data-ordinal',str(count));expect(rows.nth(23)).to_contain_text('Repeated link');expect(rows.last.locator('.next-playlist-identity')).to_be_focused()
         page.keyboard.press('Shift+Space');expect(summary).to_contain_text(f'{count-2:,} selected')
+        page.locator('#next-playlist-selection-toggle').click()
         page.locator('#next-media-items-clear').click()
         search=page.locator('#next-media-items-search');search.fill('QA track 0002');expect(rows).to_have_count(1);rows.first.get_by_role('checkbox').check()
         search.fill(f'QA track {count:04}');expect(rows).to_have_count(1);expect(summary).to_contain_text('1 off this page')

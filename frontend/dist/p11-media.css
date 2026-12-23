@@ -278,3 +278,96 @@ html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next
     outline-color:Highlight;
   }
 }
+
+/* P13 focused media review: visual emphasis stays on the mode, while
+   resolution and container become quiet, clearly grouped choices. The
+   viewport measurement and overflow behavior remain unchanged. */
+#next-inline-media-region .p11-single-media #next-media-review-body .next-media-meta,
+html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body .next-media-meta {
+  align-items:center;
+}
+html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body {
+  gap:12px;
+}
+#next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options {
+  background:var(--ywd-ctl-raised,var(--panel2,var(--panel)));
+  border:1px solid var(--ywd-ctl-edge,var(--border));border-radius:8px;
+  padding:4px;gap:7px;
+}
+html:not([data-interface-design=v2]) #next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options {
+  border-radius:4px;
+}
+#next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options>button {
+  background:transparent;border-color:transparent;color:var(--ywd-ctl-secondary,var(--muted));
+}
+#next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options>button:hover:not([aria-checked=true]) {
+  color:var(--ywd-ctl-ink,var(--text));background:var(--ywd-ctl-field,var(--panel));border-color:transparent;
+}
+#next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options>button[aria-checked=true] {
+  background:var(--ywd-ctl-selected,var(--selection,var(--accent-bg)));color:var(--ywd-ctl-ink,var(--text));
+  font-weight:650;border-color:transparent;
+}
+/* Separate keyboard outline from selection. Border sizing stays stable. */
+#next-inline-media-region .p11-single-media #next-media-review-body .next-choice-options>button:focus-visible {
+  outline:2px solid var(--ywd-ctl-focus,var(--accent));outline-offset:1px;border-color:transparent;
+}
+#next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options>button[aria-checked=true] .p13-original-metric {
+  color:var(--ywd-ctl-ink,var(--text));
+}
+#next-inline-media-region .p11-single-media .p13-original-metric {
+  font-size:11px;line-height:16px;font-weight:400;
+  margin-inline-start:6px;color:var(--ywd-ctl-secondary,var(--muted));
+}
+#next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-browse,#next-media-rename) {
+  flex:0 0 auto;min-width:76px;min-height:30px;height:auto;
+  justify-content:center;padding:5px 10px;
+  border:1px solid var(--ywd-ctl-edge,var(--border));background:transparent;
+  color:var(--ywd-ctl-ink,var(--text));border-radius:5px;
+}
+html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-browse,#next-media-rename) {
+  min-width:84px;min-height:34px;border-radius:7px;
+}
+#next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-browse,#next-media-rename):hover {
+  background:var(--ywd-ctl-raised,var(--panel));border-color:var(--ywd-ctl-focus,var(--accent));
+}
+#next-inline-media-region .p13-spotify-metadata #next-media-review-body {
+  gap:12px;
+}
+#next-inline-media-region .p13-spotify-metadata #next-media-review-body #next-media-status {
+  margin:0;padding:4px 0 0;line-height:18px;font-size:13px;font-weight:400;
+  color:var(--ywd-ctl-secondary,var(--muted));
+}
+#next-inline-media-region #next-media-results.p13-spotify-metadata.next-media-reviewed>.p13-spotify-actions {
+  justify-content:flex-end;gap:8px;
+}
+#next-inline-media-region .p13-spotify-metadata .p13-spotify-actions>.next-button,
+#next-inline-media-region .p13-spotify-metadata .p13-spotify-actions>.next-primary {
+  margin-inline-start:0;
+}
+@media(max-height:700px) {
+  html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body {
+    gap:10px;padding-block:12px;
+  }
+}
+@media(max-height:620px) {
+  #next-inline-media-region .p11-single-media #next-media-review-body,
+  html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body {
+    gap:8px;padding-block:10px;
+  }
+  #next-inline-media-region .p11-single-media #next-media-review-body .p11-media-destination {gap:4px;padding-top:6px}
+}
+@media(forced-colors:active) {
+  #next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options {
+    background:Canvas;border-color:ButtonText;
+  }
+  #next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options>button {
+    border-color:ButtonText;color:ButtonText;
+  }
+  #next-inline-media-region .p11-single-media #next-media-review-body :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options>button[aria-checked=true],
+  #next-inline-media-region .p11-single-media #next-media-review-body .next-choice-options>button[aria-checked=true] {
+    border-color:ButtonText;background:Highlight;color:HighlightText;
+  }
+  #next-inline-media-region .p11-single-media #next-media-review-body .next-choice-options>button:focus-visible {
+    outline-color:Highlight;border-color:ButtonText;
+  }
+}

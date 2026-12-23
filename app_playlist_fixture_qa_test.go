@@ -91,7 +91,7 @@ func TestPlaylistQAFixtureRealAdmission(t *testing.T) {
 		t.Fatal(preview, err)
 	}
 	raw, _ := os.ReadFile(log)
-	if len(engine.Snapshot().Items) != 0 || strings.Contains(string(raw), "GET\t") {
+	if len(engine.Snapshot().Items) != 0 || (strings.Contains(string(raw), "GET\t") || strings.Contains(string(raw), "GET-probe\t") || strings.Contains(string(raw), "HEAD\t")) {
 		t.Fatal("preconfirmation transfer")
 	}
 	req.PlanToken = preview[0].PlanToken

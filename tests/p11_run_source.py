@@ -9,10 +9,11 @@ for name in names:
     assert p.is_file() and p.parent==Path('tests'),name
     t=time.monotonic()
     env=os.environ.copy();evidence=out.resolve().parent;env['P11_EVIDENCE_ROOT']=str(evidence);env['P11_MEDIA_SHOTS']=str(evidence/'media-composition');env['P11_PLAYLIST_OUT']=str(evidence/'playlist');env['YWD_SHELL_OUT']=str(evidence/'shell');env['P11_CONTROL_EVIDENCE']=str(evidence/'controls');env['P12_CHECKBOX_OUT']=str(evidence/'checkbox-pixels');cmd=[sys.executable,str(p)]
-    if name in ('p11_mixed_design_ui.py','p11_mixed_receipt_ui.py','p12_mixed_back_scope_ui.py'):cmd+=['--out',str(evidence/name.removesuffix('_ui.py'))]
+    env['P13_MEDIA_SHOTS']=str(evidence/'p13-media-focus');env['P13_SETTINGS_EVIDENCE']=str(evidence/'p13-settings');env['P13_SHELL_OUT']=str(evidence/'p13-shell')
+    if name in ('p11_mixed_design_ui.py','p11_mixed_receipt_ui.py','p12_mixed_back_scope_ui.py','p13_playlist_context_ui.py'):cmd+=['--out',str(evidence/name.removesuffix('_ui.py'))]
     if name=='p11_mixed_design_ui.py':env['P11_MIXED_THEME']='classic'
     try:
-        r=subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=420 if name.startswith(('p11_','p12_')) else 180,env=env)
+        r=subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=420 if name.startswith(('p11_','p12_','p13_')) else 180,env=env)
         rc=r.returncode;log=r.stdout
     except subprocess.TimeoutExpired as e:
         rc=124;log=(e.stdout or b'')+b'\nTIMEOUT\n'

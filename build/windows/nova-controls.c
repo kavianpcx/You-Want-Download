@@ -10,6 +10,7 @@
 #pragma comment(linker, "/EXPORT:NovaStyle=_NovaStyle@8")
 #pragma comment(linker, "/EXPORT:NovaDisplayPath=_NovaDisplayPath@8")
 #pragma comment(linker, "/EXPORT:NovaCopyText=_NovaCopyText@8")
+#pragma comment(linker, "/EXPORT:NovaCaptionIcon=_NovaCaptionIcon@8")
 
 /* Keep the EDIT control native/selectable; simply supply a width-fit display
    string. The complete original path is retained by NSIS and copied explicitly.
@@ -400,6 +401,7 @@ static LRESULT CALLBACK progressControl(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT
 /* The NSIS root remains the real dialog and continues to own the system
    menu and close/minimize behavior. Add native child HWNDs for its chrome. */
 enum { NOVA_CAPTION=4700, NOVA_MINIMIZE=4701, NOVA_CLOSE=4702 };
+static const WCHAR captionIconProperty[]=L"YWD.Nova.CaptionIcon";
 static int captionDpi(HWND w) {
     HDC dc=GetDC(w);
     int dpi=dc?GetDeviceCaps(dc,LOGPIXELSX):96;
@@ -422,13 +424,14 @@ static void captionPaint(HWND w,HDC dc,DWORD_PTR data) {
     if(b){FillRect(dc,&r,b);DeleteObject(b);}
     if(id==NOVA_CAPTION) {
         WCHAR title[160];
-        HICON icon=(HICON)SendMessageW(root,WM_GETICON,ICON_SMALL2,0);
+        HICON icon=(HICON)GetPropW(w,captionIconProperty);
         HFONT font=CreateFontW(-px(12,dpi),0,0,0,FW_MEDIUM,FALSE,FALSE,FALSE,
           DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         HGDIOBJ old=font?SelectObject(dc,font):NULL;
+        if(!icon)icon=(HICON)SendMessageW(root,WM_GETICON,ICON_SMALL2,0);
         if(!icon)icon=(HICON)GetClassLongPtrW(root,GCLP_HICONSM);
         if(!icon)icon=(HICON)SendMessageW(root,WM_GETICON,ICON_BIG,0);
-        if(icon)DrawIconEx(dc,px(16,dpi),(r.bottom-px(18,dpi))/2,icon,px(18,dpi),px(18,dpi),0,NULL,DI_NORMAL);
+        if(icon)DrawIconEx(dc,px(16,dpi),(r.bottom-px(20,dpi))/2,icon,px(20,dpi),px(20,dpi),0,NULL,DI_NORMAL);
         GetWindowTextW(root,title,ARRAYSIZE(title));
         SetBkMode(dc,TRANSPARENT); SetTextColor(dc,color);
         tr=r; tr.left=px(icon?44:16,dpi); tr.right-=px(12,dpi);
@@ -476,7 +479,12 @@ static LRESULT CALLBACK captionChild(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PT
         captionPaint(w,dc,data); EndPaint(w,&ps);return 0;
     }
     case WM_PRINTCLIENT:captionPaint(w,(HDC)wp,data);return 0;
-    case WM_NCDESTROY:RemoveWindowSubclass(w,captionChild,token);break;
+    case WM_NCDESTROY: {
+        HICON icon=(HICON)RemovePropW(w,captionIconProperty);
+        if(icon)DestroyIcon(icon);
+        RemoveWindowSubclass(w,captionChild,token);
+        break;
+    }
     case WM_SETFOCUS:case WM_KILLFOCUS:case WM_ENABLE:case WM_UPDATEUISTATE:
     case BM_SETSTATE:case WM_LBUTTONUP:case WM_LBUTTONDOWN:
     case WM_KEYUP:case WM_KEYDOWN:case WM_CAPTURECHANGED: {
@@ -485,6 +493,23 @@ static LRESULT CALLBACK captionChild(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PT
     }
     }
     return DefSubclassProc(w,msg,wp,lp);
+}
+/* The caption uses the same plain approved Y mark on both workflows.
+   Keep the package-specific PE/group icons and Windows taskbar identity
+   unchanged. The native high-contrast fallback never enters this path. */
+int WINAPI NovaCaptionIcon(HWND root,LPCWSTR path) {
+    HWND caption=GetDlgItem(root,NOVA_CAPTION);
+    HICON icon,old;
+    int size;
+    if(!IsWindow(caption)||!path)return 0;
+    size=px(20,captionDpi(caption));
+    icon=(HICON)LoadImageW(NULL,path,IMAGE_ICON,size,size,LR_LOADFROMFILE);
+    if(!icon)return 0;
+    old=(HICON)GetPropW(caption,captionIconProperty);
+    if(!SetPropW(caption,captionIconProperty,icon)){DestroyIcon(icon);return 0;}
+    if(old)DestroyIcon(old);
+    InvalidateRect(caption,NULL,FALSE);
+    return 1;
 }
 static void captionLayout(HWND w) {
     RECT r;

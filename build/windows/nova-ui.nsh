@@ -36,6 +36,7 @@ Var NovaFolderResult
 Var NovaUninstallVersion
 Var NovaErrorExpanded
 Var NovaErrorDetails
+Var NovaErrorCard
 Var NovaCopyDetails
 
 !macro NovaText x y width height text color font
@@ -258,6 +259,10 @@ Function ${P}NovaInit
   ${If} $NovaContrast == 0
     System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $HWNDPARENT,i 8)i.R0'
     ${If} $R0 != 0
+      ; The custom caption identifies the product, while Windows keeps the
+      ; distinct setup/uninstall executable and shortcut package icon.
+      File /oname=$PLUGINSDIR\nova-caption.ico "yd-caption.ico"
+      System::Call '$PLUGINSDIR\nova-controls.dll::NovaCaptionIcon(p $HWNDPARENT,w "$PLUGINSDIR\nova-caption.ico")i'
       IntOp $NovaBodyTop $NovaDPI * 40
       IntOp $NovaBodyTop $NovaBodyTop / 96
       IntOp $NovaBodyHeight $NovaBodyHeight - $NovaBodyTop
@@ -319,9 +324,14 @@ Function ${P}NovaProgress
     File /oname=$PLUGINSDIR\nova-logo.bmp "yd-installer-brand.bmp"
     IntOp $0 $NovaWidth * 5
     IntOp $0 $0 / 100
-    IntOp $2 $NovaBodyHeight * 10
+    IntOp $2 $NovaBodyHeight * 8
     IntOp $2 $2 / 100
-    IntOp $3 $NovaDPI * 64
+    ; Match the welcome mark's optical scale; compact windows use the
+    ; same smaller mark in both steps.
+    IntOp $3 $NovaDPI * 88
+    ${If} $NovaLayout == "compact"
+      IntOp $3 $NovaDPI * 54
+    ${EndIf}
     IntOp $3 $3 / 96
     System::Call 'user32::LoadImageW(p 0,w "$PLUGINSDIR\nova-logo.bmp",i 0,i r3,i r3,i 0x10)p.R4'
     System::Call 'user32::CreateWindowExW(i 0,w "Static",w "",i 0x5000000E,i r0,i r2,i r3,i r3,p $NovaDlg,p 0,p 0,p 0)p.R0'

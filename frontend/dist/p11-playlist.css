@@ -189,3 +189,38 @@ html:not([data-interface-design=v2]) #next-media-review-body #next-media-items .
 html:not([data-interface-design=v2]) #next-media-review-body #next-media-items .next-playlist-identity span {
   font-size:11px; line-height:15px;
 }
+
+/* P13: single neutral More disclosure on the search line; selection context
+   remains in the next normal-flow line, independent of pager/list geometry. */
+#next-playlist-toolbar #next-playlist-more {
+ position:relative; flex:0 0 auto; align-self:center;
+}
+#next-playlist-toolbar #next-playlist-selection-toggle {
+ display:inline-flex; min-block-size:30px; padding-inline:12px;
+}
+html[data-interface-design=v2] #next-playlist-toolbar #next-playlist-selection-toggle {
+ min-block-size:36px; border-radius:8px;
+}
+#next-media-review-body #next-playlist-toolbar #next-media-items-search {
+ block-size:30px; min-block-size:30px;
+}
+html[data-interface-design=v2] #next-media-review-body #next-playlist-toolbar #next-media-items-search {
+ block-size:36px; min-block-size:36px;
+}
+#next-playlist-more #next-playlist-selection-actions {
+ display:none; position:absolute; inset-inline-end:0; inset-block-start:calc(100% + 4px);
+ z-index:8; inline-size:max-content; max-inline-size:min(240px,calc(100vw - 54px));
+ background:var(--panel); border:1px solid var(--theme-control-boundary,var(--border));
+ border-radius:6px; padding:6px; box-shadow:0 6px 16px #0003;
+}
+#next-playlist-more #next-playlist-selection-actions.is-open {display:grid;gap:4px;}
+#next-playlist-more #next-playlist-selection-actions button {text-align:start;justify-content:flex-start;}
+#next-playlist-selection #next-media-items-summary {flex:1 1 144px; font-size:12px;}
+#next-playlist-selection #next-media-items-reveal {
+ min-block-size:30px; flex:0 0 auto; border-color:transparent; background:transparent;
+}
+#next-playlist-selection #next-media-items-reveal:hover:not(:disabled) {border-color:var(--theme-control-boundary,var(--border));}
+#next-playlist-chrome #next-media-enumeration-summary:empty {display:none;}
+#next-media-items .next-playlist-empty {display:flex;justify-content:space-between;align-items:center;}
+
+#next-playlist-selection .next-confirm-row {padding-inline-start:4px;}

@@ -362,3 +362,86 @@ html[data-interface-design=v2] #queues-dialog[data-schedule-dirty=true] #queue-s
 }
 html[data-interface-design=v2] #queues-dialog[data-schedule-dirty=true] #queue-set.primary-btn:hover:not(:disabled){background:var(--ywd-ctl-action-hover,var(--v2-action-hover))}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:checked) .queue-weekday-label{color:var(--text);font-weight:600}
+
+/* P13: align filename, volume suffix and native file icon within a bounded
+   Original table cell. The stem alone yields when space is constrained. */
+#queues-dialog.queue-original-page .queue-file-table{
+ table-layout:fixed;width:100%;min-inline-size:430px;
+}
+#queues-dialog.queue-original-page .queue-file-table.queue-no-eta{min-inline-size:0}
+#queues-dialog.queue-original-page .queue-file-table :is(th,td):nth-child(2){inline-size:70px}
+#queues-dialog.queue-original-page .queue-file-table :is(th,td):nth-child(3){inline-size:112px;white-space:normal;overflow-wrap:break-word}
+#queues-dialog.queue-original-page .queue-file-table :is(th,td):nth-child(4){inline-size:68px}
+#queues-dialog.queue-original-page .queue-file-table :is(th,td):nth-child(5){inline-size:140px}
+#queues-dialog.queue-original-page .queue-file-name{min-inline-size:0;overflow:hidden;font-weight:500}
+#queues-dialog.queue-original-page .original-queue-member-label{display:flex;align-items:center;gap:6px;min-inline-size:0;inline-size:100%;overflow:hidden}
+#queues-dialog.queue-original-page .original-queue-member-label .queue-file-icon{margin:0;flex:0 0 18px}
+#queues-dialog.queue-original-page .original-queue-member-label>span:not(.queue-file-icon){
+ min-inline-size:0;max-inline-size:100%;overflow:hidden;white-space:nowrap;line-height:1.35;
+}
+#queues-dialog.queue-original-page .original-queue-member-label>span:not(.queue-file-icon):not(.multipart-name){text-overflow:ellipsis}
+#queues-dialog :is(.original-queue-member-label,.v2-queue-member-label)>.multipart-name{
+ display:flex;align-items:baseline;min-inline-size:0;max-inline-size:100%;direction:ltr;
+}
+#queues-dialog :is(.original-queue-member-label,.v2-queue-member-label)>.multipart-name>.multipart-prefix{flex:0 1 auto}
+#queues-dialog :is(.original-queue-member-label,.v2-queue-member-label)>.multipart-name>.multipart-suffix{flex:none}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-jobs .v2-queue-member-label>.multipart-name{
+ display:flex;align-items:baseline;overflow:hidden;min-inline-size:0;max-inline-size:100%;
+}
+@container(max-width:420px){
+ #queues-dialog.queue-original-page .queue-file-table :is(th,td):nth-child(3){inline-size:88px}
+ #queues-dialog.queue-original-page .queue-file-table :is(th,td):nth-child(5){inline-size:116px}
+ #queues-dialog.queue-original-page .queue-member-actions button{min-inline-size:29px;inline-size:29px;padding-inline:0}
+ #queues-dialog.queue-original-page .queue-member-actions .queue-member-remove{margin-inline-start:0}
+}
+
+/* Schedule inputs align to one trailing edge. In Original the checkbox is
+   native-visible; V2 uses a quiet selected surface plus independent focus. */
+#queues-dialog .scheduler-window-row:has(.queue-clock){
+ grid-template-columns:minmax(0,1fr) auto;gap:8px;
+}
+#queues-dialog .scheduler-window-row .queue-clock{display:flex;align-items:center;justify-content:flex-end}
+#queues-dialog .scheduler-window-row .queue-toggle{min-inline-size:0}
+#queues-dialog.queue-original-page .scheduler-choice{
+ display:grid;grid-template-columns:minmax(0,.52fr) minmax(0,1.48fr);gap:6px;
+}
+#queues-dialog.queue-original-page .scheduler-choice label{
+ min-block-size:32px;align-items:center;justify-content:center;text-align:center;padding:3px 6px;
+}
+#queues-dialog.queue-original-page .scheduler-weekdays label{
+ min-block-size:32px;padding:4px 5px;gap:5px;border-color:var(--line);font-size:12px;
+}
+#queues-dialog.queue-original-page .scheduler-weekdays label:has(input:checked){
+ background:var(--accent-bg);border-color:var(--theme-control-selected-boundary,var(--accent));color:var(--text);font-weight:600;
+}
+#queues-dialog.queue-original-page .scheduler-weekdays .queue-weekday-label{min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#queues-dialog.queue-original-page .scheduler-weekdays label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:1px}
+#queues-dialog.queue-original-page .scheduler-weekdays label input:focus-visible{outline:none}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label{
+ border-color:var(--v2-border);background:var(--v2-surface);min-block-size:34px;
+ padding:3px 2px;color:var(--v2-text);border-radius:6px;
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:checked){
+ background:var(--v2-selected,var(--accent-bg));border-color:var(--v2-accent,var(--accent));color:var(--v2-text);
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:checked)::after{
+ inset-block-end:3px;inline-size:10px;inset-inline-start:calc(50% - 5px);
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays .queue-weekday-label{
+ min-inline-size:0;max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+/* V2 has no visible native checkbox in each weekday tile; 7 equal real hit
+   targets fit at 340px. Original keeps checkboxes and needs more room. */
+@container(min-width:340px){
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays{grid-template-columns:repeat(7,minmax(0,1fr))}
+}
+@container(max-width:480px){
+ #queues-dialog.queue-original-page .scheduler-weekdays{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@container(min-width:481px){
+ #queues-dialog.queue-original-page .scheduler-weekdays{grid-template-columns:repeat(7,minmax(0,1fr))}
+}
+@media(forced-colors:active){
+ #queues-dialog :is(.scheduler-choice,.scheduler-weekdays) label:has(input:checked){border-color:Highlight;color:CanvasText;background:Canvas}
+ #queues-dialog .scheduler-weekdays label:has(input:focus-visible){outline:2px solid Highlight}
+}

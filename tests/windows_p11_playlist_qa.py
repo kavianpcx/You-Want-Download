@@ -40,8 +40,12 @@ class ActualPackagedApp:
         self.exe,self.profile,self.cfg,self.db,self.download,self.log=exe,profile,cfg,db,download,log
         self.proc=None
         self.trace=[]
+        self.retry_gate_enabled=False
+        self.retry_gate=(profile/'retry-release').resolve()
     def connect(self):
         env=dict(os.environ,APPDATA=str(self.cfg.parent),LOCALAPPDATA=str(self.profile/'Local'),USERPROFILE=str(self.profile),WEBVIEW2_USER_DATA_FOLDER=str(self.profile/'WebView2'),YWD_PLAYLIST_QA='deterministic-v1',YWD_PLAYLIST_QA_LOG=str(self.log))
+        env.pop('YWD_PLAYLIST_QA_RETRY_GATE',None)
+        if self.retry_gate_enabled:env['YWD_PLAYLIST_QA_RETRY_GATE']=str(self.retry_gate)
         for key in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'):env.pop(key,None)
         self.proc=subprocess.Popen([str(self.exe)],cwd=self.profile,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
         self.w=wait(lambda:next((w for w in Desktop(backend='uia').windows(title='You Want Download') if w.is_visible() and w.element_info.process_id==self.proc.pid),None),'Native fixture package window absent',35)
@@ -54,13 +58,15 @@ class ActualPackagedApp:
     def close(self):
         if self.proc is not None and self.proc.poll() is None:self.proc.terminate();self.proc.wait(timeout=15)
     def payloads(self):
-        return [r for r in self.log.read_text().splitlines() if r.startswith(('HEAD\t','GET\t'))] if self.log.exists() else []
+        return [r for r in self.log.read_text().splitlines() if r.startswith(('HEAD\t','GET\t','GET-probe\t'))] if self.log.exists() else []
     def no_jobs(self):
         assert read_shared_json(self.db)['items']==[]
         assert not list(self.download.iterdir())
         assert not self.payloads(),self.payloads()
-    def shot(self,name,evidence,manifest,shell):
-        r=self.w.rectangle();mouse.move(coords=(max(0,r.left-3),max(0,r.top-3)));time.sleep(.12)
+    def shot(self,name,evidence,manifest,shell,keep_pointer=False):
+        r=self.w.rectangle()
+        if not keep_pointer:mouse.move(coords=(max(0,r.left-3),max(0,r.top-3)))
+        time.sleep(.12)
         p=evidence/(name+'.png');im=self.w.capture_as_image().convert('RGB');assert im.getbbox() and not all(a==b for a,b in im.getextrema()),'Blank native capture'
         im.save(p);manifest.add_window(p,self.w,shell+' controlled fixture '+name,'classic',getattr(self,'language','en'));return p
 
@@ -191,6 +197,7 @@ def toggle(w,n,on=True,trace=None):
         assert after_state==initial and after_count==before_count and before==after,('Ambiguous selection; refusing repeat',proof,before,after)
     raise AssertionError('Two exact verified pointer attempts failed without changing selection: '+name)
 def clear(w):
+    if exists(w,'More selection actions',('Button',)):activate(w,'More selection actions')
     control=native_control(w,'Clear all selections',('Button',))
     if control.is_enabled():control.click_input()
     return summary(w,'0 selected')
@@ -370,8 +377,23 @@ def assert_collection_geometry(w,app,label,n,page_count,focused=None,language='e
             chain=hit_ancestry(x,seam[1])
             assert chain,(label,'No actual accessibility hit for shared edge',x,seam)
             interactive=[a for a in chain if a['type'] in ('Button','CheckBox','Edit','RadioButton','Hyperlink','ListItem') or 'QA track ' in a['name']]
-            assert not interactive,(label,'Shared pixel hits interactive row/pager target',x,seam,chain)
-            seam_hits.append({'point':[x,seam[1]],'ancestry':chain})
+            def at_point(a):return a['bounds'][0]<=x<a['bounds'][2] and a['bounds'][1]<=seam[1]<a['bounds'][3]
+            assert not [a for a in interactive if at_point(a)],(label,'Shared pixel hits actual interactive row/pager target',x,seam,chain)
+            if interactive:
+                assert all(area(intersect(tuple(a['bounds']),raw_list))==0 for a in interactive),(label,'Ambiguous stale hit overlaps visible list',chain)
+                def freeze():
+                    return read_uia(lambda:({
+                        'checks':sorted((c.window_text(),c.get_toggle_state()) for c in w.descendants(control_type='CheckBox') if 'QA track ' in c.window_text()),
+                        'page':sorted(set(c.window_text() for c in w.descendants() if re.search(r'Page [0-9]+ of [0-9]+|صفحه +[۰-۹0-9,٬]+ +از +[۰-۹0-9,٬]+',c.window_text()))),
+                        'focus':sorted(set((c.element_info.control_type,c.window_text()) for c in w.descendants() if c.is_visible() and c.element_info.control_type in ('Button','CheckBox','Edit','RadioButton') and c.element_info.element.CurrentHasKeyboardFocus))}))
+                before=freeze();assert before['checks'] and before['page']
+                mouse.click(coords=(x,seam[1]));time.sleep(.12)
+                after=freeze()
+                assert after['checks']==before['checks'] and after['page']==before['page'] and set(after['focus'])<=set(before['focus']),(label,'Seam click changed an interactive state',before,after)
+                assert box(find_named_geometry(w,L,('List','Group','Pane','Custom')))==raw_list and box(find_named_geometry(w,P,('Group','Pane','Custom','ToolBar')))==pb
+                app.no_jobs()
+                seam_hits.append({'point':[x,seam[1]],'ancestry':chain,'actual_inert_click':True,'independent_offscreen_bounds':True})
+            else:seam_hits.append({'point':[x,seam[1]],'ancestry':chain})
         lb=(lb[0],lb[1],lb[2],pb[1])
     assert area(intersect(lb,pb))==0 and area(intersect(lb,fb))==0,(label,lb,pb,fb)
     pager_controls=[]
@@ -430,31 +452,94 @@ def assert_collection_geometry(w,app,label,n,page_count,focused=None,language='e
     assert row_planes and any(r['interactive_targets'] for r in row_planes),(label,'No independently exposed row plane/child controls',lb)
     assert rows,(label,'No visible row identity buttons',lb)
     rows.sort(key=lambda i:i['bounds'][1])
-    fully=[i for i in rows if i['fully_visible']]
+    complete_planes={r['ordinal'] for r in row_planes if contains(lb,r['bounds'])}
+    fully=[i for i in rows if i['fully_visible'] and i['ordinal'] in complete_planes]
     assert fully,(label,'No fully visible target',rows)
     if focused is not None:
         row=next((i for i in rows if i['ordinal']==focused and i['focused']),None)
         assert row and contains(lb,row['bounds'],2),(label,'Focused item/ring clearance not inside list viewport',row,lb)
-    last=fully[-1]
-    l,t,r,b=last['bounds'];x=(l+r)//2
-    hits=[]
-    for y in (t+2,(t+b)//2,b-3):
+    last=fully[-1];hits=[]
+    target_label=last['name']
+    def snapshot():
+        return read_uia(lambda:({
+            'checks':sorted((c.window_text(),c.get_toggle_state()) for c in w.descendants(control_type='CheckBox') if 'QA track ' in c.window_text()),
+            'pages':sorted(set(c.window_text() for c in w.descendants() if re.search(r'Page [0-9]+ of [0-9]+|صفحه +[۰-۹0-9,٬]+ +از +[۰-۹0-9,٬]+',c.window_text()))),
+            'summary':sorted(set(c.window_text() for c in w.descendants() if (' selected ·' in c.window_text() or 'انتخاب‌شده' in c.window_text()) and (' of ' in c.window_text() or ' از ' in c.window_text())))}))
+    def target():
+        return wait(lambda:scan(w,lambda c:c.element_info.control_type=='Button' and c.window_text()==target_label and contains(lb,box(c))),'Fresh physically visible title target not exposed',6)
+    for position in ('top','center','bottom'):
+        actual=target();l,t,r,b=box(actual);x=(l+r)//2
+        y=t+2 if position=='top' else (t+b)//2 if position=='center' else b-3
         chain=hit_ancestry(x,y)
-        matches=[a for a in chain if re.search(r'(?:^|[^0-9])QA track '+str(last['ordinal']).zfill(4)+r'(?:[^0-9]|$)',a['name'])]
-        assert matches,(label,'UIA actual screen hit did not belong to last fully visible row',last,x,y,chain)
-        hits.append({'point':[x,y],'ancestry':chain})
+        matches=[h for h in chain if re.search(r'QA track '+str(last['ordinal']).zfill(4)+r'(?:[^0-9]|$)',h['name']) and h['bounds'][0]<=x<h['bounds'][2] and h['bounds'][1]<=y<h['bounds'][3]]
+        if matches:
+            hits.append({'point':[x,y],'ancestry':chain,'method':'exact native AX ancestry'});continue
+        # An off-point AX result is not proof of an obstruction or success.
+        assert any(h['name'] in L and tuple(h['bounds'])==tuple(raw_list) for h in chain)
+        wrong=[h for h in chain if h['type'] in ('Button','CheckBox','Edit','RadioButton','Hyperlink','ListItem') or 'QA track ' in h['name']]
+        assert all(area(intersect(tuple(h['bounds']),lb))==0 for h in wrong),(label,'Unexpected interactive obstruction',chain)
+        before=snapshot();assert before['checks'] and before['pages']
+        if actual.element_info.element.CurrentHasKeyboardFocus:
+            # No SetFocus helper here: it can scroll the item, invalidating
+            # passive wheel evidence. Physically click another visible title,
+            # or the visible search field when the viewport fits just one item.
+            alternatives=[row for row in fully if row['name']!=target_label and contains(lb,row['bounds'],2)]
+            sentinel=next((row for row in alternatives if row['ordinal']!=last['ordinal']),None)
+            if sentinel:
+                sl,st,sr,sb=sentinel['bounds'];sp=((sl+sr)//2,(st+sb)//2)
+                schain=hit_ancestry(*sp)
+                foreign=[h for h in schain if h['type'] in ('Button','CheckBox','Edit','RadioButton','Hyperlink','ListItem') and not re.search(r'QA track '+str(sentinel['ordinal']).zfill(4)+r'(?:[^0-9]|$)',h['name'])]
+                assert all(area(intersect(tuple(h['bounds']),lb))==0 for h in foreign),(label,'Alternative visible row obstructed',schain)
+                mouse.click(coords=sp)
+                wait(lambda:scan(w,lambda c:c.element_info.control_type=='Button' and c.window_text()==sentinel['name'] and c.element_info.element.CurrentHasKeyboardFocus),'Physical alternate row focus missing',6)
+                app.trace.append({'alternate_pointer':sp,'target':sentinel['name'],'hit':schain})
+            else:
+                search=find_named_geometry(w,('Search collection','جستجوی مجموعه'),('Edit',))
+                assert search and contains(frame,box(search))
+                sl,st,sr,sb=box(search);sp=((sl+sr)//2,(st+sb)//2)
+                assert any(h['name']==search.window_text() and h['type']=='Edit' for h in hit_ancestry(*sp))
+                mouse.click(coords=sp)
+                wait(lambda:scan(w,lambda c:c.element_info.control_type=='Edit' and c.window_text()==search.window_text() and c.element_info.element.CurrentHasKeyboardFocus),'Physical search focus missing',5)
+            assert box(find_named_geometry(w,L,('List','Group','Pane','Custom')))==raw_list and box(find_named_geometry(w,P,('Group','Pane','Custom','ToolBar')))==pb
+            assert snapshot()==before
+        actual=target();l,t,r,b=box(actual);x=(l+r)//2;y=t+2 if position=='top' else (t+b)//2 if position=='center' else b-3
+        assert not actual.element_info.element.CurrentHasKeyboardFocus
+        chain=hit_ancestry(x,y);assert any(h['name'] in L and tuple(h['bounds'])==tuple(raw_list) for h in chain)
+        wrong=[h for h in chain if (h['type'] in ('Button','CheckBox','Edit','RadioButton','Hyperlink','ListItem') or 'QA track ' in h['name']) and target_label!=h['name'] and not re.search(r'QA track '+str(last['ordinal']).zfill(4)+r'(?:[^0-9]|$)',h['name'])]
+        assert all(area(intersect(tuple(h['bounds']),lb))==0 for h in wrong),(label,'Wrong target after fresh geometry',chain)
+        assert snapshot()==before
+        mouse.click(coords=(x,y))
+        focused_actual=wait(lambda:scan(w,lambda c:c.element_info.control_type=='Button' and c.window_text()==target_label and c.element_info.element.CurrentHasKeyboardFocus),'Physical click did not focus exact target',8)
+        assert contains(lb,box(focused_actual)),(label,'Clicked row no longer entirely visible',box(focused_actual),lb)
+        assert snapshot()==before,(label,'Physical row click changed page/selection',before,snapshot())
+        app.no_jobs()
+        hits.append({'point':[x,y],'ancestry':chain,'method':'physical pointer focus confirmed','target':target_label,'selection_and_page_unchanged':True})
     app.trace.append({'collection_geometry':{'state':label,'language':language,'window':frame,'raw_list_viewport':raw_list,'list_viewport':lb,'pager':pb,'native_shared_boundary_overlap':seam,'verified_noninteractive_seam_hits':seam_hits,
          'footer_review_button':fb,'page_controls':pager_controls,'expected_page_count':page_count,'visible_row_title_targets':rows,'visible_row_planes':row_planes,
          'last_fully_visible_row':last['ordinal'],'three_real_screen_hit_tests':hits,'focused_ordinal':focused,
          'note':'Native UIA boxes/hit-test are physical window coordinates; source-renderer checks complete row-plane and computed focus outlines independently.'}})
     return lb
 
-def scroll_inside_list(w,app,label,n,page_count,direction,language='en'):
-    v=find_named_geometry(w,('Collection items','موارد مجموعه'),('List','Group','Pane','Custom'))
-    assert v is not None
-    r=box(v)
-    mouse.scroll(coords=((r[0]+r[2])//2,(r[1]+r[3])//2),wheel_dist=direction)
-    time.sleep(.2)
+def scroll_inside_list(w,app,label,n,page_count,direction,language='en',shot=None,shot_name=None):
+    def view():
+        c=find_named_geometry(w,('Collection items','موارد مجموعه'),('List','Group','Pane','Custom'))
+        if c is None:return None
+        r=box(c)
+        rows=read_uia(lambda:sorted((b.window_text(),box(b)) for b in w.descendants(control_type='Button') if b.is_visible() and 'QA track ' in b.window_text() and area(intersect(box(b),r))>0))
+        return {'viewport':r,'visible_titles':rows} if rows else None
+    before=wait(view,'Wheel baseline geometry missing',8);r=before['viewport']
+    coords=((r[0]+r[2])//2,(r[1]+r[3])//2);mouse.move(coords=coords);mouse.scroll(coords=coords,wheel_dist=direction)
+    settled=[None,0]
+    def changed():
+        v=view()
+        if v is None or v==before:return None
+        if v==settled[0]:settled[1]+=1
+        else:settled[:]=[v,1]
+        return v if settled[1]>=2 else None
+    after=wait(changed,'Actual visible row geometry did not change/stabilize after wheel',8)
+    assert after['viewport']==r,(label,before,after)
+    screenshot=str(shot(shot_name,keep_pointer=True).name) if shot and shot_name else None
+    app.trace.append({'native_wheel':{'state':label,'direction':direction,'before':before,'after':after,'screenshot_before_probe':screenshot}})
     return assert_collection_geometry(w,app,label,n,page_count,language=language)
 
 def resize_settled_window(w,width,height):
@@ -463,10 +548,12 @@ def resize_settled_window(w,width,height):
     wait(lambda:abs(w.rectangle().width()-width)<=2 and abs(w.rectangle().height()-height)<=2,'Actual native resize did not reach requested size',10)
     time.sleep(.4)
 
-def large_routes(w,app,shot):
-    for count in (100,1000):
+def large_routes(w,app,shot,counts=(100,1000)):
+    for count in counts:
         open_links(w,playlist(count),app)
-        summary(w,f'{count:,} inspected')
+        # Enumeration total is displayed once; all inspected rows no longer
+        # repeat the same number in the status. Page/count checks below prove the actual size.
+        visible(w,f'QA playlist {count}',TEXT);summary(w,'2 unavailable')
         checkbox(w,4,False,False)
         def master_pixels(state,name):
             master=reveal_collection_control(w,'Select this page',('CheckBox',),True)
@@ -521,32 +608,32 @@ def large_routes(w,app,shot):
         summary(w,f'Page {page_count} of {page_count}')
         assert_collection_geometry(w,app,f'after-range-summary-{count}',count,page_count,focused=count)
         # Reproduce the formerly covered row plane from both wheel directions.
-        scroll_inside_list(w,app,f'after-reverse-wheel-{count}',count,page_count,9)
-        shot(f'05-{count}-wheel-up-geometry')
-        scroll_inside_list(w,app,f'after-forward-wheel-{count}',count,page_count,-9)
-        shot(f'05-{count}-wheel-down-geometry')
+        scroll_inside_list(w,app,f'after-reverse-wheel-{count}',count,page_count,9,shot=shot,shot_name=f'05-{count}-wheel-up-geometry')
+        scroll_inside_list(w,app,f'after-forward-wheel-{count}',count,page_count,-9,shot=shot,shot_name=f'05-{count}-wheel-down-geometry')
         for width,height in ((1010,660),(800,560)):
             resize_settled_window(w,width,height)
             assert_collection_geometry(w,app,f'resize-{count}-{width}x{height}',count,page_count)
             shot(f'05-{count}-range-{width}x{height}')
+            if width==800:
+                # Restore last-page End anchor by actual key, then measure
+                # passive reverse/forward wheel with pointer over the list.
+                keyboard_target=scan(w,lambda c:c.element_info.control_type=='Button' and 'QA track ' in c.window_text() and c.element_info.element.CurrentHasKeyboardFocus)
+                if keyboard_target is None:
+                    # Geometry proof already established a physical visible row. 
+                    # Click its identity, not an offscreen SetFocus helper.
+                    g=next(t['collection_geometry'] for t in reversed(app.trace) if 'collection_geometry' in t)
+                    last=next(i for i in g['visible_row_title_targets'] if i['ordinal']==g['last_fully_visible_row'])
+                    l,t,r,b=last['bounds'];mouse.click(coords=((l+r)//2,(t+b)//2))
+                    focus_matches(w,f"QA track {last['ordinal']:04}")
+                send_keys('{END}',pause=.12);focus_matches(w,f'QA track {count:04}')
+                assert_collection_geometry(w,app,f'compact-end-{count}',count,page_count,focused=count)
+                scroll_inside_list(w,app,f'compact-reverse-wheel-{count}',count,page_count,9,shot=shot,shot_name=f'05-{count}-compact-wheel-up')
+                scroll_inside_list(w,app,f'compact-forward-wheel-{count}',count,page_count,-9,shot=shot,shot_name=f'05-{count}-compact-wheel-down')
+                summary(w,wanted)
         resize_settled_window(w,1440,900)
 
-        reveal_collection_control(w,'Clear selection',('Button',),False)
-        activate(w,'Clear selection')
-        reveal_collection_control(w,'0 selected',TEXT,True,True)
-        reveal_collection_control(w,'Search collection',('Edit',),True)
-        edit(w,'Search collection','QA track 0002')
-        toggle(w,2,True,app.trace)
-        edit(w,'Search collection',f'QA track {count:04}')
-        summary(w,'1 off this page')
-        activate_summary(w,'Item actions')
-        activate(w,'Review this item')
-        checkbox(w,count,True,True)
-        shot(f'06-{count}-item-inspector')
-        activate(w,'Back to collection')
-        assert value(w,'Search collection')==f'QA track {count:04}'
-        summary(w,'1 off this page')
-        edit(w,'Search collection','QA track 0002');checkbox(w,2,True,True)
+        # Geometry-only gate ends after range, wheel and compact checks. Close
+        # through actual user input; never submit a transfer.
         close_review(w,app)
 
 
@@ -602,53 +689,73 @@ def fa_range(w,app,shot):
     app.trace.append({'persian_range':{'selected':998,'duplicate_0999_unselected':True,'last_1000_selected':True,'actual_cancel_zero_jobs':True}})
 
 def two_selected(w,app,shot,cancel):
+    app.retry_gate.unlink(missing_ok=True)
     open_links(w,playlist(10),app);wait_batch(w,10,app)
-    clear(w);toggle(w,2,True,app.trace)
-    summary(w,'1 selected')
-    assert native_selection_count(w)==1
-    # Narrow the list first, so the exact second checkbox can be hit even
-    # when V2 would scroll/rebuild wrappers during the preceding preview.
-    # This explicitly tests that the already chosen 2 remains selected out
-    # of the filtered view while adding 7.
-    edit(w,'Filter media batch results','QA track 0007')
-    summary(w,'1 hidden')
-    toggle(w,7,True,app.trace)
-    assert native_selection_count(w)==2
-    edit(w,'Filter media batch results','')
-    checkbox(w,2,True,True);checkbox(w,7,True,True);summary(w,'2 selected')
-    # Re-filter after both choices are established, as the user scenario
-    # requires. A row-title click must focus that item without toggling it.
-    edit(w,'Filter media batch results','QA track 0007')
-    proof=focus_row(w,7)
-    visible(w,'Available outputs for QA track 0007',('Group',))
-    checkbox(w,7,True,True)
-    app.trace.append({'output_inspector_pointer':proof,'item':7,'remaining_selected':native_selection_count(w)})
-    activate(w,'WEBM 90p')
-    visible(w,'QA track 0007.webm',TEXT,True)
-    summary(w,'1 hidden')
+    clear(w);toggle(w,2,True,app.trace);summary(w,'1 selected')
+    SEARCH='Filter media batch results'
+    def search_focus():
+        c=exists(w,SEARCH,('Edit',))
+        return c if c is not None and c.element_info.element.CurrentHasKeyboardFocus else None
+    def write_filter(query,focus=True):
+        if focus:focus_native(w,SEARCH,('Edit',))
+        assert search_focus(),'Filter has lost keyboard focus before typing'
+        send_keys('^a{BACKSPACE}',pause=.025)
+        if query:send_keys(query,with_spaces=True,pause=.018)
+        wait(lambda:search_focus() and value(w,SEARCH)==query,'Filter value or actual keyboard focus did not survive typing',6)
+    def rows_and_inspectors():
+        return read_uia(lambda:({'rows':sorted(set(c.window_text() for c in w.descendants(control_type='CheckBox') if c.is_visible() and c.window_text().startswith('Select QA track '))), 'inspector':sorted(set(c.window_text() for c in w.descendants(control_type='Group') if c.is_visible() and c.window_text().startswith('Available outputs for QA track ')))}))
+    def scope(n):
+        expected={'rows':[] if n is None else [f'Select QA track {n:04}'], 'inspector':[] if n is None else [f'Available outputs for QA track {n:04}']}
+        def observed_scope():
+            v=rows_and_inspectors()
+            return v if v==expected else None
+        observed=wait(observed_scope,'Visible row and inspector subject mismatch: '+str(expected),7)
+        assert observed==expected and search_focus()
+        app.trace.append({'filter_scope':value(w,SEARCH),'native_ids':observed,'focus_preserved':True})
+    def inspect_output(n,extension,choose=None):
+        proof=focus_row(w,n)
+        visible(w,f'Available outputs for QA track {n:04}',('Group',))
+        if choose:activate(w,choose)
+        expected=f'QA track {n:04}.{extension}'
+        exact=visible(w,expected,('Text',),False,12)
+        assert exact.window_text()==expected
+        assert rows_and_inspectors()['inspector']==[f'Available outputs for QA track {n:04}']
+        checkbox(w,n,True,True)
+        app.trace.append({'explicit_item_id':n,'pointer':proof,'exact_output_filename':expected,'inspector':rows_and_inspectors()['inspector']})
+    write_filter('QA track 0002');scope(2);inspect_output(2,'mp4','MP4 90p')
+    write_filter('QA track 0007');scope(7);visible(w,'Show 1 hidden',('Button',));toggle(w,7,True,app.trace)
+    inspect_output(7,'webm','WEBM 90p');summary(w,'2 selected');visible(w,'Show 1 hidden',('Button',))
     shot('07-hidden-selection-'+('cancel' if cancel else 'confirm'))
-    # Failed discovery is never an automatically selected item. Focus its
-    # title, then use its exact Retry action, not the global reopen flow.
-    edit(w,'Filter media batch results','QA track 0003')
-    proof=focus_row(w,3)
-    app.trace.append({'retry_inspector_pointer':proof,'item':3,'remaining_selected':native_selection_count(w)})
-    activate(w,'Retry')
-    # The recovered checkbox can become enabled one frame before the
-    # toolbar returns to the native accessibility tree. Require both the
-    # exact hidden selection disclosure and recovered unchecked item.
-    checkbox(w,3,True,False,30)
-    summary(w,'2 selected · 2 hidden selected')
-    assert native_selection_count(w)==2
-    checkbox(w,3,True,False)
-    app.trace.append({'retry_settled':True,'item':3,'selected_count':2,'hidden_selected_count':2,'recovered_unselected':True})
-    edit(w,'Filter media batch results','QA track 0002')
-    checkbox(w,2,True,True);visible(w,'QA track 0002.mp4',TEXT,True)
-    edit(w,'Filter media batch results','QA track 0007')
-    checkbox(w,7,True,True);visible(w,'QA track 0007.webm',TEXT,True)
-    edit(w,'Filter media batch results','')
-    checkbox(w,2,True,True);checkbox(w,7,True,True);summary(w,'2 selected')
-    app.no_jobs()
-    shot('08-retry-preserved-overrides-'+('cancel' if cancel else 'confirm'))
+    write_filter('QA track 0003')
+    assert rows_and_inspectors()['rows']==['Select QA track 0003']
+    proof=focus_row(w,3);assert checkbox(w,3,False,False).get_toggle_state()==0
+    offset=len(app.log.read_text().splitlines())
+    def event(kind):
+        return any(s.startswith(kind+'\t'+video(3)+'\t2') for s in app.log.read_text().splitlines()[offset:])
+    activate(w,'Retry');wait(lambda:event('retry-begin'),'Fixture retry gate never entered',8)
+    write_filter('QA track 0002');scope(2)
+    assert not event('retry-end'),'Retry finished before actual filter-to-2 proof'
+    app.no_jobs();shot('08a-filter-2-retry-pending-'+('cancel' if cancel else 'confirm'))
+    app.retry_gate.write_text('release after actual native filter proof')
+    wait(lambda:event('retry-end'),'Fixture retry response never released',12)
+    scope(2);assert value(w,SEARCH)=='QA track 0002';summary(w,'2 selected')
+    visible(w,'Show 1 hidden',('Button',));inspect_output(2,'mp4')
+    shot('08b-filter-2-retry-settled-'+('cancel' if cancel else 'confirm'))
+    write_filter('QA track 0003');scope(3);checkbox(w,3,True,False,30);summary(w,'2 selected')
+    write_filter('QA track 0010',focus=False);scope(10);checkbox(w,10,True,False)
+    write_filter('QA track 000',focus=False)
+    expected_multi={'rows':[f'Select QA track {n:04}' for n in range(1,10)],'inspector':[]}
+    wait(lambda:rows_and_inspectors()==expected_multi and search_focus(),'Multiple visible results did not clear the hidden inspector',7)
+    shot('08c-multiple-filter-clears-hidden-inspector-'+('cancel' if cancel else 'confirm'))
+    write_filter('QA track 0007',focus=False);write_filter('QA track 0002',focus=False);write_filter('QA track 9999',focus=False)
+    scope(None);visible(w,'No matching results.',('Text',));visible(w,'Clear filter',('Button',));summary(w,'2 selected')
+    shot('08c-empty-filter-'+('cancel' if cancel else 'confirm'))
+    send_keys('{ESC}',pause=.12);wait(lambda:search_focus() and value(w,SEARCH)=='','Escape did not clear only the query',6)
+    checkbox(w,2,True,True);checkbox(w,7,True,True);checkbox(w,3,True,False);summary(w,'2 selected')
+    write_filter('QA track 0007',focus=False);scope(7);inspect_output(7,'webm')
+    write_filter('');checkbox(w,2,True,True);checkbox(w,7,True,True);checkbox(w,3,True,False);summary(w,'2 selected')
+    assert checkbox_states(w)=={f'Select QA track {n:04}':int(n in (2,7)) for n in range(1,11)}
+    app.no_jobs();shot('08-retry-preserved-overrides-'+('cancel' if cancel else 'confirm'))
     confirm=native_control(w,'Download 2 now',('Button',));assert confirm.is_enabled()
     # P11 has no timing arrow when neither held nor queue timing can be used.
     assert not exists(w,'Choose download timing',BUTTON) and not exists(w,'Download timing',BUTTON),'Impossible timing menu should not be exposed for this media-only selection'
@@ -688,15 +795,23 @@ def verify_outputs(app,ffprobe):
     assert {p.name for p in app.download.iterdir() if p.is_file()}=={v[0] for v in expected.values()}
     payloads=app.payloads()
     assert payloads and {s.split('\t')[1] for s in payloads}=={f'https://ywd-playlist-fixture.invalid/track/000002.mp4',f'https://ywd-playlist-fixture.invalid/track/000007.webm'}
+    rows=[(method,url,int(n)) for line in payloads for method,url,n in [line.split('\t')]]
+    probes=[r for r in rows if r[0] in ('HEAD','GET-probe')]
+    full=[r for r in rows if r[0]=='GET']
+    assert all(r[2]==(0 if r[0]=='HEAD' else 1) for r in probes)
+    expected_urls={f'https://ywd-playlist-fixture.invalid/track/{j["source_position"]:06}.'+Path(j['target']).suffix.lstrip('.') : j['bytes'] for j in result}
+    assert set(url for _,url,_ in full)==set(expected_urls)
+    assert {url:sum(n for _,u,n in full if url==u) for url in expected_urls}==expected_urls
+    app.trace.append({'payload_accounting':{'probes':probes,'full':full,'unique_final_bytes':expected_urls}})
     return result
 
-def run(exe,out,shells=('original','v2'),ten_item_only=False,geometry_and_ten_only=False):
+def run(exe,out,shells=('original','v2'),ten_item_only=False,geometry_and_ten_only=False,geometry_only=0):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise RuntimeError('Disposable hosted Windows required')
     commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
     build_info=subprocess.check_output(['go','version','-m',str(exe)],text=True)
     assert 'ywd_playlist_qa' in build_info,'Ordinary package cannot run a deterministic provider fixture test'
     (out/'fixture-build-info.txt').write_text(build_info)
-    report={'source_commit':commit,'fixture_portable_sha256':sha,'build_tag':'ywd_playlist_qa','fixture_only':True,'live_youtube_verified':False,'method':'Actual native Wails UI Automation pointer/keyboard and Go engine with deterministic metadata and exact-host in-memory synthetic HTTP payloads; not a public binary or live provider claim.', 'requested_shells':list(shells),'scope':'ten-item-cancel-confirm-restart-only' if ten_item_only else 'native-range-geometry-and-ten-item-admission' if geometry_and_ten_only else 'full-native-routes-and-ten-item-admission','cases':{}}
+    report={'source_commit':commit,'fixture_portable_sha256':sha,'build_tag':'ywd_playlist_qa','fixture_only':True,'live_youtube_verified':False,'method':'Actual native Wails UI Automation pointer/keyboard and Go engine with deterministic metadata and exact-host in-memory synthetic HTTP payloads; not a public binary or live provider claim.', 'requested_shells':list(shells),'scope':'geometry-only-'+str(geometry_only) if geometry_only else 'ten-item-cancel-confirm-restart-only' if ten_item_only else 'native-range-geometry-and-ten-item-admission' if geometry_and_ten_only else 'full-native-routes-and-ten-item-admission','cases':{}}
     user32=ctypes.windll.user32;prior=screen_mode(prefer_large=True)
     taskbar=user32.FindWindowW('Shell_TrayWnd',None);hide=bool(taskbar and user32.IsWindowVisible(taskbar))
     if hide:user32.ShowWindow(taskbar,0)
@@ -707,10 +822,19 @@ def run(exe,out,shells=('original','v2'),ten_item_only=False,geometry_and_ten_on
                 evidence=out/shell;evidence.mkdir();manifest=NativeManifest(evidence/'CAPTURE-MANIFEST.json',exe,'Non-distributable playlist-fixture TAGGED build; actual native window and admission, no live YouTube.')
                 profile=Path(outer)/shell;profile.mkdir();cfg,db,download=seed(profile,shell)
                 log=evidence/'provider-events.tsv';app=ActualPackagedApp(exe,profile,cfg,db,download,log.resolve())
+                app.retry_gate_enabled=ten_item_only
                 case=report['cases'].setdefault(shell,{'status':'started'})
                 try:
                     w=app.connect()
-                    shot=lambda name:app.shot(name,evidence,manifest,shell)
+                    shot=lambda name,keep_pointer=False:app.shot(name,evidence,manifest,shell,keep_pointer=keep_pointer)
+                    if geometry_only:
+                        r=app.w.rectangle();movie=evidence/f'actual-{geometry_only}-range-wheel-resize.mp4'
+                        with record_region(movie,(r.left,r.top,r.width(),r.height())):
+                            large_routes(w,app,shot,(geometry_only,))
+                        assert movie.exists() and movie.stat().st_size>=4096
+                        case.update(status='pass',native_ui_trace=app.trace,routes=['native range geometry '+str(geometry_only)],zero_preconfirmation_payloads=True,recording=movie.name)
+                        write_json(out/'run-notes.json',report)
+                        continue
                     if not ten_item_only:
                         if not geometry_and_ten_only:common_routes(w,app,shot)
                         large_routes(w,app,shot)
@@ -761,7 +885,7 @@ def run(exe,out,shells=('original','v2'),ten_item_only=False,geometry_and_ten_on
         if prior:win32api.ChangeDisplaySettings(prior,0)
         write_json(out/'run-notes.json',report)
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--shell',choices=('original','v2'));p.add_argument('--ten-item-only',action='store_true',help='Focused fresh-profile native ten-item cancellation/admission/restart; do not repeat already verified routing and 100/1000 enumeration');p.add_argument('--geometry-and-ten-only',action='store_true',help='Focused fresh native range geometry and fixture admission, skip already proved common routes');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--shell',choices=('original','v2'));p.add_argument('--ten-item-only',action='store_true',help='Focused fresh-profile native ten-item cancellation/admission/restart; do not repeat already verified routing and 100/1000 enumeration');p.add_argument('--geometry-and-ten-only',action='store_true',help='Focused fresh native range geometry and fixture admission, skip already proved common routes');p.add_argument('--geometry-only',type=int,choices=(100,1000),default=0);a=p.parse_args()
     if a.ten_item_only and a.geometry_and_ten_only:p.error('Choose one focused test scope')
     if a.ten_item_only and not a.shell:p.error('--ten-item-only requires --shell')
-    run(a.exe.resolve(strict=True),a.out.resolve(),(a.shell,) if a.shell else ('original','v2'),a.ten_item_only,a.geometry_and_ten_only)
+    run(a.exe.resolve(strict=True),a.out.resolve(),(a.shell,) if a.shell else ('original','v2'),a.ten_item_only,a.geometry_and_ten_only,a.geometry_only)

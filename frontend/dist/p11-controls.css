@@ -140,7 +140,7 @@ html:root[data-interface-design=v2] #add-dialog:not(.next-inline-media,.next-inl
  line-height:22px;padding:12px; font-size:14px;
 }
 html:root #add-dialog #add-url:focus-visible{
- outline:2px solid var(--ywd-ctl-focus);outline-offset:2px;border-color:var(--ywd-ctl-edge);box-shadow:none;
+ outline:2px solid var(--ywd-ctl-focus);outline-offset:-1px;border-color:var(--ywd-ctl-edge);box-shadow:none;
 }
 html:root #add-dialog #add-url.ywd-pointer-focus:focus{
  outline:0;border-color:var(--ywd-ctl-focus);box-shadow:none;
@@ -423,3 +423,10 @@ html:root[data-theme=light] #add-dialog[open]::backdrop{
 }
 /* Translate the hint naturally in RTL without changing the editable URL run. */
 html:root:is([lang=fa],[lang=ar]) #add-dialog #add-url:placeholder-shown{text-align:end}
+
+/* The two-pixel keyboard frame meets the field edge instead of looking like
+   a second bright outline. Pointer retains its single one-pixel border. */
+@media(forced-colors:active){
+ html:root #add-dialog #add-url:focus-visible{outline-offset:-1px}
+ html:root #add-dialog #add-url.ywd-pointer-focus:focus{outline:0;border-color:Highlight}
+}

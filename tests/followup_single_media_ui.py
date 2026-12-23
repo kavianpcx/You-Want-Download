@@ -66,11 +66,11 @@ def run(page,url,design,shots):
         def checked(stage):
             wait_js(page,"""(()=>[...document.querySelectorAll('#next-inline-media-region .next-choice-options')].filter(e=>e.getBoundingClientRect().width).every(e=>e.scrollWidth<=e.clientWidth+1))()""")
             assert whole_choices(), (design,width,height,stage)
-            expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.mp4' if stage=='first-quality' else 'Fixture.webm')
+            expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.webm')
             receipts.append((width,height,stage,quality.locator('[aria-checked=true]').inner_text()))
             if shots:page.screenshot(path=shots/f'{design}-{stage}-{width}x{height}.png')
-        focused_choice(quality);page.keyboard.press('Home');checked('first-quality')
-        page.keyboard.press('End');checked('last-quality')
+        focused_choice(quality);page.keyboard.press('Home');expect(page.locator('#next-media-format')).to_have_value('v144');checked('first-quality')
+        page.keyboard.press('End');expect(page.locator('#next-media-format')).to_have_value('v4320');checked('last-quality')
         page.keyboard.press('ArrowLeft');page.keyboard.press('ArrowLeft');page.keyboard.press('ArrowLeft');checked('middle-quality')
         assert page.evaluate("""()=>{const r=document.querySelector('#next-media-review-body'),f=document.querySelector('.next-media-confirm');return r.getBoundingClientRect().bottom<=f.getBoundingClientRect().top+1&&r.scrollWidth<=r.clientWidth+2}""")
         assert result.locator('select:visible').count()==0

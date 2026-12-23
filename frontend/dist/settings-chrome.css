@@ -78,3 +78,19 @@ html:not([data-interface-design="v2"]) .settings-screen:has([data-setting-group=
 #proxy-test-result:empty{display:none}
 #proxy-test-card{flex-wrap:wrap;gap:8px 14px}
 #test-proxy-connection{flex:none;white-space:normal}
+
+/* Network is a compact conventional settings form, not a row of large cards.
+   Keep all routing cautions and independent save scopes in the same viewport. */
+html:not([data-interface-design=v2]) #settings-screen [data-setting-group=connection]>.setting-card{
+ padding:10px 12px;gap:12px;margin-block-end:6px;border-radius:6px;min-block-size:0;
+}
+html:not([data-interface-design=v2]) #settings-screen [data-setting-group=connection] .setting-info{flex:1;min-inline-size:0}
+html:not([data-interface-design=v2]) #settings-screen [data-setting-group=connection] .setting-info p{max-inline-size:none;line-height:1.45}
+html:not([data-interface-design=v2]) #settings-screen [data-setting-group=connection]>.setting-card .setting-info h2{margin-block-end:3px}
+html:not([data-interface-design=v2]) #settings-screen [data-setting-group=connection] .setting-foot{padding-block:5px 8px;margin-block:0;line-height:1.4}
+html:not([data-interface-design=v2]) #settings-screen [data-setting-group=connection] .select-trigger{min-block-size:32px;height:32px}
+#settings-screen #next-traffic-profiles{padding-block:12px 0;margin-block:10px 0}
+#settings-screen #next-traffic-profiles>.next-muted{margin-block:4px;line-height:1.45}
+#settings-screen #next-traffic-profiles>label{margin-block:8px}
+#settings-screen #next-traffic-profiles .next-profile{margin-block:6px 8px}
+#settings-screen #next-traffic-profiles #next-traffic-feedback:empty{display:none}

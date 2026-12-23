@@ -1,0 +1,487 @@
+name: P13 focused native design review (no publication)
+on:
+  push:
+    branches: ['qa/ywd-v062-p13-review']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  renderer:
+    name: P13 focused UI corrections and regression proof
+    runs-on: ubuntu-24.04
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Validate version and focused media/browser package regressions
+        run: |
+          set -euo pipefail
+          python3 scripts/verify-product-version.py 0.6.2
+          go test -count=1 ./internal/media ./internal/mediajobs ./internal/browserinbox ./internal/browserhandoff
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m pip install --disable-pip-version-check playwright==1.55.0 pillow==11.3.0
+          python -m playwright install --with-deps chromium
+      - name: Syntax, focused renderer and browser logic
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          export CHROMIUM="$CHROMIUM_EXECUTABLE"
+          export YWD_TRAFFIC_EVIDENCE="$PWD/p13-renderer-proof/traffic" BATCH_EVIDENCE="$PWD/p13-renderer-proof/mixed" YWD_FOLLOWUP_SINGLE_SHOTS="$PWD/p13-renderer-proof/media" P11_PLAYLIST_OUT="$PWD/p13-renderer-proof/playlist" P11_EVIDENCE_ROOT="$PWD/p13-renderer-proof"
+          export P13_MEDIA_SHOTS="$PWD/p13-renderer-proof/p13-media-focus" P13_SETTINGS_EVIDENCE="$PWD/p13-renderer-proof/p13-settings" P13_SHELL_OUT="$PWD/p13-renderer-proof/p13-shell"
+          for script in frontend/dist/*.js native-review/*.js; do node --check "$script"; done
+          node --test tests/browser_extension_test.mjs tests/nova_browser_catalog_test.mjs tests/nova_browser_icons_test.mjs tests/nova_theme_glyphs_test.mjs
+          go build -buildvcs=false -o "$RUNNER_TEMP/ywd-browser-host-qa" ./cmd/ywd-browser-host
+          YWD_NATIVE_HELPER="$RUNNER_TEMP/ywd-browser-host-qa" node tests/browser_extension_test.mjs
+          node tests/browser_setup_native_host_menu.mjs
+          python tests/p11_run_source.py p13-renderer-proof/source-results p13_playlist_context_ui.py p13_media_focus_ui.py p13_settings_precision.py p13_shell_refinement.py design_v2_downloads.py p14_traffic_scope.py p8_mixed_decision_ui.py followup_single_media_ui.py p8_playlist_route.py pasted_links_ui_smoke.py p8_shell_contract_ui.py v3_batch_timing_ui.py p8_queue_schedule_decisions_ui.py everyday_ui_smoke.py p9_mixed_master_checkbox_ui.py
+      - name: Focused other themes and light mixed geometry
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          P11_PLAYLIST_OUT="$PWD/p13-renderer-proof/playlist-other-themes" python tests/p11_playlist_geometry_ui.py --other-themes
+          P11_MIXED_THEME=light python tests/p11_mixed_design_ui.py --out p13-renderer-proof/mixed-light
+      - name: Focused keyboard and forced-color renderer emulation
+        if: always()
+        shell: bash
+        env:
+          P8_FORCED_COLORS_OUT: p13-renderer-proof/forced-colors
+        run: |
+          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          python tests/p8_forced_colors_ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p13-source-renderer-evidence
+          path: p13-renderer-proof/
+          if-no-files-found: warn
+          retention-days: 7
+  package:
+    name: Build exact isolated Windows UI review candidate
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      VERSION: 0.6.2
+    outputs:
+      package-artifact-id: ${{ steps.windows-package.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Build native-frame Windows executable
+        shell: pwsh
+        run: |
+          # Build the production helper once, before Wails can update the
+          # module graph. Go debug sections are not needed by the small
+          # stdio connector; omitting them reduces the embedded payload.
+          go build -mod=readonly -trimpath -ldflags '-s -w' -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Browser integration helper build failed' }
+          $embeddedHelperSha = (Get-FileHash browser-setup-payload/ywd-browser-host.exe -Algorithm SHA256).Hash
+          "EMBEDDED_BROWSER_HELPER_SHA256=$embeddedHelperSha" >> $env:GITHUB_ENV
+          $ldflags = "-X main.Version=$env:VERSION"
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags $ldflags
+          if ($LASTEXITCODE -ne 0) { throw 'Wails build failed' }
+          if (-not (Test-Path 'build/bin/You-Want-Download.exe')) { throw 'Executable missing' }
+          if (-not (Test-Path 'build/windows/icon.ico')) { throw 'Native window icon missing' }
+      - name: Verify ordinary production binary excludes the test-only provider
+        shell: pwsh
+        run: |
+          $bin = 'build/bin/You-Want-Download.exe'
+          $info = go version -m $bin
+          if ($LASTEXITCODE -ne 0 -or ($info -match 'ywd_playlist_qa')) { throw 'Fixture tag in ordinary production binary' }
+          python -c "from pathlib import Path; import sys; b=Path(sys.argv[1]).read_bytes(); assert b'ywd-playlist-fixture.invalid' not in b and b'Controlled playlist QA fixture; no real YouTube request.' not in b and b'YWDQAPL000010' not in b" $bin
+          if ($LASTEXITCODE -ne 0) { throw 'Test-only provider present in ordinary binary' }
+          $info
+      - name: Build NSIS installer and portable executable
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          New-Item release -ItemType Directory -Force | Out-Null
+          $version = $env:VERSION
+          Copy-Item 'build/bin/You-Want-Download.exe' "release/You-Want-Download-$version-Portable.exe"
+          Push-Location build/windows
+          # NSIS is a 32-bit process even when its application payload is x64.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC x86 SDK was not found' }
+          $dev = Join-Path $vs 'VC/Auxiliary/Build/vcvars32.bat'
+          @"
+          @echo off
+          call "$dev" > nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /O1 /LD /MT nova-controls.c /link /OUT:nova-controls.dll user32.lib gdi32.lib comctl32.lib
+          exit /b %errorlevel%
+          "@ | Set-Content -Encoding ascii nova-build-controls.cmd
+          & cmd.exe /d /c nova-build-controls.cmd
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path nova-controls.dll -PathType Leaf)) { throw 'Installer native controls build failed' }
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' "/DAPP_VERSION=$version" installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed' }
+          Pop-Location
+          $setup = "release/You-Want-Download-$version-x64-Setup.exe"
+          $portable = "release/You-Want-Download-$version-Portable.exe"
+          if (-not (Test-Path $setup) -or -not (Test-Path $portable)) { throw 'Missing release artifact' }
+          $size = (Get-Item $portable).Length / 1MB
+          Write-Host "Portable executable: $([math]::Round($size,2)) MB"
+          if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
+      - name: Bundle optional browser integration
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory browser-bundle -Force | Out-Null
+          # Use the exact same bytes embedded into the app. A second Go build
+          # can differ after Wails changes the worktree or generates resources.
+          Copy-Item browser-setup-payload/ywd-browser-host.exe browser-bundle/ywd-browser-host.exe
+          if ((Get-FileHash browser-bundle/ywd-browser-host.exe -Algorithm SHA256).Hash -ne $env:EMBEDDED_BROWSER_HELPER_SHA256) {
+            throw 'The packaged helper differs from the helper embedded into the app'
+          }
+          # Restore only Wails' transient module edits so subsequent exact
+          # source QA compares the actual committed graph. Never rebuild or
+          # substitute the helper after embedding it.
+          git restore --source HEAD --worktree -- go.mod go.sum
+          if ($LASTEXITCODE -ne 0) { throw 'Could not restore committed module metadata after Wails build' }
+          Copy-Item browser-extension browser-bundle/browser-extension -Recurse
+          Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
+          Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
+      - name: Record exact Windows package sizes, signatures and hashes
+        shell: pwsh
+        run: |
+          $setup = Get-Item "release/You-Want-Download-$env:VERSION-x64-Setup.exe"
+          $receipts = foreach ($asset in (Get-ChildItem release -File)) {
+            $signature = if ($asset.Extension -eq '.exe') { (Get-AuthenticodeSignature $asset.FullName).Status.ToString() } else { 'not-applicable' }
+            $identity = $null
+            if ($asset.Extension -eq '.exe') {
+              $info = $asset.VersionInfo
+              $versionPattern = '^' + [regex]::Escape($env:VERSION) + '(?:\.0)?$'
+              if ($info.ProductVersion -notmatch $versionPattern -or $info.FileVersion -notmatch $versionPattern -or $info.ProductName -ne 'You Want Download' -or $info.FileDescription -notlike 'You Want Download*') {
+                throw "Unexpected Explorer metadata for $($asset.Name): $($info | Format-List ProductVersion,FileVersion,ProductName,FileDescription | Out-String)"
+              }
+              $identity = @{productVersion=$info.ProductVersion;fileVersion=$info.FileVersion;productName=$info.ProductName;fileDescription=$info.FileDescription}
+            }
+            @{name=$asset.Name; bytes=$asset.Length; sha256=(Get-FileHash $asset.FullName).Hash.ToLowerInvariant(); authenticode=$signature; versionInfo=$identity}
+          }
+          $limitOK = $setup.Length -le 7500000
+          @{ commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; setupBudgetBytes=7500000;
+             priorSetupBytes=7308644;
+             priorPortableBytes=20944384; setupWithinBudget=$limitOK; assets=$receipts } |
+            ConvertTo-Json -Depth 4 | Set-Content release/nova-windows-receipt.json -Encoding UTF8
+          Write-Host "Setup.exe: $($setup.Length) bytes (budget 7500000; within budget: $limitOK)."
+          if (-not $limitOK) { Write-Warning 'Setup exceeds the owner budget; not ready to ship.' }
+      - uses: actions/upload-artifact@v4
+        id: windows-package
+        with:
+          name: ywd-next-windows-x64
+          path: |
+            release/*.exe
+            release/*.zip
+            release/nova-windows-receipt.json
+          if-no-files-found: error
+  linux-release:
+    name: Build Debian/Ubuntu Linux release asset
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install GTK and WebKit build dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Build Linux application
+        run: |
+          wails build -platform linux/amd64 -tags webkit2_41 -o You-Want-Download -ldflags "-X main.Version=$VERSION"
+          test -x build/bin/You-Want-Download
+      - name: Package Debian/Ubuntu amd64 release
+        run: |
+          set -euo pipefail
+          package_root="$RUNNER_TEMP/you-want-download-deb"
+          rm -rf "$package_root"
+          mkdir -p "$package_root/DEBIAN" \
+            "$package_root/usr/bin" \
+            "$package_root/usr/share/applications" \
+            "$package_root/usr/share/icons/hicolor/512x512/apps" \
+            "$package_root/usr/share/doc/you-want-download"
+          install -m 0755 build/bin/You-Want-Download "$package_root/usr/bin/you-want-download"
+          install -m 0644 build/appicon.png "$package_root/usr/share/icons/hicolor/512x512/apps/you-want-download.png"
+          install -m 0644 LICENSE "$package_root/usr/share/doc/you-want-download/copyright"
+          cat > "$package_root/DEBIAN/control" <<EOF
+          Package: you-want-download
+          Version: $VERSION
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Depends: libgtk-3-0, libwebkit2gtk-4.1-0, xdg-utils
+          Maintainer: You Want Download contributors <72892849+kavianpcx@users.noreply.github.com>
+          Description: Lightweight desktop download manager
+           Download manager with queueing and resume support.
+          EOF
+          install -m 0644 build/linux/you-want-download.desktop "$package_root/usr/share/applications/you-want-download.desktop"
+          mkdir -p release
+          dpkg-deb --build --root-owner-group "$package_root" "release/You-Want-Download-$VERSION-linux-amd64.deb"
+          dpkg-deb --info "release/You-Want-Download-$VERSION-linux-amd64.deb"
+      - name: Record exact Linux package receipt
+        run: |
+          python3 scripts/verify-next-linux-receipt.py record release "$VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          path: |
+            release/*.deb
+            release/ywd-linux-receipt.json
+          if-no-files-found: error
+  native:
+    name: Exact packaged native UI evidence (${{ matrix.lane }})
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [themes, queue, browser-import, media-jobs, mixed-review, keyboard-locale, spotify-metadata, progress, resize]
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the exact same-run candidate receipt
+        shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.2 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect candidate bytes' }
+      - name: Prepare exact portable for native QA
+        id: nova-native-ready
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
+          $exe = 'nova-native/exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item "release/You-Want-Download-$env:VERSION-Portable.exe" $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii nova-native/exact/SHA256SUMS.txt
+          git rev-parse HEAD | Set-Content -Encoding ascii nova-native/exact/COMMIT.txt
+          if ((Get-Content nova-native/exact/COMMIT.txt -Raw).Trim() -ne $env:GITHUB_SHA) { throw 'Unexpected candidate' }
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=$env:GITHUB_SHA"
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Could not provision isolated headed Chromium' }
+          Expand-Archive -Path "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip" -DestinationPath nova-native/extension-dist
+      - name: Verify next-generation native workflows in both interfaces
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'next' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_next_generation_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Next-Generation
+          }
+      - name: Capture actual Appearance and Network in both interfaces and all six themes
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'themes' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_theme_network_gallery.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe nova-native/evidence/Theme-Network
+          }
+      - name: Test bundle-based native handshake and 200-link review while minimized
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'browser-import' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_browser_handoff.py --exe nova-native/exact/YWD-Premium-V2-Portable-QA.exe --source . --native-helper nova-native/extension-dist/ywd-browser-host.exe --extension nova-native/extension-dist/browser-extension --out nova-native/evidence/Browser-Handoff
+          }
+      - name: Drag and save the native queue timeline in both interfaces
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'queue' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_timeline_pointer.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Queue-Pointer
+          }
+      - name: Actual queue switch Save Discard Cancel and restart proof
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'queue' }}
+        shell: pwsh
+        run: |
+          python tests/windows_followup_queue_switch.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Queue-Switch
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged queue switching proof failed' }
+      - name: Actual queue draft decisions, independent toggles, overnight and restart
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'queue' }}
+        shell: pwsh
+        run: |
+          python tests/windows_p8_queue_decisions.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Queue-Decisions
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged queue decisions failed' }
+      - name: Record actual native transfer through a network stall and recovery
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'progress' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_nova_progress.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Progress
+          }
+      - name: Record actual native responsive resizing
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'resize' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_premium_resize_video.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Resize
+          }
+      - name: Exact actual publisher-original choice and verified stream output
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'media-jobs' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_next_wikimedia_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Wikimedia-Page
+          }
+      - name: Actual authorized video Audio only mode selection and one processed output
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'media-jobs' }}
+        shell: pwsh
+        run: |
+          python tests/windows_p11_live_media_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Followup-Media
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged media mode selection or output validation failed' }
+      - name: Native mixed URL review cancel and actual five-file admission in both interfaces
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'mixed-review' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_v061_mixed_review.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Mixed-Review
+          }
+      - name: Native Add URL Download now and Add to list restart / same-record Start
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'direct-timing' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_v3_direct_timing.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Direct-Timing
+          }
+      - name: Packaged keyboard focus and actual Persian layout in both shells
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'keyboard-locale' }}
+        shell: pwsh
+        run: |
+          python tests/windows_p11_keyboard_locale.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Keyboard-Locale
+          if ($LASTEXITCODE -ne 0) { throw 'Native keyboard locale verification failed' }
+      - name: Actual Spotify public permitted metadata and no audio offer
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'spotify-metadata' }}
+        shell: pwsh
+        run: |
+          python tests/windows_p11_spotify_metadata.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Spotify-Metadata
+          if ($LASTEXITCODE -ne 0) { throw 'Spotify metadata QA failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-native-${{ matrix.lane }}
+          path: nova-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  interactive-lifecycle:
+    name: Exact candidate installer, rollback, v0.6.1 upgrade, protected cleanup
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision installer QA
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Verify the public v0.6.1 baseline and run real exact candidate lifecycle
+        shell: pwsh
+        env:
+          YWD_QA_BASELINE: 0.6.1
+          YWD_QA_CANDIDATE_VERSION: 0.6.2
+          PYTHONUTF8: '1'
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.2 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.1-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.1/You-Want-Download-0.6.1-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '409cec0343f5918d529e86f5d5a28ea7493cdb36da9222d6ce8ad6cf3048f644' -or (Get-Item $baseline).Length -ne 7308644) { throw 'Published .1 baseline changed or unavailable' }
+          python tests/windows_nova_installer_lifecycle.py --baseline $baseline --setup candidate-distribution/You-Want-Download-0.6.2-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.2-Portable.exe --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Native installer lifecycle failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-installer-lifecycle
+          path: evidence
+          if-no-files-found: warn
+  linux-native-direct:
+    name: Exact installed Linux candidate — real direct transfer in both interfaces
+    needs: linux-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify DEB and install native desktop QA dependencies
+        run: |
+          set -euo pipefail
+          python scripts/verify-next-linux-receipt.py verify candidate-distribution "$VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick openbox tesseract-ocr "./candidate-distribution/You-Want-Download-$VERSION-linux-amd64.deb"
+          python -m pip install --disable-pip-version-check pillow==11.3.0
+      - name: Native Add URL, explicit confirmation, one GET, exact hash, no residue
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1440x900x24' python tests/linux_v061_direct_confirmation.py --package "candidate-distribution/You-Want-Download-$VERSION-linux-amd64.deb" --version "$VERSION" --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v061-linux-native-direct
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7

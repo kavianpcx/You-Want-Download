@@ -53,7 +53,7 @@ def run(page,origin,design,lang,theme,w,h,forced=False):
     page.wait_for_timeout(225)
     g=geometry(f);states={'keyboard':g}
     assert g['resize']=='none' and g['dir']=='ltr' and g['outline']=='solid' and g['outlineWidth']=='2px',g
-    assert g['offset']=='2px' and g['shadow']=='none',g
+    assert g['offset']=='-1px' and g['shadow']=='none',g
     assert g['h']>=60 and g['h']<=80,g
     assert f.get_attribute('placeholder') not in ('https://example.com/archive.zip','')
     if lang=='fa':assert f.get_attribute('placeholder')!='Paste a link'
