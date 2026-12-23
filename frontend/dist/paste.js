@@ -14,10 +14,53 @@
  let captureEnvelope=null, captureCommitted=false, reviewSessionActive=false, sessionID='',checkSerial=0,collapseDirectAfterParse=false,continueRevision=-1;
  const newID=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  const stage=dialog.querySelector('.paste-stage');const help=$('paste-help');
- input.placeholder='https://example.com/archive.zip';input.rows=2;stage.querySelector('label').textContent='Links';
+ input.placeholder='Paste a link';input.rows=2;input.setAttribute('aria-describedby','paste-help paste-feedback');stage.querySelector('label').textContent='Links';
+ let previewExpanded=false,composing=false,entryFrame=0,openingFocus=null;
+ // Use actual font metrics and the browser's scrollHeight instead of a fixed
+ // text-area height. Keep the text editor's own normal keyboard and IME behavior.
+ function resizeEntry(){
+   if(stage.hidden||!input.getClientRects().length)return;
+   const css=getComputedStyle(input),line=parseFloat(css.lineHeight)||20;
+   const insets=['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((sum,key)=>sum+(parseFloat(css[key])||0),0);
+   const min=Math.ceil(line*2+insets),max=Math.ceil(line*5+insets);
+   const oldScroll=input.scrollTop,atEnd=input.selectionStart===input.value.length&&input.selectionEnd===input.value.length;
+   input.style.blockSize=min+'px';
+   const borders=(parseFloat(css.borderTopWidth)||0)+(parseFloat(css.borderBottomWidth)||0);
+   input.style.blockSize=Math.min(max,Math.max(min,input.scrollHeight+borders))+'px';
+   input.scrollTop=atEnd&&input===document.activeElement?input.scrollHeight:oldScroll;
+ }
+ const resizeSoon=()=>{cancelAnimationFrame(entryFrame);entryFrame=requestAnimationFrame(resizeEntry)};
+ window.addEventListener('resize',resizeSoon);
+ document.fonts?.ready?.then(resizeSoon);
+ document.fonts?.addEventListener?.('loadingdone',resizeSoon);
+ // Pointer-focused editable fields communicate focus with a single edge.
+ // Sequential keyboard traversal retains the independent 2px outer ring.
+ const editableControl='textarea,input:not([type]),input[type=text],input[type=url],input[type=search],input[type=number],input[type=time],input[type=date],input[type=datetime-local],input[type=password],input[type=email]';
+ document.addEventListener('pointerdown',e=>{const target=e.target.closest?.(editableControl);if(target&&!target.disabled)target.classList.add('ywd-pointer-focus')},true);
+ document.addEventListener('focusout',e=>e.target.classList?.remove('ywd-pointer-focus'),true);
+ document.addEventListener('keydown',e=>{if(e.key==='Tab')document.activeElement?.classList?.remove('ywd-pointer-focus')},true);
  $('add-advanced').querySelector('summary').replaceChildren(document.createTextNode('Filename, schedule and verification'));
  $('add-advanced').querySelector('.dialog-note').hidden=true;
- const editLink=el('button','secondary-btn paste-edit-link','Edit link');editLink.type='button';editLink.hidden=true;editLink.onclick=()=>{stage.hidden=false;dialog.classList.add('paste-editing-link');editLink.hidden=true;sync();input.focus()};dialog.querySelector('.paste-heading .icon-btn').before(editLink);
+ const editLink=el('button','secondary-btn paste-edit-link','Edit link');editLink.type='button';editLink.hidden=true;editLink.onclick=()=>{previewExpanded=false;stage.hidden=false;dialog.classList.add('paste-editing-link');editLink.hidden=true;sync();input.focus();resizeSoon()};dialog.querySelector('.paste-heading .icon-btn').before(editLink);
+ const reviewToggle=el('button','secondary-btn paste-preview-toggle','Show all links');
+ reviewToggle.id='paste-review-toggle';reviewToggle.type='button';reviewToggle.hidden=true;
+ reviewToggle.setAttribute('aria-controls','paste-rows');reviewToggle.setAttribute('aria-expanded','false');
+ reviewToggle.onclick=()=>{
+  if(submitting||choosing||browserBatch||captureEnvelope||rows.length<2)return;
+  previewExpanded=!previewExpanded;stage.hidden=previewExpanded;
+  dialog.classList.toggle('paste-editing-link',!previewExpanded);
+  sync();
+  if(previewExpanded){const first=rows.find(row=>eligible(row)&&!row.mark.disabled)?.mark;(first||editLink).focus({preventScroll:true})}
+  else resizeSoon();
+ };
+ checkAll.before(reviewToggle);
+ const localLabel=key=>window.ywdNextLocaleCopy?.[document.documentElement.lang||'en']?.get(key)||key;
+ const localCount=(number,key)=>{
+  const lang=document.documentElement.lang||'en';
+  const template=localLabel('{n} '+key);
+  return template.replace('{n}',new Intl.NumberFormat(lang).format(number));
+ };
+ const summaryElement=$('paste-summary');
  const safeDisplayURL=raw=>{try{const u=new URL(raw);return u.host?u.protocol+'//'+u.host+u.pathname+(u.search?'?…':''):''}catch{return 'Invalid link'}};
  const safeFileName=raw=>{try{return decodeURIComponent(new URL(raw).pathname.split('/').pop()||'').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').trim()}catch{return ''}};
  // A bounded in-process guard prevents replay of a just-resolved browser event.
@@ -257,7 +300,7 @@
      row.renderedStatus=code+Boolean(row.media);
    }
    const detail=row.checking?context:(row.reason?(row.status==='available'?context:row.reason):context);
-   if(row.detail.textContent!==detail)row.detail.textContent=detail;
+   const localizedDetail=localLabel(detail);if(row.detail.textContent!==localizedDetail)row.detail.textContent=localizedDetail;
    row.detail.hidden=!detail;
    row.mark.checked=row.selected;
    row.mark.disabled=lockAll()||parsing||!addable(row);
@@ -292,6 +335,8 @@
  function canCheck(row){try{const u=new URL(row.url);return !row.media&&!u.search&&!u.hash}catch{return false}}
  function remainingChecks(){return rows.filter(r=>addable(r)&&canCheck(r)&&!r.checked);}
  function sync(){
+   const placeholder=localLabel('Paste a link');
+   if(input.placeholder!==placeholder)input.placeholder=placeholder;
    let hiddenCount=0;
    for(const row of rows){
      row.filtered=browserBatch&&!['invalid','unsupported','duplicate'].includes(row.status)&&(
@@ -317,18 +362,43 @@
    const locked=lockAll();
    checkAll.hidden=rows.length===1;selectAll.parentElement.hidden=rows.length===1;
    const media=selectedRows.filter(r=>r.media),files=selectedRows.filter(r=>!r.media);
-   input.readOnly=locked||Boolean(captureEnvelope);
+   input.readOnly=submitting||choosing||Boolean(captureEnvelope);
    filters.hidden=!browserBatch;filters.disabled=locked;
    review.hidden=rows.length===0;
    const singleDirect=!browserBatch&&rows.length===1&&addable(rows[0])&&!rows[0].media;
    const emptyEntry=!browserBatch&&!captureEnvelope&&rows.length===0;
+   const summaryMode=!browserBatch&&!captureEnvelope&&rows.length>1;
+   const previewOnly=summaryMode&&!previewExpanded;
+   dialog.classList.toggle('paste-summary-review',summaryMode);
+   dialog.classList.toggle('paste-summary-only',previewOnly);
+   reviewToggle.hidden=!summaryMode||previewExpanded;
+   reviewToggle.disabled=submitting||choosing||parsing;
+   const toggleLabel='Show all links';
+   if(reviewToggle.dataset.caption!==toggleLabel){reviewToggle.dataset.caption=toggleLabel;reviewToggle.textContent=toggleLabel;}
+   reviewToggle.setAttribute('aria-expanded',String(previewExpanded));
+   // In the entry stage, only exceptions compete with the multiline editor.
+   // Showing all links swaps the editor for the selectable list instead of
+   // displaying two copies of every URL. Selection is never changed by this view.
+   if(summaryMode)for(const row of rows){
+     row.element.hidden=previewOnly&&eligible(row);
+   }
+   rowsUI.hidden=previewOnly&&!rows.some(r=>!eligible(r));
+   if(previewOnly){checkAll.hidden=true;selectAll.parentElement.hidden=true; }
+   else if(rows.length!==1){checkAll.hidden=false;selectAll.parentElement.hidden=false;}
+   const footer=review.querySelector('.paste-review-foot');
+   footer.hidden=previewOnly;
+   $('paste-check-all').title='Optional server check (HEAD)';
    dialog.classList.toggle('paste-compact-entry',emptyEntry||singleDirect);
    dialog.classList.toggle('paste-single-direct',singleDirect);
    dialog.classList.toggle('paste-empty-entry',emptyEntry);
-   editLink.hidden=!singleDirect||!stage.hidden||Boolean(captureEnvelope);
+   editLink.hidden=(!singleDirect&&!summaryMode)||!stage.hidden||Boolean(captureEnvelope);
+   const editCaption=summaryMode?'Edit links':'Edit link';
+   if(editLink.dataset.caption!==editCaption){editLink.dataset.caption=editCaption;editLink.textContent=editCaption}
    // Keep the entry label and one actionable hint; do not duplicate the prompt.
-   help.textContent=rows.length>=180?'Up to 200 links per review.':'Paste one link per line';
-   help.hidden=stage.hidden;
+   const hint=rows.length>=180?'Up to 200 links per review.':'One link per line';
+   if(help.dataset.caption!==hint){help.dataset.caption=hint;help.textContent=hint;}
+   help.hidden=stage.hidden||(Boolean(input.value.trim())&&!/[\n\r]/.test(input.value));
+   if(!stage.hidden)resizeSoon();
    ruleRegion.hidden=emptyEntry||!rulesEnabled||Boolean(captureEnvelope)||rows.length!==1||!singleDirect;
    if(singleDirect){
      rows[0].mark.hidden=true; rows[0].chip.hidden=true; rows[0].detail.hidden=true;
@@ -363,7 +433,9 @@
    const rulePending=ensureRulePreview();
    renderDestination();
    buttonStart.disabled=locked||parsing||selectedRows.length===0||rulePending||(rulesLoading&&singleDirect)||(files.length>0&&((savingQueue&&noQueue)||!organization.valid()));organization.setDisabled(locked);
-   buttonStart.querySelector('svg').hidden=emptyEntry;buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
+   const isReview=emptyEntry||media.length>0;
+   buttonStart.querySelector('svg').toggleAttribute('hidden',isReview);
+   buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
    const scheduled=timing==='now'&&!captureEnvelope&&!savingQueue&&advancedEligible()&&$('add-schedule').value;
    const n=files.length;
    const action=emptyEntry?'Continue':rulePreview?.key===ruleState()?.key&&rulePreview?.decision?.queueId&&ruleChoice.checked&&!savingQueue?'Add to '+((state.queues||[]).find(q=>q.id===rulePreview.decision.queueId)?.name||'queue'):savingQueue?(q?`Add ${n} to ${q.name}`:'Add to queue'):timing==='list'?(n>1?`Add ${n} to list`:'Add to list'):scheduled?'Schedule download':n===1?'Download now':n>1?`Download ${n} now`:'Download now';
@@ -383,9 +455,14 @@
      subtotal.textContent=[known.length?'Known size: '+formatSize(known.reduce((n,r)=>n+r.size,0)):'',unknown?unknown+' unknown size':''].filter(Boolean).join(' · ');
    }
    if(currentCheck){
+     summaryElement.removeAttribute('data-no-translate');
      const n=currentCheck.checked.size;
      $('paste-summary').textContent=`Checking ${n} of ${currentCheck.rows.length}…`;
+   }else if(previewOnly){
+     summaryElement.dataset.noTranslate='';
+     summaryElement.textContent=[localCount(selectedRows.length,'ready to review'),duplicates?localCount(duplicates,'duplicate'):null,invalid?localCount(invalid,'invalid'):null,unsupported?localCount(unsupported,'unsupported'):null].filter(Boolean).join(' · ');
    }else{
+     summaryElement.removeAttribute('data-no-translate');
      $('paste-summary').textContent=[`${selectedRows.length} selected` ,browserBatch?rows.length+' detected':null,browserBatch?(rows.length-hiddenCount)+' visible':null,hiddenCount?hiddenCount+' hidden':null,hiddenPicked?hiddenPicked+' hidden selected':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null,unsupported?`${unsupported} unsupported`:null,media.length?media.length+' media to review':null].filter(Boolean).join(' · ');
    }
  }
@@ -459,13 +536,21 @@
  }
  function scheduleReview(){
    clearTimeout(timer);
-   rulePreview=null;
+   // A previous optional lookup must not lock or overwrite an edited URL.
+   // The existing revision guard ignores its response; request cancellation
+   // when the production bridge exposes it.
+   if(currentCheck){
+     const previous=currentCheck;currentCheck=null;
+     if(api?.CancelPastedLinkCheck)void api.CancelPastedLinkCheck(previous.session,previous.revision).catch(()=>{});
+   }
+   rulePreview=null;previewExpanded=false;
    const token=++generation,text=input.value;continueRevision=-1;
    rows=[];rowsUI.replaceChildren();resetAdvanced();
    if(pasteBytes.encode(text).length>maxPasteBytes){
      parsing=false;feedback('Pasted text exceeds 1 MiB. Split it into smaller batches.',true);sync();return;
    }
    parsing=Boolean(text.trim());
+   input.removeAttribute('aria-invalid');
    feedback(parsing?'Reading links…':'');
    sync();
    if(parsing)timer=setTimeout(()=>void parse(text,token),170);
@@ -483,6 +568,7 @@
    }finally{
      if(dialog.open&&generation===token){
        parsing=false;
+       if(text.trim()&&!rows.some(eligible))input.setAttribute('aria-invalid','true');else input.removeAttribute('aria-invalid');
        const collapse=collapseDirectAfterParse&&rows.length===1&&addable(rows[0])&&!rows[0].media;
        collapseDirectAfterParse=false;if(collapse){stage.hidden=true;dialog.classList.remove('paste-editing-link')}
        sync();if(continueRevision===token){continueRevision=-1;if(!collapse)continueEntry()}if(collapse)(buttonStart.disabled?editLink:buttonStart).focus();
@@ -540,6 +626,17 @@
    // before a new showModal can overwrite its capture envelope or timers.
    if(dialog.open||!reviewSessionActive)return;
    reviewSessionActive=false;
+   const opener=openingFocus,closedSession=sessionID;openingFocus=null;
+   // Native dialog close normally restores the invoking control. If a
+   // desktop WebView rebuild left focus on its host/body, repair only that
+   // case, and never steal a real focus target or a newly opened modal.
+   requestAnimationFrame(()=>{
+    if(dialog.open||sessionID!==closedSession||document.querySelector('dialog:modal'))return;
+    const active=document.activeElement;
+    if(active&&active!==document.body&&active!==document.documentElement&&!dialog.contains(active))return;
+    const candidate=opener?.isConnected&&opener.getClientRects().length&&!opener.matches(':disabled')?opener:$('new-download');
+    if(candidate?.getClientRects().length&&!candidate.matches(':disabled'))candidate.focus({preventScroll:true});
+   });
    if(heldPending.length){pendingImport.hidden=false;pendingImport.textContent=heldPending.length+' browser import'+(heldPending.length>1?'s':'')+' waiting — Review';}
    clearTimeout(timer);clearTimeout(ruleTimer);ruleSerial++;generation++;if(currentCheck&&api?.CancelPastedLinkCheck)void api.CancelPastedLinkCheck(currentCheck.session,currentCheck.revision).catch(()=>{});currentCheck=null;parsing=false;
    const canceled=captureEnvelope,committed=captureCommitted;
@@ -559,7 +656,7 @@
    if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
    window.ywdResetClosedInlineMedia?.();window.ywdResetClosedBatchReview?.();
    clearPendingFeedback();duplicateAction='';renameFrom=null;hideDuplicate();
-   sessionID=newID();collapseDirectAfterParse=false;rulesEnabled=rulesLoading=false;rulePreview=null;captureEnvelope=capture;captureCommitted=false;captureSettings.hidden=!capture;capturePriority.value='normal';if(capture){captureInfo.textContent='Review this download once in You Want Download. Cancel leaves it unstarted.'+(capture.length?' Reported size: '+formatSize(capture.length)+'.':'')}
+   sessionID=newID();collapseDirectAfterParse=false;previewExpanded=false;composing=false;rulesEnabled=rulesLoading=false;rulePreview=null;captureEnvelope=capture;captureCommitted=false;captureSettings.hidden=!capture;capturePriority.value='normal';if(capture){captureInfo.textContent='Review this download once in You Want Download. Cancel leaves it unstarted.'+(capture.length?' Reported size: '+formatSize(capture.length)+'.':'')}
    browserBatch=Array.isArray(browserRows);
    browserReview=Boolean(browserUrl||browserRows);
    dialog.classList.toggle('browser-batch',browserBatch);
@@ -584,7 +681,7 @@
    currentCheck=null;submitting=choosing=false;
    resetAdvanced();parsing=false;feedback('');sync();
    const token=++generation;
-   dialog.showModal();reviewSessionActive=true;resetRules();if(captureEnvelope){ruleRegion.hidden=true;capturePriority.focus();$('add-schedule').closest('label').hidden=true}else { $('add-schedule').closest('label').hidden=false;if(!browserBatch)input.focus();}
+   openingFocus=document.activeElement;dialog.showModal();resizeSoon();reviewSessionActive=true;resetRules();if(captureEnvelope){ruleRegion.hidden=true;capturePriority.focus();$('add-schedule').closest('label').hidden=true}else { $('add-schedule').closest('label').hidden=false;if(!browserBatch)input.focus();}
    if(browserRows){
      input.value=browserRows.map(row=>row.url).join('\n');
      rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=browserRows.length===1&&eligible(row);return row});
@@ -683,11 +780,14 @@
    if(e.shiftKey&&(active===first||!dialog.contains(active)||active===dialog)){e.preventDefault();last.focus()}
    else if(!e.shiftKey&&(active===last||!dialog.contains(active)||active===dialog)){e.preventDefault();first.focus()}
  });
- dialog.addEventListener('cancel',e=>{if(submitting||choosing||window.ywdMediaBatchSubmitting?.())e.preventDefault()});
+ dialog.addEventListener('cancel',e=>{if(!menu.hidden){e.preventDefault();closeTiming();arrow.focus();return}if(submitting||choosing||window.ywdMediaBatchSubmitting?.())e.preventDefault()});
  dialog.addEventListener('close',cleanupClosedReview);
  dialog.querySelectorAll('[data-paste-dismiss]').forEach(button=>button.addEventListener('click',close));
  input.addEventListener('paste',()=>{collapseDirectAfterParse=true});
- input.addEventListener('input',scheduleReview);
+ input.addEventListener('compositionstart',()=>{composing=true;clearTimeout(timer);generation++;parsing=true;sync()});
+ input.addEventListener('compositionend',()=>{composing=false;scheduleReview()});
+ input.addEventListener('input',e=>{resizeSoon();if(!composing&&!e.isComposing)scheduleReview()});
+ new MutationObserver(()=>{if(dialog.open)sync();resizeSoon()}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  // A multiline Enter must remain native. Ctrl+Enter advances the draft only;
  // a direct transfer still requires a separate explicit confirmation.
  function continueEntry(){
@@ -725,6 +825,14 @@
  },()=>{rulePreview=null;sync()});
  const organizationPanel=document.createElement('details');organizationPanel.className='paste-folder-options';const organizationSummary=document.createElement('summary');organizationSummary.textContent='Organize into subfolders';organizationPanel.append(organizationSummary,organization.row);folder.closest('label').parentElement.after(organizationPanel);
  folder.setAttribute('dir','ltr');
+ const directoryTail=el('span','paste-directory-tail');directoryTail.setAttribute('aria-hidden','true');directoryTail.dataset.noTranslate='';
+ folder.after(directoryTail);folder.parentElement.classList.add('paste-destination-label');
+ const shortDirectory=path=>{
+   const parts=path.split(/[\\/]+/).filter(Boolean);
+   if(parts.length<=2)return path;
+   const volume=/^[a-z]:$/i.test(parts[0])?parts[0]+' / … / ':path.startsWith('/')?'… / ':'… / ';
+   return volume+parts.slice(-2).join(' / ');
+ };
  $('browse-directory').querySelector('span').textContent='Change';
  $('browse-directory').setAttribute('aria-label','Change folder');
  const copyPath=el('button','secondary-btn paste-copy-path','Copy destination path');copyPath.type='button';copyPath.onclick=async()=>{try{const path=proposedPath()||folder.value;if(window.runtime?.ClipboardSetText){if(await window.runtime.ClipboardSetText(path)===false)throw Error()}else await navigator.clipboard.writeText(path);feedback('Path copied.')}catch{feedback('Could not copy the path.',true)}};organizationPanel.append(copyPath);
@@ -746,6 +854,8 @@
  function renderDestination(){
    folder.value=displayDirectory();
    folder.title=proposedPath()||folder.value;organization.render();
+   directoryTail.textContent=shortDirectory(folder.value);
+   directoryTail.hidden=!folder.value;
    // The destination is displayed once, outside the disclosure. Keep only the
    // subfolder validation error there. The proposed full path is available
    // through the explicitly labelled copy action and keyboard selection.

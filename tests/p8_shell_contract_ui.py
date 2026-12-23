@@ -99,7 +99,7 @@ def run(p,url,mode):
   assert p.evaluate('window.scrollY===0')
  p.keyboard.press('Control+n')
  d=p.locator('#add-dialog[open]');f=d.get_by_role('textbox',name='Links',exact=True)
- expect(f).to_be_focused();expect(d.locator('#paste-help')).to_have_text('Paste one link per line');shot(p,mode,'links-empty')
+ expect(f).to_be_focused();expect(d.locator('#paste-help')).to_have_text('One link per line');shot(p,mode,'links-empty')
  f.fill('https://files.example/first.zip');f.press('Enter');expect(f).to_have_value('https://files.example/first.zip\n')
  f.fill('not a link');f.press('Control+Enter');expect(d.get_by_role('button',name='Continue')).to_be_disabled()
  f.fill('https://files.example/archive.final.zip');f.press('Control+Enter')

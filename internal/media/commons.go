@@ -67,6 +67,46 @@ func commonsOriginalURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// Accept only a publisher-provided thumbnail tied to the exact original path.
+// Do not guess a poster URL, follow arbitrary provider metadata, or substitute
+// a remote cover for the item. Existing imageData independently bounds and
+// decodes the response; width and height here are only a metadata guard.
+func commonsThumbnailURL(original *url.URL, raw, mediaType string, width, height int) string {
+	if original == nil || raw == "" || width < 1 || height < 1 || width > 2048 || height > 2048 {
+		return ""
+	}
+	if mediaType != "image/jpeg" && mediaType != "image/png" {
+		return ""
+	}
+	thumb, err := parseHTTP(raw)
+	if err != nil || thumb.Scheme != "https" || (thumb.Host != "upload.wikimedia.org" && thumb.Host != "thumb.wikimedia.org") ||
+		!publicURL(thumb) || thumb.ForceQuery || thumb.Fragment != "" ||
+		!strings.HasPrefix(original.Path, "/wikipedia/commons/") {
+		return ""
+	}
+
+	// Live official API returns exactly these two publisher analytics fields for
+	// generated video posters. Strip only that complete literal tuple; refuse
+	// every other query (including credentials or duplicates).
+	if thumb.RawQuery != "" {
+		if thumb.RawQuery != "utm_source=commons.wikimedia.org&utm_campaign=imageinfo" &&
+			thumb.RawQuery != "utm_campaign=imageinfo&utm_source=commons.wikimedia.org" {
+			return ""
+		}
+		thumb.RawQuery = ""
+	}
+	expected := "/wikipedia/commons/thumb/" + strings.TrimPrefix(original.Path, "/wikipedia/commons/") + "/"
+	name, ok := strings.CutPrefix(thumb.Path, expected)
+	if !ok || name == "" || strings.Contains(name, "/") || path.Clean(thumb.Path) != thumb.Path {
+		return ""
+	}
+	ext := strings.ToLower(path.Ext(name))
+	if mediaType == "image/jpeg" && ext != ".jpg" && ext != ".jpeg" || mediaType == "image/png" && ext != ".png" {
+		return ""
+	}
+	return thumb.String()
+}
+
 type commonsSource struct {
 	Src       string  `json:"src"`
 	Type      string  `json:"type"`
@@ -141,7 +181,7 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 		return res
 	}
 	title := commonsTitle(u)
-	values := url.Values{"action": {"query"}, "format": {"json"}, "formatversion": {"2"}, "prop": {"videoinfo|imageinfo"}, "iiprop": {"url|size|sha1"}, "iilimit": {"1"}, "viprop": {"url|size|mime|derivatives"}, "titles": {title}, "vilimit": {"1"}}
+	values := url.Values{"action": {"query"}, "format": {"json"}, "formatversion": {"2"}, "prop": {"videoinfo|imageinfo"}, "iiprop": {"url|size|sha1"}, "iilimit": {"1"}, "viprop": {"url|size|mime|derivatives|thumbmime"}, "viurlwidth": {"384"}, "titles": {title}, "vilimit": {"1"}}
 	req, e := http.NewRequestWithContext(ctx, http.MethodGet, "https://commons.wikimedia.org/w/api.php?"+values.Encode(), nil)
 	if e != nil {
 		return res
@@ -173,13 +213,17 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 					SHA1 string `json:"sha1"`
 				} `json:"imageinfo"`
 				Videos []struct {
-					URL      string          `json:"url"`
-					Size     int64           `json:"size"`
-					MIME     string          `json:"mime"`
-					Width    int             `json:"width"`
-					Height   int             `json:"height"`
-					Duration float64         `json:"duration"`
-					Sources  []commonsSource `json:"derivatives"`
+					URL         string          `json:"url"`
+					Size        int64           `json:"size"`
+					MIME        string          `json:"mime"`
+					Width       int             `json:"width"`
+					Height      int             `json:"height"`
+					Duration    float64         `json:"duration"`
+					ThumbURL    string          `json:"thumburl"`
+					ThumbMIME   string          `json:"thumbmime"`
+					ThumbWidth  int             `json:"thumbwidth"`
+					ThumbHeight int             `json:"thumbheight"`
+					Sources     []commonsSource `json:"derivatives"`
 				} `json:"videoinfo"`
 			} `json:"pages"`
 		} `json:"query"`
@@ -200,6 +244,7 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 	info := extractorInfo{ID: strconv.FormatInt(p.PageID, 10), Title: strings.TrimPrefix(p.Title, "File:"), Duration: vi.Duration}
 	// File name is the title, not a second extension in the generated output.
 	info.Title = strings.TrimSuffix(info.Title, path.Ext(info.Title))
+	info.Thumbnail = commonsThumbnailURL(original, vi.ThumbURL, vi.ThumbMIME, vi.ThumbWidth, vi.ThumbHeight)
 	for _, d := range vi.Sources {
 		if len(info.Formats) >= 18 {
 			break

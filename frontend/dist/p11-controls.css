@@ -1,0 +1,419 @@
+/* Scope finished interaction primitives to the existing desktop controls,
+   not OS chrome or third-party surfaces. The palette follows the six themes. */
+html:root {
+ --ywd-ctl-canvas:var(--bg);
+ --ywd-ctl-dialog:var(--panel);
+ --ywd-ctl-field:var(--theme-input,#141b25);
+ --ywd-ctl-raised:var(--panel2);
+ --ywd-ctl-divider:var(--line);
+ --ywd-ctl-ink:var(--text);
+ --ywd-ctl-secondary:var(--muted);
+ --ywd-ctl-edge:var(--theme-control-boundary,var(--dim));
+ --ywd-ctl-focus:var(--accent);
+ --ywd-ctl-selected:var(--accent-bg);
+ --ywd-ctl-action:var(--theme-action,#6b9ff1);
+ --ywd-ctl-action-hover:var(--theme-action-hover,#8bb6ff);
+ --ywd-ctl-on-action:var(--theme-on-action,#0a1526);
+ --ywd-ctl-height:32px;--ywd-ctl-radius:4px;
+ --ywd-ctl-padding:8px;--ywd-ctl-font:13px;
+ --ywd-ctl-leading:18px;--ywd-ctl-dialog-inset:16px;
+ --ywd-ctl-checkbox-target:28px;--ywd-ctl-checkbox-size:16px;--ywd-ctl-checkbox-radius:3px;
+}
+html:root[data-interface-design=v2] {
+ --ywd-ctl-canvas:var(--v2-bg);
+ --ywd-ctl-dialog:var(--v2-surface);
+ --ywd-ctl-field:var(--v2-bg);
+ --ywd-ctl-raised:var(--v2-elevated);
+ --ywd-ctl-divider:var(--v2-border);
+ --ywd-ctl-ink:var(--v2-text);
+ --ywd-ctl-secondary:var(--v2-secondary);
+ --ywd-ctl-edge:color-mix(in srgb,var(--v2-secondary) 70%,var(--v2-bg));
+ --ywd-ctl-focus:var(--v2-focus);
+ --ywd-ctl-selected:var(--v2-selected);
+ --ywd-ctl-action:var(--v2-action);
+ --ywd-ctl-action-hover:var(--v2-action-hover);
+ --ywd-ctl-on-action:var(--v2-on-accent);
+ --ywd-ctl-height:36px;--ywd-ctl-radius:8px;
+ --ywd-ctl-padding:12px;--ywd-ctl-font:14px;
+ --ywd-ctl-leading:20px;--ywd-ctl-dialog-inset:20px;
+ --ywd-ctl-checkbox-target:32px;--ywd-ctl-checkbox-size:18px;--ywd-ctl-checkbox-radius:4px;
+}
+html:root[data-interface-design=v2]:is([data-theme=classic],:not([data-theme])){
+ --ywd-ctl-canvas:#0e1117;--ywd-ctl-dialog:#181d26;--ywd-ctl-field:#10151d;
+ --ywd-ctl-raised:#222a37;--ywd-ctl-divider:#303947;--ywd-ctl-ink:#f1f5fb;
+ --ywd-ctl-secondary:#adb9cb;--ywd-ctl-edge:#64748b;--ywd-ctl-focus:#91b9ff;
+ --ywd-ctl-action:#285bcb;--ywd-ctl-action-hover:#3163d5;--ywd-ctl-on-action:#fff;--ywd-ctl-selected:#203b61;
+}
+/* Six themes keep their own colors; strengthen V2 Light edges and readable
+   primary fill against white. Do not mix the dark palette into Light. */
+html:root[data-interface-design=v2][data-theme=light]{
+ --ywd-ctl-action:#2456cd;--ywd-ctl-action-hover:#1948be;--ywd-ctl-edge:#65758a;
+}
+/* Shared text fields; explicit dimensions, one edge, no nested default glow.
+   Native time/date widgets retain their own segmented text entry. */
+html:root :is(dialog,#settings-screen,#next-screen) :is(
+ input:not([type]),input[type=text],input[type=url],input[type=search],input[type=number],
+ input[type=time],input[type=date],input[type=datetime-local],input[type=email],input[type=password]
+):not(.v2-hidden-native-select):not([hidden]),
+html:root :is(dialog,#settings-screen,#next-screen) textarea:not([hidden]){
+ color:var(--ywd-ctl-ink);background-color:var(--ywd-ctl-field);
+ border:1px solid var(--ywd-ctl-edge);border-radius:var(--ywd-ctl-radius);box-shadow:none;
+ min-inline-size:0;min-block-size:var(--ywd-ctl-height);
+ padding-inline:var(--ywd-ctl-padding);font-size:var(--ywd-ctl-font);
+ line-height:var(--ywd-ctl-leading);letter-spacing:normal;
+ transition:border-color 120ms ease,background-color 120ms ease;
+}
+html:root :is(dialog,#settings-screen,#next-screen) :is(input:not([type]),input[type=text],input[type=url],input[type=search],input[type=number],input[type=time],input[type=date],input[type=datetime-local],input[type=email],input[type=password],textarea):not(:disabled):hover{
+ border-color:var(--ywd-ctl-focus);
+}
+html:root :is(dialog,#settings-screen,#next-screen) :is(input:not([type]),input[type=text],input[type=url],input[type=search],input[type=number],input[type=time],input[type=date],input[type=datetime-local],input[type=email],input[type=password],textarea):focus-visible {
+ border-color:var(--ywd-ctl-edge);outline:2px solid var(--ywd-ctl-focus);outline-offset:2px;box-shadow:none;
+}
+html:root :is(dialog,#settings-screen,#next-screen) :is(input:not([type]),input[type=text],input[type=url],input[type=search],input[type=number],input[type=time],input[type=date],input[type=datetime-local],input[type=email],input[type=password],textarea).ywd-pointer-focus:focus{
+ border-color:var(--ywd-ctl-focus);box-shadow:none;outline:0;caret-color:var(--ywd-ctl-ink)
+}
+html:root :is(dialog,#settings-screen,#next-screen) :is(input,textarea)::placeholder{
+ color:var(--ywd-ctl-secondary);opacity:.85;
+}
+html:root :is(dialog,#settings-screen,#next-screen) :is(input,textarea)[aria-invalid=true]{border-color:var(--v2-error,var(--bad))}
+html:root :is(dialog,#settings-screen,#next-screen) :is(input,textarea)::selection{
+ color:var(--ywd-ctl-on-action);background:var(--ywd-ctl-action)
+}
+html:root :is(dialog,#settings-screen,#next-screen) :is(input,textarea):disabled{
+ border-color:var(--ywd-ctl-edge);cursor:not-allowed;
+}
+/* Shared action family. Do not replace toggles, menus, or compact icon-only
+   slots with oversized buttons. These are explicit labelled actions. */
+html:root :is(dialog,#settings-screen,#next-screen) :is(.primary-btn,.secondary-btn):not(.ywd-review-timing-arrow){
+ min-block-size:var(--ywd-ctl-height);height:auto;padding:5px 10px;gap:8px;
+ border-radius:var(--ywd-ctl-radius);font-size:var(--ywd-ctl-font);line-height:var(--ywd-ctl-leading);
+ font-weight:550;transition:background-color 120ms ease,border-color 120ms ease;
+}
+html:root[data-interface-design=v2] :is(dialog,#settings-screen,#next-screen) :is(.primary-btn,.secondary-btn):not(.ywd-review-timing-arrow){padding-inline:14px}
+html:root :is(dialog,#settings-screen,#next-screen) .primary-btn{
+ color:var(--ywd-ctl-on-action);background:var(--ywd-ctl-action);border:1px solid var(--ywd-ctl-action);
+}
+html:root :is(dialog,#settings-screen,#next-screen) .primary-btn:hover:not(:disabled){background:var(--ywd-ctl-action-hover)}
+html:root :is(dialog,#settings-screen,#next-screen) .primary-btn:active:not(:disabled){background:color-mix(in srgb,var(--ywd-ctl-action) 84%,#000)}
+html:root :is(dialog,#settings-screen,#next-screen) .secondary-btn:not(.ywd-review-timing-arrow){
+ color:var(--ywd-ctl-ink);background:var(--ywd-ctl-raised);border:1px solid var(--ywd-ctl-edge)
+}
+html:root :is(dialog,#settings-screen,#next-screen) .secondary-btn:hover:not(:disabled){background:var(--theme-hover,var(--v2-hover,var(--ywd-ctl-selected)))}
+html:root :is(dialog,#settings-screen,#next-screen) .secondary-btn:active:not(:disabled){background:var(--ywd-ctl-selected)}
+html:root :is(dialog,#settings-screen,#next-screen) :is(.primary-btn,.secondary-btn):focus-visible{
+ outline:2px solid var(--ywd-ctl-focus);outline-offset:2px;
+}
+html:root :is(dialog,#settings-screen,#next-screen) :is(.primary-btn,.secondary-btn):disabled{
+ opacity:.62;cursor:not-allowed;
+}
+/* Add links only. The downstream mixed/single review components own their
+   layout rules; no new dialog or duplicate transfer mechanism. */
+html:root #add-dialog[open]{
+ background:var(--ywd-ctl-dialog);color:var(--ywd-ctl-ink);
+ font-family:"Segoe UI Variable Text","Segoe UI",Tahoma,"Noto Sans Arabic",Arial,system-ui,sans-serif;
+ animation:none;
+}
+html:root #add-dialog.paste-compact-entry:not(.next-inline-media,.next-inline-mixed)[open]{
+ width:min(484px,calc(100vw - 28px));inline-size:min(484px,calc(100vw - 28px));padding:16px;
+}
+html:root[data-interface-design=v2] #add-dialog.paste-compact-entry:not(.next-inline-media,.next-inline-mixed)[open]{
+ width:min(552px,calc(100vw - 32px));inline-size:min(552px,calc(100vw - 32px));padding:0;
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .paste-heading h2{
+ font-size:16px;line-height:22px;font-weight:600;letter-spacing:0;
+}
+html:root[data-interface-design=v2] #add-dialog:not(.next-inline-media,.next-inline-mixed) .paste-heading h2{font-size:18px;line-height:24px}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .paste-heading{align-items:center}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .paste-stage>label{
+ margin-block:0 6px;font-size:var(--ywd-ctl-font);line-height:var(--ywd-ctl-leading);color:var(--ywd-ctl-ink);
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) #add-url{
+ /* Logical sizing is updated from actual scrollHeight by resizeEntry. */
+ min-block-size:calc(2 * 20px + 22px);max-block-size:calc(5 * 20px + 22px);height:auto;
+ line-height:20px;padding:10px 8px;resize:none;overflow-y:auto;scrollbar-gutter:stable;
+ direction:ltr;unicode-bidi:isolate;text-align:start;scroll-padding-block:10px;
+ font-variant-numeric:normal;background:var(--ywd-ctl-field);
+ box-shadow:none;border:1px solid var(--ywd-ctl-edge);
+}
+html:root[data-interface-design=v2] #add-dialog:not(.next-inline-media,.next-inline-mixed) #add-url{
+ min-block-size:calc(2 * 22px + 26px);max-block-size:calc(5 * 22px + 26px);
+ line-height:22px;padding:12px; font-size:14px;
+}
+html:root #add-dialog #add-url:focus-visible{
+ outline:2px solid var(--ywd-ctl-focus);outline-offset:2px;border-color:var(--ywd-ctl-edge);box-shadow:none;
+}
+html:root #add-dialog #add-url.ywd-pointer-focus:focus{
+ outline:0;border-color:var(--ywd-ctl-focus);box-shadow:none;
+}
+html:root #add-dialog #paste-help{
+ font-size:12px;line-height:18px;color:var(--ywd-ctl-secondary);margin-block:6px 0;
+}
+html:root[data-interface-design=v2] #add-dialog #paste-help{font-size:13px}
+html:root #add-dialog #paste-start svg[hidden]{display:none!important}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) #paste-feedback.error{
+ color:var(--v2-error,var(--bad));display:flex;align-items:flex-start;gap:6px
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) #paste-feedback.error::before{
+ content:"!";display:grid;place-items:center;min-inline-size:16px;block-size:16px;
+ border:1px solid currentColor;border-radius:50%;font-weight:700;line-height:1;
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .paste-footer{
+ background:var(--ywd-ctl-dialog);display:flex;align-items:center;justify-content:flex-end;gap:8px;
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .paste-review{
+ background:var(--ywd-ctl-field);border-color:var(--ywd-ctl-divider)
+}
+html:root #add-dialog.paste-summary-review:not(.next-inline-media,.next-inline-mixed) .paste-heading p{display:none}
+html:root #add-dialog.paste-summary-only:not(.next-inline-media,.next-inline-mixed) .paste-review{
+ border:0;border-radius:0;background:transparent;
+}
+html:root #add-dialog.paste-summary-only .paste-review-head{
+ border:0;padding:4px 0;align-items:center;gap:8px;
+}
+html:root #add-dialog.paste-summary-review .paste-review-head{
+ flex-wrap:wrap;justify-content:space-between;
+}
+html:root #add-dialog.paste-summary-only .paste-review-head h3{display:none}
+html:root #add-dialog.paste-summary-only #paste-summary{margin:0;color:var(--ywd-ctl-secondary);font-size:var(--ywd-ctl-font);line-height:var(--ywd-ctl-leading)}
+html:root #add-dialog.paste-summary-only #paste-rows{
+ overflow:auto;scrollbar-gutter:stable;padding:0 4px;max-block-size:112px
+}
+html:root #add-dialog.paste-summary-review:not(.paste-summary-only) #paste-rows{
+ max-block-size:clamp(152px,38vh,288px);scrollbar-gutter:stable;scroll-padding-block:6px;padding:4px
+}
+html:root #add-dialog.paste-summary-review #paste-check-all{
+ height:auto;min-block-size:var(--ywd-ctl-height);font-size:12px
+}
+html:root #add-dialog.paste-summary-only #v2-paste-subtotal{display:none}
+html:root #add-dialog.paste-summary-only #paste-rows .paste-row{
+ border:1px solid var(--ywd-ctl-divider);border-radius:var(--ywd-ctl-radius);
+ background:var(--ywd-ctl-field);margin-block:3px;
+}
+/* Native checkbox control with a full-size pointer target and independently
+   centered visual square. No CSS replacement of the accessible state. */
+html:root #add-dialog .paste-review input[type=checkbox]{
+ -webkit-appearance:none;appearance:none;position:relative;display:grid;place-items:center;
+ inline-size:var(--ywd-ctl-checkbox-target);width:var(--ywd-ctl-checkbox-target);
+ block-size:var(--ywd-ctl-checkbox-target);height:var(--ywd-ctl-checkbox-target);
+ flex:0 0 var(--ywd-ctl-checkbox-target);padding:0;margin:0;
+ border:0;border-radius:var(--ywd-ctl-checkbox-radius);background:transparent;
+ color:var(--ywd-ctl-on-action);opacity:1;cursor:pointer;box-shadow:none
+}
+html:root #add-dialog .paste-review input[type=checkbox]::before{
+ content:"";position:absolute;inset:auto;transform:none;width:var(--ywd-ctl-checkbox-size);height:var(--ywd-ctl-checkbox-size);
+ box-sizing:border-box;border:1px solid var(--ywd-ctl-edge);background:var(--ywd-ctl-field);border-radius:var(--ywd-ctl-checkbox-radius)
+}
+html:root #add-dialog .paste-review input[type=checkbox]:hover:not(:disabled)::before{border-color:var(--ywd-ctl-focus)}
+html:root #add-dialog .paste-review input[type=checkbox]:active:not(:disabled)::before{background:var(--ywd-ctl-selected)}
+html:root #add-dialog .paste-review input[type=checkbox]:is(:checked,:indeterminate)::before{
+ background:var(--ywd-ctl-action);border-color:var(--ywd-ctl-focus)
+}
+html:root #add-dialog .paste-review input[type=checkbox]::after{content:none}
+html:root #add-dialog .paste-review input[type=checkbox]:checked::after{
+ content:"";position:absolute;inset:auto;width:9px;height:5px;box-sizing:border-box;
+ border:0;border-left:2px solid currentColor;border-bottom:2px solid currentColor;
+ border-radius:0;background:transparent;transform:translateY(-1px) rotate(-45deg);
+}
+html:root #add-dialog .paste-review input[type=checkbox]:indeterminate::after{
+ content:"";position:absolute;inset:auto;width:9px;height:2px;background:currentColor;border:0;border-radius:1px;
+ transform:none;
+}
+html:root #add-dialog .paste-review input[type=checkbox]:disabled{opacity:.52;cursor:not-allowed}
+html:root #add-dialog .paste-review input[type=checkbox]:focus-visible{
+ outline:2px solid var(--ywd-ctl-focus);outline-offset:2px
+}
+html:root #add-dialog:not(.browser-batch):not(.paste-single-direct) .paste-row{
+ grid-template-columns:var(--ywd-ctl-checkbox-target) minmax(0,1fr) max-content max-content
+}
+html:root #add-dialog:not(.browser-batch):not(.paste-single-direct) .paste-row .paste-check-row{
+ min-block-size:var(--ywd-ctl-height);height:auto;font-size:12px
+}
+html:root #add-dialog .paste-review-foot>label{white-space:normal;gap:6px}
+html:root #add-dialog #paste-file-filters label{gap:4px}
+html:root #add-dialog .paste-review-head button{white-space:normal}
+/* Split action is one joined unit. Its timing half has an independent focus
+   target while the main action remains the sole filled primary surface. */
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .ywd-review-timing{
+ gap:0;align-items:stretch;min-block-size:var(--ywd-ctl-height)
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .ywd-review-timing:has(.ywd-review-timing-arrow:not([hidden])) #paste-start{
+ border-start-end-radius:0;border-end-end-radius:0;
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .ywd-review-timing .ywd-review-timing-arrow{
+ inline-size:32px;min-inline-size:32px;padding:0;min-block-size:var(--ywd-ctl-height);height:auto;
+ flex:0 0 32px;border:1px solid var(--ywd-ctl-action);
+ border-inline-start-color:color-mix(in srgb,var(--ywd-ctl-on-action) 60%,var(--ywd-ctl-action));
+ border-radius:var(--ywd-ctl-radius);border-start-start-radius:0;border-end-start-radius:0;
+ background:var(--ywd-ctl-action);color:var(--ywd-ctl-on-action)
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .ywd-review-timing .ywd-review-timing-arrow:hover:not(:disabled){background:var(--ywd-ctl-action-hover)}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .ywd-review-timing .ywd-review-timing-arrow:focus-visible,
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) #paste-start:focus-visible{
+ outline:2px solid var(--ywd-ctl-focus);outline-offset:2px;position:relative;z-index:1
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .ywd-review-timing-menu{
+ background:var(--ywd-ctl-dialog);border-color:var(--ywd-ctl-edge);max-inline-size:min(240px,calc(100vw - 40px));
+}
+@media (max-width:560px){
+ html:root #add-dialog:not(.browser-batch):not(.paste-single-direct) .paste-row{
+ grid-template-columns:var(--ywd-ctl-checkbox-target) minmax(0,1fr) max-content;gap:6px
+ }
+ html:root #add-dialog:not(.browser-batch):not(.paste-single-direct) .paste-row .paste-check-row{grid-column:2;justify-self:start}
+}
+@media (forced-colors:active){
+ html:root :is(dialog,#settings-screen,#next-screen) :is(input:not([type]),input[type=text],input[type=url],input[type=search],input[type=number],input[type=time],input[type=date],input[type=datetime-local],input[type=email],input[type=password],textarea){
+  forced-color-adjust:auto;color:CanvasText;background:Canvas;border:1px solid ButtonText;
+ }
+ html:root :is(dialog,#settings-screen,#next-screen) :is(input,textarea):focus-visible,
+ html:root :is(dialog,#settings-screen,#next-screen) :is(input,textarea).ywd-pointer-focus:focus,
+ html:root #add-dialog #add-url:focus-visible,html:root #add-dialog #add-url.ywd-pointer-focus:focus{
+  outline:2px solid Highlight;outline-offset:2px;border-color:CanvasText;
+ }
+ html:root #add-dialog .paste-review input[type=checkbox]{
+  forced-color-adjust:auto;appearance:auto;-webkit-appearance:auto;
+  inline-size:var(--ywd-ctl-checkbox-size);width:var(--ywd-ctl-checkbox-size);block-size:var(--ywd-ctl-checkbox-size);height:var(--ywd-ctl-checkbox-size);
+  padding:0;margin:6px;border:revert;background:revert;accent-color:auto;
+ }
+ html:root #add-dialog .paste-review input[type=checkbox]::before,
+ html:root #add-dialog .paste-review input[type=checkbox]::after{content:none!important}
+ html:root #add-dialog .paste-review input[type=checkbox]:focus-visible{outline:2px solid Highlight;outline-offset:2px}
+}
+@media (prefers-reduced-motion:reduce){
+ html:root :is(dialog,#settings-screen,#next-screen) :is(input,textarea,.primary-btn,.secondary-btn){transition:none!important}
+}
+html:root #add-dialog.paste-summary-only:not(.next-inline-media,.next-inline-mixed)[open]{
+ width:min(484px,calc(100vw - 28px));inline-size:min(484px,calc(100vw - 28px));
+}
+html:root[data-interface-design=v2] #add-dialog.paste-summary-only:not(.next-inline-media,.next-inline-mixed)[open]{
+ width:min(552px,calc(100vw - 32px));inline-size:min(552px,calc(100vw - 32px));
+}
+html:root #add-dialog.browser-batch .paste-row{
+ grid-template-columns:var(--ywd-ctl-checkbox-target) 27px minmax(0,1fr) minmax(75px,130px) max-content max-content
+}
+html:root[data-interface-design=v2] #add-dialog.browser-batch .paste-row{
+ grid-template-columns:var(--ywd-ctl-checkbox-target) 24px minmax(0,1fr) minmax(65px,120px) max-content max-content
+}
+@media(min-width:1000px){
+ html:root[data-interface-design=v2] #add-dialog.browser-batch .paste-row{
+  grid-template-columns:var(--ywd-ctl-checkbox-target) 24px minmax(0,1.35fr) minmax(60px,.8fr) minmax(60px,.8fr) max-content max-content max-content
+ }
+}
+@media(max-width:999px){
+ html:root[data-interface-design=v2] #add-dialog.browser-batch .paste-row{
+  grid-template-columns:var(--ywd-ctl-checkbox-target) 24px minmax(0,1fr) max-content
+ }
+}
+@media(max-width:540px){
+ html:root #add-dialog.browser-batch .paste-row{
+  grid-template-columns:var(--ywd-ctl-checkbox-target) 26px minmax(0,1fr) max-content
+ }
+}
+/* A read-only folder is not a permanent editable-looking path control.
+   Real text input remains in the tab order, retains the complete value and
+   is revealed on focus for selection/copy. The short un-focused path is
+   decorative text with its own LTR isolation. */
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .paste-destination{
+ padding:0;background:transparent;border:0;gap:8px;
+}
+html:root #add-dialog:not(.next-inline-media,.next-inline-mixed) .paste-destination .paste-folder-icon{
+ display:grid;place-items:center;inline-size:26px;block-size:var(--ywd-ctl-height);background:transparent;
+ border:0;border-radius:0;color:var(--ywd-ctl-secondary);
+}
+html:root #add-dialog .paste-destination-label{position:relative;min-inline-size:0}
+html:root #add-dialog .paste-destination-label #add-directory:not(:focus){
+ border-color:transparent;background:transparent;color:transparent;box-shadow:none;
+ padding-inline:0;text-overflow:ellipsis;
+}
+html:root #add-dialog .paste-destination-label #add-directory:focus{
+ color:var(--ywd-ctl-ink);padding-inline:var(--ywd-ctl-padding);
+}
+html:root #add-dialog .paste-directory-tail{
+ position:absolute;display:flex;align-items:center;inset:auto 0 0 0;
+ min-block-size:var(--ywd-ctl-height);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ color:var(--ywd-ctl-ink);direction:ltr;unicode-bidi:isolate;pointer-events:none;
+ font-size:var(--ywd-ctl-font);font-weight:550;
+}
+html:root #add-dialog .paste-destination-label:focus-within .paste-directory-tail{display:none}
+html:root #add-dialog .paste-destination-label:has(.paste-directory-tail[hidden]) #add-directory:not(:focus){color:var(--ywd-ctl-secondary)}
+@media(forced-colors:active){
+ html:root #add-dialog .paste-destination-label #add-directory:not(:focus){color:transparent;forced-color-adjust:none;background:transparent}
+ html:root #add-dialog .paste-directory-tail{color:CanvasText}
+}
+/* Collection inputs have a real native hit-area wrapper in the P11 layout.
+   Size of the visible glyph is separate from target geometry. */
+html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]){
+ -webkit-appearance:none;appearance:none;display:inline-grid;place-items:center;position:relative;
+ inline-size:var(--ywd-ctl-checkbox-size);width:var(--ywd-ctl-checkbox-size);
+ block-size:var(--ywd-ctl-checkbox-size);height:var(--ywd-ctl-checkbox-size);
+ flex:none;padding:0;margin:0;
+ background:var(--ywd-ctl-field);border:1px solid var(--ywd-ctl-edge);color:var(--ywd-ctl-on-action);
+ border-radius:var(--ywd-ctl-checkbox-radius);box-shadow:none;
+}
+html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox])::before{content:none}
+html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]):hover:not(:disabled){border-color:var(--ywd-ctl-focus)}
+html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]):is(:checked,:indeterminate){
+ background:var(--ywd-ctl-action);border-color:var(--ywd-ctl-focus)
+}
+html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox])::after{content:none}
+html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]):checked::after{
+ content:"";position:absolute;inset:auto;width:9px;height:5px;border:0;
+ border-left:2px solid currentColor;border-bottom:2px solid currentColor;
+ border-radius:0;background:transparent;transform:translateY(-1px) rotate(-45deg);
+ box-sizing:border-box
+}
+html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]):indeterminate::after{
+ content:"";position:absolute;inset:auto;width:9px;height:2px;background:currentColor;border:0;
+ border-radius:1px;transform:none;
+}
+@media(forced-colors:active){
+ html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]){
+  appearance:auto;-webkit-appearance:auto;forced-color-adjust:auto;accent-color:auto;background:revert;border:revert;color:revert
+ }
+ html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox])::before,
+ html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox])::after{content:none!important}
+}
+/* Composite search fields: the complete wrapper is the focus target.
+   Keep the actual editor/caret and avoid a second nested border/outline. */
+html:root :is(.searchbox,.v2-title-search):has(input){
+ border:1px solid var(--ywd-ctl-edge);box-shadow:none;background:var(--ywd-ctl-field);
+ border-radius:var(--ywd-ctl-radius);gap:8px;
+}
+html:root :is(.searchbox,.v2-title-search):has(input:focus-visible){
+ border-color:var(--ywd-ctl-edge);outline:2px solid var(--ywd-ctl-focus);outline-offset:2px
+}
+html:root :is(.searchbox,.v2-title-search):has(input.ywd-pointer-focus:focus){
+ outline:0;border-color:var(--ywd-ctl-focus)
+}
+html:root :is(.searchbox,.v2-title-search) input{
+ border:0!important;box-shadow:none!important;background:transparent!important;
+ color:var(--ywd-ctl-ink);padding-inline:0;min-inline-size:0
+}
+html:root :is(.searchbox,.v2-title-search):has(input:focus-visible) input:focus-visible{outline:0}
+html:root .next-dialog :is(input:not([type]),input[type=text],input[type=url],input[type=search],input[type=number],input[type=time],input[type=date],input[type=datetime-local],textarea):focus-visible{
+ outline:2px solid var(--ywd-ctl-focus);outline-offset:2px;border:1px solid var(--ywd-ctl-edge);box-shadow:none;
+}
+html:root .next-dialog :is(input:not([type]),input[type=text],input[type=url],input[type=search],input[type=number],input[type=time],input[type=date],input[type=datetime-local],textarea).ywd-pointer-focus:focus{
+ outline:0;border:1px solid var(--ywd-ctl-focus);box-shadow:none
+}
+html:root #add-dialog .paste-directory-tail{
+ display:block;line-height:var(--ywd-ctl-height);text-overflow:ellipsis;
+}
+html:root #add-dialog .paste-destination-label:focus-within .paste-directory-tail{display:none}
+@media(forced-colors:active){
+ html:root .next-dialog :is(input,textarea):focus-visible,
+ html:root :is(.searchbox,.v2-title-search):has(input:focus),
+ html:root .next-dialog :is(input,textarea).ywd-pointer-focus:focus{
+ outline:2px solid Highlight;outline-offset:2px;border-color:CanvasText;
+ }
+}
+/* Light uses a quiet neutral elevation and a real modal veil, not blur or a
+   broad dark halo. This applies only to Add links and its shared media stage. */
+html:root[data-theme=light] #add-dialog[open]{
+ box-shadow:0 12px 30px rgb(22 32 48 / .13),0 2px 6px rgb(22 32 48 / .06);
+ border:1px solid var(--ywd-ctl-divider);
+}
+html:root[data-theme=light] #add-dialog[open]::backdrop{
+ background:rgb(24 37 60 / .16);backdrop-filter:none;
+}
+/* Translate the hint naturally in RTL without changing the editable URL run. */
+html:root:is([lang=fa],[lang=ar]) #add-dialog #add-url:placeholder-shown{text-align:end}

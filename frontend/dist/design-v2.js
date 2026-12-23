@@ -111,7 +111,7 @@
   const statusBar=ui('footer','v2-global-status');
   const statusMark=ui('span','v2-global-mark');statusMark.append(icon('download'));
   const active=ui('span','v2-global-active'), waiting=ui('span','v2-global-waiting');
-  const speed=ui('span','v2-global-speed');
+  const speed=ui('span','v2-global-speed');speed.dir='ltr';speed.dataset.noTranslate='';active.dataset.noTranslate='';waiting.dataset.noTranslate='';
   const activity=ui('div','v2-global-counts');
   activity.append(statusMark,active,waiting);
   speed.classList.add('v2-technical','v2-metric');
@@ -140,8 +140,10 @@
     if(job.queueId)counts.set(job.queueId,(counts.get(job.queueId)||0)+1);
    }
    const logical=logicalCounts();
-   text(active,numberFormat.format(logical.downloading)+' '+strings('active'));
-   text(waiting,numberFormat.format(logical.queued)+' '+strings('queued')+' · '+numberFormat.format(logical.paused)+' '+strings('Paused'));
+   const unknown=historyTotalsUnknown();
+   text(active,unknown?shellPhrase('History incomplete'):shellPhrase('{active} active',{active:logical.downloading}));
+   text(waiting,unknown?'':shellPhrase('{waiting} queued · {paused} paused',{waiting:logical.queued,paused:logical.paused}));
+   waiting.hidden=unknown;
    text(speed,'↓ '+formatSpeed(bytesPerSecond));
    const signature=JSON.stringify([numberLocale,queues.map(q=>[q.id,q.name,counts.get(q.id)||0])]);
    if(signature!==railState){

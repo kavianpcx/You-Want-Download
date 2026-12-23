@@ -126,3 +126,161 @@ html[data-interface-design=v2] #next-media-batch .next-batch-inspector{width:min
 /* A selectable unchecked master needs a visible boundary, not the softer
    passive divider. Retain the theme's existing hover and forced-color rules. */
 html[data-interface-design=v2] #next-media-batch .next-batch-master input[type=checkbox]:not(:checked,:indeterminate,:hover){border-color:var(--v2-secondary,var(--theme-control-boundary))}
+
+/* P11 mixed review: natural content-sized sheet, stable while selecting/filtering.
+   Only the measured list lane scrolls; controls and footer are in normal flow.
+   The workspace starts from the initial row count (capped to seven), not screen
+   height or the currently filtered selection. An open inspector can scroll
+   independently and remains inside the same bounded workspace. */
+#add-dialog.next-inline-mixed[open],
+html[data-interface-design=v2] #add-dialog.next-inline-mixed[open]{
+ --mixed-row-height:44px;
+ height:fit-content;
+ max-height:calc(100vh - 24px);
+}
+html[data-interface-design=v2] #add-dialog.next-inline-mixed[open]{
+ --mixed-row-height:58px;
+ max-height:calc(100vh - 28px);
+}
+#add-dialog.next-inline-mixed #add-form{height:auto;max-height:inherit;min-block-size:0;overflow:hidden}
+#next-inline-mixed-region{flex:1 1 auto;min-block-size:0;scroll-padding:0}
+#next-media-batch.next-mixed-batch{flex:1 1 auto;min-block-size:0;gap:8px}
+#next-media-batch .next-batch-workspace{
+ flex:1 1 auto;min-block-size:0;
+ block-size:calc(var(--mixed-row-height,44px)*var(--mixed-initial-rows,7) + 60px);
+}
+#add-dialog.next-mixed-small #next-media-batch .next-batch-workspace{
+ block-size:max(108px,calc(var(--mixed-row-height,44px)*var(--mixed-initial-rows,2) + 12px));
+}
+#next-media-batch .next-batch-list-pane{min-block-size:0}
+#next-media-batch .next-media-items{min-block-size:0;flex:1 1 auto;overflow:auto;scrollbar-gutter:stable;scroll-padding-block:3px}
+#next-media-batch .next-batch-pagination{display:flex;justify-content:center;align-items:center;gap:8px;padding:8px;min-block-size:0;border-block-start:1px solid var(--border);flex:none}
+#next-media-batch .next-batch-page-number{font-size:12px;color:var(--text);white-space:nowrap;unicode-bidi:isolate}
+#next-media-batch .next-batch-pagination:has(.next-batch-page-number[hidden]){display:none}
+#next-media-batch .next-batch-row,
+html[data-interface-design=v2] #next-media-batch .next-batch-row{
+ grid-template-columns:32px 32px minmax(0,1fr) max-content 28px;
+ gap:8px;min-block-size:44px;padding:4px 8px;
+}
+html[data-interface-design=v2] #next-media-batch .next-batch-row{
+ grid-template-columns:32px 64px minmax(0,1fr) max-content 32px;
+ gap:8px;min-block-size:58px;padding:6px 8px;
+}
+#next-media-batch .next-batch-row:focus-visible{outline-offset:-3px}
+#next-media-batch .next-batch-row:not(.is-focused).is-checked{background:transparent}
+#next-media-batch .next-batch-row:not(.is-focused):hover{background:color-mix(in srgb,var(--accent) 5%,transparent)}
+#next-media-batch .next-batch-row.is-focused{background:color-mix(in srgb,var(--accent) 8%,var(--panel));box-shadow:inset 3px 0 var(--accent)}
+#next-media-batch[dir=rtl] .next-batch-row.is-focused,[dir=rtl] #next-media-batch .next-batch-row.is-focused{box-shadow:inset -3px 0 var(--accent)}
+#next-media-batch .next-batch-row .next-batch-meta{gap:2px;overflow:hidden}
+#next-media-batch .next-batch-meta strong{font-size:13px;font-weight:600;line-height:18px}
+html[data-interface-design=v2] #next-media-batch .next-batch-meta strong{font-size:14px;line-height:20px}
+#next-media-batch .next-batch-meta small,#next-media-batch .next-batch-stats{font-size:12px;line-height:18px}
+#next-media-batch .next-batch-stats{font-variant-numeric:tabular-nums;color:var(--muted);max-inline-size:104px}
+#next-inline-mixed-region .next-batch-row .next-batch-art{width:32px;inline-size:32px;height:24px;block-size:24px;flex:none}
+html[data-interface-design=v2] #next-inline-mixed-region .next-batch-row .next-batch-art{width:64px;inline-size:64px;height:36px;block-size:36px}
+html[data-interface-design=v2] #next-inline-mixed-region .next-batch-row .next-batch-art[data-kind=audio]{width:36px;inline-size:36px;justify-self:center}
+#next-media-batch .next-batch-art svg{width:18px;height:18px}
+#next-media-batch .next-batch-row .next-batch-check-target{
+ display:grid;place-items:center;inline-size:32px;block-size:32px;margin:0;
+ padding:0;box-sizing:border-box;cursor:pointer;
+}
+#next-media-batch .next-batch-check-target:has(input:disabled){cursor:default}
+#next-media-batch .next-batch-check-target input[type=checkbox]{display:inline-grid;place-items:center;inline-size:16px!important;block-size:16px!important;min-inline-size:16px!important;min-width:16px!important;width:16px!important;height:16px!important;margin:0!important;padding:0;cursor:inherit;border-color:var(--theme-control-boundary,var(--muted))}
+html[data-interface-design=v2] #next-media-batch .next-batch-check-target input[type=checkbox],
+html[data-interface-design=v2] #next-media-batch .next-batch-master input[type=checkbox]{inline-size:18px!important;block-size:18px!important;width:18px!important;height:18px!important;min-inline-size:18px!important;min-width:18px!important;border-radius:4px}
+#next-media-batch .next-batch-check-target input[type=checkbox]:not(:checked,:indeterminate,:disabled),
+#next-media-batch .next-batch-master input[type=checkbox]:not(:checked,:indeterminate,:disabled){border-color:var(--theme-control-boundary,var(--muted))}
+#next-media-batch .next-batch-master{min-height:32px;gap:8px}
+#next-media-batch .next-batch-check-target input[type=checkbox]:focus-visible,
+#next-media-batch .next-batch-master input[type=checkbox]:focus-visible{outline:2px solid var(--v2-focus,var(--accent));outline-offset:3px}
+#next-media-batch .next-batch-controls{gap:6px 8px}
+#next-media-batch.next-mixed-batch .next-batch-controls>input{
+ flex:1 1 150px;min-inline-size:136px;max-inline-size:260px;max-width:260px;
+ height:32px;padding:6px 9px;
+}
+html[data-interface-design=v2] #next-media-batch.next-mixed-batch .next-batch-controls>input{height:36px;border-radius:8px;padding-inline:12px}
+#next-media-batch.next-mixed-batch .next-batch-controls>p{
+ order:0;flex:0 1 auto;line-height:18px;font-size:12px;font-weight:600;
+}
+#next-media-batch .next-batch-controls>button{border-color:transparent;background:transparent;padding-inline:7px;min-height:30px}
+#next-media-batch .next-batch-controls>button:hover:not(:disabled){background:var(--panel2,var(--panel));border-color:var(--border)}
+#next-media-batch .next-batch-issue-title{
+ border:0;background:transparent;color:var(--text);justify-content:flex-start;
+ text-align:start;min-width:0;padding:2px;font-weight:600;min-height:28px;display:block;
+}
+#next-media-batch .next-batch-issue-title:hover:not(:disabled){text-decoration:underline}
+#next-media-batch .next-batch-issue>.next-batch-issue-title{flex:1 1 auto}
+#next-media-batch .next-batch-inspector{min-block-size:0;scrollbar-gutter:stable}
+#next-media-batch .next-batch-footer{border-block-start:1px solid var(--border);padding-block:12px 0!important;gap:8px}
+#next-media-batch .next-batch-footer-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex:0 0 auto;min-inline-size:0}
+#next-media-batch .next-batch-footer-actions>button{min-block-size:32px;padding-inline:10px}
+html[data-interface-design=v2] #next-media-batch .next-batch-footer-actions>button{min-block-size:36px;padding-inline:14px}
+#next-media-batch .next-batch-footer .next-media-split{margin:0}
+#next-media-batch .next-batch-footer .next-primary{min-block-size:32px;height:32px}
+html[data-interface-design=v2] #next-media-batch .next-batch-footer .next-primary{min-block-size:36px;height:36px}
+#next-media-batch .next-batch-footer .next-media-split:has(.next-media-timing[hidden])>button{border-start-end-radius:5px;border-end-end-radius:5px}
+html[data-interface-design=v2] #next-media-batch .next-batch-footer .next-media-split:has(.next-media-timing[hidden])>button{border-start-end-radius:8px;border-end-end-radius:8px}
+#next-media-batch .next-batch-footer .next-media-timing{
+ border:1px solid var(--border);border-radius:0;border-start-end-radius:5px;border-end-end-radius:5px;flex:none;
+}
+html[data-interface-design=v2] #next-media-batch .next-batch-footer .next-media-timing{border-start-end-radius:8px;border-end-end-radius:8px}
+#next-media-batch .next-batch-footer .next-media-timing>summary{display:grid;place-items:center;min-inline-size:32px;block-size:100%;padding:0}
+#next-media-batch .next-batch-footer .next-media-timing-menu{max-inline-size:calc(100vw - 48px);inline-size:216px}
+#next-media-batch .next-batch-footer .next-mixed-folder-icon{width:18px;height:18px;flex:none;color:var(--muted)}
+#next-media-batch .next-batch-footer .next-batch-destination input{
+ min-height:32px;text-overflow:ellipsis;border-color:transparent;background:transparent;padding-inline:4px;text-align:start;
+}
+html[data-interface-design=v2] #next-media-batch .next-batch-footer .next-batch-destination input{height:36px}
+#next-media-batch .next-batch-footer .next-batch-destination input:hover:not(:disabled){border-color:var(--theme-control-boundary,var(--muted))}
+#next-media-batch .next-batch-footer .next-batch-destination input:focus{border-color:var(--accent);background:var(--panel);outline-offset:2px}
+@container(max-width:420px){
+ #next-media-batch .next-batch-row,html[data-interface-design=v2] #next-media-batch .next-batch-row{grid-template-columns:30px 24px minmax(0,1fr) max-content 28px;padding-inline:4px;gap:4px}
+ #next-inline-mixed-region .next-batch-row .next-batch-art,html[data-interface-design=v2] #next-inline-mixed-region .next-batch-row .next-batch-art{width:24px;height:24px}
+ #next-media-batch .next-batch-stats{max-inline-size:70px;font-size:11px}
+}
+@media(forced-colors:active){
+ #next-media-batch .next-batch-check-target input[type=checkbox],#next-media-batch .next-batch-master input[type=checkbox]{appearance:auto;forced-color-adjust:auto}
+ #next-media-batch .next-batch-check-target input[type=checkbox]::before,#next-media-batch .next-batch-check-target input[type=checkbox]::after,#next-media-batch .next-batch-master input[type=checkbox]::before,#next-media-batch .next-batch-master input[type=checkbox]::after{display:none}
+ #next-media-batch .next-batch-row.is-focused{border-inline-start:3px solid Highlight;box-shadow:none}
+ #next-media-batch .next-batch-check-target input[type=checkbox]:focus-visible,#next-media-batch .next-batch-master input[type=checkbox]:focus-visible{outline:2px solid Highlight}
+ #next-media-batch .next-batch-controls>button{border:1px solid ButtonText}
+}
+#add-dialog.next-mixed-small #next-media-batch .next-batch-workspace:not(.show-item-detail) .next-batch-inspector{display:none}
+#add-dialog.next-mixed-small #next-media-batch .next-batch-workspace.show-item-detail .next-batch-inspector{display:flex;width:auto;min-width:0;flex:1}
+#add-dialog.next-mixed-small #next-media-batch .next-batch-workspace.show-item-detail .next-batch-list-pane{display:none}
+#add-dialog.next-mixed-small #next-media-batch .next-batch-detail-back{display:inline-flex}
+#add-dialog.next-mixed-small #next-media-batch .next-batch-workspace.show-item-detail{block-size:min(260px,calc(100vh - 220px))}
+#add-dialog.next-inline-mixed[open],html[data-interface-design=v2] #add-dialog.next-inline-mixed[open]{height:var(--mixed-initial-height,fit-content)}
+#add-dialog.next-mixed-small:has(.next-batch-workspace.show-item-detail)[open],html[data-interface-design=v2] #add-dialog.next-mixed-small:has(.next-batch-workspace.show-item-detail)[open]{height:fit-content}
+#next-media-batch.next-mixed-batch .next-batch-controls{padding-inline-start:16px}
+#next-media-batch .next-batch-controls>p{order:initial}
+/* A tiny selected set only opens the inspector on explicit inspection. At a
+   usable split width it keeps the rows visible; compact windows use one pane. */
+@container(min-width:693px){
+ #add-dialog.next-mixed-small #next-media-batch .next-batch-workspace.show-item-detail .next-batch-list-pane{display:flex}
+ #add-dialog.next-mixed-small #next-media-batch .next-batch-workspace.show-item-detail .next-batch-inspector{width:256px;min-width:256px;flex:0 0 256px}
+ html[data-interface-design=v2] #add-dialog.next-mixed-small #next-media-batch .next-batch-workspace.show-item-detail .next-batch-inspector{width:min(292px,calc(100cqw - 436px));min-width:256px;flex-basis:min(292px,calc(100cqw - 436px))}
+}
+#add-dialog.next-inline-mixed .paste-heading #dialog-heading{font-size:16px;line-height:22px;font-weight:600;letter-spacing:normal}
+html[data-interface-design=v2] #add-dialog.next-inline-mixed .paste-heading #dialog-heading{font-size:18px;line-height:24px}
+/* Locale chrome follows reading direction without mirroring Original's main
+   desktop shell. Technical identifiers/numeric units remain isolated LTR. */
+html:lang(fa) #add-dialog.next-inline-mixed,html:lang(ar) #add-dialog.next-inline-mixed{direction:rtl}
+html:lang(fa) #next-media-batch .next-batch-row.is-focused,html:lang(ar) #next-media-batch .next-batch-row.is-focused{box-shadow:inset -3px 0 var(--accent)}
+html:root #add-dialog #next-media-batch .next-batch-controls>input:focus-visible{
+ border-color:var(--ywd-ctl-edge,var(--border));outline:2px solid var(--ywd-ctl-focus,var(--accent));outline-offset:2px;box-shadow:none
+}
+html:root #add-dialog #next-media-batch .next-batch-controls>input.ywd-pointer-focus:focus{border-color:var(--ywd-ctl-focus,var(--accent));outline:0;box-shadow:none}
+html:root #add-dialog #next-media-batch .next-batch-footer .next-batch-destination input:not(:focus):not(:hover){background:transparent;border-color:transparent}
+#next-media-batch .next-batch-workspace.show-receipt .next-batch-list-pane{display:flex}
+#next-media-batch .next-batch-workspace.show-receipt .next-batch-inspector{display:none}
+#next-media-batch .next-batch-footer .next-media-split:has(>button[hidden]):has(.next-media-timing[hidden]){display:none}
+#next-media-batch .next-mixed-path-value{display:grid;grid-template-areas:"path";flex:1;min-inline-size:0;align-items:center}
+#next-media-batch .next-mixed-path-value>*{grid-area:path;min-inline-size:0}
+#next-media-batch .next-mixed-path-preview{padding-inline:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none;direction:ltr;unicode-bidi:isolate;text-align:left;color:var(--text);font-size:13px}
+#next-media-batch .next-mixed-path-value:focus-within .next-mixed-path-preview{visibility:hidden}
+html:root #add-dialog #next-media-batch .next-mixed-path-value:has(.next-mixed-path-preview:not([hidden])):not(:focus-within) input{color:transparent!important;caret-color:transparent}
+@media(forced-colors:active){
+ #next-media-batch .next-mixed-path-preview{display:none!important}
+ html:root #add-dialog #next-media-batch .next-mixed-path-value input{color:CanvasText!important;caret-color:CanvasText}
+}

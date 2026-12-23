@@ -57,6 +57,8 @@ def run(browser,url,mode):
     expect(save).to_have_class(__import__('re').compile('primary-btn'))
     expect(run).to_have_text('Start now')
     expect(run).to_have_class(__import__('re').compile('secondary-btn'))
+    # P11 introduces a short color transition; require the settled primary transfer, not an intermediate animation frame.
+    page.wait_for_function('c=>getComputedStyle(document.querySelector("#queue-set")).backgroundColor===c && getComputedStyle(document.querySelector("#queue-start")).backgroundColor!==c',arg=primary_color,timeout=2500)
     assert save.evaluate('e=>getComputedStyle(e).backgroundColor')==primary_color
     assert run.evaluate('e=>getComputedStyle(e).backgroundColor')!=primary_color
     expect(page.locator('#queue-timeline-next')).to_contain_text('Fri 22:00 → Sat 06:00')

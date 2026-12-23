@@ -533,3 +533,59 @@ html:not([data-interface-design="v2"]) #download-list .original-queue-waiting>.o
  html:not([data-interface-design="v2"]) #download-list .original-queue-waiting>.original-status-full{display:none}
  html:not([data-interface-design="v2"]) #download-list .original-queue-waiting>.original-status-short{display:inline}
 }
+
+/* P11: responsive Original table is derived from the available table, not a
+   guessed outer viewport. A compact, stable status+progress track releases
+   space for the actual filename without changing the saved column layout. */
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap {
+ container-type:inline-size;container-name:original-download-table;
+}
+html:not([data-interface-design="v2"]) #download-list .original-compact-transfer{display:none}
+html:not([data-interface-design="v2"]) #download-list :is(.progress-description,.size-cell,.speed-cell,.original-compact-transfer),
+html:not([data-interface-design="v2"]) #global-speed,
+html[data-interface-design="v2"] .v2-global-speed {direction:ltr;unicode-bidi:isolate}
+html:not([data-interface-design="v2"]) #download-list .file-text {flex:1}
+html:not([data-interface-design="v2"]) #download-list .row-action{height:28px;width:32px}
+html:not([data-interface-design="v2"]) #download-list .row-controls{gap:4px}
+html:not([data-interface-design="v2"]) #downloads-screen .summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@container original-download-table (max-width:650px){
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap:not([data-next-customized="true"]) :is(.table-header,.download-row){
+  grid-template-columns:minmax(0,1fr) 62px minmax(94px,110px) 68px;column-gap:8px;
+ }
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap:not([data-next-customized="true"]) :is(.col-progress,.progress-wrapper,.col-speed,.speed-cell){display:none}
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap:not([data-next-customized="true"]) :is(.col-size,.size-cell){display:block}
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap:not([data-next-customized="true"]) .status-cell,
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] .download-row:has(>.progress-wrapper[data-next-column-hidden]) .status-cell{
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;min-width:0;
+ }
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap:not([data-next-customized="true"]) .original-compact-transfer:not([hidden]),
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] .download-row:has(>.progress-wrapper[data-next-column-hidden]) .original-compact-transfer:not([hidden]){
+  display:block;font-size:10px;line-height:1.15;color:var(--muted);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ }
+ html:not([data-interface-design="v2"]) #download-list .download-row .file-text strong{width:100%}
+}
+@container original-download-table (max-width:400px){
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap:not([data-next-customized="true"]) :is(.table-header,.download-row){
+  grid-template-columns:minmax(0,1fr) minmax(74px,98px) 68px;column-gap:6px;
+ }
+ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap:not([data-next-customized="true"]) :is(.col-size,.size-cell){display:none}
+}
+/* An idle/completed collection has no simulated live bar or zero counters. */
+.media-group-row .status-cell{display:flex;align-items:center;gap:4px}
+.media-group-completion{color:var(--good);display:inline-flex;flex:none}
+.media-group-completion svg{width:14px;height:14px}
+.media-group-completion[hidden]{display:none}
+.media-group-row[data-media-group-activity="complete"] .media-group-state{color:var(--good)}
+.media-group-row[data-media-group-activity="failed"] .media-group-state{color:var(--bad)}
+.media-group-row:not([data-media-group-activity="active"]) .media-group-transfer{visibility:hidden}
+.media-group-row:not([data-media-group-activity="active"]) .v2-row-stats{visibility:hidden}
+@media(forced-colors:active){
+ .media-group-row[data-media-group-activity="complete"] .media-group-state,.media-group-completion{color:CanvasText}
+}
+/* Do not visually detach the extension from a short complete filename. The
+   prefix shrinks only when necessary; the suffix remains immediately adjacent. */
+.file-text .multipart-prefix{flex:0 1 auto}
+html:not([data-interface-design="v2"]) #download-list .media-group-meta{text-align:left}
+html:not([data-interface-design="v2"]) #download-list .media-group-row[data-media-group-activity="complete"] .status-cell{
+ flex-direction:row;align-items:center;justify-content:flex-start;
+}

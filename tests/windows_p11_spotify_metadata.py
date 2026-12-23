@@ -1,0 +1,134 @@
+"""Exact production package: Spotify public oEmbed metadata ONLY.
+
+No account, Spotify payload, embedded player playback, cookie, DRM, or
+third-party track substitution. No provider fixture or alternate source.
+Official documented API: https://developer.spotify.com/documentation/embeds/tutorials/using-the-oembed-api
+"""
+import argparse,ctypes,json,os,subprocess,tempfile,time
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.error import URLError,HTTPError
+from pywinauto import Desktop,mouse
+from pywinauto.keyboard import send_keys
+import win32api,win32clipboard,win32con
+from windows_design_v2_qa import screen_mode,pick,wait,clipboard
+from windows_next_wikimedia_qa import seed,element_visible,focus_native,native_control,open_inline_media_review
+from windows_next_mediajobs_qa import read_shared_json
+from windows_portable_capture import NativeManifest,require_expected_receipt,write_json
+from native_uia_retry import read_uia
+from p11_native_artwork import get_json,image_from_url,actual_visible_art_match
+
+PUBLIC={
+ 'track':'https://open.spotify.com/track/7qiZfU4dY1lWllzX7mPBI3',
+ 'album':'https://open.spotify.com/album/3T4tUhGYeRNVUGevb0wThu',
+ 'playlist':'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
+ 'missing-track':'https://open.spotify.com/track/0000000000000000000000',
+}
+def preflight(url):
+    try:
+        d=get_json('https://open.spotify.com/oembed?'+urlencode({'url':url}))
+    except HTTPError as exc:
+        return {'status':'provider-http','code':exc.code},None
+    except (URLError,TimeoutError,OSError) as exc:
+        return {'status':'externally-unavailable','type':type(exc).__name__},None
+    if d.get('provider_name')!='Spotify' or not d.get('title'):
+        return {'status':'provider-metadata-unavailable'},None
+    receipt={'status':'eligible','title':d['title'],'provider':'Spotify',
+             'artist_reported':False,'duration_reported':False,'collection_count_reported':False,
+             'artwork':{'reported':bool(d.get('thumbnail_url'))}}
+    if not d.get('thumbnail_url'):return receipt,None
+    try:
+        art,meta=image_from_url(d['thumbnail_url'],'spotify')
+        receipt['artwork'].update(status='eligible',**meta)
+        return receipt,art
+    except (ValueError,URLError,TimeoutError,OSError) as exc:
+        receipt['artwork'].update(status='unavailable-or-unsupported',reason=type(exc).__name__)
+        return receipt,None
+
+def enter_review(w,url,db,destination):
+    focus_native(w,'Add URL');send_keys('{ENTER}',pause=.12)
+    clipboard(w,url)
+    def exact_clip():
+        win32clipboard.OpenClipboard(w.handle)
+        try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==url
+        finally:win32clipboard.CloseClipboard()
+    assert wait(exact_clip,'Public URL clipboard readback missing',5)
+    field=focus_native(w,'Links',('Edit',))
+    assert field.iface_value.CurrentValue=='','Fresh link dialog unexpectedly prefilled'
+    send_keys('^v',pause=.12)
+    def captured():
+        if element_visible(w,'Edit link',('Button',)):return True
+        field=element_visible(w,'Links',('Edit',))
+        return field is not None and field.iface_value.CurrentValue==url
+    wait(captured,'Public Spotify URL never reached actual native field',10)
+    open_inline_media_review(w,db,destination,{})
+    # This provider is metadata-only regardless of whether oEmbed succeeded.
+    return wait(lambda:element_visible(w,'Open in Spotify',('Button',)),'Open in Spotify fallback missing',40)
+
+def run(exe,out):
+    if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise RuntimeError('Disposable hosted Windows required')
+    commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
+    configured_proxy=any(os.environ.get(k) for k in ('HTTP_PROXY','HTTPS_PROXY','ALL_PROXY','http_proxy','https_proxy','all_proxy'))
+    report={'source_commit':commit,'portable_sha256':sha,'provider':'Spotify possible public metadata only','payload_authorized':False,
+            'method':'Actual native app UIA and independently retrieved official oEmbed title/cover; no account or payload.',
+            'limitations':['Official public oEmbed has no artist, duration or collection count fields; never fabricate.', 'Artist/account-specific metadata and unavailable items need separately authorized API access.', 'No YouTube live transfer or protected content was attempted.'], 'cases':{}}
+    expected={}
+    if configured_proxy:
+        report['preflight']={'status':'externally-restricted','reason':'Configured proxy; media safety policy remains in effect'}
+    else:
+        for kind,url in PUBLIC.items():expected[kind]=preflight(url)
+        report['preflight']={k:r[0] for k,r in expected.items()}
+    write_json(out/'run-notes.json',report)
+    prior=screen_mode(prefer_large=True);u=ctypes.windll.user32;desk=Desktop(backend='uia')
+    try:
+        with tempfile.TemporaryDirectory(prefix='p11-spotify-native-',ignore_cleanup_errors=True) as outer:
+            for interface in ('original','v2'):
+                profile=Path(outer)/interface;profile.mkdir();cfg,db,destination=seed(profile,interface)
+                evidence=out/interface;evidence.mkdir();manifest=NativeManifest(evidence/'CAPTURE-MANIFEST.json',exe,'Exact uninstrumented P11 production package; public Spotify metadata only')
+                env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
+                proc=None;w=None
+                try:
+                    proc=subprocess.Popen([str(exe)],cwd=profile,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                    w=wait(lambda:next((c for c in desk.windows(title='You Want Download') if c.is_visible() and c.element_info.process_id==proc.pid),None),'Native app window absent',35)
+                    pick(w,'All downloads',('Button',),True,25)
+                    assert u.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,1440,900,0x04)
+                    for kind,url in PUBLIC.items():
+                        key=interface+'-'+kind;case=report['cases'][key]={'status':'started'}
+                        action=enter_review(w,url,db,destination)
+                        assert action.is_enabled(),'Open in Spotify control not enabled'
+                        native_labels=read_uia(lambda:[c.window_text() for c in w.descendants() if c.is_visible() and c.element_info.control_type in ('Button','RadioButton','Text','Heading','Group') and c.window_text()])
+                        assert not any(name in ('Download now','Audio only','MP3','M4A','FLAC','Choose download timing') for name in native_labels),'Provider metadata presented an output or transfer action'
+                        assert read_shared_json(db)['items']==[] and not list(destination.iterdir()),'Metadata-only inspection admitted a download'
+                        info,art=expected.get(kind,({'status':'externally-restricted'},None));case['expected_provider']=info
+                        if info['status']=='eligible':
+                            title=wait(lambda:element_visible(w,info['title'],('Text','Heading','Group')),'Exact public oEmbed title not exposed',12)
+                            case['title']=title.window_text();case['status']='metadata-title-pass'
+                            if art is not None:
+                                time.sleep(.6)
+                                case['actual_native_cover']=actual_visible_art_match(w,art,title.rectangle(),'video')
+                                assert case['actual_native_cover']['matched'],'Real oEmbed cover available but desktop pixels did not match'
+                            else:case['actual_native_cover']={'status':'externally-unavailable-or-not-offered','matched':False}
+                        else:
+                            # Missing source should stay metadata-only with a
+                            # meaningful fall back; don't count a fake title.
+                            case['status']='honest-fallback-no-live-metadata-claim'
+                        case.update(no_jobs=True,open_in_spotify_enabled=True, artist='not offered by public oEmbed',collection_count='not offered by public oEmbed',payload='not attempted')
+                        p=evidence/(kind+'.png');w.capture_as_image().convert('RGB').save(p);manifest.add_window(p,w,key+' Spotify public metadata','classic','en')
+                        send_keys('{ESC}',pause=.12)
+                        wait(lambda:element_visible(w,'Open in Spotify',('Button',)) is None,'Spotify metadata dialog did not dismiss',10)
+                        write_json(out/'run-notes.json',report)
+                except Exception as exc:
+                    case=report['cases'].setdefault(interface+'-failure',{})
+                    case.update(status='failed',reason=str(exc))
+                    if w is not None:
+                        p=evidence/'failure-visible-state.png';w.capture_as_image().convert('RGB').save(p);manifest.add_window(p,w,interface+' failure','classic','en')
+                    raise
+                finally:
+                    if proc is not None and proc.poll() is None:proc.terminate();proc.wait(timeout=12)
+                    manifest.flush();write_json(out/'run-notes.json',report)
+    finally:
+        if prior:win32api.ChangeDisplaySettings(prior,0)
+        write_json(out/'run-notes.json',report)
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);a=p.parse_args();run(a.exe.resolve(strict=True),a.out.resolve())

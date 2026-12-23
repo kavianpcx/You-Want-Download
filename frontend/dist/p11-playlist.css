@@ -1,0 +1,191 @@
+/* Collection enumeration has one bounded list plane, separate normal-flow
+   chrome and pager, then the existing independent confirmation footer. */
+#next-inline-media-region #next-media-review-body:has(#next-playlist-chrome) {
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto;
+  align-content:stretch; flex:1 1 auto; min-block-size:0;
+  min-inline-size:0; overflow:hidden; gap:0;
+}
+#next-playlist-chrome {
+  display:grid; grid-template-columns:minmax(0,1fr);
+  gap:8px; min-inline-size:0; min-block-size:0;
+  padding-block-end:8px;
+}
+#next-playlist-chrome .next-media-meta { margin:0; }
+#next-playlist-chrome :is(p,label) { margin:0; }
+#next-playlist-chrome #next-media-enumeration-summary {
+  font-size:12px; line-height:1.4;
+}
+#next-playlist-toolbar {
+  display:flex; align-items:center; gap:8px; min-inline-size:0;
+}
+#next-media-review-body #next-playlist-toolbar #next-media-items-search {
+  flex:1 1 0; inline-size:100%; min-inline-size:0;
+  margin:0; box-sizing:border-box; min-block-size:32px;
+  padding-inline:8px;
+}
+html[data-interface-design=v2] #next-media-review-body #next-playlist-toolbar #next-media-items-search {
+  min-block-size:36px; border-radius:8px; padding-inline:12px;
+}
+#next-playlist-selection {
+  display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px;
+  min-inline-size:0;
+}
+#next-playlist-selection #next-media-items-summary {
+  flex:1 1 190px; min-inline-size:0; line-height:1.4;
+  overflow-wrap:anywhere; margin:0;
+}
+#next-playlist-selection .next-confirm-row {
+  min-inline-size:0; min-block-size:32px; flex:0 1 auto;
+  gap:8px; margin:0;
+}
+#next-playlist-selection .next-confirm-row input {
+  flex:0 0 16px; inline-size:16px; block-size:16px;
+  margin-inline:8px 0;
+}
+html[data-interface-design=v2] #next-playlist-selection .next-confirm-row input {
+  flex-basis:18px; inline-size:18px; block-size:18px; margin-inline-start:7px;
+}
+#next-playlist-selection-actions {
+  flex:1 0 100%; display:flex; flex-wrap:wrap; gap:4px 12px;
+  min-inline-size:0; align-items:center;
+}
+#next-playlist-selection-actions button {
+  min-block-size:28px; padding:2px 6px; border-color:transparent;
+  background:transparent; color:var(--text); white-space:normal;
+}
+#next-playlist-selection-actions button:hover:not(:disabled) {
+  background:var(--panel2,var(--panel));
+  border-color:var(--border);
+}
+#next-playlist-selection-actions button:disabled {opacity:.55}
+#next-playlist-selection-toggle {display:none; flex:0 0 auto;}
+#next-media-review-body.next-playlist-secondary-collapsed #next-playlist-selection-toggle {display:inline-flex;}
+#next-media-review-body.next-playlist-secondary-collapsed #next-playlist-selection-actions:not(.is-open) {display:none;}
+#next-inline-media-region #next-media-review-body:has(#next-playlist-chrome) #next-media-items {
+  --playlist-row-size:44px;
+  min-block-size:0; min-inline-size:0; max-block-size:none; max-height:none;
+  block-size:auto; margin:0; padding:4px 4px;
+  overflow:auto; overflow-x:hidden; scrollbar-gutter:stable;
+  overscroll-behavior:contain; scroll-padding-block:4px;
+  border-block-start:1px solid var(--border);
+  box-sizing:border-box;
+}
+html[data-interface-design=v2] #next-inline-media-region #next-media-review-body:has(#next-playlist-chrome) #next-media-items {
+  --playlist-row-size:56px;
+}
+#next-inline-media-region #next-media-review-body #next-media-items li.next-playlist-row {
+  box-sizing:border-box; min-block-size:var(--playlist-row-size); min-inline-size:0;
+  padding:4px 0; gap:8px; align-items:center;
+}
+html[data-interface-design=v2] #next-inline-media-region #next-media-review-body #next-media-items li.next-playlist-row {
+  min-block-size:56px; padding:4px 0; gap:8px;
+}
+#next-media-items .next-playlist-check {
+  display:grid; place-items:center; flex:0 0 32px;
+  inline-size:32px; block-size:32px; margin:0; cursor:pointer;
+}
+#next-media-items .next-playlist-check input {
+  margin:0; inline-size:16px; block-size:16px; accent-color:var(--accent);
+}
+html[data-interface-design=v2] #next-media-items .next-playlist-check input {
+  inline-size:18px; block-size:18px;
+}
+#next-media-items .next-playlist-check:has(input:focus-visible) {
+  outline:2px solid var(--accent); outline-offset:0; border-radius:4px;
+}
+#next-media-items .next-playlist-check input:focus-visible {outline:none}
+#next-media-items .next-playlist-check:has(input:disabled){cursor:default}
+#next-media-review-body #next-media-items .next-playlist-art {
+  flex:0 0 48px; inline-size:48px; block-size:27px;
+}
+html[data-interface-design=v2] #next-media-review-body #next-media-items .next-playlist-art {
+  flex:0 0 64px; inline-size:64px; block-size:36px;
+}
+#next-media-review-body #next-media-items .next-playlist-identity {
+  min-inline-size:0; padding:4px 6px; border-color:transparent;
+  border-inline-start:2px solid transparent;
+}
+#next-media-review-body #next-media-items .next-playlist-identity[aria-current=true] {
+  border-color:transparent; border-inline-start-color:var(--accent);
+  background:var(--accent-bg);
+}
+#next-media-review-body #next-media-items .next-playlist-identity :is(strong,span) {
+  line-height:1.4;
+}
+#next-media-review-body #next-media-items .next-playlist-identity strong {
+  font-size:13px;
+}
+html[data-interface-design=v2] #next-media-review-body #next-media-items .next-playlist-identity strong {
+  font-size:14px;
+}
+#next-media-review-body #next-media-items .next-playlist-identity span {font-size:12px;}
+#next-media-review-body #next-media-items .next-playlist-identity span[hidden] {display:none;}
+#next-media-review-body #next-media-items .next-playlist-duration {
+  direction:ltr; unicode-bidi:isolate; font-variant-numeric:tabular-nums;
+}
+#next-media-review-body #next-media-items li>.next-muted:not(.next-playlist-duration) {
+  flex:0 1 106px; overflow-wrap:anywhere; font-size:11px; line-height:1.3;
+}
+#next-media-review-body #next-media-items .next-playlist-actions>button {
+  /* No popover can spill out of the list over the pager/footer. */
+  position:static; white-space:normal; margin-block:2px;
+  max-inline-size:126px;
+}
+#next-playlist-pager {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr);
+  gap:8px; align-items:center; padding:8px 4px 0;
+  border-block-start:1px solid var(--border);
+  min-inline-size:0; min-block-size:0; background:var(--panel);
+}
+#next-playlist-pager[hidden] {display:none!important}
+#next-playlist-pager button {justify-self:start; min-inline-size:0; white-space:normal;}
+#next-playlist-pager #next-media-items-next {justify-self:end}
+#next-playlist-pager #next-playlist-page-indicator {
+  margin:0; text-align:center; font-variant-numeric:tabular-nums;
+  line-height:1.4; overflow-wrap:anywhere; min-inline-size:0;
+}
+#next-inline-media-region #next-media-results:has(#next-playlist-chrome)>.next-media-confirm {
+  padding-block:12px;
+  background:var(--panel); border-block-start:1px solid var(--border);
+}
+/* When even a full row cannot fit after measured header/pager wrapping,
+   scroll the complete content incl. pager as one plane. Footer stays outside. */
+#next-inline-media-region #next-media-review-body.next-playlist-short:has(#next-playlist-chrome) {
+  display:block; overflow:auto; scroll-padding:4px; overscroll-behavior:contain;
+}
+#next-inline-media-region #next-media-review-body.next-playlist-short:has(#next-playlist-chrome) #next-media-items {
+  overflow:visible; max-block-size:none; block-size:auto; scrollbar-gutter:auto;
+}
+#next-inline-media-region #next-media-review-body.next-playlist-short:has(#next-playlist-chrome) #next-playlist-pager {
+  position:static; margin-block:4px 0; padding-block-end:8px;
+}
+@media(max-width:500px){
+  #next-media-review-body #next-media-items .next-playlist-art,
+  html[data-interface-design=v2] #next-media-review-body #next-media-items .next-playlist-art {
+    flex-basis:36px; inline-size:36px; block-size:22px;
+  }
+  #next-media-review-body #next-media-items li>.next-muted:not(.next-playlist-duration){flex-basis:72px}
+  #next-playlist-pager {gap:4px; padding-inline:0;}
+}
+@media(forced-colors:active){
+  #next-media-items .next-playlist-check:has(input:focus-visible){outline-color:Highlight}
+  #next-media-review-body #next-media-items .next-playlist-identity[aria-current=true] {border-inline-start-color:Highlight}
+}
+#next-media-review-body #next-media-items .next-playlist-check input[type=checkbox] {
+  inline-size:16px; block-size:16px;
+}
+html[data-interface-design=v2] #next-media-review-body #next-media-items .next-playlist-check input[type=checkbox] {
+  inline-size:18px; block-size:18px;
+}
+html:not([data-interface-design=v2]) #next-inline-media-region #next-media-review-body #next-media-items li.next-playlist-row {
+  padding-block:2px;
+}
+html:not([data-interface-design=v2]) #next-media-review-body #next-media-items .next-playlist-identity {
+  padding-block:2px; gap:1px;
+}
+html:not([data-interface-design=v2]) #next-media-review-body #next-media-items .next-playlist-identity strong {
+  line-height:18px;
+}
+html:not([data-interface-design=v2]) #next-media-review-body #next-media-items .next-playlist-identity span {
+  font-size:11px; line-height:15px;
+}

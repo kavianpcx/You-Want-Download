@@ -502,7 +502,7 @@ def run(exe,out):
                         case['observed_output_rows']=[{'url':row['url'],'filename':Path(row['target']).name,'status':row['status']} for row in rows]
                         case['actual_outputs']=verify_outputs(rows,origin,other)
                         assert not list(download.iterdir()),'Explicit destination overridden'
-                        activate('Back to links');send_keys('{ESC}',pause=.12)
+                        activate('Close review')
                         wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Links',('Edit',)),'Review did not close after completion',8)
                         shot('03-completed-history')
                     assert movie.exists() and movie.stat().st_size>4096

@@ -75,7 +75,7 @@ def run(page,url,design,shots):
         assert page.evaluate("""()=>{const r=document.querySelector('#next-media-review-body'),f=document.querySelector('.next-media-confirm');return r.getBoundingClientRect().bottom<=f.getBoundingClientRect().top+1&&r.scrollWidth<=r.clientWidth+2}""")
         assert result.locator('select:visible').count()==0
         expect(result.locator('.next-thumbnail')).to_be_visible()
-        assert result.locator('.next-thumbnail').bounding_box()['width']<= (160 if design=='v2' else 128)+1
+        assert result.locator('.next-thumbnail').bounding_box()['width']<= ((192 if design=='v2' else 136) if height>620 and width>850 else 128)+1
         if shots:page.screenshot(path=shots/f'{design}-real-art-fixture-{width}x{height}.png')
     # Multiple pages provide complete chips, not clipped neighbors.
     focused_choice(quality);page.keyboard.press('Home')
@@ -90,7 +90,7 @@ def run(page,url,design,shots):
     assert quality.get_attribute('data-first-choice')!=before and whole_choices();assert page.locator('#next-media-format').input_value()==initial
     # RTL arrows move in visual direction and Home/End reach full labels.
     page.evaluate("document.documentElement.dir='rtl'");wait_js(page,"document.querySelector('#next-media-quality-choices').getBoundingClientRect().width>0");focused_choice(quality);page.keyboard.press('End');assert page.evaluate("document.activeElement?.dataset.value")== '4320p';page.keyboard.press('ArrowRight');expect(page.locator('#next-media-format')).to_have_value('v2160');assert whole_choices()
-    page.evaluate("document.documentElement.dir='ltr'");result.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();expect(page.locator('#next-media-format')).to_have_value('audio1');expect(page.locator('#dialog-heading')).to_have_text('Download audio');result.locator('#next-media-contents-choices').get_by_role('radio',name='Video + Audio').click();expect(page.locator('#next-media-format')).to_have_value('v2160')
+    page.evaluate("document.documentElement.dir='ltr'");result.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();expect(page.locator('#next-media-format')).to_have_value('audio1');expect(page.locator('#dialog-heading')).to_have_text('Save audio');result.locator('#next-media-contents-choices').get_by_role('radio',name='Video + Audio').click();expect(page.locator('#next-media-format')).to_have_value('v2160')
     result.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();result.locator('#next-media-quality-choices').get_by_role('radio',name='Source quality').click();expect(result.locator('#next-media-size')).to_contain_text('Converts to MP3');expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.mp3');assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
     # At every viewport, the selected first/middle/last audio format and its
     # actual processing summary agree. Browse complete pages; no partial text.
@@ -105,13 +105,13 @@ def run(page,url,design,shots):
     # Actual Persian copy in both shells; V2 also mirrors layout. Capture
     # a real Light renderer and restore the standard shell. This is not DPI proof.
     page.evaluate("document.documentElement.dataset.theme='light';window.ywdSetLanguage('fa')")
-    expect(page.locator('#dialog-heading')).to_have_text('دانلود صدا')
+    expect(page.locator('#dialog-heading')).to_have_text('ذخیرهٔ صدا')
     expect(result.locator('#next-media-size')).to_contain_text('تبدیل به')
     page.wait_for_timeout(120);assert whole_choices()
     expect(formats.get_by_role('radio',name='FLAC',exact=True)).to_be_visible()
     if shots:page.screenshot(path=shots/f'{design}-audio-flac-fa-light-800x560.png')
     page.evaluate("document.documentElement.dataset.theme='classic';window.ywdSetLanguage('en')")
-    expect(page.locator('#dialog-heading')).to_have_text('Download audio')
+    expect(page.locator('#dialog-heading')).to_have_text('Save audio')
     assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
     page.locator('#next-inline-media-back').click();expect(dialog.locator('#add-url')).to_be_visible();page.evaluate("fixture.art='data:image/png;base64,AAAA'");fill_value(page.locator('#add-url'),VIDEO);page.locator('#paste-start').click();expect(result.locator('.next-thumbnail')).to_have_attribute('aria-label','Artwork unavailable');assert result.locator('.next-thumbnail').bounding_box()['width']==48
     page.set_viewport_size(dict(width=1440,height=900))
@@ -131,7 +131,7 @@ def run(page,url,design,shots):
     page.evaluate('fixture.playlistBack()');expect(page.locator('#next-media-items-search')).to_have_value('Track 07');expect(entries.get_by_role('checkbox')).to_be_checked();expect(page.locator('#next-media-items-summary')).to_contain_text('2 selected');assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
     if shots:page.screenshot(path=shots/f'{design}-playlist-restored.png')
     page.get_by_role('button',name='Cancel',exact=True).last.click();expect(dialog).not_to_be_visible();assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
-    print('PASS',design,'real renderer: artwork, compact pinned footer, drag/no accidental choice, RTL keyboard, capability-first Spotify, playlist selection/token/back; fixtures only')
+    print('PASS',design,'P11 real renderer: artwork, compact pinned footer, drag/no accidental choice, RTL keyboard, capability-first Spotify, playlist selection/token/back; fixtures only')
 if __name__=='__main__':
  with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'frontend/dist')) as server:
     Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}/'

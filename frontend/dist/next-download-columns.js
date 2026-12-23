@@ -73,8 +73,12 @@
   if(!table||document.documentElement.dataset.interfaceDesign==='v2'||!prefs.customized)return;
   const contentWidth=head.clientWidth||table.clientWidth;
   let visible=prefs.order.filter(k=>!prefs.hidden.includes(k));
+  const compact=contentWidth<=650;
+  if(compact){visible=visible.filter(k=>k!=='speed'&&(k!=='progress'||!visible.includes('status')));}
   const available=count=>Math.max(0,contentWidth-24-9*(count-1)-10);
-  const minTotal=()=>visible.reduce((sum,k)=>sum+columns[k].min,0);
+  // Keep the 180px usable filename region plus native icon/checkbox in a
+  // compact window where feasible. Temporary omissions never edit prefs.
+  const minTotal=()=>visible.reduce((sum,k)=>sum+(k==='name'&&compact?Math.min(236,Math.max(120,contentWidth-130)):columns[k].min),0);
   // Width-triggered hiding preserves the explicitly saved preference. Do not
   // squeeze an essential column until it is no longer actionable.
   for(const key of ['completed','created','source','queue','priority','eta','downloaded','speed','size','progress','status'])if(visible.includes(key)&&minTotal()>available(visible.length))visible=visible.filter(k=>k!==key);

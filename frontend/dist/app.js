@@ -477,7 +477,24 @@ function syncBulkTransferAvailability(){
  pause.disabled=!known||!state.items.some(i=>!i.queueHeld&&['queued','downloading'].includes(i.status));
  resume.disabled=!known||!state.items.some(i=>!i.queueHeld&&i.status==='paused');
 }
-function renderCounts(){window.ywdMiniUpdate?.(state.items,!historyTotalsUnknown());window.ywdNextRefreshCollections?.();syncBulkTransferAvailability();const counts=logicalCounts();for(const s of ['all','downloading','queued','paused','completed','error'])if($('cnt-'+s))$('cnt-'+s).textContent=historyTotalsUnknown()?'—':counts[s];$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${counts.all} download${counts.all===1?'':'s'} · ${counts.downloading} active · ${counts.queued} waiting · ${counts.paused} paused`;return counts}
+// Complete status phrases share the existing locale catalog, never independently
+// translated English noun fragments. Use direct localization for changing counters.
+function shellPhrase(key,values={}){
+ const lang=document.documentElement.lang||'en',map=window.ywdNextLocaleCopy?.[lang];
+ const number=new Intl.NumberFormat(lang);
+ let phrase=map?.get(key)||key;
+ for(const [name,value] of Object.entries(values))phrase=phrase.replace('{'+name+'}',()=>number.format(value));
+ return phrase;
+}
+function renderCounts(){
+ window.ywdMiniUpdate?.(state.items,!historyTotalsUnknown());window.ywdNextRefreshCollections?.();syncBulkTransferAvailability();
+ const counts=logicalCounts(),number=new Intl.NumberFormat(document.documentElement.lang||'en');
+ for(const s of ['all','downloading','queued','paused','completed','error'])if($('cnt-'+s))$('cnt-'+s).textContent=historyTotalsUnknown()?'—':number.format(counts[s]);
+ const speed=$('global-speed');speed.dir='ltr';speed.dataset.noTranslate='';speed.textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));
+ const summary=$('summary');summary.dataset.noTranslate='';summary.dir=['fa','ar'].includes(document.documentElement.lang)?'rtl':'ltr';
+ summary.textContent=shellPhrase('{total} downloads · {active} active · {waiting} waiting · {paused} paused',{total:counts.all,active:counts.downloading,waiting:counts.queued,paused:counts.paused});
+ return counts;
+}
 function closeDetails(){
  clearTimeout(detailsTimer);
  detailsID=deferredDetailsFor=null;
@@ -589,7 +606,7 @@ async function startHeldItems(items){
 function syncDownloadRowMark(r){
  const scope=r._packageSelectionIds;
  const picked=scope?scope.reduce((n,id)=>n+Number(selectedIds.has(id)),0):0;
- const mediaPicked=r.querySelector('.media-group-picked');if(mediaPicked){mediaPicked.textContent=' · '+picked+' selected';r.querySelector('.media-group-meta').title=r.querySelector('.media-group-meta').textContent;}
+ const mediaPicked=r.querySelector('.media-group-picked');if(mediaPicked){mediaPicked.textContent=picked?' · '+shellPhrase('{n} selected',{n:picked}):'';r.querySelector('.media-group-meta').title=r.querySelector('.media-group-meta').textContent;}
  const checked=scope?scope.length>0&&picked===scope.length:selectedIds.has(r.dataset.id);
  r.classList.toggle('active',checked);
  r.setAttribute('aria-selected',String(checked));
@@ -762,7 +779,7 @@ function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
  const suffix=packageScope||group.length>1?' selected':'';
  for(const [caption,glyph,eligibility,execute] of [['Pause','pause',canPause,jobs=>runRows('Pause',jobs)],['Resume','play',canResumePaused,jobs=>runRows('Resume',jobs)],['Retry','refresh',canRetry,jobs=>runRows('Resume',jobs)],['Start','play',canStartHeld,startHeldItems]]){
   const count=group.filter(eligibility).length;
-  if(count)add(count===group.length&&group.length>1?caption+' selected':actionCaption(caption,count,group.length),glyph,jobs=>execute(jobs.filter(eligibility)));
+  if(count)add(mediaScope&&caption==='Retry'?'Retry failed':count===group.length&&group.length>1?caption+' selected':actionCaption(caption,count,group.length),glyph,jobs=>execute(jobs.filter(eligibility)));
  }
  if(!packageScope&&group.length===1&&group[0].status!=='completed')add('Show details','info',jobs=>selectRow(jobs[0].id,{openDetails:true}));
  if(!packageScope&&group.length===1&&group[0].queueHeld&&group[0].queueId){
@@ -853,10 +870,13 @@ function filenameLabel(tag, classes, filename){
  const node=el(tag,classes);
  node.title=filename;
  const numberedVolume=/[. _-]part[. _-]?[0-9٠-٩۰-۹]{1,6}(?:[. _-]?of[. _-]?[0-9٠-٩۰-۹]{1,6})?(?:\.[a-z][a-z0-9]{0,8}){0,2}$/i.exec(filename);
- if(!numberedVolume||numberedVolume.index===0){node.textContent=filename;return node;}
+ const numberedArchive=/\.[a-z][a-z0-9]{0,8}\.[0-9]{3,4}$/i.exec(filename);
+ const extension=/\.[a-z0-9]{1,12}$/i.exec(filename),tail=numberedVolume||numberedArchive||extension;
+ node.dir='ltr';node.setAttribute('aria-label',filename);
+ if(!tail||tail.index===0){node.textContent=filename;return node;}
  node.classList.add('multipart-name');
- const prefix=el('span','multipart-prefix',filename.slice(0,numberedVolume.index));
- const suffix=el('bdi','multipart-suffix',numberedVolume[0]);
+ const prefix=el('span','multipart-prefix',filename.slice(0,tail.index));prefix.dir='auto';
+ const suffix=el('bdi','multipart-suffix',tail[0]);
  suffix.dir='ltr';
  node.append(prefix,suffix);
  return node;
@@ -870,7 +890,7 @@ function row(i){
  const file=el('div','file-cell'),fileIcon=el('div','file-icon'),fileText=el('div','file-text');
  const mark=el('input','row-select');mark.type='checkbox';mark.checked=checked;mark.dataset.part='select';mark.setAttribute('aria-label','Select '+i.fileName);
  mark.addEventListener('click',e=>{e.stopPropagation();selectRow(i.id,{toggle:true,range:e.shiftKey})});
- const type=fileType(i.fileName);renderFileTypeIcon(fileIcon,i.fileName,type);const name=filenameLabel('strong','',i.fileName);const host=el('small','');
+ const type=fileType(i.fileName);renderFileTypeIcon(fileIcon,i.fileName,type);const name=filenameLabel('strong','',i.fileName);const host=el('small','');host.dir='ltr';
  try{host.textContent=new URL(activeURL).hostname}catch{host.textContent='—'}
  if(i.mediaChild){host.prepend('Item '+i.mediaGroupIndex+' · ');}fileText.append(name,host);file.append(mark,fileIcon,fileText);
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
@@ -887,8 +907,9 @@ function row(i){
    pill.replaceChildren(el('span','original-status-full','Waiting to start'),el('span','original-status-short','Waiting'));
  }
  status.append(pill);
+ if(!isV2()){const compactMetric=el('small','original-compact-transfer');compactMetric.dir='ltr';compactMetric.dataset.noTranslate='';status.append(compactMetric);}
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');
- for(const cell of [size,speed])cell.title=cell.textContent;
+ for(const cell of [size,speed]){cell.title=cell.textContent;cell.dir='ltr';cell.dataset.noTranslate='';}progress.dir='ltr';
  const controls=el('div','row-controls');
  const method=i.mediaOutput?(i.status==='completed'?'OpenMediaJobOutput':i.mediaCanRetry?'RetryMediaJob':i.mediaCanCancel?'CancelMediaJob':null):i.queueHeld&&!i.queueId?'Resume':['queued','downloading'].includes(i.status)?'Pause':['paused','error'].includes(i.status)?'Resume':i.status==='completed'&&api?.OpenFile?'OpenFile':null;
  const actionLabel=i.mediaOutput?({OpenMediaJobOutput:'Open output',RetryMediaJob:'Continue processing',CancelMediaJob:'Cancel job'}[method]):i.queueHeld&&!i.queueId?'Start':i.status==='error'?'Retry':method==='OpenFile'?'Open file':method;
@@ -974,14 +995,30 @@ function mediaGroupStats(g){
 function patchMediaGroupRow(node,item){
  const g=item.mediaGroup,a=mediaGroupStats(g);
  const put=(sel,v)=>{const n=node.querySelector(sel);if(n&&n.textContent!==v)n.textContent=v};
- put('.media-group-summary',g.items.length+' of '+g.all.length+' shown · '+g.total+' confirmed · '+a.completed+' completed · '+a.active+' active · '+a.failed+' failed');
+ const incomplete=historyTotalsUnknown(),done=!incomplete&&a.completed===g.all.length&&g.all.length>0;
+ const parts=[];
+ if(g.items.length!==g.all.length)parts.push(shellPhrase('{shown} of {total} shown',{shown:g.items.length,total:g.all.length}));
+ if(done)parts.push(shellPhrase('{done} of {total} downloaded',{done:a.completed,total:g.all.length}));
+ else{
+  if(a.completed)parts.push(shellPhrase('{n} completed',{n:a.completed}));
+  if(a.active)parts.push(shellPhrase('{n} active',{n:a.active}));
+  if(a.failed)parts.push(shellPhrase('{n} failed',{n:a.failed}));
+  const waiting=g.all.length-a.completed-a.active-a.failed;
+  if(waiting)parts.push(shellPhrase('{n} waiting / paused',{n:waiting}));
+ }
+ put('.media-group-summary',parts.join(' · '));
  put('.media-group-size',a.unknown?'Unknown':formatSize(a.size));
- put('.media-group-percent',a.ratio===null?'Unknown':a.ratio+'%');
- put('.media-group-speed',a.speed?formatSpeed(a.speed):'—');
- put('.media-group-state',a.active?'Downloading':a.failed?'Failed items':a.completed===g.all.length?'Completed':'Waiting / paused');
+ put('.media-group-percent',a.active?(a.ratio===null?'Unknown':a.ratio+'%'):'');
+ put('.media-group-speed',a.active?formatSpeed(a.speed):'');
+ put('.media-group-state',a.active?'Downloading':a.failed?'Failed items':done?'Completed':incomplete?'History incomplete':'Waiting / paused');
+ node.dataset.mediaGroupActivity=a.active?'active':done?'complete':a.failed?'failed':'waiting';
+ const marker=node.querySelector('.media-group-completion');if(marker)marker.hidden=!done;
+ const compact=node.querySelector('.original-compact-transfer');
+ if(compact){compact.textContent=a.active&&a.ratio!==null?a.ratio+'% · '+formatSpeed(a.speed):'';compact.hidden=!compact.textContent;}
  const track=node.querySelector('.media-group-progress');
- if(a.ratio===null){track.removeAttribute('value');track.hidden=!a.active;}
- else{track.value=a.ratio;track.hidden=false;}
+ if(a.ratio===null)track.removeAttribute('value');else track.value=a.ratio;
+ track.hidden=!a.active;
+ if(!isV2())window.ywdOriginalColumns?.applyRow(node);
  syncDownloadRowMark(node);
 }
 function mediaGroupRow(item){
@@ -994,15 +1031,18 @@ function mediaGroupRow(item){
  const toggle=el('button','media-group-toggle');toggle.type='button';toggle.dataset.part='package';toggle.append(icon('chevron'),el('span','',g.name));toggle.title=g.name;toggle.setAttribute('aria-expanded',String(expandedMediaGroups.has(g.key)));toggle.setAttribute('aria-label','Media collection: '+g.name);
  toggle.addEventListener('click',()=>{if(!expandedMediaGroups.delete(g.key))expandedMediaGroups.add(g.key);renderList();[...$('download-list').children].find(r=>r.dataset.id===item.id)?.querySelector('.media-group-toggle')?.focus({preventScroll:true});});
  const text=el('div',v2?'v2-package-title':'file-text');
- const meta=el('small','media-group-meta');meta.append(el('span','media-group-summary'),el('span','media-group-picked'));
+ const meta=el('small','media-group-meta');meta.dataset.noTranslate='';meta.dir=['fa','ar'].includes(document.documentElement.lang)?'rtl':'ltr';meta.append(el('span','media-group-summary'),el('span','media-group-picked'));
  text.append(toggle,meta);name.append(mark,text);
  const size=el('div','size-cell media-group-size');
- const stats=el('div','v2-row-stats');stats.append(el('strong','media-group-percent'),el('small','media-group-speed'));
+ const stats=el('div','v2-row-stats');stats.dir='ltr';stats.append(el('strong','media-group-percent'),el('small','media-group-speed'));
  const transfer=el('div','media-group-transfer'+(v2?' v2-card-transfer':' progress-wrapper'));
  const progress=el('progress','media-group-progress');progress.max=100;progress.setAttribute('aria-label','Media collection aggregate progress');transfer.append(progress);
  if(!v2){const p=el('div','progress-description');p.append(el('span','media-group-percent'));transfer.append(p);}
- const status=el('div','status-cell');status.append(el('span','media-group-state'));
- const speed=el('div','speed-cell media-group-speed');
+ const status=el('div','status-cell'),indicator=el('span','media-group-completion');
+ indicator.append(icon('check'));indicator.hidden=true;indicator.setAttribute('aria-hidden','true');
+ const stateLabel=el('span','media-group-state');status.append(indicator,stateLabel);
+ if(!v2){const compact=el('small','original-compact-transfer');compact.dir='ltr';compact.dataset.noTranslate='';status.append(compact);}
+ const speed=el('div','speed-cell media-group-speed');speed.dir='ltr';size.dir='ltr';
  const actions=el('div','row-controls'),more=el('button','row-action row-more');more.type='button';more.dataset.part='more';more.title='More actions for visible collection items';more.setAttribute('aria-label',more.title);more.append(icon('more'));
  const open=()=>{const r=more.getBoundingClientRect();showDownloadMenu(item,r.right-180,r.bottom+4,more,scope);};
  more.addEventListener('click',open);actions.append(more);
@@ -1035,6 +1075,8 @@ function patchOriginalRowSample(r,i){
  else track.setAttribute('aria-valuenow',String(value));
  const put=(n,v)=>{if(n.textContent!==v)n.textContent=v};
  put(detail.children[0],value===null?'—':value+'%');put(detail.children[1],formatSize(i.downloaded||0));
+ const compact=r.querySelector('.original-compact-transfer');
+ if(compact){put(compact,kind!=='none'&&value!==null?value+'%'+(active?' · '+formatSpeed(i.speed):''):'');compact.hidden=!compact.textContent;}
  for(const [selector,caption] of [['.size-cell',formatSize(i.total)],['.speed-cell',active?formatSpeed(i.speed):'—']]){
   const cell=r.querySelector(selector);put(cell,caption);cell.title=caption;
  }
@@ -2152,4 +2194,12 @@ async function bootInterface(){
  window.dispatchEvent(new CustomEvent('ywd:interface-ready',{detail:initialized}));
  if(await startup()&&choice==='v2')await api.ConfirmInterfaceDesignReady?.();
 }
+new MutationObserver(()=>{
+ if(propertiesCompanion||queueCompanion||!$('download-list'))return;
+ renderCounts();window.ywdDesignV2UpdateShell?.();
+ for(const node of $('download-list').querySelectorAll('.media-group-row')){
+  const item=listRows.find(j=>j.id===node.dataset.id);
+  if(item?.mediaGroup){node.querySelector('.media-group-meta').dir=['fa','ar'].includes(document.documentElement.lang)?'rtl':'ltr';patchMediaGroupRow(node,item);}
+ }
+}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 window.ywdStartupReady=propertiesCompanion ? startupPropertiesWindow() : queueCompanion ? (enhanceSelects(),Promise.resolve()) : bootInterface();

@@ -146,8 +146,16 @@ def run(page, base):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), locale
         assert (sidebar.bounding_box()['x'], main.bounding_box()['x']) == x_before, locale
         summary=page.locator('#summary')
-        summary.evaluate("el=>el.textContent='5 downloads · 1 active · 2 queued'")
-        expect(summary).not_to_have_text('5 downloads · 1 active · 2 queued',use_inner_text=False)
+        # Exercise the actual counter renderer. Composed localized text is
+        # deliberately excluded from the generic mutation translator.
+        counts=page.evaluate('renderCounts()')
+        keyword={'es':'descargas','tr':'indirme','ar':'تنزيلات','fr':'téléchargements',
+                 'de':'Downloads','ja':'件','ko':'다운로드','zh-Hans':'个下载'}[locale]
+        expect(summary).to_contain_text(keyword)
+        expect(summary).not_to_contain_text(' active · ')
+        expect(summary).not_to_contain_text(' waiting · ')
+        assert summary.evaluate("el=>/[0-9٠-٩۰-۹]/.test(el.textContent)")
+        assert counts['all']>=0
         assert page.evaluate("window.ywdLocaleCopy[document.documentElement.lang].size >= 110"), locale
     panel.locator('input[value=fa]').check()
 

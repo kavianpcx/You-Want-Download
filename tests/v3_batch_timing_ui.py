@@ -46,10 +46,8 @@ def run(page,url,design):
  master=panel.get_by_role('checkbox',name='Select all available');assert master.evaluate('(e)=>e.indeterminate');master.focus();master.press('Space');expect(master).to_be_checked();expect(first).to_be_checked()
  assert page.evaluate('fixture.confirmRequests.length')==0
  menu=panel.locator('.next-media-timing');trigger=menu.locator('summary');confirm=panel.locator('.next-media-split>.next-primary')
- trigger.click()
- expect(menu.get_by_role('button',name='Add to list')).to_be_disabled()
- expect(menu.get_by_role('button',name='Add to queue')).to_be_disabled()
- trigger.click()
+ # P11 deliberately hides the timing menu if there is no supported alternative.
+ expect(menu).to_be_hidden()
  expect(confirm).to_have_text('Download 3 now');expect(confirm).to_be_enabled()
  panel.locator('[data-entry-id=c]').get_by_role('checkbox').uncheck()
  panel.locator('[data-entry-id=b]').get_by_role('checkbox').uncheck()
@@ -77,7 +75,7 @@ def run(page,url,design):
  expect(confirm).to_be_disabled();assert not panel.get_by_role('button',name='Preview selected formats').count()
  trigger.click();menu.get_by_role('button',name='Download now').click()
  panel.locator('[data-entry-id=b]').click()
- original=panel.get_by_role('button',name='Original OGV');expect(original).to_be_visible();original.click();expect(original).to_have_attribute('aria-pressed','true')
+ original=panel.get_by_role('button',name='Original OGV',exact=True);expect(original).to_be_visible();original.click();expect(original).to_have_attribute('aria-pressed','true')
  trigger.click();expect(menu.get_by_role('button',name='Add to list')).to_be_enabled();menu.get_by_role('button',name='Add to list').click()
  expect(confirm).to_have_text('Add 2 to list');expect(confirm).to_be_enabled()
  assert page.evaluate("fixture.previewRequests.at(-1).hold===true&&fixture.previewRequests.at(-1).choices.map(c=>c.id).join(',')==='a,b'")

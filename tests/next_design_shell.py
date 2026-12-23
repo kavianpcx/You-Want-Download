@@ -33,8 +33,9 @@ def verify_geometry(page, mode, size, lang, theme):
       const row=Array.from(list.querySelectorAll('.download-row')).find(e=>e.dataset.id==='job0');
       const box = e => {const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,height:r.height}};
       const bounds = box(row), file=box(row.querySelector('.file-cell')), progress=box(row.querySelector('.bar-track')),
+       compact=node=>node&&node.getClientRects().length?box(node):null,compactProgress=compact(row.querySelector('.original-compact-transfer')),
        status=box(row.querySelector('.status-cell')), actions=box(row.querySelector('.row-controls'));
-      return {bounds,file,progress,status,actions,scrollWidth:list.scrollWidth,clientWidth:list.clientWidth,
+      return {bounds,file,progress,compactProgress,status,actions,scrollWidth:list.scrollWidth,clientWidth:list.clientWidth,
        outside:document.documentElement.scrollWidth>innerWidth+1,
        overlap: [file,progress,status,actions].some((a,i,all)=>all.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1 && Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1)),
        text: getComputedStyle(row.querySelector('.file-text strong')).fontSize,
@@ -47,7 +48,14 @@ def verify_geometry(page, mode, size, lang, theme):
     assert not observed['overlap'], (mode,size,lang,theme,observed)
     for key in ('file','progress','status','actions'):
         a, b = observed[key], observed['bounds']
-        assert a['top']>=b['top']-1 and a['bottom']<=b['bottom']+1, (key,mode,size,lang,theme,observed)
+        if key=='progress' and a['height']==0 and mode=='original':
+            # P11 compact table merges the active percentage/speed into the status
+            # cell. Assert that alternate real indicator is visible and contained.
+            metric=observed['compactProgress'];cell=observed['status']
+            assert metric and metric['height']>0 and metric['left']>=cell['left']-1 and metric['right']<=cell['right']+1, observed
+            assert metric['top']>=cell['top']-1 and metric['bottom']<=cell['bottom']+1
+        else:
+            assert a['top']>=b['top']-1 and a['bottom']<=b['bottom']+1, (key,mode,size,lang,theme,observed)
     if not BASELINE and mode=='v2' and size[0]>=1280:
         assert observed['nav']==220 and observed['top']['height']==48, observed
     return observed

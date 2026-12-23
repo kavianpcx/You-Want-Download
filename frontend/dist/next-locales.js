@@ -958,8 +958,75 @@ Combines video and audio|Combina vídeo y audio|Video ve sesi birleştirir|Combi
 Previous options|Opciones anteriores|Önceki seçenekler|Options précédentes|Vorherige Optionen|前の選択肢|이전 옵션|上一个选项
 Next options|Opciones siguientes|Sonraki seçenekler|Options suivantes|Weitere Optionen|次の選択肢|다음 옵션|下一个选项
 This format cannot be started later. Choose Download now explicitly or select a format that supports Add to list.|Este formato no puede iniciarse más tarde. Elige descargar ahora o un formato que permita añadir a la lista.|Bu biçim daha sonra başlatılamaz. Şimdi indir’i veya listeye eklenebilen bir biçimi seçin.|Ce format ne peut pas être lancé plus tard. Choisissez explicitement Télécharger maintenant ou un format permettant l’ajout à la liste.|Dieses Format kann nicht später gestartet werden. Wähle ausdrücklich Jetzt herunterladen oder ein Format, das Zur Liste hinzufügen unterstützt.|この形式は後で開始できません。今すぐダウンロードするか、リストに追加できる形式を選択してください。|이 형식은 나중에 시작할 수 없습니다. 지금 다운로드를 명시적으로 선택하거나 목록에 추가할 수 있는 형식을 선택하세요.|此格式无法稍后启动。请明确选择立即下载，或选择支持添加到列表的格式。`,locales.slice(2));
+ // P11 control and status language. Templates are translated as complete phrases.
+ put(`Paste a link|پیوند را جای‌گذاری کنید|ألصق رابطًا
+One link per line|هر خط یک لینک|رابط واحد في كل سطر
+Show all links|نمایش همهٔ پیوندها|عرض جميع الروابط
+Show only issues|نمایش فقط موارد دارای مشکل|عرض المشكلات فقط
+Configure selected media|تنظیم رسانهٔ انتخاب‌شده|ضبط الوسائط المحددة
+Optional server check (HEAD)|بررسی اختیاری سرور (HEAD)|تحقق اختياري من الخادم (HEAD)
+Link details|جزئیات پیوند|تفاصيل الروابط
+Edit links|ویرایش پیوندها|تحرير الروابط
+{n} ready to review|{n} آمادهٔ بررسی|{n} جاهزة للمراجعة
+{n} duplicate|{n} تکراری|{n} مكررة
+{n} invalid|{n} نامعتبر|{n} غير صالحة
+{n} unsupported|{n} پشتیبانی‌نشده|{n} غير مدعومة
+Save video|ذخیرهٔ ویدیو|حفظ الفيديو
+Save audio|ذخیرهٔ صدا|حفظ الصوت
+Save video only|ذخیرهٔ فقط ویدیو|حفظ الفيديو فقط
+Rename|تغییر نام|إعادة تسمية
+Copy folder path|کپی مسیر پوشه|نسخ مسار المجلد
+Choose download timing|انتخاب زمان دانلود|اختيار توقيت التنزيل
+Back to collection|بازگشت به فهرست پخش|العودة إلى المجموعة
+Media scope|محدودهٔ رسانه|نطاق الوسائط
+This video|این ویدیو|هذا الفيديو
+Playlist|فهرست پخش|قائمة التشغيل
+Playlist ({n})|فهرست پخش ({n})|قائمة التشغيل ({n})
+Recommended|پیشنهادی|موصى به
+Contents|محتوا|المحتويات
+Quality|کیفیت|الجودة
+Format|قالب فایل|تنسيق الملف
+Folder organization|پوشه‌بندی|تنظيم المجلدات
+More options|گزینه‌های بیشتر|خيارات أخرى
+Video + audio|تصویر و صدا|فيديو وصوت
+Video + Audio|تصویر و صدا|فيديو وصوت
+Page {n} of {m}|صفحهٔ {n} از {m}|الصفحة {n} من {m}
+Auto · {format}|خودکار · {format}|تلقائي · {format}
+Retry failed|تلاش مجدد ناموفق‌ها|إعادة محاولة العناصر الفاشلة
+Unknown progress|پیشرفت نامشخص|تقدم غير معروف`,locales.slice(0,2));
+ put(`{total} downloads · {active} active · {waiting} waiting · {paused} paused|{total} دانلود · {active} فعال · {waiting} در صف · {paused} متوقف|{total} تنزيلات · {active} نشطة · {waiting} في الانتظار · {paused} متوقفة
+{active} active|{active} فعال|{active} نشطة
+{waiting} queued · {paused} paused|{waiting} در صف · {paused} متوقف|{waiting} في الانتظار · {paused} متوقفة
+{done} of {total} downloaded|{done} از {total} دانلود شده|تم تنزيل {done} من {total}
+{shown} of {total} shown|نمایش {shown} از {total}|عرض {shown} من {total}
+{n} completed|{n} کامل‌شده|{n} مكتملة
+{n} active|{n} فعال|{n} نشطة
+{n} failed|{n} ناموفق|{n} فاشلة
+{n} waiting / paused|{n} منتظر یا متوقف|{n} في الانتظار أو متوقفة
+{n} selected|{n} انتخاب‌شده|{n} محددة
+History incomplete|تاریخچه هنوز کامل نیست|السجل غير مكتمل
+Failed items|موارد ناموفق|العناصر الفاشلة
+Waiting / paused|منتظر / متوقف|في الانتظار / متوقفة`,locales.slice(0,2));
+ put(`{total} downloads · {active} active · {waiting} waiting · {paused} paused|{total} descargas · {active} activas · {waiting} en espera · {paused} pausadas|{total} indirme · {active} etkin · {waiting} bekliyor · {paused} duraklatıldı|{total} téléchargements · {active} actifs · {waiting} en attente · {paused} en pause|{total} Downloads · {active} aktiv · {waiting} wartend · {paused} pausiert|{total} 件 · 実行中 {active} · 待機中 {waiting} · 一時停止 {paused}|다운로드 {total}개 · 진행 중 {active}개 · 대기 {waiting}개 · 일시정지 {paused}개|{total} 个下载 · {active} 个进行中 · {waiting} 个等待 · {paused} 个暂停
+{active} active|{active} activas|{active} etkin|{active} actifs|{active} aktiv|実行中 {active}|진행 중 {active}개|{active} 个进行中
+{waiting} queued · {paused} paused|{waiting} en cola · {paused} pausadas|{waiting} sırada · {paused} duraklatıldı|{waiting} en attente · {paused} en pause|{waiting} wartend · {paused} pausiert|待機中 {waiting} · 一時停止 {paused}|대기 {waiting}개 · 일시정지 {paused}개|{waiting} 个等待 · {paused} 个暂停
+{done} of {total} downloaded|{done} de {total} descargados|{total} öğeden {done} indirildi|{done} sur {total} téléchargés|{done} von {total} heruntergeladen|{total} 件中 {done} 件ダウンロード済み|{total}개 중 {done}개 다운로드|已下载 {done}/{total}
+{shown} of {total} shown|{shown} de {total} visibles|{total} öğeden {shown} gösteriliyor|{shown} sur {total} affichés|{shown} von {total} angezeigt|{total} 件中 {shown} 件表示|{total}개 중 {shown}개 표시|显示 {shown}/{total}
+{n} completed|{n} completadas|{n} tamamlandı|{n} terminés|{n} abgeschlossen|完了 {n} 件|완료 {n}개|{n} 个完成
+{n} active|{n} activas|{n} etkin|{n} actifs|{n} aktiv|実行中 {n} 件|진행 중 {n}개|{n} 个进行中
+{n} failed|{n} fallidas|{n} başarısız|{n} échoués|{n} fehlgeschlagen|失敗 {n} 件|실패 {n}개|{n} 个失败
+{n} waiting / paused|{n} en espera/pausadas|{n} bekliyor/duraklatıldı|{n} en attente/en pause|{n} wartend/pausiert|待機/一時停止 {n} 件|대기/일시정지 {n}개|{n} 个等待/暂停
+{n} selected|{n} seleccionadas|{n} seçili|{n} sélectionnés|{n} ausgewählt|選択中 {n} 件|{n}개 선택|已选择 {n} 个
+History incomplete|Historial incompleto|Geçmiş eksik|Historique incomplet|Verlauf unvollständig|履歴は未完了|기록이 불완전함|历史记录不完整`,locales.slice(2));
  // A limited dynamic vocabulary, restricted to controls that generate it.
  const localNum=(l,s)=>new Intl.NumberFormat(l,{useGrouping:false}).format(Number(s));
+ put(`Close review|بستن بازبینی|إغلاق المراجعة
+Default downloads folder|پوشهٔ پیش‌فرض دانلودها|مجلد التنزيلات الافتراضي
+Inspection unavailable.|بررسی در دسترس نیست.|الفحص غير متاح.
+Output:|خروجی:|الإخراج:
+Download {n} now|دانلود {n} مورد اکنون|تنزيل {n} الآن
+Add {n} to list|افزودن {n} مورد به فهرست|إضافة {n} إلى القائمة
+Add {n} to {name}|افزودن {n} مورد به {name}|إضافة {n} إلى {name}`,locales.slice(0,2));
  function copy(language,raw,node,attr){
   const map=maps[language];if(!map)return null;
   if(node.matches('#mini-active')&&/^\d+ active$/.test(raw)){const n=raw.match(/^\d+/)[0];return map.get('{n} active')?.replace('{n}',localNum(language,n))||null;}
@@ -967,6 +1034,13 @@ This format cannot be started later. Choose Download now explicitly or select a 
   const res=raw.match(/^Up to (\d+)p$/);if(res&&node.matches('option'))return map.get('Up to {n}p')?.replace('{n}',res[1])||null;
   const fill=(key,values)=>{let t=map.get(key);if(!t)return null;for(const [k,v] of Object.entries(values))t=t.replace('{'+k+'}',()=>v);return t;};
   const bidi=value=>'\u2068'+value+'\u2069';
+  // The format fragment is an actual edition/encoding, not interface prose.
+  if(node.closest('#next-media-batch,#next-media-panel,#next-inline-mixed-region,#add-dialog')){
+   const page=raw.match(/^Page ([\d,]+) of ([\d,]+)$/);if(page)return fill('Page {n} of {m}',{n:localNum(language,page[1].replace(/,/g,'')),m:localNum(language,page[2].replace(/,/g,''))});
+   const playlist=raw.match(/^Playlist \(([\d,]+)\)$/);if(playlist)return fill('Playlist ({n})',{n:localNum(language,playlist[1].replace(/,/g,''))});
+   const auto=raw.match(/^Auto · (.+)$/);if(auto)return fill('Auto · {format}',{format:bidi(auto[1])});
+  }
+
   if(node.closest('#queue-screen,.queue-dialog,.v3-queue-leave,.v2-switch-dialog,dialog')){
    const switchQueue=raw.match(/^Save changes for (.+) before switching to (.+)\?$/s);
    if(switchQueue)return fill('Save changes for {name} before switching to {target}?',{name:bidi(switchQueue[1]),target:bidi(switchQueue[2])});
@@ -975,6 +1049,9 @@ This format cannot be started later. Choose Download now explicitly or select a 
   }
 
   if(node.closest('#next-media-batch,#next-inline-mixed-region')||node.matches('#dialog-heading')){
+    let action=raw.match(/^Download (\d+) now$/);if(action)return fill('Download {n} now',{n:localNum(language,action[1])});
+    action=raw.match(/^Add (\d+) to (.+)$/s);if(action)return action[2]==='list'?fill('Add {n} to list',{n:localNum(language,action[1])}):fill('Add {n} to {name}',{n:localNum(language,action[1]),name:bidi(action[2])});
+
     const simple=raw.match(/^(Review (\d+) items?|Select all available \((\d+)\)|Exclude (\d+) unavailable|Apply to (\d+) media items)$/);
     if(simple){const n=simple[2]||simple[3]||simple[4]||simple[5];return fill(raw.replace(n,'{n}'),{n:localNum(language,n)})||null;}
     const named=raw.match(/^(For|Available outputs for|Actions for|Output for) (.+)$/s);

@@ -70,7 +70,7 @@ def run(page,url,design,out):
   page.evaluate('lang=>window.ywdSetLanguage(lang)',lang)
   for inspect_media in (False,True):
    if inspect_media:row('video-02').click()
-   first=page.locator('#next-mixed-back');last=panel.locator('summary').last
+   first=page.locator('#next-mixed-back');last=panel.locator('.next-batch-close')
    expect(first).to_be_visible();expect(last).to_be_visible()
    last.focus();expect(last).to_be_focused();page.keyboard.press('Tab');expect(first).to_be_focused()
    page.keyboard.press('Shift+Tab');expect(last).to_be_focused()

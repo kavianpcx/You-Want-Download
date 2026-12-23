@@ -115,6 +115,8 @@ def single_and_bulk(page, base):
     expect(dialog).not_to_be_visible()
     page.evaluate("fixture.clipboard='Project links (https://files.example/one.zip) https://files.example/two.zip'")
     page.keyboard.press('Control+Shift+v')
+    expect(dialog.locator('#paste-summary')).to_have_text('2 ready to review')
+    dialog.locator('#paste-review-toggle').click()
     expect(dialog.locator('#paste-summary')).to_have_text('2 selected')
     toggle=dialog.get_by_role('checkbox', name='Select all addable')
     toggle.press('Space')
@@ -150,7 +152,11 @@ def existing_profile(page, base):
     page.evaluate('fixture.emit()')
     assert row.evaluate("el=>el===window.originalDownloadRow"), 'identical tick replaced the active row'
     page.evaluate('fixture.jobs[0].downloaded=35;fixture.emit()')
-    expect(row.get_by_text('35%')).to_be_visible()
+    # Original compact mode merges the honest percentage into status; wide
+    # table retains the dedicated progress column. Exactly one is visible.
+    metric=row.locator('.original-compact-transfer:visible,.progress-description:visible')
+    expect(metric).to_have_count(1)
+    expect(metric).to_contain_text('35%')
     expect(row).to_be_focused(timeout=1000)
     page.locator('#action-pause').click()
     expect(row.get_by_text('Paused')).to_be_visible()
@@ -822,14 +828,19 @@ def archive_part_number_remains_visible_on_narrow_rows(page, base):
         label=page.locator(f'[data-id="multipart-{i}"] .file-text strong')
         expect(label).to_have_text(name)
         expect(label).to_have_attribute('title',name)
-        if i >= 3:
-            expect(label.locator('.multipart-suffix')).to_have_count(0)
-            continue
+        suffix=('.part01.rar','.part02.rar','.part ۴.rar','.zip.003','.r01')[i]
+        tail=label.locator('.multipart-suffix')
+        expect(tail).to_have_text(suffix)
+        expect(tail).to_have_attribute('dir','ltr')
         assert label.evaluate("""el=>{
           const prefix=el.querySelector('.multipart-prefix'),tail=el.querySelector('.multipart-suffix');
-          return prefix.scrollWidth>prefix.clientWidth && tail.getBoundingClientRect().right<=el.getBoundingClientRect().right+1;
+          const a=el.getBoundingClientRect(),b=tail.getBoundingClientRect(),p=prefix.getBoundingClientRect();
+          return prefix.scrollWidth>prefix.clientWidth && b.width>0 && b.left>=a.left-1 && b.right<=a.right+1 && Math.abs(p.right-b.left)<2;
         }"""), name
-    expect(page.locator('[data-id="failed"] .multipart-suffix')).to_have_count(0)
+    normal=page.locator('[data-id="failed"] .file-text strong')
+    expect(normal).to_have_text('Failed.zip')
+    expect(normal.locator('.multipart-suffix')).to_have_text('.zip')
+    assert normal.evaluate("""el=>Math.abs(el.querySelector('.multipart-prefix').getBoundingClientRect().right-el.querySelector('.multipart-suffix').getBoundingClientRect().left)<2""")
 
 
 def native_failure_notice_opens_unfiltered_failed_list(page, base):

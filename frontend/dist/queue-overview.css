@@ -358,7 +358,7 @@ html[data-interface-design=v2] #queues-dialog .queue-member-popover .queue-membe
 html[data-interface-design=v2] #queues-dialog .queue-member-popover .queue-member-remove:not(:disabled) svg{color:var(--text)}
 /* V2's earlier secondary-only Save rule predates the draft action hierarchy. */
 html[data-interface-design=v2] #queues-dialog[data-schedule-dirty=true] #queue-set.primary-btn:not(:disabled){
- background:var(--v2-action);color:var(--v2-on-accent);border-color:transparent;
+ background:var(--ywd-ctl-action,var(--v2-action));color:var(--v2-on-accent);border-color:transparent;
 }
-html[data-interface-design=v2] #queues-dialog[data-schedule-dirty=true] #queue-set.primary-btn:hover:not(:disabled){background:var(--v2-action-hover)}
+html[data-interface-design=v2] #queues-dialog[data-schedule-dirty=true] #queue-set.primary-btn:hover:not(:disabled){background:var(--ywd-ctl-action-hover,var(--v2-action-hover))}
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:checked) .queue-weekday-label{color:var(--text);font-weight:600}

@@ -31,6 +31,7 @@ from windows_nova_installer_upgrade import (
 )
 from windows_portable_capture import record_region, write_json
 from installer_icon_frames import check_icon_identity, save_icon_sheet
+from installer_link_info import parse_shell_link
 
 USER32 = ctypes.WinDLL("user32", use_last_error=True)
 USER32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -167,13 +168,39 @@ def shortcut_paths():
 
 def exact_link_target(path, expected):
     # resolve(strict=True) normalizes 8.3 path aliases to the real Unicode path.
-    if not path:
+    if not isinstance(path,str) or not path:
         return False
     try:
         actual=Path(path).resolve(strict=True)
         return actual==expected.resolve(strict=True) and actual.samefile(expected)
-    except OSError:
+    except (OSError,ValueError):
         return False
+
+
+def wide_link_pidl_path(pidl):
+    # pywin32's generic SHGetPathFromIDList returned ANSI bytes on hosted
+    # Windows. Never decode that lossy result into a supposedly valid target.
+    # This validated raw serialized absolute PIDL is the actual link's data;
+    # call the documented W API directly and copy out its UTF-16 path.
+    if not pidl:
+        return ""
+    module=ctypes.WinDLL("shell32",use_last_error=True)
+    getpath=module.SHGetPathFromIDListW
+    getpath.argtypes=[ctypes.c_void_p,wintypes.LPWSTR]
+    getpath.restype=wintypes.BOOL
+    source=ctypes.create_string_buffer(pidl)
+    path=ctypes.create_unicode_buffer(260)  # API requires MAX_PATH capacity
+    return path.value if getpath(ctypes.cast(source,ctypes.c_void_p),path) else ""
+
+
+def unicode_diagnostic(entry,key,value):
+    # Persist byte-valued automation diagnostics as hex only; never let a
+    # JSON serialization failure erase evidence, or treat ANSI as Unicode.
+    if isinstance(value,bytes):
+        entry[key+"_ansi_bytes_hex"]=value.hex()
+        return ""
+    entry[key]=value if isinstance(value,str) else repr(value)
+    return value if isinstance(value,str) else ""
 
 
 def verify_shortcut_targets(target, out, report):
@@ -207,30 +234,40 @@ def verify_shortcut_targets(target, out, report):
             native_path,_=native.GetPath(0)
         except pywintypes.com_error as error:
             entry["native_getpath_error"]=str(error)
-        entry["native_target"]=native_path
-        # The link may encode a namespace PIDL in addition to the LinkInfo
-        # path. Record this read-only native representation independently.
-        native_pidl=""
-        try:
-            native_pidl=shell.SHGetPathFromIDList(native.GetIDList())
-        except (pywintypes.com_error,ValueError,TypeError):
-            pass
+        native_path=unicode_diagnostic(entry,"native_target",native_path)
+        # Inspect the actual .lnk header/LinkInfo, never a reconstructed
+        # path from installer settings or an ANSI fallback. The P9 raw link
+        # contains both ANSI "???" and exact Unicode data.
+        parsed,pidl=parse_shell_link(raw.read_bytes())
+        entry["binary_link_info"]=parsed
+        native_pidl=wide_link_pidl_path(pidl)
         entry["native_pidl_target"]=native_pidl
+        entry["native_pid_api"]="SHGetPathFromIDListW"
         entry["native_path_matches"]=exact_link_target(native_path,expected)
         entry["native_pidl_matches"]=exact_link_target(native_pidl,expected)
-        assert entry["native_path_matches"] or entry["native_pidl_matches"], (label,native_path,native_pidl,expected)
-        # No shell link can pass merely because its display string resembles
-        # the filename. One native target must resolve to the actual exact file.
+        entry["unicode_link_info_matches"]=exact_link_target(parsed.get("unicode_target"),expected)
+        assert entry["native_path_matches"] or entry["native_pidl_matches"] or entry["unicode_link_info_matches"], (label,native_path,native_pidl,parsed,expected)
+        # For this genuine local long Unicode-path fixture verify the stored
+        # LinkInfo itself too, when provided; a valid PIDL may legitimately
+        # work without LinkInfo. Both user app shortcuts must subsequently
+        # actually activate the same exact executable through ShellExecute.
+        if parsed.get("unicode_target"):
+            assert entry["unicode_link_info_matches"], (label,parsed,expected)
         icon,index=native.GetIconLocation()
-        entry["native_icon_path"]=icon;entry["native_icon_index"]=index
+        icon=unicode_diagnostic(entry,"native_icon_path",icon)
+        entry["native_icon_index"]=index
+        if entry.get("native_icon_path_ansi_bytes_hex"):
+            # Never mistake nonempty ANSI bytes for a default icon. If the
+            # wrapper is lossy, require an explicit exact Unicode icon path.
+            assert exact_link_target(parsed.get("icon_location_unicode"),expected), (label,parsed,expected)
         assert index==0 and (not icon or exact_link_target(icon,expected)), (label,icon,index,expected)
         # Keep the older automation reading as a diagnostic, not as the
         # authoritative Unicode reader; don't hide any disagreement.
         try:
             legacy=wscript.CreateShortcut(str(link))
-            entry["wscript_target"]=legacy.TargetPath
-            entry["wscript_matches"]=exact_link_target(legacy.TargetPath,expected)
-            entry["wscript_icon"]=legacy.IconLocation
+            legacy_target=unicode_diagnostic(entry,"wscript_target",legacy.TargetPath)
+            entry["wscript_matches"]=exact_link_target(legacy_target,expected)
+            unicode_diagnostic(entry,"wscript_icon",legacy.IconLocation)
         except pywintypes.com_error as error:
             entry["wscript_error"]=str(error)
         assert digest(link)==entry["sha256"], "Read-only shortcut inspection changed the link"

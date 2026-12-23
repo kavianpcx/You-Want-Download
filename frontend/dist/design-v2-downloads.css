@@ -983,3 +983,27 @@ html[data-interface-design="v2"] #downloads-screen .v2-state-pill>span{
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill.held>span{
  overflow-wrap:break-word;text-wrap:balance;
 }
+
+/* P11: global actions remain reachable and named, but unavailable operations
+   do not compete optically with the Add URL primary. The target stays fixed. */
+html[data-interface-design="v2"] .v2-transfer-actions>.v2-download-action:disabled{
+ background:transparent;border-color:transparent;box-shadow:none;
+ color:var(--v2-secondary);opacity:.48;cursor:not-allowed;
+}
+html[data-interface-design="v2"] #downloads-screen .media-group-row:not([data-media-group-activity="active"]) .v2-card-transfer{
+ visibility:hidden;
+}
+html[data-interface-design="v2"] #downloads-screen .media-group-row:not([data-media-group-activity="active"]) .v2-row-stats{
+ visibility:hidden;
+}
+html[data-interface-design="v2"] #downloads-screen .media-group-row:not([data-media-group-activity="active"]) .v2-package-name{
+ grid-row:1/-1;
+}
+@media(forced-colors:active){
+ html[data-interface-design="v2"] .v2-transfer-actions>.v2-download-action:disabled{color:GrayText;opacity:1;border-color:GrayText}
+}
+/* The compact status bar's profile selector must retain the Persian
+   glyph descent; the prior 26px / 8px vertical padding clipped the label. */
+html[data-interface-design="v2"] .v2-global-status #next-traffic-mode{
+ min-block-size:28px;block-size:28px;padding-block:2px;line-height:1.4;
+}
