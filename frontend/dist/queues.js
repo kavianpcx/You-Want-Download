@@ -29,6 +29,7 @@
  function setupClock(parent,hidden,label) {
    const field=el('input','queue-clock-field');
    field.type='text';field.dir='ltr';field.inputMode='numeric';field.size=5;field.maxLength=5;
+   field.id=hidden.id+'-editor';
    field.placeholder='HH:mm';field.setAttribute('aria-label',label+' time');
    const valid=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
    field.addEventListener('input',()=>{

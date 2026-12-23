@@ -31,6 +31,17 @@ def run(page,url,design):
  page.evaluate("window.openPastedDownloads(false)")
  assert page.evaluate("window.ywdMixedBatchOpen(['https://files.example/one.zip','https://commons.wikimedia.org/wiki/File:fixture.ogv','https://media.example/unstable'],{queues:[{id:'later',name:'Later'},{id:'scheduled',name:'Scheduled',scheduledAt:'2035-10-12T08:30:00Z'},{id:'running',name:'Running',running:true}]})")
  panel=page.locator('#next-media-batch');expect(panel.get_by_role('status')).to_contain_text('3 selected')
+ # Keyboard opens the exact advanced disclosure and can select both policies.
+ more=panel.locator('summary').filter(has_text='More options');more.focus();more.press('Enter')
+ duplicates=panel.get_by_role('combobox',name='Existing files');expect(duplicates).to_be_visible();duplicates.focus()
+ # The previously focused select could be obscured by the sticky footer.
+ # Verify actual hit testing, not just DOM visibility and keyboard events.
+ assert duplicates.evaluate("e=>{let r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e}")
+ duplicates.press('End');expect(duplicates).to_have_value('keep')
+ more.focus();more.press('Enter');expect(duplicates).not_to_be_visible()
+ first=panel.get_by_role('checkbox',name='Select one.zip');first.focus();first.press('Space');expect(first).not_to_be_checked()
+ master=panel.get_by_role('checkbox',name='Select available items on this page');assert master.evaluate('(e)=>e.indeterminate');master.focus();master.press('Space');expect(master).to_be_checked();expect(first).to_be_checked()
+ assert page.evaluate('fixture.confirmRequests.length')==0
  menu=panel.locator('.next-media-timing');trigger=menu.locator('summary');preview=panel.get_by_role('button',name='Preview selected formats');confirm=panel.locator('.next-media-split>.next-primary')
  trigger.click()
  expect(menu.get_by_role('button',name='Add to list')).to_be_disabled()
@@ -61,7 +72,7 @@ def run(page,url,design):
  panel.locator('[data-entry-id=b]').get_by_role('checkbox').check()
  expect(confirm).to_be_disabled();expect(preview).to_be_disabled()
  trigger.click();menu.get_by_role('button',name='Download now').click()
- panel.get_by_text('Output options',exact=True).click();panel.get_by_role('combobox',name='Common quality').select_option('original')
+ output=panel.locator('summary').filter(has_text='Output options');output.focus();output.press('Enter');quality=panel.get_by_role('combobox',name='Common quality');expect(quality).to_be_visible();quality.focus();quality.press('End');expect(quality).to_have_value('original')
  trigger.click();expect(menu.get_by_role('button',name='Add to list')).to_be_enabled();menu.get_by_role('button',name='Add to list').click()
  preview.click();expect(confirm).to_have_text('Add 2 to list');expect(confirm).to_be_enabled()
  assert page.evaluate("fixture.previewRequests.at(-1).hold===true&&fixture.previewRequests.at(-1).choices.map(c=>c.id).join(',')==='a,b'")
@@ -75,5 +86,6 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
  with sync_playwright() as pw:
   browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
   for design in ['original','v2']:
-   page=browser.new_page(viewport={'width':1024,'height':768});run(page,f'http://127.0.0.1:{server.server_port}/',design);page.close()
+   for width,height in [(1024,768),(800,560)]:
+    page=browser.new_page(viewport={'width':width,'height':height});run(page,f'http://127.0.0.1:{server.server_port}/',design);page.close()
   browser.close()

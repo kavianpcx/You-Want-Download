@@ -177,10 +177,15 @@ def run(exe,out):
                     assert not any(c.window_text()=='Download now' and c.is_visible() and c.is_enabled() for c in descendants(w)),'Spotify incorrectly offers protected media download'
                     shot('spotify-metadata-only');case['spotify_no_download']='pass'
                     send_keys('{ESC}',pause=.12)
-                    nav('Settings');act('Downloads',('TabItem','Button'))
-                    # No remote source extraction and no tool download/install in this lane.
-                    act('Optional media components',disclosure);text_found('yt-dlp')
+                    nav('Settings')
+                    # Original also exposes a Downloads menubar Button; choose
+                    # the actual settings TabItem, as the independent theme
+                    # gallery did successfully on this exact P2 build.
+                    act('Downloads',('TabItem',))
                     try:
+                        control('Default download action',('ComboBox',))
+                        # No remote source extraction or tool download/install.
+                        act('Optional media components',disclosure);text_found('yt-dlp')
                         control('Review install',('Button',));shot('optional-media-component-status-no-install');text_found('FFmpeg')
                     except Exception:
                         shot('optional-component-control-not-found-diagnostic')

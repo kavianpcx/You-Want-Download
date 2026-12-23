@@ -515,7 +515,7 @@ html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-c
 .media-group-child .file-text{padding-inline-start:5px}
 html[data-interface-design="v2"] .media-group-row .v2-package-title{padding-inline:6px}
 html[data-interface-design="v2"] #downloads-screen .media-group-row .v2-card-transfer{visibility:visible}
-.media-output-detail{color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:8px;max-width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:16px;overflow:auto}
+.media-output-detail{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;max-width:min(480px,calc(100vw - 32px));max-height:calc(100vh - 32px);padding:16px;overflow:auto}
 .media-output-detail::backdrop{background:#0007}
 .media-output-detail h2{margin:0 0 12px;font-size:17px}
 .media-output-detail-body{overflow-wrap:anywhere;line-height:1.55}

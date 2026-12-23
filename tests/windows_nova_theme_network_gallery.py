@@ -72,14 +72,22 @@ def capture(exe, root):
                                 label = c.window_text()
                                 if label == 'Save and leave' and c.element_info.control_type == 'Button':
                                     return (c, True)
-                                if label == 'Search downloads' and c.element_info.control_type == 'Edit':
+                                if flag == 'original' and label == 'Search downloads' and c.element_info.control_type == 'Edit':
+                                    search = (c, False)
+                                # Product v3 intentionally removes the duplicate local
+                                # search field in V2. Exact P2 accessibility receipts
+                                # expose the Downloads grid and Add URL after navigation.
+                                if flag == 'v2' and label == 'Downloads' and c.element_info.control_type == 'DataGrid':
                                     search = (c, False)
                             return search
-                        _, blocked = wait(next_control, 'Neither download search nor save confirmation appeared', 8)
+                        _, blocked = wait(next_control, 'Neither downloads workspace nor save confirmation appeared', 8)
                         if blocked:
                             invoke('Save and leave', ('Button',))
-                        search=pick(win,'Search downloads',('Edit',),False,8)
-                        assert search.is_enabled(), 'Downloads remains blocked by a dialog'
+                        readiness = (('Search downloads', ('Edit',)) if flag == 'original'
+                                     else ('Downloads', ('DataGrid',)))
+                        ready=pick(win,readiness[0],readiness[1],False,8)
+                        assert ready.is_enabled(), 'Downloads remains blocked by a dialog'
+                        assert pick(win,'Add URL',('Button',),False,8).is_enabled()
                         if blocked:
                             # The real Settings saved toast expires after 2.8s.
                             # Record steady-state pages instead of masking the queue footer.
@@ -157,7 +165,8 @@ def capture(exe, root):
                             if flag=='original':
                                 pick(win,'Files in the queue',('Text','Heading','Header','TabItem','Button'),False,8)
                                 pick(win,'Schedule',('Text','Heading','Header','TabItem','Button'),False,8)
-                            pick(win,'Start time',('Edit',),True,8)
+                            from windows_queue_clock_controls import find_clock
+                            wait(lambda: all(find_clock(win,kind) is not None for kind in ('start','stop')), 'Native clock fields unavailable', 8)
                             snapshot(display_key,'Queue-Details')
                         except Exception as error:
                             errors.append({'interface':folder,'theme':key,'error':str(error)})

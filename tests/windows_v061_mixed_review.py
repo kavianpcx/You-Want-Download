@@ -168,12 +168,22 @@ def run(exe,out):
                         wait(lambda:element_visible(w,'1 unavailable',('Text','Group','StatusBar'),True),'Unavailable resolver result was not counted separately',25)
                     def choose_destination():
                         focus_native(w,'Save to (optional)',('Edit',));send_keys('^a',pause=.1);clipboard(w,str(other));send_keys('^v{TAB}',pause=.12)
+                    def open_disclosure(label, child):
+                        # Native details remain collapsed until the actual
+                        # keyboard-focused summary is activated. ScrollItem +
+                        # clicking a cached rectangle can land on the sticky
+                        # footer and leave the disclosure closed.
+                        if not element_visible(w,child,('ComboBox','Button')):
+                            focus_native(w,label,('Button','Group','Text','Custom','TreeItem'))
+                            send_keys('{ENTER}',pause=.12)
+                        return focus_native(w,child,('ComboBox','Button'))
                     def choose_keep_names():
-                        native_control(w,'More options',('Button','Group','Text','Custom','TreeItem')).click_input()
-                        box=native_control(w,'Existing files',('ComboBox','Button'));box.click_input();time.sleep(.15)
-                        choice=element_visible(w,'Download again with unique filename',('ListItem','MenuItem','Text'))
-                        if choice:choice.click_input()
-                        else:send_keys('{END}{ENTER}',pause=.12)
+                        box=open_disclosure('More options','Existing files')
+                        send_keys('%{DOWN}{END}{ENTER}',pause=.15)
+                        # The exact fixture has two same-name signed links. The
+                        # independent five-output checks below prove the keep
+                        # policy, never a skipped or overwritten output.
+                        assert_no_admission(db,download,server)
                     r=w.rectangle();movie=evidence/'mixed-review-cancel-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
                         review();assert_no_admission(db,download,server);shot('01-reviewed-no-jobs')
@@ -190,14 +200,15 @@ def run(exe,out):
                         # unconfirmed review, never a submitted transfer.
                         for attempt in range(1,4):
                             review();choose_destination();choose_keep_names()
-                            box=focus_native(w,'Select '+origin+'/archive.zip',('CheckBox',));assert box.get_toggle_state()==1;send_keys('{SPACE}',pause=.12)
-                            assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==0
-                            activate('Select all reviewed available')
-                            assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==1
+                            box=focus_native(w,'Select archive.zip',('CheckBox',));assert box.get_toggle_state()==1;send_keys('{SPACE}',pause=.12)
+                            assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==0
+                            master=focus_native(w,'Select available items on this page',('CheckBox',));assert master.get_toggle_state()==2
+                            send_keys('{SPACE}',pause=.12)
+                            assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==1
+                            assert native_control(w,'Select available items on this page',('CheckBox',)).get_toggle_state()==1
                             # Native focus avoids clicking a clipped select
                             # through the V2 sticky footer.
-                            activate('Output options') if element_visible(w,'Output options',('Button',)) else native_control(w,'Output options',('Group','Text','Custom','TreeItem')).click_input()
-                            focus_native(w,'Common quality',('ComboBox','Button'))
+                            open_disclosure('Output options','Common quality')
                             send_keys('%{DOWN}{END}{ENTER}',pause=.15)
                             activate('Preview selected formats')
                             assert_no_admission(db,download,server);assert not list(other.iterdir())

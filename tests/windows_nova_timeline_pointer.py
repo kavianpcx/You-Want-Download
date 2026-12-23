@@ -13,6 +13,7 @@ from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 
 from windows_design_v2_qa import pick, wait
+from windows_queue_clock_controls import find_clock, clock_value
 from windows_portable_capture import record_region
 from windows_premium_compact_queue import install_fixture, QID, QUEUE
 
@@ -68,9 +69,7 @@ def verify(exe, out, mode):
                         if r.width()>10 and r.height()>10 and area.left<r.left<r.right<area.right and area.top<r.top<r.bottom<area.bottom:
                             return x
             def accessible_clock_controls():
-                names={x.window_text() for x in w.descendants()
-                       if x.element_info.control_type=="Edit" and x.is_enabled()}
-                return {"Start time","End time"}.issubset(names)
+                return all(find_clock(w,kind) is not None for kind in ('start','stop'))
             def selected_tab(name, other):
                 control=tab_control(name);opposite=tab_control(other)
                 if control is None or opposite is None:return None
@@ -100,6 +99,25 @@ def verify(exe, out, mode):
             states.append(wait(lambda:selected_tab("Schedule","Files in the queue"),
                                "Actual Schedule-tab pointer click did not select Schedule and expose both clocks",12))
             w.capture_as_image().save(out/(mode+"-schedule-tab-pointer.png"))
+            # Validate the actual editable HH:mm controls, independently of
+            # their slider and label wrappers. Input and read back through
+            # native UIA; restore the initial values before pointer tests.
+            for kind,initial,changed,slider_name in (
+                ('start','08:30','08:31','Start time'),
+                ('stop','14:00','14:01','Stop time')):
+                field=wait(lambda:find_clock(w,kind),f"Native {kind} clock Edit missing",8)
+                assert clock_value(field)==initial, (kind,clock_value(field))
+                for target in (changed,initial):
+                    field=wait(lambda:find_clock(w,kind),f"Native {kind} clock Edit missing before typing",8)
+                    field.click_input()
+                    send_keys('^a'+target,with_spaces=True,pause=.05)
+                    wait(lambda:clock_value(find_clock(w,kind))==target,
+                         f"Native {kind} clock did not read back {target}",8)
+                    hours,minutes=map(int,target.split(':'))
+                    wait(lambda:any(round(x.iface_range_value.CurrentValue)==hours*60+minutes
+                                    for x in w.descendants(control_type='Slider') if x.window_text()==slider_name),
+                         f"Native {kind} clock did not update its timeline marker",8)
+            assert saved()==("08:30","14:00"),"Editing must not persist the schedule before Save"
             # Verify actual keyboard tab navigation, not a second click.
             wait(lambda:tab_control("Schedule"),"Schedule tab unavailable for keyboard",8).set_focus()
             send_keys("{RIGHT}")
@@ -268,10 +286,10 @@ def verify(exe, out, mode):
                 try:
                     w.capture_as_image().save(out/(mode+'-timeline-failed-state.png'))
                     (out/(mode+'-timeline-failure-uia.json')).write_text(json.dumps([{
-                        'name':x.window_text(),'type':x.element_info.control_type,'rectangle':str(x.rectangle()),
+                        'name':x.window_text(),'uia_name':x.element_info.name,'automation_id':x.element_info.automation_id,'type':x.element_info.control_type,'rectangle':str(x.rectangle()),
                         'visible':x.is_visible(),'enabled':x.is_enabled(),
                         'selection':tab_state(x) if x.window_text() in ('Schedule','Files in the queue') else None
-                    } for x in w.descendants() if x.window_text() in ('Schedule','Files in the queue','Start time','End time','Start time','Stop time','Move scheduled interval','Save schedule')],indent=2),encoding='utf-8')
+                    } for x in w.descendants() if x.element_info.control_type=='Edit' or x.window_text() in ('Schedule','Files in the queue','Start time','End time','Start time','Stop time','Move scheduled interval','Save schedule')],indent=2),encoding='utf-8')
                 except Exception:pass
             raise
         finally:

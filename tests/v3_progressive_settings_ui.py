@@ -26,7 +26,12 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
    p.goto(f'http://127.0.0.1:{server.server_port}/?existing')
    expect(p.locator('[data-id=older]')).to_be_visible()
    p.locator('[data-view=settings]').click();p.locator('[data-settings-tab=downloads]').click()
-   timing=p.locator('#v3-default-download-timing');expect(timing).to_have_value('now');timing.select_option('list')
+   timing=p.locator('#v3-default-download-timing');expect(timing).to_have_value('now')
+   for width,height in ((1440,900),(800,560)):
+    p.set_viewport_size({'width':width,'height':height})
+    r=timing.bounding_box();assert r['width']>=145 and r['x']+r['width']<=width+1,(design,width,r)
+    p.screenshot(path=str(OUT/f'{design}-timing-{width}.png'))
+   timing.select_option('list')
    assert p.evaluate("localStorage.getItem('ywd.v3.defaultDownloadTiming')")=='list'
    p.reload();expect(p.locator('[data-id=older]')).to_be_visible()
    p.locator('[data-view=settings]').click();p.locator('[data-settings-tab=downloads]').click();expect(timing).to_have_value('list')

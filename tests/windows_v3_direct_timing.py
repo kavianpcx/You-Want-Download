@@ -2,7 +2,7 @@
 No renderer injection. Native UIA action + persisted IDs + request and byte checks.
 Does not substitute an ordinary direct file for delayed media/provider verification.
 """
-import argparse, ctypes, json, os, subprocess, tempfile, time
+import argparse, ctypes, json, os, stat, subprocess, tempfile, time
 from pathlib import Path
 from hashlib import sha256
 import win32api
@@ -13,6 +13,33 @@ from windows_next_wikimedia_qa import seed, focus_native, element_visible
 from windows_next_mediajobs_qa import read_shared_json
 from windows_portable_capture import NativeManifest, require_expected_receipt, write_json
 from windows_v061_mixed_review import running_fixture, PAYLOADS
+
+def destination_inventory(destination):
+    """Report top-level data and owned-cache children without following aliases."""
+    def describe(path):
+        info=path.lstat()
+        reparse=bool(getattr(info,'st_file_attributes',0)&getattr(stat,'FILE_ATTRIBUTE_REPARSE_POINT',0))
+        kind='alias' if reparse or stat.S_ISLNK(info.st_mode) else 'directory' if stat.S_ISDIR(info.st_mode) else 'file' if stat.S_ISREG(info.st_mode) else 'other'
+        return {'name':path.name,'kind':kind,**({'bytes':info.st_size} if kind=='file' else {})}
+    inventory=[]
+    for path in sorted(destination.iterdir(),key=lambda entry:entry.name):
+        entry=describe(path)
+        # Production retains its shared parent directory but removes each
+        # completed job's owned child and all part/marker files. No symlink,
+        # junction, extra file, or nested cache directory is accepted.
+        if path.name=='.ywd-cache' and entry['kind']=='directory':
+            entry['children']=[describe(child) for child in sorted(path.iterdir(),key=lambda child:child.name)]
+        inventory.append(entry)
+    return inventory
+
+def clean_destination(inventory):
+    expected={'archive.zip','tone.wav'}
+    ordinary={entry['name'] for entry in inventory if entry['kind']=='file'}
+    if ordinary!=expected:
+        return False
+    return all((entry['kind']=='file' and entry['name'] in expected) or
+               (entry['name']=='.ywd-cache' and entry['kind']=='directory' and entry.get('children')==[])
+               for entry in inventory)
 
 def run(exe,out):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':
@@ -101,7 +128,20 @@ def run(exe,out):
                     case['held']=bytecheck(output,'/archive.zip')
                     case['held_restart_zero_request']=True
                     case['requests']=[dict(e) for e in server.events]
-                    assert sorted(x.name for x in destination.iterdir())==['archive.zip','tone.wav'],'Unexpected output or temporary residue'
+                    try:case['destination_before_cleanup_wait']=destination_inventory(destination)
+                    except OSError as exc:case['destination_before_cleanup_wait']={'scan_error':str(exc)}
+                    def cleanup_drained():
+                        inventory=destination_inventory(destination)
+                        case['destination_after_cleanup_wait']=inventory
+                        receipts=read_shared_json(db).get('temporaryCleanup',[])
+                        case['pending_cleanup_receipts']=[entry.get('id') for entry in receipts]
+                        # Completion is persisted before the asynchronous
+                        # receipt-based cleanup worker runs. Its bounded lock
+                        # retries total 5.25 seconds; allow scheduling margin.
+                        return not receipts and clean_destination(inventory)
+                    wait(cleanup_drained,'Unexpected output or temporary residue after cleanup deadline',15)
+                    case['destination_cleanup_verified']=True
+                    assert bytecheck(now,'/tone.wav')==case['now'] and bytecheck(output,'/archive.zip')==case['held'],'Cleanup changed output bytes'
                     shot(w,'06-explicit-start-completed')
                     case['status']='pass';write_json(out/'run-notes.json',report)
                 except Exception as exc:

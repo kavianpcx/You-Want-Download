@@ -32,6 +32,9 @@ from pywinauto.keyboard import send_keys
 import win32clipboard
 import win32con
 
+sys.path.insert(0,sys.argv[3])
+from windows_queue_clock_controls import find_clock
+
 exe, evidence = map(Path, sys.argv[1:3])
 first_name, second_name = "batch-keep.bin", "batch-skip.bin"
 slow_name = "row-pause-resume.bin"
@@ -695,16 +698,17 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
             screenshot(queue_window, "windows-new-empty-queue.png")
             pick(queue_window, "Schedule", {"TabItem", "Button"}, timeout=30).click_input()
             pick(queue_window, "Start downloads at", {"CheckBox"}, timeout=30).click_input()
-            start_hour = pick(queue_window, "Start time", {"Edit"}, timeout=30)
+            start_hour = wait_for(lambda:find_clock(queue_window,"start"),"Start clock Edit unavailable",30)
             # Original in-window details may require vertical scrolling at
             # hosted desk size, unlike the retired standalone companion.
             mid = start_hour.rectangle().mid_point()
             mouse.scroll(coords=(mid.x, mid.y), wheel_dist=-2)
             pick(queue_window, "Stop downloads at", {"CheckBox"}, timeout=30).click_input()
-            pick(queue_window, "End time", {"Edit"}, timeout=30)
+            wait_for(lambda:find_clock(queue_window,"stop"),"Stop clock Edit unavailable",30)
             assert snapshot_requests() == before_queue, "Viewing schedule initiated a transfer"
             screenshot(queue_window, "windows-queue-schedule.png")
             pick(queue_window, "Back to Queues", {"Button"}, timeout=30).click_input()
+            pick(queue_window, "Discard", {"Button"}, timeout=15).click_input()
             pick(queue_window, "Open queue: Later", {"Button"}, timeout=30)
             assert window.exists() and app.poll() is None and snapshot_requests() == before_queue
             print("PASS Windows queue overview, creation, details, schedule and back without starting transfers", flush=True)
@@ -841,5 +845,5 @@ with tempfile.TemporaryDirectory(prefix="ywd-batch-ui-", ignore_cleanup_errors=T
                 app.wait(timeout=10)
             server.shutdown()
             server_thread.join(timeout=3)
-'@ | & python - $exe $out
+'@ | & python - $exe $out $PSScriptRoot
 if ($LASTEXITCODE -ne 0) { throw "Windows batch UI smoke failed (exit $LASTEXITCODE)" }

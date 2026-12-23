@@ -822,3 +822,12 @@ html[data-theme=matrix]:not([data-interface-design=v2]) #settings-screen :is(.ap
 .next-rule-sample-details>summary{cursor:pointer;padding:7px 0}
 .next-rule-sample-details:not([open])>:not(summary){display:none}
 .next-rule-sample-details[open]>.next-field{margin-block:8px}
+
+/* P2 native 1440x900 screenshots showed the full timing action clipped
+   by the shared 110px short numeric-select width in both interfaces. */
+html #settings-screen .setting-card>#v3-default-download-timing{
+ inline-size:min(175px,45%);min-inline-size:145px;max-inline-size:100%;flex:0 0 auto
+}
+@media(max-width:540px){
+ html #settings-screen .setting-card>#v3-default-download-timing{inline-size:100%;min-inline-size:0}
+}

@@ -56,6 +56,7 @@ jobs:
           python tests/v061_folder_select_ui.py
           python tests/v061_collections_rules_ui.py
           python tests/v3_queue_density_ui.py
+          python tests/v3_queue_native_clock_locator_contract.py
           python tests/v3_queue_sidebar_leave_ui.py
           python tests/v3_progressive_settings_ui.py
           python tests/v3_library_contract_ui.py

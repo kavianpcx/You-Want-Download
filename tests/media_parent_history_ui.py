@@ -12,12 +12,14 @@ from next_media_jobs_ui import JOBS
 BASE=Path(__file__).resolve().parents[1]
 PARENTS=r'''
 fixture.jobs.push(
+ {id:'second-owned-source',fileName:'second-video.mp4',url:'https://files.example/other.mp4',status:'completed',downloaded:100,total:100,publicMedia:true,mediaIdentity:'second-source'},
  {id:'owned-source',fileName:'source.mp4',url:'https://files.example/source.mp4',status:'downloading',downloaded:100,total:200,publicMedia:true,mediaIdentity:'matching-source'},
  {id:'orphan-source',fileName:'orphan.mp4',url:'https://files.example/orphan.mp4',status:'completed',downloaded:100,total:100,publicMedia:true,mediaIdentity:'orphan'},
  {id:'wrong-source',fileName:'wrong.mp4',url:'https://files.example/wrong.mp4',status:'completed',downloaded:100,total:100,publicMedia:true,mediaIdentity:'wrong-identity'}
 );
 fixture.mediaJobs=[{id:'durable-parent',title:'Authorized processed media',state:'downloading',downloadedBytes:100,totalBytes:200,canCancel:true,destination:'/safe/result.flac',
- children:[{id:'owned-source',identity:'matching-source',state:'downloading'}, {id:'wrong-source',identity:'not-matching',state:'completed'}]}];
+ children:[{id:'owned-source',identity:'matching-source',state:'downloading'}, {id:'wrong-source',identity:'not-matching',state:'completed'}]},
+ {id:'second-parent',title:'Second processed media',state:'completed',receipt:{sizeBytes:123},destination:'/safe/second.mp4',children:[{id:'second-owned-source',identity:'second-source',state:'completed'}]}];
 // Raw source child was intentionally placed in explicit collections and
 // matches the smart filter. Unvalidated/orphan source items remain ordinary.
 fixture.collections.push({id:'manual-media',name:'Manual media records',kind:'manual',jobIds:['owned-source','orphan-source','wrong-source']},{id:'smart-media',name:'Smart video records',kind:'smart',rule:{fileTypes:['video']},jobIds:[]});
@@ -42,7 +44,7 @@ def run(p,url,design):
  expect(parent).to_contain_text('result.flac')
  expect(p.locator('#next-media-parent-history')).to_have_count(0)
  expect(p.locator('[data-view=media]')).to_have_count(0)
- expect(p.locator('#cnt-all')).to_have_text('6')
+ expect(p.locator('#cnt-all')).to_have_text('7')
  expect(p.locator('#cnt-downloading')).to_have_text('2')
  expect(p.locator('[data-id=owned-source]')).to_have_count(0)
  expect(p.locator('[data-id=orphan-source]')).to_be_visible()
@@ -50,9 +52,29 @@ def run(p,url,design):
  parent.get_by_role('button',name='More actions for result.flac').click()
  d=p.locator('.media-output-detail');expect(d).to_be_visible()
  d.get_by_text('Source transfers',exact=True).click()
- expect(d).to_contain_text('source.mp4')
+ expect(d.locator('details').filter(has=p.get_by_text('Source transfers',exact=True)).locator('p')).to_be_visible()
+ expect(d.locator('details').filter(has=p.get_by_text('Source transfers',exact=True)).locator('p')).to_contain_text('source.mp4')
+ assert d.evaluate("e=>{const c=getComputedStyle(e).backgroundColor;return /^rgb\\(/.test(c)||/^rgba\\([^,]+,[^,]+,[^,]+, 1\\)$/.test(c)}"), 'Logical output dialog must have an opaque themed surface'
  assert p.get_by_role('checkbox',name='Select source.mp4',exact=True).count()==0
  d.get_by_role('button',name='Close',exact=True).click()
+ # Opening a different media parent's inspector must never inherit an open
+ # disclosure from the preceding job. Check actual visibility, not hidden DOM.
+
+ second=p.locator('[data-id="media-output:second-parent"]');expect(second).to_be_visible()
+ expect(p.locator('[data-id=second-owned-source]')).to_have_count(0)
+ second.get_by_role('button',name='More actions for second.mp4').click()
+ expect(d.locator('details').filter(has=p.get_by_text('Source transfers',exact=True))).not_to_have_attribute('open','')
+ expect(d.get_by_text('second-video.mp4',exact=False)).not_to_be_visible()
+ d.get_by_text('Source transfers',exact=True).click()
+ expect(d.get_by_text('second-video.mp4',exact=False)).to_be_visible()
+ expect(d.get_by_text('source.mp4',exact=False)).to_have_count(0)
+ if os.environ.get('YWD_MEDIA_DISCLOSURE_EVIDENCE'):
+  p.screenshot(path=str(Path(os.environ['YWD_MEDIA_DISCLOSURE_EVIDENCE'])/(design+'-second-parent.png')),animations='disabled')
+ d.get_by_role('button',name='Close',exact=True).click()
+ second.get_by_role('button',name='More actions for second.mp4').click()
+ expect(d.get_by_text('second-video.mp4',exact=False)).not_to_be_visible()
+ d.get_by_role('button',name='Close',exact=True).click()
+
  parent.get_by_role('button',name='Cancel job result.flac').click()
  expect(parent).to_contain_text('Cancelled')
  expect(p.locator('#cnt-error')).to_have_text('1')
@@ -65,7 +87,7 @@ def run(p,url,design):
  p.locator('[data-view=completed]').first.click();expect(parent).to_have_count(0)
  p.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'completed',receipt:{sizeBytes:1974},canCancel:false,canRetry:false}")
  p.locator('[data-view=all]').first.click();expect(parent).to_contain_text('Completed')
- expect(p.locator('#cnt-completed')).to_have_text('4')
+ expect(p.locator('#cnt-completed')).to_have_text('5')
  p.locator('[data-view=completed]').first.click();expect(parent).to_be_visible()
  p.locator('[data-view=all]').first.click()
  assert p.locator('[data-id=owned-source]').count()==0

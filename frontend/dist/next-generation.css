@@ -389,3 +389,6 @@ html[data-interface-design=v2] #add-dialog.next-inline-mixed[open]{width:min(840
 .next-batch-footer .next-field select{flex:1}
 .next-batch-footer .next-field[hidden]{display:none}
 .next-batch-footer .next-media-timing-menu{bottom:100%;z-index:10}
+
+/* Keep focus and ordinary scrollIntoView away from the sticky batch footer. */
+#next-inline-mixed-region{scroll-padding-block-end:var(--next-batch-footer-inset,112px)}

@@ -186,7 +186,7 @@ def locate_card_action(w,title,label):
 
 
 def locate_readonly_source(w, filename):
-    # Disclosure is now a read-only technical list within parent cards.
+    # Disclosure is a read-only technical list in the logical output dialog.
     # Require the visible source name and no destructive selection control.
     assert not any(c.window_text()=='Select '+filename for c in w.descendants(control_type='CheckBox'))
     attempts=0
@@ -204,12 +204,13 @@ def locate_readonly_source(w, filename):
             rect=control.rectangle()
             if control.is_visible() and rect.width()>0 and rect.height()>0 and bounds.top<=rect.top<rect.bottom<=bounds.bottom-22:
                 return control
-        # The technical child list is deliberately inside the parent pane.
-        # Wheel there rather than the independent ordinary download table.
-        disclosures=[c for c in w.descendants(control_type='Button') if c.window_text()=='Hide source transfers' and c.is_visible()]
+        # Wheel inside the actual output dialog below its disclosure summary,
+        # never over the independent ordinary download table. Native UIA gives
+        # the HTML summary a stable name in both collapsed and expanded states.
+        disclosures=[c for c in w.descendants(control_type='Button') if c.window_text()=='Source transfers' and c.is_visible()]
         if disclosures:
             r=disclosures[0].rectangle()
-            mouse.scroll(coords=(max(bounds.left+280,r.left-180),min(bounds.bottom-40,r.bottom+55)),wheel_dist=-2 if attempts%6>=3 else 2)
+            mouse.scroll(coords=((r.left+r.right)//2,min(bounds.bottom-40,r.bottom+30)),wheel_dist=-2 if attempts%6>=3 else 2)
         return None
     return wait(locate,f'Native disclosed read-only source missing: {filename}',15)
 
@@ -350,9 +351,14 @@ def run(exe,out):
                     for record in records.values():
                         click(w,'More actions for '+record['output'].name,('Button',),False,15)
                         click(w,'Source transfers',('Button',),False,10)
-                        for source in record['originals']:
-                            locate_readonly_source(w,source['path'].name)
-                        shot(w,'main-history-source-transfers-'+record['mode'])
+                        try:
+                            for source in record['originals']:
+                                locate_readonly_source(w,source['path'].name)
+                            shot(w,'main-history-source-transfers-'+record['mode'])
+                        except Exception as exc:
+                            report['cases'][interface].append(dict(disclosure='fail',mode=record['mode'],error=str(exc),uia_visible_text=[(c.element_info.control_type,c.window_text()) for c in w.descendants() if c.is_visible() and c.window_text()][:180]))
+                            shot(w,'main-history-source-transfers-failure-'+record['mode'])
+                            raise
                         click(w,'Close',('Button',),False,10)
                     report['cases'][interface].append(dict(main_history_parent_and_disclosure='pass'))
                 finally:

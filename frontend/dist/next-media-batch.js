@@ -114,7 +114,7 @@
   const source=field('Media URLs',linksInput);source.classList.add('next-batch-standalone');const controls=n('div');controls.className='next-batch-controls';const masterField=n('label');masterField.className='next-batch-master';masterField.append(master,n('span','Select this page'));controls.append(search,masterField,all,clear,summary,list,prev,next,retry);
   panel.append(source,analyze,cancel,controls,settings,footer);host.append(panel)
  }
- function restoreInline(){if(!inline||submitting)return false;const previous=inline;inline=null;serial++;clearTimeout(poll);if(snapshot&&['resolving','review','cancelling'].includes(snapshot.state))void call('CancelMediaBatch',snapshot.token).catch(()=>{});snapshot=null;selected.clear();invalidate();previous.host.append(panel);panel.open=false;panel.classList.remove('next-mixed-batch');previous.dialog.classList.remove('next-inline-mixed');previous.region.remove();previous.heading.textContent=previous.headingText;previous.description.textContent=previous.descriptionText;previous.onBack?.();return true}
+ function restoreInline(){if(!inline||submitting)return false;const previous=inline;previous.footerObserver?.disconnect();inline=null;serial++;clearTimeout(poll);if(snapshot&&['resolving','review','cancelling'].includes(snapshot.state))void call('CancelMediaBatch',snapshot.token).catch(()=>{});snapshot=null;selected.clear();invalidate();previous.host.append(panel);panel.open=false;panel.classList.remove('next-mixed-batch');previous.dialog.classList.remove('next-inline-mixed');previous.region.remove();previous.heading.textContent=previous.headingText;previous.description.textContent=previous.descriptionText;previous.onBack?.();return true}
  window.ywdResetClosedBatchReview=()=>!inline||inline.dialog.open?false:restoreInline();
  window.ywdMediaBatchSubmitting=()=>Boolean(inline&&submitting);
  window.ywdMixedBatchOpen=(urls,options={})=>{
@@ -125,7 +125,7 @@
   panel.classList.add('next-mixed-batch');dialog.classList.add('next-inline-mixed');form.append(region);heading.textContent='Review files and media';description.textContent='Choose items and review available media formats. Nothing starts until confirmation.';
   destination.value=options.directory||'';queue.replaceChildren(new Option('Choose queue',''));for(const q of options.queues||[])queue.append(new Option(q.name,q.id));queue.value=options.queueId||options.timing?.queueId||'';timing=['list','queue'].includes(options.timing?.mode)?options.timing.mode:options.queueId?'queue':'now';
   duplicates.value='';priority.value='normal';panel.open=true;linksInput.value=urls.join('\n');back.focus();void start(urls,options.token||'',options);
-  const owner=inline;dialog.addEventListener('close',()=>{if(owner===inline&&!dialog.open)restoreInline()},{once:true});return true
+  const owner=inline;const setFooterInset=()=>region.style.setProperty('--next-batch-footer-inset',`${Math.ceil(footer.getBoundingClientRect().height)+12}px`);setFooterInset();const footerObserver=new ResizeObserver(setFooterInset);footerObserver.observe(footer);owner.footerObserver=footerObserver;dialog.addEventListener('close',()=>{if(owner===inline&&!dialog.open)restoreInline()},{once:true});return true
  };
  window.ywdMediaBatchOpen=(urls,token='',meta={})=>window.ywdMixedBatchOpen(urls,{...meta,token,queues:meta.queues||state.queues||[]});
  setTimeout(mount,0);window.addEventListener('ywd:interface-ready',mount,{once:true});
