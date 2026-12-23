@@ -169,6 +169,31 @@ def paste_media_link(w,db,download,case):
         assert state=={'state':'edit','value':''},'Pasted URL not verified; refusing repeat with nonempty or unknown input: '+repr(state)
     raise AssertionError('Native Paste links remained demonstrably empty after two focused clipboard attempts')
 
+def open_inline_media_review(w,db,download,case):
+    """Wait for asynchronous link classification, not a stale fallback label.
+
+    The pasted Edit value can be available before the debounced classification
+    exposes the selected-media action. Never guess a legacy Continue control
+    or activate a download to compensate. One verified action only.
+    """
+    def classified():
+        if element_visible(w,'Edit link',('Button',)) is not None:
+            return 'inline'
+        action=element_visible(w,'Configure selected media',('Button',))
+        if action is not None and action.is_enabled():
+            return 'configure'
+        return None
+    state=wait(classified,'Pasted link did not expose a classified media review action',30)
+    assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Classification created an unconfirmed download'
+    case['classification_state']=state
+    if state=='configure':
+        action=focus_native(w,'Configure selected media')
+        case['classification_action']={'name':action.window_text(),'actual_keyboard_focus':True}
+        send_keys('{ENTER}',pause=.12)
+    wait(lambda:element_visible(w,'Edit link',('Button',)),
+         'Pasted media link did not transition within the Add URL dialog',30)
+    assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Media inspection created an unconfirmed download'
+
 def select_original(w,case):
     # Select the actual publisher OGV representation, not a generic Original
     # preference alias. Its explicit label and codec detail are known from
@@ -249,10 +274,7 @@ def run(exe,out,held_mode=False):
                     r=w.rectangle();movie=evidence/'02-inspect-select-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
                         paste_media_link(w,db,download,case)
-                        if not element_visible(w,'Edit link',('Button',)):
-                            label='Configure selected media' if element_visible(w,'Configure selected media',('Button',)) is not None else 'Continue';focus_native(w,label);send_keys('{ENTER}',pause=.12)
-                        wait(lambda:element_visible(w,'Edit link',('Button',)),
-                             'Pasted media link did not transition within the Add URL dialog',30)
+                        open_inline_media_review(w,db,download,case)
                         case['inline_media_review']='pass'
                         details=wait(lambda:element_visible(w,'More options',('Button','Group','Text','Custom','TreeItem')),'Actual source did not expose advanced stream disclosure',45)
                         details.click_input()

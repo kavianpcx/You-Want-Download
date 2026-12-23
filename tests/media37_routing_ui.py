@@ -13,7 +13,7 @@ FIXTURE = r"""
 window.routeCalls=[];
 window.directCalls=[];
 window.pendingClasses=[];
-window.go.main.App.ReviewPastedLinks = async text=>{const seen=new Set();return text.trim().split(/\s+/).map(url=>{let status=!/^https?:/.test(url)?'invalid':seen.has(url)?'duplicate':'valid';seen.add(url);return {url,status}})};
+window.go.main.App.ReviewPastedLinks = async text=>{const seen=new Set();return text.trim().split(/\s+/).map(url=>{let status=!/^https?:/.test(url)?'unsupported':seen.has(url)?'duplicate':'valid';seen.add(url);return {url,status}})};
 fixture.mixedRequests=[];fixture.mixedConfirmations=[];fixture.mixedCancels=[];fixture.batchSnapshot=null;
 const batchRow=(url,i)=>{const direct=!url.includes('media.example'),bad=url.includes('unavailable');return {id:'item-'+(i+1),direct,url,position:i+1,status:bad?'unavailable':'ready',message:bad?'Fixture source unavailable':'',result:{title:direct?'':url.split('/').pop(),formats:direct||bad?[]:[{id:'video1',mode:'video-audio',downloadable:true,label:'Video MP4'},{id:'audio1',mode:'audio-only',downloadable:true,label:'Audio M4A'}]}}};
 Object.assign(window.go.main.App,{
@@ -69,7 +69,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             field.fill(entered)
             expect(page.locator('#paste-start')).to_contain_text('Review files and media')
             expect(page.locator('#paste-rows li').nth(1)).to_contain_text('Media link')
-            expect(page.locator('#paste-rows li').nth(2)).to_contain_text('Invalid link')
+            expect(page.locator('#paste-rows li').nth(2)).to_contain_text('Unsupported link')
             expect(page.locator('#paste-rows li').nth(3)).to_contain_text('Duplicate')
             page.locator('#paste-start').click()
             mixed=page.locator('#next-inline-mixed-region')

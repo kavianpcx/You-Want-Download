@@ -21,6 +21,8 @@ import time
 import wave
 import zipfile
 import win32api
+import win32clipboard
+import win32con
 from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import clipboard, pick, screen_mode, wait
@@ -153,7 +155,38 @@ def run(exe,out):
                         manifest.add_window(p,w,interface+' '+name,'classic','en');manifest.flush()
                     def paste_draft():
                         focus_native(w,'Add URL');send_keys('{ENTER}',pause=.12)
-                        focus_native(w,'Paste one or more links',('Edit',));clipboard(w,'\r\n'.join(entries));send_keys('^v',pause=.12)
+                        # In exact P7 the V2 failure capture showed a completely empty
+                        # Edit after the paste (Original's same test passed all five
+                        # outputs). Verify clipboard and focused native Edit rather
+                        # than retrying a classification that never received input.
+                        expected='\n'.join(entries)
+                        copied='\r\n'.join(entries)
+                        receipts=case.setdefault('paste_attempts',[])
+                        def readback():
+                            edit=element_visible(w,'Paste one or more links',('Edit',))
+                            if edit is None:return None
+                            return edit.iface_value.CurrentValue.replace('\r\n','\n').replace('\r','\n')
+                        for attempt in range(2):
+                            assert_no_admission(db,download,server)
+                            assert readback()=='','Refusing to paste into a nonempty or unknown draft'
+                            clipboard(w,copied)
+                            def clipboard_exact():
+                                win32clipboard.OpenClipboard(w.handle)
+                                try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==copied
+                                finally:win32clipboard.CloseClipboard()
+                            assert wait(clipboard_exact,'Clipboard did not retain exact mixed input',5)
+                            field=focus_native(w,'Paste one or more links',('Edit',))
+                            assert field.iface_value.CurrentValue=='','Draft no longer empty at paste'
+                            send_keys('^v',pause=.12)
+                            deadline=time.monotonic()+4
+                            value=readback()
+                            while value!=expected and time.monotonic()<deadline:
+                                time.sleep(.2);value=readback()
+                            receipts.append({'attempt':attempt+1,'clipboard_exact':True,'actual_keyboard_focus':True,'readback_exact':value==expected,'empty':value==''})
+                            assert_no_admission(db,download,server)
+                            if value==expected:return
+                            assert value=='','Native Edit paste did not reproduce exact draft; refusing any ambiguous repeat: '+repr(value)
+                        raise AssertionError('Mixed input remained empty after two verified focused paste attempts')
                     def activate(label):
                         focus_native(w,label);send_keys('{ENTER}',pause=.12)
                     def review():

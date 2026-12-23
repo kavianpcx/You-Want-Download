@@ -11,7 +11,7 @@ from pywinauto.keyboard import send_keys
 import win32api
 from windows_design_v2_qa import screen_mode,pick,wait
 from windows_next_wikimedia_qa import (
-    PAGE,SIZE,PUBLISHER_SHA1,ATTRIBUTION,preflight,seed,element_visible,native_control,focus_native,paste_media_link,
+    PAGE,SIZE,PUBLISHER_SHA1,ATTRIBUTION,preflight,seed,element_visible,native_control,focus_native,paste_media_link,open_inline_media_review,
 )
 from windows_portable_capture import NativeManifest,require_expected_receipt,record_region,write_json
 from windows_next_mediajobs_qa import read_shared_json,actual_tool,run_tool,digest
@@ -51,9 +51,7 @@ def run(exe,out):
                         r=w.rectangle();movie=evidence/'02-real-input-to-output.mp4'
                         with record_region(movie,(r.left,r.top,r.width(),r.height())):
                             paste_media_link(w,db,download,case)
-                            if not element_visible(w,'Edit link',('Button',)):
-                                label='Configure selected media' if element_visible(w,'Configure selected media',('Button',)) is not None else 'Continue';focus_native(w,label);send_keys('{ENTER}',pause=.12)
-                            wait(lambda:element_visible(w,'Edit link',('Button',)),'Inline media review absent',30)
+                            open_inline_media_review(w,db,download,case)
                             radio=('RadioButton','Button','Text','Custom','ListItem')
                             try:choice=native_control(w,mode,radio,40)
                             except AssertionError:
