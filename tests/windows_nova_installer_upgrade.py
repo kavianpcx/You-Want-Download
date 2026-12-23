@@ -587,16 +587,36 @@ def verify_recovery(args, out, report, temp):
         failure=window.child_window(title="Installation failed",class_name="Static")
         try:
             failure.wait("visible",timeout=35)
+            # P14 separates the reason from the action. Assert both actual
+            # captions instead of the obsolete single caption, without
+            # weakening the existing foreign-file protection assertions.
+            if VERSION == "0.6.0":
+                reason="This folder contains application files not owned by this installation."
+                recovery="Close Setup and restart it to choose another folder."
+                window.child_window(title=recovery,class_name="Static").wait("visible",timeout=9)
+            else:
+                reason="Choose another folder. This destination already contains application files not owned by this installation."
+            window.child_window(title=reason,class_name="Static").wait("visible",timeout=9)
+            window.capture_as_image().save(out/"04-setup-real-error.png")
+            details=window.child_window(title="Show technical details",class_name="Button")
+            details.wait("visible enabled",timeout=10).click_input()
+            window.child_window(title="Hide technical details",class_name="Button").wait("visible",timeout=8)
+            diagnostic=window.child_window(class_name="Edit")
+            diagnostic.wait("visible",timeout=8)
+            assert reason in diagnostic.window_text()
+            assert f"Package {VERSION}" in diagnostic.window_text()
+            assert "Installation folder:" in diagnostic.window_text()
+            if VERSION == "0.6.0":
+                # The lifecycle suite independently checks actual clipboard
+                # bytes; confirm this action is reachable in the real outcome.
+                window.child_window(title="Copy diagnostic details",class_name="Button").wait("visible enabled",timeout=8)
+                report["checks"]["foreign_destination_recovery_guidance"]={
+                    "reason":reason,"instruction":recovery,"copy_details_visible":True}
+            window.capture_as_image().save(out/"05-setup-real-error-details.png")
         except Exception:
             if window.exists():
                 window.capture_as_image().save(out/"04-setup-unexpected-recovery-state.png")
             raise
-        window.child_window(title="Choose another folder. This destination already contains application files not owned by this installation.",class_name="Static").wait("visible",timeout=9)
-        window.capture_as_image().save(out/"04-setup-real-error.png")
-        details=window.child_window(title="Show technical details",class_name="Button")
-        details.wait("visible enabled",timeout=10).click_input()
-        window.child_window(title="Hide technical details",class_name="Button").wait("visible",timeout=8)
-        window.capture_as_image().save(out/"05-setup-real-error-details.png")
         window.child_window(control_id=1, title_re=r"^(?:&)?Close$",class_name="Button").click_input()
         assert proc.wait(timeout=20)!=0,"Interactive setup falsely reported success"
     finally:

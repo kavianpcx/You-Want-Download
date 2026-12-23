@@ -64,7 +64,7 @@ def verify(exe, out, mode):
                 rects=[control.rectangle() for control in controls]
                 footer=next((x.rectangle() for x in w.descendants(control_type='Button')
                              if x.window_text()=='Save schedule' and x.is_visible()),None)
-                bottom=min(area.bottom-35,footer.top-3) if mode=='v2' and footer else area.bottom-35
+                bottom=min(area.bottom-35,footer.top-9) if footer else area.bottom-35
                 # The selected Schedule tab is outside the scrolling form.
                 # If tabs are visible, their lower edge is a better top
                 # boundary than the top of the enclosing native window.

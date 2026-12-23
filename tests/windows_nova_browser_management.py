@@ -205,16 +205,26 @@ def actual_setup_copy(app,name,out,stem,result,expected_feedback,expected_value=
         return value
     raise AssertionError('No fresh native clipboard receipt: '+name)
 
+def foreground_handle():
+    return ctypes.windll.user32.GetForegroundWindow()
+
+
 def native_address(wnd):
     # Read the address bar of the real browser window, not title nor process
     # arguments. No address is submitted by this capture keyboard sequence.
-    wnd.set_focus()
+    def focused():
+        if foreground_handle()!=wnd.handle:wnd.set_focus()
+        return foreground_handle()==wnd.handle
+    wait(focused,'Exact addressed browser did not regain foreground for final readback',8)
     sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+    assert foreground_handle()==wnd.handle
     send_keys('^l',pause=.12)
+    assert foreground_handle()==wnd.handle,'Browser lost foreground before actual address copy'
     send_keys('^c',pause=.12)
     wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
          'Browser did not supply a fresh clipboard address',3)
     address=wait(clipboard_text,'Address bar is empty',3)
+    assert foreground_handle()==wnd.handle,'Browser lost foreground during final address readback'
     send_keys('{ESC}')
     return address
 
@@ -292,20 +302,43 @@ def edge_onboarding_active(wnd):
                    'Continue without my data','Continue without signing in or syncing')))
 
 
-def wait_for_omnibox(desktop, image, report):
+def choose_ready_browser(windows,known_at_launch,elapsed,foreground):
+    """Choose only a genuine active browser after asynchronous launch settles."""
+    if not windows:return None
+    if known_at_launch is None:return windows[0]
+    current=foreground()
+    active=next((w for w in windows if w.handle==current),None)
+    if active and (active.handle not in known_at_launch or elapsed>=2.0):
+        return active if foreground()==active.handle else None
+    if elapsed<2.0:return None
+    # If a browser does not raise itself after launch, a user can bring it
+    # forward. Request ordinary focus only on a verified browser window,
+    # prefer a newly launched HWND, then require actual foreground proof.
+    target=next((w for w in windows if w.handle not in known_at_launch),windows[0])
+    if foreground()!=target.handle:target.set_focus()
+    return target if foreground()==target.handle else None
+
+
+def wait_for_omnibox(desktop, image, report, known_at_launch=None):
     seen = {}
+    # Warm launches can asynchronously create a new Chrome window while the
+    # already open Extensions window still exposes a perfectly valid UIA
+    # omnibox. Do not select an arbitrary ready background window, then race
+    # Chrome's own activation with a synchronous SetFocus assertion.
+    started=time.monotonic()
 
     def find():
         windows = current_windows(desktop, image)
         foreground = ctypes.windll.user32.GetForegroundWindow()
         windows.sort(key=lambda w: w.handle != foreground)
+        ready=[]
         for wnd in windows:
             if image=='msedge.exe' and edge_onboarding_active(wnd):
                 continue
             if any(c.is_visible() and any(label in c.window_text().lower() for label in (
                     'address and search bar', 'address or search bar', 'search or enter web address'))
                     for c in wnd.descendants(control_type='Edit')):
-                return wnd
+                ready.append(wnd);continue
             # Stock Chrome sometimes omits the omnibox from the UIA Edit
             # collection. A genuine titled browser tab plus native class is
             # enough to try Ctrl+L; later checks still require an Extensions
@@ -318,12 +351,18 @@ def wait_for_omnibox(desktop, image, report):
                 controls=wnd.descendants(control_type='Button')
                 if all(any(c.is_visible() and c.window_text()==label for c in controls)
                        for label in ('New Tab','Close tab')):
-                    return wnd
+                    ready.append(wnd);continue
             if wnd.class_name()=='Chrome_WidgetWin_1' and (
                 caption in ('New Tab','Extensions') or
                 ' - ' in caption and any(caption.endswith(' - '+name) for name in NAMES.values())
             ):
-                return wnd
+                ready.append(wnd);continue
+        # If a real Edge onboarding overlay owns the foreground, complete its
+        # visible supported confirmation flow rather than focusing an old tab.
+        active_edge_onboarding=image=='msedge.exe' and any(
+            w.handle==foreground_handle() and edge_onboarding_active(w) for w in windows)
+        if ready and not active_edge_onboarding:
+            return choose_ready_browser(ready,known_at_launch,time.monotonic()-started,foreground_handle)
         # The Edge wizard presents several consecutive pages with Continue and
         # no window caption. Include native headings/text as well as button
         # labels to distinguish pages; allow one retry of a delayed UI action.
@@ -558,28 +597,28 @@ def run(exe,out):
                             actual_setup_copy(app,'Copy address and open browser',out,f'{bid}-{phase}-copy-open',result,
                                 'Address copied. Paste it into the browser address bar and press Enter.',expected,clipboard_only=False)
                             onboarding=result.setdefault(f'{phase}_onboarding_actions', [])
-                            wnd=wait_for_omnibox(desk,image,onboarding)
-                            assert wait(clipboard_text,'Address missing after browser onboarding',5)==expected
-                            addressed=wnd.handle
                             navigation_receipts=result.setdefault(f'{phase}_browser_navigation',[])
+                            wnd=None;addressed=None
                             def opened_extensions():
                                 return next((w for w in current_windows(desk,image)
                                     if w.handle==addressed and 'extensions' in w.window_text().lower()),None)
                             def fresh_tab_and_paste():
                                 # Always navigate a fresh actual browser tab, not
                                 # an existing Extensions tab from a prior phase.
-                                wnd.set_focus()
-                                assert ctypes.windll.user32.GetForegroundWindow()==addressed
+                                # The selected window MUST be the actual foreground
+                                # window after the asynchronous browser launch.
+                                assert foreground_handle()==addressed,'Selected browser lost foreground before fresh tab'
                                 assert clipboard_text()==expected,'Original app-copied URL is no longer available'
                                 send_keys('^t',pause=.12)
                                 def active_new_tab():
-                                    return (ctypes.windll.user32.GetForegroundWindow()==addressed and
+                                    return (foreground_handle()==addressed and
                                             'new tab' in wnd.window_text().lower())
                                 wait(active_new_tab,f'{bid} {phase}: fresh New Tab did not become active',8)
                                 time.sleep(.65)
                                 assert active_new_tab(),'Late browser startup tab replaced the new tab before paste'
                                 assert clipboard_text()==expected
                                 send_keys('^l',pause=.12)
+                                assert active_new_tab(),'New Tab lost active foreground before paste'
                                 send_keys('^v',pause=.12)
                                 assert active_new_tab(),'New Tab lost active foreground during paste'
                                 # Inspect the actual pasted omnibox text BEFORE
@@ -598,32 +637,54 @@ def run(exe,out):
                                 if not readback:
                                     method='native focused omnibox select/copy readback'
                                     sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                                    send_keys('^a',pause=.12);send_keys('^c',pause=.12)
+                                    assert active_new_tab(),'New Tab lost active foreground before readback'
+                                    send_keys('^a',pause=.12)
+                                    assert active_new_tab(),'New Tab lost active foreground before clipboard readback'
+                                    send_keys('^c',pause=.12)
                                     wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
                                          'Pasted address did not produce fresh native readback',4)
                                     readback=wait(clipboard_text,'Pasted omnibox text unavailable',4)
-                                navigation_receipts.append({'active_tab':wnd.window_text(),'readback_method':method,'address_before_enter':readback})
+                                navigation_receipts.append({'active_tab':wnd.window_text(),'readback_method':method,'address_before_enter':readback,
+                                    'addressed_hwnd':addressed,'foreground_before_enter':foreground_handle()})
                                 assert readback.rstrip('/')==expected.rstrip('/'),'Actual pasted omnibox text differs from app copy'
                                 assert clipboard_text().rstrip('/')==expected.rstrip('/')
                                 assert active_new_tab(),'Native browser tab changed before Enter'
                                 send_keys('{ENTER}',pause=.12)
                             for navigation_attempt in range(2):
+                                # Re-select after a real foreground transition. Never
+                                # re-run setup, copy/open, register, or paste to a
+                                # browser whose active native window is unverified.
+                                wnd=wait_for_omnibox(desk,image,onboarding,known_at_launch=known)
+                                addressed=wnd.handle
+                                navigation_receipts.append({'focus_selection':wnd.window_text(),'addressed_hwnd':addressed,
+                                    'foreground_hwnd':foreground_handle(),'known_before_launch':sorted(known)})
                                 try:
+                                    assert wait(clipboard_text,'Address missing after browser onboarding',5)==expected
                                     fresh_tab_and_paste()
                                     wnd=wait(opened_extensions,
                                         f'{bid} {phase}: browser did not reach Extensions after verified user paste',12)
                                     break
                                 except AssertionError as navigation_error:
                                     caption=wnd.window_text().lower()
-                                    navigation_receipts.append({'observed_failed_tab':wnd.window_text(),'error':str(navigation_error)})
-                                    # One deliberate replay only for observed late
-                                    # startup/New Tab state, with exact original
-                                    # copied URL still available. No extra setup,
-                                    # application copy/open action, or policy change.
-                                    if (navigation_attempt!=0 or not any(x in caption for x in ("what's new",'new tab'))
+                                    foreground=foreground_handle()
+                                    live=current_windows(desk,image)
+                                    replacement=next((w for w in live if w.handle==foreground and w.handle!=addressed),None)
+                                    reason=str(navigation_error)
+                                    navigation_receipts.append({'observed_failed_tab':wnd.window_text(),'error':reason,
+                                        'addressed_hwnd':addressed,'foreground_hwnd':foreground,
+                                        'live_browser_windows':[{'hwnd':w.handle,'title':w.window_text()} for w in live]})
+                                    # One deliberate replay only for observed
+                                    # focus/startup transitions, with the exact
+                                    # original copied URL still available. A
+                                    # wrong address, a stale clipboard, or a
+                                    # non-browser foreground is never accepted.
+                                    focus_before_input=reason=='Selected browser lost foreground before fresh tab'
+                                    late_focus=bool(replacement and ('foreground' in reason or 'tab changed before Enter' in reason))
+                                    startup_tab=any(x in caption for x in ("what's new",'new tab')) and (
+                                        'fresh New Tab' in reason or 'startup tab' in reason or 'foreground' in reason or
+                                        'did not reach Extensions' in reason or 'tab changed before Enter' in reason)
+                                    if (navigation_attempt!=0 or not (focus_before_input or late_focus or startup_tab)
                                         or clipboard_text().rstrip('/')!=expected.rstrip('/')):raise
-                                    wnd.set_focus()
-                                    assert ctypes.windll.user32.GetForegroundWindow()==addressed
                             assert 'extensions' in wnd.window_text().lower()
                             # A first-run overlay can arrive after navigation.
                             # Independently re-read the actual address bar after
@@ -644,7 +705,9 @@ def run(exe,out):
                             if image=='msedge.exe':
                                 assert not edge_onboarding_active(wnd), 'First-run overlay obscures Extensions'
                             assert address.rstrip('/')==expected.rstrip('/'),(bid,phase,address)
+                            assert foreground_handle()==addressed,'Genuine Extensions screenshot target lost foreground'
                             img=out/f'{bid}-{phase}-genuine-extensions.png';wnd.capture_as_image().save(img)
+                            assert foreground_handle()==addressed,'Genuine Extensions screenshot target changed'
                             manifest.add_window(img,wnd,f'{bid} genuine Windows Extensions via manual paste ({phase})','browser default','en')
                             result[phase]={'address':address,'process_id':wnd.element_info.process_id,
                                            'method':'application copy/open followed by user paste in browser'}

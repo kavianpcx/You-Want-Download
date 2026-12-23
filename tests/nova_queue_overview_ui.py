@@ -226,7 +226,7 @@ def queue_refinement(browser, url):
         expect(page.locator("#queue-draft-status")).not_to_be_visible()
         assert page.evaluate("calls[0][1].localTime")=="22:01"
         expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:01 – 06:00 (next day)")
-        assert page.locator("#queue-draft-status").evaluate("e => e.nextElementSibling.id === 'queue-timeline'")
+        assert page.locator("#queue-draft-status").evaluate("e => e.closest('#queue-timeline') !== null")
         # Invalid drafts must leave the saved schedule untouched.
         start=page.locator(".queue-timeline-marker[data-event=start]")
         stop=page.locator(".queue-timeline-marker[data-event=stop]")

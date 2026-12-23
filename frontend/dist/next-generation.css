@@ -177,7 +177,7 @@ html[data-interface-design=v2] .next-media-preset-footer{padding:12px 20px}
 #next-media-results .next-tools>summary{overflow-wrap:anywhere}
 
 /* Collection context is above the list, never after its scrolling viewport. */
-#downloads-screen > .next-collection-scope{order:-2;flex:0 0 auto;padding:4px 0 8px;min-height:32px}
+#downloads-screen > .next-collection-scope{order:-2;flex:0 0 auto;padding:4px 18px 8px;min-height:32px}
 html[data-interface-design=v2] .v2-download-top > .next-collection-scope{padding:0 0 6px;min-height:32px}
 .next-collection-grid{align-items:start}
 .next-collection-card{position:relative;padding:0;max-width:none;overflow:visible}

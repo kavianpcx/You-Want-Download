@@ -403,9 +403,11 @@
    scheduleMode.checked?'':scheduleDate.value,scheduleMode.checked?dayInputs.filter(x=>x.checked).map(x=>x.value):[]]);
  const draftStatus=el('p','queue-note queue-draft-state');
  draftStatus.id='queue-draft-status';
- // The edited interval belongs to the timeline, not to the persisted summary.
- // Keep this notice before the preview so it remains discoverable at compact sizes.
- schedulePreview.before(draftStatus);
+ // Put the draft cue in the existing timeline legend rather than a new
+ // row that would displace a pointer target halfway through a drag. When
+ // both endpoints are disabled the timeline is hidden; keep validation
+ // visible outside it instead.
+ schedulePreview.querySelector('.queue-timeline-key').append(draftStatus);
  const savedSummary=byId('queue-current');
  const savedCaption=el('strong','queue-saved-caption','Saved schedule');
  const savedValue=el('span','queue-saved-value');
@@ -419,7 +421,13 @@
    const changed=savedScheduleDraft!==scheduleDraftKey();
    const sameTime=startEnabled.checked&&endEnabled.checked&&scheduleTime.value===endTime.value;
    const noDays=scheduleMode.checked&&!dayInputs.some(input=>input.checked);
-   draftStatus.hidden=!changed;
+   const hasTimeline=(startEnabled.checked&&!!scheduleTime.value)||(endEnabled.checked&&!!endTime.value);
+   const legend=schedulePreview.querySelector('.queue-timeline-key');
+   if(hasTimeline){if(draftStatus.parentElement!==legend)legend.append(draftStatus);}
+   else if(draftStatus.nextElementSibling!==schedulePreview)schedulePreview.before(draftStatus);
+   draftStatus.hidden=!hasTimeline&&!changed;
+   draftStatus.dataset.changed=String(changed);
+   draftStatus.setAttribute('aria-hidden',String(!changed));
    const caption=sameTime?'Choose a different stop time.':noDays?'Choose at least one weekday.':'Unsaved schedule changes';
    if(draftStatus.dataset.caption!==caption){draftStatus.dataset.caption=caption;draftStatus.textContent=caption;}
    draftStatus.dataset.invalid=String(sameTime||noDays);

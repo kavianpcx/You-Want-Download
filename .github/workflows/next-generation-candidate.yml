@@ -67,6 +67,7 @@ jobs:
           python tests/next_design_modal_affordance.py
           python tests/next_startup_collection_calls.py
           python tests/test_native_uia_retry.py
+          python tests/test_native_browser_focus.py
           python tests/next_design_queue_footer.py
           python tests/next_design_summary_stability.py
           python tests/next_design_toolbar_stability.py

@@ -983,8 +983,12 @@ function paintDownloadWindow(){
     error:['alert','No failed downloads'],queued:['clock','No waiting downloads']
    }[view];
    const collectionTitle=filtersOn?'No matching downloads':collection==='manual'?'This collection is empty':'No downloads match this collection';
-   empty.append(icon(!v2Empty || v2Empty[0]==='download' ? 'nova-empty' : v2Empty[0]),
-    el('strong','',collection?collectionTitle:v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet')));
+   // A real heading exposes the empty reason separately from the table's
+   // grid-cell name. WebView2/UIA may flatten an unlabelled strong element
+   // into its enclosing cell, obscuring why a collection has no matches.
+   const emptyHeading=el('strong','',collection?collectionTitle:v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet'));
+   emptyHeading.setAttribute('role','heading');emptyHeading.setAttribute('aria-level','2');
+   empty.append(icon(!v2Empty || v2Empty[0]==='download' ? 'nova-empty' : v2Empty[0]),emptyHeading);
    if(collection&&!filtersOn)empty.append(el('span','',collection==='manual'?'Select existing downloads in the library and add them to this collection.':'Downloads appear here when they match the collection conditions.'));
    else if(!v2Empty)empty.append(el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
    const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':collection||v2Empty?'All downloads':'Add download');

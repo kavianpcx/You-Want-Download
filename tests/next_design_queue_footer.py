@@ -66,5 +66,52 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'fronten
             drag(stop,12);n=minute(stop);assert n>z and minute(start)==m
             drag(band,12);assert minute(start)>m and minute(stop)-minute(start)==n-m
             assert page.evaluate("!test.calls.some(c=>['weekly','window'].includes(c[0]))")
+        # Exact failure shape from the packaged P14 Original case: a saved
+        # 08:30–14:00 weekly interval, then first pointer movement reveals the
+        # draft cue. That must not shift the Stop target toward the fixed footer.
+        original=browser.new_page(viewport={'width':1000,'height':660},reduced_motion='reduce')
+        original.add_init_script(fixture+"""
+app.InterfaceDesign=async()=>'original';
+test.queues[0].weeklySchedule={localTime:'08:30',endLocalTime:'14:00',weekdays:[5],timeZone:'UTC'};
+""")
+        original.goto(f'http://127.0.0.1:{server.server_port}/')
+        original.locator('#open-named-queues').click();original.locator('.queue-overview-card-open').first.click()
+        expect(original.locator('#queues-dialog[open]')).to_be_visible()
+        original.locator('#queue-tab-schedule').click()
+        timeline=original.locator('#queue-timeline')
+        start=timeline.locator('[data-event=start]');stop=timeline.locator('[data-event=stop]');band=timeline.locator('.queue-timeline-band[role=slider]')
+        expect(original.locator('#queue-draft-status')).not_to_be_visible()
+        def original_geometry():
+            return timeline.evaluate("""t=>{
+                const region=t.closest('.scheduler-grid').getBoundingClientRect(), footer=document.getElementById('queue-footer').getBoundingClientRect();
+                const controls=[...t.querySelectorAll('[data-event=start],[data-event=stop],.queue-timeline-band[role=slider]')], rects=controls.map(e=>e.getBoundingClientRect());
+                const band=rects[2];
+                return {x:Math.round(band.x+band.width/2),y:Math.round(region.top+45),top:Math.max(region.top,document.getElementById('queue-tab-schedule').getBoundingClientRect().bottom),bottom:Math.min(region.bottom,footer.top-3),
+                  stopY:t.querySelector('[data-event=stop]').getBoundingClientRect().y,
+                  visible:controls.every((e,i)=>{const r=rects[i],hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.top>region.top&&r.bottom<Math.min(region.bottom,footer.top-3)&&(hit===e||e.contains(hit));})}
+            }""")
+        for _ in range(12):
+            g=original_geometry()
+            if g['visible']:break
+            original.mouse.move(g['x'],g['y']);original.mouse.wheel(0,120);original.wait_for_timeout(200)
+        else:raise AssertionError(('Original timeline not revealed using wheel',g))
+        def original_drag(control,dx):
+            r=control.bounding_box();x=r['x']+r['width']/2;y=r['y']+r['height']/2
+            assert control.evaluate("e=>{const r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return hit===e||e.contains(hit)}")
+            original.mouse.move(x,y);original.mouse.down();original.mouse.move(x+dx,y,steps=6);original.mouse.up()
+        assert (minute(start),minute(stop))==(510,840)
+        y_before=original_geometry()['stopY']
+        original_drag(start,16)
+        m=minute(start);assert m>510 and minute(stop)==840
+        expect(original.locator('#queue-draft-status')).to_have_text('Unsaved schedule changes')
+        assert abs(original_geometry()['stopY']-y_before)<1,('Stop shifted vertically when draft badge appeared',y_before,original_geometry())
+        original_drag(stop,12)
+        n=minute(stop);assert n>840 and minute(start)==m
+        original_drag(band,12)
+        assert minute(start)>m and minute(stop)-minute(start)==n-m
+        assert original.evaluate("!test.calls.some(c=>['weekly','window'].includes(c[0]))")
+        if EVIDENCE:
+            dest=Path(EVIDENCE);dest.mkdir(parents=True,exist_ok=True);original.screenshot(path=dest/'original-1000x660-draft-drag.png')
+        print('PASS: Original 1000x660 native failure shape, draft badge leaves stop geometry stable and all three real pointer drags move independently')
         browser.close()
     print('PASS: V2 Save/Clear remain within schedule scroll viewport and center hit targets and all native-form pointer targets remain unoccluded at 800×560, 1000×660, 1024×690 and 1440×900')

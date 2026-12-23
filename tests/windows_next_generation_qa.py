@@ -226,7 +226,22 @@ def run(exe,out):
                         shot(case_id+'-filtered')
                         verify_held();case[case_id]='pass';act('Show all downloads');nav('Collections')
                     built=control('View downloads: Large files',('Button',)).parent();assert not any(c.window_text()=='Manage collection' and c.is_visible() for c in descendants(built)),'Virtual view offers management'
-                    act('View downloads: Large files');text_found('Large files');text_found('Collection: Large files',prefix=True);text_found('No downloads match this collection');shot('virtual-large-files-empty');verify_held();case['virtual_view']='pass';act('Show all downloads');nav('Collections')
+                    act('View downloads: Large files');text_found('Large files');text_found('Collection: Large files · 0 files')
+                    # The prior P14 job did not capture the failed empty state.
+                    # Always preserve the native pixels before its AX assertion,
+                    # and an exact role/name dump if the assertion fails.
+                    shot('virtual-large-files-empty')
+                    try:
+                        control('No downloads match this collection',('Heading','Text'))
+                        for name in names:
+                            assert not any(c.window_text()=='Select '+name and c.is_visible()
+                                           for c in descendants(w,control_type='CheckBox')), 'Unexpected file in empty virtual collection: '+name
+                    except Exception:
+                        shot('virtual-large-files-empty-diagnostic')
+                        case['virtual_view_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible())
+                            for c in descendants(w) if c.window_text()][:180]
+                        raise
+                    verify_held();case['virtual_view']='pass';act('Show all downloads');nav('Collections')
                     # Rules are real persisted settings; preview deliberately never creates a job.
                     act('Smart rules');act('New rule');enter('Name','Fixture ZIP rule');enter('File extensions (comma separated)','zip');enter('Tags','Fixture reviewed')
                     shot('smart-rule-draft');act('Save rule')

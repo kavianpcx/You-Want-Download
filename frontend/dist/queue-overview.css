@@ -147,3 +147,11 @@ html:not([data-interface-design="v2"]) .queue-card-name{font-size:13px}
 #queues-dialog .queue-saved-value{display:block;font-variant-numeric:tabular-nums;}
 #queues-dialog .queue-draft-state:not([hidden]){margin-block:8px 0;padding-inline-start:8px;border-inline-start:2px solid var(--accent);line-height:1.4;}
 #queues-dialog .queue-draft-state[data-invalid=true]{border-inline-start-color:var(--theme-error,var(--bad,#e4777a));}
+
+/* Keep the legend's valid draft badge footprint reserved while clean. This
+   prevents the first pointer movement from moving the handle vertically. */
+#queues-dialog .queue-timeline-key .queue-draft-state:not([hidden]){
+ margin:0;margin-inline-start:auto;padding-inline-start:6px;line-height:1.45;
+ min-block-size:0;max-inline-size:100%;font-size:11px;
+}
+#queues-dialog .queue-timeline-key .queue-draft-state[data-changed=false]{visibility:hidden;}

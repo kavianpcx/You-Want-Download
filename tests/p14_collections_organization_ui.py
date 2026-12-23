@@ -19,7 +19,7 @@ def run(p,url,design):
     p.get_by_role('button',name='View downloads: Large files').click()
     title=p.locator('.v2-download-heading h1' if design=='v2' else '#page-title')
     expect(title).to_have_text('Large files')
-    expect(p.get_by_text('No downloads match this collection')).to_be_visible()
+    expect(p.get_by_role('heading',name='No downloads match this collection',exact=True)).to_be_visible()
     expect(p.locator('#next-collection-scope')).to_contain_text('0 files')
     assert p.locator('#next-collection-scope').bounding_box()['y']<p.locator('#download-list').bounding_box()['y']
     if os.getenv('P14_COLLECTION_SHOTS'):p.screenshot(path=str(Path(os.getenv('P14_COLLECTION_SHOTS'))/(design+'-empty-collection.png')))
