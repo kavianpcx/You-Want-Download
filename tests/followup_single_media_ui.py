@@ -33,6 +33,8 @@ fixture.resolve=(raw,token)=>{
 fixture.batchOpen=[];fixture.token='';const baseResolve=go.main.App.ResolveMedia;go.main.App.ResolveMedia=async(...args)=>{const reply=await baseResolve(...args);fixture.token=reply.token;return reply};
 go.main.App.CancelMediaResolution=async()=>{fixture.token=''};
 go.main.App.StartMediaBatch=async()=>({});
+const baseProcessingChoices=go.main.App.MediaProcessingChoices;
+go.main.App.MediaProcessingChoices=async(token,format)=>{const choices=await baseProcessingChoices(token,format);return format==='video1'?[...choices,...['m4a','aac','opus','flac','wav'].map(outputFormat=>({mode:'audio-only',outputFormat,description:'Controlled renderer processing choice'}))]:choices};
 '''
 def open_review(page,raw):
     page.evaluate('window.openPastedDownloads(false)');fill_value(page.locator('#add-url'),raw);page.locator('#paste-start').click();expect(page.locator('#next-media-results')).to_be_visible(timeout=12000)
@@ -52,11 +54,24 @@ def run(page,url,design,shots):
     box=rail.bounding_box();initial=page.locator('#next-media-format').input_value();before=rail.evaluate('e=>e.scrollLeft')
     page.mouse.move(box['x']+box['width']*.75,box['y']+box['height']/2);page.mouse.down();page.mouse.move(box['x']+box['width']*.25,box['y']+box['height']/2,steps=9);page.mouse.up();assert rail.evaluate('e=>e.scrollLeft')>before;assert page.locator('#next-media-format').input_value()==initial
     # RTL arrows move in visual direction and Home/End reach full labels. Mode roundtrip restores compatible quality.
-    page.evaluate("document.documentElement.dir='rtl'");rail.get_by_role('radio',name='720p').focus();page.keyboard.press('End');expect(page.locator('#next-media-format')).to_have_value('v4320');page.keyboard.press('ArrowRight');expect(page.locator('#next-media-format')).to_have_value('v2160')
-    page.evaluate("document.documentElement.dir='ltr'");result.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();expect(page.locator('#next-media-format')).to_have_value('audio1');result.locator('#next-media-contents-choices').get_by_role('radio',name='Video + Audio').click();expect(page.locator('#next-media-format')).to_have_value('v2160')
+    page.evaluate("document.documentElement.dir='rtl'");rail.get_by_role('radio',name='720p').focus();page.keyboard.press('End');assert page.evaluate("document.activeElement?.dataset.value")== '4320p';page.keyboard.press('ArrowRight');expect(page.locator('#next-media-format')).to_have_value('v2160')
+    page.evaluate("document.documentElement.dir='ltr'");result.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();expect(page.locator('#next-media-format')).to_have_value('audio1');expect(page.locator('#dialog-heading')).to_have_text('Download audio');result.locator('#next-media-contents-choices').get_by_role('radio',name='Video + Audio').click();expect(page.locator('#next-media-format')).to_have_value('v2160')
     result.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();result.locator('#next-media-quality-choices').get_by_role('radio',name='Source quality').click();expect(result.locator('#next-media-size')).to_contain_text('Converts to MP3');expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.mp3');assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
+    # Focus a clipped processing-format chip without browser auto-scroll.
+    # The rail itself reveals the complete hit target before any activation.
+    format_rail=result.locator('#next-media-container-choices .next-choice-options')
+    flac=format_rail.get_by_role('radio',name='FLAC · Convert',exact=True)
+    format_rail.evaluate('e=>e.scrollLeft=0');initial=page.locator('#next-media-format').input_value()
+    flac.evaluate('e=>e.focus({preventScroll:true})')
+    wait_js(page,"""(()=>{const e=[...document.querySelectorAll('#next-media-container-choices [role=radio]')].find(x=>x.textContent==='FLAC · Convert');const a=e.getBoundingClientRect(),r=e.parentElement.getBoundingClientRect();return document.activeElement===e&&a.left>=r.left-1&&a.right<=r.right+1})()""")
+    assert page.locator('#next-media-format').input_value()==initial
+    page.keyboard.press('Space');expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.flac');expect(result.locator('#next-media-size')).to_contain_text('Converts to FLAC')
+    assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
     page.locator('#next-inline-media-back').click();expect(dialog.locator('#add-url')).to_be_visible();page.evaluate("fixture.art='data:image/png;base64,AAAA'");fill_value(page.locator('#add-url'),VIDEO);page.locator('#paste-start').click();expect(result.locator('.next-thumbnail')).to_have_attribute('aria-label','Artwork unavailable');assert result.locator('.next-thumbnail').bounding_box()['width']==48
+    page.set_viewport_size(dict(width=1440,height=900))
+    assert result.locator('.next-media-meta').evaluate("e=>{const t=e.querySelector('.next-thumbnail').getBoundingClientRect(),i=e.querySelector('.next-media-identity').getBoundingClientRect();return Math.abs(i.left-t.right-12)<2}")
     if shots:page.screenshot(path=shots/f'{design}-missing-art-fixture.png')
+    page.set_viewport_size(dict(width=800,height=560))
     page.locator('#next-inline-media-back').click();page.evaluate('fixture.noSpotifyMetadata=true');fill_value(page.locator('#add-url'),SPOTIFY);page.locator('#paste-start').click();expect(page.locator('#dialog-heading')).to_have_text('Spotify link');expect(page.locator('#next-media-status')).to_contain_text('Track information is unavailable');assert result.locator('#next-media-download').count()==0
     if shots:page.screenshot(path=shots/f'{design}-spotify-unavailable-fixture.png')
     page.locator('#next-inline-media-back').click();page.evaluate('fixture.noSpotifyMetadata=false');fill_value(page.locator('#add-url'),SPOTIFY);page.locator('#paste-start').click();expect(page.locator('#dialog-heading')).to_have_text('Spotify track');expect(result).to_contain_text('Metadata-only fixture');assert result.locator('#next-media-download').count()==0

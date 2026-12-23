@@ -120,8 +120,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         }""")
         page.wait_for_timeout(1050) # The two measurements use the chart's real sample cadence.
         page.evaluate('fixture.emit()')
-        page.wait_for_function("""() => {
-          const points=document.querySelector('.v2-details-live polyline').getAttribute('points').split(' ');
+        page.wait_for_function(r"""() => {
+          const path=document.querySelector('.v2-details-live .v2-chart-line');
+          const points=(path?.getAttribute('d')||'').trim().match(/-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/g)||[];
           return points.length>=2 && new Set(points.map(p=>p.split(',')[1])).size===1;
         }""")
         assert page.evaluate("window.qaCopyControl===document.querySelector('.v2-details-actions button')")

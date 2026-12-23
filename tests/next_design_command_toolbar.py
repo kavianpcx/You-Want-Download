@@ -32,11 +32,11 @@ def run(page,url,design):
         palette=page.get_by_role('dialog',name='Commands');expect(palette).to_be_visible();expect(palette.get_by_role('combobox')).to_be_focused()
         expect(palette.get_by_role('option',name='Create queue Queue')).to_be_visible();expect(palette.get_by_role('option',name='Review a media link Downloads')).to_be_visible()
         palette.get_by_role('combobox').press('Escape');expect(palette).to_have_count(0);expect(page.locator('.menu summary').filter(has_text='View')).to_be_focused()
-        dialog=toolbar(page);expect(dialog.get_by_role('button',name='Apply')).to_be_disabled();expect(dialog.get_by_role('button',name='Reset')).to_be_disabled()
+        page.get_by_role('checkbox',name='Select Existing.zip',exact=True).check();dialog=toolbar(page);expect(dialog.get_by_role('button',name='Apply')).to_be_disabled();expect(dialog.get_by_role('button',name='Reset')).to_be_disabled()
         dialog.get_by_role('checkbox',name='Pause and resume controls').uncheck();dialog.get_by_role('button',name='Cancel').click();expect(page.locator('.action-strip .transfer-actions')).to_be_visible()
         dialog=toolbar(page);dialog.get_by_role('checkbox',name='Pause and resume controls').uncheck();dialog.get_by_role('checkbox',name='Current speed in toolbar').uncheck();dialog.get_by_role('button',name='Apply').click();expect(dialog).to_have_count(0)
         expect(page.locator('.action-strip .transfer-actions')).to_be_hidden();expect(page.locator('#global-speed')).to_be_hidden();expect(page.locator('#new-download')).to_be_visible()
-        page.reload();expect(page.locator('[data-id=older]')).to_be_visible();expect(page.locator('.action-strip .transfer-actions')).to_be_hidden()
+        page.reload();expect(page.locator('[data-id=older]')).to_be_visible();page.get_by_role('checkbox',name='Select Existing.zip',exact=True).check();expect(page.locator('.action-strip .transfer-actions')).to_be_hidden()
         menu(page,'Downloads');expect(page.locator('button[data-command="pause-all"]')).to_be_visible();page.locator('.menu summary').filter(has_text='Downloads').click()
         dialog=toolbar(page);dialog.get_by_role('button',name='Reset').click();expect(dialog.get_by_role('button',name='Apply')).to_be_enabled();dialog.get_by_role('button',name='Apply').click();expect(page.locator('.action-strip .transfer-actions')).to_be_visible()
     # Named views guarantee one visible actual row, not only a scope heading.

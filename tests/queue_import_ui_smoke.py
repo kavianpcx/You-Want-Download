@@ -225,7 +225,7 @@ def test_history(port):
         expect(last).to_have_attribute("aria-rowindex", "20001")
         expect(last).to_be_focused()
         expect(last).to_have_attribute("aria-selected", "true")
-        expect(page.locator("#selection-count")).to_have_text("20000 selected")
+        expect(page.locator("#selection-count")).to_have_text("20,000 selected")
         assert rows.count() < 45
         assert listing.evaluate("e=>Math.abs(e.scrollHeight-e.scrollTop-e.clientHeight)<3")
         last.press("ArrowUp")

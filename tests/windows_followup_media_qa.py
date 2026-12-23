@@ -60,13 +60,39 @@ def run(exe,out):
                                 if kind=='video':
                                     case.update(status='not-offered',reason='No compatible video-only mode for current authorized source/tools');shot('03-video-only-not-offered');continue
                                 raise
-                            choice.click_input();time.sleep(.20)
+                            # The real WebView radio may lie in a horizontal scrolling
+                            # rail. UIA can expose its full name even when its visible
+                            # rectangle is clipped. Never confirm from stale coordinates.
+                            focus_native(w,mode,radio,12);send_keys('{SPACE}',pause=.12);time.sleep(.20)
                             candidates=read_uia(lambda:[c.window_text() for c in w.descendants() if c.is_visible() and c.element_info.control_type in radio]);case['available_control_names']=candidates[:100]
-                            fmt_choice=native_control(w,fmt,radio,15);fmt_choice.click_input();time.sleep(.2)
-                            # The intended output filename and unknown/estimated size must be visible;
-                            # do not confuse source bytes with final transcoded bytes.
+                            # Select the actual named representation using verified
+                            # native keyboard focus. A partially clipped FLAC chip
+                            # was exposed by UIA in P6 V2 whereas its pointer center
+                            # was outside the visible scroll rail. If necessary use
+                            # the real Next options button to reveal it and reacquire.
+                            for scroll_attempt in range(4):
+                                try:
+                                    target=focus_native(w,fmt,radio,8)
+                                    break
+                                except AssertionError:
+                                    if scroll_attempt==3:raise
+                                    focus_native(w,'Next options');send_keys('{ENTER}',pause=.12)
+                            case['format_focus']={'name':target.window_text(),'actual_keyboard_focus':True,'rail_scroll_attempts':scroll_attempt}
+                            send_keys('{SPACE}',pause=.12)
+                            # Generic Size unknown is not evidence that the requested
+                            # format was selected. Require the exact final filename
+                            # and the relevant conversion/copy explanation before
+                            # pressing Download exactly once. Failure here cannot
+                            # create an unintended output.
                             ext='.flac' if kind=='audio' else '.mkv'
-                            assert wait(lambda:element_visible(w,ext,fragment=True) or element_visible(w,'Size unknown',fragment=True),'Output preview not available',12)
+                            expected_name='Big buck bunny ecu'+ext
+                            expected_operation='Converts to FLAC' if kind=='audio' else 'Copies video stream'
+                            def reviewed():
+                                filename=element_visible(w,expected_name)
+                                operation=element_visible(w,expected_operation,fragment=True)
+                                if filename is not None and operation is not None:return {'filename':filename.window_text(),'operation':operation.window_text()}
+                                return None
+                            case['reviewed_output']=wait(reviewed,'Exact '+expected_name+' / '+expected_operation+' not selected; confirmation withheld',12)
                             assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Unconfirmed processor transfer'
                             if jobs.exists():assert read_shared_json(jobs)['jobs']==[],'Unconfirmed media job'
                             shot('03-reviewed-format-no-jobs')
@@ -81,10 +107,11 @@ def run(exe,out):
                                 if j['state']=='failed':raise RuntimeError(str(j.get('error')))
                                 return j if j['state']=='completed' else None
                             j=wait(completed,'Actual processed media failed to complete',100);case['trace']=trace
-                            file=Path(j['destination']);assert file.parent.resolve()==download.resolve() and file.suffix.lower()==ext and file.is_file()
+                            file=Path(j['destination']);assert file.parent.resolve()==download.resolve() and file.suffix.lower()==ext and file.is_file(),f'Unexpected actual destination/container: {file.name}, expected {ext}'
                             intended=[p for p in download.iterdir() if p.is_file()];assert intended==[file],f'Duplicate or missing final output: {intended}'
-                            probe=json.loads(run_tool(ffprobe,'-v','error','-protocol_whitelist','file','-show_entries','stream=codec_name,codec_type,width,height:format=duration','-of','json','-i',str(file)))
-                            streams=[x for x in probe['streams'] if x['codec_type'] in ('audio','video')];assert len(streams)==1 and streams[0]['codec_type']==kind and float(probe['format']['duration'])>0
+                            probe=json.loads(run_tool(ffprobe,'-v','error','-protocol_whitelist','file','-show_entries','stream=codec_name,codec_type,width,height:format=duration,format_name','-of','json','-i',str(file)))
+                            streams=[x for x in probe['streams'] if x['codec_type'] in ('audio','video')];assert len(streams)==1 and streams[0]['codec_type']==kind and float(probe['format']['duration'])>0,probe
+                            assert ('flac' if kind=='audio' else 'matroska') in probe['format']['format_name'].split(','),probe
                             if kind=='audio':assert streams[0]['codec_name']=='flac'
                             actual=digest(file);receipt=j.get('receipt') or {};assert receipt.get('sha256')==actual and receipt.get('sizeBytes')==file.stat().st_size
                             # Source children are internal data, not separate selectable history rows.

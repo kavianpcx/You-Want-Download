@@ -857,6 +857,12 @@ Undo|بازگرداندن|تراجع
 Could not check rules. Turn off rules for this download or retry.|بررسی قوانین ممکن نشد. قوانین را برای این دانلود غیرفعال کنید یا دوباره تلاش کنید.|تعذر فحص القواعد. عطّل القواعد لهذا التنزيل أو أعد المحاولة.
 Cancel leaves this download unstarted.|لغو کردن این دانلود را شروع نمی‌کند.|الإلغاء يترك هذا التنزيل دون بدء.`,locales.slice(0,2));
  put(`Recommended for each item|پیشنهادی برای هر مورد|الموصى به لكل عنصر`,locales.slice(0,2));
+ put(`Download audio|دانلود صدا|تنزيل الصوت
+Download video|دانلود ویدیو|تنزيل الفيديو
+Download video only|دانلود فقط ویدیو|تنزيل الفيديو فقط`,locales.slice(0,2));
+ put(`Download audio|Descargar audio|Sesi indir|Télécharger l’audio|Audio herunterladen|音声をダウンロード|오디오 다운로드|下载音频
+Download video|Descargar vídeo|Videoyu indir|Télécharger la vidéo|Video herunterladen|動画をダウンロード|동영상 다운로드|下载视频
+Download video only|Descargar solo vídeo|Yalnızca videoyu indir|Télécharger la vidéo seule|Nur Video herunterladen|動画のみダウンロード|동영상만 다운로드|仅下载视频`,locales.slice(2));
  // A limited dynamic vocabulary, restricted to controls that generate it.
  const localNum=(l,s)=>new Intl.NumberFormat(l,{useGrouping:false}).format(Number(s));
  function copy(language,raw,node,attr){

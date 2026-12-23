@@ -210,8 +210,9 @@ def command_bar_and_categories(page, base):
     expect(page.get_by_role('menuitem',name='Open folder')).to_be_enabled()
 
     context = page.get_by_role('menu',name='Download actions')
-    for action, glyph in [('Pause','pause'),('Resume','play'),('Open folder','folder'),
-                          ('Add to queue…','queue'),('Properties…','info'),('Remove…','trash')]:
+    expect(context.get_by_role('menuitem',name='Pause',exact=True)).to_have_count(0)
+    expect(context.get_by_role('menuitem',name='Resume',exact=True)).to_have_count(0)
+    for action, glyph in [('Open folder','folder'),('Add to queue…','queue'),('Properties…','info'),('Remove…','trash')]:
         option = context.get_by_role('menuitem',name=action,exact=True)
         expect(option.locator('svg use').first).to_have_attribute('href','#i-'+glyph)
         expect(option.locator('svg').first).to_have_attribute('aria-hidden','true')

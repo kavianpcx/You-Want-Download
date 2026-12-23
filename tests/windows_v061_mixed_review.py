@@ -133,7 +133,7 @@ def run(exe,out):
     try:
         with tempfile.TemporaryDirectory(prefix='ywd-v061-mixed-',ignore_cleanup_errors=True) as outer, running_fixture() as server:
             origin=f'http://127.0.0.1:{server.server_port}'
-            entries=[origin+'/archive.zip',PAGE,origin+'/tone.wav',UNAVAILABLE,'ftp://invalid.example/not-a-download',origin+'/archive.zip',origin+'/signed.zip?token=qa-fixture-a',origin+'/signed.zip?token=qa-fixture-b']
+            entries=[origin+'/archive.zip',PAGE,origin+'/tone.wav',UNAVAILABLE,'ftp://invalid.example/not-a-download','https://',origin+'/archive.zip',origin+'/signed.zip?token=qa-fixture-a',origin+'/signed.zip?token=qa-fixture-b']
             for interface in ('original','v2'):
                 with server.state_lock:server.events.clear()
                 evidence=out/interface;evidence.mkdir(exist_ok=True);profile=Path(outer)/interface;profile.mkdir()
@@ -159,8 +159,9 @@ def run(exe,out):
                     def review():
                         paste_draft()
                         wait(lambda:element_visible(w,'1 duplicate',('Text','Group'),True) or element_visible(w,'Duplicate',('Text','Group'),True),'Initial review did not identify duplicate link',12)
-                        wait(lambda:element_visible(w,'1 invalid',('Text','Group'),True) or element_visible(w,'Invalid link',('Text','Group'),True),'Initial review did not identify malformed link',12)
-                        shot('00-parse-duplicate-invalid')
+                        wait(lambda:element_visible(w,'1 unsupported',('Text','Group'),True) or element_visible(w,'Unsupported link',('Text','Group'),True),'FTP link was not identified as unsupported',12)
+                        wait(lambda:element_visible(w,'1 invalid',('Text','Group'),True) or element_visible(w,'Invalid link',('Text','Group'),True),'Malformed HTTP(S) link was not separately identified',12)
+                        shot('00-parse-duplicate-invalid-unsupported')
                         activate('Review files and media')
                         wait(lambda:element_visible(w,'Review 6 items',('Text','Heading','Group')),'Unified mixed review missing',30)
                         # Wait for the licensed item and available direct entries before

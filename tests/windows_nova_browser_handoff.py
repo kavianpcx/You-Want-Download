@@ -6,6 +6,7 @@ from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import struct
@@ -459,14 +460,28 @@ def run(exe,helper,source,out,extension):
                         # after scroll/re-layout can hit the wrong button on WebView2.
                         focus_native(main,'Review files and media',('Button',),20);send_keys('{ENTER}',pause=.12)
                         native_control(main,'Back to links',('Button',),20)
-                        native_control(main,'Files',('Text','Group','Heading'),20)
-                        native_control(main,'Media',('Text','Group','Heading'),20)
+                        # P6 replaced separate Files/Media groups with a continuous list.
+                        # Require both actual accessible item checkboxes and the exact
+                        # two-item heading, not merely a generic review container.
+                        native_control(main,'Review 2 items',('Text','Group','Heading'),20)
+                        native_control(main,'Select all available',('CheckBox',),20)
                         def review_summary():
-                            # Resolution can report unavailable; require two reviewed identities
-                            # and terminal review state, never assert universal source support.
-                            return read_uia(lambda:next((c.window_text() for c in main.descendants()
-                                if c.is_visible() and 'of 2 reviewed' in c.window_text() and c.window_text().strip().endswith(' · review')),None))
-                        summary=wait(review_summary,'Mixed grouped review did not settle with two identities',60)
+                            def scan():
+                                controls=[c for c in main.descendants() if c.is_visible()]
+                                labels={c.window_text():c for c in controls if c.element_info.control_type=='CheckBox'}
+                                direct=labels.get('Select mixed-review.zip')
+                                media=next((c for label,c in labels.items() if label.startswith('Select ') and
+                                            'bigbuckbunny' in re.sub(r'[^a-z0-9]','',label.lower())),None)
+                                if direct is None or media is None or not direct.is_enabled() or direct.get_toggle_state()!=1:
+                                    return None
+                                # Inspection may fail externally, but the unavailable row remains
+                                # visible, unselected, and disabled. A ready row must be selected.
+                                expected='2 selected' if media.is_enabled() else '1 selected · 1 unavailable'
+                                if media.get_toggle_state()!=int(media.is_enabled()):
+                                    return None
+                                return next((c.window_text() for c in controls if c.window_text()==expected),None)
+                            return read_uia(scan)
+                        summary=wait(review_summary,'Mixed continuous review did not settle with both exact source identities and terminal selection state',60)
                         report.setdefault('mixed_group_review',{})[interface]=summary
                         assert [r['id'] for r in read_shared_json(config/'downloads.json')['items']]==before_ids,'Mixed preview started a transfer'
                         focus_native(main,'Back to links',('Button',),20)

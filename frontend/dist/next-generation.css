@@ -426,7 +426,7 @@ html[data-interface-design=v2] #next-inline-media-region .next-media-confirm :is
 html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:184px minmax(0,1fr);gap:16px}
 #next-inline-media-region #next-media-review-body .next-media-meta.next-audio-meta{grid-template-columns:64px minmax(0,1fr)}
 html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta.next-audio-meta{grid-template-columns:88px minmax(0,1fr)}
-#next-inline-media-region #next-media-review-body .next-media-meta.next-media-fallback{grid-template-columns:48px minmax(0,1fr);gap:12px}
+#next-inline-media-region #next-media-review-body .next-media-meta.next-media-fallback,html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta.next-media-fallback{grid-template-columns:48px minmax(0,1fr);gap:12px}
 #next-inline-media-region #next-media-review-body .next-thumbnail{position:relative;width:100%;max-width:none;aspect-ratio:16/9;border-radius:6px}
 html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-thumbnail{border-radius:8px}
 #next-inline-media-region #next-media-review-body .next-thumbnail.next-audio-art,#next-inline-media-region #next-media-review-body .next-thumbnail.next-media-no-art{aspect-ratio:1}

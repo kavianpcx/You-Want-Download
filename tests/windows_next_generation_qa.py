@@ -166,13 +166,13 @@ def run(exe,out):
                     case=report['cases'].setdefault(interface,{})
                     resize(1440,900)
                     assert not any(c.window_text()=='Media' and c.is_visible() and c.element_info.control_type=='Button' for c in descendants(w)), 'Unexpected permanent Media destination'
-                    act('Add URL');pick(w,'Paste links',('Edit',),False,8);shot('media-empty-1440x900')
+                    act('Add URL');pick(w,'Paste one or more links',('Edit',),False,8);shot('media-empty-1440x900')
                     # Classification-only direct link on reserved domain; no admission.
-                    enter('Paste links','https://files.example/ordinary.zip');pick(w,'Download now',('Button',),False,12)
+                    enter('Paste one or more links','https://files.example/ordinary.zip');pick(w,'Download now',('Button',),False,12)
                     shot('direct-link-preserves-add-url');case['direct_classification']='pass'
                     send_keys('{ESC}',pause=.12);act('Add URL')
                     # Metadata-only Spotify branch, explicit inspection; never open source or download protected material.
-                    enter('Paste links','https://open.spotify.com/track/fixture');act('Configure selected media')
+                    enter('Paste one or more links','https://open.spotify.com/track/fixture');act('Configure selected media')
                     pick(w,'Open in Spotify',('Button',),False,12)
                     assert not any(c.window_text()=='Download now' and c.is_visible() and c.is_enabled() for c in descendants(w)),'Spotify incorrectly offers protected media download'
                     shot('spotify-metadata-only');case['spotify_no_download']='pass'
@@ -281,7 +281,7 @@ def run(exe,out):
                     # reveal its primary input immediately. Capture actual native
                     # pixels/UIA if it does not, rather than losing the failed state.
                     try:
-                        pick(w,'Paste links',('Edit',),False,8)
+                        pick(w,'Paste one or more links',('Edit',),False,8)
                         shot('media-compact-800x560')
                     except Exception:
                         shot('media-compact-800x560-diagnostic')
