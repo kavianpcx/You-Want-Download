@@ -48,24 +48,23 @@ def check(page, base):
     expect(choose).to_be_hidden()
     expect(start).not_to_be_checked()
     expect(stop).not_to_be_checked()
-    expect(dialog.get_by_role("combobox", name="Start hour")).to_be_disabled()
-    expect(dialog.get_by_role("combobox", name="End hour")).to_be_disabled()
+    expect(dialog.get_by_role("textbox", name="Start time")).to_be_disabled()
+    expect(dialog.get_by_role("textbox", name="End time")).to_be_disabled()
     assert once.bounding_box()["y"] < start.bounding_box()["y"]
     repeat.check()
     expect(repeat).to_be_checked()
     expect(start).not_to_be_checked()
     expect(stop).not_to_be_checked()
     monday = dialog.get_by_role("checkbox", name="Monday")
-    expect(monday).to_be_visible()
-    assert dialog.locator("#queue-repeat-fields").bounding_box()["y"] < start.bounding_box()["y"]
+    expect(monday).to_be_hidden()
     assert dialog.locator("#queue-repeat-fields input").count() == 7
-    monday.check()
     expect(dialog.get_by_role("button", name="Save schedule")).to_be_disabled()
     assert page.evaluate("fixture.calls.length") == 0
     stop.check()
-    expect(dialog.get_by_role("combobox", name="End hour")).to_be_enabled()
-    expect(dialog.get_by_role("combobox", name="Start hour")).to_be_disabled()
+    expect(dialog.get_by_role("textbox", name="End time")).to_be_enabled()
+    expect(dialog.get_by_role("textbox", name="Start time")).to_be_disabled()
     expect(dialog.get_by_role("checkbox", name="Monday")).to_be_visible()
+    monday.check()
     expect(monday).to_be_checked()
     once.check()
     expect(monday).to_be_hidden()
@@ -75,7 +74,7 @@ def check(page, base):
     expect(dialog.locator("#queue-end-detail").get_by_text("Stop date")).to_be_visible()
     start.check()
     expect(dialog.locator("#queue-start-detail").get_by_text("Start date")).to_be_visible()
-    expect(dialog.get_by_role("combobox",name="Start hour")).to_be_enabled()
+    expect(dialog.get_by_role("textbox",name="Start time")).to_be_enabled()
     start.uncheck()
     expect(dialog.locator("#queue-end-detail").get_by_text("Stop date")).to_be_visible()
     expect(dialog.get_by_role("checkbox", name="Monday")).to_be_hidden()
@@ -139,10 +138,7 @@ def check(page, base):
     expect(choose).to_be_focused()
 
     def set_clock(kind, hours, minutes):
-        for unit, val in [('hour', hours), ('minute', minutes)]:
-            control = dialog.get_by_role("combobox", name=f"{kind} {unit}")
-            control.press("Space")
-            dialog.locator('#' + control.get_attribute('aria-controls')).get_by_role('option', name=f'{val:02}', exact=True).click()
+        dialog.get_by_role("textbox",name=f"{kind} time",exact=True).fill(f'{hours:02}:{minutes:02}')
 
     def save_call():
         dialog.get_by_role("button", name="Save schedule").click()

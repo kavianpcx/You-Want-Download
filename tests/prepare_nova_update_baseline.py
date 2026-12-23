@@ -6,7 +6,7 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("baseline", type=Path)
-parser.add_argument("--version", choices=("0.5.38", "0.5.39", "0.6.0"), default="0.5.38")
+parser.add_argument("--version", choices=("0.5.38", "0.5.39", "0.6.0", "0.6.1"), default="0.5.38")
 parser.add_argument("--portable-too", action="store_true", help="For a joint isolated Setup/Portable test, permit the pinned Portable route too.")
 args = parser.parse_args()
 here = Path(__file__).resolve().parents[1]
@@ -15,6 +15,7 @@ versions = {
     "0.5.38": ("baseline-v0538", "eb8c3aac401c8ded91a359368723e00c83376916", "0.5.39"),
     "0.5.39": ("baseline-v0539", "422fd2a076e204f836ab6eabafbd08e0b33a446c", "0.6.0"),
     "0.6.0": ("baseline-v0600", "0e85d5968081468ac5999aeb90ee93e4a2c08cba", "0.6.1"),
+    "0.6.1": ("baseline-v0601", "b5ea2cac20e5731a88029c86d476680851a58bc3", "0.6.2"),
 }
 folder, expected, candidate = versions[args.version]
 if baseline == here or baseline.name != folder:

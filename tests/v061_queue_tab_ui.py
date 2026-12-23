@@ -34,8 +34,8 @@ def run(page, url, mode, width, height):
     schedule=page.get_by_role('tab',name='Schedule')
     files_panel=page.locator('#queue-files-panel')
     schedule_panel=page.locator('#queue-schedule-panel')
-    start=page.locator('#queue-start-clock select')
-    end=page.locator('#queue-end-clock select')
+    start=page.locator('#queue-start-clock .queue-clock-field')
+    end=page.locator('#queue-end-clock .queue-clock-field')
     save=page.locator('#queue-set')
     expected=[510,840]
     timeline=page.locator('#queue-timeline')
@@ -78,8 +78,8 @@ def run(page, url, mode, width, height):
     expect(schedule_panel).to_be_visible();expect(files_panel).to_be_hidden()
     expect(schedule).to_be_focused()
     assert schedule.get_attribute('tabindex')=='0' and files.get_attribute('tabindex')=='-1'
-    for clock in ('Start hour','End hour'):
-        expect(page.get_by_role('combobox',name=clock,exact=True)).to_be_enabled()
+    for clock in ('Start time','End time'):
+        expect(page.get_by_role('textbox',name=clock,exact=True)).to_be_enabled()
     assert int(a.get_attribute('aria-valuenow'))==expected[0] and int(b.get_attribute('aria-valuenow'))==expected[1]
     capture('schedule-pointer')
     # Focus and selected tab remain stable under transfer/polling refresh.
@@ -113,9 +113,11 @@ def run(page, url, mode, width, height):
     expect(save).to_be_enabled()
     page.locator('#queue-start-enabled').uncheck()
     page.locator('#queue-end-enabled').uncheck()
-    expect(save).to_be_disabled()
+    expect(save).to_be_enabled()
     expect(timeline).to_be_hidden()
     page.locator('#queue-overview-back').click()
+    expect(page.locator('#v3-queue-leave-prompt')).to_be_visible()
+    page.locator('#v3-queue-leave-prompt [data-leave=discard]').click()
     page.locator('.queue-overview-card-open').first.click()
     schedule.click()
     assert int(a.get_attribute('aria-valuenow'))==expected[0] and int(b.get_attribute('aria-valuenow'))==expected[1]

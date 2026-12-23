@@ -69,8 +69,8 @@ def verify(exe, out, mode):
                             return x
             def accessible_clock_controls():
                 names={x.window_text() for x in w.descendants()
-                       if x.element_info.control_type in ("ComboBox","Button") and x.is_enabled()}
-                return {"Start hour","End hour"}.issubset(names)
+                       if x.element_info.control_type=="Edit" and x.is_enabled()}
+                return {"Start time","End time"}.issubset(names)
             def selected_tab(name, other):
                 control=tab_control(name);opposite=tab_control(other)
                 if control is None or opposite is None:return None
@@ -271,7 +271,7 @@ def verify(exe, out, mode):
                         'name':x.window_text(),'type':x.element_info.control_type,'rectangle':str(x.rectangle()),
                         'visible':x.is_visible(),'enabled':x.is_enabled(),
                         'selection':tab_state(x) if x.window_text() in ('Schedule','Files in the queue') else None
-                    } for x in w.descendants() if x.window_text() in ('Schedule','Files in the queue','Start hour','End hour','Start time','Stop time','Move scheduled interval','Save schedule')],indent=2),encoding='utf-8')
+                    } for x in w.descendants() if x.window_text() in ('Schedule','Files in the queue','Start time','End time','Start time','Stop time','Move scheduled interval','Save schedule')],indent=2),encoding='utf-8')
                 except Exception:pass
             raise
         finally:

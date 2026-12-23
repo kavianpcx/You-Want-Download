@@ -123,3 +123,10 @@ html[data-interface-design=v2] #add-dialog.next-inline-mixed[open]{width:min(740
 #next-inline-mixed-region :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 html[data-interface-design=v2] #add-dialog.next-inline-mixed #add-form{padding:20px;gap:12px}
 @media(max-width:550px){#next-media-batch.next-mixed-batch .next-form-grid{grid-template-columns:1fr}}
+.ywd-review-timing{position:relative;display:inline-flex;align-items:stretch;gap:2px}
+.ywd-review-timing-arrow{min-width:32px;padding:0 8px;line-height:1}
+.ywd-review-timing-menu{position:absolute;z-index:5;inset:auto 0 calc(100% + 6px) auto;min-width:170px;padding:4px;border:1px solid var(--border,#62738b);background:var(--panel,#182332);border-radius:8px;box-shadow:0 4px 12px #0003}
+.ywd-review-timing-menu button{display:block;width:100%;text-align:start;background:transparent;border:0;color:inherit;padding:8px;border-radius:4px}
+.ywd-review-timing-menu button[aria-checked=true]{font-weight:600;background:var(--hover,#3d4756)}
+.ywd-review-timing-menu[hidden],.ywd-review-timing-summary[hidden]{display:none}
+.ywd-review-timing-summary{margin:6px 0;font-size:12px}

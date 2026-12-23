@@ -26,6 +26,7 @@ type reviewQueue struct {
 	Name string `json:"name"`
 }
 type reviewInput struct {
+	DefaultTiming string        `json:"defaultTiming,omitempty"`
 	CaptureID     string        `json:"captureId,omitempty"`
 	CaptureMode   string        `json:"captureMode,omitempty"`
 	CaptureLength int64         `json:"captureLength,omitempty"`
@@ -38,6 +39,7 @@ type reviewInput struct {
 	Queues        []reviewQueue `json:"queues"`
 }
 type reviewChoice struct {
+	OperationID     string `json:"operationId,omitempty"`
 	Priority        string `json:"priority,omitempty"`
 	FileName        string `json:"fileName,omitempty"`
 	SHA256          string `json:"sha256,omitempty"`
@@ -126,7 +128,7 @@ func prepareNativeReview(links []string, state downloader.Snapshot) (reviewInput
 	if err != nil {
 		return reviewInput{}, err
 	}
-	model := reviewInput{Links: safe, Directory: state.Settings.DownloadDirectory, Queues: []reviewQueue{}, PreviewNames: make([]string, 0, len(safe))}
+	model := reviewInput{DefaultTiming: state.Settings.DefaultDownloadTiming, Links: safe, Directory: state.Settings.DownloadDirectory, Queues: []reviewQueue{}, PreviewNames: make([]string, 0, len(safe))}
 	for _, urlValue := range safe {
 		u, _ := url.Parse(urlValue)
 		name := path.Base(u.Path)
@@ -158,7 +160,7 @@ func reviewSelected(input reviewInput, choice reviewChoice) ([]string, error) {
 	if choice.Priority != "" && choice.Priority != "normal" && choice.Priority != "high" && choice.Priority != "low" {
 		return nil, errors.New("invalid download priority")
 	}
-	if choice.Action != "start" && choice.Action != "queue" {
+	if choice.Action != "start" && choice.Action != "queue" && choice.Action != "list" {
 		return nil, errors.New("invalid review action")
 	}
 	if len(choice.Picked) == 0 || len(choice.Picked) > len(input.Links) {
@@ -167,7 +169,7 @@ func reviewSelected(input reviewInput, choice reviewChoice) ([]string, error) {
 	if len(choice.Directory) > 4096 || strings.ContainsAny(choice.Directory, "\x00\r\n") {
 		return nil, errors.New("invalid download folder")
 	}
-	if choice.Action == "start" && (choice.QueueID != "" || choice.QueueName != "") {
+	if choice.Action != "queue" && (choice.QueueID != "" || choice.QueueName != "") {
 		return nil, errors.New("unexpected queue")
 	}
 	if choice.Action == "queue" {
@@ -202,7 +204,7 @@ func (a *App) applyNativeReview(input reviewInput, choice reviewChoice) error {
 		if len(links) != 1 {
 			return errors.New("captured download must have exactly one selected source")
 		}
-		result, err := a.ConfirmBrowserCapture(input.CaptureID, BrowserCaptureOptions{Directory: choice.Directory, FileName: choice.FileName, SHA256: choice.SHA256, QueueID: choice.QueueID, Priority: choice.Priority, SpeedLimitKiB: choice.SpeedLimitKiB, DuplicateAction: choice.DuplicateAction})
+		result, err := a.ConfirmBrowserCapture(input.CaptureID, BrowserCaptureOptions{Hold: choice.Action == "list", Directory: choice.Directory, FileName: choice.FileName, SHA256: choice.SHA256, QueueID: choice.QueueID, Priority: choice.Priority, SpeedLimitKiB: choice.SpeedLimitKiB, DuplicateAction: choice.DuplicateAction})
 		if err != nil {
 			return err
 		}
@@ -217,9 +219,9 @@ func (a *App) applyNativeReview(input reviewInput, choice reviewChoice) error {
 		return errors.New("The download manager is restarting. Try again after it opens.")
 	}
 	if choice.Action == "queue" {
-		_, err = a.SaveBatch(downloader.BatchRequest{URLs: links, Directory: choice.Directory, QueueID: choice.QueueID, ManualOnly: true, DuplicateAction: choice.DuplicateAction})
+		_, err = a.AddReviewedDownloads(downloader.ReviewedDownloadsRequest{URLs: links, Directory: choice.Directory, QueueID: choice.QueueID, OperationID: choice.OperationID, DuplicateAction: choice.DuplicateAction})
 	} else {
-		_, err = a.AddReviewedDownloads(downloader.ReviewedDownloadsRequest{URLs: links, Directory: choice.Directory, DuplicateAction: choice.DuplicateAction})
+		_, err = a.AddReviewedDownloads(downloader.ReviewedDownloadsRequest{Hold: choice.Action == "list", OperationID: choice.OperationID, URLs: links, Directory: choice.Directory, DuplicateAction: choice.DuplicateAction})
 	}
 	return err
 }

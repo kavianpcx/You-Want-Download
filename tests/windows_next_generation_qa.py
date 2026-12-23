@@ -164,22 +164,20 @@ def run(exe,out):
                         assert all(i['queueHeld'] for i in snapshot['items']),'Review action released a held file'
                     disclosure=('Button','Group','Text','Hyperlink','Custom','TreeItem')
                     case=report['cases'].setdefault(interface,{})
-                    resize(1440,900);nav('Media');pick(w,'Media URL',('Edit',),False,8);shot('media-empty-1440x900')
-                    # Classification-only direct link on a controlled reserved domain.
-                    enter('Media URL','https://files.example/ordinary.zip');click(w,'Inspect link',('Button',),False,8)
-                    pick(w,'Open Add URL',('Button',),False,12);shot('direct-link-preserves-add-url');case['direct_classification']='pass'
-                    # Metadata-only Spotify branch does not open its source or request protected streams.
-                    enter('Media URL','https://open.spotify.com/track/fixture');click(w,'Inspect link',('Button',),False,8)
+                    resize(1440,900)
+                    assert not any(c.window_text()=='Media' and c.is_visible() and c.element_info.control_type=='Button' for c in descendants(w)), 'Unexpected permanent Media destination'
+                    act('Add URL');pick(w,'Paste links',('Edit',),False,8);shot('media-empty-1440x900')
+                    # Classification-only direct link on reserved domain; no admission.
+                    enter('Paste links','https://files.example/ordinary.zip');pick(w,'Download now',('Button',),False,12)
+                    shot('direct-link-preserves-add-url');case['direct_classification']='pass'
+                    send_keys('{ESC}',pause=.12);act('Add URL')
+                    # Metadata-only Spotify branch, explicit inspection; never open source or download protected material.
+                    enter('Paste links','https://open.spotify.com/track/fixture');act('Configure selected media')
                     pick(w,'Open in Spotify',('Button',),False,12)
-                    assert not any(c.window_text()=='Download media' and c.is_visible() and c.is_enabled() for c in descendants(w)),'Spotify incorrectly offers protected media download'
+                    assert not any(c.window_text()=='Download now' and c.is_visible() and c.is_enabled() for c in descendants(w)),'Spotify incorrectly offers protected media download'
                     shot('spotify-metadata-only');case['spotify_no_download']='pass'
-                    # Clear the metadata preview before opening tools. The P4 native
-                    # screenshot places the collapsed optional-tools heading near the
-                    # bottom of a scrollable viewport; the absent button may be offscreen.
-                    # Keep the actual visibility assertion after ordinary scrolling. Clearing is a real
-                    # ordinary edit and must remove the obsolete result before continuing.
-                    url_field=control('Media URL',('Edit',));url_field.click_input();send_keys('^a{BACKSPACE}',pause=.08)
-                    wait(lambda:not any(c.window_text()=='Open in Spotify' and c.is_visible() for c in descendants(w)),'Obsolete media result not cleared',8)
+                    send_keys('{ESC}',pause=.12)
+                    nav('Settings');act('Downloads',('TabItem','Button'))
                     # No remote source extraction and no tool download/install in this lane.
                     act('Optional media components',disclosure);text_found('yt-dlp')
                     try:
@@ -243,10 +241,10 @@ def run(exe,out):
                         raise
                     verify_held();case['virtual_view']='pass';act('Show all downloads');nav('Collections')
                     # Rules are real persisted settings; preview deliberately never creates a job.
-                    act('Smart rules');act('New rule');enter('Name','Fixture ZIP rule');enter('File extensions (comma separated)','zip');enter('Tags','Fixture reviewed')
+                    act('Smart rules');act('New rule');enter('Name','Fixture ZIP rule');enter('File extensions (comma separated)','zip');act('Add action',('ComboBox',));send_keys('t{ENTER}',pause=.12);enter('Tags','Fixture reviewed')
                     shot('smart-rule-draft');act('Save rule')
                     wait(lambda:any(r['name']=='Fixture ZIP rule' for r in json.loads(org.read_text()).get('smartRules',[])),'Smart rule not saved',10)
-                    act('Test rules');enter('URL','https://files.example/fixture.zip');enter('Filename','fixture.zip');enter('Explicit destination (optional)',str(profile/'Downloads'))
+                    act('Test rules');enter('URL','https://files.example/fixture.zip');act('Add sample details',('Button','Group','Text','Custom'));enter('Filename','fixture.zip');enter('Explicit destination (optional)',str(profile/'Downloads'))
                     act('Preview');text_found('Fixture ZIP rule');text_found('Tags: Fixture reviewed',prefix=True);shot('smart-rule-preview-no-job');verify_held();case['smart_rule_create_preview']='pass';act('Close')
                     # Network traffic profiles use real persisted engine settings; no transfer changes.
                     nav('Settings');act('Network' if interface=='v2' else 'Connection',('TabItem','Button'))
@@ -273,17 +271,18 @@ def run(exe,out):
                     traffic=pick(w,'Traffic mode',('ComboBox','Button'),False,8);traffic.click_input();send_keys('{HOME}{DOWN}{DOWN}{ENTER}',pause=.12) # Balanced → Maximum → Background
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode was not persisted',8)
                     case['traffic_mode_persistence']='pass';shot('background-mode-collections')
-                    resize(800,560);shot('collections-compact-800x560');nav('Media')
+                    resize(800,560);shot('collections-compact-800x560');nav('All downloads');act('Add URL')
                     # No wheel/focus recovery here: a newly selected workspace must
                     # reveal its primary input immediately. Capture actual native
                     # pixels/UIA if it does not, rather than losing the failed state.
                     try:
-                        pick(w,'Media URL',('Edit',),False,8)
+                        pick(w,'Paste links',('Edit',),False,8)
                         shot('media-compact-800x560')
                     except Exception:
                         shot('media-compact-800x560-diagnostic')
                         case['compact_media_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible(),str(c.rectangle())) for c in descendants(w) if c.window_text()][:180]
                         raise
+                    send_keys('{ESC}',pause=.12)
                     case['compact']='pass'
                     if interface=='original':
                         resize(1440,900);nav('All downloads');act('Customize table columns')

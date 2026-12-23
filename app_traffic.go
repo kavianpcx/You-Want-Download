@@ -34,6 +34,17 @@ func (a *App) StartDownloadFirst(id string, confirmScheduledOverride bool) error
 	if err := a.waitForEngine(); err != nil {
 		return err
 	}
+	j, err := a.engine.Get(id)
+	if err != nil {
+		return err
+	}
+	if j.DeferredMedia != nil {
+		err = a.startHeldMedia(j)
+		if err != nil {
+			_ = a.engine.MarkHeldMediaReview(id, *j.DeferredMedia, err.Error())
+		}
+		return err
+	}
 	return a.engine.StartDownloadFirst(id, confirmScheduledOverride)
 }
 
@@ -49,4 +60,11 @@ func (a *App) SetTrafficSchedule(schedule downloader.TrafficSchedule) error {
 		return err
 	}
 	return a.engine.SetTrafficSchedule(schedule)
+}
+
+func (a *App) SetDefaultDownloadTiming(value string) error {
+	if err := a.waitForEngine(); err != nil {
+		return err
+	}
+	return a.engine.SetDefaultDownloadTiming(value)
 }

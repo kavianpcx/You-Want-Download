@@ -164,3 +164,16 @@ html[data-interface-design=v2] .browser-setup-picker-row #browser-setup-refresh{
    the dialog's elevation proportionate to a desktop utility. Scope narrowly. */
 html[data-theme=light] .browser-setup-dialog.queue-dialog{box-shadow:0 8px 24px rgb(22 31 48 / .16),0 2px 6px rgb(22 31 48 / .08);border:1px solid var(--line)}
 html[data-theme=light] #browser-setup-dialog::backdrop{background:rgb(24 37 60 / .16)}
+
+/* Product v3: constrain the optional manual instruction area, not the action
+   footer. Full values remain accessible via the edit and its title. */
+.browser-setup-dialog .browser-setup-content{display:flex;flex-direction:column;max-block-size:calc(100dvh - 30px);box-sizing:border-box;overflow:hidden}
+.browser-setup-dialog .browser-setup-body{display:grid;gap:12px;min-block-size:0;overflow:auto;overscroll-behavior:contain;align-content:start;padding:2px;scrollbar-width:thin}
+.browser-setup-dialog .browser-setup-head,.browser-setup-dialog .browser-setup-footer{flex:none}
+.browser-setup-dialog .browser-setup-row label{flex:1 1 190px}
+.browser-setup-dialog .browser-setup-row input{text-overflow:ellipsis}
+.browser-setup-dialog .browser-setup-manual-actions{gap:6px}
+.browser-setup-dialog .browser-setup-manual-actions button{background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:2px;padding:4px 6px;min-height:28px}
+.browser-setup-dialog .browser-setup-manual-actions button:hover:not(:disabled){background:var(--hover,var(--panel))}
+[data-interface-design=v2] .browser-setup-dialog .browser-setup-content{overflow:hidden}
+.browser-setup-dialog .dialog-content.browser-setup-content>.browser-setup-body{flex:0 1 auto;min-height:0}

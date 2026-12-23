@@ -32,7 +32,7 @@ def run():
  Thread(target=server.serve_forever,daemon=True).start()
  with sync_playwright() as pw:
   browser=pw.chromium.launch(headless=True,executable_path=os.environ.get('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
-  page=browser.new_page(viewport={'width':344,'height':226})
+  page=browser.new_page(viewport={'width':344,'height':204})
   page.goto(f'http://127.0.0.1:{server.server_port}/mini-test')
   panel=page.locator('#mini-mode-panel')
   expect(panel).to_be_hidden()
@@ -95,7 +95,15 @@ def run():
   page.evaluate("fixture[0].status='paused';ywdMiniUpdate(fixture,true)")
   expect(page.get_by_role('button',name='Resume')).to_be_enabled();expect(page.locator('#mini-progress')).to_be_hidden()
   assert page.evaluate('ywdMiniRestore()') is True
+  # Idle should not repeat inactivity, but actual failures remain visible.
+  assert page.evaluate('ywdMiniOpen()') is True
+  page.evaluate("ywdMiniUpdate([],true);window.go.main.App.SetMiniModePin=async()=>{throw Error('Pin unavailable')};true")
+  expect(page.locator('#mini-message')).to_be_empty()
+  page.get_by_role('button',name='Always on top').click()
+  expect(page.locator('#mini-message')).to_be_visible()
+  expect(page.locator('#mini-message')).to_have_text('Pin unavailable')
+  assert page.evaluate('ywdMiniRestore()') is True
   browser.close()
  server.shutdown()
- print('PASS: Mini Mode explicit entry, incomplete-history status, 12 themed 344x226 layouts, scoped pause/resume, pin, restore, indeterminate active unknown-size, delayed IPC event, idempotent ordinary Add restore')
+ print('PASS: Mini Mode explicit entry, incomplete-history status, 12 themed 344x204 layouts, scoped pause/resume, pin, restore, indeterminate active unknown-size, delayed IPC event, idempotent ordinary Add restore')
 if __name__=='__main__':run()

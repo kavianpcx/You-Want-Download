@@ -123,7 +123,7 @@ def paste_media_link(w,db,download,case):
     """
     attempts=case.setdefault('paste_attempts',[])
     def inspect():
-        transition=element_visible(w,'Back to links',('Button',))
+        transition=element_visible(w,'Edit link',('Button',))
         if transition is not None:
             return {'state':'inline-review'}
         edit=element_visible(w,'Paste links',('Edit',))
@@ -174,7 +174,7 @@ def select_original(w,case):
     # preference alias. Its explicit label and codec detail are known from
     # the licensed source. The durable URL, size, hash and codec gates below
     # independently establish that this option was the publisher original.
-    combo=native_control(w,'Quality and format',('ComboBox','Button'),15)
+    combo=native_control(w,'Exact stream',('ComboBox','Button'),15)
     combo.click_input();time.sleep(.20)
     kinds=('ListItem','MenuItem','Text')
     visible=element_visible(w,'OGV 480p',kinds) or element_visible(w,'Recommended · OGV 480p',kinds)
@@ -188,7 +188,7 @@ def select_original(w,case):
         receipt['method']='native select keyboard traversal with exact representation detail'
         for i in range(4):
             if i:
-                combo=native_control(w,'Quality and format',('ComboBox','Button'),5)
+                combo=native_control(w,'Exact stream',('ComboBox','Button'),5)
                 combo.click_input()
             send_keys('{HOME}'+'{DOWN}'*i+'{ENTER}',pause=.12);time.sleep(.20)
             if element_visible(w,CODEC_DETAIL,fragment=True):
@@ -198,11 +198,11 @@ def select_original(w,case):
     receipt['visible_representation_detail']=detail.window_text()
     return detail
 
-def run(exe,out):
+def run(exe,out,held_mode=False):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':
         raise RuntimeError('Exact-package UIA QA requires disposable hosted Windows')
     commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
-    report={'source_commit':commit,'portable_sha256':sha,'method':'Actual packaged native UIA: paste licensed Commons File page into ordinary Add URL, verify inline media configuration; select original Theora/Vorbis; explicitly activate the focused Download media button by keyboard; independently verify one durable completed protected history row and actual output bytes. No seeded media jobs or alternate source.','source_page':PAGE,'source_file':SOURCE,'license':ATTRIBUTION,'preflight':preflight(),'cases':{}}
+    report={'held_mode':held_mode,'source_commit':commit,'portable_sha256':sha,'method':'Actual packaged native UIA: paste licensed Commons File page into ordinary Add URL, verify inline media configuration; select original Theora/Vorbis; explicitly activate the focused Download now button by keyboard; independently verify one durable completed protected history row and actual output bytes. No seeded media jobs or alternate source.','source_page':PAGE,'source_file':SOURCE,'license':ATTRIBUTION,'preflight':preflight(),'cases':{}}
     write_json(out/'run-notes.json',report)
     if report['preflight']['status']!='eligible':
         print('UNVERIFIED:',report['preflight']);return
@@ -242,10 +242,14 @@ def run(exe,out):
                     r=w.rectangle();movie=evidence/'02-inspect-select-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
                         paste_media_link(w,db,download,case)
-                        wait(lambda:element_visible(w,'Back to links',('Button',)),
+                        if not element_visible(w,'Edit link',('Button',)):
+                            focus_native(w,'Configure selected media');send_keys('{ENTER}',pause=.12)
+                        wait(lambda:element_visible(w,'Edit link',('Button',)),
                              'Pasted media link did not transition within the Add URL dialog',30)
                         case['inline_media_review']='pass'
-                        wait(lambda:next((c for c in w.descendants() if c.element_info.control_type in ('ComboBox','Button') and c.window_text()=='Quality and format'),None),'Actual source did not expose accessible format controls',45)
+                        details=wait(lambda:element_visible(w,'More options',('Button','Group','Text','Custom','TreeItem')),'Actual source did not expose advanced stream disclosure',45)
+                        details.click_input()
+                        wait(lambda:next((c for c in w.descendants() if c.element_info.control_type in ('ComboBox','Button') and c.window_text()=='Exact stream'),None),'Actual source did not expose exact stream controls',10)
                         select_original(w,case)
                         persisted=read_shared_json(db)
                         assert persisted['items']==[] and not list(download.iterdir()),'Analysis/format selection created unconfirmed transfer'
@@ -263,16 +267,28 @@ def run(exe,out):
                         # activation of the verified focused UIA button, never
                         # a guessed coordinate or a duplicate click/retry.
                         w.set_focus()
-                        action=native_control(w,'Download media',('Button',),12)
-                        assert action.is_enabled(),'Media confirmation unavailable for verified source'
-                        action.set_focus()
-                        def confirmation_focused():
-                            c=element_visible(w,'Download media',('Button',))
-                            return c if c is not None and c.is_enabled() and c.element_info.element.CurrentHasKeyboardFocus and user32.GetForegroundWindow()==w.handle else None
-                        action=wait(confirmation_focused,'Exact Download media button never received native keyboard focus',8)
+                        if held_mode:
+                            trigger=native_control(w,'Download timing',('Button','Group','Text','Custom','TreeItem'))
+                            trigger.click_input()
+                            focus_native(w,'Add to list');send_keys('{ENTER}',pause=.12)
+                        label='Add to list' if held_mode else 'Download now'
+                        action=focus_native(w,label)
                         case['confirmation_focus']={'name':action.window_text(),'rectangle':str(action.rectangle()),'actual_keyboard_focus':True}
                         assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Focus itself created an unconfirmed download'
                         send_keys('{ENTER}',pause=.12)
+                        if held_mode:
+                            held=wait(lambda:next((x for x in read_shared_json(db)['items'] if x.get('status')=='held' and x.get('deferredMedia')),None),'Durable deferred media plan absent',15)
+                            assert len(read_shared_json(db)['items'])==1 and held.get('queueHeld') and held.get('downloaded',0)==0 and not list(download.iterdir()),'Held plan reserved or transferred data'
+                            case['held_id']=held['id'];case['held_status']=held['status'];shot('05-held-before-restart')
+                            proc.terminate();proc.wait(timeout=10)
+                            proc=subprocess.Popen([str(exe)],cwd=profile,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                            w=wait(lambda:next((c for c in desk.windows(title='You Want Download') if c.is_visible() and c.element_info.process_id==proc.pid),None),'Native app window absent after held restart',35)
+                            pick(w,'All downloads',('Button',),True,25)
+                            time.sleep(2)
+                            restored=read_shared_json(db)['items']
+                            assert len(restored)==1 and restored[0]['id']==held['id'] and restored[0]['status']=='held' and restored[0].get('downloaded',0)==0 and not list(download.iterdir()),'Delayed media automatically started or changed identity'
+                            case['held_restart_zero_output']=True;shot('06-held-after-restart')
+                            focus_native(w,'Start '+held['fileName']);send_keys('{ENTER}',pause=.12)
                         # Wait for the durable application receipt, not a progress animation.
                         # Log the actual observed transitions without changing their meaning.
                         trace=case.setdefault('submission_trace',[])
@@ -283,6 +299,10 @@ def run(exe,out):
                             if len(rows)>1:raise AssertionError('Multiple download entries from one confirmation')
                             if not rows:return None
                             row=rows[0]
+                            if held_mode:
+                                assert row['id']==case['held_id'],'Delayed media produced another history record'
+                                if row['status']=='held' and str(row.get('error','')).startswith('Needs review'):
+                                    return row
                             if row['status']=='error':raise RuntimeError('Actual media transfer failed: '+str(row.get('error','unknown')))
                             return row if row['status']=='completed' else None
                         end=time.monotonic()+80;row=None
@@ -292,6 +312,11 @@ def run(exe,out):
                             if row is not None:break
                             time.sleep(.15)
                         assert row is not None,'Confirmed media transfer did not complete'
+                        if held_mode and row['status']=='held':
+                            assert str(row.get('error','')).startswith('Needs review') and not list(download.iterdir()) and row.get('downloaded',0)==0
+                            case.update(status='verified-needs-review',history_rows=1,explicit_confirmation=True,reason=row['error'],recording=movie.name)
+                            shot('07-explicit-needs-review')
+                            continue
                         output=Path(row['target'])
                         assert output.parent.resolve()==download.resolve() and output.is_file()
                         assert row['expectedMediaBytes']==SIZE and row['publicMedia'] and row['mediaIdentity'] and row['url']==SOURCE
@@ -318,7 +343,7 @@ def run(exe,out):
                         case['failure_durable_read_error']=str(detail)
                     try:
                         shot('failure-visible-state')
-                        if element_visible(w,'Download media',('Button',)) is not None:
+                        if element_visible(w,'Download now',('Button',)) is not None:
                             frame=w.rectangle()
                             for _ in range(3):mouse.scroll(coords=(frame.left+frame.width()*3//4,frame.top+frame.height()*2//3),wheel_dist=4);time.sleep(.20)
                             shot('failure-media-status')
@@ -335,5 +360,5 @@ def run(exe,out):
         write_json(out/'run-notes.json',report)
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('exe',type=Path);parser.add_argument('--out',required=True,type=Path);args=parser.parse_args()
-    run(args.exe.resolve(strict=True),args.out.resolve())
+    parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('exe',type=Path);parser.add_argument('--out',required=True,type=Path);parser.add_argument('--held',action='store_true');args=parser.parse_args()
+    run(args.exe.resolve(strict=True),args.out.resolve(),args.held)

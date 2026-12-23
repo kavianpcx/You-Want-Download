@@ -900,3 +900,21 @@ html[data-interface-design="v2"] #downloads-screen .v2-contextual-list-actions .
 html[data-interface-design="v2"] #downloads-screen .v2-state-pill.held>span{
  white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
 }
+/* One compact workspace command row; transfer speed remains in status bar. */
+html[data-interface-design="v2"] .v2-transfer-hero{display:none!important}
+html[data-interface-design="v2"] .v2-download-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:6px;min-height:44px}
+html[data-interface-design="v2"] .v2-download-heading{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;min-width:0}
+html[data-interface-design="v2"] .v2-download-heading h1{font-size:21px}
+html[data-interface-design="v2"] .v2-download-summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html[data-interface-design="v2"] .v2-download-hero-lane{display:flex!important;align-items:center;grid-template-columns:none;min-width:0}
+html[data-interface-design="v2"] .v2-transfer-actions{display:flex;align-items:center;gap:6px}
+html[data-interface-design="v2"] .v2-quiet-search[hidden]{display:none!important}
+
+/* At compact heights the removed hero no longer needs a padded card shell. */
+@media(max-height:650px){
+ html[data-interface-design="v2"] #downloads-screen:not([hidden]){padding-block-start:4px;gap:4px}
+ html[data-interface-design="v2"] .v2-download-top{padding-block:2px;min-height:40px;border-block-end:0}
+ html[data-interface-design="v2"] .v2-download-hero-lane{background:transparent;border:0;border-radius:0;padding:0;gap:6px}
+}
+
+html[data-interface-design="v2"] .v2-download-action[hidden]{display:none!important}

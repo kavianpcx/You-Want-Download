@@ -62,7 +62,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             page.goto(f'http://127.0.0.1:{server.server_port}/?existing')
             expect(page.locator('#download-list [data-id="job0"]')).to_be_visible()
             if not BASELINE:
-                expect(page.locator('#download-list [data-id="job3"] .status-cell')).to_contain_text('Waiting to start')
+                expect(page.locator('#download-list [data-id="job3"] .status-cell')).to_contain_text('Ready to start')
             for theme in THEMES:
                 page.evaluate('(theme)=>document.documentElement.dataset.theme=theme',theme)
                 for lang in ('en','fa'):
@@ -73,27 +73,19 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
                         if CAPTURE and lang=='en' and (w,h) in ((800,560),(1440,900)):
                             p=Path(CAPTURE)/mode/theme/f'{w}x{h}.png';p.parent.mkdir(parents=True,exist_ok=True)
                             page.screenshot(path=p)
-            # Idle explanation sits beside the speed, retains Add URL and removes
-            # the unused chart track. A real pair of fixture samples still renders a graph.
+            # Transfer speed is in the permanent status bar, no competing hero.
             page.evaluate("document.documentElement.dataset.theme='classic';window.ywdSetLanguage('en')")
             page.set_viewport_size({'width':1440,'height':900})
             if mode=='v2':
-                page.wait_for_timeout(1050)
-                page.evaluate("fixture.jobs[0].speed=8000000;fixture.emit()")
-                expect(page.locator('.v2-hero-chart svg:not([hidden])')).to_be_visible()
-                if CAPTURE:
-                    page.screenshot(path=Path(CAPTURE)/mode/'classic'/'live-graph.png')
+                expect(page.locator('.v2-transfer-hero')).to_be_hidden()
+                expect(page.locator('#new-download')).to_be_visible()
+                expect(page.locator('.v2-global-speed')).to_be_visible();expect(page.locator('.v2-global-speed')).to_contain_text('MB/s')
+                if CAPTURE:page.screenshot(path=Path(CAPTURE)/mode/'classic'/'live-activity.png')
             page.evaluate("window.activeFixture=fixture.jobs.map(j=>({...j}));fixture.jobs[0].status='paused';fixture.jobs[0].speed=0;fixture.emit()")
             if mode=='v2':
-                expect(page.locator('.v2-transfer-hero.v2-idle-transfer')).to_be_visible()
-                expect(page.locator('.v2-transfer-size')).to_contain_text('No active downloads')
-                assert page.locator('.v2-hero-chart').evaluate("el=>getComputedStyle(el).visibility==='hidden' || getComputedStyle(el).display==='none'")
-                if not BASELINE:
-                    assert page.evaluate('''() => {
-                      const metric=document.querySelector('.v2-transfer-metric').getBoundingClientRect();
-                      const message=document.querySelector('.v2-transfer-size').getBoundingClientRect();
-                      return Math.abs(message.left-metric.right)<=35;
-                    }''')
+                expect(page.locator('.v2-transfer-hero')).to_be_hidden()
+                expect(page.locator('#new-download')).to_be_visible()
+                expect(page.locator('.v2-global-speed')).to_be_visible();expect(page.locator('.v2-global-speed')).to_contain_text('0 B/s')
             if CAPTURE:
                 page.screenshot(path=Path(CAPTURE)/mode/'classic'/'idle.png')
             page.evaluate('fixture.jobs=window.activeFixture;fixture.emit()')

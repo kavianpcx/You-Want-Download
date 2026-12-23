@@ -119,11 +119,11 @@ def single_and_bulk(page, base):
     toggle=dialog.get_by_role('checkbox', name='Select all addable')
     toggle.press('Space')
     expect(dialog.locator('#paste-summary')).to_have_text('0 selected')
-    expect(dialog.get_by_role('button',name='Start selected now')).to_be_disabled()
+    expect(dialog.get_by_role('button',name='Download now')).to_be_disabled()
     dialog.get_by_role('checkbox',name='Select link 2').press('Space')
     expect(toggle).to_have_js_property('indeterminate',True)
     dialog.get_by_role('button',name='Choose another folder').click()
-    start=dialog.get_by_role('button',name='Start download')
+    start=dialog.get_by_role('button',name='Download now')
     assert start.evaluate("e=>e.getBoundingClientRect().bottom<=innerHeight"), 'Start clipped at 790×500'
     page.evaluate('fixture.reject=true')
     start.click()
@@ -133,9 +133,10 @@ def single_and_bulk(page, base):
     page.evaluate('fixture.reject=false')
     start.click()
     expect(dialog).not_to_be_visible()
-    assert page.evaluate("fixture.calls.at(-1)") == [
-        'batch',{'urls':['https://files.example/two.zip'],'directory':'/selected folder'}
-    ]
+    verb,req=page.evaluate("fixture.calls.at(-1)")
+    prior=page.evaluate("fixture.calls.at(-2)[1]")
+    assert prior['operationId']==req['operationId'] and len(req['operationId'])>=16
+    assert verb=='batch' and req.pop("operationId") and req=={'urls':['https://files.example/two.zip'],'directory':'/selected folder','hold':False}
 
 
 def existing_profile(page, base):

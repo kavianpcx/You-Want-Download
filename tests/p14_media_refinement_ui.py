@@ -11,13 +11,20 @@ from everyday_ui_smoke import BRIDGE,QuietHandler
 from next_generation_ui import NEXT_BRIDGE,fill_value,wait_js,VIDEO
 from next_phase2_features_ui import PHASE2
 BASE=Path(__file__).resolve().parents[1]
+def configure_media(page,field,raw):
+    before=page.evaluate("fixture.calls.filter(c=>c[0]==='resolve').length")
+    fill_value(field,raw)
+    button=page.locator('#paste-start')
+    expect(button).to_contain_text('Configure selected media')
+    expect(button).to_be_enabled()
+    assert page.evaluate("fixture.calls.filter(c=>c[0]==='resolve').length")==before
+    button.click()
 def run(page,url,interface):
     page.add_init_script(BRIDGE+NEXT_BRIDGE+PHASE2+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{interface}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{window.designReady=true}};")
     page.goto(url+'?existing');expect(page.locator('[data-id=older]')).to_be_visible()
     wait_js(page,"(document.documentElement.dataset.interfaceDesign==='v2')==="+('true' if interface=='v2' else 'false'))
-    page.locator('[data-view=media]').click()
-    fill_value(page.locator('#next-media-url'),VIDEO)
-    page.locator('#next-media-analyze').click()
+    page.evaluate('window.openPastedDownloads(false)')
+    configure_media(page,page.locator('#add-url'),VIDEO)
     result=page.locator('#next-media-results')
     expect(result).to_contain_text('Authorized fixture video')
     expect(result.locator('.next-thumbnail')).to_be_visible()
@@ -30,7 +37,7 @@ def run(page,url,interface):
         page.locator('#next-media-download').scroll_into_view_if_needed()
         expect(page.locator('#next-media-download')).to_be_in_viewport()
         if os.environ.get('P14_MEDIA_SCREENSHOTS'):page.screenshot(path=Path(os.environ['P14_MEDIA_SCREENSHOTS'])/f'{interface}-review-{width}x{height}.png')
-    page.locator('#next-media-mode').select_option('audio-only')
+    page.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click()
     expect(page.locator('#next-media-format')).to_have_value('audio1')
     # Explicit optional category and invalid custom path; no directory mutation on preview.
     if page.evaluate('!!window.ywdFolderOrganization'):
@@ -46,6 +53,8 @@ def run(page,url,interface):
         organizer.select_option('direct')
         expect(page.locator('#next-media-download')).to_be_enabled()
         folder_options.locator('summary').click()
+    page.locator('#add-dialog').evaluate('e=>e.close()')
+    page.locator('[data-view=settings]').click();page.locator('[data-settings-tab=downloads]').click()
     presets=page.locator('#next-media-presets')
     presets.locator('summary').click()
     presets.get_by_role('button',name='New preset').click()
@@ -65,6 +74,8 @@ def run(page,url,interface):
     assert not page.evaluate("fixture.calls.some(c=>c[0]==='confirmed-phase2-media')")
     if page.evaluate('!!window.ywdFolderOrganization'):
         presets.locator('summary').click()
+        page.locator('[data-view=all]').click();page.evaluate('window.openPastedDownloads(false)');configure_media(page,page.locator('#add-url'),VIDEO)
+        expect(page.locator('#next-media-download')).to_be_enabled();page.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click()
         folder_options=page.locator('#next-media-results details').filter(has_text='Folder organization')
         folder_options.locator('summary').click()
         folder_options.get_by_role('combobox',name='Folder organization').select_option('Music')

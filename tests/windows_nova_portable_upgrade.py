@@ -35,7 +35,7 @@ from windows_nova_installer_upgrade import (
 
 BASELINE_ASSET = f"You-Want-Download-{BASELINE_VERSION}-Portable.exe"
 PORTABLE_ASSET = f"You-Want-Download-{VERSION}-Portable.exe"
-BASELINE_BYTES = {"0.5.38": 18_251_264, "0.5.39": 18_406_912, "0.6.0": 20_863_488}[BASELINE_VERSION]
+BASELINE_BYTES = {"0.5.38": 18_251_264, "0.5.39": 18_406_912, "0.6.0": 20_863_488, "0.6.1": 20_944_384}[BASELINE_VERSION]
 
 def hosted():
     return (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true"

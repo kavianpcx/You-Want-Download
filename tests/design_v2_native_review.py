@@ -49,7 +49,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             url = f'http://127.0.0.1:{server.server_port}'
             for theme in ['classic','cinema','light','cute','matrix','black']:
                 page.goto(url+'/?theme='+theme)
-                expect(page.locator('#primary')).to_have_text('Start selected now')
+                expect(page.locator('#primary')).to_have_text('Download now')
                 expect(page.locator('#cancel')).to_have_text('Cancel')
                 settings=page.get_by_role('button',name='Import settings')
                 expect(page.locator('.v2-review-dock #queue-picker')).to_be_hidden()
@@ -58,7 +58,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 assert page.locator('.review-list').bounding_box()==files_box, theme
                 expect(page.locator('.v2-review-dock #queue-picker')).to_be_hidden()
                 expect(page.locator('#queue-hint')).to_be_hidden()
-                page.locator('#queue').check()
+                page.get_by_role('button',name='Choose download timing').click();page.get_by_role('menuitemradio',name='Add to queue').click()
                 expect(page.locator('.v2-review-dock #queue-picker')).to_be_visible()
                 assert page.locator('.v2-review-dock').evaluate('el=>el.getBoundingClientRect().bottom<=document.querySelector("footer").getBoundingClientRect().top+1'), theme
                 page.keyboard.press('Escape')
@@ -80,10 +80,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             settings=page.get_by_role('button',name='Import settings')
             if settings.is_visible():
                 settings.click()
-            page.get_by_role('checkbox',name='Add to queue').check()
+            page.get_by_role('button',name='Choose download timing').click();page.get_by_role('menuitemradio',name='Add to queue').click()
             page.get_by_role('button',name='Choose folder').click()
-            page.get_by_role('button',name='Add 2 downloads to queue').click()
-            assert page.evaluate('calls')==[dict(action='queue',picked=[1,2],directory='C:/Saved',queueId='one'),'closed']
+            page.get_by_role('button',name='Add 2 to Later').click()
+            assert page.evaluate("calls.map(c=>typeof c==='object'?(({operationId,...r})=>r)(c):c)")==[dict(action='queue',picked=[1,2],directory='C:/Saved',queueId='one'),'closed']
             page.goto(url)
             page.get_by_role('checkbox', name='Select all visible').check()
             page.locator('#review-search').fill('large-file')
@@ -92,8 +92,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             page.locator('#review-search').fill('no match')
             expect(page.locator('#review-empty')).to_be_visible()
             expect(page.locator('#selection-count')).to_have_text('2 hidden selected')
-            page.get_by_role('button',name='Start 2 downloads').click()
-            assert page.evaluate('calls')==[dict(action='start',picked=[1,2],directory='',queueId=''),'closed']
+            page.get_by_role('button',name='Download 2 now').click()
+            assert page.evaluate("calls.map(c=>typeof c==='object'?(({operationId,...r})=>r)(c):c)")==[dict(action='start',picked=[1,2],directory='',queueId=''),'closed']
             for n in (1,13,50,180,200):
                 page.goto(url+f'/?quantity={n}')
                 expect(page.locator('#files tr:not(.v2-review-group)')).to_have_count(n)
@@ -102,7 +102,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                     for selector in ('#select-visible','#review-search','.review-filters','.check-col'):
                         expect(page.locator(selector).first).to_be_hidden()
                     expect(page.locator('.file-size')).to_have_text('Unknown')
-                    expect(page.get_by_role('button',name='Start download')).to_be_enabled()
+                    expect(page.get_by_role('button',name='Download now')).to_be_enabled()
                     expect(page.get_by_role('button',name='Choose folder')).to_be_visible()
                     assert page.locator('footer').evaluate('el=>el.getBoundingClientRect().bottom<=innerHeight+1')
                 else:
@@ -158,7 +158,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
             settings=page.get_by_role('button',name='Import settings')
             settings.press('Enter')
             expect(page.locator('.v2-review-dock')).to_be_visible()
-            page.get_by_role('checkbox',name='Add to queue').check()
+            page.get_by_role('button',name='Choose download timing').click();page.get_by_role('menuitemradio',name='Add to queue').click()
             picker=page.get_by_role('combobox',name='Queue')
             if picker.evaluate("el=>CSS.supports('appearance:base-select')&&CSS.supports('selector(:open)')"):
                 picker.press('Space')
@@ -184,10 +184,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                 for width,height in [(500,400),(800,560),(920,700)]:
                     page.set_viewport_size({'width':width,'height':height})
                     page.goto(url+'/?mixed')
-                    expect(page.locator('#primary')).to_have_text('Start selected now')
+                    expect(page.locator('#primary')).to_have_text('Download now')
                     page.locator('#files tr:visible input').nth(1).check()
                     page.locator('#files tr:visible input').nth(6).check()
-                    expect(page.get_by_role('button',name='Start 2 downloads')).to_be_enabled()
+                    expect(page.get_by_role('button',name='Download 2 now')).to_be_enabled()
                     page.mouse.move(3,3)
                     # Compare settled optical states, not the native V2 checkmark transition mid-frame.
                     page.wait_for_function("""() => {
@@ -198,7 +198,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                         && getComputedStyle(member,'::after').opacity==='1';
                     }""")
                     page.screenshot(path=str(path/f'v2-native-browser-review-assets-{width}.png'))
-                page.get_by_role('checkbox',name='Add to queue').check()
+                page.get_by_role('button',name='Choose download timing').click();page.get_by_role('menuitemradio',name='Add to queue').click()
                 picker=page.get_by_role('combobox',name='Queue')
                 picker.press('Space')
                 if page.locator('#queue-picker:open').count():

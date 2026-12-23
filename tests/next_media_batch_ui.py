@@ -13,6 +13,7 @@ BATCH=r'''
 fixture.mediaBatches=[];fixture.pendingPreview=null;fixture.mediaBatchState='review';
 const batchItems=[{id:'a',url:'https://www.youtube.com/watch?v=fixture01',status:'ready',result:{title:'Fixture one',formats:[{id:'mp4',label:'720p MP4',extension:'mp4',downloadable:true},{id:'m4a',label:'M4A audio',extension:'m4a',downloadable:true}]}},{id:'b',url:'https://vimeo.com/fixture02',status:'ready',result:{title:'Fixture two',formats:[{id:'webm',label:'720p WebM',extension:'webm',downloadable:true}]}},{id:'c',url:'https://open.spotify.com/track/fixture',status:'metadata-only',message:'Protected stream not offered',result:{title:'Metadata fixture',formats:[]}}];
 Object.assign(go.main.App,{
+ StartMixedMediaBatch:async links=>go.main.App.StartMediaBatch(links,''),
  StartMediaBatch:async(links,collectionToken)=>{fixture.calls.push(['media-batch-start',links,collectionToken]);fixture.mediaBatchState='review';return {token:'batch-1',state:'review',items:batchItems}},
  MediaBatch:async()=>({token:'batch-1',state:fixture.mediaBatchState,items:batchItems}),
  CancelMediaBatch:async token=>{fixture.calls.push(['media-batch-cancel',token]);fixture.mediaBatchState='cancelled'},
@@ -22,8 +23,8 @@ Object.assign(go.main.App,{
 '''
 def run(page,url,design):
  page.add_init_script(BRIDGE+NEXT_BRIDGE+PHASE2+BATCH+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{design}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{window.designReady=true}};")
- page.goto(url+'?existing');expect(page.locator('[data-id=older]')).to_be_visible();page.locator('[data-view=media]').click()
- panel=page.locator('#next-media-batch');panel.locator(':scope > summary').click();fill_value(panel.get_by_role('textbox',name='Media URLs'),VIDEO+'\n'+OTHER+'\n'+SPOTIFY);panel.get_by_role('button',name='Analyze batch').click()
+ page.goto(url+'?existing');expect(page.locator('[data-id=older]')).to_be_visible();page.evaluate('window.openPastedDownloads(false)');page.evaluate('()=>window.ywdMediaBatchOpen(["'+VIDEO+'","'+OTHER+'","'+SPOTIFY+'"],"fixture-token")')
+ panel=page.locator('#next-media-batch')
  rows=panel.locator('.next-batch-row');expect(rows).to_have_count(3);assert rows.nth(2).get_by_role('checkbox').is_disabled();confirm=panel.locator('button.next-primary').last;expect(confirm).to_be_disabled()
  panel.get_by_role('checkbox',name='Select available items on this page').check();expect(rows.nth(0).get_by_role('checkbox')).to_be_checked();expect(rows.nth(1).get_by_role('checkbox')).to_be_checked();expect(rows.nth(2).get_by_role('checkbox')).not_to_be_checked()
  filterbox=panel.get_by_role('textbox',name='Filter media batch results');fill_value(filterbox,'Fixture one');expect(rows).to_have_count(1);expect(panel.get_by_role('status')).to_contain_text('1 outside this page');assert page.evaluate("!fixture.calls.some(c=>c[0]==='media-batch-confirm')")
@@ -40,8 +41,7 @@ def run(page,url,design):
  # Large bounded collection: test metadata paging, explicit selection budget,
  # preserved hidden selections and exact URL deduplication (no live provider).
  page.evaluate("""()=>{fixture.resolve=(raw,token)=>({token,result:{kind:'playlist',source:'youtube',status:'metadata-only',title:'Large authorized fixture collection',collectionCount:120,enumeratedCount:50,unavailableCount:2,collectionTruncated:true,formats:[],items:Array.from({length:50},(_,i)=>({id:'id-'+i,title:'Track '+String(i+1).padStart(2,'0'),creator:'Artist '+(i+1),album:'Fixture album',url:i===3?'https://www.youtube.com/watch?v=fixture-0':'https://www.youtube.com/watch?v=fixture-'+i,availability:i===4?'private':''}))}})}""")
- fill_value(page.locator('#next-media-url'),'https://www.youtube.com/playlist?list=fixture-large')
- page.locator('#next-media-analyze').click()
+ page.locator('#add-dialog').evaluate('e=>e.close()');page.evaluate('window.openPastedDownloads(false)');fill_value(page.locator('#add-url'),'https://www.youtube.com/playlist?list=fixture-large');expect(page.locator('#paste-start')).to_contain_text('Configure selected media');page.locator('#paste-start').click()
  items=page.locator('#next-media-items');summary=page.locator('#next-media-items-summary')
  first_all=page.locator('#next-media-results').get_by_role('checkbox',name='Select this page')
  expect(items.locator('li')).to_have_count(25)

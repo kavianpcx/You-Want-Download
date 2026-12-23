@@ -677,6 +677,15 @@ Discard unsaved rule changes?|تغییرات ذخیره‌نشده قانون ک
 Continue editing|ادامه ویرایش|متابعة التحرير
 Discard changes|کنار گذاشتن تغییرات|تجاهل التغييرات
 The draft changed. Review the updated values before saving.|پیش‌نویس تغییر کرد. پیش از ذخیره مقادیر جدید را بررسی کنید.|تغيرت المسودة. راجع القيم المحدثة قبل الحفظ.`,locales.slice(0,2));
+ put(`Add action|افزودن عملیات|إضافة إجراء
+Add action…|افزودن عملیات…|إضافة إجراء…
+Add sample details|افزودن جزئیات نمونه|إضافة تفاصيل العينة
+Preview only. No files or downloads are created.|فقط پیش‌نمایش است؛ هیچ فایل یا دانلودی ایجاد نمی‌شود.|معاينة فقط. لا تُنشأ ملفات أو تنزيلات.
+Default download action|عملیات پیش‌فرض دانلود|إجراء التنزيل الافتراضي
+Applies to new Add URL reviews. Individual choices never change this default.|برای بازبینی‌های جدید افزودن لینک اعمال می‌شود؛ انتخاب‌های جداگانه این پیش‌فرض را تغییر نمی‌دهند.|ينطبق على مراجعات إضافة الرابط الجديدة. الخيارات الفردية لا تغير هذا الافتراضي.
+Could not save this preference.|ذخیره این تنظیم ممکن نشد.|تعذر حفظ هذا التفضيل.
+Add to list|افزودن به فهرست|إضافة إلى القائمة
+Download now|دانلود اکنون|تنزيل الآن`,locales.slice(0,2));
  // A limited dynamic vocabulary, restricted to controls that generate it.
  const localNum=(l,s)=>new Intl.NumberFormat(l,{useGrouping:false}).format(Number(s));
  function copy(language,raw,node,attr){

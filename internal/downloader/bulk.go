@@ -22,6 +22,9 @@ type PastedLinkRow struct {
 }
 
 type ReviewedDownloadsRequest struct {
+	QueueID         string   `json:"queueId,omitempty"`
+	Hold            bool     `json:"hold,omitempty"`
+	OperationID     string   `json:"operationId,omitempty"`
 	DuplicateAction string   `json:"duplicateAction,omitempty"`
 	URLs            []string `json:"urls"`
 	Directory       string   `json:"directory"`
@@ -172,6 +175,9 @@ func reviewPastedRows(links []string) []PastedLinkRow {
 }
 
 func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, error) {
+	if arg.Hold && arg.QueueID != "" {
+		return nil, errors.New("choose only one timing mode")
+	}
 	if arg.DuplicateAction != "" && arg.DuplicateAction != "keep" {
 		return nil, errors.New("invalid batch duplicate decision")
 	}
@@ -188,11 +194,39 @@ func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, e
 		return nil, errors.New("choose an absolute download folder")
 	}
 	ids := make([]string, 0, len(rows))
-	err := e.queueChange(func() error {
+	fingerprint, err := reviewFingerprint(arg.OperationID, arg)
+	if err != nil {
+		return nil, err
+	}
+	err = e.queueChange(func() error {
+		if found, err := e.reviewReceiptLocked(arg.OperationID, fingerprint, len(rows)); err != nil {
+			return err
+		} else if len(found) > 0 {
+			ids = found
+			return nil
+		}
 		oldJobs := e.jobs
 		rollback := func(err error) error { e.jobs = oldJobs; return err }
 		now := time.Now().UTC().Format(time.RFC3339)
-		for _, row := range rows {
+		position := 0
+		queueRunning := false
+		if arg.QueueID != "" {
+			idx := e.queueIndexLocked(arg.QueueID)
+			if idx < 0 {
+				return errors.New("queue not found")
+			}
+			position = e.queueLastPositionLocked(arg.QueueID)
+			q := e.queues[idx]
+			if q.ScheduledAt == "" && !dueAt(q.StopAt, time.Now()) {
+				for _, existing := range e.jobs {
+					if existing.QueueID == arg.QueueID && !existing.QueueHeld && (existing.Status == "downloading" || existing.Status == "queued") {
+						queueRunning = true
+						break
+					}
+				}
+			}
+		}
+		for index, row := range rows {
 			dir := arg.Directory
 			if dir == "" {
 				dir = e.settings.DownloadDirectory
@@ -212,6 +246,17 @@ func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, e
 				return rollback(err)
 			}
 			j := &Job{ID: newID(), URL: row.URL, FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: now}
+			if arg.Hold {
+				j.QueueHeld, j.Status = true, "held"
+			}
+			if arg.QueueID != "" {
+				position++
+				j.QueueID, j.QueuePosition = arg.QueueID, position
+				if !queueRunning {
+					j.Status, j.QueueHeld = "held", true
+				}
+			}
+			j.ReviewOperationID, j.ReviewFingerprint, j.ReviewOrder = arg.OperationID, fingerprint, index
 			setNewTransferLayout(j)
 			e.jobs = append([]*Job{j}, e.jobs...)
 			ids = append(ids, j.ID)

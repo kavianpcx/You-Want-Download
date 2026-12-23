@@ -39,3 +39,14 @@ html[data-interface-design="v2"] #mini-mode-panel .mini-content{padding:10px 14p
 html[data-interface-design="v2"] #mini-mode-panel .mini-transfer{border-radius:9px;background:var(--v2-surface);padding:10px 12px}
 html[data-interface-design="v2"] #mini-speed{font-size:24px;line-height:1.2}
 html[data-interface-design="v2"] #mini-mode-panel .mini-title strong{font-size:13px}
+/* Avoid stating inactivity three ways. Keep position stable and never
+   resize the native window on every active-state transition. */
+#mini-mode-panel[data-idle=true] .mini-content{justify-content:center;gap:4px}
+#mini-mode-panel[data-idle=true] .mini-footer:not(:has(#mini-message:not(:empty))){display:none}
+#mini-mode-panel[data-idle=true] .mini-summary{padding:10px 0}
+/* Fit the native 204 logical-pixel shell even when a transfer is active. */
+html[data-mini-mode] #mini-mode-panel .mini-content{padding-block:5px;gap:4px;}
+html[data-mini-mode] #mini-mode-panel .mini-transfer{padding-block:5px;}
+html[data-mini-mode] #mini-mode-panel .mini-progress{margin-top:5px;}
+html[data-mini-mode] #mini-mode-panel .mini-footer{min-height:26px;}
+html[data-mini-mode] #mini-mode-panel .mini-footer button{height:28px;}

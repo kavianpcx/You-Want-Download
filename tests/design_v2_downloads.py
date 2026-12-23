@@ -38,7 +38,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
                 r.continue_()
         page.route('**/*',route)
         page.goto(url)
-        expect(page.locator('.v2-transfer-hero')).to_be_visible()
+        expect(page.locator('.v2-transfer-hero')).to_be_hidden()
         pause_all=page.locator('.v2-transfer-actions').get_by_role('button',name='Pause all')
         resume_paused=page.locator('.v2-transfer-actions').get_by_role('button',name='Resume paused')
         backing_pause=page.locator('[data-command="pause-all"]')
@@ -176,7 +176,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
                 assert geo['position']=='absolute', geo
                 assert abs(geo['pane']-geo['table'])<30, geo
             if width>=1440:
-                assert page.locator('.v2-transfer-actions').evaluate("el => new Set([...el.children].map(c=>c.offsetTop)).size === 1"),width
+                assert page.locator('.v2-transfer-actions').evaluate("el => new Set([...el.children].filter(c=>c.getClientRects().length).map(c=>c.offsetTop)).size === 1"),width
         page.locator('.v2-secondary-trigger').click()
         page.locator('.v2-filter[data-filter="all"]').click()
         files={
@@ -214,7 +214,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         reduced.route('**/*',route)
         reduced.goto(url)
         assert reduced.evaluate("matchMedia('(prefers-reduced-motion: reduce)').matches")
-        expect(reduced.locator('.v2-transfer-hero')).to_be_visible()
+        expect(reduced.locator('.v2-transfer-hero')).to_be_hidden()
         assert reduced.locator('#download-list .download-row').count()>0
         reduced.close()
         screenshot=os.environ.get('YWD_DOWNLOADS_LAYOUT_CAPTURE')

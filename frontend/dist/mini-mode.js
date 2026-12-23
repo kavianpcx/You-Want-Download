@@ -48,10 +48,10 @@
     items.find(i=>i.id===currentID&&!i.queueHeld&&i.status==='paused')||items.find(i=>i.status==='paused'&&!i.queueHeld));
   currentID=selected?.id||'';
   const transfer=get('mini-transfer'),progress=get('mini-progress'),action=get('mini-action');
-  transfer.hidden=!selected;
+  panel.dataset.idle=String(known&&!selected);transfer.hidden=!selected;
   action.hidden=!selected;
   if(!selected){
-   if(!busy)label('mini-message',known?'No active or paused transfer.':'Loading transfer summary…');
+   if(!busy)label('mini-message',known?'':'Loading transfer summary…');
    return;
   }
   const name=String(selected.fileName||'Unnamed download');

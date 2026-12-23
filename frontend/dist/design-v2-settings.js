@@ -685,3 +685,19 @@
  window.addEventListener('ywd:interface-ready',install);
  window.ywdInstallDesignV2Settings=install;
 })();
+
+// This one preference applies immediately by deliberate selection; independent
+// of the per-review timing menu and the existing network Apply transaction.
+window.addEventListener('DOMContentLoaded',()=>{
+ const group=document.querySelector('[data-setting-group=downloads]');
+ if(!group||document.querySelector('#v3-default-download-timing'))return;
+ const row=document.createElement('div');row.className='setting-card';row.innerHTML='<div class="setting-info"><h2>Default download action</h2><p>Applies to new Add URL reviews. Individual choices never change this default.</p><small role="status" id="v3-default-timing-status"></small></div><select id="v3-default-download-timing" aria-label="Default download action" data-native-select><option value="now">Download now</option><option value="list">Add to list</option></select>';
+ group.prepend(row);
+ const field=row.querySelector('select'),status=row.querySelector('[role=status]'),key='ywd.v3.defaultDownloadTiming';
+ function read(){const saved=state?.settings?.defaultDownloadTiming;if(saved==='list'||saved==='now')return saved;try{return localStorage.getItem(key)==='list'?'list':'now'}catch(_){return 'now'}}
+ function refresh(){if(!field.disabled)field.value=read()}
+ field.value=read();
+ window.addEventListener('ywd:interface-ready',refresh);window.addEventListener('ywd:design-v2',refresh);
+ field.addEventListener('change',async()=>{const chosen=field.value;field.disabled=true;try{if(api?.SetDefaultDownloadTiming){await api.SetDefaultDownloadTiming(chosen);state.settings.defaultDownloadTiming=chosen}localStorage.setItem(key,chosen);status.textContent='Saved'}catch(_){field.value=read();status.textContent='Could not save this preference.'}finally{field.disabled=false}});
+
+});

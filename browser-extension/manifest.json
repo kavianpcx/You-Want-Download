@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Send to You Want Download",
   "description": "Review eligible direct-file clicks and selected links in You Want Download. Choose ask, automatic, or browser-only capture.",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "icons": {
     "16": "appicon-16.png",
     "32": "appicon-32.png",

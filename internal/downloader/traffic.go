@@ -414,10 +414,14 @@ func (e *Engine) StartDownloadFirst(id string, confirmScheduledOverride bool) er
 		if j.Status == "completed" {
 			return errors.New("completed downloads cannot be started again")
 		}
-		if j.QueueHeld || j.Status == "held" {
+		if j.DeferredMedia != nil {
+			return errors.New("media source must be inspected again before starting")
+		}
+		standaloneHold := j.QueueHeld && j.Status == "held" && j.QueueID == ""
+		if (j.QueueHeld || j.Status == "held") && !standaloneHold {
 			return errors.New("start the named queue before requesting a file first")
 		}
-		if j.Status != "queued" && j.Status != "paused" && j.Status != "error" {
+		if !standaloneHold && j.Status != "queued" && j.Status != "paused" && j.Status != "error" {
 			return errors.New("download cannot be started in this state")
 		}
 		now := time.Now()
@@ -442,6 +446,9 @@ func (e *Engine) StartDownloadFirst(id string, confirmScheduledOverride bool) er
 		j.manualRetry = j.Status == "error" || j.Status == "paused" || j.manualRetry
 		j.preferPlain = false
 		j.Status, j.Error, j.ScheduledAt = "queued", "", ""
+		if standaloneHold {
+			j.QueueHeld = false
+		}
 		j.QueueRetryAt, j.QueueRetryCount = "", 0
 		j.FirstRequested = true
 		if err := e.saveLocked(); err != nil {

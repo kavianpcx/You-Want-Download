@@ -71,6 +71,7 @@ type Result struct {
 }
 
 type Format struct {
+	CanHold            bool    `json:"canHold,omitempty"`
 	ID                 string  `json:"id"`
 	Mode               string  `json:"mode"`
 	Extension          string  `json:"extension,omitempty"`
@@ -103,13 +104,14 @@ type Item struct {
 }
 
 type Plan struct {
-	URL       string `json:"url"`
-	FileName  string `json:"fileName"`
-	SizeBytes int64  `json:"sizeBytes,omitempty"`
-	SourceURL string `json:"sourceURL"`
-	FormatID  string `json:"formatId"`
-	Source    string `json:"source"`
-	MediaID   string `json:"mediaId,omitempty"`
+	PublisherSHA1 string `json:"publisherSha1,omitempty"`
+	URL           string `json:"url"`
+	FileName      string `json:"fileName"`
+	SizeBytes     int64  `json:"sizeBytes,omitempty"`
+	SourceURL     string `json:"sourceURL"`
+	FormatID      string `json:"formatId"`
+	Source        string `json:"source"`
+	MediaID       string `json:"mediaId,omitempty"`
 }
 
 // Plan returns only a confirmed current resolution's independently usable HTTP

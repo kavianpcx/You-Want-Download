@@ -57,8 +57,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.get_by_role('checkbox',name='Hide HTML and web pages').check()
         assert page.locator('#files input').nth(1).is_checked()
         expect(page.locator('#selection-count')).to_have_text('1 selected · 1 hidden selected')
-        expect(page.get_by_role('button',name='Start download')).to_be_visible()
-        for name in ('Cancel', 'Start download'):
+        expect(page.get_by_role('button',name='Download now')).to_be_visible()
+        for name in ('Cancel', 'Download now'):
             button = page.get_by_role('button', name=name)
             expect(button).to_have_attribute('title', name)
             expect(button).to_have_text(name)
@@ -73,25 +73,25 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert page.locator('#queue-picker').is_disabled()
         footer_before = page.locator('footer').bounding_box()
         list_before = page.locator('section[aria-label="Browser links"]').bounding_box()
-        page.get_by_role('checkbox',name='Add to queue').check()
+        page.get_by_role('button',name='Choose download timing').click();page.get_by_role('menuitemradio',name='Add to queue').click()
         assert page.locator('footer').evaluate('el=>el.getBoundingClientRect().bottom<=innerHeight+1')
         expect(page.locator('#queue-picker')).to_be_visible()
         assert page.locator('section[aria-label="Browser links"]').evaluate('e=>e.scrollWidth>e.clientWidth')
         assert page.locator('#queue-picker').evaluate("e=>getComputedStyle(e).appearance") in ('none','base-select')
         assert page.locator('#hide-nav').is_checked()
         assert not page.locator('#queue-picker').is_disabled()
-        queued_action = page.get_by_role('button', name='Add 4 downloads to queue')
-        expect(queued_action).to_have_attribute('title', 'Add 4 downloads to queue')
+        queued_action = page.get_by_role('button', name='Add 4 to Work')
+        expect(queued_action).to_have_attribute('title', 'Add 4 to Work')
         expect(queued_action.locator('#queue-icon')).to_be_visible()
         expect(queued_action.locator('#start-icon')).to_be_hidden()
         page.get_by_role('button', name='Cancel').focus()
         page.keyboard.press('Tab')
         expect(queued_action).to_be_focused()
-        assert queued_action.evaluate("el => getComputedStyle(el, '::after').content") == '"Add 4 downloads to queue"'
-        page.get_by_role('button',name='Add 4 downloads to queue').click()
+        assert queued_action.evaluate("el => getComputedStyle(el, '::after').content") == '"Add 4 to Work"'
+        page.get_by_role('button',name='Add 4 to Work').click()
         expect(page.locator('#feedback')).to_have_text('Folder is not writable')
-        assert page.evaluate('calls[0]')==dict(action='queue',picked=[1,3,4,6],directory='C:/Videos',queueId='work')
-        page.get_by_role('button',name='Add 4 downloads to queue').click()
+        assert page.evaluate('(({operationId,...r})=>r)(calls[0])')==dict(action='queue',picked=[1,3,4,6],directory='C:/Videos',queueId='work')
+        page.get_by_role('button',name='Add 4 to Work').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested
         page.goto(f'http://127.0.0.1:{server.server_port}/?group')
@@ -109,7 +109,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         assert group.evaluate('el=>el.indeterminate')
         page.goto(f'http://127.0.0.1:{server.server_port}/?duplicates')
         page.get_by_role('checkbox', name='files.rar', exact=False).check()
-        page.get_by_role('button', name='Start download').click()
+        page.get_by_role('button', name='Download now').click()
         expect(page.locator('#duplicate-cancel')).to_be_focused()
         page.locator('#duplicate-keep').click()
         page.wait_for_function("calls[2] === 'closed'")
@@ -117,7 +117,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         palettes={}
         for theme in ['classic','cinema','light','cute','matrix','black']:
             page.goto(f'http://127.0.0.1:{server.server_port}/?theme={theme}&choices')
-            page.get_by_role('checkbox', name='Add to queue').check()
+            page.get_by_role('button',name='Choose download timing').click();page.get_by_role('menuitemradio',name='Add to queue').click()
             queue = page.get_by_role('combobox', name='Queue')
             queue.select_option('later')
             assert queue.input_value() == 'later'
@@ -148,7 +148,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.goto(f'http://127.0.0.1:{server.server_port}/?empty')
         expect(page.locator('#queue-hint')).to_have_text('Create a queue in Queues first.')
         expect(page.locator('#queue-hint')).to_be_hidden()
-        page.get_by_role('checkbox',name='Add to queue').check()
+        page.get_by_role('button',name='Choose download timing').click();page.get_by_role('menuitemradio',name='Add to queue').click()
         expect(page.locator('#queue-hint')).to_be_visible()
         expect(page.locator('#primary')).to_be_disabled()
         page.goto(f'http://127.0.0.1:{server.server_port}/?many')
@@ -180,7 +180,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
                 const bounds={top:0,left:0,right:innerWidth,bottom:innerHeight};
                 const options=document.querySelector('.review-options').getBoundingClientRect();
                 const list=document.querySelector('.review-list').getBoundingClientRect();
-                const controls=[...el.querySelectorAll('.review-selection,#cancel,#primary')];
+                const controls=[...el.querySelectorAll('.review-selection,#cancel,#primary,[aria-label="Choose download timing"]')];
                 return within(f,bounds) && list.height>=78-1 && list.bottom<=options.top+1 && options.bottom<=f.top+1 &&
                     controls.every(node=>{
                         const r=node.getBoundingClientRect(),hit=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);
@@ -188,9 +188,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
                     }) && controls.every((node,i)=>i===0||controls[i-1].getBoundingClientRect().right<=node.getBoundingClientRect().left+1);
             }"""), geometry
         assert_footer_reachable()
-        page.get_by_role('checkbox',name='Add to queue').check()
+        page.get_by_role('button',name='Choose download timing').click();page.get_by_role('menuitemradio',name='Add to queue').click()
         assert_footer_reachable()
-        assert page.locator('.queue-field > .inline').evaluate("e=>getComputedStyle(e).textAlign")=='left'
+        expect(page.locator('.queue-field > .inline')).to_be_hidden()
         assert page.locator('#queue-picker').evaluate("e=>getComputedStyle(e).textAlignLast")=='center'
         assert page.locator('#queue-picker').evaluate("e=>[e,e.querySelector('selectedcontent'),...e.options].filter(Boolean).every(x=>getComputedStyle(x).fontWeight==='400')")
         heading_x=page.locator('#queue-options > span').first.bounding_box()
@@ -215,7 +215,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         expect(page.get_by_role('button',name='Cancel')).to_be_enabled()
         expect(page.locator('#review-loading')).to_be_visible()
         expect(viewport).to_have_attribute('aria-busy','true')
-        expect(page.get_by_role('button',name='Start download')).to_be_disabled()
+        expect(page.locator('#primary')).to_be_disabled()
         assert page.evaluate('iconCalls.length')==0
         page.evaluate('releaseReview()')
         expect(page.locator('#review-loading')).to_have_count(0)
@@ -223,7 +223,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         expect(page.locator('#files tr')).to_have_count(49)
         page.get_by_role('checkbox',name='Hide HTML and web pages').uncheck()
         page.get_by_role('checkbox',name='Select all visible').check()
-        expect(page.get_by_role('button',name='Start 49 downloads')).to_be_enabled()
+        expect(page.get_by_role('button',name='Download 49 now')).to_be_enabled()
         assert page.evaluate('iconCalls')==['rar','zip','txt'], 'Only three concurrent icon requests'
         assert page.locator('#files .type[data-icon-state=pending]').count()==49
         page.evaluate("['rar','zip','txt'].forEach(ext=>resolvers[ext]())")

@@ -17,11 +17,9 @@ window.go.main.App.InterfaceDesign=async()=>'v2';window.go.main.App.ConfirmInter
 def geometry(page):
  return page.evaluate('''() => {
   const box=e=>{const r=e.getBoundingClientRect();return [r.top,r.bottom,r.height]};
-  const r=document.querySelector('[data-id="job-2"]'), hero=document.querySelector('.v2-transfer-hero');
+  const r=document.querySelector('[data-id="job-2"]'), hero=document.querySelector('.v2-download-top');
   return {hero:box(hero), toolbar:box(document.querySelector('#downloads-screen .action-strip')),list:box(document.querySelector('#download-list')),
-   row:box(r),scroll:document.querySelector('#download-list').scrollTop,overflow:document.documentElement.scrollWidth>innerWidth+1,
-   figures:box(hero.querySelector('.v2-transfer-figures')),heading:box(hero.querySelector('.v2-progress-heading')),graph:box(hero.querySelector('.v2-hero-chart')),
-   cols:getComputedStyle(hero).gridTemplateColumns,children:[...hero.children].map(c=>[c.className,c.getBoundingClientRect().width,c.getBoundingClientRect().height,getComputedStyle(c).display])};
+   row:box(r),scroll:document.querySelector('#download-list').scrollTop,overflow:document.documentElement.scrollWidth>innerWidth+1};
  }''')
 def same(before,current,message):
   assert all(abs(a-b)<=.5 for key in ('hero','toolbar','list','row') for a,b in zip(before[key],current[key])),(message,before,current)
@@ -62,6 +60,6 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
         page.evaluate("Object.assign(fixture.jobs[1],{status:'downloading',downloaded:1000,speed:2000});fixture.emit()")
         page.wait_for_timeout(1050)
         page.evaluate("Object.assign(fixture.jobs[1],{downloaded:3200,speed:4000});fixture.emit()")
-        expect(page.locator('.v2-hero-chart svg:not([hidden])')).to_be_visible();same(before,geometry(page),'two samples with visible scale')
+        expect(page.locator('.v2-transfer-hero')).to_be_hidden();expect(page.locator('.v2-global-speed')).to_be_visible();expect(page.locator('.v2-global-speed')).not_to_contain_text('0 B/s');same(before,geometry(page),'two samples with visible status-bar speed')
         browser.close()
-    print('PASS: 144 theme/language/viewport cases, five state transitions each, and measured graph/scale; row/toolbar/list anchor stable.')
+    print('PASS: 144 theme/language/viewport cases, five state transitions each, and measured status-bar speed; row/toolbar/list anchor stable.')

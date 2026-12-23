@@ -267,7 +267,7 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
             public=modal();pick(public,filename,('CheckBox','Text','DataItem'),True,10)
             assert len(modal_now())==1 and len(observed)==start_browser_events and history(db)==start_history, 'Eligible click did not create exactly one review without transfers'
             capture_window(public,shot_stem+'-official-source-native-import')
-            action=wait(lambda:next((c for c in public.descendants(control_type='Button') if c.is_visible() and c.is_enabled() and c.window_text() in ('Start download','Start 1 download','Start selected now')),None),'Explicit native confirmation action missing',12)
+            action=wait(lambda:next((c for c in public.descendants(control_type='Button') if c.is_visible() and c.is_enabled() and c.window_text() == 'Download now'),None),'Explicit native confirmation action missing',12)
         else:
             assert capture_mode=='automatic' and not modal_now() and len(observed)==start_browser_events,'Automatic capture must not create a review or browser transfer'
         # Record the actual durable native capture identity before confirming.
@@ -340,7 +340,7 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
                     public.set_focus();time.sleep(.12)
                     if user32.GetAncestor(user32.GetForegroundWindow(),2)==expected_root:break
                 assert expected_root and user32.GetAncestor(user32.GetForegroundWindow(),2)==expected_root,'Native Import did not acquire real foreground focus'
-                action=wait(lambda:next((c for c in public.descendants(control_type='Button') if c.is_visible() and c.is_enabled() and c.window_text() in ('Start download','Start 1 download','Start selected now')),None),'Visible native confirmation no longer available',5)
+                action=wait(lambda:next((c for c in public.descendants(control_type='Button') if c.is_visible() and c.is_enabled() and c.window_text() == 'Download now'),None),'Visible native confirmation no longer available',5)
                 focused=False
                 try:
                     action.set_focus()
@@ -520,7 +520,7 @@ def exercise_capture(*,context,page,desktop,app,main,profile,config,source,commi
     assert not any(url==fixture for url in observed),'Browser started eligible source before confirmation'
     # Exact visible action label is linked to current native import; component
     # implementation may expose more specific wording, but never click an ambiguous control.
-    action=wait(lambda:next((c for c in public.descendants(control_type='Button') if c.is_visible() and c.is_enabled() and c.window_text() in ('Start download','Start 1 download','Start selected now')),None),'Explicit native confirmation action missing',12)
+    action=wait(lambda:next((c for c in public.descendants(control_type='Button') if c.is_visible() and c.is_enabled() and c.window_text() == 'Download now'),None),'Explicit native confirmation action missing',12)
     action.click_input()
     if not eligible or not browser_eligible:
         # The browser may not expose Vary to a document fetch, but an

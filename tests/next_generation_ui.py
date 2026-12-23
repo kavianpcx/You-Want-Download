@@ -65,17 +65,25 @@ def run(page, url, interface):
     page.goto(url+'?existing')
     expect(page.locator('[data-id="older"]')).to_be_visible()
     wait_js(page, "(document.documentElement.dataset.interfaceDesign==='v2')==="+("true" if interface=="v2" else "false"))
-    media=page.locator('[data-view="media"]')
-    expect(media).to_be_visible()
-    media.click()
     panel=page.locator('#next-screen')
-    expect(panel).to_be_visible()
+    def configure_media(field,raw):
+        before=page.evaluate("fixture.calls.filter(c=>c[0]==='resolve').length")
+        fill_value(field,raw)
+        primary=page.locator('#paste-start')
+        expect(primary).to_contain_text('Configure selected media')
+        expect(primary).to_be_enabled()
+        assert page.evaluate("fixture.calls.filter(c=>c[0]==='resolve').length")==before, 'Passive paste must not resolve a media provider'
+        primary.click()
+    def open_media(raw):
+        page.evaluate('window.openPastedDownloads(false)')
+        raw_field=page.locator('#add-url')
+        expect(raw_field).to_be_visible()
+        configure_media(raw_field,raw)
     inp=page.locator('#next-media-url')
     analyze=page.locator('#next-media-analyze')
     result=page.locator('#next-media-results')
     button=page.locator('#next-media-download')
-    fill_value(inp, VIDEO)
-    analyze.click()
+    open_media(VIDEO)
     expect(result).to_contain_text('Authorized fixture video')
     expect(result).to_contain_text('Fixture creator')
     assert page.evaluate("!fixture.calls.some(c=>c[0]==='confirmed-media')"), 'Analysis started media without explicit confirmation'
@@ -83,16 +91,15 @@ def run(page, url, interface):
     # Format choices remain coherent when switching media type.
     type_picker=page.locator('#next-media-mode');format_picker=page.locator('#next-media-format')
     expect(format_picker).to_have_value('video1')
-    type_picker.select_option('audio-only');expect(format_picker).to_have_value('audio1')
+    page.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();expect(format_picker).to_have_value('audio1')
     # Explicit click, only a broker-resolved identifier is accepted, not stream URL.
     button.click()
     wait_js(page, "fixture.calls.some(c=>c[0]==='confirmed-media'&&c[2]==='audio1')")
-    media.click()
-    fill_value(inp, SPOTIFY)
-    analyze.click()
+    open_media(SPOTIFY)
     expect(result).to_contain_text('Metadata-only fixture')
     assert not button.is_visible() or not button.is_enabled(), 'Metadata-only source incorrectly offers download'
     # Source setup remains an explicitly expanded disclosure, no automatic downloads.
+    page.locator('#add-dialog').evaluate('e=>e.close()');page.locator('[data-view=settings]').click();page.locator('[data-settings-tab=downloads]').click()
     setup=page.locator('.next-tools').filter(has_text='Media source setup');assert not setup.evaluate('e=>e.open')
     setup.locator('summary').click();expect(page.locator('#next-media-choose-extractor')).to_be_visible()
     setup.locator('summary').click()
@@ -100,10 +107,10 @@ def run(page, url, interface):
     expect(compatibility).to_contain_text('Spotify')
     compatibility.locator('summary').click()
     # Obsolete result must not repaint the newer URL or enable its old formats.
-    page.evaluate('fixture.delayResolve=true')
-    fill_value(inp, VIDEO);analyze.click()
+    page.locator('[data-view=all]').click();page.evaluate('fixture.delayResolve=true')
+    open_media(VIDEO)
     wait_js(page, 'fixture.resolves.length===1')
-    fill_value(inp, OTHER);analyze.click()
+    page.locator('#next-inline-media-back').click();configure_media(page.locator('#add-url'),OTHER)
     wait_js(page, 'fixture.resolves.length===2')
     page.evaluate('fixture.resolves[1]()')
     expect(result).to_contain_text('Second fixture title')
@@ -112,13 +119,14 @@ def run(page, url, interface):
     expect(result).to_contain_text('Second fixture title')
     expect(result).not_to_contain_text('Authorized fixture video')
     # Explicit cancellation likewise cannot revive obsolete result.
-    fill_value(inp, VIDEO);analyze.click()
+    page.locator('#next-inline-media-back').click();configure_media(page.locator('#add-url'),VIDEO)
     wait_js(page, 'fixture.resolves.length===3')
     page.locator('#next-media-cancel').click()
     page.evaluate('fixture.resolves[2]()')
     page.wait_for_timeout(120)
     assert not button.is_visible() or not button.is_enabled(), 'The canceled response enabled a download'
     page.evaluate('fixture.delayResolve=false')
+    page.locator('#add-dialog').evaluate('e=>e.close()')
     # Existing direct Add URL path retains the usual reviewed-file operation.
     page.locator('[data-view="all"]').click()
     page.keyboard.press('Control+n')
@@ -126,7 +134,7 @@ def run(page, url, interface):
     fill_value(field,DIRECT)
     wait_js(page, "document.querySelector('#paste-rows')?.textContent.includes('ordinary.zip')")
     expect(page.locator('#next-screen')).not_to_be_visible()
-    fill_value(field,VIDEO)
+    configure_media(field,VIDEO)
     expect(page.locator('#add-dialog')).to_be_visible()
     expect(panel).not_to_be_visible();expect(result).to_contain_text('Authorized fixture video')
     assert page.evaluate("fixture.calls.filter(c=>c[0]==='confirmed-media').length===1"),'Single media handoff auto-started a second download'
@@ -163,25 +171,11 @@ def run(page, url, interface):
     priority.get_by_role('button',name='Apply priority').click();wait_js(page,"fixture.calls.some(c=>c[0]==='priority'&&c[1].join(',')==='older'&&c[2]==='high')")
     page.locator('#next-collection-clear').click();expect(page.locator('[data-id=failed]')).to_be_visible()
     page.locator('[data-view=collections]').click()
-    # Independent command palette keyboard navigation: choosing Media must route, not start a transfer.
-    page.keyboard.press('Control+k')
-    palette=page.locator('dialog.next-dialog[open]' if interface=='original' else '#v2-command-palette[open]')
-    expect(palette).to_be_visible()
-    search=palette.get_by_role('combobox');fill_value(search,'Open Media' if interface=='original' else 'Media')
-    if interface=='original':
-        # Explicit matching operations precede the general library-search fallback.
-        # Both remain reachable by keyboard, without changing scope or starting a transfer.
-        operation=palette.get_by_role('option',name='Open Media',exact=False)
-        fallback=palette.get_by_role('option',name='Search downloads',exact=False)
-        expect(operation).to_have_attribute('aria-selected','true')
-        search.press('ArrowDown');expect(operation).to_have_attribute('aria-selected','false')
-        expect(fallback).to_have_attribute('aria-selected','true')
-        search.press('ArrowUp');expect(fallback).to_have_attribute('aria-selected','false')
-        expect(operation).to_have_attribute('aria-selected','true')
-    else:
-        expect(palette.get_by_role('option',name='Media Tools')).to_have_attribute('aria-selected','true')
-    search.press('Enter');expect(page.locator('#next-heading')).to_have_text('Media')
+    # Ctrl+N from collections must enter the single review without admitting work.
+    page.keyboard.press('Control+n')
+    expect(page.locator('#add-dialog')).to_be_visible()
     assert page.evaluate("fixture.calls.filter(c=>c[0]==='confirmed-media').length===1")
+    page.keyboard.press('Escape')
     page.locator('[data-view=collections]').click()
     # Layout across both design systems, all six themes, normal and compact.
     for theme in ['classic','cinema','light','cute','matrix','black']:
@@ -189,8 +183,7 @@ def run(page, url, interface):
         for w,h in [(800,560),(1440,900)]:
             page.set_viewport_size({'width':w,'height':h})
             check_geometry(page,'#next-collection-create')
-            page.locator('[data-view="media"]').click()
-            check_geometry(page,'#next-media-url');check_geometry(page,'#next-media-analyze')
+            page.keyboard.press('Control+n');check_geometry(page,'#add-url');page.keyboard.press('Escape')
             page.locator('[data-view="collections"]').click()
     print(f'PASS {interface}: media explicit consent, metadata-only gating, out-of-order cancellation, direct-file preservation, traffic control, collection entry, 12 theme/size combinations')
 

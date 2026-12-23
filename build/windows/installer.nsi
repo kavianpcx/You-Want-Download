@@ -158,11 +158,10 @@ FunctionEnd
 Function NovaWelcome
   Call NovaPage
   Call NovaLogo
-  !insertmacro NovaText 19% 10% 76% 7% "YWD   /   VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaLabelFont
+  !insertmacro NovaText 19% 10% 76% 7% "Version ${APP_VERSION}" ${NOVA_BLUE} $NovaLabelFont
   !insertmacro NovaText 19% 17% 76% 13% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaText 19% 30% 76% 8% "Choose where to install your download manager." ${NOVA_DIM} $NovaBodyFont
   !insertmacro NovaSurfaceText 8% 46% 38% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
-  !insertmacro NovaSurfaceText 49% 46% 43% 7% "Home / End to inspect long paths" ${NOVA_DIM} $NovaBodyFont
   ${NSD_CreateText} 8% 54% 66% 9% "$INSTDIR"
   Pop $NovaPath
   !insertmacro NovaColorField $NovaPath
@@ -241,7 +240,6 @@ Function ${Prefix}NovaOutcome
   ${Else}
     ${NSD_SetText} $0 "&Close"
     !insertmacro NovaOutcomeMark 7
-    !insertmacro NovaText 18% 9% 77% 7% "ACTION REQUIRED" ${NOVA_RED} $NovaLabelFont
     !insertmacro NovaText 18% 17% 77% 14% "${FailureTitle}" ${NOVA_FG} $NovaHeadingFont
     ; Readable distinct summary and recovery instruction. Longer actual
     ; errors (including rollback backup paths) remain available in the

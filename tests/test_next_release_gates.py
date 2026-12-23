@@ -65,6 +65,20 @@ class ReleaseGateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             jobs.verify({"total_count": len(unexpected), "jobs": unexpected}, "0.6.1")
 
+    def test_v3_requires_direct_timing_and_prior_guards(self):
+        names = {name.replace("v0.5.39", "v0.6.1") for name in jobs.REQUIRED} | {
+            "Exact packaged native UI evidence (mixed-review)",
+            "Exact packaged native UI evidence (direct-timing)",
+            "Exact installed Linux candidate — real direct transfer in both interfaces",
+        }
+        rows = [{"name":name,"status":"completed","conclusion":"success"} for name in sorted(names)]
+        self.assertEqual(len(rows),18)
+        jobs.verify({"total_count":len(rows),"jobs":rows},"0.6.2")
+        for missing in names:
+            partial = [row for row in rows if row["name"] != missing]
+            with self.assertRaises(ValueError):
+                jobs.verify({"total_count":len(partial),"jobs":partial},"0.6.2")
+
     def test_patch_windows_receipt_requires_actual_version_info(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = pathlib.Path(tmp)

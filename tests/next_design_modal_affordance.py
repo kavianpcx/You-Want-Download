@@ -31,7 +31,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
       expect(p.locator('[data-id=older]')).to_be_visible()
       for modal in ['preset','rule']:
        if modal=='preset':
-        p.locator('[data-view=media]').click();presets=p.locator('#next-media-presets');presets.locator('summary').click();presets.get_by_role('button',name='New preset').click()
+        p.locator('.nav-btn[data-view=settings]').click();p.locator('[data-settings-tab=downloads]').click();presets=p.locator('#next-media-presets');presets.locator('summary').click();presets.get_by_role('button',name='New preset').click()
        else:
         p.locator('[data-view=collections]').click();p.get_by_role('button',name='Smart rules').click();p.locator('#next-rules-panel').get_by_role('button',name='New rule').click()
        d=p.locator('dialog.next-dialog[open]');expect(d).to_be_visible()

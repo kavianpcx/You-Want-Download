@@ -27,19 +27,26 @@
  // Keep the fixed-position fallback outside the scheduler grid's scroll clip.
  manager.append(calendar);
  function setupClock(parent,hidden,label) {
-   const row=el('div','clock-selectors'), selects=[];
-   row.dir='ltr';
-   for(const [unit,count] of [['hour',24],['minute',60]]){
-     const select=el('select');select.setAttribute('aria-label',label+' '+unit);
-     for(let i=0;i<count;i++){const value=String(i).padStart(2,'0');select.append(option(value,value))}
-     if(selects.length) row.append(el('span','clock-colon',':'));
-     selects.push(select);row.append(select);
-     select.onchange=()=>{hidden.value=selects.map(x=>x.value).join(':');syncSchedulePreview();};
-   }
-   parent.append(row);
+   const field=el('input','queue-clock-field');
+   field.type='text';field.dir='ltr';field.inputMode='numeric';field.size=5;field.maxLength=5;
+   field.placeholder='HH:mm';field.setAttribute('aria-label',label+' time');
+   const valid=value=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+   field.addEventListener('input',()=>{
+     hidden.value=valid(field.value)?field.value:'';
+     field.setAttribute('aria-invalid',String(!hidden.value));
+     syncSchedulePreview();
+   });
+   field.addEventListener('keydown',event=>{
+     if(!['ArrowUp','ArrowDown'].includes(event.key)||!valid(field.value))return;
+     event.preventDefault();
+     const [h,m]=field.value.split(':').map(Number),value=Math.max(0,Math.min(1439,h*60+m+(event.key==='ArrowUp'?1:-1)*(event.shiftKey?15:1)));
+     field.value=String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
+     field.dispatchEvent(new Event('input'));
+   });
+   parent.append(field);
    return {
-     set:clock=>{hidden.value=clock;selects.forEach((select,i)=>{select.value=clock.split(':')[i];syncCustomSelect(select)})},
-     disable:off=>selects.forEach(select=>{select.disabled=off;syncCustomSelect(select)})
+     set:clock=>{hidden.value=clock;field.value=clock;field.setAttribute('aria-invalid','false')},
+     disable:off=>{field.disabled=off}
    };
  }
  const startControls=setupClock(startClock,scheduleTime,'Start');
@@ -58,6 +65,8 @@
  const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&matchMedia('(min-width:1100px)').matches||
    manager.classList.contains('queue-original-page')&&matchMedia('(min-width:1280px)').matches;
  let currentTab=0;
+ const draftByQueue=new Map();
+ const queueViewByID=new Map();
  const sectionHeadings=queueTabs.map((tab,i)=>{
    const panel=byId(tab.getAttribute('aria-controls'));
    const heading=el('h4','queue-split-heading',i?'Files in the queue':'Schedule');
@@ -143,7 +152,7 @@
  function selectedQueueButton(){
    if(modernWorkspace()){
      if(work.hidden)return newQueue;
-     return (matchMedia('(max-width:1099px)').matches&&byId('v2-queue-switcher')?.nextElementSibling?.querySelector('.select-trigger'))||byId('queue-selected-name');
+     return byId('v3-queue-strip')?.querySelector('[aria-selected=true]')||byId('queue-selected-name');
    }
    return compactOriginal()&&!originalPickerWrap.hidden?originalPicker:(queueRows.get(managerPicker.value)?.button||newQueue);
  }
@@ -154,13 +163,34 @@
      const q=currentQueue(), picker=byId('v2-queue-switcher');
      const key=JSON.stringify(available.map(q=>[q.id,q.name]));
      if(picker){
-       if(picker.dataset.key!==key){
-         picker.dataset.key=key;
-         picker.replaceChildren(...available.map(q=>option(q.id,q.name)));
-         enhanceSelects(picker.parentElement);
+       picker.parentElement.hidden=true;
+       let strip=byId('v3-queue-strip');
+       if(!strip){
+         strip=el('div','v3-queue-strip');strip.id='v3-queue-strip';strip.setAttribute('role','tablist');strip.setAttribute('aria-label','Switch queue');
+         picker.parentElement.after(strip);
        }
-       if(picker.value!==(q?.id||'')||picker.disabled!==busy||picker.dataset.syncedKey!==key){
-         picker.value=q?.id||'';picker.disabled=busy;picker.dataset.syncedKey=key;syncCustomSelect(picker);
+       if(strip.dataset.key!==key){
+         strip.dataset.key=key;
+         strip.replaceChildren(...available.map(item=>{
+           const button=el('button','v3-queue-tab',item.name);button.type='button';button.title=item.name;
+           button.dataset.queue=item.id;button.setAttribute('role','tab');button.setAttribute('data-no-translate','');
+           button.onclick=()=>selectQueue(item.id);
+           button.onkeydown=event=>{
+             if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+             const tabs=[...strip.children],idx=tabs.indexOf(button),sign=getComputedStyle(strip).direction==='rtl'?-1:1;
+             const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:Math.max(0,Math.min(tabs.length-1,idx+(event.key==='ArrowRight'?1:-1)*sign));
+             event.preventDefault();selectQueue(tabs[next].dataset.queue);tabs[next].focus();
+           };
+           return button;
+         }));
+       }
+       strip.hidden=available.length<2;
+       for(const button of strip.children){
+         const selected=button.dataset.queue===q?.id;
+         const dirty=selected?savedScheduleDraft!==scheduleDraftKey():draftByQueue.has(button.dataset.queue);
+         button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;button.disabled=busy;
+         button.dataset.dirty=String(dirty);
+         button.setAttribute('aria-label',button.textContent+(dirty?' — Unsaved changes':''));
        }
      }
      const menu=byId('v2-selected-queue-menu');
@@ -240,9 +270,22 @@
    const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,current+(event.key==='ArrowDown'?1:-1)));
    selectQueue(buttons[next].dataset.queue);buttons[next].focus();
  };
+ function rememberQueueDraft(){
+   finishTimelineDrag(true);
+   const from=managerPicker.value;
+   if(from){
+     queueViewByID.set(from,{tab:currentTab,scroll:manager.querySelector('.scheduler-grid').scrollTop,filesScroll:manager.querySelector('.queue-table-scroll').scrollTop});
+     if(savedScheduleDraft!==scheduleDraftKey())draftByQueue.set(from,{base:savedScheduleDraft,repeat:scheduleMode.checked,start:startEnabled.checked,stop:endEnabled.checked,clock:scheduleTime.value,end:endTime.value,date:scheduleDate.value,days:dayInputs.map(x=>x.checked)});
+     else draftByQueue.delete(from);
+   }
+ }
  function selectQueue(id){
+   if(busy||id===managerPicker.value)return;
+   rememberQueueDraft();
    closeImports();toggleCalendar(false);toggleCreate(false);
    selectedQueue=id;managerPicker.value=id;setFeedback(manager,'');renderManager();
+   const view=queueViewByID.get(id);showTab(view?.tab??1);
+   manager.querySelector('.scheduler-grid').scrollTop=view?.scroll||0;manager.querySelector('.queue-table-scroll').scrollTop=view?.filesScroll||0;
  }
  function updateDateLabel(){
    const date=scheduleDate.value?new Date(scheduleDate.value+'T12:00'):null;
@@ -264,7 +307,7 @@
      return `Repeats ${days.join(', ')} · ${range}`+
         (weekly.nextAt?` · Next ${weekly.localTime?'start':'stop'} (local): ${localFormat.format(new Date(weekly.nextAt))}`:'');
    }
-   return [q?.scheduledAt&&'Starts '+localFormat.format(new Date(q.scheduledAt)),q?.stopAt&&'Stops '+localFormat.format(new Date(q.stopAt))].filter(Boolean).join(' · ')||'No schedule set.';
+   return [q?.scheduledAt&&'Starts '+localFormat.format(new Date(q.scheduledAt)),q?.stopAt&&'Stops '+localFormat.format(new Date(q.stopAt))].filter(Boolean).join(' · ')||'Manual';
  }
  const schedulePreview=byId('queue-timeline');
  const previewTrack=schedulePreview.querySelector('.queue-timeline-track');
@@ -397,7 +440,7 @@
    if(event.key!=='Escape'||!timelineDrag)return;
    event.preventDefault();event.stopPropagation();finishTimelineDrag(true);
  },true);
- manager.addEventListener('close',()=>finishTimelineDrag(false));
+ manager.addEventListener('close',()=>{finishTimelineDrag(false);rememberQueueDraft()});
  // A window resize changes the pixels-per-minute scale. End the gesture
  // without changing the last draft value rather than applying a stale scale.
  if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
@@ -461,7 +504,9 @@
  function updateScheduleDraft(){
    const changed=savedScheduleDraft!==scheduleDraftKey();
    const sameTime=startEnabled.checked&&endEnabled.checked&&scheduleTime.value===endTime.value;
-   const noDays=scheduleMode.checked&&!dayInputs.some(input=>input.checked);
+   const enabled=startEnabled.checked||endEnabled.checked;
+   const noDays=enabled&&scheduleMode.checked&&!dayInputs.some(input=>input.checked);
+   const invalidClock=(startEnabled.checked&&!scheduleTime.value)||(endEnabled.checked&&!endTime.value);
    const hasTimeline=(startEnabled.checked&&!!scheduleTime.value)||(endEnabled.checked&&!!endTime.value);
    const legend=schedulePreview.querySelector('.queue-timeline-key');
    if(hasTimeline){if(draftStatus.parentElement!==legend)legend.append(draftStatus);}
@@ -469,11 +514,13 @@
    draftStatus.hidden=!hasTimeline&&!changed;
    draftStatus.dataset.changed=String(changed);
    draftStatus.setAttribute('aria-hidden',String(!changed));
-   const caption=sameTime?'Choose a different stop time.':noDays?'Choose at least one weekday.':'Unsaved schedule changes';
+   const caption=invalidClock?'Enter a valid HH:mm time.':sameTime?'Choose a different stop time.':noDays?'Choose at least one weekday.':'Unsaved schedule changes';
    if(draftStatus.dataset.caption!==caption){draftStatus.dataset.caption=caption;draftStatus.textContent=caption;}
-   draftStatus.dataset.invalid=String(sameTime||noDays);
+   draftStatus.dataset.invalid=String(sameTime||noDays||invalidClock);
+   const activeTab=byId('v3-queue-strip')?.querySelector('[aria-selected=true]');
+   if(activeTab){activeTab.dataset.dirty=String(changed);activeTab.setAttribute('aria-label',activeTab.textContent+(changed?' — Unsaved changes':''));}
    const button=byId('queue-set');
-   if(button)button.disabled=busy||!currentQueue()||sameTime||noDays||(!startEnabled.checked&&!endEnabled.checked)||(!scheduleMode.checked&&startEnabled.checked&&!jobs.some(j=>j.queueId===managerPicker.value&&j.queueHeld))||(scheduleMode.checked&&!api?.ScheduleQueueWeekly);
+   if(button)button.disabled=busy||!currentQueue()||sameTime||noDays||invalidClock||!changed||(!enabled&&!currentQueue()?.scheduledAt&&!currentQueue()?.stopAt&&!currentQueue()?.weeklySchedule)||(!scheduleMode.checked&&startEnabled.checked&&!jobs.some(j=>j.queueId===managerPicker.value&&j.queueHeld))||(enabled&&scheduleMode.checked&&!api?.ScheduleQueueWeekly);
  }
  for(const day of dayInputs)day.addEventListener('change',updateScheduleDraft);
  function updateScheduleMode(){
@@ -484,7 +531,7 @@
    const detail=!startEnabled.checked&&endEnabled.checked?endDetail:startDetail;
    if(date.parentElement!==detail)detail.append(date);
    date.hidden=repeat||!settingTime;
-   days.hidden=!repeat;
+   days.hidden=!repeat||!settingTime;
    byId('queue-date-caption').textContent=startEnabled.checked?'Start date':'Stop date';
    byId('queue-clock-note').hidden=!settingTime;
    startControls.disable(!startEnabled.checked);
@@ -538,6 +585,14 @@
    endControls.set(weekly?.endLocalTime||(end?timeText(end):'18:00'));
    for(const input of dayInputs)input.checked=weekly?.weekdays?.includes(Number(input.value))||false;
    savedScheduleDraft=scheduleDraftKey();
+   const draft=draftByQueue.get(q?.id);
+   if(draft&&draft.base===savedScheduleDraft){
+     scheduleMode.checked=draft.repeat;byId('queue-mode-once').checked=!draft.repeat;
+     startEnabled.checked=draft.start;endEnabled.checked=draft.stop;
+     scheduleDate.value=draft.date;updateDateLabel();
+     startControls.set(draft.clock);endControls.set(draft.end);
+     dayInputs.forEach((x,i)=>x.checked=draft.days[i]);
+   }else if(draft)draftByQueue.delete(q.id);
    updateScheduleMode();
  }
  byId('queue-mode-once').onchange=scheduleMode.onchange=startEnabled.onchange=endEnabled.onchange=()=>renderManager();
@@ -1229,7 +1284,7 @@
    if(stop.dataset.caption!==stopLabel){stop.dataset.caption=stopLabel;stop.querySelector('span').textContent=stopLabel;}
    stop.title=canStop?'Pause this queue and clear its schedule':'No running or released downloads. Use Clear schedule to disable a schedule.';
    byId('queue-start-label').textContent=modernWorkspace()?'Start queue':paused?'Start / resume selected queue':'Start selected queue';
-   start.hidden=false;stop.hidden=false;
+   start.hidden=canStop;stop.hidden=!canStop;
    stop.classList.toggle('primary-btn',canStop);
    stop.classList.toggle('secondary-btn',!canStop);
    start.classList.toggle('primary-btn',!canStop);
@@ -1527,7 +1582,45 @@
  };
  byId('open-named-queues').onclick=()=>window.ywdQueueOverview?.open();
  const overviewBack=byId('queue-overview-back');
- overviewBack.onclick=()=>window.ywdQueueOverview?.open(true);
+ const leavePrompt=el('dialog','queue-dialog');
+ leavePrompt.id='v3-queue-leave-prompt';
+ leavePrompt.setAttribute('aria-labelledby','v3-queue-leave-heading');
+ leavePrompt.innerHTML='<div class="dialog-content"><h3 id="v3-queue-leave-heading">Unsaved schedule changes</h3><p class="queue-note">Save changes for this queue before returning to the overview?</p><div class="dialog-buttons"><button type="button" class="secondary-btn" data-leave="cancel">Cancel</button><button type="button" class="secondary-btn" data-leave="discard">Discard</button><button type="button" class="primary-btn" data-leave="save">Save schedule</button></div></div>';
+ document.body.append(leavePrompt);
+ // The same confirmation protects Back, sidebar navigation and other
+ // main-shell routes. Preserve other queues' in-session drafts; only the
+ // currently displayed queue is saved or discarded by this prompt.
+ let pendingLeave=null, leaveFocus=null;
+ const requestLeave=(navigate)=>{
+   if(!manager.open||!currentQueue())return false;
+   if(busy||leavePrompt.open)return true;
+   if(savedScheduleDraft===scheduleDraftKey())return false;
+   pendingLeave=navigate;leaveFocus=document.activeElement;
+   leavePrompt.querySelector('p').textContent='Save changes for '+currentQueue().name+' before leaving the queue?';
+   leavePrompt.querySelector('[data-leave=save]').disabled=byId('queue-set').disabled;
+   leavePrompt.showModal();leavePrompt.querySelector('[data-leave=cancel]').focus();
+   return true;
+ };
+ window.ywdQueueRequestLeave=requestLeave;
+ const leaveAction=()=>{rememberQueueDraft();window.ywdQueueOverview?.open(true);};
+ overviewBack.onclick=()=>{if(!requestLeave(leaveAction))leaveAction();};
+ const cancelLeave=()=>{
+   pendingLeave=null;leavePrompt.close();
+   if(leaveFocus?.isConnected)leaveFocus.focus({preventScroll:true});
+ };
+ leavePrompt.querySelector('[data-leave=cancel]').onclick=cancelLeave;
+ leavePrompt.addEventListener('cancel',e=>{e.preventDefault();cancelLeave()});
+ leavePrompt.querySelector('[data-leave=discard]').onclick=()=>{
+   const q=currentQueue(),navigate=pendingLeave;pendingLeave=null;
+   draftByQueue.delete(q?.id);scheduleKey='';hydrateSchedule(q);leavePrompt.close();
+   navigate?.();
+ };
+ leavePrompt.querySelector('[data-leave=save]').onclick=async()=>{
+   const navigate=pendingLeave;pendingLeave=null;leavePrompt.close();
+   await byId('queue-set').onclick();
+   if(savedScheduleDraft===scheduleDraftKey())navigate?.();
+   else if(leaveFocus?.isConnected)leaveFocus.focus({preventScroll:true});
+ };
  overviewBack.hidden=!!queueCompanion;
  manager.querySelectorAll('[data-queue-dismiss]').forEach(button=>button.onclick=()=>{if(!busy)manager.close()});
  manager.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
@@ -1560,27 +1653,33 @@
    setFeedback(manager,`${started} download${started===1?'':'s'} released.`+(weekly?' The weekly schedule is still enabled.':''));
  });
  byId('queue-set').onclick=()=>run(manager,async()=>{
+   const savedQueue=managerPicker.value;
    const clock=startEnabled.checked?scheduleTime.value:'';
    const stop=endEnabled.checked?endTime.value:'';
+   if(!startEnabled.checked&&!endEnabled.checked){
+     await call(api?.ScheduleQueueWindow?'ScheduleQueueWindow':'ScheduleQueue',savedQueue,...(api?.ScheduleQueueWindow?['','']:['']));
+     draftByQueue.delete(savedQueue);scheduleKey='';await refreshFromBackend();setFeedback(manager,'Schedule cleared. Held downloads will not start automatically.');return;
+   }
+   if((startEnabled.checked&&!clock)||(endEnabled.checked&&!stop))throw new Error('Enter a valid HH:mm time.');
    if(clock&&stop&&clock===stop)throw new Error('Choose a different stop time.');
    if(scheduleMode.checked){
      const weekdays=dayInputs.filter(x=>x.checked).map(x=>Number(x.value));
      if(!weekdays.length)throw new Error('Choose at least one weekday.');
      await call('ScheduleQueueWeekly',managerPicker.value,{localTime:clock,endLocalTime:stop,weekdays,timeZone:scheduleTimeZone()});
-     await refreshFromBackend();setFeedback(manager,'Weekly schedule saved.');
+     draftByQueue.delete(savedQueue);scheduleKey='';await refreshFromBackend();setFeedback(manager,'Weekly schedule saved.');
    }else{
      const [start,end]=onceWindow(scheduleDate.value,clock,stop);
      if(api?.ScheduleQueueWindow)await call('ScheduleQueueWindow',managerPicker.value,start?.toISOString()||'',end?.toISOString()||'');
      else if(start&&!end)await call('ScheduleQueue',managerPicker.value,start.toISOString());
      else throw new Error('Stop scheduling requires the latest desktop app.');
-     await refreshFromBackend();
+     draftByQueue.delete(savedQueue);scheduleKey='';await refreshFromBackend();
      setFeedback(manager,'Schedule saved.');
    }
  });
  byId('queue-clear').onclick=()=>run(manager,async()=>{
    if(api?.ScheduleQueueWindow)await call('ScheduleQueueWindow',managerPicker.value,'','');
    else await call('ScheduleQueue',managerPicker.value,'');
-   scheduleKey='';await refreshFromBackend();
+   draftByQueue.delete(managerPicker.value);scheduleKey='';await refreshFromBackend();
    setFeedback(manager,'Schedule cleared. Held downloads will not start automatically.');
  });
 

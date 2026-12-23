@@ -8,6 +8,7 @@ import (
 )
 
 type BrowserCaptureOptions struct {
+	Hold            bool   `json:"hold,omitempty"`
 	Directory       string `json:"directory,omitempty"`
 	FileName        string `json:"fileName,omitempty"`
 	SHA256          string `json:"sha256,omitempty"`
@@ -55,7 +56,7 @@ func (a *App) ConfirmBrowserCapture(id string, options BrowserCaptureOptions) (b
 		if c.Mode != "automatic" {
 			return state, errors.New("This capture requires an explicit confirmation.")
 		}
-		if options.Directory != "" || options.FileName != "" || options.SHA256 != "" || options.QueueID != "" || options.SpeedLimitKiB != 0 ||
+		if options.Hold || options.Directory != "" || options.FileName != "" || options.SHA256 != "" || options.QueueID != "" || options.SpeedLimitKiB != 0 ||
 			options.DuplicateAction != "" || options.Priority != "" && options.Priority != "normal" {
 			return state, errors.New("Automatic captures use the existing default download settings.")
 		}
@@ -82,7 +83,7 @@ func (a *App) ConfirmBrowserCapture(id string, options BrowserCaptureOptions) (b
 		return state, err
 	}
 	job, err := a.engine.AddBrowserCapture(c, proof, downloader.AddRequest{
-		Directory: options.Directory, FileName: options.FileName, SHA256: options.SHA256, QueueID: options.QueueID,
+		Hold: options.Hold, Directory: options.Directory, FileName: options.FileName, SHA256: options.SHA256, QueueID: options.QueueID,
 		Priority: options.Priority, SpeedLimitKiB: options.SpeedLimitKiB, DuplicateAction: options.DuplicateAction,
 	})
 	if err != nil {

@@ -103,6 +103,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             expect(rows.filter(has_text='Fixture source unavailable').locator('input')).to_be_disabled()
             mixed.get_by_role('button',name='Browse').click()
             expect(mixed.get_by_role('textbox',name='Save to (optional)')).to_have_value('/selected folder')
+            mixed.locator('summary').filter(has_text='More options').click()
             mixed.get_by_role('combobox',name='Existing files').select_option('keep')
             mixed.get_by_role('button',name='Preview selected formats').click()
             confirm=mixed.get_by_role('button',name='Start 4 downloads')
@@ -160,7 +161,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             page.wait_for_function('() => fixture.mixedCancels.length>=3')
             page.evaluate("() => window.openPastedDownloads(false)")
             field.fill(signed)
-            expect(page.locator('#paste-start')).to_contain_text('Start download')
+            expect(page.locator('#paste-start')).to_contain_text('Download now')
             expect(mixed).not_to_be_visible()
             assert page.evaluate('() => fixture.mixedConfirmations.length')==1
             page.keyboard.press('Escape')

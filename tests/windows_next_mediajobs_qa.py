@@ -270,8 +270,7 @@ def run(exe,out):
                     assert im.getbbox() and not all(a==b for a,b in im.getextrema()),'Blank capture'
                     im.save(path);manifest.add_window(path,w,interface+' '+name,'classic','en')
                 def nav(w):
-                    pick(w,'All downloads',('Button',),True,25);click(w,'Media',('Button',),True,10)
-                    pick(w,'Media URL',('Edit',),False,12)
+                    pick(w,'All downloads',('Button',),True,25);click(w,'All downloads',('Button',),True,10)
                 try:
                     w=launch();nav(w)
                     if user32.GetSystemMetrics(0)>=1440 and user32.GetSystemMetrics(1)>=900:
@@ -279,7 +278,7 @@ def run(exe,out):
                     case=report['cases'].setdefault(interface,[])
                     for job_id,record in records.items():
                         output=record['output'];assert not output.exists(),'fixture prematurely contained output'
-                        retry=locate_card_action(w,record['title'],'Retry job');shot(w,record['mode']+'-ready')
+                        retry=pick(w,'Continue processing '+record['output'].name,('Button',),False,20);shot(w,record['mode']+'-ready')
                         trace=[];done=threading.Event()
                         pending=dict(mode=record['mode'],trace=trace,status='started');case.append(pending)
                         watcher=threading.Thread(target=watch_state,args=(state_path,job_id,done,trace,output),daemon=True);watcher.start()
@@ -302,7 +301,7 @@ def run(exe,out):
                                 assert result is not None,'Actual packaged media parent did not complete'
                                 receipt=result.get('receipt');assert receipt and receipt['state']=='completed'
                                 assert output.is_file() and output.stat().st_size==receipt['sizeBytes'] and digest(output)==receipt['sha256']
-                                locate_card_action(w,record['title'],'Open output');shot(w,record['mode']+'-completed')
+                                pick(w,'Open output '+record['output'].name,('Button',),False,20);shot(w,record['mode']+'-completed')
                         except Exception as exc:
                             pending['status']='failed';pending['error']=str(exc)
                             # The durable journal can remain in its previous
@@ -341,26 +340,20 @@ def run(exe,out):
                     for job_id,record in records.items():
                         row=next(x for x in read_shared_json(state_path)['jobs'] if x['id']==job_id)
                         assert row['state']=='completed' and digest(record['output'])==row['receipt']['sha256']
-                        locate_card_action(w,record['title'],'Open output')
+                        pick(w,'Open output '+record['output'].name,('Button',),False,20)
                     shot(w,'restart-completed-media');report['cases'][interface].append(dict(restart='pass'))
                     # Main-history parents are now visible with independently
                     # verified source ownership. Exercise the actual disclosure.
                     click(w,'All downloads',('Button',),True,10)
-                    show=pick(w,'Show source transfers',('Button',),False,15)
-                    for record in reversed(list(records.values())):locate_card_action(w,record['title'],'Open output')
+                    for record in records.values():pick(w,'Open output '+record['output'].name,('Button',),False,15)
                     shot(w,'main-history-processed-outputs')
-                    show.click_input();pick(w,'Hide source transfers',('Button',),False,10)
-                    try:
-                        for record in records.values():
-                            for source in record['originals']:
-                                locate_readonly_source(w,source['path'].name)
-                        shot(w,'main-history-source-transfers')
-                    except Exception:
-                        shot(w,'main-history-disclosure-failure')
-                        report['cases'][interface].append(dict(disclosure_visible_controls=[(c.element_info.control_type,c.window_text()) for c in w.descendants() if c.is_visible()][:180]))
-                        raise
-                    click(w,'Hide source transfers',('Button',),False,10)
-                    pick(w,'Show source transfers',('Button',),False,10)
+                    for record in records.values():
+                        click(w,'More actions for '+record['output'].name,('Button',),False,15)
+                        click(w,'Source transfers',('Button',),False,10)
+                        for source in record['originals']:
+                            locate_readonly_source(w,source['path'].name)
+                        shot(w,'main-history-source-transfers-'+record['mode'])
+                        click(w,'Close',('Button',),False,10)
                     report['cases'][interface].append(dict(main_history_parent_and_disclosure='pass'))
                 finally:
                     stop();manifest.flush();write_json(out/'run-notes.json',report)

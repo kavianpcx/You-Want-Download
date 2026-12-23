@@ -3,6 +3,15 @@
  const byId=id=>document.getElementById(id);
  const api=window.go?.main?.NativeReviewWindow;
  const files=byId('files'), primary=byId('primary'), folder=byId('folder'), withQueue=byId('queue');
+ let timing='start', operationSignature='', operationID='';
+ const split=document.createElement('span');split.style.cssText='position:relative;display:inline-flex;gap:2px';primary.before(split);split.append(primary);
+ const timingArrow=document.createElement('button');timingArrow.type='button';timingArrow.className='secondary';timingArrow.textContent='▾';timingArrow.setAttribute('aria-label','Choose download timing');timingArrow.setAttribute('aria-expanded','false');
+ const timingMenu=document.createElement('div');timingMenu.hidden=true;timingMenu.setAttribute('role','menu');timingMenu.style.cssText='position:absolute;z-index:10;bottom:calc(100% + 6px);right:0;min-width:170px;display:none;background:var(--panel,#182332);border:1px solid #6b7890;border-radius:6px;padding:4px';
+ const closeTiming=()=>{timingMenu.hidden=true;timingMenu.style.display='none';timingArrow.setAttribute('aria-expanded','false')};
+ for(const [mode,label] of [['start','Download now'],['list','Add to list'],['queue','Add to queue']]){const b=document.createElement('button');b.type='button';b.className='secondary';b.style.cssText='display:block;width:100%;margin:2px 0';b.textContent=label;b.setAttribute('role','menuitemradio');b.dataset.timing=mode;b.onclick=()=>{timing=mode;withQueue.checked=mode==='queue';closeTiming();sync();if(mode==='queue'){const toggle=document.querySelector('.v2-review-settings-toggle');if(!picker.getClientRects().length&&toggle?.getClientRects().length&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();if(!picker.disabled&&picker.getClientRects().length)picker.focus();else if(!toggle?.getClientRects().length)primary.focus()}else primary.focus()};timingMenu.append(b)}
+ timingArrow.onclick=()=>{if(!timingMenu.hidden){closeTiming();return}timingMenu.hidden=false;timingMenu.style.display='block';timingArrow.setAttribute('aria-expanded','true');timingMenu.querySelector('[data-timing="'+timing+'"]').focus()};
+ timingMenu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeTiming();timingArrow.focus()}else if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();const a=[...timingMenu.children];a[(a.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus()}});
+ split.append(timingArrow,timingMenu);withQueue.closest('label').hidden=true;
  const picker=byId('queue-picker'), queueHint=byId('queue-hint'), cancel=byId('cancel'), feedback=byId('feedback');
  let directory='', busy=false,mounting=true,closed=false;
  window.addEventListener('pagehide',()=>{closed=true;},{once:true});
@@ -102,7 +111,7 @@
    selectVisible.disabled=busy||!shown.length;
    primary.disabled=mounting||busy||!picked||(toQueue&&!picker.value)||Boolean(organization&&!organization.valid());
    organization?.setDisabled(busy);
-   const actionName=toQueue?(picked===1?'Add download to queue':picked>1?`Add ${picked} downloads to queue`:'Add selected to queue'):picked===1?'Start download':picked>1?`Start ${picked} downloads`:'Start selected now';
+   const actionName=toQueue?`Add ${picked} to ${picker.selectedOptions[0]?.textContent||'queue'}`:timing==='list'?(picked>1?`Add ${picked} to list`:'Add to list'):picked>1?`Download ${picked} now`:'Download now';timingArrow.disabled=busy;for(const b of timingMenu.children)b.setAttribute('aria-checked',String(b.dataset.timing===timing));
    primary.setAttribute('aria-label',actionName);
    primary.title=actionName;
    const actionLabel=primary.querySelector('.review-action-caption');
@@ -120,7 +129,7 @@
  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!busy) cancel.click()});
  try {
    if(!api)throw Error('Open this review from the desktop app.');
-   const model=await api.Review();
+   const model=await api.Review();timing=model.defaultTiming==="list"?"list":"start";
    const capture=Boolean(model.captureId);if(capture){captureSize=Number(model.captureLength)||0;byId('capture-priority-field').hidden=false;document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Confirm destination, queue and priority. Cancel leaves this download unstarted.'}
    if (['cinema','light','cute','black','matrix'].includes(model.theme)) document.documentElement.dataset.theme=model.theme;
    singleDirect=model.links.length===1&&(capture||linkKind(model.links[0])==='file');
@@ -254,7 +263,7 @@
      if(capture&&Number(byId('capture-speed-limit').value)>0&&Number(byId('capture-speed-limit').value)<64){feedback.textContent='Use 0 or at least 64 KiB/s.';return;}
      busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {
-       await api.Confirm({action:withQueue.checked?'queue':'start',picked,directory:targetDirectory,queueId:withQueue.checked?picker.value:'',...(capture?{priority:byId('capture-priority').value,fileName:byId('capture-filename').value.trim(),sha256:byId('capture-checksum').value.trim(),speedLimitKiB:Number(byId('capture-speed-limit').value)||0}:{}),...(action?{duplicateAction:action}:{})});
+       const payload={action:timing,picked,directory:targetDirectory,queueId:withQueue.checked?picker.value:'',...(capture?{priority:byId('capture-priority').value,fileName:byId('capture-filename').value.trim(),sha256:byId('capture-checksum').value.trim(),speedLimitKiB:Number(byId('capture-speed-limit').value)||0}:{}),...(action?{duplicateAction:action}:{})};const signature=JSON.stringify(payload);if(!operationID||signature!==operationSignature){operationID=crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');operationSignature=signature}await api.Confirm({...payload,operationId:operationID});
        await api.Close();
      } catch(e) {
        const message=String(e?.message||e);

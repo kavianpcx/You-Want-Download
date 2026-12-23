@@ -157,7 +157,7 @@ def capture(exe, root):
                             if flag=='original':
                                 pick(win,'Files in the queue',('Text','Heading','Header','TabItem','Button'),False,8)
                                 pick(win,'Schedule',('Text','Heading','Header','TabItem','Button'),False,8)
-                            pick(win,'Start hour',('ComboBox','Button'),True,8)
+                            pick(win,'Start time',('Edit',),True,8)
                             snapshot(display_key,'Queue-Details')
                         except Exception as error:
                             errors.append({'interface':folder,'theme':key,'error':str(error)})

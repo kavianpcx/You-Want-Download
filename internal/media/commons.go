@@ -8,9 +8,11 @@ package media
 // independent HEAD verification and the existing public-only transfer guard.
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/big"
 	"mime"
 	"net/http"
 	"net/url"
@@ -139,13 +141,13 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 		return res
 	}
 	title := commonsTitle(u)
-	values := url.Values{"action": {"query"}, "format": {"json"}, "formatversion": {"2"}, "prop": {"videoinfo"}, "viprop": {"url|size|mime|derivatives"}, "titles": {title}, "vilimit": {"1"}}
+	values := url.Values{"action": {"query"}, "format": {"json"}, "formatversion": {"2"}, "prop": {"videoinfo|imageinfo"}, "iiprop": {"url|size|sha1"}, "iilimit": {"1"}, "viprop": {"url|size|mime|derivatives"}, "titles": {title}, "vilimit": {"1"}}
 	req, e := http.NewRequestWithContext(ctx, http.MethodGet, "https://commons.wikimedia.org/w/api.php?"+values.Encode(), nil)
 	if e != nil {
 		return res
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "YouWantDownload/0.6.1 (https://github.com/kavianpcx/You-Want-Download)")
+	req.Header.Set("User-Agent", "YouWantDownload/0.6.2 (https://github.com/kavianpcx/You-Want-Download)")
 	rsp, e := r.client.Do(req)
 	if e != nil {
 		return res
@@ -165,7 +167,12 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 				Title   string `json:"title"`
 				NS      int    `json:"ns"`
 				Missing bool   `json:"missing"`
-				Videos  []struct {
+				Images  []struct {
+					URL  string `json:"url"`
+					Size int64  `json:"size"`
+					SHA1 string `json:"sha1"`
+				} `json:"imageinfo"`
+				Videos []struct {
 					URL      string          `json:"url"`
 					Size     int64           `json:"size"`
 					MIME     string          `json:"mime"`
@@ -223,8 +230,52 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 		}
 	}
 	res = r.fromInfo(ctx, res, info, false)
+	// Only the publisher's matching original file has a content identity.
+	// Derivatives, missing/invalid digest, and inconsistent metadata still retain
+	// their pre-existing immediate options but are never eligible for delay.
+	if plan, ok := res.plans["original"]; ok && len(p.Images) == 1 && u.RawQuery == "" && u.Fragment == "" && u.User == nil && u.Host == "commons.wikimedia.org" {
+		image := p.Images[0]
+		published, err := commonsOriginalURL(image.URL)
+		digest := normalizePublisherSHA1(image.SHA1)
+		if err == nil && published.String() == canonicalOriginal && plan.URL == canonicalOriginal && image.Size > 0 && image.Size == vi.Size && image.Size == plan.SizeBytes && digest != "" {
+			plan.PublisherSHA1 = digest
+			res.plans["original"] = plan
+			for i := range res.Formats {
+				if res.Formats[i].ID == "original" {
+					res.Formats[i].CanHold = true
+				}
+			}
+		}
+	}
+
 	if len(res.Formats) == 0 {
 		res.Message = fmt.Sprintf("Publisher reported %d representations; no independently identified progressive format (%s).", len(vi.Sources), originalProbe)
 	}
 	return res
+}
+
+// MediaWiki's imageinfo exposes publisher SHA1 in hex. Strictly accept a
+// 31-digit base36 MediaWiki storage representation as well (canonicalized
+// to the same 160-bit hex). This is publisher content identity, not a signature.
+func normalizePublisherSHA1(raw string) string {
+	raw = strings.ToLower(raw)
+	if len(raw) == 40 {
+		if b, err := hex.DecodeString(raw); err == nil && len(b) == 20 && strings.Trim(raw, "0") != "" {
+			return raw
+		}
+		return ""
+	}
+	if len(raw) != 31 {
+		return ""
+	}
+	for _, c := range raw {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'z') {
+			return ""
+		}
+	}
+	n, ok := new(big.Int).SetString(raw, 36)
+	if !ok || n.Sign() <= 0 || n.BitLen() > 160 {
+		return ""
+	}
+	return fmt.Sprintf("%040x", n)
 }

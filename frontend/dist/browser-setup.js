@@ -10,6 +10,7 @@
     <div><h2 id="browser-setup-heading">Browser integration</h2><p>Connect your browser to You Want Download.</p></div>
     <button type="button" class="icon-btn" data-browser-close aria-label="Close browser setup"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
    </div>
+   <div class="browser-setup-body">
    <div class="browser-setup-picker-row">
     <label class="browser-setup-picker">Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
     <button type="button" class="secondary-btn" id="browser-setup-refresh" title="Refresh browser detection and connection status" aria-label="Refresh browser status"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
@@ -25,10 +26,6 @@
     </dl>
    </details>
    <p id="browser-setup-feedback" role="status" aria-live="polite"></p>
-   <div class="dialog-buttons browser-setup-footer">
-    <button type="button" class="secondary-btn" id="browser-setup-guide" aria-expanded="false" aria-controls="browser-setup-instructions">Manual setup</button>
-    <button type="button" class="primary-btn" id="browser-setup-open">Set up extension</button>
-   </div>
    <section id="browser-setup-instructions" hidden aria-labelledby="browser-setup-ready">
     <h3 id="browser-setup-ready" class="browser-setup-sr-only">Manual setup</h3>
     <p id="browser-setup-next"></p>
@@ -71,6 +68,11 @@
      </div>
     </details>
    </section>
+   </div>
+   <div class="dialog-buttons browser-setup-footer">
+    <button type="button" class="secondary-btn" id="browser-setup-guide" aria-expanded="false" aria-controls="browser-setup-instructions">Manual setup</button>
+    <button type="button" class="primary-btn" id="browser-setup-open">Set up extension</button>
+   </div>
   </div>`;
  document.body.append(d);
  const find=s=>d.querySelector(s), browser=find('#browser-setup-browser'), button=find('#browser-setup-open');
@@ -170,10 +172,10 @@
   reopen.hidden=!page||!api?.OpenBrowserForExtensionSetup;
   reopen.disabled=busy;
   addressHelp.hidden=!page;
-  address.value=page;
+  address.value=page;address.title=page;
   copyAddress.disabled=busy||!page;
   directoryHelp.hidden=unsupported||!item?.directory;
-  directory.value=item?.directory||'';
+  directory.value=item?.directory||'';directory.title=directory.value;
   localSteps.hidden=unsupported||!item?.directory||record?.connected===true;
   portable.hidden=!api?.InspectPortableBrowser||(choice?.id!=='manual'&&choice?.id!=='other');
   portable.disabled=busy;
@@ -182,6 +184,7 @@
   next.textContent=choice?.detectionUnavailable===true?'Automatic detection is unavailable here. Choose the manual route.':unavailable(choice)?'Installation not detected in a recognized location.':
     unsupported?unsupportedMessage(choice):
     item?.directory?(record?.connected===true?'Connection verified. Use these details only if setup needs repair.':choice?.name+' — finish the browser’s local extension setup.'):
+    currentRegistration(record,item)?'The connector is registered. Check the browser connection before repairing setup.':
     choice?.id==='manual'?'Choose Prepare extension folder first.':'Choose Set up extension first to prepare the bundled extension.';
   help.hidden=!api?.OpenBrowserExtensionGuide;
   artifact.hidden=record?.artifactReview!==true||!api?.ReviewBrowserArtifactOffer;

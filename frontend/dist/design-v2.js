@@ -132,8 +132,9 @@
     if(job.status==='queued'||job.queueHeld)started++;
     if(job.queueId)counts.set(job.queueId,(counts.get(job.queueId)||0)+1);
    }
-   text(active,numberFormat.format(running)+' '+strings('active'));
-   text(waiting,numberFormat.format(started)+' '+strings('queued'));
+   const logical=logicalCounts();
+   text(active,numberFormat.format(logical.downloading)+' '+strings('active'));
+   text(waiting,numberFormat.format(logical.queued)+' '+strings('queued')+' · '+numberFormat.format(logical.paused)+' '+strings('Paused'));
    text(speed,'↓ '+formatSpeed(bytesPerSecond));
    const signature=JSON.stringify([numberLocale,queues.map(q=>[q.id,q.name,counts.get(q.id)||0])]);
    if(signature!==railState){
@@ -176,15 +177,9 @@
    if(entry.available&&!entry.available()){showResults(prompt.value);return;}
    opener=null;palette.close();entry.run?.();
   }
-  function searchFiles(value){switchView('all',()=>{
-   // A global content match searches the entire library, not the last
-   // file-type/filter scope used by the local download-list field.
-   window.ywdNextClearCollection?.();
-   const filter=$('file-type-filter');filter.value='all';syncCustomSelect(filter);
-   const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
-  })}
+  function searchFiles(value){const apply=()=>{const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));title.focus()};if($('downloads-screen').hidden)switchView('all',apply);else apply()}
   function findURL(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch(_){return ''}}
-  function openLink(value){Promise.resolve(window.openPastedDownloads?.(false)).then(()=>{const field=$('add-url');if(field){field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus()}})}
+  function openLink(value){window.ywdOpenExplicitLink?.(value)}
   function showResults(value){
    const key=normalized(value), match=(s)=>normalized(s).includes(key);
    lastAvailability=availability();
@@ -211,7 +206,7 @@
    if(palette.open)return; opener=source;initial=value;
    palette.showModal();prompt.value=initial;showResults(initial);prompt.focus();
   }
-  title.addEventListener('click',()=>show(title));
+  title.addEventListener('click',()=>show(title,$('search').value));
   overflow.addEventListener('click',()=>show(overflow));
   close.addEventListener('click',()=>palette.close());
   palette.addEventListener('close',()=>opener?.focus({preventScroll:true}));
@@ -224,7 +219,7 @@
   });
   document.addEventListener('keydown',e=>{
    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&!document.querySelector('dialog[open]:not(.v2-queues-page):not(#v2-command-palette)')){
-    e.preventDefault();if(palette.open)palette.close();else show(title);
+    e.preventDefault();if(palette.open)palette.close();else show(title,$('search').value);
    }
   });
   const switchRTL=()=>{root.dir=directions.has(root.lang)?'rtl':'ltr'};

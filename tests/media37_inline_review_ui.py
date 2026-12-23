@@ -17,10 +17,19 @@ ORDINARY_WEB='https://example.org/article'
 WIKI_BRIDGE=r"""
 const classifyForWiki=raw=>raw.startsWith('https://commons.wikimedia.org/wiki/File:')?{url:raw,kind:'webpage',source:'wikimedia',status:'partial-support'}:raw==='https://example.org/article'?{url:raw,kind:'webpage',source:'web',status:'partial-support'}:classify(raw);
 const originalResolve=fixture.resolve;
-fixture.resolve=(raw,token)=>{const reply=originalResolve(raw,token);if(classifyForWiki(raw).source==='wikimedia')Object.assign(reply.result,{kind:'video',source:'wikimedia'});return reply};
+fixture.resolve=(raw,token)=>{const reply=originalResolve(raw,token);if(classifyForWiki(raw).source==='wikimedia'){Object.assign(reply.result,{kind:'video',source:'wikimedia'});const f=reply.result.formats.find(f=>f.id==='video1');if(f)f.canHold=true;}return reply};
 window.go.main.App.ClassifyLinks=async raws=>raws.map(classifyForWiki);
 window.go.main.App.ClassifyLink=async raw=>{fixture.calls.push(['classify',raw]);return classifyForWiki(raw)};
+window.go.main.App.HoldResolvedMedia=async(...args)=>{fixture.calls.push(['held-media',...args]);return 'held-id'};
 """
+def configure_media(page,field,raw):
+    before=page.evaluate("fixture.calls.filter(c=>c[0]==='resolve').length")
+    fill_value(field,raw)
+    button=page.locator('#paste-start')
+    expect(button).to_contain_text('Configure selected media')
+    expect(button).to_be_enabled()
+    assert page.evaluate("fixture.calls.filter(c=>c[0]==='resolve').length")==before
+    button.click()
 def run(page,url,design):
     page.add_init_script(BRIDGE+NEXT_BRIDGE+PHASE2+WIKI_BRIDGE+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{design}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{}};")
     page.goto(url+'?existing')
@@ -37,14 +46,14 @@ def run(page,url,design):
         expect(page.locator('#paste-start')).to_be_enabled()
         expect(dialog.locator('#next-media-results')).to_have_count(0)
         assert page.evaluate("raw=>!fixture.calls.some(c=>c[0]==='resolve'&&c[1]===raw)",raw)
-    fill_value(direct,WIKI)
+    configure_media(page,direct,WIKI)
     output=dialog.locator('#next-media-results')
     expect(output).to_contain_text('Authorized fixture video')
     expect(dialog.locator('#next-inline-media-back')).to_be_visible()
     assert page.evaluate("raw=>fixture.calls.some(c=>c[0]==='resolve'&&c[1]===raw)",WIKI)
     page.locator('#next-inline-media-back').click()
     expect(direct).to_be_visible()
-    fill_value(direct,VIDEO)
+    configure_media(page,direct,VIDEO)
     expect(output).to_contain_text('Authorized fixture video')
     expect(page.locator('dialog[open]')).to_have_count(1)
     expect(dialog.locator('.paste-footer')).not_to_be_visible()
@@ -58,22 +67,35 @@ def run(page,url,design):
           expect(output.locator('#next-media-download')).to_be_in_viewport()
           assert dialog.evaluate('(e)=>e.scrollWidth<=e.clientWidth+2')
     page.evaluate("()=>{document.documentElement.dir='ltr'}")
-    output.locator('#next-media-mode').select_option('audio-only')
+    output.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click()
+    expect(output.locator('#next-media-format')).to_have_value('audio1')
+    output.locator('#next-media-contents-choices').get_by_role('radio',name='Video + Audio').click()
+    expect(output.locator('#next-media-format')).to_have_value('video1')
+    output.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click()
     expect(output.locator('#next-media-format')).to_have_value('audio1')
     expect(output.locator('#next-media-size')).to_contain_text('1')
     assert page.evaluate("fixture.calls.filter(c=>c[0]==='confirmed-phase2-media').length===0")
     page.locator('#next-inline-media-back').click()
     expect(direct).to_be_visible()
-    fill_value(direct,SPOTIFY)
+    configure_media(page,direct,SPOTIFY)
     expect(output).to_contain_text('Metadata-only fixture')
     expect(output.locator('#next-media-download')).to_have_count(0)
     page.keyboard.press('Escape')
     expect(dialog).not_to_be_visible()
     page.keyboard.press('Control+n')
-    fill_value(direct,VIDEO)
+    configure_media(page,direct,VIDEO)
     expect(output.locator('#next-media-download')).to_be_enabled()
     output.locator('#next-media-download').click()
     wait_js(page,"fixture.calls.filter(c=>c[0]==='confirmed-phase2-media').length===1")
+    expect(dialog).not_to_be_visible()
+    page.keyboard.press('Control+n')
+    configure_media(page,direct,WIKI)
+    expect(output.locator('#next-media-download')).to_be_enabled()
+    output.locator('.next-media-timing summary').click()
+    output.get_by_role('button',name='Add to list').click()
+    expect(output.locator('#next-media-download')).to_have_text('Add to list')
+    output.locator('#next-media-download').click()
+    wait_js(page,"fixture.calls.filter(c=>c[0]==='held-media').length===1")
     expect(dialog).not_to_be_visible()
     print(f'PASS {design}: inline direct/media/metadata-only, 48 viewport/theme/RTL combinations, mode and one confirmation fixture')
 with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'frontend/dist')) as server:

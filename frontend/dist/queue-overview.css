@@ -193,3 +193,64 @@ html:not([data-interface-design="v2"]) .queue-card-name{font-size:13px}
  #queues-dialog.queue-original-page .queue-table-scroll{max-block-size:none;max-height:none;overflow-y:hidden;overflow-x:auto;}
 }
 #queues-dialog.queue-original-page .queue-file-table tbody :is(th,td){padding-block:5px}
+
+/* Product logic v3 compact schedule controls and adjacent weekday checkbox. */
+#next-traffic-schedule .next-timed-days label{
+ justify-content:flex-start;gap:6px;min-inline-size:0;
+}
+#next-traffic-schedule .next-timed-days input[type=checkbox]{order:-1;margin:0;}
+#queues-dialog .queue-clock-field{
+ inline-size:88px;block-size:30px;text-align:center;padding:4px 8px;
+ font:inherit;font-variant-numeric:tabular-nums;border:1px solid var(--theme-control-boundary,var(--line));
+ border-radius:5px;color:var(--text);background:var(--panel);
+}
+#queues-dialog .queue-clock-field[aria-invalid=true]{border-color:var(--bad);}
+#queues-dialog .queue-clock-field:focus-visible{outline:2px solid var(--accent);outline-offset:1px;}
+@media(max-width:1000px){
+ #queues-dialog.queue-original-page .scheduler-shell{padding:6px 8px;gap:4px;}
+ #queues-dialog.queue-original-page .scheduler-header{margin-bottom:0;gap:8px;min-block-size:32px;}
+ #queues-dialog.queue-original-page .scheduler-header p,#queues-dialog.queue-original-page #queue-summary{display:none;}
+ #queues-dialog.queue-original-page:not(.empty-queues) .scheduler-grid{gap:4px;}
+ #queues-dialog.queue-original-page:not(.empty-queues) .scheduler-sidebar{padding:2px 6px;gap:4px;}
+ #queues-dialog.queue-original-page .scheduler-queue-header{display:none;}
+ #queues-dialog.queue-original-page .scheduler-tabs button{padding-block:5px;}
+ #queues-dialog.queue-original-page .scheduler-panel{padding:6px;}
+ #queues-dialog.queue-original-page #queue-files-panel .queue-limit-control{padding:0;margin:0;}
+ #queues-dialog.queue-original-page .queue-limit-fields{gap:4px;}
+ #queues-dialog.queue-original-page .queue-limit-control small{display:none;}
+ #queues-dialog.queue-original-page .queue-table-scroll{margin:4px 0;}
+ #queues-dialog.queue-original-page .queue-file-table tbody :is(th,td){padding-block:3px;height:36px;}
+ #queues-dialog.queue-original-page .scheduler-footer{padding-block:3px;}
+}
+html[data-interface-design=v2] #queues-dialog .v2-queue-switcher-wrap[hidden]{display:none!important}
+#v3-queue-strip{display:flex;gap:6px;max-inline-size:100%;overflow-x:auto;min-width:0;scrollbar-width:thin;padding-block:2px;}
+#v3-queue-strip[hidden]{display:none}
+#v3-queue-strip .v3-queue-tab{border:0;border-bottom:2px solid transparent;flex:0 0 auto;padding:4px 8px;max-inline-size:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:transparent;color:var(--text);font:inherit;}
+#v3-queue-strip .v3-queue-tab[aria-selected=true]{border-bottom-color:var(--accent);font-weight:600;}
+#v3-queue-strip .v3-queue-tab[data-dirty=true]::after{content:" •";color:var(--accent);}
+#v3-queue-strip .v3-queue-tab:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;}
+@media(max-width:1000px){
+ #queues-dialog.queue-original-page #queue-files-panel:not([hidden]){
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 8px;
+ }
+ #queues-dialog.queue-original-page #queue-files-settings{grid-column:2;grid-row:1;}
+ #queues-dialog.queue-original-page #queue-files-panel .queue-import{grid-column:1;grid-row:1;margin:0;}
+ #queues-dialog.queue-original-page #queue-files-panel .queue-table-scroll{grid-column:1/-1;grid-row:2;}
+ #queues-dialog.queue-original-page .queue-limit-fields label{min-width:0;font-size:11px;flex:1}
+ #queues-dialog.queue-original-page .queue-limit-fields .queue-stepper{flex:none;gap:3px;}
+ #queues-dialog.queue-original-page .queue-limit-fields .queue-stepper button{min-width:26px;width:26px;height:28px;padding:3px}
+ #queues-dialog.queue-original-page .queue-limit-fields #queue-limit{min-width:32px;width:36px;height:28px}
+ #queues-dialog.queue-original-page .queue-limit-fields #queue-save-limit{min-height:28px;height:28px;padding:3px 6px}
+}
+html[data-interface-design=v2] .queue-overview-screen{container-type:inline-size}
+html[data-interface-design=v2] .queue-overview-list{grid-template-columns:repeat(3,minmax(0,320px));gap:16px}
+@container(max-width:899px){html[data-interface-design=v2] .queue-overview-list{grid-template-columns:repeat(2,minmax(0,320px))}}
+@container(max-width:599px){html[data-interface-design=v2] .queue-overview-list{grid-template-columns:minmax(0,320px)}}
+/* A scrollable queue-name strip must not provide the grid's intrinsic
+   column width: otherwise many tabs push the scheduler footer offscreen. */
+@media(max-width:1099px){
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-work:not([hidden]){
+  grid-template-columns:minmax(0,1fr);
+ }
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-header{min-inline-size:0;}

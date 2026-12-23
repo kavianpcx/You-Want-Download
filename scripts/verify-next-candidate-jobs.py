@@ -23,6 +23,12 @@ def verify(data, version="0.6.0"):
             "Exact packaged native UI evidence (mixed-review)",
             "Exact installed Linux candidate — real direct transfer in both interfaces",
         }
+    elif version == "0.6.2":
+        required = {name.replace("v0.5.39", "v0.6.1") for name in REQUIRED} | {
+            "Exact packaged native UI evidence (mixed-review)",
+            "Exact packaged native UI evidence (direct-timing)",
+            "Exact installed Linux candidate — real direct transfer in both interfaces",
+        }
     elif version != "0.6.0":
         raise ValueError("Unsupported strict acceptance version")
     jobs = data["jobs"]
@@ -32,7 +38,7 @@ def verify(data, version="0.6.0"):
     if len(set(names)) != len(names):
         raise ValueError("Ambiguous duplicate jobs in acceptance run")
     missing = required - set(names)
-    if version == "0.6.1" and set(names) - required:
+    if version in ("0.6.1", "0.6.2") and set(names) - required:
         raise ValueError("Unexpected jobs in exact patch acceptance run: " + ", ".join(sorted(set(names) - required)))
     if missing:
         raise ValueError("Missing required acceptance jobs: " + ", ".join(sorted(missing)))

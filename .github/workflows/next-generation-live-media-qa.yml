@@ -2,7 +2,7 @@ name: Next Generation - explicit authorized live media QA
 on:
   workflow_dispatch:
   push:
-    branches: ['qa/ywd-v061-independent-fixes']
+    branches: ['qa/ywd-product-logic-v3']
 permissions:
   contents: read
 jobs:

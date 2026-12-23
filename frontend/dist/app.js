@@ -6,7 +6,7 @@ const queueCompanion = window.ywdQueueCompanion;
 const propertiesCompanion = window.ywdPropertiesCompanion;
 const backend = propertiesCompanion?.api || queueCompanion?.api || window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
-let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.6.1' };
+let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.6.2' };
 let view = 'all', query = '', selected = null;
 const selectedIds = new Set(), busyRows = new Set();
 let selectionAnchor = null, contextRow = null, contextInvoker = null, contextScrollTop = 0;
@@ -30,7 +30,7 @@ const mock = {
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
  ResumeAll:async()=>{state.items.filter(i=>i.status==='paused').forEach(i=>i.status='queued');refresh()},
  ClearCompleted:async()=>{state.items=state.items.filter(i=>i.status!=='completed');refresh()}, OpenDownloadDirectory:async()=>{},
- CheckUpdate:async()=>({status:'error',message:'Preview only. Update checks require the installed application.',version:'0.6.1'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
+ CheckUpdate:async()=>({status:'error',message:'Preview only. Update checks require the installed application.',version:'0.6.2'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
 };
 const api = preview ? mock : backend;
 let updateController = null;
@@ -391,7 +391,8 @@ function report(msg,tone='info'){
  clearTimeout(report.timer);report.timer=setTimeout(()=>{div.hidden=true},tone==='error'?7000:2800);
 }
 async function task(method,...args){if(!api||!api[method]){report('This action is available in the installed Windows app.');return undefined};try{const result=await api[method](...args);return result===undefined?null:result}catch(e){report(e?.message||e,'error');return undefined}}
-function isQueued(i){return i.queueHeld||i.status==='queued'||i.status==='paused'}
+function isQueued(i){return Boolean(i.queueHeld||i.status==='queued')}
+function logicalDownloads(){const raw=state.items.filter(i=>!window.ywdMediaParentSuppressChild?.(i));return raw.concat(window.ywdMediaLogicalItems?.()||[])}
 const fileTypes = {
  archives:/\.(?:zip|rar|7z|tar|gz|bz2|xz|zst|tgz|tbz2|txz)$/,
  documents:/\.(?:pdf|txt|docx?|xlsx?|pptx?|csv|rtf|epub|odt|ods|md)$/,
@@ -405,26 +406,27 @@ function fileType(name){
  return Object.keys(fileTypes).find(type=>fileTypes[type].test(filename))||'other';
 }
 function matches(i){
- const byView=view==='all'||(view==='queued'?isQueued(i):i.status===view);
+ const byView=view==='all'||(view==='queued'?isQueued(i):view==='paused'?i.status==='paused'&&!i.queueHeld:i.status===view);
  const filter=$('file-type-filter').value;
- return byView&&(view!=='all'||!window.ywdNextCollectionMatches||window.ywdNextCollectionMatches(i))&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.url}`.toLowerCase().includes(query));
+ return byView&&(view!=='all'||!window.ywdNextCollectionMatches||window.ywdNextCollectionMatches(i))&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.title||''} ${i.url}`.toLowerCase().includes(query));
 }
-function count(s){return state.items.filter(i=>!window.ywdMediaParentSuppressChild?.(i)&&(s==='all'||(s==='queued'?isQueued(i):i.status===s))).length+(window.ywdMediaLogicalCount?.(s)||0)}
+function count(s){return logicalDownloads().filter(i=>s==='all'||(s==='queued'?isQueued(i):s==='paused'?i.status==='paused'&&!i.queueHeld:i.status===s)).length}
 // Compute every logical scope from the same raw snapshot, preserving the
 // deliberate overlap between queued, paused and queue-held item statuses.
 function logicalCounts(){
  const result={all:0,downloading:0,queued:0,completed:0,error:0,paused:0};
- for(const i of state.items){
-  if(window.ywdMediaParentSuppressChild?.(i))continue;
+ for(const i of logicalDownloads()){
   result.all++;if(isQueued(i))result.queued++;
-  if(i.status==='downloading'||i.status==='completed'||i.status==='error'||i.status==='paused')result[i.status]++;
+  if(i.status==='downloading'||i.status==='completed'||i.status==='error'||(i.status==='paused'&&!i.queueHeld))result[i.status]++;
  }
- for(const s of Object.keys(result))result[s]+=window.ywdMediaLogicalCount?.(s)||0;
+
  return result;
 }
 function switchView(next, onEntered){
+ if(next==='media')return switchView('all',()=>openAdd());
  const navigate=()=>{renderView(next);onEntered?.();};
  if(view==='settings'&&next!=='settings')return leaveSettings(navigate);
+ if(view==='queues'&&next!=='queues'&&window.ywdQueueRequestLeave?.(navigate))return;
  navigate();
 }
 function renderView(next){
@@ -436,7 +438,7 @@ function renderView(next){
   button.classList.toggle('selected',current);
   if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
  }
- const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting or paused',
+ const labels={all:'All downloads',downloading:'Downloading',queued:'Waiting',paused:'Paused',
   completed:'Completed',error:'Failed'};
  const isLibrary=view!=='settings'&&view!=='updates'&&view!=='queues'&&view!=='queue-overview'&&view!=='media'&&view!=='collections';
  $('page-title').textContent=labels[view]||'Downloads';
@@ -475,7 +477,7 @@ function syncBulkTransferAvailability(){
  pause.disabled=!known||!state.items.some(i=>!i.queueHeld&&['queued','downloading'].includes(i.status));
  resume.disabled=!known||!state.items.some(i=>!i.queueHeld&&i.status==='paused');
 }
-function renderCounts(){window.ywdMiniUpdate?.(state.items,!historyTotalsUnknown());window.ywdNextRefreshCollections?.();syncBulkTransferAvailability();const counts=logicalCounts();for(const s of ['all','downloading','queued','completed','error'])if($('cnt-'+s))$('cnt-'+s).textContent=historyTotalsUnknown()?'—':counts[s];$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${counts.all} download${counts.all===1?'':'s'} · ${counts.downloading} active · ${counts.queued} queued`;return counts}
+function renderCounts(){window.ywdMiniUpdate?.(state.items,!historyTotalsUnknown());window.ywdNextRefreshCollections?.();syncBulkTransferAvailability();const counts=logicalCounts();for(const s of ['all','downloading','queued','paused','completed','error'])if($('cnt-'+s))$('cnt-'+s).textContent=historyTotalsUnknown()?'—':counts[s];$('global-speed').textContent='↓ '+formatSpeed(state.items.reduce((n,i)=>n+(i.status==='downloading'?(i.speed||0):0),0));$('summary').textContent=`${counts.all} download${counts.all===1?'':'s'} · ${counts.downloading} active · ${counts.queued} waiting · ${counts.paused} paused`;return counts}
 function closeDetails(){
  clearTimeout(detailsTimer);
  detailsID=deferredDetailsFor=null;
@@ -497,7 +499,7 @@ const sortColumns={
 const sortCollator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 let sortKey='',sortDir=1;
 function visibleDownloads(){
- const rows=state.items.filter(matches).filter(i=>!window.ywdMediaParentSuppressChild?.(i)), value=sortColumns[sortKey];
+ const rows=logicalDownloads().filter(matches), value=sortColumns[sortKey];
  if(!value)return rows;
  return rows.sort((a,b)=>{
   const left=value(a),right=value(b);
@@ -536,8 +538,8 @@ function selectedItems(visible=null){
  if(!selectedIds.size)return [];
  return (visible||visibleDownloads()).filter(i=>selectedIds.has(i.id));
 }
-const canPause=i=>!i.queueHeld&&!busyRows.has(i.id)&&['queued','downloading'].includes(i.status);
-const canResume=i=>!i.queueHeld&&!busyRows.has(i.id)&&['paused','error'].includes(i.status);
+const canPause=i=>!i.mediaOutput&&!i.queueHeld&&!busyRows.has(i.id)&&['queued','downloading'].includes(i.status);
+const canResume=i=>!i.mediaOutput&&!i.queueHeld&&!busyRows.has(i.id)&&['paused','error'].includes(i.status);
 function syncDownloadRowMark(r){
  const scope=r._packageSelectionIds;
  const picked=scope?scope.reduce((n,id)=>n+Number(selectedIds.has(id)),0):0;
@@ -588,7 +590,7 @@ function selectVisible(on){
 }
 async function runRows(method,items){
  const eligible=method==='Pause'?canPause:method==='Resume'?canResume:i=>!busyRows.has(i.id);
- const ids=items.filter(eligible).map(i=>i.id);
+ const ids=items.filter(i=>!i.mediaOutput&&eligible(i)).map(i=>i.id);
  if(!ids.length)return;
  ids.forEach(id=>busyRows.add(id));renderList();
  try{
@@ -648,12 +650,13 @@ function enableCompletedFileActions({windows,open},item,current,onShow){
  }).catch(()=>{});
 }
 function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
+ if(i.mediaOutput)return window.ywdMediaJobDetails?.(i);
  const packageScope=packageIds?new Set(packageIds):null;
  const mediaScope=Boolean(i.mediaGroup);
  if(!packageScope&&!selectedIds.has(i.id))selectRow(i.id);
  // A package is a presentation group, not a transfer. Resolve its real parts
  // again when an action is chosen, without replacing the user's selection.
- const selectedNow=()=>packageScope?state.items.filter(item=>packageScope.has(item.id)):selectedItems();
+ const selectedNow=()=>packageScope?state.items.filter(item=>packageScope.has(item.id)):selectedItems().filter(j=>!j.mediaOutput);
  const group=selectedNow();
  if(!group.length)return;
  const menu=$('download-context');
@@ -797,17 +800,17 @@ function row(i){
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
  track.append(fill);const detail=el('div','progress-description');
  detail.append(el('span'),el('span'));progress.append(track,detail);
- const status=el('div','status-cell');const mirrorActive=i.status==='downloading'&&!!i.mirrorUrl;const pill=el('span','status-chip '+i.status,i.queueHeld?'Waiting to start':i.status==='queued'&&i.queueRetryAt?'Retry pending':mirrorActive?'Checking file':(statuses[i.status]||i.status));if(i.error||mirrorActive)pill.title=i.error||'Downloading missing bytes from the alternate server and verifying the complete file.';status.append(pill);
+ const status=el('div','status-cell');const mirrorActive=i.status==='downloading'&&!!i.mirrorUrl;const pill=el('span','status-chip '+i.status,i.mediaPhase|| (i.deferredMedia&&i.error?.startsWith('Needs review')?'Needs review':i.queueHeld?(i.queueId?'Waiting to start':'Ready to start'):i.status==='queued'&&i.queueRetryAt?'Retry pending':mirrorActive?'Checking file':(statuses[i.status]||i.status)));if(i.error||mirrorActive)pill.title=i.error||'Downloading missing bytes from the alternate server and verifying the complete file.';status.append(pill);
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');
  for(const cell of [size,speed])cell.title=cell.textContent;
  const controls=el('div','row-controls');
- const method=['queued','downloading'].includes(i.status)?'Pause':['paused','error'].includes(i.status)?'Resume':null;
- const actionLabel=i.status==='error'?'Retry':method;
+ const method=i.mediaOutput?(i.status==='completed'?'OpenMediaJobOutput':i.mediaCanRetry?'RetryMediaJob':i.mediaCanCancel?'CancelMediaJob':null):i.queueHeld&&!i.queueId?'Resume':['queued','downloading'].includes(i.status)?'Pause':['paused','error'].includes(i.status)?'Resume':null;
+ const actionLabel=i.mediaOutput?({OpenMediaJobOutput:'Open output',RetryMediaJob:'Continue processing',CancelMediaJob:'Cancel job'}[method]):i.queueHeld&&!i.queueId?'Start':i.status==='error'?'Retry':method;
  const toggle=el('button','row-action row-transfer');toggle.type='button';toggle.dataset.part='transfer';
  toggle.append(icon(method==='Pause'?'pause':'play'));
- toggle.hidden=!method||i.queueHeld;toggle.disabled=busyRows.has(i.id)||!method;
+ toggle.hidden=!method||(i.queueHeld&&!!i.queueId);toggle.disabled=busyRows.has(i.id)||!method;
  toggle.title=actionLabel||'';toggle.setAttribute('aria-label',(actionLabel||'Transfer')+' '+i.fileName);
- toggle.addEventListener('click',e=>{e.stopPropagation();if(method)runRows(method,[i])});
+ toggle.addEventListener('click',e=>{e.stopPropagation();if(method){if(i.mediaOutput)window.ywdMediaJobAction?.(i,method);else if(i.queueHeld&&!i.queueId)task('StartDownloadFirst',i.id,false);else runRows(method,[i])}});
  const more=el('button','row-action row-more');more.type='button';more.dataset.part='more';more.title='More actions';
  more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-label','More actions for '+i.fileName);more.append(icon('more'));
  const openFromButton=(anchor,invoker)=>{const b=anchor.getBoundingClientRect();showDownloadMenu(i,b.right-180,b.bottom+4,invoker)};
@@ -815,14 +818,15 @@ function row(i){
  controls.append(toggle,more);
  for(const cell of [file,size,progress,status,speed,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
  patchOriginalRowSample(r,i);
- r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:true,detailsNow:i.status!=='completed'}));
- r.addEventListener('dblclick',e=>{if(!e.target.closest('button,input')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&i.status==='completed'){clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();task('ShowFile',i.id)}});
+ r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:!i.mediaOutput,detailsNow:i.status!=='completed'}));
+ r.addEventListener('dblclick',e=>{if(!e.target.closest('button,input')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&i.status==='completed'){clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();if(i.mediaOutput)window.ywdMediaJobAction?.(i,'OpenMediaJobOutput');else task('ShowFile',i.id)}});
  r.addEventListener('contextmenu',e=>{e.preventDefault();if(e.clientX||e.clientY)showDownloadMenu(i,e.clientX,e.clientY);else openFromButton(more)});
  r.addEventListener('keydown',e=>{
   if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();openFromButton(more);return}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='a'){e.preventDefault();selectVisible(true);return}
   if(e.target!==r)return;
-  if(e.altKey&&e.key==='Enter'){e.preventDefault();e.stopPropagation();openPropertiesSurface(i.id);return}
+  if(e.altKey&&e.key==='Enter'){e.preventDefault();e.stopPropagation();if(i.mediaOutput)window.ywdMediaJobDetails?.(i);else openPropertiesSurface(i.id);return}
+  if(e.key==='Enter'&&i.mediaOutput){e.preventDefault();window.ywdMediaJobDetails?.(i);return}
   if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRow(i.id,{toggle:e.key===' '||e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:e.key==='Enter'});return}
   if(r.dataset.listIndex!==undefined&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
    const current=Number(r.dataset.listIndex), last=listRows.length-1;
@@ -860,7 +864,7 @@ function groupMediaItems(shown){
   all.sort((a,b)=>a.mediaGroupIndex-b.mediaGroupIndex);
   const items=all.filter(j=>visible.has(j.id));
   const group={id:'media-group:'+key,mediaGroup:{key,name:item.mediaGroupName,total:item.mediaGroupTotal,items,all}};
-  group.v2Signature=JSON.stringify([expandedMediaGroups.has(key),items.map(j=>j.id),all.map(j=>[j.id,j.status,j.total,j.downloaded,j.speed])]);
+  group.v2Signature=JSON.stringify([expandedMediaGroups.has(key),items.map(j=>j.id),all.map(j=>[j.id,j.status,j.mediaPhase,j.mediaCanRetry,j.mediaCanCancel,j.total,j.downloaded,j.speed])]);
   out.push(group);
   if(expandedMediaGroups.has(key))out.push(...items.map(j=>({...j,mediaChild:true})));
  }
@@ -925,7 +929,7 @@ function mediaGroupRow(item){
 // Stable Original progress nodes: only replace a row when its action or
 // content structure changes, not for individual byte/speed samples.
 function originalRowShape(i){
- return JSON.stringify([i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.queueRetryAt,i.mediaChild,i.mediaGroupIndex,busyRows.has(i.id)]);
+ return JSON.stringify([i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.mediaPhase,i.mediaCanRetry,i.mediaCanCancel,i.error,i.queueHeld,i.queueRetryAt,i.mediaChild,i.mediaGroupIndex,busyRows.has(i.id)]);
 }
 function patchOriginalRowSample(r,i){
  r.dataset.originalRowShape=originalRowShape(i);
@@ -1027,7 +1031,7 @@ function renderList(){
  window.ywdMediaParentsUpdate?.();
  renderCounts();
  const list=$('download-list');
- const live=new Set(state.items.map(i=>i.id));
+ const live=new Set(logicalDownloads().map(i=>i.id));
  for(const id of selectedIds)if(!live.has(id))selectedIds.delete(id);
  if(selected&&!live.has(selected))selected=null;
  if(detailsID&&!live.has(detailsID))closeDetails();
@@ -1070,7 +1074,7 @@ function paintDownloadWindow(){
  const show=listRows.slice(first,stop);
  // Progress ticks outside the mounted window do not replace the visible DOM.
  const signature=JSON.stringify([listFilter,isV2()?historyBoot.phase:'original',Boolean(state.items.length),window.ywdMediaParentCount?.()||0,length,first,stop,state.settings.segments,
-  show.map(j=>[j.id,j.fileName,j.url,j.mirrorUrl,j.status,j.total,j.downloaded,j.speed,j.error,j.queueHeld,j.queueRetryAt,j.priority,j.queueId,j.createdAt,j.completedAt,busyRows.has(j.id),j.v2Signature,j.v2Child]),
+  show.map(j=>[j.id,j.fileName,j.url,j.mirrorUrl,j.status,j.mediaPhase,j.mediaCanRetry,j.mediaCanCancel,j.total,j.downloaded,j.speed,j.error,j.queueHeld,j.queueRetryAt,j.priority,j.queueId,j.createdAt,j.completedAt,busyRows.has(j.id),j.v2Signature,j.v2Child]),
   window.ywdOriginalColumns?.hasCustomColumns?.()?state.queues?.map(q=>[q.id,q.name]):null]);
  if(signature===listSignature){syncRowSelection(false);return}
  listSignature=signature;
@@ -1091,15 +1095,16 @@ function paintDownloadWindow(){
    // A real heading exposes the empty reason separately from the table's
    // grid-cell name. WebView2/UIA may flatten an unlabelled strong element
    // into its enclosing cell, obscuring why a collection has no matches.
-   const parentOnly=Boolean(window.ywdMediaParentCount?.());
-   const emptyHeading=el('strong','',collection?collectionTitle:parentOnly?'No other file transfers':v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet'));
+   const libraryCount=logicalDownloads().length;
+   const pageTitle={downloading:'No active downloads',completed:'No completed downloads',error:'No failed downloads',queued:'No waiting downloads',paused:'No paused downloads'}[view];
+   const emptyHeading=el('strong','',collection?collectionTitle:filtersOn?'No matching downloads':pageTitle||(libraryCount?'No matching downloads':'No downloads yet'));
    emptyHeading.setAttribute('role','heading');emptyHeading.setAttribute('aria-level','2');
    empty.append(icon(!v2Empty || v2Empty[0]==='download' ? 'nova-empty' : v2Empty[0]),emptyHeading);
    if(collection&&!filtersOn)empty.append(el('span','',collection==='manual'?'Select existing downloads in the library and add them to this collection.':'Downloads appear here when they match the collection conditions.'));
-   else if(!v2Empty&&!parentOnly)empty.append(el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
-   const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':collection||v2Empty?'All downloads':'Add download');
-   btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:collection||v2Empty?()=>{window.ywdNextClearCollection?.();switchView('all')}:openAdd);
-   if(!parentOnly)empty.append(btn);list.replaceChildren(emptyRow);
+   else if(!pageTitle)empty.append(el('span','',libraryCount?'Try a different filter or search.':'Paste a link to get started.'));
+   const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':collection||pageTitle?'All downloads':'Add URL');
+   btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:collection||pageTitle?()=>{window.ywdNextClearCollection?.();switchView('all')}:openAdd);
+   empty.append(btn);list.replaceChildren(emptyRow);
  }else{
    // Reuse mounted cards for streaming history as well as transfer ticks.
    // The patch validates item identity and structure, then resizes the spacers.
@@ -1136,7 +1141,7 @@ function paintDownloadWindow(){
 function renderSelected(visible=visibleDownloads()){
  const jobs=selectedItems(visible);
  const i=jobs.length===1?jobs[0]:null;
- const showDetails=i&&i.id===detailsID&&i.id!==deferredDetailsFor;
+ const showDetails=i&&!i.mediaOutput&&i.id===detailsID&&i.id!==deferredDetailsFor;
  $('details').hidden=!showDetails;
  $('action-resume').disabled=!jobs.some(canResume);
  $('action-pause').disabled=!jobs.some(canPause);
@@ -1144,6 +1149,7 @@ function renderSelected(visible=visibleDownloads()){
  const labels=window.ywdDesignV2LocaleCopy?.[document.documentElement.lang], number=new Intl.NumberFormat(document.documentElement.lang);
  const selectionText=hiddenSelected?(labels?.get('{total} selected')||'{total} selected').replace('{total}',number.format(jobs.length))+' · '+number.format(hiddenSelected)+' '+(labels?.get('hidden by filters')||'hidden by filters'):jobs.length>1?`${jobs.length} selected`:'';
  const clear=$('next-clear-selection');if(clear)clear.hidden=!selectedIds.size;
+ let startHeld=$('action-start-held');if(!startHeld){startHeld=el('button','secondary-btn');startHeld.id='action-start-held';startHeld.type='button';$('action-resume').parentElement.append(startHeld);startHeld.onclick=async()=>{const held=selectedItems().filter(j=>!j.mediaOutput&&j.queueHeld&&!j.queueId);for(const j of held)await task('StartDownloadFirst',j.id,false)}}const heldCount=jobs.filter(j=>!j.mediaOutput&&j.queueHeld&&!j.queueId).length;startHeld.hidden=!heldCount;startHeld.textContent='Start '+heldCount+' selected';
  if($('selection-count').textContent!==selectionText)$('selection-count').textContent=selectionText;
  const all=$('select-visible');
  all.disabled=!visible.length;all.checked=!!visible.length&&jobs.length===visible.length;
@@ -1392,7 +1398,7 @@ function bindClicks(){
  const commands={add:()=>openAdd(),clipboard:()=>openAdd(true),folder:()=>task('OpenDownloadDirectory'),
  'pause-all':()=>task('PauseAll'),'resume-all':()=>task('ResumeAll'),'clear-completed':()=>confirmDownloadRemoval('Clear completed downloads?','Completed downloads will be removed from the list.','Clear completed',()=>task('ClearCompleted')),
  all:()=>switchView('all'),queued:()=>switchView('queued'),completed:()=>switchView('completed'),search:()=>{
-  const focus=()=>{$('search').focus();$('search').select()};
+  const focus=()=>{if(isV2())document.querySelector('.v2-title-search')?.click();else {$('search').focus();$('search').select()}};
   if($('downloads-screen').hidden)switchView('all',focus);else focus();
  },
  mini:()=>window.ywdMiniOpen?.(),media:()=>switchView('media'),collections:()=>switchView('collections'),settings:()=>switchView('settings'),connection:()=>{switchView('settings');showSettingsTab('connection')},updates:()=>switchView('updates'),repository:()=>task('OpenRepository'),releases:()=>task('OpenReleases')};
@@ -1459,7 +1465,7 @@ function bindClicks(){
  settingsLeave.addEventListener('cancel',e=>{e.preventDefault();if(!settingsSaving)dismissSettingsLeave();});
  updateController=window.createUpdateControls({api,preview,task,getVersion:()=>state.version});
  $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
- document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();switchView('all',()=>$('search').focus())};if(e.key==='Escape'&&!document.querySelector('dialog[open]:not(.v2-queues-page)')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();commands.search()};if(e.key==='Escape'&&!document.querySelector('dialog[open]:not(.v2-queues-page)')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
 }
 const downloadFailures = new Map();
 let previousDownloadStatuses = null;
@@ -1756,7 +1762,7 @@ function propertiesUpdate(){
  const plan=propertyEditPlan(item);
  const restart=editable&&plan.restart;
  const keep=editable&&plan.keepPartial;
- $('properties-status').textContent=item?(item.queueHeld?'Waiting to start':(statuses[item.status]||item.status)):'Download no longer exists';
+ $('properties-status').textContent=item?(item.deferredMedia&&item.error?.startsWith('Needs review')?'Needs review':item.queueHeld?(item.queueId?'Waiting to start':'Ready to start'):(statuses[item.status]||item.status)):'Download no longer exists';
  const lastError=$('properties-last-error');
  lastError.hidden=!item?.error;
  const rawError=$('properties-error-text');

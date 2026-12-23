@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var Version = "0.6.1"
+var Version = "0.6.2"
 
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 
@@ -293,7 +293,14 @@ func (a *App) PauseAll() error {
 	if err := a.waitForEngine(); err != nil {
 		return err
 	}
+	owned, err := a.protectedMediaSourceIDs()
+	if err != nil {
+		return err
+	}
 	for _, j := range a.engine.Snapshot().Items {
+		if owned[j.ID] {
+			continue
+		}
 		if !j.QueueHeld && (j.Status == "downloading" || j.Status == "queued") {
 			if err := a.engine.Pause(j.ID); err != nil {
 				return err
@@ -311,7 +318,14 @@ func (a *App) ResumeAll() error {
 	if a.updateReady {
 		return errors.New("the app is restarting to install an update")
 	}
+	owned, err := a.protectedMediaSourceIDs()
+	if err != nil {
+		return err
+	}
 	for _, j := range a.engine.Snapshot().Items {
+		if owned[j.ID] {
+			continue
+		}
 		// A persisted queue-held item is never part of a global resume,
 		// even if a legacy record also carries the paused status.
 		if !j.QueueHeld && j.Status == "paused" {

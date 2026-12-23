@@ -110,7 +110,7 @@ func (a *App) SetMiniMode(enabled, alwaysOnTop bool) (MiniModeStatus, error) {
 			m.lastPosition = loadMiniPoint(a.miniPositionPath())
 		}
 		wailsruntime.WindowSetMinSize(a.ctx, 300, 190)
-		wailsruntime.WindowSetSize(a.ctx, 344, 226)
+		wailsruntime.WindowSetSize(a.ctx, 344, 204)
 		if !moveMiniPoint(m.lastPosition) {
 			wailsruntime.WindowCenter(a.ctx)
 		}

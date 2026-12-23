@@ -30,7 +30,7 @@ def run(page,url,design):
         expect(customize.locator('svg')).to_have_attribute('aria-hidden','true')
         commands.click()
         palette=page.get_by_role('dialog',name='Commands');expect(palette).to_be_visible();expect(palette.get_by_role('combobox')).to_be_focused()
-        expect(palette.get_by_role('option',name='Create queue Queue')).to_be_visible();expect(palette.get_by_role('option',name='Open Media Tools')).to_be_visible()
+        expect(palette.get_by_role('option',name='Create queue Queue')).to_be_visible();expect(palette.get_by_role('option',name='Review a media link Downloads')).to_be_visible()
         palette.get_by_role('combobox').press('Escape');expect(palette).to_have_count(0);expect(page.locator('.menu summary').filter(has_text='View')).to_be_focused()
         dialog=toolbar(page);expect(dialog.get_by_role('button',name='Apply')).to_be_disabled();expect(dialog.get_by_role('button',name='Reset')).to_be_disabled()
         dialog.get_by_role('checkbox',name='Pause and resume controls').uncheck();dialog.get_by_role('button',name='Cancel').click();expect(page.locator('.action-strip .transfer-actions')).to_be_visible()
@@ -61,7 +61,12 @@ def run(page,url,design):
     page.locator('#file-type-filter').evaluate("el=>{el.value='documents';el.dispatchEvent(new Event('change',{bubbles:true}))}")
     page.keyboard.press('Control+k');palette=page.locator('#next-original-command-palette' if design=='original' else '#v2-command-palette');expect(palette).to_be_visible()
     field=palette.get_by_role('combobox');field.evaluate('(el)=>{el.value="Failed.zip";el.dispatchEvent(new Event("input",{bubbles:true}))}');expect(field).to_have_value('Failed.zip');option=palette.get_by_role('option',name='Search downloads' if design=='original' else 'Match downloads');option.click()
-    expect(page.locator('[data-id=failed]')).to_be_visible();expect(page.locator('#next-collection-scope')).to_be_hidden();expect(page.locator('#file-type-filter')).to_have_value('all');expect(page.locator('#search')).to_have_value('Failed.zip')
+    if design=='v2':
+        expect(page.locator('[data-id=failed]')).to_have_count(0);expect(page.locator('#next-collection-scope')).to_be_visible();expect(page.locator('#file-type-filter')).to_have_value('documents');expect(page.locator('#search')).to_have_value('Failed.zip')
+        expect(page.get_by_role('button',name='Clear search',exact=True)).to_be_visible();page.get_by_role('button',name='Clear search',exact=True).click();expect(page.locator('#search')).to_have_value('');expect(page.get_by_role('button',name='Clear search',exact=True)).not_to_be_visible()
+        expect(page.locator('.v2-quiet-search')).to_be_hidden()
+    else:
+        expect(page.locator('[data-id=failed]')).to_be_visible();expect(page.locator('#next-collection-scope')).to_be_hidden();expect(page.locator('#file-type-filter')).to_have_value('all');expect(page.locator('#search')).to_have_value('Failed.zip')
     assert not page.evaluate("fixture.calls.some(c=>['remove','confirmed-media'].includes(c[0]))")
 
 with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'frontend/dist')) as server:

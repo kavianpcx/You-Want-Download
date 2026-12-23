@@ -9,7 +9,7 @@
  const call=async(method,...args)=>{if(!api?.[method])throw Error('Available in the installed application.');return api[method](...args)};
  const err=e=>e?.message||String(e);
  let initialized=false;
- async function mount(){if(initialized)return;const panel=document.querySelector('#next-media-panel');if(!panel)return;initialized=true;
+ async function mount(){if(initialized)return;const panel=document.querySelector('[data-setting-group=downloads]')||document.querySelector('#settings-downloads')||document.querySelector('#next-media-panel');if(!panel)return;initialized=true;
   const components=n('details');components.className='next-tools';components.id='next-media-components';const title=n('summary','Optional media components');const body=n('div');body.className='next-component-list';components.append(title,n('p','Ordinary downloads never require these components. Optional tools use the verified publisher source or a trusted local executable.'),body);
   const componentStatus=n('p');componentStatus.id='next-component-status';componentStatus.setAttribute('role','status');const progress=n('progress');progress.hidden=true;progress.max=100;progress.setAttribute('aria-label','Component installation progress');components.append(componentStatus,progress);
   let installing=false,info=[];

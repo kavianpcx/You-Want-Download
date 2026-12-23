@@ -32,6 +32,7 @@ def queue_schedule_contrast(browser, url):
             if not page.locator("#queue-schedule-panel").is_visible():
                 page.locator("#queue-tab-schedule").click()
             page.locator("label:has(#queue-mode-repeat)").click()
+            page.locator("#queue-start-enabled").check()
             expect(page.locator(".scheduler-weekdays")).to_be_visible()
             page.locator(".scheduler-weekdays label").first.click()
             contrast = page.locator("#queue-schedule-panel :is(.scheduler-choice,.scheduler-weekdays) label").evaluate_all(

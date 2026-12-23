@@ -43,13 +43,18 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=DIST)) a
   p.close()
   p=browser.new_page(viewport={'width':1440,'height':900})
   create(p,base,'v2')
-  expect(p.locator('.v2-transfer-hero')).to_be_visible()
-  p.evaluate("fixture.jobs.forEach(j=>{if(j.status==='downloading')j.status='paused';j.speed=0});fixture.emit()");expect(p.locator('.v2-idle-transfer')).to_be_visible()
+  if BASELINE:expect(p.locator('.v2-transfer-hero')).to_be_visible()
+  else:expect(p.locator('.v2-transfer-hero')).to_be_hidden()
+  p.evaluate("fixture.jobs.forEach(j=>{if(j.status==='downloading')j.status='paused';j.speed=0});fixture.emit()");expect(p.locator('.v2-idle-transfer')).to_have_count(1)
+  if not BASELINE:expect(p.get_by_role('button',name='Pause all')).to_be_disabled()
   for w,h in [(1920,1080),(1440,900),(1280,720),(1024,768),(1000,660),(800,560)]:
    p.set_viewport_size({'width':w,'height':h});p.wait_for_timeout(100)
    lane=rect(p,'.v2-download-hero-lane')
    geometry.append({'interface':'v2','view':'downloads','size':[w,h],'lane':lane})
-   if not BASELINE and w==1440:assert 76<=lane['h']<=88,lane
+   if not BASELINE:
+    head=rect(p,'.v2-download-top');assert lane['h']<=88 and head['h']<=88,(lane,head);assert head['right']<=w+1,(w,head)
+    expect(p.get_by_role('button',name='Add URL',exact=True)).to_be_visible()
+    expect(p.locator('.v2-transfer-hero')).to_be_hidden()
    if w in (1440,800):p.screenshot(path=OUT/f'v2-downloads-{w}.png')
   p.set_viewport_size({'width':1440,'height':900})
   p.locator('.nav-btn[data-view=updates]').click();expect(p.locator('.v2-update-app-mark img')).to_be_visible()

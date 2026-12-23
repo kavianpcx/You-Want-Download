@@ -811,3 +811,14 @@ html[data-interface-design=v2][data-theme=cute] #settings-screen [data-setting-g
    readable settings paragraphs and language chooser text. */
 html[data-theme=matrix]:not([data-interface-design=v2]) #settings-screen :is(.setting-info p,.appearance-field p,.appearance-languages>label){font-size:12px;line-height:1.5;color:var(--text);font-weight:400}
 html[data-theme=matrix]:not([data-interface-design=v2]) #settings-screen :is(.appearance-field legend,.appearance-languages>label:has(input:checked)){color:var(--text)}
+
+/* Product v3: selected rule actions only, one safe preview. Shared Original and
+   V2 form behavior, retaining each interface's named theme tokens. */
+.next-rule-editor .next-rule-targets{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.next-rule-action-row:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px}
+.next-rule-action-row[hidden]{display:none}
+.next-rule-action-row>.next-button{margin-block-start:21px}
+.next-rule-sample-details{display:grid;gap:8px}
+.next-rule-sample-details>summary{cursor:pointer;padding:7px 0}
+.next-rule-sample-details:not([open])>:not(summary){display:none}
+.next-rule-sample-details[open]>.next-field{margin-block:8px}

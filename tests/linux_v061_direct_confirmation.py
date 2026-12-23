@@ -1,6 +1,6 @@
 """Hosted X11 desktop QA of installed candidate DEB. No debugger / DOM injection.
 Adapted from independent v0.6.0 run 51234952976; locate *visible* actual
-Start download caption rather than the obsolete label or fixed pixel position.
+Download now caption rather than the obsolete label or fixed pixel position.
 """
 from __future__ import annotations
 
@@ -99,10 +99,10 @@ def recognize_start(path, artifacts):
         prep=ImageOps.autocontrast(enlarged.convert('L')).point(lambda v: 255 if v>117 else 0)
         target=artifacts/f"primary-{idx}.png"; prep.save(target)
         label=output('tesseract',str(target),'stdout','--psm','7')
-        if re.search(r'\bStart\s+download\b',label,re.I):
+        if re.search(r'\bDownload\s+now\b',label,re.I):
             hits.append((box,label))
     if len(hits)>1:
-        raise AssertionError('Ambiguous native Start download controls; refusing to guess')
+        raise AssertionError('Ambiguous native Download now controls; refusing to guess')
     return hits[0] if hits else None
 
 
@@ -165,7 +165,7 @@ def test_design(installed, design, out):
                 def find_button():
                     screenshot(before)
                     return recognize_start(before,out)
-                box,label=eventually(find_button,20,'Visible Start download primary caption not confirmed; review evidence before classifying product issue')
+                box,label=eventually(find_button,20,'Visible Download now primary caption not confirmed; review evidence before classifying product issue')
                 review=output('tesseract',str(before),'stdout')
                 (out/'review.txt').write_text(review)
                 assert re.search(r'audit-direct',review,re.I), 'Expected reviewed fixture URL not visible'

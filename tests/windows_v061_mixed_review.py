@@ -169,6 +169,7 @@ def run(exe,out):
                     def choose_destination():
                         focus_native(w,'Save to (optional)',('Edit',));send_keys('^a',pause=.1);clipboard(w,str(other));send_keys('^v{TAB}',pause=.12)
                     def choose_keep_names():
+                        native_control(w,'More options',('Button','Group','Text','Custom','TreeItem')).click_input()
                         box=native_control(w,'Existing files',('ComboBox','Button'));box.click_input();time.sleep(.15)
                         choice=element_visible(w,'Download again with unique filename',('ListItem','MenuItem','Text'))
                         if choice:choice.click_input()
@@ -195,6 +196,7 @@ def run(exe,out):
                             assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==1
                             # Native focus avoids clicking a clipped select
                             # through the V2 sticky footer.
+                            activate('Output options') if element_visible(w,'Output options',('Button',)) else native_control(w,'Output options',('Group','Text','Custom','TreeItem')).click_input()
                             focus_native(w,'Common quality',('ComboBox','Button'))
                             send_keys('%{DOWN}{END}{ENTER}',pause=.15)
                             activate('Preview selected formats')

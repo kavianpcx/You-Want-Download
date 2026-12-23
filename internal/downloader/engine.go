@@ -4,6 +4,7 @@ package downloader
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha1" // Commons publisher revision checksum, not a security signature.
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -31,18 +32,19 @@ var invalidName = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]`)
 var deviceName = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$`)
 
 type Settings struct {
-	Concurrency       int      `json:"concurrency"`
-	Segments          int      `json:"segments"`
-	SegmentsAuto      bool     `json:"segmentsAuto,omitempty"`
-	DownloadDirectory string   `json:"downloadDirectory"`
-	ProgramsDirectory string   `json:"programsDirectory"`
-	SeparatePrograms  bool     `json:"separatePrograms"`
-	NetworkMode       string   `json:"networkMode"` // system or combine
-	Interfaces        []string `json:"interfaces"`  // stable adapter names
-	ProxyURL          string   `json:"proxyUrl"`
-	Retries           int      `json:"retries"`
-	AutoPaste         bool     `json:"autoPaste"`
-	SpeedLimitKiB     int      `json:"speedLimitKiB"`
+	DefaultDownloadTiming string   `json:"defaultDownloadTiming,omitempty"`
+	Concurrency           int      `json:"concurrency"`
+	Segments              int      `json:"segments"`
+	SegmentsAuto          bool     `json:"segmentsAuto,omitempty"`
+	DownloadDirectory     string   `json:"downloadDirectory"`
+	ProgramsDirectory     string   `json:"programsDirectory"`
+	SeparatePrograms      bool     `json:"separatePrograms"`
+	NetworkMode           string   `json:"networkMode"` // system or combine
+	Interfaces            []string `json:"interfaces"`  // stable adapter names
+	ProxyURL              string   `json:"proxyUrl"`
+	Retries               int      `json:"retries"`
+	AutoPaste             bool     `json:"autoPaste"`
+	SpeedLimitKiB         int      `json:"speedLimitKiB"`
 }
 type Part struct {
 	Start int64 `json:"start"`
@@ -54,10 +56,15 @@ type RouteUsage struct {
 }
 
 type Job struct {
-	MediaGroupID    string `json:"mediaGroupId,omitempty"`
-	MediaGroupName  string `json:"mediaGroupName,omitempty"`
-	MediaGroupIndex int    `json:"mediaGroupIndex,omitempty"`
-	MediaGroupTotal int    `json:"mediaGroupTotal,omitempty"`
+	ExpectedPublisherSHA1 string               `json:"expectedPublisherSha1,omitempty"`
+	DeferredMedia         *DeferredMediaIntent `json:"deferredMedia,omitempty"`
+	ReviewOperationID     string               `json:"reviewOperationId,omitempty"`
+	ReviewFingerprint     string               `json:"reviewFingerprint,omitempty"`
+	ReviewOrder           int                  `json:"reviewOrder,omitempty"`
+	MediaGroupID          string               `json:"mediaGroupId,omitempty"`
+	MediaGroupName        string               `json:"mediaGroupName,omitempty"`
+	MediaGroupIndex       int                  `json:"mediaGroupIndex,omitempty"`
+	MediaGroupTotal       int                  `json:"mediaGroupTotal,omitempty"`
 
 	ExpectedMediaBytes  int64                `json:"expectedMediaBytes,omitempty"`
 	BrowserCapture      *BrowserCapturePin   `json:"browserCapture,omitempty"`
@@ -116,10 +123,13 @@ type Snapshot struct {
 	Settings        Settings        `json:"settings"`
 }
 type AddRequest struct {
-	MediaGroupID    string `json:"mediaGroupId,omitempty"`
-	MediaGroupName  string `json:"mediaGroupName,omitempty"`
-	MediaGroupIndex int    `json:"mediaGroupIndex,omitempty"`
-	MediaGroupTotal int    `json:"mediaGroupTotal,omitempty"`
+	DeferredMedia   *DeferredMediaIntent `json:"deferredMedia,omitempty"`
+	Hold            bool                 `json:"hold,omitempty"`
+	OperationID     string               `json:"operationId,omitempty"`
+	MediaGroupID    string               `json:"mediaGroupId,omitempty"`
+	MediaGroupName  string               `json:"mediaGroupName,omitempty"`
+	MediaGroupIndex int                  `json:"mediaGroupIndex,omitempty"`
+	MediaGroupTotal int                  `json:"mediaGroupTotal,omitempty"`
 
 	ExpectedMediaBytes int64  `json:"expectedMediaBytes,omitempty"`
 	MediaIdentity      string `json:"mediaIdentity,omitempty"`
@@ -232,6 +242,9 @@ func (e *Engine) Init() error {
 			e.settings.SeparatePrograms = stored.Settings.SeparatePrograms
 			e.settings.Retries = stored.Settings.Retries
 			e.settings.AutoPaste = stored.Settings.AutoPaste
+			if stored.Settings.DefaultDownloadTiming == "list" || stored.Settings.DefaultDownloadTiming == "now" {
+				e.settings.DefaultDownloadTiming = stored.Settings.DefaultDownloadTiming
+			}
 			e.settings.SpeedLimitKiB = stored.Settings.SpeedLimitKiB
 		}
 		e.trafficProfiles = storedTrafficProfiles(stored.TrafficProfiles, e.settings, stored.TrafficMode)
@@ -499,7 +512,13 @@ func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error)
 	if arg.QueueID != "" && arg.ScheduledAt != "" {
 		return "", errors.New("choose either a named queue or a standalone schedule")
 	}
-	if arg.PublicMedia && (arg.QueueID != "" || arg.ScheduledAt != "") {
+	if arg.Hold && (arg.QueueID != "" || arg.ScheduledAt != "") {
+		return "", errors.New("choose only one timing mode")
+	}
+	if arg.DeferredMedia != nil && (!arg.Hold || !arg.PublicMedia || arg.DeferredMedia.SourceURL != arg.URL || arg.MediaIdentity != arg.DeferredMedia.Identity || arg.ExpectedMediaBytes <= 0 || !validPublisherIntent(*arg.DeferredMedia)) {
+		return "", errors.New("invalid deferred media intent")
+	}
+	if arg.PublicMedia && ((arg.Hold && arg.DeferredMedia == nil) || arg.QueueID != "" || arg.ScheduledAt != "") {
 		return "", errors.New("resolved media URLs may expire; deferred media jobs must be resolved again when ready to start")
 	}
 	digest := strings.ToLower(strings.TrimSpace(arg.SHA256))
@@ -553,7 +572,17 @@ func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error)
 		scheduled = t.UTC().Format(time.RFC3339)
 	}
 	id := newID()
+	fingerprint, err := reviewFingerprint(arg.OperationID, arg)
+	if err != nil {
+		return "", err
+	}
 	err = e.queueChange(func() error {
+		if found, err := e.reviewReceiptLocked(arg.OperationID, fingerprint, 1); err != nil {
+			return err
+		} else if len(found) > 0 {
+			id = found[0]
+			return nil
+		}
 		if capture != nil {
 			previous, exists, err := e.captureReceiptLocked(capture.ID, capture.URL)
 			if err != nil {
@@ -594,6 +623,13 @@ func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error)
 		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, MediaGroupID: arg.MediaGroupID, MediaGroupName: arg.MediaGroupName, MediaGroupIndex: arg.MediaGroupIndex, MediaGroupTotal: arg.MediaGroupTotal, ExpectedMediaBytes: arg.ExpectedMediaBytes, MediaIdentity: arg.MediaIdentity, SpeedLimitKiB: arg.SpeedLimitKiB, Priority: storedPriority(arg.Priority), FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
 		if arg.QueueID != "" {
 			j.QueueID, j.QueuePosition, j.QueueHeld, j.Status = arg.QueueID, position, true, "held"
+		} else if arg.Hold {
+			j.QueueHeld, j.Status = true, "held"
+		}
+		j.ReviewOperationID, j.ReviewFingerprint = arg.OperationID, fingerprint
+		if arg.DeferredMedia != nil {
+			intent := *arg.DeferredMedia
+			j.DeferredMedia = &intent
 		}
 		if arg.ExpectedMediaBytes > 0 {
 			expected := arg.ExpectedMediaBytes
@@ -745,6 +781,14 @@ func isInstaller(name, link string) bool {
 }
 
 func (e *Engine) UpdateSettings(s Settings) error {
+	if s.DefaultDownloadTiming != "" && s.DefaultDownloadTiming != "list" && s.DefaultDownloadTiming != "now" {
+		return errors.New("invalid default download timing")
+	}
+	e.mu.Lock()
+	if s.DefaultDownloadTiming == "" {
+		s.DefaultDownloadTiming = e.settings.DefaultDownloadTiming
+	}
+	e.mu.Unlock()
 	// Accept settings written by the original v0.2 API (two fields only).
 	if s.DownloadDirectory == "" && s.NetworkMode == "" {
 		e.mu.Lock()
@@ -845,7 +889,7 @@ func (e *Engine) pump() {
 	grouped := make(map[string][]*Job)
 	for i := len(e.jobs) - 1; i >= 0; i-- {
 		j := e.jobs[i]
-		if j.Status != "queued" || j.QueueHeld || queueCutoffs[j.QueueID] {
+		if j.Status != "queued" || j.QueueHeld || j.DeferredMedia != nil || queueCutoffs[j.QueueID] {
 			continue
 		}
 		if _, active := e.active[j.ID]; active {
@@ -1906,6 +1950,10 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 	// Digest generation piggybacks on the existing assembly stream; never
 	// read the finished file a second time just to calculate its hash.
 	writer := io.MultiWriter(out, digest)
+	publisherDigest := sha1.New()
+	if j.ExpectedPublisherSHA1 != "" {
+		writer = io.MultiWriter(out, digest, publisherDigest)
+	}
 	if j.SHA256 != "" {
 		e.mu.Lock()
 		if j.Status == "downloading" && ctx.Err() == nil {
@@ -1946,6 +1994,9 @@ func (e *Engine) assemble(ctx context.Context, j *Job) error {
 	if j.Total != nil && total != *j.Total {
 		os.Remove(tmp)
 		return errors.New("final size verification failed; partial segments were retained")
+	}
+	if j.ExpectedPublisherSHA1 != "" && hex.EncodeToString(publisherDigest.Sum(nil)) != j.ExpectedPublisherSHA1 {
+		return errors.New("Needs review: publisher content digest changed; file was not published. Add the source again after reviewing the current representation")
 	}
 	actual := hex.EncodeToString(digest.Sum(nil))
 	if j.SHA256 != "" && actual != j.SHA256 {

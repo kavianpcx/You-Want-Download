@@ -245,3 +245,17 @@ html[data-review-mode=single] .next-folder-organization label{display:flex;align
 html[data-review-mode=single] .next-folder-organization label select{max-width:60%;min-width:0;padding:5px 8px}
 html[data-review-mode=single] .next-folder-organization input{width:100%;max-width:none}
 html[data-review-mode=single] .next-folder-organization p{margin:0;font:400 12px/1.35 "Segoe UI",sans-serif;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}
+
+/* Focused single-file native review: no extra card wall or empty list. */
+html[data-review-mode=single] .review-list{border:0;background:transparent}
+html[data-review-mode=single] .files-table td.filename-cell{padding:8px 0}
+html[data-review-mode=single] .review-destination{gap:8px}
+html[data-review-mode=single] :is(.destination,.queue-field,.next-folder-organization,#capture-priority-field){border:0;border-block-start:1px solid var(--line);border-radius:0;background:transparent;padding:8px 0}
+html[data-review-mode=single] #capture-priority-field #capture-browser-fallback{margin-inline-start:auto}
+html[data-review-mode=single] #capture-priority-field button.secondary{padding:5px 8px;min-height:28px}
+
+/* The split wrapper owns the action width; the old 38%-of-footer rule
+   must not become 38%-of-the-split and clip its Download now caption. */
+footer>span:has(>#primary){flex:0 1 auto;min-inline-size:0;max-inline-size:100%}
+footer>span:has(>#primary)>#primary{inline-size:auto;min-inline-size:112px;flex:0 1 auto;max-inline-size:100%}
+footer>span:has(>#primary)>button[aria-label="Choose download timing"]{flex:0 0 32px;padding-inline:4px}
