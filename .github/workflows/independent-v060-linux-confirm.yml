@@ -2,7 +2,7 @@ name: Independent v0.6.0 Linux direct confirmation
 on:
   push:
     branches: ['qa/independent-v060-release-audit']
-    paths: ['.github/workflows/independent-v060-install-transfer.yml']
+    paths: ['.github/workflows/independent-v060-linux-confirm.yml']
 permissions:
   contents: read
 jobs:
