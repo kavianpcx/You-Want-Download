@@ -25,6 +25,7 @@ import zipfile
 import win32api
 import win32clipboard
 import win32con
+import win32gui
 from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import clipboard, pick, screen_mode, wait
@@ -228,13 +229,84 @@ def run(exe,out):
                         raise AssertionError('Mixed input remained empty after two verified focused paste attempts')
                     def activate(label):
                         focus_native(w,label);send_keys('{ENTER}',pause=.12)
+                    def enter_mixed_review():
+                        # Final exact P14 failure screenshot retained the same
+                        # eligible nine-line draft and enabled footer after the
+                        # verified native Enter; no network/data admission.
+                        # Retry only once by actual pointer, after EVERY
+                        # observed state proves the same unconfirmed draft.
+                        name='Review files and media'
+                        expected='\n'.join(entries)
+                        def state():
+                            assert_no_admission(db,download,server)
+                            if element_visible(w,'Review 6 items',('Text','Heading','Group')) is not None:return 'review'
+                            field=element_visible(w,'Links',('Edit',))
+                            action=element_visible(w,name,('Button',))
+                            summary=element_visible(w,'6 ready to review',('Text','Group'),True)
+                            if field is None or action is None or summary is None:return 'unknown'
+                            try:
+                                val=field.iface_value.CurrentValue.replace('\r\n','\n').replace('\r','\n')
+                                if val!=expected or not action.is_enabled():return 'unknown'
+                                return 'draft'
+                            except Exception:return 'unknown'
+                        action=focus_native(w,name)
+                        recovery_eligible=state()=='draft'
+                        assert action.element_info.element.CurrentHasKeyboardFocus and user32.GetForegroundWindow()==w.handle
+                        receipts=case.setdefault('review_activation',[])
+                        receipt={'activation':'keyboard Enter','name':action.window_text(),'actual_keyboard_focus':True,'readbacks':[]}
+                        receipts.append(receipt)
+                        send_keys('{ENTER}',pause=.12)
+                        until=time.monotonic()+7
+                        while time.monotonic()<until:
+                            observed=state();receipt['readbacks'].append(observed)
+                            if observed=='review':return
+                            time.sleep(.25)
+                        if not recovery_eligible or not receipt['readbacks'] or any(s!='draft' for s in receipt['readbacks']):
+                            wait(lambda:element_visible(w,'Review 6 items',('Text','Heading','Group')),'Unified mixed review missing; ambiguous state, no retry',30)
+                            assert_no_admission(db,download,server);return
+                        # Actual native target identity, not estimated visual
+                        # coordinates or a second injected Enter. Abort on any
+                        # uncertainty; the generic wait helper catches asserts.
+                        point=None;target=None;hit_info=None
+                        deadline=time.monotonic()+10
+                        while time.monotonic()<deadline:
+                            w.set_focus();assert user32.GetForegroundWindow()==w.handle
+                            assert state()=='draft','Review transition or ambiguity prohibits repeat'
+                            target=element_visible(w,name,('Button',))
+                            if target is None or not target.is_enabled():
+                                time.sleep(.25);continue
+                            rect=target.rectangle();frame=w.rectangle()
+                            if not (frame.left<=rect.left<rect.right<=frame.right and frame.top<=rect.top<rect.bottom<=frame.bottom):
+                                time.sleep(.25);continue
+                            center=((rect.left+rect.right)//2,(rect.top+rect.bottom)//2)
+                            if win32gui.GetAncestor(win32gui.WindowFromPoint(center),2)!=w.handle:
+                                time.sleep(.25);continue
+                            try:
+                                identity=tuple(target.element_info.element.GetRuntimeId())
+                                hit=desk.from_point(*center)
+                                hit_info={'name':hit.window_text(),'type':hit.element_info.control_type}
+                                for _ in range(8):
+                                    if not hit:break
+                                    if tuple(hit.element_info.element.GetRuntimeId())==identity:
+                                        point=center;break
+                                    hit=hit.parent()
+                            except Exception:pass
+                            if point is not None:break
+                            time.sleep(.25)
+                        assert point is not None,'Exact native mixed review pointer hit-test failed'
+                        assert state()=='draft' and user32.GetForegroundWindow()==w.handle
+                        assert win32gui.GetAncestor(win32gui.WindowFromPoint(point),2)==w.handle
+                        receipt['recovery']={'activation':'one verified physical click after continuously unchanged draft','point':list(point),'uia_hit':hit_info}
+                        mouse.click(coords=point)
+                        wait(lambda:element_visible(w,'Review 6 items',('Text','Heading','Group')),'Unified mixed review missing after one exact pointer recovery',30)
+                        assert_no_admission(db,download,server)
                     def review():
                         paste_draft()
                         wait(lambda:element_visible(w,'1 duplicate',('Text','Group'),True) or element_visible(w,'Duplicate',('Text','Group'),True),'Initial review did not identify duplicate link',12)
                         wait(lambda:element_visible(w,'1 unsupported',('Text','Group'),True) or element_visible(w,'Unsupported link',('Text','Group'),True),'FTP link was not identified as unsupported',12)
                         wait(lambda:element_visible(w,'1 invalid',('Text','Group'),True) or element_visible(w,'Invalid link',('Text','Group'),True),'Malformed HTTP(S) link was not separately identified',12)
                         shot('00-parse-duplicate-invalid-unsupported')
-                        activate('Review files and media')
+                        enter_mixed_review()
                         wait(lambda:element_visible(w,'Review 6 items',('Text','Heading','Group')),'Unified mixed review missing',30)
                         # Wait for the licensed item and available direct entries before
                         # evaluating the complete reviewed set. No payload admissions.

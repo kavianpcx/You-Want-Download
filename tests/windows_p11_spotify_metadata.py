@@ -10,9 +10,9 @@ from urllib.parse import urlencode
 from urllib.error import URLError,HTTPError
 from pywinauto import Desktop,mouse
 from pywinauto.keyboard import send_keys
-import win32api,win32clipboard,win32con
+import win32api,win32clipboard,win32con,win32gui
 from windows_design_v2_qa import screen_mode,pick,wait,clipboard
-from windows_next_wikimedia_qa import seed,element_visible,focus_native,native_control,open_inline_media_review
+from windows_next_wikimedia_qa import seed,element_visible,focus_native,native_control
 from windows_next_mediajobs_qa import read_shared_json
 from windows_portable_capture import NativeManifest,require_expected_receipt,write_json
 from native_uia_retry import read_uia
@@ -44,6 +44,93 @@ def preflight(url):
     except (ValueError,URLError,TimeoutError,OSError) as exc:
         receipt['artwork'].update(status='unavailable-or-unsupported',reason=type(exc).__name__)
         return receipt,None
+
+def open_spotify_review(w,url,db,destination,case):
+    """Retry a missed native Enter only if unchanged input is continuously proven.
+
+    The first exact P14 production run left the selected metadata-only link in
+    Add links despite verified footer focus and Enter. Never repeat an action
+    after a transition, admission, unknown edit value or missing control.
+    """
+    label='Configure selected media'
+    def no_jobs():
+        assert read_shared_json(db)['items']==[] and not list(destination.iterdir()),'Unconfirmed metadata inspection admitted a download'
+    def state():
+        no_jobs()
+        if element_visible(w,'Edit link',('Button',)) is not None:return 'inline'
+        field=element_visible(w,'Links',('Edit',))
+        action=element_visible(w,label,('Button',))
+        row=element_visible(w,'Configure media',('Button',))
+        if field is None or action is None or row is None:return 'unknown'
+        try:
+            if field.iface_value.CurrentValue!=url:return 'unknown'
+            return 'configure' if action.is_enabled() and row.is_enabled() else 'unknown'
+        except Exception:return 'unknown'
+    def classified_now():
+        if element_visible(w,'Edit link',('Button',)) is not None:return 'inline'
+        action=element_visible(w,label,('Button',))
+        return 'configure' if action is not None and action.is_enabled() else None
+    classified=wait(classified_now,'Pasted link did not expose a classified media review action',30)
+    case['classification_state']=classified
+    no_jobs()
+    if classified=='inline':return
+    action=focus_native(w,label)
+    # Retain the established initial activation contract. The stricter
+    # row+URL proof is a prerequisite for recovery only.
+    recovery_eligible=state()=='configure'
+    assert action.element_info.element.CurrentHasKeyboardFocus and ctypes.windll.user32.GetForegroundWindow()==w.handle
+    receipt=case['classification_action']={'name':action.window_text(),'actual_keyboard_focus':True,'activation':'keyboard Enter','readbacks':[]}
+    send_keys('{ENTER}',pause=.12)
+    until=time.monotonic()+7
+    while time.monotonic()<until:
+        observed=state();receipt['readbacks'].append(observed)
+        if observed=='inline':return
+        time.sleep(.25)
+    # If UIA missed even one intermediate read or anything changed, do
+    # not retry. The ordinary transition may still be in flight.
+    if not recovery_eligible or not receipt['readbacks'] or any(s!='configure' for s in receipt['readbacks']):
+        wait(lambda:element_visible(w,'Edit link',('Button',)),'Pasted media link did not transition; ambiguous state, no retry',30)
+        no_jobs();return
+    # Exact same public URL, both enabled configure actions, zero download
+    # history/files at every read. One pointer action permitted after center
+    # hit test against the actual native button's runtime identity and HWND.
+    def pointer():
+        w.set_focus()
+        assert ctypes.windll.user32.GetForegroundWindow()==w.handle
+        assert state()=='configure','Review transition or ambiguity prohibits repeat'
+        target=element_visible(w,label,('Button',))
+        if target is None or not target.is_enabled():return None
+        rect=target.rectangle();frame=w.rectangle()
+        if not (frame.left<=rect.left<rect.right<=frame.right and frame.top<=rect.top<rect.bottom<=frame.bottom):return None
+        point=((rect.left+rect.right)//2,(rect.top+rect.bottom)//2)
+        if win32gui.GetAncestor(win32gui.WindowFromPoint(point),2)!=w.handle:return None
+        target_id=tuple(target.element_info.element.GetRuntimeId())
+        try:
+            hit=Desktop(backend='uia').from_point(*point)
+            first={'name':hit.window_text(),'type':hit.element_info.control_type}
+            for _ in range(8):
+                if not hit:return None
+                if tuple(hit.element_info.element.GetRuntimeId())==target_id:
+                    return point,first
+                hit=hit.parent()
+        except Exception:return None
+        return None
+    deadline=time.monotonic()+10
+    target=None
+    while time.monotonic()<deadline:
+        # Deliberately do not use wait(), which catches assertions. An
+        # ambiguous or transitioned state must abort the recovery permanently.
+        target=pointer()
+        if target is not None:break
+        time.sleep(.25)
+    assert target is not None,'Exact native Configure selected media pointer hit-test failed'
+    point,hit=target
+    assert state()=='configure' and ctypes.windll.user32.GetForegroundWindow()==w.handle
+    assert win32gui.GetAncestor(win32gui.WindowFromPoint(point),2)==w.handle
+    receipt['recovery']={'activation':'one verified physical click after continuously unchanged state','point':list(point),'uia_hit':hit}
+    mouse.click(coords=point)
+    wait(lambda:element_visible(w,'Edit link',('Button',)),'Pasted media link did not transition after one exact pointer recovery',30)
+    no_jobs()
 
 def enter_review(w,url,db,destination,case):
     focus_native(w,'Add URL');send_keys('{ENTER}',pause=.12)
@@ -79,7 +166,7 @@ def enter_review(w,url,db,destination,case):
         if success:break
         assert observed and all(s==('edit','') for s in observed) and inspect()==('edit',''),'Readback not continuously proven empty; refusing retry'
     else:raise AssertionError('Public Spotify URL remained demonstrably blank after two verified focused paste attempts')
-    open_inline_media_review(w,db,destination,case)
+    open_spotify_review(w,url,db,destination,case)
     return wait(lambda:element_visible(w,'Open in Spotify',('Button',)),'Open in Spotify fallback missing',40)
 
 def run(exe,out,shells=('original','v2'),kinds=tuple(PUBLIC)):

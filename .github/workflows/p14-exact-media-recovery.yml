@@ -1,0 +1,97 @@
+name: P14 exact packaged media test-only recovery
+on:
+  push:
+    branches: ['qa/ywd-v062-final-media-recovery']
+permissions:
+  contents: read
+  actions: read
+env:
+  PRODUCT_COMMIT: 3eaf8967d0d3d2784e953257373af91c6c6c97d9
+  PRODUCT_RUN: '51450432917'
+  VERSION: 0.6.2
+jobs:
+  retry-native:
+    name: Exact packaged native UI evidence (${{ matrix.lane }})
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [spotify-metadata, mixed-review]
+    runs-on: windows-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Save only independently reviewed test harness
+        shell: pwsh
+        run: |
+          $file=if ("${{ matrix.lane }}" -eq 'spotify-metadata') {'tests/windows_p11_spotify_metadata.py'} else {'tests/windows_v061_mixed_review.py'}
+          Copy-Item $file "$env:RUNNER_TEMP/native-test.py"
+      - uses: actions/checkout@v4
+        with:
+          ref: 3eaf8967d0d3d2784e953257373af91c6c6c97d9
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: release
+          github-token: ${{ github.token }}
+          repository: kavianpcx/You-Want-Download
+          run-id: 51450432917
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify original candidate and prepare unchanged exact portable
+        shell: pwsh
+        run: |
+          if ((git rev-parse HEAD).Trim() -ne $env:PRODUCT_COMMIT -or (git status --porcelain --untracked-files=no)) { throw 'Unexpected checkout' }
+          python scripts/verify-candidate-receipt.py release $env:VERSION $env:PRODUCT_COMMIT $env:PRODUCT_RUN
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect original candidate bytes' }
+          New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
+          $exe = 'nova-native/exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item "release/You-Want-Download-$env:VERSION-Portable.exe" $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii nova-native/exact/SHA256SUMS.txt
+          $env:PRODUCT_COMMIT | Set-Content -Encoding ascii nova-native/exact/COMMIT.txt
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=$env:PRODUCT_COMMIT"
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Could not provision isolated headed Chromium' }
+          $file=if ("${{ matrix.lane }}" -eq 'spotify-metadata') {'tests/windows_p11_spotify_metadata.py'} else {'tests/windows_v061_mixed_review.py'}
+          Copy-Item "$env:RUNNER_TEMP/native-test.py" $file
+          $changed=@(git diff --name-only)
+          if ($changed.Count -ne 1 -or $changed[0] -ne $file) { throw 'Unexpected changes to exact source' }
+          python -m py_compile $file
+          if ($LASTEXITCODE -ne 0) { throw 'Test overlay syntax failed' }
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { throw 'Invalid overlay diff' }
+          git diff -- $file | Set-Content -Encoding utf8 nova-native/evidence/test-only-overlay.patch
+          Copy-Item release/nova-windows-receipt.json nova-native/evidence/original-production-package-receipt.json
+          @{product_commit=$env:PRODUCT_COMMIT;product_tree=(git rev-parse 'HEAD^{tree}').Trim();production_run=$env:PRODUCT_RUN;retry_workflow_sha=$env:GITHUB_SHA;retry_run=$env:GITHUB_RUN_ID;product_binaries_rebuilt=$false;portable_sha256=$sum} | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 nova-native/evidence/retry-provenance.json
+      - name: Actual Spotify public permitted metadata and no audio offer
+        if: matrix.lane == 'spotify-metadata'
+        shell: pwsh
+        run: |
+          python tests/windows_p11_spotify_metadata.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Spotify-Metadata
+          if ($LASTEXITCODE -ne 0) { throw 'Spotify metadata QA failed' }
+      - name: Native mixed URL review cancel and actual five-file admission in both interfaces
+        if: matrix.lane == 'mixed-review'
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_v061_mixed_review.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Mixed-Review
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-native-${{ matrix.lane }}-media-recovery
+          path: nova-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7
