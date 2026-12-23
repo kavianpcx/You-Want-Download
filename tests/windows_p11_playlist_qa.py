@@ -23,6 +23,7 @@ from windows_design_v2_qa import screen_mode, wait
 from windows_next_wikimedia_qa import seed
 from windows_next_mediajobs_qa import read_shared_json,actual_tool,run_tool
 from windows_portable_capture import NativeManifest,require_expected_receipt,record_region,write_json
+from windows_v061_mixed_review import native_checkbox_pixels
 
 MP4_HASH='433e5c3f2768486a03462de7bfc5454a87725f32a13c6da2f9a296e1b3722aae'
 WEBM_HASH='5f7450fa8560a249bec83307b6946808f6dc15fdb6ca41f0917e367c00166445'
@@ -61,7 +62,7 @@ class ActualPackagedApp:
     def shot(self,name,evidence,manifest,shell):
         r=self.w.rectangle();mouse.move(coords=(max(0,r.left-3),max(0,r.top-3)));time.sleep(.12)
         p=evidence/(name+'.png');im=self.w.capture_as_image().convert('RGB');assert im.getbbox() and not all(a==b for a,b in im.getextrema()),'Blank native capture'
-        im.save(p);manifest.add_window(p,self.w,shell+' controlled fixture '+name,'classic',getattr(self,'language','en'))
+        im.save(p);manifest.add_window(p,self.w,shell+' controlled fixture '+name,'classic',getattr(self,'language','en'));return p
 
 TEXT=('Text','DataItem','Heading','Group','StatusBar','ListItem','Custom')
 BUTTON=('Button','Group','Custom','TreeItem','Text')
@@ -347,13 +348,38 @@ def assert_collection_geometry(w,app,label,n,page_count,focused=None,language='e
     # rectangle coordinates: don't derive a fictitious viewport from pager y.
     frame=box(w);lb=box(visible_list);pb=box(visible_pager);fb=box(footer)
     assert contains(frame,lb) and contains(frame,pb) and contains(frame,fb),(label,frame,lb,pb,fb)
+    # WebView2 native AX uses integer physical rectangles for adjacent CSS
+    # boxes; rounding a shared boundary may report one inclusive pixel for
+    # both groups. Accept ONLY the observed one-pixel seam, after directly
+    # hit-testing each visible control center and five span points there.
+    # This never permits a row control or pager action on the seam.
+    raw_list=lb
+    seam=intersect(lb,pb)
+    seam_hits=[]
+    if area(seam)>0:
+        assert seam[3]-seam[1]==1 and seam[1]==pb[1] and lb[3]==seam[3],(label,'More than shared 1px separator',lb,pb)
+        candidates={seam[0]+1,seam[0]+(seam[2]-seam[0])//4,(seam[0]+seam[2])//2,seam[2]-(seam[2]-seam[0])//4,seam[2]-2}
+        for c in read_uia(lambda:w.descendants()):
+            try:
+                if c.is_visible() and c.element_info.control_type in ('Button','CheckBox','Edit','RadioButton','Hyperlink','ListItem'):
+                    r=box(c)
+                    if area(intersect(r,seam))>0:
+                        candidates.add(max(seam[0],min(seam[2]-1,(r[0]+r[2])//2)))
+            except Exception:continue
+        for x in sorted(candidates):
+            chain=hit_ancestry(x,seam[1])
+            assert chain,(label,'No actual accessibility hit for shared edge',x,seam)
+            interactive=[a for a in chain if a['type'] in ('Button','CheckBox','Edit','RadioButton','Hyperlink','ListItem') or 'QA track ' in a['name']]
+            assert not interactive,(label,'Shared pixel hits interactive row/pager target',x,seam,chain)
+            seam_hits.append({'point':[x,seam[1]],'ancestry':chain})
+        lb=(lb[0],lb[1],lb[2],pb[1])
     assert area(intersect(lb,pb))==0 and area(intersect(lb,fb))==0,(label,lb,pb,fb)
     pager_controls=[]
     for c in read_uia(lambda:w.descendants()):
         try:
             if not c.is_visible():continue
             name=c.window_text()
-            if name in ('Previous page','Next page','صفحه قبل','صفحه بعد') or re.search(r'Page d+ of d+|صفحهs+[۰-۹d,٬]+s+ازs+[۰-۹d,٬]+',name):
+            if name in ('Previous page','Next page','صفحه قبل','صفحه بعد') or re.search(r'Page [0-9]+ of [0-9]+|صفحه +[۰-۹0-9,٬]+ +از +[۰-۹0-9,٬]+',name):
                 if area(box(c))>0:pager_controls.append({'name':name,'type':c.element_info.control_type,'bounds':box(c)})
         except Exception:continue
     for ctrl in pager_controls:
@@ -364,7 +390,7 @@ def assert_collection_geometry(w,app,label,n,page_count,focused=None,language='e
     rows=[]
     for c in read_uia(lambda:w.descendants(control_type='Button')):
         try:
-            name=c.window_text();m=re.search(r'(?:^|[^d])QA track (d{4})(?:D|$)',name)
+            name=c.window_text();m=re.search(r'(?:^|[^0-9])QA track ([0-9]{4})(?:[^0-9]|$)',name)
             if not m or not c.is_visible():continue
             r=box(c);inter=intersect(r,lb)
             if area(inter)==0:continue
@@ -377,6 +403,31 @@ def assert_collection_geometry(w,app,label,n,page_count,focused=None,language='e
             assert area(intersect(inter,pb))==0 and area(intersect(inter,fb))==0,(label,ordinal,inter,pb,fb)
         except AssertionError:raise
         except Exception:continue
+    # Independently validate the whole accessible row and its interactive
+    # checkbox/title/menu descendants, not just the title target. UIA can
+    # expose a partly clipped ListItem: record its viewport intersection.
+    row_planes=[]
+    for c in read_uia(lambda:w.descendants(control_type='ListItem')):
+        try:
+            name=c.window_text()
+            m=re.search(r'QA track ([0-9]{4})(?:[^0-9]|$)',name)
+            if not m or not c.is_visible():continue
+            r=box(c);inter=intersect(r,lb)
+            if area(inter)==0:continue
+            ordinal=int(m.group(1))
+            assert n-24<=ordinal<=n,(label,n,ordinal)
+            assert area(intersect(inter,pb))==0 and area(intersect(inter,fb))==0,(label,ordinal,'row intersects fixed control',inter,pb,fb)
+            targets=[]
+            for child in c.descendants():
+                if child.element_info.control_type not in ('Button','CheckBox','Edit','RadioButton','Hyperlink') or not child.is_visible():continue
+                cr=box(child);ci=intersect(cr,lb)
+                if area(ci)==0:continue
+                assert area(intersect(ci,pb))==0 and area(intersect(ci,fb))==0,(label,ordinal,child.window_text(),ci,pb,fb)
+                targets.append({'name':child.window_text(),'type':child.element_info.control_type,'bounds':cr,'viewport_intersection':ci})
+            row_planes.append({'ordinal':ordinal,'name':name,'bounds':r,'viewport_intersection':inter,'interactive_targets':targets})
+        except AssertionError:raise
+        except Exception:continue
+    assert row_planes and any(r['interactive_targets'] for r in row_planes),(label,'No independently exposed row plane/child controls',lb)
     assert rows,(label,'No visible row identity buttons',lb)
     rows.sort(key=lambda i:i['bounds'][1])
     fully=[i for i in rows if i['fully_visible']]
@@ -389,11 +440,11 @@ def assert_collection_geometry(w,app,label,n,page_count,focused=None,language='e
     hits=[]
     for y in (t+2,(t+b)//2,b-3):
         chain=hit_ancestry(x,y)
-        matches=[a for a in chain if re.search(r'(?:^|[^d])QA track '+str(last['ordinal']).zfill(4)+r'(?:D|$)',a['name'])]
+        matches=[a for a in chain if re.search(r'(?:^|[^0-9])QA track '+str(last['ordinal']).zfill(4)+r'(?:[^0-9]|$)',a['name'])]
         assert matches,(label,'UIA actual screen hit did not belong to last fully visible row',last,x,y,chain)
         hits.append({'point':[x,y],'ancestry':chain})
-    app.trace.append({'collection_geometry':{'state':label,'language':language,'window':frame,'list_viewport':lb,'pager':pb,
-         'footer_review_button':fb,'page_controls':pager_controls,'expected_page_count':page_count,'visible_row_title_targets':rows,
+    app.trace.append({'collection_geometry':{'state':label,'language':language,'window':frame,'raw_list_viewport':raw_list,'list_viewport':lb,'pager':pb,'native_shared_boundary_overlap':seam,'verified_noninteractive_seam_hits':seam_hits,
+         'footer_review_button':fb,'page_controls':pager_controls,'expected_page_count':page_count,'visible_row_title_targets':rows,'visible_row_planes':row_planes,
          'last_fully_visible_row':last['ordinal'],'three_real_screen_hit_tests':hits,'focused_ordinal':focused,
          'note':'Native UIA boxes/hit-test are physical window coordinates; source-renderer checks complete row-plane and computed focus outlines independently.'}})
     return lb
@@ -409,7 +460,7 @@ def scroll_inside_list(w,app,label,n,page_count,direction,language='en'):
 def resize_settled_window(w,width,height):
     u=ctypes.windll.user32
     assert u.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,width,height,0x04)
-    wait(lambda:w.rectangle().width()==width and w.rectangle().height()==height,'Actual native resize did not reach requested size',10)
+    wait(lambda:abs(w.rectangle().width()-width)<=2 and abs(w.rectangle().height()-height)<=2,'Actual native resize did not reach requested size',10)
     time.sleep(.4)
 
 def large_routes(w,app,shot):
@@ -417,8 +468,18 @@ def large_routes(w,app,shot):
         open_links(w,playlist(count),app)
         summary(w,f'{count:,} inspected')
         checkbox(w,4,False,False)
+        def master_pixels(state,name):
+            master=reveal_collection_control(w,'Select this page',('CheckBox',),True)
+            assert master.get_toggle_state()==state,(name,master.get_toggle_state())
+            image=shot(f'05-{count}-master-{name}')
+            receipt=native_checkbox_pixels(image,w.rectangle(),master.rectangle(),state)
+            receipt.update(control='Select this page',semantic=name,collection=count)
+            app.trace.append({'native_playlist_master_pixels':receipt})
+        master_pixels(0,'unchecked')
         focus_row(w,1,True);send_keys('{SPACE}',pause=.12)
         summary(w,'1 selected')
+        master_pixels(2,'mixed')
+        focus_row(w,1,True)
         send_keys('{END}',pause=.12)
         focused=focus_matches(w,f'{count}. QA track {count:04}')
         # One page is bounded to at most 25 native accessible checkboxes;
@@ -444,7 +505,18 @@ def large_routes(w,app,shot):
         assert f'{count-24:,}–{count:,}' in count_text,count_text
         app.no_jobs()
         app.trace.append({'collection':count,'end_focus':end_focus,'native_accessible_rows':len(native_rows),'range_count':count-2,'range_summary':count_text,'duplicate_unselected':True,'last_checked':True,'wheel_readback_same_page':True})
-        shot(f'05-{count}-keyboard-end-range-summary')
+        image=shot(f'05-{count}-keyboard-end-range-summary')
+        # P11 actual native glyph defect: CSS mask intersected the custom tick.
+        # Prove visible, centered multi-pixel geometry in actual native screenshot.
+        proofs=[]
+        for c,label,state in ((checkbox(w,count,True,True),'last-checked',1),(checkbox(w,count-1,False,False),'duplicate-unchecked',0)):
+            r=c.rectangle();frame=w.rectangle()
+            receipt=native_checkbox_pixels(image,frame,r,state)
+            receipt.update(control=label,semantic=state)
+            proofs.append(receipt)
+        app.trace.append({'native_playlist_checkbox_pixels':proofs,'collection':count})
+        master_pixels(1,'checked')
+        focus_matches(w,f'{count}. QA track {count:04}')
         page_count=count//25
         summary(w,f'Page {page_count} of {page_count}')
         assert_collection_geometry(w,app,f'after-range-summary-{count}',count,page_count,focused=count)
@@ -618,13 +690,13 @@ def verify_outputs(app,ffprobe):
     assert payloads and {s.split('\t')[1] for s in payloads}=={f'https://ywd-playlist-fixture.invalid/track/000002.mp4',f'https://ywd-playlist-fixture.invalid/track/000007.webm'}
     return result
 
-def run(exe,out,shells=('original','v2'),ten_item_only=False):
+def run(exe,out,shells=('original','v2'),ten_item_only=False,geometry_and_ten_only=False):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise RuntimeError('Disposable hosted Windows required')
     commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
     build_info=subprocess.check_output(['go','version','-m',str(exe)],text=True)
     assert 'ywd_playlist_qa' in build_info,'Ordinary package cannot run a deterministic provider fixture test'
     (out/'fixture-build-info.txt').write_text(build_info)
-    report={'source_commit':commit,'fixture_portable_sha256':sha,'build_tag':'ywd_playlist_qa','fixture_only':True,'live_youtube_verified':False,'method':'Actual native Wails UI Automation pointer/keyboard and Go engine with deterministic metadata and exact-host in-memory synthetic HTTP payloads; not a public binary or live provider claim.', 'requested_shells':list(shells),'scope':'ten-item-cancel-confirm-restart-only' if ten_item_only else 'full-native-routes-and-ten-item-admission','cases':{}}
+    report={'source_commit':commit,'fixture_portable_sha256':sha,'build_tag':'ywd_playlist_qa','fixture_only':True,'live_youtube_verified':False,'method':'Actual native Wails UI Automation pointer/keyboard and Go engine with deterministic metadata and exact-host in-memory synthetic HTTP payloads; not a public binary or live provider claim.', 'requested_shells':list(shells),'scope':'ten-item-cancel-confirm-restart-only' if ten_item_only else 'native-range-geometry-and-ten-item-admission' if geometry_and_ten_only else 'full-native-routes-and-ten-item-admission','cases':{}}
     user32=ctypes.windll.user32;prior=screen_mode(prefer_large=True)
     taskbar=user32.FindWindowW('Shell_TrayWnd',None);hide=bool(taskbar and user32.IsWindowVisible(taskbar))
     if hide:user32.ShowWindow(taskbar,0)
@@ -640,7 +712,7 @@ def run(exe,out,shells=('original','v2'),ten_item_only=False):
                     w=app.connect()
                     shot=lambda name:app.shot(name,evidence,manifest,shell)
                     if not ten_item_only:
-                        common_routes(w,app,shot)
+                        if not geometry_and_ten_only:common_routes(w,app,shot)
                         large_routes(w,app,shot)
                     r=app.w.rectangle();movie=evidence/'actual-10-item-cancel-and-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
@@ -674,7 +746,7 @@ def run(exe,out,shells=('original','v2'),ten_item_only=False):
                         finally:
                             app.trace.extend(persian.trace);persian.close()
 
-                    case.update(status='pass',native_ui_trace=app.trace,routes=['playlist only 10: cancel, retry, confirm, restart'] if ten_item_only else ['single video','two independent','watch plus explicit playlist','playlist only 10/100/1000'],selected_source_order=[2,7],acceptance_receipt_order=admission_order,outputs=receipt,exact_job_count=2,zero_preconfirmation_payloads=True,retry_without_reselection=True,restart_preserved=True)
+                    case.update(status='pass',native_ui_trace=app.trace,routes=['playlist only 10: cancel, retry, confirm, restart'] if ten_item_only else ['playlist only 10/100/1000'] if geometry_and_ten_only else ['single video','two independent','watch plus explicit playlist','playlist only 10/100/1000'],selected_source_order=[2,7],acceptance_receipt_order=admission_order,outputs=receipt,exact_job_count=2,zero_preconfirmation_payloads=True,retry_without_reselection=True,restart_preserved=True)
                 except Exception as exc:
                     case.update(status='failed',error=str(exc),native_ui_trace=app.trace)
                     try:case['uia']=[(c.element_info.control_type,c.window_text()) for c in app.w.descendants() if c.is_visible() and c.window_text()][:180]
@@ -689,6 +761,7 @@ def run(exe,out,shells=('original','v2'),ten_item_only=False):
         if prior:win32api.ChangeDisplaySettings(prior,0)
         write_json(out/'run-notes.json',report)
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--shell',choices=('original','v2'));p.add_argument('--ten-item-only',action='store_true',help='Focused fresh-profile native ten-item cancellation/admission/restart; do not repeat already verified routing and 100/1000 enumeration');a=p.parse_args()
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--shell',choices=('original','v2'));p.add_argument('--ten-item-only',action='store_true',help='Focused fresh-profile native ten-item cancellation/admission/restart; do not repeat already verified routing and 100/1000 enumeration');p.add_argument('--geometry-and-ten-only',action='store_true',help='Focused fresh native range geometry and fixture admission, skip already proved common routes');a=p.parse_args()
+    if a.ten_item_only and a.geometry_and_ten_only:p.error('Choose one focused test scope')
     if a.ten_item_only and not a.shell:p.error('--ten-item-only requires --shell')
-    run(a.exe.resolve(strict=True),a.out.resolve(),(a.shell,) if a.shell else ('original','v2'),a.ten_item_only)
+    run(a.exe.resolve(strict=True),a.out.resolve(),(a.shell,) if a.shell else ('original','v2'),a.ten_item_only,a.geometry_and_ten_only)

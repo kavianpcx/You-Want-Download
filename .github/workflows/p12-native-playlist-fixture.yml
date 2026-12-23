@@ -1,0 +1,86 @@
+name: P12 packaged playlist fixture (not public or live provider)
+on:
+  push:
+    branches: ['qa/ywd-v062-p12-review']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-playlist-fixture:
+    name: Actual packaged playlist geometry and exact fixture outputs (${{ matrix.shell }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [original, v2]
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prove fixture disabled in ordinary build and verify real tagged admission
+        shell: pwsh
+        run: |
+          go test -count=1 -run '^TestPlaylistQAFixtureAbsentFromOrdinaryBuild$' ./internal/media
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture exposure guard failed' }
+          go test -tags ywd_playlist_qa -count=1 -run '^TestPlaylistQAFixtureRealAdmission$' -v .
+          if ($LASTEXITCODE -ne 0) { throw 'Tagged deterministic admission failed' }
+      - name: Build non-distributable native fixture executable from exact source
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails install failed' }
+          go build -mod=readonly -trimpath -ldflags '-s -w' -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser helper build failed' }
+          $ldflags = "-X main.Version=$env:VERSION"
+          wails build -platform windows/amd64 -webview2 embed -tags ywd_playlist_qa -o YWD-P8-Playlist-Fixture.exe -ldflags $ldflags
+          if ($LASTEXITCODE -ne 0) { throw 'Tagged fixture package build failed' }
+          New-Item -ItemType Directory -Force playlist-qa/exact,playlist-qa/evidence | Out-Null
+          # Local name retained only for shared evidence-receipt utility.
+          # Never publish, upload, or copy this executable into release/.
+          $name = 'YWD-Premium-V2-Portable-QA.exe'
+          $exe = "playlist-qa/exact/$name"
+          Copy-Item build/bin/YWD-P8-Playlist-Fixture.exe $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  $name" | Set-Content -Encoding ascii playlist-qa/exact/SHA256SUMS.txt
+          git rev-parse HEAD | Set-Content -Encoding ascii playlist-qa/exact/COMMIT.txt
+          if ((Get-Content playlist-qa/exact/COMMIT.txt -Raw).Trim() -ne $env:GITHUB_SHA) { throw 'Unexpected fixture build source' }
+          $buildInfo = go version -m $exe
+          if (-not ($buildInfo -match 'ywd_playlist_qa')) { throw 'QA build tag missing' }
+          $buildInfo | Set-Content -Encoding utf8 playlist-qa/evidence/fixture-build-provenance.txt
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=$env:GITHUB_SHA"
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+      - name: Provision native pointer, keyboard, capture and actual stream inspection
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture QA dependencies missing' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Exercise one/two videos, ambiguous watch, large playlists, retry, cancellation, exact selected formats and restart
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable playlist-qa/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_p11_playlist_qa.py playlist-qa/exact/YWD-Premium-V2-Portable-QA.exe --out playlist-qa/evidence --shell ${{ matrix.shell }} --geometry-and-ten-only
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p12-native-playlist-fixture-evidence-${{ matrix.shell }}
+          path: playlist-qa/evidence/
+          if-no-files-found: warn
+          retention-days: 7

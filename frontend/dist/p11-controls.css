@@ -208,14 +208,18 @@ html:root #add-dialog .paste-review input[type=checkbox]:active:not(:disabled)::
 html:root #add-dialog .paste-review input[type=checkbox]:is(:checked,:indeterminate)::before{
  background:var(--ywd-ctl-action);border-color:var(--ywd-ctl-focus)
 }
-html:root #add-dialog .paste-review input[type=checkbox]::after{content:none}
+/* Global V2 uses a masked vector glyph. These scoped controls use their
+   own border tick or dash, so the global mask must not clip the custom mark. */
+html:root #add-dialog .paste-review input[type=checkbox]::after{
+ content:none;mask:none;-webkit-mask:none;opacity:1;
+}
 html:root #add-dialog .paste-review input[type=checkbox]:checked::after{
- content:"";position:absolute;inset:auto;width:9px;height:5px;box-sizing:border-box;
+ content:"";position:absolute;inset:auto;width:9px;height:5px;mask:none;-webkit-mask:none;opacity:1;box-sizing:border-box;
  border:0;border-left:2px solid currentColor;border-bottom:2px solid currentColor;
  border-radius:0;background:transparent;transform:translateY(-1px) rotate(-45deg);
 }
 html:root #add-dialog .paste-review input[type=checkbox]:indeterminate::after{
- content:"";position:absolute;inset:auto;width:9px;height:2px;background:currentColor;border:0;border-radius:1px;
+ content:"";position:absolute;inset:auto;width:9px;height:2px;mask:none;-webkit-mask:none;opacity:1;background:currentColor;border:0;border-radius:1px;
  transform:none;
 }
 html:root #add-dialog .paste-review input[type=checkbox]:disabled{opacity:.52;cursor:not-allowed}
@@ -354,15 +358,17 @@ html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#ne
 html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]):is(:checked,:indeterminate){
  background:var(--ywd-ctl-action);border-color:var(--ywd-ctl-focus)
 }
-html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox])::after{content:none}
+html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox])::after{
+ content:none;mask:none;-webkit-mask:none;opacity:1;
+}
 html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]):checked::after{
- content:"";position:absolute;inset:auto;width:9px;height:5px;border:0;
+ content:"";position:absolute;inset:auto;width:9px;height:5px;mask:none;-webkit-mask:none;opacity:1;border:0;
  border-left:2px solid currentColor;border-bottom:2px solid currentColor;
  border-radius:0;background:transparent;transform:translateY(-1px) rotate(-45deg);
  box-sizing:border-box
 }
 html:root #next-media-review-body :is(#next-media-items input[type=checkbox],#next-playlist-selection input[type=checkbox]):indeterminate::after{
- content:"";position:absolute;inset:auto;width:9px;height:2px;background:currentColor;border:0;
+ content:"";position:absolute;inset:auto;width:9px;height:2px;mask:none;-webkit-mask:none;opacity:1;background:currentColor;border:0;
  border-radius:1px;transform:none;
 }
 @media(forced-colors:active){

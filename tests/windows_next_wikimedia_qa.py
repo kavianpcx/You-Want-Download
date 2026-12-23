@@ -296,7 +296,7 @@ def run(exe,out,held_mode=False):
                         # a guessed coordinate or a duplicate click/retry.
                         w.set_focus()
                         if held_mode:
-                            trigger=native_control(w,'Download timing',('Button','Group','Text','Custom','TreeItem'))
+                            trigger=native_control(w,'Choose download timing',('Button','Group','Text','Custom','TreeItem'))
                             trigger.click_input()
                             focus_native(w,'Add to list');send_keys('{ENTER}',pause=.12)
                         label='Add to list' if held_mode else 'Download now'

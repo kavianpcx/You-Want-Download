@@ -91,6 +91,9 @@ func TestP11CommonsPublisherArtwork(t *testing.T) {
 					h.Set("Content-Type", "video/ogg")
 					h.Set("Content-Length", "285750")
 				case req.Method == "GET" && req.URL.String() == poster:
+					if req.Header.Get("User-Agent") != "YouWantDownload/0.6.2 (https://github.com/kavianpcx/You-Want-Download)" {
+						t.Fatalf("Official thumbnail request did not identify this app: %q", req.Header.Get("User-Agent"))
+					}
 					art++
 					h.Set("Content-Type", "image/jpeg")
 					b = tc.body

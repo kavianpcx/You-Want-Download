@@ -124,8 +124,12 @@
   const meta=node('div');meta.className='next-media-meta';const thumb=node('div');thumb.className='next-thumbnail';
   const mediaRevision=serial,mediaIdentity=result,mediaToken=savedToken;const currentArt=()=>mediaRevision===serial&&mediaIdentity===result&&mediaToken===savedToken&&thumb.isConnected;
   const collectionKind=['playlist','album','collection'].includes(result.kind),audioKind=result.kind==='audio'||result.source==='spotify',videoKind=['video','live'].includes(result.kind)||result.formats?.some(f=>f.mode==='video-audio'||f.mode==='video-only');
-  output.classList.toggle('p11-single-media',!collectionKind);
-  if(audioKind&&!collectionKind){meta.classList.add('next-audio-meta');thumb.classList.add('next-audio-art')}
+  // Spotify album/playlist are metadata-only sources, not downloadable
+  // collection enumerations. Preserve their complete square artwork and
+  // use the compact source identity rather than a widescreen video frame.
+  const spotifyMetadata=result.source==='spotify';
+  output.classList.toggle('p11-single-media',!collectionKind||spotifyMetadata);
+  if(audioKind&&(!collectionKind||spotifyMetadata)){meta.classList.add('next-audio-meta');thumb.classList.add('next-audio-art')}
   // Reserve the known media shape before decoding a vetted embedded image.
   // Obvious malformed headers need no reserved art. A later decode failure
   // keeps the reserved geometry for this review so focus/footer cannot jump.
@@ -299,7 +303,7 @@
     if(result!==collection||savedToken!==collectionToken||!chosen.length||chosen.length>reviewLimit)return;
     if(api?.StartMediaBatch&&window.ywdMediaBatchOpen&&collectionToken){const links=chosen.map(i=>i.url),metadata={name:collection.title,total:collection.collectionCount};const directory=inlineReview?.directory,context=inlineReview?.context,source=urlInput.value;
      const snapshot={selected:[...selected],filter:search.value,pageIndex,focusedURL,focusedOrdinal,scroll:entries.scrollTop};
-     if(inlineReview)finishInline(true,'',true);if(!window.ywdMediaBatchOpen(links,collectionToken,{...metadata,directory,...context,focusedURL:links.includes(focusedURL)?focusedURL:links[0],onBack:()=>restorePlaylist(source,context||{},collection,collectionToken,snapshot)}))restorePlaylist(source,context||{},collection,collectionToken,snapshot);return}
+     if(inlineReview)finishInline(true,'',true);if(!window.ywdMediaBatchOpen(links,collectionToken,{...metadata,directory,...context,focusedURL:links.includes(focusedURL)?focusedURL:links[0],returnToCollection:true,onBack:()=>restorePlaylist(source,context||{},collection,collectionToken,snapshot)}))restorePlaylist(source,context||{},collection,collectionToken,snapshot);return}
     playlistReview=chosen.map(i=>({url:i.url,title:i.title}));reviewNext()
    }
    const review=button('next-media-review-items','Review selected items',()=>openSelectedReview(items.filter(allowed).filter(r=>selected.has(r.item.url)).map(r=>r.item)),true);

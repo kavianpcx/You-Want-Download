@@ -32,6 +32,7 @@ from windows_next_wikimedia_qa import PAGE, SOURCE, SIZE, PUBLISHER_SHA1, ATTRIB
 from windows_next_mediajobs_qa import read_shared_json,actual_tool,run_tool
 from windows_portable_capture import NativeManifest, require_expected_receipt, record_region, write_json
 from windows_mixed_disclosure import reveal_disclosure
+from native_uia_retry import read_uia
 
 
 def make_zip(content):
@@ -243,11 +244,49 @@ def run(exe,out):
                         # is the second selected signed.zip colliding with its sibling.
                         # Confirm the disabled unchecked discovery is not blamed.
                         counts=wait(lambda:element_visible(w,'4 ready · 1 needs a decision · 1 unavailable',('Text','Group','StatusBar'),True),'Separate collision/availability counts missing',30)
-                        problem=wait(lambda:element_visible(w,'6. signed.zip — Filename conflict',('Text','Group','DataItem'),True),'Actual selected filename collision not identified',15)
+                        # P11 corrected the issue into a named, actionable button
+                        # with separately isolated filename and translated reason.
+                        # Require both exact parts from that SAME issue control
+                        # and the associated adjacent Resolve/Exclude actions; a
+                        # generic matching filename elsewhere is not evidence.
+                        def collision_scope():
+                            def scan():
+                                normalize=lambda label:' '.join(str(label or '').split())
+                                expected='6. signed.zip — Filename conflict'
+                                controls=[c for c in w.descendants() if c.is_visible()]
+                                labels=[]
+                                for c in controls:
+                                    if c.element_info.control_type!='Button':continue
+                                    name=normalize(c.window_text())
+                                    children=[normalize(x.window_text()) for x in c.descendants() if x.is_visible() and x.element_info.control_type in ('Text','DataItem')]
+                                    parts=[x for x in children if x]
+                                    if name==expected or ('6. signed.zip' in parts and 'Filename conflict' in parts):
+                                        labels.append((c,name,parts))
+                                if len(labels)!=1:return None
+                                control,name,parts=labels[0];r=control.rectangle()
+                                def same_row(label):
+                                    matches=[x for x in controls if x.element_info.control_type=='Button' and normalize(x.window_text())==label and x.is_enabled()]
+                                    # Generic DIV can disappear from the Windows
+                                    # AX hierarchy. Require actual overlap in
+                                    # the same issue row rather than accept an
+                                    # unrelated inspector or row-menu action.
+                                    matches=[x for x in matches if min(x.rectangle().bottom,r.bottom)>max(x.rectangle().top,r.top) and r.right<=x.rectangle().left+3]
+                                    return matches[0] if len(matches)==1 else None
+                                resolve=same_row('Resolve conflict');exclude=same_row('Exclude this item')
+                                if resolve is None or exclude is None:return None
+                                # Both siblings with identical filenames must
+                                # still be explicitly checked; ordinal six is
+                                # identified above, not inferred from list focus.
+                                signed=[x for x in controls if x.element_info.control_type=='CheckBox' and normalize(x.window_text())=='Select signed.zip']
+                                if len(signed)!=2 or not all(x.is_enabled() and x.get_toggle_state()==1 for x in signed):return None
+                                rect=lambda x:[x.rectangle().left,x.rectangle().top,x.rectangle().right,x.rectangle().bottom]
+                                return {'blocker':expected,'button_name':name,'children':parts,'issue_bounds':rect(control),'resolve_bounds':rect(resolve),'exclude_bounds':rect(exclude),'checked_signed_boxes':2}
+                            return read_uia(scan)
+                        problem=wait(collision_scope,'Actual selected filename collision not identified in one issue action row',15)
                         failed=next(c for c in w.descendants(control_type='CheckBox') if 'nonexistent' in c.window_text().lower())
                         assert not failed.is_enabled() and failed.get_toggle_state()==0
                         button=native_control(w,'Download 5 now',('Button',));assert not button.is_enabled()
-                        case.setdefault('decision_receipts',[]).append({'header':counts.window_text(),'blocker':problem.window_text(),'unchecked_unavailable':failed.window_text(),'confirmation_disabled':True})
+                        case.setdefault('decision_receipts',[]).append({'header':counts.window_text(),**problem,'unchecked_unavailable':failed.window_text(),'confirmation_disabled':True})
                     def destination_value():
                         edit=element_visible(w,'Save to',('Edit',))
                         return edit.iface_value.CurrentValue if edit is not None else None

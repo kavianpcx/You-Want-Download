@@ -139,12 +139,21 @@ func imageData(ctx context.Context, c *http.Client, raw string) string {
 	// Only real image data from a metadata adapter is displayed. The renderer
 	// never loads arbitrary remote URLs or SVG. Use a neutral placeholder if
 	// transport, type, size or dimensions are unsupported.
-	if u, e := parseHTTP(raw); e != nil || !publicURL(u) {
+	u, e := parseHTTP(raw)
+	if e != nil || !publicURL(u) {
 		return ""
 	}
 	req, e := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if e != nil {
 		return ""
+	}
+	// Wikimedia asks automated clients to identify themselves. A real
+	// publisher thumbnail returned HTTP 403 to the default Go user agent
+	// and HTTP 200 to our actual app identity. This is not a browser spoof
+	// or a bypass: identify the application on official thumbnails only.
+	// The existing public DNS, timeout, size, MIME and decode checks remain.
+	if u.Scheme == "https" && (u.Host == "thumb.wikimedia.org" || u.Host == "upload.wikimedia.org") && strings.HasPrefix(u.Path, "/wikipedia/commons/thumb/") {
+		req.Header.Set("User-Agent", "YouWantDownload/0.6.2 (https://github.com/kavianpcx/You-Want-Download)")
 	}
 	rsp, e := c.Do(req)
 	if e != nil {

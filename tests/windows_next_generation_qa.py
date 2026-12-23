@@ -472,23 +472,22 @@ def run(exe,out):
                             except Exception:pass
                         (evidence/'command-focus-diagnostic.txt').write_text('\n'.join(lines),encoding='utf-8')
                     try:
-                        # WebView2 presents the V2 modal as an exact named Window.
-                        # P12 proved typing was successful, but the ComboBox's
-                        # UIA Name changed from its label to the actual query
-                        # 'Mini Mode', and virtual focus moved to Mini Mode Tools.
-                        # Keep the Original's already-proven input path and
-                        # inspect the V2 input strictly inside the real modal.
+                        # Both shells expose the exact Commands modal. On P11
+                        # Original the real typed query became the ComboBox Name
+                        # 'Mini Mode' and UIA focus moved to 'Mini Mode Tools'.
+                        # Require the actual editable descendant and selected
+                        # exact option; never accept arbitrary matching text.
                         def command_scope():
-                            return w if interface=='original' else pick(w,'Commands',('Window',),False,4)
+                            return pick(w,'Commands',('Window',),False,4)
                         def command_field(typed=False):
                             scope=command_scope()
-                            if interface=='original' or not typed:
+                            if not typed:
                                 return pick(scope,command_label,('Edit','ComboBox'),False,8)
                             fields=[c for c in descendants(scope) if c.is_visible()
                                 and c.element_info.control_type in ('Edit','ComboBox')
                                 and c.window_text() in (command_label,'Mini Mode')]
                             return next((c for c in fields if c.element_info.control_type=='ComboBox'),None) or next(iter(fields),None)
-                        def selected_v2_option():
+                        def selected_command_option():
                             option=pick(command_scope(),'Mini Mode Tools',('ListItem','DataItem','Text'),False,3)
                             if not option.is_visible():return None
                             try:
@@ -513,20 +512,16 @@ def run(exe,out):
                             # Only accept that actual typed name in the exact
                             # Commands modal together with the actual selected
                             # matching command, not the titlebar or random text.
-                            if interface=='v2' and fresh.element_info.control_type=='ComboBox' and fresh.window_text()=='Mini Mode' and selected_v2_option():
+                            if fresh.element_info.control_type=='ComboBox' and fresh.window_text()=='Mini Mode' and selected_command_option():
                                 case['mini_command_readback']='native typed ComboBox name and selected exact option'
                                 return True
                             return False
                         wait(command_entered,'Command field did not receive exact typed text',6)
-                        if interface=='v2':
-                            wait(selected_v2_option,'Exact Mini Mode Tools command is not selected',6)
-                        else:
-                            command_option=pick(w,'Mini Mode',('ListItem','DataItem','Text'),True,8)
-                            assert command_option.is_visible()
+                        wait(selected_command_option,'Exact Mini Mode Tools command is not selected',6)
                         shot('mini-command-filtered')
                         field=command_field(typed=True);assert field is not None
                         field.click_input()
-                        if interface=='v2':wait(selected_v2_option,'Exact Mini Mode Tools lost selection before Enter',5)
+                        wait(selected_command_option,'Exact Mini Mode Tools lost selection before Enter',5)
                         assert user32.GetForegroundWindow()==w.handle,'Command palette lost foreground before Enter'
                         send_keys('{ENTER}',pause=.1)
                     except Exception:
