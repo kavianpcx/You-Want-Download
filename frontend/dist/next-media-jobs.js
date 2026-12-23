@@ -157,12 +157,12 @@
  // children always remain visible.
  function paintHistory(jobs){
   if(!historySection)return false;
-  const before=[...suppressedChildren].sort().join('|');suppressedChildren=new Set();
+  const before=[...suppressedChildren].sort().join('|'), beforeCount=historyCards.size;suppressedChildren=new Set();
   const shown=historyVisible()?jobs:[];
   const ids=new Set(shown.map(j=>j.id));
   for(const [id,record] of historyCards)if(!ids.has(id)){if(record.card.contains(document.activeElement))historyDisclosure.focus({preventScroll:true});record.card.remove();historyCards.delete(id)}
   historySection.hidden=!shown.length;
-  if(!shown.length)return !!before;
+  if(!shown.length)return !!before||beforeCount!==0;
   let cursor=historyList.firstElementChild;
   const rawByID=new Map(state.items.map(i=>[i.id,i]));let verifiedSourceCount=0;
   for(const j of shown){
@@ -182,7 +182,7 @@
   historyDisclosure.hidden=!verifiedSourceCount;
   text(historyDisclosure,sourceTransfersVisible?'Hide source transfers':'Show source transfers');
   historyDisclosure.setAttribute('aria-expanded',String(sourceTransfersVisible));
-  return before!==[...suppressedChildren].sort().join('|');
+  return beforeCount!==historyCards.size||before!==[...suppressedChildren].sort().join('|');
  }
  window.ywdMediaParentsUpdate=()=>{const active=Boolean(historyVisible());const entered=active&&!historyScopeActive;historyScopeActive=active;paintHistory(knownJobs);if(entered&&!inflight)void refreshJobs()};
  function mountHistory(){

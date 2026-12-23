@@ -199,7 +199,9 @@
  function renderWorkspaceSummary(){
   const labels={all:'All downloads',downloading:'Downloading',completed:'Completed',error:'Failed',paused:'Paused',queued:'Waiting or paused'};
   const collection=window.ywdNextCollectionName?.();workspaceTitle.toggleAttribute('data-no-translate',Boolean(collection));textValue(workspaceTitle,collection||t(labels[view]||'Downloads'));
-  const message=headlineLoading?t('Loading download history…'):
+  const parents=window.ywdMediaParentCount?.()||0;
+  const message=headlineLoading?t('Loading download history…'):parents?
+   t(headlineTotal===1?'{total} file transfer':'{total} file transfers').replace('{total}',localNumber(headlineTotal))+' · '+t(parents===1?'{total} media output':'{total} media outputs').replace('{total}',localNumber(parents)):
    t(headlineFiltered?(headlineTotal===1?'{total} matching file':'{total} matching files'):(headlineTotal===1?'{total} file':'{total} files')).replace('{total}',localNumber(headlineTotal));
   textValue(workspaceSummary,message);
  }

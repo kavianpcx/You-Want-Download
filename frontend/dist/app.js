@@ -1057,7 +1057,7 @@ function paintDownloadWindow(){
  const stop=windowed?Math.min(length,rowAtOffset(list.scrollTop+(list.clientHeight||720))+overscan+2):length;
  const show=listRows.slice(first,stop);
  // Progress ticks outside the mounted window do not replace the visible DOM.
- const signature=JSON.stringify([listFilter,isV2()?historyBoot.phase:'original',Boolean(state.items.length),length,first,stop,state.settings.segments,
+ const signature=JSON.stringify([listFilter,isV2()?historyBoot.phase:'original',Boolean(state.items.length),window.ywdMediaParentCount?.()||0,length,first,stop,state.settings.segments,
   show.map(j=>[j.id,j.fileName,j.url,j.mirrorUrl,j.status,j.total,j.downloaded,j.speed,j.error,j.queueHeld,j.queueRetryAt,j.priority,j.queueId,j.createdAt,j.completedAt,busyRows.has(j.id),j.v2Signature,j.v2Child]),
   window.ywdOriginalColumns?.hasCustomColumns?.()?state.queues?.map(q=>[q.id,q.name]):null]);
  if(signature===listSignature){syncRowSelection(false);return}
@@ -1079,14 +1079,15 @@ function paintDownloadWindow(){
    // A real heading exposes the empty reason separately from the table's
    // grid-cell name. WebView2/UIA may flatten an unlabelled strong element
    // into its enclosing cell, obscuring why a collection has no matches.
-   const emptyHeading=el('strong','',collection?collectionTitle:window.ywdMediaParentCount?.()?'No other file transfers':v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet'));
+   const parentOnly=Boolean(window.ywdMediaParentCount?.());
+   const emptyHeading=el('strong','',collection?collectionTitle:parentOnly?'No other file transfers':v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet'));
    emptyHeading.setAttribute('role','heading');emptyHeading.setAttribute('aria-level','2');
    empty.append(icon(!v2Empty || v2Empty[0]==='download' ? 'nova-empty' : v2Empty[0]),emptyHeading);
    if(collection&&!filtersOn)empty.append(el('span','',collection==='manual'?'Select existing downloads in the library and add them to this collection.':'Downloads appear here when they match the collection conditions.'));
-   else if(!v2Empty)empty.append(el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
+   else if(!v2Empty&&!parentOnly)empty.append(el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
    const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':collection||v2Empty?'All downloads':'Add download');
    btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:collection||v2Empty?()=>{window.ywdNextClearCollection?.();switchView('all')}:openAdd);
-   empty.append(btn);list.replaceChildren(emptyRow);
+   if(!parentOnly)empty.append(btn);list.replaceChildren(emptyRow);
  }else{
    // Reuse mounted cards for streaming history as well as transfer ticks.
    // The patch validates item identity and structure, then resizes the spacers.

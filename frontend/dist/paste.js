@@ -106,7 +106,7 @@
    submitted:['Added','check','This link has already been accepted.']
  };
  const eligible=row=>!['invalid','duplicate','submitted'].includes(row.status);
- const mediaKind=result=>Boolean(result&&result.source!=='direct'&&['video','audio','playlist','album','collection','live','restricted'].includes(result.kind));
+ const mediaKind=result=>Boolean(result&&result.source!=='direct'&&(['video','audio','playlist','album','collection','live','restricted'].includes(result.kind)||(result.kind==='webpage'&&result.source==='wikimedia')));
  const selectedRows=()=>rows.filter(r=>r.selected&&eligible(r));
  const selectedMedia=()=>selectedRows().filter(r=>r.media);
  const selectedFiles=()=>selectedRows().filter(r=>!r.media);

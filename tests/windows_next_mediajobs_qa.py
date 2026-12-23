@@ -185,6 +185,29 @@ def locate_card_action(w,title,label):
     return wait(locate, f'Native scoped media action missing: {title} / {label}', 20)
 
 
+def locate_source_checkbox(w, filename):
+    # Both interfaces use the same accessible name for an engine child.
+    # A compact V2 history has two independent scroll panes; the final
+    # source can be outside the visible table viewport. Use UIA scrolling
+    # when exposed, then wheel in the file table (not the parent cards).
+    label='Select '+filename
+    def locate():
+        for control in w.descendants(control_type='CheckBox'):
+            if control.window_text()!=label:
+                continue
+            try:
+                control.iface_scroll_item.ScrollIntoView()
+            except Exception:
+                pass
+            rect=control.rectangle();bounds=w.rectangle()
+            if control.is_visible() and rect.width()>0 and rect.height()>0 and bounds.top<=rect.top<rect.bottom<=bounds.bottom-22:
+                return control
+        bounds=w.rectangle()
+        mouse.scroll(coords=(bounds.right-100,bounds.bottom-80),wheel_dist=-2)
+        return None
+    return wait(locate,f'Native disclosed source checkbox missing: {filename}',15)
+
+
 def watch_state(path, job_id, done, trace, output):
     last = None
     origin = time.monotonic()
@@ -318,13 +341,18 @@ def run(exe,out):
                     # verified source ownership. Exercise the actual disclosure.
                     click(w,'All downloads',('Button',),True,10)
                     show=pick(w,'Show source transfers',('Button',),False,15)
-                    for record in records.values():locate_card_action(w,record['title'],'Open output')
+                    for record in reversed(list(records.values())):locate_card_action(w,record['title'],'Open output')
                     shot(w,'main-history-processed-outputs')
                     show.click_input();pick(w,'Hide source transfers',('Button',),False,10)
-                    for record in records.values():
-                        for source in record['originals']:
-                            pick(w,'Select '+source['path'].name,('CheckBox',),False,10)
-                    shot(w,'main-history-source-transfers')
+                    try:
+                        for record in records.values():
+                            for source in record['originals']:
+                                locate_source_checkbox(w,source['path'].name)
+                        shot(w,'main-history-source-transfers')
+                    except Exception:
+                        shot(w,'main-history-disclosure-failure')
+                        report['cases'][interface].append(dict(disclosure_visible_controls=[(c.element_info.control_type,c.window_text()) for c in w.descendants() if c.is_visible()][:180]))
+                        raise
                     click(w,'Hide source transfers',('Button',),False,10)
                     pick(w,'Show source transfers',('Button',),False,10)
                     report['cases'][interface].append(dict(main_history_parent_and_disclosure='pass'))

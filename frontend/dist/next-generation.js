@@ -42,7 +42,7 @@
   if(typeof api?.CancelMediaResolution==='function')return Promise.resolve(api.CancelMediaResolution()).catch(()=>{});
   return Promise.resolve();
  }
- function isMedia(info){return Boolean(info&&['video','audio','playlist','album','collection','live','restricted'].includes(info.kind)&&info.source!=='direct')}
+ function isMedia(info){return Boolean(info&&(['video','audio','playlist','album','collection','live','restricted'].includes(info.kind)||(info.kind==='webpage'&&info.source==='wikimedia'))&&info.source!=='direct')}
  async function inspect(collection=false){
   const raw=urlInput.value.trim();if(!raw||busy)return;
   try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error()}catch{status.textContent='Enter a valid HTTP(S) URL.';urlInput.focus();return}
@@ -181,7 +181,7 @@
   // Processing reads the already reviewed destination from the same input instance.
   folder.ywdChosenDirectory=chosenFolder;folder.ywdDirectoryValid=validFolder;
   function syncDestination(){organization?.render();if(pathRow?.ywdDisclosure){const summary=pathRow.ywdDisclosure.querySelector('summary');summary.textContent=organization.mode.value==='direct'?'Folder organization':('Folder organization: '+(validFolder()?chosenFolder():'Invalid subfolder'));summary.title=chosenFolder()}dl.disabled=!selectedFormat||!nameValid||!validFolder();folder.dispatchEvent(new Event('ywd:destination-update'))}
-  const dl=button('next-media-download','Download',async()=>{
+  const dl=button('next-media-download','Download media',async()=>{
    if(!savedToken||!selectedFormat||busy||!nameValid||!validFolder())return;
    busy=true;dl.disabled=true;
    try{const id=typeof api?.AddResolvedMediaWithOptions==='function'?await call('AddResolvedMediaWithOptions',savedToken,selectedFormat,chosenFolder(),nameTemplate.value.trim(),priority.value):await call('AddResolvedMedia',savedToken,selectedFormat,chosenFolder());if(!id)throw Error('Download was not added.');const context=inlineReview?.context;stop('Media download added.');report('Media download added to your downloads.');if(context?.onAccepted){restoreInline();context.onAccepted(id);return}if(inlineReview)finishInline(false);if(playlistReview.length){playlistReview.shift();if(playlistReview.length){busy=false;reviewNext()}else status.textContent='Collection review finished.'}else switchView('all')}
