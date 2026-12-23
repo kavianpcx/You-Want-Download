@@ -101,7 +101,11 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             expect(mixed.get_by_role('status')).to_contain_text('4 selected')
             expect(rows.filter(has_text='Fixture source unavailable').locator('input')).to_be_disabled()
             mixed.get_by_role('button',name='Change').click()
-            expect(mixed.get_by_role('textbox',name='Save to')).to_have_value('/selected folder')
+            destination=mixed.get_by_role('textbox',name='Save to')
+            expect(destination).to_have_value('/selected folder')
+            destination.fill('/explicit destination')
+            destination.press('Tab')
+            expect(destination).to_have_value('/explicit destination')
             mixed.locator('summary').filter(has_text='More options').click()
             mixed.get_by_role('combobox',name='Existing files').select_option('keep')
             assert not mixed.get_by_role('button',name='Preview selected formats').count()
@@ -110,6 +114,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             assert mixed.locator('.next-batch-row').count()==5
             assert mixed.locator('.next-batch-row').evaluate_all('(rows)=>rows.map(r=>r.dataset.entryId)')==['item-1','item-2','item-3','item-4','item-5']
             assert page.evaluate('() => fixture.mixedConfirmations.length')==0
+            expect(destination).to_have_value('/explicit destination')
             page.set_viewport_size({'width':800,'height':560})
             confirm.scroll_into_view_if_needed()
             rect=confirm.bounding_box()
@@ -118,7 +123,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             confirm.evaluate('(e)=>{e.click();e.click()}')
             page.wait_for_function('() => fixture.mixedConfirmations.length===1')
             expect(mixed.locator('#next-media-batch-receipts')).to_contain_text('Fixture admission rejected')
-            assert page.evaluate('() => fixture.mixedConfirmations[0].req.directory')=='/selected folder'
+            assert page.evaluate('() => fixture.mixedConfirmations[0].req.directory')=='/explicit destination'
             assert page.evaluate('() => fixture.mixedConfirmations[0].req.choices.map(c=>c.id)')==['item-1','item-2','item-3','item-4']
             assert page.evaluate('() => directCalls.length')==1
             mixed.get_by_role('button',name='Back to links').click()

@@ -201,8 +201,47 @@ def run(exe,out):
                         # evaluating the complete reviewed set. No payload admissions.
                         wait(lambda:any(c.is_visible() and c.is_enabled() and 'big buck bunny' in c.window_text().lower() for c in w.descendants(control_type='CheckBox')),'Resolved licensed video is not selectable',55)
                         wait(lambda:element_visible(w,'1 unavailable',('Text','Group','StatusBar'),True),'Unavailable resolver result was not counted separately',25)
+                    def destination_value():
+                        edit=element_visible(w,'Save to',('Edit',))
+                        return edit.iface_value.CurrentValue if edit is not None else None
+                    def assert_destination():
+                        value=destination_value()
+                        assert value is not None and Path(value).resolve()==other.resolve(),'Explicit destination not reflected by native Edit: '+repr(value)
                     def choose_destination():
-                        focus_native(w,'Save to',('Edit',));send_keys('^a',pause=.1);clipboard(w,str(other));send_keys('^v{TAB}',pause=.12)
+                        # P7 recheck showed default path BEFORE admission. The
+                        # old routine changed clipboard AFTER focus and didn't
+                        # verify text. Reacquire actual focus after setting
+                        # clipboard, then verify the exact edit before blurring.
+                        expected=str(other)
+                        initial=destination_value()
+                        assert initial is not None,'Cannot read current destination'
+                        receipts=case.setdefault('destination_receipts',[])
+                        def clipboard_exact():
+                            win32clipboard.OpenClipboard(w.handle)
+                            try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==expected
+                            finally:win32clipboard.CloseClipboard()
+                        for attempt in range(2):
+                            assert_no_admission(db,download,server)
+                            assert destination_value()==initial,'Refusing to overwrite an unexpected edited destination'
+                            clipboard(w,expected)
+                            assert wait(clipboard_exact,'Clipboard did not retain explicit destination',5)
+                            field=focus_native(w,'Save to',('Edit',))
+                            assert field.iface_value.CurrentValue==initial
+                            send_keys('^a^v',pause=.12)
+                            deadline=time.monotonic()+4
+                            value=destination_value()
+                            while value!=expected and time.monotonic()<deadline:
+                                time.sleep(.2);value=destination_value()
+                            receipt={'attempt':attempt+1,'clipboard_exact':True,'actual_keyboard_focus':True,'exact_input':value==expected,'unchanged':value==initial}
+                            receipts.append(receipt)
+                            if value==expected:
+                                send_keys('{TAB}',pause=.12)
+                                assert_destination()
+                                receipt.update({'exact_after_blur':True,'path':expected})
+                                assert_no_admission(db,download,server)
+                                return
+                            assert value==initial,'Destination edit changed unexpectedly; refusing repeated input: '+repr(value)
+                        raise AssertionError('Explicit destination remained unchanged after two verified focused paste attempts')
                     def open_disclosure(label, child):
                         # A fresh review reuses the panel and may preserve its
                         # disclosure state. P3 Original verified all outputs;
@@ -306,10 +345,11 @@ def run(exe,out):
                             assert_no_admission(db,download,server);assert not list(other.iterdir())
                         assert planned is not None,'External publisher original unavailable after three pre-admission reviews; mixed actual media confirmation not verified'
                         case['planned_media_output']=planned.window_text()
+                        assert_destination()
                         shot('02a-original-output-preview')
                         focus_native(w,'Download 5 now',timeout=40)
                         assert_no_admission(db,download,server);assert not list(other.iterdir());shot('02-final-confirmation')
-                        focus_native(w,'Download 5 now');send_keys('{ENTER}',pause=.12)
+                        focus_native(w,'Download 5 now');assert_destination();send_keys('{ENTER}',pause=.12)
                         trace=[]
                         def complete():
                             rows=read_shared_json(db)['items']

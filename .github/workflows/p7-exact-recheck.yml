@@ -7,6 +7,28 @@ permissions:
   contents: read
   actions: read
 jobs:
+  renderer:
+    name: Focused UI and product logic regressions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m pip install --disable-pip-version-check playwright==1.55.0 pillow==11.3.0
+          python -m playwright install --with-deps chromium
+      - name: Syntax, focused renderer and browser logic
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          export CHROMIUM="$CHROMIUM_EXECUTABLE"
+          python tests/media37_routing_ui.py
   native:
     name: Exact packaged native UI evidence (${{ matrix.lane }})
     runs-on: windows-latest
