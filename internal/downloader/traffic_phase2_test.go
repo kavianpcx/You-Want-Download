@@ -179,8 +179,8 @@ func TestNextStartFirstAndAtomicRuleQueuePriority(t *testing.T) {
 	if err = e.ScheduleQueue(q, future); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = e.Add(AddRequest{URL: "https://example.test/another", QueueID: q}); err == nil {
-		t.Fatal("scheduled named queue accepted without prior schedule clearing")
+	if _, err = e.Add(AddRequest{URL: "https://example.test/another", QueueID: q, RequireUnscheduledQueue: true}); err == nil {
+		t.Fatal("automatic rule inserted into scheduled queue")
 	}
 	if _, err = e.Add(AddRequest{URL: "https://example.test/missing", QueueID: "missing"}); err == nil {
 		t.Fatal("missing queue accepted")

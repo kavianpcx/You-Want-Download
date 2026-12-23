@@ -591,3 +591,46 @@ func TestCommonsDerivedOnlyNeverAliasesPublisherOriginal(t *testing.T) {
 		}
 	}
 }
+
+func TestBatchTimingVerifiedPublisherOnlyAndStableEntryOperation(t *testing.T) {
+	source := "https://commons.wikimedia.org/wiki/File:fixture.ogv"
+	original := Format{ID: "original", Mode: "video-audio", Extension: "ogv", Downloadable: true, CanHold: true, SizeBytes: 64}
+	derivative := Format{ID: "derived", Mode: "video-audio", Extension: "webm", Downloadable: true, SizeBytes: 32}
+	r := Result{Source: "wikimedia", Title: "Original fixture", MediaID: "fixture", Kind: KindVideo, Status: StatusVerified, expiresAt: time.Now().Add(time.Hour), Formats: []Format{original, derivative}, plans: map[string]Plan{}}
+	r.plans["original"] = Plan{URL: "https://upload.wikimedia.org/wikipedia/commons/a/a0/fixture.ogv", SourceURL: source, Source: "wikimedia", MediaID: "fixture", FormatID: "original", FileName: "fixture.ogv", SizeBytes: 64, PublisherSHA1: strings.Repeat("a", 40)}
+	r.plans["derived"] = Plan{URL: "https://upload.wikimedia.org/wikipedia/commons/transcoded/a/a0/fixture.ogv/fixture.ogv.webm", SourceURL: source, Source: "wikimedia", MediaID: "fixture", FormatID: "derived", FileName: "fixture.webm", SizeBytes: 32}
+	computeRecommendations(&r)
+	b, e := NewMixedBatch([]string{"https://example.test/one.zip", source})
+	if e != nil {
+		t.Fatal(e)
+	}
+	b.Start(context.Background(), func(context.Context, string) (Result, error) { return r, nil }, nil)
+	b.Wait()
+	req := BatchRequest{Hold: true, Choices: []BatchChoice{{ID: "item-1"}, {ID: "item-2", FormatID: "derived"}}}
+	p, e := b.PreviewRequest(req)
+	if e != nil || !p[0].Eligible || p[1].Eligible {
+		t.Fatal(p, e)
+	}
+	if _, e = b.Confirm(req, func(BatchAdmission) (string, error) { t.Fatal("ineligible subset admitted"); return "", nil }); e == nil {
+		t.Fatal("derivative hold accepted")
+	}
+	req.Choices[1].FormatID = "original"
+	p, e = b.PreviewRequest(req)
+	if e != nil || !p[0].Eligible || !p[1].Eligible {
+		t.Fatal(p, e)
+	}
+	req.QueueID = "fake"
+	if _, e = b.PreviewRequest(req); e == nil {
+		t.Fatal("hold + queue accepted")
+	}
+	req.QueueID = ""
+	var admitted []BatchAdmission
+	receipt, e := b.Confirm(req, func(a BatchAdmission) (string, error) { admitted = append(admitted, a); return a.OperationID, nil })
+	if e != nil || len(receipt) != 2 || len(admitted) != 2 || !admitted[0].Hold || !admitted[1].Hold || admitted[0].OperationID == admitted[1].OperationID || admitted[1].Format.ID != "original" || !admitted[1].Format.CanHold {
+		t.Fatal(receipt, admitted, e)
+	}
+	second, e := b.Confirm(req, func(BatchAdmission) (string, error) { t.Fatal("repeat submitted"); return "", nil })
+	if e != nil || !reflect.DeepEqual(receipt, second) {
+		t.Fatal(second, e)
+	}
+}

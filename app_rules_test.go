@@ -133,4 +133,24 @@ func TestSmartRuleBridgeRejectsChangedPreviewAndScheduledQueueWithoutMutation(t 
 	if len(state.Items) != 1 || len(state.Queues) != 1 || state.Queues[0].ScheduledAt != scheduled {
 		t.Fatalf("blocked rule changed schedule or jobs %+v", state)
 	}
+	// An explicit per-download queue selection is different from automatic
+	// rule insertion; it may join the saved queue without enabling it.
+	c.ExplicitQueue, c.QueueID = true, q
+	d, err = a.PreviewSmartRules(c)
+	if err != nil || d.BlockingReason != "" {
+		t.Fatal(d, err)
+	}
+	req.Context, req.Download.QueueID, req.PreviewFingerprint = c, q, d.Fingerprint
+	result, err := a.AddSmartDownload(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := a.engine.Get(result.ID)
+	if err != nil || job.QueueID != q || !job.QueueHeld || job.Status != "held" {
+		t.Fatal(job, err)
+	}
+	state = a.engine.Snapshot()
+	if len(state.Items) != 2 || state.Queues[0].ScheduledAt != scheduled {
+		t.Fatal("explicit membership changed schedule", state)
+	}
 }

@@ -152,6 +152,17 @@ func (a *App) PreviewMediaBatch(token string, preset media.Preset, choices []med
 	}
 	return b.Preview(preset, choices)
 }
+func (a *App) validateMediaBatchQueue(queueID string) error {
+	if queueID == "" {
+		return nil
+	}
+	for _, q := range a.engine.Snapshot().Queues {
+		if q.ID == queueID {
+			return nil
+		}
+	}
+	return errors.New("selected queue no longer exists")
+}
 func (a *App) PreviewMediaBatchRequest(token string, req media.BatchRequest) ([]media.BatchPreview, error) {
 	b, e := a.mediaBatchByToken(token)
 	if e != nil {
@@ -162,6 +173,9 @@ func (a *App) PreviewMediaBatchRequest(token string, req media.BatchRequest) ([]
 	}
 	if req.Directory == "" && req.Preset.Directory == "" && req.FolderMode != "category" {
 		req.Directory = a.engine.Snapshot().Settings.DownloadDirectory
+	}
+	if e = a.validateMediaBatchQueue(req.QueueID); e != nil {
+		return nil, e
 	}
 	return b.PreviewRequest(req)
 }
@@ -181,11 +195,25 @@ func (a *App) ConfirmMediaBatch(token string, req media.BatchRequest) ([]media.B
 	if req.Directory == "" && req.Preset.Directory == "" && req.FolderMode != "category" {
 		req.Directory = a.engine.Snapshot().Settings.DownloadDirectory
 	}
+	if b.Snapshot().State != "submitted" {
+		if e := a.validateMediaBatchQueue(req.QueueID); e != nil {
+			return nil, e
+		}
+	}
 	return b.Confirm(req, func(adm media.BatchAdmission) (string, error) {
 		if adm.Direct {
-			return a.Add(downloader.AddRequest{URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, Priority: adm.Priority, QueueID: adm.QueueID, DuplicateAction: adm.DuplicateAction})
+			return a.Add(downloader.AddRequest{Hold: adm.Hold, OperationID: adm.OperationID, URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, Priority: adm.Priority, QueueID: adm.QueueID, DuplicateAction: adm.DuplicateAction})
 		}
-		return a.Add(downloader.AddRequest{URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, PublicMedia: true, Priority: adm.Priority, MediaIdentity: adm.Identity, ExpectedMediaBytes: adm.Plan.SizeBytes, DuplicateAction: adm.DuplicateAction, MediaGroupID: adm.GroupID, MediaGroupName: adm.GroupName, MediaGroupIndex: adm.GroupIndex, MediaGroupTotal: adm.GroupTotal})
+		arg := downloader.AddRequest{OperationID: adm.OperationID, URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, PublicMedia: true, Priority: adm.Priority, MediaIdentity: adm.Identity, ExpectedMediaBytes: adm.Plan.SizeBytes, DuplicateAction: adm.DuplicateAction, MediaGroupID: adm.GroupID, MediaGroupName: adm.GroupName, MediaGroupIndex: adm.GroupIndex, MediaGroupTotal: adm.GroupTotal}
+		if adm.Hold {
+			intent, err := heldMediaIntent(media.Result{Formats: []media.Format{adm.Format}}, adm.Plan, adm.Format.ID)
+			if err != nil {
+				return "", err
+			}
+			arg.URL, arg.Hold, arg.DeferredMedia = intent.SourceURL, true, &intent
+			arg.MediaIdentity = intent.Identity
+		}
+		return a.Add(arg)
 	})
 }
 func (a *App) cancelMediaBatchOnShutdown() {

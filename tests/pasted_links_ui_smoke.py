@@ -60,8 +60,10 @@ def run(port):
         expect(dialog).to_be_visible()
         expect(dialog.get_by_role("textbox",name="Paste links")).to_be_focused()
         expect(dialog.get_by_role("button",name="Download now")).to_be_disabled()
-        expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/downloads")
+        expect(dialog.locator("#add-directory")).to_have_value("/downloads")
+        expect(dialog.locator("#add-directory")).to_be_hidden()
         expect(dialog.locator("#paste-defaults")).to_have_text("Installers use their saved folder.")
+        expect(dialog.locator("#paste-defaults")).to_be_hidden()
         assert page.evaluate("fixture.folderCalls") == 0
         page.keyboard.press("Escape")
         expect(dialog).not_to_be_visible()

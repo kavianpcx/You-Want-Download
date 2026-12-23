@@ -6,14 +6,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
 )
 
 func TestNativeReviewValidation(t *testing.T) {
-	input, err := prepareNativeReview([]string{"https://example.test/first.zip?opaque=%26", "http://example.test/fetch"}, downloader.Snapshot{Queues: []downloader.DownloadQueue{{ID: "safe", Name: "Work"}, {ID: "timed", ScheduledAt: "tomorrow"}}})
-	if err != nil || len(input.Queues) != 1 || input.PreviewNames[0] != "first.zip" {
+	input, err := prepareNativeReview([]string{"https://example.test/first.zip?opaque=%26", "http://example.test/fetch"}, downloader.Snapshot{Queues: []downloader.DownloadQueue{{ID: "safe", Name: "Work"}, {ID: "timed", Name: "Tomorrow", ScheduledAt: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}}})
+	if err != nil || len(input.Queues) != 2 || input.Queues[1].NextStart == "" || input.Queues[1].MayStart || input.PreviewNames[0] != "first.zip" {
 		t.Fatalf("invalid review model: %+v %v", input, err)
 	}
 	for _, c := range []reviewChoice{
@@ -22,7 +23,7 @@ func TestNativeReviewValidation(t *testing.T) {
 		{Action: "start", Picked: []int{2}},
 		{Action: "start", Picked: []int{-1}},
 		{Action: "start", Picked: []int{0}, QueueID: "safe"},
-		{Action: "queue", Picked: []int{0}, QueueID: "timed"},
+		{Action: "queue", Picked: []int{0}, QueueID: "missing"},
 		{Action: "queue", Picked: []int{0}, QueueID: "safe", QueueName: "Wrong"},
 		{Action: "queue", Picked: []int{0}, QueueName: " "},
 		{Action: "queue", Picked: []int{0}, QueueName: "New from review"},
@@ -31,6 +32,9 @@ func TestNativeReviewValidation(t *testing.T) {
 		if _, err := reviewSelected(input, c); err == nil {
 			t.Errorf("accepted invalid decision: %+v", c)
 		}
+	}
+	if _, err := reviewSelected(input, reviewChoice{Action: "queue", Picked: []int{0}, QueueID: "timed"}); err != nil {
+		t.Fatal("displayed scheduled queue rejected", err)
 	}
 	got, err := reviewSelected(input, reviewChoice{Action: "queue", Picked: []int{1}, QueueID: "safe"})
 	if err != nil || len(got) != 1 || got[0] != input.Links[1] {

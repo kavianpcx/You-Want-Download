@@ -123,13 +123,15 @@ type Snapshot struct {
 	Settings        Settings        `json:"settings"`
 }
 type AddRequest struct {
-	DeferredMedia   *DeferredMediaIntent `json:"deferredMedia,omitempty"`
-	Hold            bool                 `json:"hold,omitempty"`
-	OperationID     string               `json:"operationId,omitempty"`
-	MediaGroupID    string               `json:"mediaGroupId,omitempty"`
-	MediaGroupName  string               `json:"mediaGroupName,omitempty"`
-	MediaGroupIndex int                  `json:"mediaGroupIndex,omitempty"`
-	MediaGroupTotal int                  `json:"mediaGroupTotal,omitempty"`
+	// Internal rule admission guard; never supplied by a public JSON request.
+	RequireUnscheduledQueue bool                 `json:"-"`
+	DeferredMedia           *DeferredMediaIntent `json:"deferredMedia,omitempty"`
+	Hold                    bool                 `json:"hold,omitempty"`
+	OperationID             string               `json:"operationId,omitempty"`
+	MediaGroupID            string               `json:"mediaGroupId,omitempty"`
+	MediaGroupName          string               `json:"mediaGroupName,omitempty"`
+	MediaGroupIndex         int                  `json:"mediaGroupIndex,omitempty"`
+	MediaGroupTotal         int                  `json:"mediaGroupTotal,omitempty"`
 
 	ExpectedMediaBytes int64  `json:"expectedMediaBytes,omitempty"`
 	MediaIdentity      string `json:"mediaIdentity,omitempty"`
@@ -600,15 +602,17 @@ func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error)
 			return errors.New("media group position or metadata conflicts with an existing member")
 		}
 		position := 0
+		queueRunning := false
 		if arg.QueueID != "" {
 			i := e.queueIndexLocked(arg.QueueID)
 			if i < 0 {
 				return errors.New("queue not found")
 			}
 			q := e.queues[i]
-			if q.ScheduledAt != "" || q.WeeklySchedule != nil || q.StopAt != "" {
-				return errors.New("clear the queue schedule before adding more links")
+			if arg.RequireUnscheduledQueue && (q.ScheduledAt != "" || q.WeeklySchedule != nil || q.StopAt != "") {
+				return errors.New("automatic rule cannot insert into a scheduled queue")
 			}
+			queueRunning = e.queueAdmissionRunningLocked(i, time.Now())
 			position = e.queueLastPositionLocked(arg.QueueID) + 1
 		}
 		target, err := e.targetForMediaAddLocked(dir, name, link, arg.DuplicateAction, arg.MediaIdentity)
@@ -622,7 +626,10 @@ func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error)
 		}
 		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, MediaGroupID: arg.MediaGroupID, MediaGroupName: arg.MediaGroupName, MediaGroupIndex: arg.MediaGroupIndex, MediaGroupTotal: arg.MediaGroupTotal, ExpectedMediaBytes: arg.ExpectedMediaBytes, MediaIdentity: arg.MediaIdentity, SpeedLimitKiB: arg.SpeedLimitKiB, Priority: storedPriority(arg.Priority), FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
 		if arg.QueueID != "" {
-			j.QueueID, j.QueuePosition, j.QueueHeld, j.Status = arg.QueueID, position, true, "held"
+			j.QueueID, j.QueuePosition = arg.QueueID, position
+			if !queueRunning {
+				j.QueueHeld, j.Status = true, "held"
+			}
 		} else if arg.Hold {
 			j.QueueHeld, j.Status = true, "held"
 		}

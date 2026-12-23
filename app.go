@@ -293,11 +293,21 @@ func (a *App) PauseAll() error {
 	if err := a.waitForEngine(); err != nil {
 		return err
 	}
-	owned, err := a.protectedMediaSourceIDs()
-	if err != nil {
-		return err
+	items := a.engine.Snapshot().Items
+	var owned map[string]bool
+	// Resolve parent ownership only when an eligible public-media source is
+	// present. Ordinary transfers do not depend on the optional media store.
+	for _, j := range items {
+		if j.PublicMedia && !j.QueueHeld && (j.Status == "downloading" || j.Status == "queued") {
+			var err error
+			owned, err = a.protectedMediaSourceIDs()
+			if err != nil {
+				return err
+			}
+			break
+		}
 	}
-	for _, j := range a.engine.Snapshot().Items {
+	for _, j := range items {
 		if owned[j.ID] {
 			continue
 		}
@@ -313,16 +323,28 @@ func (a *App) ResumeAll() error {
 	if err := a.waitForEngine(); err != nil {
 		return err
 	}
+	items := a.engine.Snapshot().Items
+	var owned map[string]bool
+	// Resolve parent ownership only when an eligible public-media source is
+	// present. Ordinary transfers do not depend on the optional media store.
+	for _, j := range items {
+		if j.PublicMedia && !j.QueueHeld && j.Status == "paused" {
+			var err error
+			owned, err = a.protectedMediaSourceIDs()
+			if err != nil {
+				return err
+			}
+			break
+		}
+	}
+	// Do not hold the update lock while reading the media manager. Its retry
+	// operation can hold the manager lock and call App.Resume.
 	a.updateMu.Lock()
 	defer a.updateMu.Unlock()
 	if a.updateReady {
 		return errors.New("the app is restarting to install an update")
 	}
-	owned, err := a.protectedMediaSourceIDs()
-	if err != nil {
-		return err
-	}
-	for _, j := range a.engine.Snapshot().Items {
+	for _, j := range items {
 		if owned[j.ID] {
 			continue
 		}

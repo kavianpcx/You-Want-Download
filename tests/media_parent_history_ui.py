@@ -22,9 +22,12 @@ fixture.mediaJobs=[{id:'durable-parent',title:'Authorized processed media',state
 // matches the smart filter. Unvalidated/orphan source items remain ordinary.
 fixture.collections.push({id:'manual-media',name:'Manual media records',kind:'manual',jobIds:['owned-source','orphan-source','wrong-source']},{id:'smart-media',name:'Smart video records',kind:'smart',rule:{fileTypes:['video']},jobIds:[]});
 Object.assign(go.main.App,{
+ ListCollections:async()=>JSON.parse(JSON.stringify(fixture.collections)),
  ListVirtualCollections:async()=>[{id:'virtual-media',name:'Virtual media records',kind:'virtual',jobIds:['owned-source','orphan-source','wrong-source']}],
- ListDownloadTags:async()=>[{name:'Tagged media records',jobIds:['owned-source','orphan-source','wrong-source']}],
- ListDownloadCategories:async()=>[{name:'Categorized media records',jobIds:['owned-source','orphan-source','wrong-source']}],
+ ListDownloadTags:async()=>[{name:'Tagged media records',jobIds:['owned-source','orphan-source','wrong-source']},...(fixture.outputTags||[])],
+ SetDownloadTags:async(ids,tags,include)=>{fixture.calls.push(['media-tags',ids,tags,include]);fixture.outputTags=tags.map(name=>({name,jobIds:ids}))},
+ ListDownloadCategories:async()=>[{name:'Categorized media records',jobIds:['owned-source','orphan-source','wrong-source']},...(fixture.outputCategories||[])],
+ SetDownloadCategory:async(ids,name)=>{fixture.calls.push(['media-category',ids,name]);fixture.outputCategories=name?[{name,jobIds:ids}]:[]},
  CancelMediaJob:async id=>{fixture.calls.push(['cancel-media-parent',id]);fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'cancelled',canCancel:false,canRetry:true}},
  RetryMediaJob:async id=>{fixture.calls.push(['retry-media-parent',id]);fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'waiting',canCancel:true,canRetry:false}},
 });
@@ -67,8 +70,43 @@ def run(p,url,design):
  p.locator('[data-view=all]').first.click()
  assert p.locator('[data-id=owned-source]').count()==0
  p.locator('[data-view=paused]').first.click();expect(parent).to_have_count(0)
- assert not p.evaluate("fixture.calls.some(c=>['remove','delete-collection','collection-items'].includes(c[0]))")
- print('PASS',design,'parent rendering, validated source visibility, disclosure, parent-only cancel/retry')
+ p.locator('[data-view=all]').first.click();expect(parent).to_be_visible()
+ # Metadata controls are deliberately separate from transfer/destructive APIs.
+ parent.get_by_role('button',name='More actions for result.flac').click()
+ d.get_by_text('Organize download',exact=True).click()
+ d.get_by_role('button',name='Add to collection…').click()
+ decision=p.get_by_role('dialog').filter(has_text='Add to collection')
+ expect(decision).to_be_visible()
+ decision.locator('select').select_option('manual-media')
+ decision.get_by_role('button',name='Add to collection',exact=True).click()
+ expect(decision).to_have_count(0)
+ p.locator('[data-view=collections]').click()
+ card=p.locator('.next-collection-card').filter(has_text='Manual media records')
+ expect(card).to_contain_text('3 files')
+ card.get_by_role('button',name='View downloads: Manual media records').click()
+ expect(parent).to_be_visible();expect(p.locator('[data-id=owned-source]')).to_have_count(0)
+ parent.get_by_role('button',name='More actions for result.flac').click();d.get_by_text('Organize download',exact=True).click()
+ d.get_by_role('button',name='Remove from collection',exact=True).click()
+ expect(parent).to_have_count(0)
+ p.get_by_role('button',name='Show all downloads').click();expect(parent).to_be_visible()
+ parent.get_by_role('button',name='More actions for result.flac').click();d.get_by_text('Organize download',exact=True).click()
+ d.get_by_role('button',name='Add tags…').click()
+ p.get_by_role('textbox',name='Tags (comma separated)').fill('Audio output')
+ p.get_by_role('button',name='Add tags',exact=True).click()
+ parent.get_by_role('button',name='More actions for result.flac').click();d.get_by_text('Organize download',exact=True).click()
+ d.get_by_role('button',name='Set category…').click()
+ p.get_by_role('textbox',name='Category (empty clears it)').fill('Processed outputs')
+ p.get_by_role('button',name='Save category',exact=True).click()
+ p.locator('[data-view=collections]').click()
+ for title in ['Audio output','Processed outputs']:
+  c=p.locator('.next-collection-card').filter(has_text=title);expect(c).to_contain_text('1 file')
+  c.get_by_role('button',name='View downloads: '+title).click();expect(parent).to_be_visible();expect(p.locator('[data-id=owned-source]')).to_have_count(0)
+  p.get_by_role('button',name='Show all downloads').click();p.locator('[data-view=collections]').click()
+ assert p.evaluate("fixture.calls.filter(c=>c[0]==='collection-items')")==[['collection-items','manual-media',['media-output:durable-parent'],True],['collection-items','manual-media',['media-output:durable-parent'],False]]
+ assert p.evaluate("fixture.calls.filter(c=>c[0]==='media-tags')")==[['media-tags',['media-output:durable-parent'],['Audio output'],True]]
+ assert p.evaluate("fixture.calls.filter(c=>c[0]==='media-category')")==[['media-category',['media-output:durable-parent'],'Processed outputs']]
+ assert not p.evaluate("fixture.calls.some(c=>['remove','delete-collection'].includes(c[0]))")
+ print('PASS',design,'parent rendering, validated source visibility, disclosure, parent-only cancel/retry, exact virtual membership/tag/category')
 if __name__=='__main__':
  with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'frontend'/'dist')) as server:
   Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}/'

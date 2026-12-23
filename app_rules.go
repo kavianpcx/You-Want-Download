@@ -110,7 +110,7 @@ func (a *App) PreviewSmartRules(context collections.RuleContext) (collections.Ru
 	if decision.AppliedFields["presetId"] == "unavailable" {
 		decision.BlockingReason = "A matching rule refers to an unavailable preset. Review or disable that rule before adding."
 	}
-	if decision.QueueID != "" {
+	if decision.QueueID != "" && !context.ExplicitQueue {
 		for _, q := range queues {
 			if q.ID == decision.QueueID && (q.ScheduledAt != "" || q.StopAt != "" || q.WeeklySchedule != nil) {
 				decision.BlockingReason = "This queue has an existing schedule. Rule insertion is unavailable without changing that schedule."
@@ -175,6 +175,7 @@ func (a *App) AddSmartDownload(request SmartDownloadRequest) (SmartDownloadResul
 	}
 	arg.Directory = decision.Destination
 	arg.QueueID = decision.QueueID
+	arg.RequireUnscheduledQueue = decision.QueueID != "" && !c.ExplicitQueue
 	arg.Priority = decision.Priority
 	id, err := a.Add(arg)
 	if err != nil {

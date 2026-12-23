@@ -160,3 +160,199 @@ func TestAppMixedMediaBatchDirectHashAndIdempotentAdmission(t *testing.T) {
 	}
 	t.Logf("two accepted signed-query direct jobs via shared engine; SHA-256 %x; %d GETs, zero before confirmation", sha256.Sum256(payload), bodyGets.Load())
 }
+
+func TestAppBatchHoldQueuePersistAndNoPayloadBeforeExplicitStart(t *testing.T) {
+	for _, name := range []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"} {
+		t.Setenv(name, "")
+	}
+	var gets atomic.Int32
+	payload := bytes.Repeat([]byte("batch-timing"), 1024)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			gets.Add(1)
+		}
+		http.ServeContent(w, r, "file.zip", time.Time{}, bytes.NewReader(payload))
+	}))
+	defer server.Close()
+	root := t.TempDir()
+	state := filepath.Join(root, "state.json")
+	e := downloader.New(state, root)
+	if err := e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	a := &App{engine: e}
+	queue, err := e.CreateQueue("Later", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(links []string, req media.BatchRequest) []media.BatchReceipt {
+		b, err := a.StartMixedMediaBatch(links)
+		if err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for b.State != "review" && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+			b, err = a.MediaBatch(b.Token)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if b.State != "review" {
+			t.Fatal(b)
+		}
+		req.Choices = []media.BatchChoice{{ID: b.Items[0].ID}, {ID: b.Items[1].ID}}
+		p, err := a.PreviewMediaBatchRequest(b.Token, req)
+		if err != nil || len(p) != 2 || !p[0].Eligible || !p[1].Eligible {
+			t.Fatal(p, err)
+		}
+		if gets.Load() != 0 {
+			t.Fatal("preview transferred payload")
+		}
+		r, err := a.ConfirmMediaBatch(b.Token, req)
+		if err != nil || len(r) != 2 || r[0].JobID == "" || r[1].JobID == "" {
+			t.Fatal(r, err)
+		}
+		again, err := a.ConfirmMediaBatch(b.Token, req)
+		if err != nil || !reflect.DeepEqual(r, again) {
+			t.Fatal(again, err)
+		}
+		return r
+	}
+	held := add([]string{server.URL + "/one.zip", server.URL + "/two.zip"}, media.BatchRequest{Hold: true, Directory: root})
+	queued := add([]string{server.URL + "/three.zip", server.URL + "/four.zip"}, media.BatchRequest{QueueID: queue, Directory: root})
+	if err = a.ResumeAll(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if gets.Load() != 0 {
+		t.Fatal("held jobs transferred before explicit start")
+	}
+	a.cancelMediaBatchOnShutdown()
+	e.Close()
+	e = downloader.New(state, root)
+	if err = e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	a = &App{engine: e}
+	if err = a.ResumeAll(); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(250 * time.Millisecond)
+	if gets.Load() != 0 {
+		t.Fatal("restart or Resume all released hold")
+	}
+	for _, r := range append(held, queued...) {
+		j, err := e.Get(r.JobID)
+		if err != nil || j.Status != "held" || j.Downloaded != 0 || j.ReviewOperationID == "" {
+			t.Fatal(j, err)
+		}
+	}
+	if err = a.StartDownloadFirst(held[0].JobID, false); err != nil {
+		t.Fatal(err)
+	}
+	waitComplete := func(id string) {
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			j, err := e.Get(id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if j.Status == "completed" {
+				data, err := os.ReadFile(j.Target)
+				if err != nil || sha256.Sum256(data) != sha256.Sum256(payload) {
+					t.Fatal(err)
+				}
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal("job didn't finish", id)
+	}
+	waitComplete(held[0].JobID)
+	for _, r := range []media.BatchReceipt{held[1], queued[0], queued[1]} {
+		j, _ := e.Get(r.JobID)
+		if j.Status != "held" {
+			t.Fatal("unrelated job started", j)
+		}
+	}
+	if _, err = a.StartQueue(queue); err != nil {
+		t.Fatal(err)
+	}
+	waitComplete(queued[0].JobID)
+	waitComplete(queued[1].JobID)
+	j, _ := e.Get(held[1].JobID)
+	if j.Status != "held" {
+		t.Fatal("manual hold was released with queue", j)
+	}
+}
+
+func TestAppDirectBatchJoinsExistingScheduleWithoutStarting(t *testing.T) {
+	var payloadGets atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			payloadGets.Add(1)
+		}
+		http.ServeContent(w, r, "file.zip", time.Time{}, bytes.NewReader([]byte("fixture")))
+	}))
+	defer server.Close()
+	root := t.TempDir()
+	e := downloader.New(filepath.Join(root, "state.json"), root)
+	if err := e.Init(); err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	a := &App{engine: e}
+	defer a.cancelMediaBatchOnShutdown()
+	q, err := e.CreateQueue("Scheduled", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.Add(downloader.AddRequest{URL: server.URL + "/seed.zip", QueueID: q}); err != nil {
+		t.Fatal(err)
+	}
+	scheduled := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	if err = e.ScheduleQueue(q, scheduled); err != nil {
+		t.Fatal(err)
+	}
+	b, err := a.StartMixedMediaBatch([]string{server.URL + "/one.zip", server.URL + "/two.zip"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for b.State != "review" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		b, err = a.MediaBatch(b.Token)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b.State != "review" {
+		t.Fatal(b)
+	}
+	req := media.BatchRequest{Choices: []media.BatchChoice{{ID: b.Items[0].ID}, {ID: b.Items[1].ID}}, Directory: root, QueueID: q, Priority: "high"}
+	p, err := a.PreviewMediaBatchRequest(b.Token, req)
+	if err != nil || len(p) != 2 || !p[0].Eligible || !p[1].Eligible {
+		t.Fatal(p, err)
+	}
+	r, err := a.ConfirmMediaBatch(b.Token, req)
+	if err != nil || len(r) != 2 {
+		t.Fatal(r, err)
+	}
+	for _, x := range r {
+		j, err := e.Get(x.JobID)
+		if err != nil || j.QueueID != q || !j.QueueHeld || j.Status != "held" || j.Priority != "high" || j.ReviewOperationID == "" {
+			t.Fatal(j, err)
+		}
+	}
+	retry, err := a.ConfirmMediaBatch(b.Token, req)
+	if err != nil || !reflect.DeepEqual(retry, r) {
+		t.Fatal(retry, err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	snap := e.Snapshot()
+	if payloadGets.Load() != 0 || len(snap.Items) != 3 || snap.Queues[0].ScheduledAt != scheduled {
+		t.Fatal("scheduled batch mutated timing or started", snap)
+	}
+}

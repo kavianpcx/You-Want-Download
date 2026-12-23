@@ -73,6 +73,8 @@
  function paintDetail(){
   const j=knownJobs.find(x=>x.id===detailID);if(!j||!detail)return;
   detail.querySelector('h2').textContent=j.title||'Media output';const body=detail.querySelector('.media-output-detail-body');
+  if(body.querySelector('.media-output-organization')?.contains(document.activeElement))return;
+  const signature=JSON.stringify([j.id,j.state,j.progress,j.error,j.receipt,window.ywdNextManualCollection?.(),sources.get(j.id)?.map(x=>[x.child.state,x.child.downloadedBytes,x.raw.status])]);if(signature===body.dataset.rendered)return;body.dataset.rendered=signature;
   body.replaceChildren(n('p',phase(j)),n('p',j.destination||''));if(j.error)body.append(n('p',j.error));
   if(j.receipt)body.append(n('p','Output: '+formatSize(j.receipt.sizeBytes||j.outputBytes)));
   const disclosure=n('details');disclosure.open=body.dataset.sourcesOpen==='true';disclosure.ontoggle=()=>body.dataset.sourcesOpen=String(disclosure.open);disclosure.append(n('summary','Source transfers'));
@@ -80,8 +82,18 @@
   if(j.sourceDirectory)disclosure.append(b('Open retained source folder',()=>window.ywdMediaJobAction({mediaOutput:j.id},'OpenMediaJobSources')));
   body.append(disclosure);
   const actions=detail.querySelector('.media-output-detail-actions');actions.replaceChildren();if(parentStatus(j)==='completed')actions.append(b('Open output',()=>window.ywdMediaJobAction({mediaOutput:j.id},'OpenMediaJobOutput'),true));else if(j.canRetry)actions.append(b('Continue processing',()=>window.ywdMediaJobAction({mediaOutput:j.id},'RetryMediaJob'),true));if(j.canCancel)actions.append(b('Cancel job',()=>window.ywdMediaJobAction({mediaOutput:j.id},'CancelMediaJob')));
+  const record=projected.find(x=>x.mediaOutput===j.id);
+  if(record){
+   const organize=n('details');organize.className='media-output-organization';organize.append(n('summary','Organize download'));
+   if(api?.SetCollectionItems&&window.ywdNextAssignCollection)organize.append(b('Add to collection…',()=>{detail.close();void window.ywdNextAssignCollection([record])}));
+   if(api?.SetCollectionItems&&window.ywdNextManualCollection?.())organize.append(b('Remove from collection',()=>{detail.close();void window.ywdNextRemoveCollectionItems([record])}));
+   if(api?.SetDownloadTags&&window.ywdNextEditTags)organize.append(b('Add tags…',()=>{detail.close();window.ywdNextEditTags([record])}));
+   if(api?.SetDownloadCategory)organize.append(b('Set category…',()=>{detail.close();const d=n('dialog');d.className='next-dialog';const input=n('input');const feedback=n('p');feedback.setAttribute('role','status');const save=b('Save category',async()=>{if(save.disabled)return;save.disabled=true;try{await call('SetDownloadCategory',[record.id],input.value.trim());d.close();report('Category saved.')}catch(e){feedback.textContent=err(e);save.disabled=false}},true);d.append(n('h2','Download category'),field('Category (empty clears it)',input),feedback,save,b('Cancel',()=>d.close()));document.body.append(d);d.addEventListener('close',()=>d.remove(),{once:true});d.showModal()}));
+   if(organize.children.length>1)body.append(organize);
+  }
+
  }
- window.ywdMediaJobDetails=item=>{detailID=item.mediaOutput;if(!detail){detail=n('dialog');detail.className='media-output-detail';const title=n('h2'),body=n('div'),actions=n('div'),feedback=n('p'),close=b('Close',()=>detail.close());body.className='media-output-detail-body';actions.className='media-output-detail-actions';feedback.setAttribute('role','status');detail.append(title,body,feedback,actions,close);document.body.append(detail)}paintDetail();if(!detail.open)detail.showModal()};
+ window.ywdMediaJobDetails=item=>{detailID=item.mediaOutput;if(!detail){detail=n('dialog');detail.className='media-output-detail';const title=n('h2'),body=n('div'),actions=n('div'),feedback=n('p'),close=b('Close',()=>detail.close());body.className='media-output-detail-body';actions.className='media-output-detail-actions';feedback.setAttribute('role','status');detail.append(title,body,feedback,actions,close);document.body.append(detail)}delete detail.querySelector('.media-output-detail-body').dataset.rendered;paintDetail();if(!detail.open)detail.showModal()};
  // Keep processing configuration available contextually, never via a Media route.
  function mountTools(){const page=document.querySelector('[data-setting-group="downloads"]')||document.querySelector('#settings-form');if(!page||!api?.MediaProcessingTools||document.querySelector('#next-media-processing-tools'))return;const container=n('details');container.className='next-tools';container.id='next-media-processing-tools';const info=n('div');container.append(n('summary','Media processing tools'),n('p','Choose trusted local FFmpeg and ffprobe executables used only for selected processing.'),info);async function tools(){try{const entries=await call('MediaProcessingTools')||[];info.replaceChildren();for(const kind of ['ffmpeg','ffprobe']){const tool=entries.find(x=>x.kind===kind);const row=n('div');row.className='next-actions';row.append(n('span',kind+(tool?.version?' '+tool.version:' · Not configured')),b('Choose '+kind,async()=>{try{await call('ChooseMediaProcessingTool',kind);await tools()}catch(e){report(err(e),'error')}}));info.append(row)}}catch(e){info.textContent=err(e)}}container.ontoggle=()=>{if(container.open)void tools()};page.append(container)}
  setTimeout(()=>{mountTools();window.ywdMediaParentsUpdate()},0);

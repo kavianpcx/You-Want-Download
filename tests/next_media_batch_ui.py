@@ -41,7 +41,7 @@ def run(page,url,design):
  # Large bounded collection: test metadata paging, explicit selection budget,
  # preserved hidden selections and exact URL deduplication (no live provider).
  page.evaluate("""()=>{fixture.resolve=(raw,token)=>({token,result:{kind:'playlist',source:'youtube',status:'metadata-only',title:'Large authorized fixture collection',collectionCount:120,enumeratedCount:50,unavailableCount:2,collectionTruncated:true,formats:[],items:Array.from({length:50},(_,i)=>({id:'id-'+i,title:'Track '+String(i+1).padStart(2,'0'),creator:'Artist '+(i+1),album:'Fixture album',url:i===3?'https://www.youtube.com/watch?v=fixture-0':'https://www.youtube.com/watch?v=fixture-'+i,availability:i===4?'private':''}))}})}""")
- page.locator('#add-dialog').evaluate('e=>e.close()');page.evaluate('window.openPastedDownloads(false)');fill_value(page.locator('#add-url'),'https://www.youtube.com/playlist?list=fixture-large');expect(page.locator('#paste-start')).to_contain_text('Configure selected media');page.locator('#paste-start').click()
+ page.locator('#next-mixed-back').click();expect(page.locator('#next-inline-mixed-region')).to_have_count(0);page.get_by_role('button',name='Close Add URLs',exact=True).click();expect(page.locator('#add-dialog')).not_to_be_visible();page.evaluate('window.openPastedDownloads(false)');fill_value(page.locator('#add-url'),'https://www.youtube.com/playlist?list=fixture-large');expect(page.locator('#paste-start')).to_contain_text('Configure selected media');page.locator('#paste-start').click()
  items=page.locator('#next-media-items');summary=page.locator('#next-media-items-summary')
  first_all=page.locator('#next-media-results').get_by_role('checkbox',name='Select this page')
  expect(items.locator('li')).to_have_count(25)

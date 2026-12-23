@@ -130,3 +130,38 @@ html[data-interface-design=v2] #add-dialog.next-inline-mixed #add-form{padding:2
 .ywd-review-timing-menu button[aria-checked=true]{font-weight:600;background:var(--hover,#3d4756)}
 .ywd-review-timing-menu[hidden],.ywd-review-timing-summary[hidden]{display:none}
 .ywd-review-timing-summary{margin:6px 0;font-size:12px}
+
+/* A compact initial/direct review; batch and media retain their own layouts. */
+#add-dialog.paste-compact-entry:not(.next-inline-media,.next-inline-mixed)[open]{
+ width:min(530px,calc(100vw - 28px));max-height:calc(100dvh - 28px);
+}
+html[data-interface-design=v2] #add-dialog.paste-compact-entry:not(.next-inline-media,.next-inline-mixed)[open]{
+ width:min(552px,calc(100vw - 32px));inline-size:min(552px,calc(100vw - 32px));
+}
+#add-dialog.paste-compact-entry .paste-heading p{display:none}
+#add-dialog.paste-compact-entry .paste-stage textarea{min-height:60px;min-block-size:60px;height:60px}
+#add-dialog .paste-direct-label{display:none;min-width:0}
+#add-dialog.paste-single-direct .paste-direct-label{display:block}
+#add-dialog.paste-single-direct .paste-url .v2-paste-add-identity> bdi{display:none}
+#add-dialog.paste-single-direct .paste-direct-name{font-weight:600;font-size:13px}
+#add-dialog.paste-single-direct .paste-direct-host{font-size:11px;color:var(--muted)}
+#add-dialog.paste-single-direct .paste-review-head,
+#add-dialog.paste-single-direct .paste-review-foot{display:none}
+#add-dialog.paste-single-direct .paste-review{margin:8px 0}
+#add-dialog.paste-single-direct .paste-defaults:empty{display:none}
+#add-dialog.paste-single-direct .next-folder-organization label:only-child{grid-column:1/-1}
+#add-dialog.paste-single-direct .next-folder-organization:has(input[hidden])>label{grid-column:1/-1}
+#add-dialog.paste-single-direct .v2-paste-add-identity:has(> .paste-direct-label):not(:has(> .paste-file-icon)){grid-template-columns:minmax(0,1fr)}
+html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-add-scroll{padding:12px 20px}
+#add-dialog.paste-single-direct :is(.paste-direct-name,.paste-direct-host){display:block;direction:ltr;unicode-bidi:isolate;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#add-dialog.paste-single-direct :is(.paste-direct-host,.paste-direct-size){display:inline;font-size:11px;color:var(--muted)}
+#add-dialog.paste-single-direct .paste-direct-size::before{content:" · "}
+#add-dialog.paste-single-direct .paste-direct-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Original's direct review gets the same real file identity in its own size. */
+#add-dialog .paste-original-direct-icon{display:none}
+#add-dialog.paste-single-direct .v2-paste-add-identity:has(.paste-original-direct-icon){display:grid;grid-template-columns:26px minmax(0,1fr);align-items:center;gap:7px;min-width:0}
+#add-dialog.paste-single-direct .paste-original-direct-icon{display:grid;place-items:center;inline-size:26px;block-size:26px}
+#add-dialog.paste-single-direct .paste-original-direct-icon :is(svg,img){inline-size:24px;block-size:24px;object-fit:contain}
+html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-paste-add-identity:has(.paste-file-icon){grid-template-columns:30px minmax(0,1fr)}
+html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-paste-add-identity .paste-file-icon{inline-size:30px;block-size:30px}
+html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-paste-add-identity .paste-file-icon :is(svg,img){inline-size:28px;block-size:28px}

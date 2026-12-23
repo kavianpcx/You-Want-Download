@@ -11,7 +11,11 @@
  const designV2=()=>document.documentElement.dataset.interfaceDesign==='v2';
  const canQueue=()=>Boolean(api?.SaveBatch);
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false, browserBatch=false;
- let captureEnvelope=null, captureCommitted=false;
+ let captureEnvelope=null, captureCommitted=false, reviewSessionActive=false;
+ // A bounded in-process guard prevents replay of a just-resolved browser event.
+ // Durable ownership remains in the backend capture receipt.
+ const finishedCaptures=new Set();
+ function rememberCapture(id){finishedCaptures.add(id);if(finishedCaptures.size>256)finishedCaptures.delete(finishedCaptures.values().next().value)}
  let timing='now', timingExplicit=false, operationID='', operationSignature='', heldPending=[];
  const draftPending=document.createElement('p');draftPending.className='ywd-review-timing-summary';draftPending.setAttribute('role','status');draftPending.hidden=true;$('paste-feedback').before(draftPending);
  const timingWrap=document.createElement('span');timingWrap.className='ywd-review-timing';
@@ -91,7 +95,7 @@
      retry.type=dismiss.type='button';
      retry.onclick=()=>{
        if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
-       clearPendingFeedback();dialog.showModal();
+       cleanupClosedReview();clearPendingFeedback();dialog.showModal();reviewSessionActive=true;
        if(!$('paste-duplicate').hidden)$('paste-duplicate-cancel').focus();
        else $('paste-start').focus();
      };
@@ -216,6 +220,15 @@
    row.check.textContent=row.media?'Configure media':'Check';
    row.check.setAttribute('aria-label',(row.media?'Configure media link ':'Check link ')+(row.index+1));
    if(row.sizeNode)row.sizeNode.textContent=row.size==null?'Unknown':formatSize(row.size);
+   if(row.directSize){row.directSize.textContent=row.size==null?'Size unknown':formatSize(row.size);}
+ }
+ function queueAdmissionRunning(q){const now=Date.now();return !q.scheduledAt&&!(q.stopAt&&Date.parse(q.stopAt)<=now)&&!(q.weeklySchedule&&!q.weeklySchedule.localTime&&Date.parse(q.weeklySchedule.nextAt)<=now)&&state.items.some(i=>i.queueId===q.id&&!i.queueHeld&&['queued','downloading'].includes(i.status));}
+ function queueTimingCaption(q){
+   if(queueAdmissionRunning(q))return 'May start immediately';
+   const nextStart=q.scheduledAt||(q.weeklySchedule?.localTime?q.weeklySchedule.nextAt:'');
+   if(nextStart)return 'Next start: '+new Date(nextStart).toLocaleString();
+   const nextStop=q.stopAt||(!q.weeklySchedule?.localTime?q.weeklySchedule?.nextAt:'');
+   return 'Starts when you start the queue'+(nextStop?' · Next stop: '+new Date(nextStop).toLocaleString():'');
  }
  function advancedEligible(){return !browserBatch&&rows.length===1&&addable(rows[0])&&!rows[0].media;}
  function remainingChecks(){return rows.filter(r=>addable(r)&&!r.media&&!r.checked);}
@@ -248,9 +261,18 @@
    input.readOnly=locked||Boolean(captureEnvelope);
    filters.hidden=!browserBatch;filters.disabled=locked;
    review.hidden=rows.length===0;
+   const singleDirect=!browserBatch&&!captureEnvelope&&rows.length===1&&addable(rows[0])&&!rows[0].media;
+   const emptyEntry=!browserBatch&&!captureEnvelope&&rows.length===0;
+   dialog.classList.toggle('paste-compact-entry',emptyEntry||singleDirect);
+   dialog.classList.toggle('paste-single-direct',singleDirect);
+   $('paste-help').textContent=singleDirect?'Optional Check contacts the server without downloading the file.':'Paste up to 200 HTTP(S) links. Preview is local; no website is contacted.';
+   folder.closest('.paste-destination').hidden=emptyEntry;
+   organization.row.hidden=emptyEntry;
+   $('paste-defaults').hidden=emptyEntry;
+
    const savingQueue=canQueue()&&timing==='queue';
    batchMode.hidden=true;arrow.disabled=locked;for(const [mode,item] of timingItems){item.setAttribute('aria-checked',String(timing===mode));item.disabled=(mode==='queue'&&!canQueue());}
-   summary.hidden=selectedRows.length===0;const q=(state.queues||[]).find(q=>q.id===queuePicker.value);summary.textContent=timing==='list'?'Ready to start manually. No transfer starts until you choose Start.':savingQueue?(q?'Queue '+q.name+' · '+(q.scheduledAt||q.weeklySchedule?.nextAt?'Next: '+new Date(q.scheduledAt||q.weeklySchedule.nextAt).toLocaleString():state.items.some(i=>i.queueId===q.id&&!i.queueHeld&&['queued','downloading'].includes(i.status))?'May start immediately':'Starts when you start the queue'):'Choose an existing queue.'):'';summary.hidden=!summary.textContent;
+   summary.hidden=selectedRows.length===0;const q=(state.queues||[]).find(q=>q.id===queuePicker.value);summary.textContent=timing==='list'?'Ready to start manually. No transfer starts until you choose Start.':savingQueue?(q?'Queue '+q.name+' · '+queueTimingCaption(q):'Choose an existing queue.'):'';summary.hidden=!summary.textContent;
    advanced.hidden=!advancedEligible()||savingQueue;
    if(advanced.hidden)advanced.open=false;
    for(const field of advanced.querySelectorAll('input,select'))field.disabled=locked||advanced.hidden;
@@ -268,7 +290,7 @@
    $('paste-now').disabled=locked;
    queueChoice.disabled=locked||!api?.SaveBatch;
    syncCustomSelect(queuePicker);
-   buttonStart.disabled=locked||parsing||selectedRows.length===0||(files.length>0&&((savingQueue&&noQueue)||!organization.valid()));organization.render();organization.row.querySelector('p').hidden=organization.mode.value==='direct'&&!folderOverride&&separateInstallerFolder;organization.setDisabled(locked);
+   buttonStart.disabled=locked||parsing||selectedRows.length===0||(files.length>0&&((savingQueue&&noQueue)||!organization.valid()));organization.render();organization.row.querySelector('p').hidden=organization.mode.value==='direct'&&(singleDirect||(!folderOverride&&separateInstallerFolder));organization.setDisabled(locked);
    buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
    const scheduled=timing==='now'&&!captureEnvelope&&!savingQueue&&advancedEligible()&&$('add-schedule').value;
    const n=files.length;
@@ -322,14 +344,17 @@
      info.append(filename);
      badge=el('span','paste-file-kind',ext?`${ext} · ${labels[type]}`:labels[type]);badge.title=badge.textContent;
    }
-   if(!browserBatch&&designV2()){
+   if(!browserBatch){
      let name='';
      try{name=decodeURIComponent(new URL(row.url).pathname.split('/').pop()||'');}catch{}
      name=name.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'');
-     if(name){
-       const identity=el('span','v2-paste-add-identity'),fileGlyph=el('span','paste-file-icon');
-       renderFileTypeIcon(fileGlyph,name,fileType(name));identity.append(fileGlyph,url);info.append(identity);
-     }else info.append(url);
+     const identity=el('span','v2-paste-add-identity'),fileGlyph=el('span','paste-file-icon');
+     const directLabel=el('span','paste-direct-label');
+     let host='';try{host=new URL(row.url).hostname}catch{}
+     const filename=el('span','paste-direct-name',name||'Download link'),source=el('span','paste-direct-host',host);
+     directLabel.title=row.url;row.directSize=el('span','paste-direct-size');directLabel.append(filename,source,row.directSize);
+     if(name){renderFileTypeIcon(fileGlyph,name,fileType(name));fileGlyph.setAttribute('aria-hidden','true');if(!designV2())fileGlyph.classList.add('paste-original-direct-icon');identity.append(fileGlyph);}
+     identity.append(url,directLabel);info.append(identity);
    }else info.append(url);
    info.append(row.detail);
    row.chip=el('span','paste-status');
@@ -426,14 +451,31 @@
      }
    }
  }
- const pendingImport=document.createElement('button');pendingImport.type='button';pendingImport.className='secondary-btn';pendingImport.hidden=true;pendingImport.onclick=()=>{if(dialog.open||!heldPending.length)return;const next=heldPending.shift();pendingImport.hidden=!heldPending.length;void open(...next)};dialog.before(pendingImport);
- const close=()=>{if(!submitting&&!choosing&&!window.ywdMediaBatchSubmitting?.())dialog.close();};
+ const pendingImport=document.createElement('button');pendingImport.type='button';pendingImport.className='secondary-btn';pendingImport.hidden=true;pendingImport.onclick=()=>{if(dialog.open||submitting||window.ywdMediaBatchSubmitting?.()||!heldPending.length)return;const next=heldPending.shift();pendingImport.hidden=!heldPending.length;void open(...next)};dialog.before(pendingImport);
+ function cleanupClosedReview(){
+   // Native dialog close dispatch is asynchronous. Finalize the closed session
+   // before a new showModal can overwrite its capture envelope or timers.
+   if(dialog.open||!reviewSessionActive)return;
+   reviewSessionActive=false;
+   if(heldPending.length){pendingImport.hidden=false;pendingImport.textContent=heldPending.length+' browser import'+(heldPending.length>1?'s':'')+' waiting — Review';}
+   clearTimeout(timer);generation++;currentCheck=null;parsing=false;
+   const canceled=captureEnvelope,committed=captureCommitted;
+   captureEnvelope=null;captureCommitted=false;captureSettings.hidden=true;
+   if(canceled){
+     rememberCapture(canceled.requestId);
+     if(!committed&&!submitting&&api?.CancelBrowserCapture)void api.CancelBrowserCapture(canceled.requestId).catch(e=>{finishedCaptures.delete(canceled.requestId);report(e?.message||String(e))});
+   }
+ }
+ const close=()=>{if(!submitting&&!choosing&&!window.ywdMediaBatchSubmitting?.()){dialog.close();cleanupClosedReview()}};
  async function open(forceClipboard=false,browserUrl='',browserRows=null,capture=null){
    if(window.ywdMiniRestore)await window.ywdMiniRestore();
+   cleanupClosedReview();
+   if(capture&&(finishedCaptures.has(capture.requestId)||heldPending.some(entry=>entry[3]?.requestId===capture.requestId)))return true;
    if(dialog.open){if(browserUrl||browserRows){if(capture&&(captureEnvelope?.requestId===capture.requestId||heldPending.some(entry=>entry[3]?.requestId===capture.requestId)))return true;heldPending.push([forceClipboard,browserUrl,browserRows,capture]);draftPending.hidden=false;draftPending.textContent=heldPending.length+' browser import'+(heldPending.length>1?'s':'')+' waiting separately. Finish this review first.';return true}if(!lockAll())input.focus();return false;}
-   if(submitting)return false;
+   if(submitting||window.ywdMediaBatchSubmitting?.())return false;
    if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
-   clearPendingFeedback();
+   window.ywdResetClosedInlineMedia?.();window.ywdResetClosedBatchReview?.();
+   clearPendingFeedback();duplicateAction='';renameFrom=null;hideDuplicate();
    captureEnvelope=capture;captureCommitted=false;captureSettings.hidden=!capture;capturePriority.value='normal';if(capture){captureInfo.textContent='Review this download once in You Want Download. Cancel leaves it unstarted.'+(capture.length?' Reported size: '+formatSize(capture.length)+'.':'')}
    browserBatch=Array.isArray(browserRows);
    browserReview=Boolean(browserUrl||browserRows);
@@ -459,7 +501,7 @@
    currentCheck=null;submitting=choosing=false;
    resetAdvanced();parsing=false;feedback('');sync();
    const token=++generation;
-   dialog.showModal();resetRules();if(captureEnvelope){ruleRegion.hidden=true;capturePriority.focus();$('add-schedule').closest('label').hidden=true}else { $('add-schedule').closest('label').hidden=false;if(!browserBatch)input.focus();}
+   dialog.showModal();reviewSessionActive=true;resetRules();if(captureEnvelope){ruleRegion.hidden=true;capturePriority.focus();$('add-schedule').closest('label').hidden=true}else { $('add-schedule').closest('label').hidden=false;if(!browserBatch)input.focus();}
    if(browserRows){
      input.value=browserRows.map(row=>row.url).join('\n');
      rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=false;return row});
@@ -539,13 +581,7 @@
  };
  dialog.addEventListener('click',e=>{if(e.target===dialog)close()});
  dialog.addEventListener('cancel',e=>{if(submitting||choosing||window.ywdMediaBatchSubmitting?.())e.preventDefault()});
- dialog.addEventListener('close',()=>{
-   // A previous close event can be queued when the keyboard immediately reopens the dialog.
-   if(dialog.open)return;
-   if(heldPending.length){pendingImport.hidden=false;pendingImport.textContent=heldPending.length+' browser import'+(heldPending.length>1?'s':'')+' waiting — Review';}
-   clearTimeout(timer);generation++;currentCheck=null;parsing=false;
-   const canceled=captureEnvelope;captureEnvelope=null;captureSettings.hidden=true;if(canceled&&!captureCommitted&&!submitting&&api?.CancelBrowserCapture)void api.CancelBrowserCapture(canceled.requestId).catch(e=>report(e?.message||String(e)));
- });
+ dialog.addEventListener('close',cleanupClosedReview);
  dialog.querySelectorAll('[data-paste-dismiss]').forEach(button=>button.addEventListener('click',close));
  input.addEventListener('input',scheduleReview);
  $('add-schedule').addEventListener('input',sync);
@@ -570,7 +606,7 @@
  function renderDestination(){
    folder.value=folderOverride||savedFolder;
    folder.title=folder.value;organization.render();
-   $('paste-defaults').textContent=folderOverride?'Different folder for this operation only.':separateInstallerFolder?'Installers use their saved folder.':'Using saved download folder.';
+   $('paste-defaults').textContent=folderOverride?'For this download only.':separateInstallerFolder?'Installers use their saved folder.':'';
  }
  $('paste-reset-folder').addEventListener('click',()=>{folderOverride='';organization.reset();renderDestination();sync();$('browse-directory').focus()});
  $('browse-directory').addEventListener('click',async()=>{
@@ -583,7 +619,7 @@
  const duplicateBox=$('paste-duplicate');
  let duplicateAction='',duplicateID='',duplicateURL='',renameFrom=null;
  const hideDuplicate=()=>{duplicateBox.hidden=true;duplicateID='';duplicateURL='';};
- dialog.addEventListener('close',()=>{if(submitting||dialog.open)return;duplicateAction='';renameFrom=null;hideDuplicate();});
+
  form.addEventListener('input',hideDuplicate);
  $('paste-duplicate-cancel').onclick=()=>{hideDuplicate();$('paste-start').focus();};
  $('paste-duplicate-keep').onclick=()=>{duplicateAction='keep';form.requestSubmit();duplicateAction='';};
@@ -614,7 +650,7 @@
    const media=selectedMedia(),picked=selectedFiles();
    if(media.length>1||(picked.length&&media.length)){
      if(!organization.valid()||(canQueue()&&queueChoice.checked&&!queuePicker.value))return;
-     const options={timing:window.ywdReviewTiming(),directory:effectiveDirectory()||folder.value.trim(),queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',queues:(state.queues||[]).filter(q=>!q.scheduledAt&&!q.weeklySchedule&&!q.stopAt).map(q=>({id:q.id,name:q.name})),
+     const options={timing:window.ywdReviewTiming(),directory:effectiveDirectory()||folder.value.trim(),queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',queues:(state.queues||[]).map(q=>({id:q.id,name:q.name,scheduledAt:q.scheduledAt,weeklySchedule:q.weeklySchedule,stopAt:q.stopAt,running:queueAdmissionRunning(q)})),
        onAccepted:urls=>{if(generation!==token||!dialog.open)return;const accepted=new Set(urls);for(const row of rows)if(accepted.has(row.url)){row.status='submitted';row.selected=false;}sync();},
        onBack:()=>{if(dialog.open&&generation===token){sync();buttonStart.focus();}}};
      if(!window.ywdMixedBatchOpen?.(selectedRows().map(r=>r.url),options))feedback('Mixed review unavailable. Retry after finishing the current media inspection; no downloads were started.',true);

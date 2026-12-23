@@ -383,3 +383,9 @@ html[data-interface-design=v2] #add-dialog.next-inline-mixed[open]{width:min(840
 @media(max-width:600px){#next-inline-media-region .next-media-choice-grid>.next-field{grid-template-columns:minmax(0,1fr);gap:4px}.next-choice-options>button{padding-inline:6px}}
 .next-media-timing-menu{display:grid;gap:6px;position:absolute;inset-inline-end:0;bottom:100%;width:180px;background:var(--panel);border:1px solid var(--border);padding:8px;z-index:5;box-shadow:0 6px 16px #0003}
 .next-media-timing-menu>button{text-align:start}
+.next-batch-footer .next-batch-timing-reason{flex:1 0 100%;font-size:12px;color:var(--muted);margin:0}
+.next-batch-footer .next-batch-timing-reason:empty{display:none}
+.next-batch-footer .next-field{flex:1 0 100%;display:flex;align-items:center;gap:8px;margin:0}
+.next-batch-footer .next-field select{flex:1}
+.next-batch-footer .next-field[hidden]{display:none}
+.next-batch-footer .next-media-timing-menu{bottom:100%;z-index:10}

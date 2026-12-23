@@ -216,15 +216,7 @@ func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, e
 				return errors.New("queue not found")
 			}
 			position = e.queueLastPositionLocked(arg.QueueID)
-			q := e.queues[idx]
-			if q.ScheduledAt == "" && !dueAt(q.StopAt, time.Now()) {
-				for _, existing := range e.jobs {
-					if existing.QueueID == arg.QueueID && !existing.QueueHeld && (existing.Status == "downloading" || existing.Status == "queued") {
-						queueRunning = true
-						break
-					}
-				}
-			}
+			queueRunning = e.queueAdmissionRunningLocked(idx, time.Now())
 		}
 		for index, row := range rows {
 			dir := arg.Directory
@@ -272,4 +264,21 @@ func (e *Engine) AddReviewedDownloads(arg ReviewedDownloadsRequest) ([]string, e
 	e.broadcast()
 	e.kick()
 	return ids, nil
+}
+
+// Existing queue admission never releases the queue or changes its schedule.
+// A future trigger or a due stop remains authoritative. Otherwise a queue
+// with released work can accept a new eligible member within its limits.
+// Caller holds the engine lock and has validated the queue index.
+func (e *Engine) queueAdmissionRunningLocked(index int, now time.Time) bool {
+	q := e.queues[index]
+	if q.ScheduledAt != "" || dueAt(q.StopAt, now) || (q.WeeklySchedule != nil && q.WeeklySchedule.LocalTime == "" && dueAt(q.WeeklySchedule.NextAt, now)) {
+		return false
+	}
+	for _, existing := range e.jobs {
+		if existing.QueueID == q.ID && !existing.QueueHeld && (existing.Status == "downloading" || existing.Status == "queued") {
+			return true
+		}
+	}
+	return false
 }

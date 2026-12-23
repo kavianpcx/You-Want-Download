@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
@@ -22,8 +23,11 @@ const nativeReviewArgument = "--ywd-private-browser-review"
 const reviewFrameMax = 2 << 20
 
 type reviewQueue struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	NextStart string `json:"nextStart,omitempty"`
+	NextStop  string `json:"nextStop,omitempty"`
+	MayStart  bool   `json:"mayStart,omitempty"`
 }
 type reviewInput struct {
 	DefaultTiming string        `json:"defaultTiming,omitempty"`
@@ -149,10 +153,34 @@ func prepareNativeReview(links []string, state downloader.Snapshot) (reviewInput
 			model.Directory = state.Settings.ProgramsDirectory
 		}
 	}
+	now := time.Now()
+	due := func(raw string) bool {
+		at, err := time.Parse(time.RFC3339Nano, raw)
+		return err == nil && !now.Before(at)
+	}
 	for _, q := range state.Queues {
-		if q.ScheduledAt == "" && q.StopAt == "" && q.WeeklySchedule == nil && len(model.Queues) < 200 {
-			model.Queues = append(model.Queues, reviewQueue{q.ID, q.Name})
+		if len(model.Queues) >= 200 {
+			break
 		}
+		entry := reviewQueue{ID: q.ID, Name: q.Name, NextStart: q.ScheduledAt, NextStop: q.StopAt}
+		if w := q.WeeklySchedule; w != nil {
+			if w.LocalTime == "" {
+				if entry.NextStop == "" {
+					entry.NextStop = w.NextAt
+				}
+			} else if entry.NextStart == "" {
+				entry.NextStart = w.NextAt
+			}
+		}
+		if q.ScheduledAt == "" && !due(q.StopAt) && !(q.WeeklySchedule != nil && q.WeeklySchedule.LocalTime == "" && due(q.WeeklySchedule.NextAt)) {
+			for _, job := range state.Items {
+				if job.QueueID == q.ID && !job.QueueHeld && (job.Status == "downloading" || job.Status == "queued") {
+					entry.MayStart = true
+					break
+				}
+			}
+		}
+		model.Queues = append(model.Queues, entry)
 	}
 	return model, nil
 }

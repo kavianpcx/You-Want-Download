@@ -48,6 +48,7 @@ type BatchChoice struct {
 	FormatID string `json:"formatId,omitempty"`
 }
 type BatchRequest struct {
+	Hold            bool          `json:"hold,omitempty"`
 	QueueID         string        `json:"queueId,omitempty"`
 	ExactHeight     int           `json:"exactHeight,omitempty"`
 	Choices         []BatchChoice `json:"choices"`
@@ -75,6 +76,9 @@ type BatchReceipt struct {
 	Message string `json:"message,omitempty"`
 }
 type BatchAdmission struct {
+	Hold            bool
+	OperationID     string
+	Format          Format
 	Direct          bool
 	QueueID         string
 	GroupID         string
@@ -471,7 +475,7 @@ func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice, exact ...int
 			p.FileName = plan.FileName
 			p.SizeBytes = plan.SizeBytes
 			p.Eligible = true
-			adm = BatchAdmission{Plan: plan, Identity: identity, GroupID: b.groupID, GroupName: b.collectionName, GroupIndex: it.Position, GroupTotal: len(choices)}
+			adm = BatchAdmission{Plan: plan, Format: format, Identity: identity, GroupID: b.groupID, GroupName: b.collectionName, GroupIndex: it.Position, GroupTotal: len(choices)}
 			if b.mixed {
 				adm.GroupID = ""
 				adm.GroupName = ""
@@ -577,6 +581,9 @@ func (b *Batch) Preview(preset Preset, choices []BatchChoice) ([]BatchPreview, e
 	return previews, e
 }
 func (b *Batch) configureLocked(req BatchRequest, previews []BatchPreview, admissions []BatchAdmission) error {
+	if req.Hold && req.QueueID != "" {
+		return errors.New("choose only one timing mode")
+	}
 	if req.Priority != "" && req.Priority != "low" && req.Priority != "normal" && req.Priority != "high" {
 		return errors.New("invalid download priority")
 	}
@@ -657,6 +664,16 @@ func (b *Batch) configureLocked(req BatchRequest, previews []BatchPreview, admis
 			previews[i].Eligible = false
 			previews[i].Message = "Resolved media URLs may expire; choose Start now, or select files only for the queue."
 		}
+		if req.Hold && !admissions[i].Direct && previews[i].Eligible {
+			p, f := admissions[i].Plan, admissions[i].Format
+			u, err := url.Parse(p.SourceURL)
+			if !f.CanHold || p.Source != "wikimedia" || p.FormatID != "original" || p.PublisherSHA1 == "" || p.MediaID == "" || p.SizeBytes <= 0 || err != nil || u.Scheme != "https" || !strings.EqualFold(u.Hostname(), "commons.wikimedia.org") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+				previews[i].Eligible = false
+				previews[i].Message = "This representation cannot be safely resolved again at start. Select a verified publisher original or choose Download now."
+			}
+		}
+		admissions[i].Hold = req.Hold
+		admissions[i].OperationID = fmt.Sprintf("batch-%x", sha256.Sum256([]byte(b.token+"\x00"+previews[i].ID)))
 		admissions[i].QueueID = req.QueueID
 		admissions[i].Directory = directory
 		admissions[i].Priority = req.Priority

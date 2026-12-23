@@ -13,7 +13,7 @@
  timingMenu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeTiming();timingArrow.focus()}else if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();const a=[...timingMenu.children];a[(a.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus()}});
  split.append(timingArrow,timingMenu);withQueue.closest('label').hidden=true;
  const picker=byId('queue-picker'), queueHint=byId('queue-hint'), cancel=byId('cancel'), feedback=byId('feedback');
- let directory='', busy=false,mounting=true,closed=false;
+ let directory='', busy=false,mounting=true,closed=false,queueEntries=[];
  window.addEventListener('pagehide',()=>{closed=true;},{once:true});
  const checks=[], entries=[];
  let modernGroups=[],sizeSummary=null,captureSize=0,singleDirect=false,organization=null;
@@ -122,6 +122,8 @@
    for(const c of [folder,hiding,navigation,images,...checks,byId('capture-folder-reset'),byId('capture-browser-fallback'),byId('capture-priority'),...document.querySelectorAll('#capture-advanced input')])c.disabled=busy;
    byId('queue-options').hidden=!toQueue||!picker.value;
    queueHint.hidden=!toQueue;
+   const selectedQueue=queueEntries.find(q=>q.id===picker.value);
+   queueHint.textContent=selectedQueue?(selectedQueue.mayStart?'May start immediately.':selectedQueue.nextStart?'Next start: '+new Date(selectedQueue.nextStart).toLocaleString():('Queued files wait until you start the queue.'+(selectedQueue.nextStop?' Next stop: '+new Date(selectedQueue.nextStop).toLocaleString():''))):'Create a queue in Queues first.';
    picker.disabled=busy||!toQueue||!picker.value;
    withQueue.disabled=busy;
  };
@@ -217,7 +219,8 @@
    }else files.append(fragment);
    finishLoading();
    feedback.textContent='';
-   for(const q of model.queues)picker.add(new Option(q.name,q.id));
+   queueEntries=model.queues;
+   for(const q of queueEntries)picker.add(new Option(q.name,q.id));
    if(!model.queues.length){picker.add(new Option('No queues', ''));queueHint.textContent='Create a queue in Queues first.';}
    if(capture)byId('capture-browser-fallback').onclick=async()=>{if(busy)return;busy=true;sync();try{await api.ReleaseCapture();await api.Close()}catch(e){feedback.textContent=String(e?.message||e);busy=false;sync()}};
    const folderLabel=byId('directory');

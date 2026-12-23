@@ -223,9 +223,9 @@ def run(exe,out):
                         assert planned is not None,'External publisher original unavailable after three pre-admission reviews; mixed actual media confirmation not verified'
                         case['planned_media_output']=planned.window_text()
                         shot('02a-original-output-preview')
-                        focus_native(w,'Start 5 downloads',timeout=40)
+                        focus_native(w,'Download 5 now',timeout=40)
                         assert_no_admission(db,download,server);assert not list(other.iterdir());shot('02-final-confirmation')
-                        focus_native(w,'Start 5 downloads');send_keys('{ENTER}',pause=.12)
+                        focus_native(w,'Download 5 now');send_keys('{ENTER}',pause=.12)
                         trace=[]
                         def complete():
                             rows=read_shared_json(db)['items']

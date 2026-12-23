@@ -57,7 +57,7 @@ type Input struct {
 // Job is the subset of download state needed by this module; the downloader
 // remains the authoritative source of every field.
 type Job struct {
-	ID, FileName, URL, Status        string
+	ID, FileName, Title, URL, Status string
 	Held                             bool
 	Total                            *int64
 	CreatedAt, CompletedAt, FailedAt string
@@ -529,7 +529,7 @@ func matches(j Job, r Rule, category, query string) bool {
 	if len(r.FileTypes) > 0 && !contains(r.FileTypes, category) {
 		return false
 	}
-	if query != "" && !strings.Contains(strings.ToLower(j.FileName+" "+j.URL), query) {
+	if query != "" && !strings.Contains(strings.ToLower(j.FileName+" "+j.Title+" "+j.URL), query) {
 		return false
 	}
 	return true

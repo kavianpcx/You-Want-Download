@@ -106,7 +106,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             mixed.locator('summary').filter(has_text='More options').click()
             mixed.get_by_role('combobox',name='Existing files').select_option('keep')
             mixed.get_by_role('button',name='Preview selected formats').click()
-            confirm=mixed.get_by_role('button',name='Start 4 downloads')
+            confirm=mixed.get_by_role('button',name='Download 4 now')
             expect(confirm).to_be_enabled()
             expect(mixed.get_by_role('status')).to_contain_text('2 files · 2 media')
             assert page.evaluate('() => fixture.mixedConfirmations.length')==0
