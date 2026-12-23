@@ -38,6 +38,9 @@
      syncSchedulePreview();
    });
    field.addEventListener('keydown',event=>{
+     // A clock accepts text/minute navigation only. Enter is not a request
+     // to start a queue or save a draft.
+     if(event.key==='Enter'){event.preventDefault();event.stopPropagation();return;}
      if(!['ArrowUp','ArrowDown'].includes(event.key)||!valid(field.value))return;
      event.preventDefault();
      const [h,m]=field.value.split(':').map(Number),value=Math.max(0,Math.min(1439,h*60+m+(event.key==='ArrowUp'?1:-1)*(event.shiftKey?15:1)));
@@ -80,7 +83,7 @@
  // 380px for the schedule, and the 16px separation (not screen width).
  const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&work.clientWidth>=956||
    manager.classList.contains('queue-original-page')&&matchMedia('(min-width:1280px)').matches;
- let currentTab=0;
+ let currentTab=1;
  const draftByQueue=new Map();
  const queueViewByID=new Map();
  const sectionHeadings=queueTabs.map((tab,i)=>{
@@ -103,8 +106,8 @@
    manager.dataset.queueTab=index===1?'files':'schedule';
    const showSections=split&&manager.classList.contains('queue-original-page');
    const tabList=byId('queue-tabs');
-   // Files precedes Schedule in Premium V2; Original retains classic order.
-   if(modern&&tabList.firstElementChild!==queueTabs[1])tabList.prepend(queueTabs[1]);
+   // Both interfaces open the file list first; preserve true schedule targets.
+   if(tabList.firstElementChild!==queueTabs[1])tabList.prepend(queueTabs[1]);
    tabList.hidden=split;
    queueTabs.forEach((tab,i)=>{
      tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=i===index?0:-1;
@@ -120,10 +123,11 @@
    if(focus)queueTabs[index].focus();
  }
  queueTabs.forEach((tab,i)=>{
-   tab.onclick=()=>showTab(i);
+   tab.onclick=()=>{if(currentTab!==i)setFeedback(manager,'');showTab(i);};
    tab.onkeydown=event=>{
      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
      event.preventDefault();
+     setFeedback(manager,'');
      const visualOrder=[...byId('queue-tabs').children].map(t=>queueTabs.indexOf(t));
      showTab(event.key==='Home'?visualOrder[0]:event.key==='End'?visualOrder.at(-1):1-i,true);
    };
@@ -146,6 +150,8 @@
  originalPicker.id='original-queue-picker';
  originalPicker.setAttribute('data-native-select','');
  originalPicker.setAttribute('aria-label','Select queue');
+ const originalSingleName=el('span','original-single-queue-name');
+ originalSingleName.tabIndex=-1;originalSingleName.dir='auto';originalSingleName.setAttribute('data-no-translate','');
  const originalRename=el('button','icon-btn original-queue-picker-action');
  const originalDelete=el('button','icon-btn original-queue-picker-action original-queue-picker-delete');
  for(const [button,label,glyph] of [[originalRename,'Rename queue','queue-edit'],[originalDelete,'Delete queue','queue-trash']]){
@@ -162,13 +168,17 @@
  });
  originalRename.onclick=()=>{const q=currentQueue();if(!busy&&q){const open=createForm.hidden||renameID!==q.id;toggleCreate(open,q);if(!open)originalRename.focus();}};
  originalDelete.onclick=()=>{const q=currentQueue();if(!busy&&q){toggleCreate(false);promptDelete(q);}};
- originalPickerWrap.append(originalPicker,originalRename,originalDelete);queueList.before(originalPickerWrap);
+ originalPickerWrap.append(originalPicker,originalSingleName,originalRename,originalDelete);queueList.before(originalPickerWrap);
  function refreshOriginalPicker(){
    const q=currentQueue(), key=JSON.stringify(available.map(item=>[item.id,item.name]));
    if(originalPicker.dataset.key!==key){
      originalPicker.dataset.key=key;originalPicker.replaceChildren(...available.map(item=>{const entry=option(item.id,item.name);entry.setAttribute('data-no-translate','');return entry;}));
    }
    originalPicker.value=q?.id||'';originalPicker.title=q?.name||'Select queue';
+   // A switcher is a choice only when there are two or more queues.
+   originalPicker.hidden=available.length<2;
+   originalSingleName.hidden=available.length!==1;
+   originalSingleName.textContent=q?.name||'';originalSingleName.title=q?.name||'';
    originalPicker.disabled=busy||!q;
    originalRename.disabled=busy||!q||!api?.RenameQueue;originalDelete.disabled=busy||!q||!api?.DeleteQueue;
    for(const [button,label] of [[originalRename,'Rename queue'],[originalDelete,'Delete queue']]){
@@ -188,7 +198,7 @@
      const strip=byId('v3-queue-strip');
      return (strip&&!strip.hidden&&strip.querySelector('[aria-selected=true]'))||byId('queue-selected-name');
    }
-   return compactOriginal()&&!originalPickerWrap.hidden?originalPicker:(queueRows.get(managerPicker.value)?.button||newQueue);
+   return compactOriginal()&&!originalPickerWrap.hidden?(originalPicker.hidden?originalSingleName:originalPicker):(queueRows.get(managerPicker.value)?.button||newQueue);
  }
  function revealSelectedQueue(strip,button=strip.querySelector('[aria-selected=true]')){
    if(strip.hidden||!button)return;
@@ -321,7 +331,7 @@
    const from=managerPicker.value;
    if(from){
      queueViewByID.set(from,{tab:currentTab,scroll:manager.querySelector('.scheduler-grid').scrollTop,filesScroll:manager.querySelector('.queue-table-scroll').scrollTop,scheduleScroll:manager.querySelector('.v2-queue-schedule-scroll')?.scrollTop||0});
-     if(savedScheduleDraft!==scheduleDraftKey())draftByQueue.set(from,{base:savedScheduleDraft,repeat:scheduleMode.checked,start:startEnabled.checked,stop:endEnabled.checked,clock:scheduleTime.value,end:endTime.value,date:scheduleDate.value,days:dayInputs.map(x=>x.checked)});
+     if(savedScheduleDraft!==scheduleDraftKey())draftByQueue.set(from,readScheduleDraft());
      else draftByQueue.delete(from);
    }
  }
@@ -348,7 +358,7 @@
    autoDate.hidden=!date;
    autoDate.style.display=date?'':'none';
    updateOnceNote();
-   if(savedScheduleDraft)updateScheduleDraft();
+   if(savedScheduleDraft)syncSchedulePreview();
  }
  function updateOnceNote(){
    const note=byId('queue-once-default-note');
@@ -516,7 +526,8 @@
    const times=previewEdges.map(edge=>edge.toggle.checked?edge.clock.value:'');
    const [a,b]=times.map(time=>time?minutes(time):null);
    updateScheduleDraft();
-   const key=times.join('|')+'|'+busy;
+   const selectedDays=dayInputs.filter(x=>x.checked).map(x=>Number(x.value));
+   const key=JSON.stringify([times,busy,scheduleMode.checked,selectedDays,scheduleDate.value,document.documentElement.lang]);
    if(key===schedulePreviewKey)return;
    schedulePreviewKey=key;
    const overnight=a!==null&&b!==null&&b<a;
@@ -544,12 +555,30 @@
      handle.setAttribute('aria-valuenow',String(offset));
      handle.setAttribute('aria-valuetext',times[i]);
    }
-   byId('queue-timeline-next').hidden=!overnight;
+   const overnightLabel=byId('queue-timeline-next');
+   overnightLabel.hidden=!overnight;
+   if(overnight){
+     const dayLabel=n=>new Intl.DateTimeFormat(document.documentElement.lang||'en',{weekday:'short',timeZone:'UTC'}).format(new Date(Date.UTC(2023,0,1+n)));
+     const day=scheduleMode.checked&&selectedDays.length===1?selectedDays[0]:!scheduleMode.checked&&scheduleDate.value?new Date(scheduleDate.value+'T12:00').getDay():null;
+     // Keep the generic localized label separate from the locale's actual
+     // weekday/time values. A multi-day repeat has no single weekday pair.
+     const value=day===null?'':dayLabel(day)+' '+times[0]+' → '+dayLabel((day+1)%7)+' '+times[1];
+     let label=overnightLabel.querySelector('[data-overnight-label]');
+     if(!label){
+       label=el('bdi','queue-overnight-days');label.dir='ltr';label.dataset.overnightLabel='';label.setAttribute('data-no-translate','');
+       overnightLabel.replaceChildren(el('span','','Next day'),label);
+     }
+     label.hidden=!value;label.textContent=value;
+   }
    schedulePreview.hidden=a===null&&b===null;
  }
  let savedScheduleDraft='';
  const scheduleDraftKey=()=>!startEnabled.checked&&!endEnabled.checked?'manual':JSON.stringify([scheduleMode.checked,startEnabled.checked?scheduleTime.value:'',endEnabled.checked?endTime.value:'',
    scheduleMode.checked?'':scheduleDate.value,scheduleMode.checked?dayInputs.filter(x=>x.checked).map(x=>x.value):[]]);
+ function readScheduleDraft(){
+   return {base:savedScheduleDraft,repeat:scheduleMode.checked,start:startEnabled.checked,stop:endEnabled.checked,clock:scheduleTime.value,end:endTime.value,date:scheduleDate.value,days:dayInputs.map(x=>x.checked)};
+ }
+ let manualOperationDraft=null;
  const nextOccurrence=el('p','queue-note queue-next-occurrence');
  nextOccurrence.id='queue-next-occurrence';nextOccurrence.hidden=true;
  autoDateNote.after(nextOccurrence);
@@ -578,10 +607,15 @@
  // both endpoints are disabled the timeline is hidden; keep validation
  // visible outside it instead.
  schedulePreview.querySelector('.queue-timeline-key').append(draftStatus);
+ const manualMode=el('p','queue-note queue-manual-mode','Manual');
+ manualMode.id='queue-manual-mode';manualMode.hidden=true;schedulePreview.before(manualMode);
  const savedSummary=byId('queue-current');
  const savedCaption=el('strong','queue-saved-caption','Saved schedule');
  const savedValue=el('span','queue-saved-value');
  savedSummary.replaceChildren(savedCaption,savedValue);
+ const startPolicy=el('p','queue-note queue-start-policy','Start now does not save this draft. Saved stops and weekly rules still apply.');
+ startPolicy.id='queue-start-policy';startPolicy.hidden=true;
+ savedSummary.after(startPolicy);
  const liveNotice=el('p','queue-note','Scheduled starts require the app to be open and awake.');
  byId('queue-timezone').parentElement.after(liveNotice);
  const policy=el('details','queue-schedule-policy');
@@ -606,17 +640,31 @@
    draftStatus.dataset.invalid=String(!!(sameTime||noDays||invalidClock||occurrenceError));
    const activeTab=byId('v3-queue-strip')?.querySelector('[aria-selected=true]');
    if(activeTab){activeTab.dataset.dirty=String(changed);activeTab.setAttribute('aria-label',activeTab.textContent+(changed?' — Unsaved changes':''));}
-   const button=byId('queue-set');
+   manager.dataset.scheduleDirty=String(changed);
+   const button=byId('queue-set'), start=byId('queue-start'), stop=byId('queue-stop');
+   start.classList.toggle('primary-btn',!changed&&!start.hidden);
+   start.classList.toggle('secondary-btn',changed||start.hidden);
+   stop.classList.toggle('primary-btn',!changed&&!stop.hidden);
+   stop.classList.toggle('secondary-btn',changed||stop.hidden);
+   const label=changed?'Start now':start.dataset.cleanCaption||'Start selected queue';
+   if(start.dataset.caption!==label){start.dataset.caption=label;byId('queue-start-label').textContent=label;}
+   start.title=changed?'Start now without saving changes. A saved one-time start is consumed; saved stops and weekly rules remain.':'Start the selected queue now';
+   startPolicy.hidden=!changed||start.hidden||start.disabled;
+   if(!startPolicy.hidden)start.setAttribute('aria-describedby',startPolicy.id);else start.removeAttribute('aria-describedby');
    if(button){
+     button.classList.toggle('primary-btn',changed);
+     button.classList.toggle('secondary-btn',!changed);
+
      const unavailable=!currentQueue()||sameTime||noDays||invalidClock||!!occurrenceError||!changed||(!enabled&&!currentQueue()?.scheduledAt&&!currentQueue()?.stopAt&&!currentQueue()?.weeklySchedule)||(!scheduleMode.checked&&startEnabled.checked&&!jobs.some(j=>j.queueId===managerPicker.value&&j.queueHeld))||(enabled&&scheduleMode.checked&&!api?.ScheduleQueueWeekly);
      button.disabled=busy||unavailable;button.dataset.draftReady=String(!unavailable);
    }
  }
- for(const day of dayInputs)day.addEventListener('change',updateScheduleDraft);
+ for(const day of dayInputs)day.addEventListener('change',syncSchedulePreview);
  function updateScheduleMode(){
    const repeat=scheduleMode.checked;
    byId('queue-timezone').textContent=scheduleTimeZone();
    const settingTime=startEnabled.checked||endEnabled.checked;
+   manualMode.hidden=settingTime;
    const date=byId('queue-once-fields'), days=byId('queue-repeat-fields');
    const detail=!startEnabled.checked&&endEnabled.checked?endDetail:startDetail;
    if(date.parentElement!==detail)detail.append(date);
@@ -675,8 +723,13 @@
    endControls.set(weekly?.endLocalTime||(end?timeText(end):'18:00'));
    for(const input of dayInputs)input.checked=weekly?.weekdays?.includes(Number(input.value))||false;
    savedScheduleDraft=scheduleDraftKey();
-   const draft=draftByQueue.get(q?.id);
-   if(draft&&draft.base===savedScheduleDraft){
+   const inFlight=manualOperationDraft&&q&&manualOperationDraft.id===q.id?manualOperationDraft.draft:null;
+   const draft=inFlight||draftByQueue.get(q?.id);
+   if(draft&&(inFlight||draft.base===savedScheduleDraft)){
+     // Manual execution can consume a *saved* one-time occurrence. Rebase
+     // the editor's draft over that change without accidentally saving or
+     // discarding it.
+     if(inFlight)draftByQueue.set(q.id,{...draft,base:savedScheduleDraft});
      scheduleMode.checked=draft.repeat;byId('queue-mode-once').checked=!draft.repeat;
      startEnabled.checked=draft.start;endEnabled.checked=draft.stop;
      scheduleDate.value=draft.date;updateDateLabel();
@@ -1190,7 +1243,7 @@
          button.title=`Move download ${direction}`;button.onclick=()=>{closeMemberMenu();void moveMember(q.id,job.id,delta);};
          actions.append(button);controls.push(button);
        }
-       const remove=el('button','secondary-btn');remove.type='button';remove.append(icon('close'));remove.dataset.job=job.id;remove.dataset.move='remove';
+       const remove=el('button','secondary-btn');remove.type='button';remove.append(icon('minus'));remove.dataset.job=job.id;remove.dataset.move='remove';
        remove.setAttribute('aria-label',`Remove ${job.fileName} from queue`);remove.title='Remove from queue (keep the download)';
        remove.onclick=()=>{closeMemberMenu();void run(manager,async()=>{
          await call('RemoveFromQueue',[job.id]);await refreshFromBackend();
@@ -1431,7 +1484,7 @@
    const stopLabel=canStop&&scheduled?'Stop and clear schedule':'Stop queue';
    if(stop.dataset.caption!==stopLabel){stop.dataset.caption=stopLabel;stop.querySelector('span').textContent=stopLabel;}
    stop.title=canStop?'Pause this queue and clear its schedule':'No running or released downloads. Use Clear schedule to disable a schedule.';
-   byId('queue-start-label').textContent=modernWorkspace()?'Start queue':paused?'Start / resume selected queue':'Start selected queue';
+   start.dataset.cleanCaption=modernWorkspace()?'Start queue':paused?'Start / resume selected queue':'Start selected queue';
    start.hidden=canStop;stop.hidden=!canStop;
    stop.classList.toggle('primary-btn',canStop);
    stop.classList.toggle('secondary-btn',!canStop);
@@ -1602,17 +1655,18 @@
    companionHasState=!!queueCompanion;
    sync(next);
  }
- async function openManager(id='') {
+ async function openManager(id='',options={}) {
    if(busy||document.querySelector('dialog[open]:not(#queues-dialog)'))return;
    if(manager.open){
      // The always-visible V2 queue rail must switch the current page in place.
-     if(id&&available.some(q=>q.id===id))selectQueue(id);
+     if(id&&available.some(q=>q.id===id))selectQueue(id,options.tab==='schedule'?()=>showTab(0):null);
+     else if(options.tab==='schedule')showTab(0);
      return;
    }
    selectedQueue=id||selectedQueue;
    toggleCreate(false);
    closeImports();
-   scheduleKey='';toggleCalendar(false);showTab(id||modernWorkspace()?1:0);
+   scheduleKey='';toggleCalendar(false);showTab(options.tab==='schedule'?0:1);
    setFeedback(manager,'');
    managerPicker.value=available.some(q=>q.id===selectedQueue)?selectedQueue:'';
    overviewBack.hidden=!!queueCompanion||!(originalInline||modernWorkspace());
@@ -1714,7 +1768,7 @@
  window.openYwdQueuesInline=openManager;
  let originalInline = false;
  window.ywdOriginalQueuePage = {
-   async open(id){
+   async open(id,options={}){
      if(manager.open&&!originalInline)manager.close();
      if(!originalInline){
        document.querySelector('.main').append(manager);
@@ -1724,7 +1778,7 @@
        manager.querySelector('[data-queue-dismiss]').hidden=true;
        originalInline=true;
      }
-     return openManager(id);
+     return openManager(id,options);
    },
    close(){if(originalInline&&manager.open)manager.close();}
  };
@@ -1798,10 +1852,14 @@
    setFeedback(manager,(count?`Paused ${count} download${count===1?'':'s'}. `:'')+(q?.scheduledAt||q?.stopAt||q?.weeklySchedule?'Schedule cleared. ':'')+'Partial data kept.');
  });
  byId('queue-start').onclick=()=>run(manager,async()=>{
-   const started=await call('StartQueue',managerPicker.value);
-   await refreshFromBackend();
-   const weekly=available.find(x=>x.id===managerPicker.value)?.weeklySchedule;
-   setFeedback(manager,`${started} download${started===1?'':'s'} released.`+(weekly?' The weekly schedule is still enabled.':''));
+   const changed=savedScheduleDraft!==scheduleDraftKey(), q=currentQueue();
+   if(changed)manualOperationDraft={id:q.id,draft:readScheduleDraft()};
+   try{
+     const started=await call('StartQueue',q.id);
+     await refreshFromBackend();
+     const weekly=available.find(x=>x.id===q.id)?.weeklySchedule;
+     setFeedback(manager,`${started} download${started===1?'':'s'} released.`+(weekly?' The weekly schedule is still enabled.':'')+(changed?' Unsaved schedule changes were not applied.':''));
+   }finally{manualOperationDraft=null;}
  });
  byId('queue-set').onclick=()=>run(manager,async()=>{
    const savedQueue=managerPicker.value;

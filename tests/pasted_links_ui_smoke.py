@@ -58,7 +58,7 @@ def run(port):
         page.keyboard.press("Control+n")
         dialog = page.get_by_role("dialog",name="Add links")
         expect(dialog).to_be_visible()
-        expect(dialog.get_by_role("textbox",name="Paste one or more links")).to_be_focused()
+        expect(dialog.get_by_role("textbox",name="Links")).to_be_focused()
         expect(dialog.get_by_role("button",name="Continue")).to_be_disabled()
         expect(dialog.locator("#add-directory")).to_have_value("/downloads")
         expect(dialog.locator("#add-directory")).to_be_hidden()
@@ -114,7 +114,7 @@ def run(port):
         req=page.evaluate("fixture.downloads[0]")
         assert req.pop("operationId") and req=={"urls":["https://files.example/one.zip"],"directory":"/chosen/downloads","hold":False}
         page.locator("#new-download").click()
-        field = dialog.get_by_role("textbox",name="Paste one or more links")
+        field = dialog.get_by_role("textbox",name="Links")
         page.evaluate("fixture.reviewLag=true")
         field.fill("https://files.example/previous.zip")
         page.wait_for_function("() => fixture.reviews.some(x=>x.includes('previous.zip'))")

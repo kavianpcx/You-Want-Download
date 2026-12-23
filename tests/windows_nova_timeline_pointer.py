@@ -190,6 +190,13 @@ def verify(exe, out, mode):
                 w.capture_as_image().save(out/(mode+'-timeline-visibility-failure.png'))
                 raise AssertionError('Start/stop/interval rectangles are not jointly visible above schedule action footer')
             reveal_timeline()
+            # C4: measure the real revealed hit rectangles, not clipped
+            # offscreen accessibility bounds or a fixed DPI assumption.
+            dpi=ctypes.windll.user32.GetDpiForWindow(w.handle)
+            assert dpi>0, 'Window DPI unavailable'
+            for handle in (start,end):
+                hit=slider(handle).rectangle()
+                assert hit.width()>=24*dpi/96-2 and hit.height()>=24*dpi/96-2,(handle,hit,dpi)
             assert (value(start),value(end))==(510,840)
             outer = w.rectangle()
             clip = out/(mode+"-timeline-pointer.mp4")

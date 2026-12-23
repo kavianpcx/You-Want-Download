@@ -53,7 +53,11 @@ func TestSpotifyNoMetadataOnServiceFailure(t *testing.T) {
 			return rsp, nil
 		})}})
 		got, err := rr.Resolve(context.Background(), raw)
-		if err != nil || got.Status != StatusMetadata || got.Title != "" || len(got.Formats) != 0 || !strings.Contains(got.Message, "Audio downloading is not supported") {
+		wantStatus := StatusMetadata
+		if code == 429 || code >= 500 {
+			wantStatus = StatusUnavailable
+		}
+		if err != nil || got.Status != wantStatus || got.Title != "" || len(got.Formats) != 0 || !strings.Contains(got.Message, "Audio downloading is not supported") {
 			t.Fatal(code, got, err)
 		}
 	}

@@ -39,30 +39,28 @@ def run(page,url,design):
   page.keyboard.press('Escape')
   expect(page.locator('#add-dialog')).not_to_be_visible()
  review()
- compact=page.viewport_size['width']<=850
- if compact:panel.get_by_role('button',name='Output & location').click()
- more=panel.locator('summary').filter(has_text='More options')
+ # The batch policy and global file settings now have different scopes.
+ panel.get_by_role('button',name='Edit output for 2 videos').click()
  output=panel.locator('summary').filter(has_text='Output options')
  output.focus();output.press('Enter')
  quality=panel.get_by_role('combobox',name='Common quality');quality.focus();quality.press('End');expect(quality).to_have_value('original')
- more.focus();more.press('Enter')
+ expect(panel.get_by_role('combobox',name='Existing files')).not_to_be_visible()
+ panel.locator('.next-batch-scope-back').click()
+ panel.get_by_role('button',name='Review options').click()
+ more=panel.locator('summary').filter(has_text='More options');more.focus();more.press('Enter')
  duplicates=panel.get_by_role('combobox',name='Existing files');duplicates.focus();duplicates.press('End');expect(duplicates).to_have_value('keep')
  assert page.evaluate('fixture.confirmRequests.length')==0
- # Both policy details live within one independently scrolling inspector.
- inspector=panel.locator('.next-batch-inspector');inspector.evaluate('e=>e.scrollTop=0')
- outside=duplicates.evaluate("e=>{const r=e.getBoundingClientRect(),c=e.closest('.next-batch-inspector').getBoundingClientRect();return r.top>=c.bottom||r.bottom<=c.top}")
- if compact:assert outside, 'Need genuinely offscreen child in compact review'
- duplicates.focus();duplicates.scroll_into_view_if_needed();assert more.evaluate('e=>e.parentElement.open')
+ expect(quality).not_to_be_visible()
+ duplicates.scroll_into_view_if_needed();assert more.evaluate('e=>e.parentElement.open')
  assert duplicates.evaluate("e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e}")
- expect(duplicates).to_have_value('keep');quality.focus();quality.scroll_into_view_if_needed();assert output.evaluate('e=>e.parentElement.open');expect(quality).to_have_value('original')
- if compact:
-  panel.get_by_role('button',name='Back to items').click();panel.get_by_role('button',name='Output & location').click();expect(quality).to_have_value('original');expect(duplicates).to_have_value('keep')
+ panel.locator('.next-batch-scope-back').click();panel.get_by_role('button',name='Edit output for 2 videos').click();expect(quality).to_have_value('original')
+ panel.locator('.next-batch-scope-back').click();panel.get_by_role('button',name='Review options').click();expect(duplicates).to_have_value('keep')
  expect(panel.locator('.next-media-split>.next-primary')).to_be_enabled();assert page.evaluate("fixture.previewRequests.at(-1).duplicateAction==='keep'&&fixture.previewRequests.at(-1).preset.preference==='original'")
  close();review()
- if compact:panel.get_by_role('button',name='Output & location').click()
- # Fresh review must not inherit the previous draft's disclosure or decisions.
- assert not more.evaluate('e=>e.parentElement.open') and not output.evaluate('e=>e.parentElement.open')
+ panel.get_by_role('button',name='Review options').click()
+ assert not more.evaluate('e=>e.parentElement.open')
  more.focus();more.press('Enter');expect(duplicates).to_have_value('')
+ panel.locator('.next-batch-scope-back').click();panel.get_by_role('button',name='Edit output for 2 videos').click();assert not output.evaluate('e=>e.parentElement.open')
  output.focus();output.press('Enter');expect(quality).to_have_value('recommended')
  assert page.evaluate('fixture.confirmRequests.length')==0
  close()

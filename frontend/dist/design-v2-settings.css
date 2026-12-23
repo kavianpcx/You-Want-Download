@@ -848,6 +848,10 @@ html[data-theme=light]:not([data-interface-design=v2]) #settings-screen .setting
 #next-traffic-profiles .next-profile label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:8px;grid-column:1/-1}
 #next-traffic-profiles .next-profile label>input[type=checkbox]{order:-1;flex:0 0 16px}
 #next-traffic-active-profile{color:var(--text);font-size:13px;font-weight:550;margin-block:8px}
+#next-traffic-effective{padding:0;color:var(--text);font-size:13px;overflow-wrap:anywhere}
+#next-traffic-effective p{margin:0 0 4px}
+#next-traffic-effective p:last-child{margin:0;color:var(--text)}
+#next-traffic-effective strong{font-variant-numeric:tabular-nums}
 #next-traffic-schedule .next-timed-form>label{justify-content:flex-start;min-block-size:32px}
 #next-traffic-schedule .next-timed-form>label input{order:-1;margin:0}
 #next-traffic-schedule .next-timed-fields input[type=text]{

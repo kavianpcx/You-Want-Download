@@ -201,7 +201,7 @@ func NewPublicMediaClient() *http.Client {
 	t.MaxIdleConnsPerHost = 66
 	t.IdleConnTimeout = 30 * time.Second
 	t.ResponseHeaderTimeout = 25 * time.Second
-	return &http.Client{Transport: &mediaRoundTripper{t}, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+	return &http.Client{Transport: playlistFixtureTransport(&mediaRoundTripper{t}), CheckRedirect: func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 8 || ValidatePublicMediaURL(req.URL.String()) != nil {
 			return errPublicOnly
 		}

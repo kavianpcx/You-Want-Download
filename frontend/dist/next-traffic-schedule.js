@@ -7,6 +7,29 @@
  const timeString=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
  const minuteValue=value=>{const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);return m?Number(m[1])*60+Number(m[2]):-1};
  const dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+ // The engine reports the effective global per-file ceiling and its limiting
+ // sources. Do not estimate an existing transfer's instantaneous rate, or let
+ // an unsaved profile/schedule draft masquerade as an applied limit.
+ const reasons={manual:'Configured limit',custom:'Custom limits',background:'Background limits',timed:'Timed ceiling'};
+ window.ywdRenderEffectiveTraffic=(panel,state)=>{
+  const raw=state?.effectiveSpeedLimitKiB;
+  const cap=Number(raw);
+  if(raw==null||!Number.isFinite(cap)||cap<0){panel.hidden=true;return}
+  panel.hidden=false;
+  const sources=Array.isArray(state.effectiveSpeedLimitSources)?state.effectiveSpeedLimitSources.filter(s=>reasons[s]):[];
+  const stamp=JSON.stringify([cap,sources]);
+  if(panel.dataset.ceiling===stamp)return;
+  panel.dataset.ceiling=stamp;
+  const heading=el('span','Effective ceiling at last check (future transfers):');
+  const value=el('strong',cap===0?'Unlimited':cap+' KiB/s');if(cap>0){value.dataset.noTranslate='';value.dir='ltr'}
+  const line=el('p');line.append(heading,document.createTextNode(' '),value);
+  panel.replaceChildren(line);
+  if(cap>0&&sources.length){
+   const reason=el('p');reason.append(el('span','Limited by:'),document.createTextNode(' '));
+   sources.forEach((source,index)=>{if(index)reason.append(document.createTextNode(' + '));reason.append(el('span',reasons[source]))});
+   panel.append(reason)
+  }
+ };
  const shape=s=>s?.enabled?{enabled:true,startMinute:s.startMinute,endMinute:s.endMinute,weekdays:[...s.weekdays].sort((a,b)=>a-b),speedLimitKiB:s.speedLimitKiB}:{enabled:false,startMinute:0,endMinute:0,weekdays:[],speedLimitKiB:0};
  let panel,committed,dirty=false,busy=false,enabled,start,end,limit,days,form,save,feedback,active,values,fieldset;
  const read=()=>shape({enabled:enabled.checked,startMinute:minuteValue(start.value),endMinute:minuteValue(end.value),weekdays:days.flatMap((d,i)=>d.checked?[i]:[]),speedLimitKiB:Number(limit.value)});
@@ -56,7 +79,7 @@
     const draft=read();busy=true;update();feedback.textContent='Saving…';
     try{
      await api().SetTrafficSchedule(draft);committed=draft;dirty=false;feedback.textContent='Timed ceiling saved.';
-     try{const next=await api().TrafficState();window.ywdRenderTimedTraffic(parent,next)}
+     try{if(window.ywdRefreshTrafficState){if(!await window.ywdRefreshTrafficState())throw Error('Refresh failed');}else{const next=await api().TrafficState();window.ywdRenderTimedTraffic(parent,next)}}
      catch(_){active.textContent='Saved; current ceiling status could not be refreshed.';}
     }catch(err){feedback.textContent=String(err?.message||err||'Could not save timed ceiling.')}
     finally{busy=false;update()}

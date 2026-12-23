@@ -191,3 +191,29 @@ html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-paste-add-ide
 #add-dialog .paste-destination #add-directory{unicode-bidi:isolate}
 html:root #add-dialog .paste-folder-options select[data-native-select]{border-color:var(--muted)}
 @media(forced-colors:active){html:root #add-dialog .paste-folder-options select[data-native-select]{border-color:ButtonText}}
+
+/* Add links: equivalent disclosure geometry, with one marker and no inactive box
+   around the single-file-only settings. Keep the actual keyboard focus outline. */
+#add-dialog.paste-single-direct :is(.paste-folder-options,#add-advanced){
+ margin:0;padding:4px 0;border:0;border-radius:0;background:transparent;
+}
+#add-dialog.paste-single-direct :is(.paste-folder-options,#add-advanced)>summary{
+ font:inherit;font-size:12px;font-weight:500;line-height:1.55;color:var(--text);padding:3px 0;
+}
+#add-dialog.paste-single-direct :is(.paste-folder-options,#add-advanced)>summary:focus-visible{
+ outline:2px solid var(--accent);outline-offset:3px;border-radius:3px;
+}
+#add-dialog.paste-single-direct #add-advanced[open]>summary{margin-block-end:8px}
+#add-dialog .paste-stage #paste-help{margin:5px 0 0;line-height:1.45}
+
+/* Preserve a meaningful extension when a long direct filename is elided.
+   The full title and copy path remain available without altering admission. */
+#add-dialog.paste-single-direct .paste-direct-name{
+ display:flex;align-items:baseline;min-inline-size:0;gap:0;
+}
+#add-dialog.paste-single-direct .paste-name-stem{
+ min-inline-size:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#add-dialog.paste-single-direct .paste-name-extension{
+ font:inherit;flex:none;white-space:nowrap;
+}

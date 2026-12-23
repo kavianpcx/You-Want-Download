@@ -30,7 +30,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(page.locator('#details')).to_be_visible()
         # Copying the displayed location must use exactly the displayed path.
         expect(page.locator('#detail-path')).to_have_text('C:/downloads')
-        page.locator('#details').get_by_role('button',name='Copy folder').click()
+        page.locator('#details').get_by_role('button',name='Copy folder path').click()
         page.wait_for_function("fixture.copy==='C:/downloads'")
         page.wait_for_timeout(1050)
         page.evaluate("fixture.emit()")

@@ -159,7 +159,7 @@ def existing_profile(page, base):
     assert page.evaluate("fixture.calls") == [['pause','older'],['resume','older']]
     page.keyboard.press('Control+n')
     dialog=page.get_by_role('dialog',name='Add links')
-    text=dialog.get_by_role('textbox',name='Paste one or more links')
+    text=dialog.get_by_role('textbox',name='Links')
     expect(text).to_have_value('')
     assert 'clipboard' not in [call[0] for call in page.evaluate('fixture.calls')]
     text.fill('https://files.example/one.zip')
@@ -527,7 +527,7 @@ def dst_schedule(page,base):
     page.goto(base+'?existing')
     page.keyboard.press('Control+n')
     dialog=page.get_by_role('dialog',name='Add links')
-    dialog.get_by_role('textbox',name='Paste one or more links').fill('https://files.example/later.zip')
+    dialog.get_by_role('textbox',name='Links').fill('https://files.example/later.zip')
     dialog.locator('#add-advanced summary').click()
     schedule=dialog.locator('#add-schedule')
     schedule.fill('2030-03-10T02:30') # DST skips 02:00–02:59 in the browser's timezone.

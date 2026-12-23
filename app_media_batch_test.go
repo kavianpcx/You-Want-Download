@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -128,7 +129,20 @@ func TestAppMixedMediaBatchDirectHashAndIdempotentAdmission(t *testing.T) {
 		t.Fatal(e)
 	}
 	second = wait(second.Token)
-	req := media.BatchRequest{Choices: []media.BatchChoice{{ID: "item-1"}, {ID: "item-3"}}, Directory: dest, DuplicateAction: "keep"}
+	req := media.BatchRequest{Choices: []media.BatchChoice{{ID: "item-1"}, {ID: "item-3"}}, Directory: dest}
+	// The separate failed Spotify discovery is unselected; only the second
+	// same-basename signed URL blocks the default filename policy. Trace IDs
+	// before choosing any collision resolution, and prove no premature admission.
+	blocked, err := app.PreviewMediaBatchRequest(second.Token, req)
+	if err != nil || len(blocked) != 2 || blocked[0].ID != "item-1" || !blocked[0].Eligible ||
+		blocked[1].ID != "item-3" || blocked[1].Eligible || !strings.Contains(blocked[1].Message, "conflicts with another selected item") ||
+		blocked[0].PlanToken != "" || blocked[1].PlanToken != "" {
+		t.Fatal("wrong collision versus unavailable identity", blocked, err)
+	}
+	if len(engine.Snapshot().Items) != 0 || bodyGets.Load() != 0 {
+		t.Fatal("blocked preview admitted a transfer")
+	}
+	req.DuplicateAction = "keep"
 	plan, err := app.PreviewMediaBatchRequest(second.Token, req)
 	if err != nil || len(plan) != 2 || plan[0].FileName != "fixture.zip" || plan[1].FileName != "fixture (1).zip" || plan[0].FinalPath == plan[1].FinalPath {
 		t.Fatal(plan, err)

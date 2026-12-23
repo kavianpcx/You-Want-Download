@@ -21,15 +21,18 @@ type mediaBatchState struct {
 // StartMediaBatch accepts explicitly chosen links or selected item URLs from
 // the current inspected collection. It performs metadata requests only.
 func (a *App) StartMediaBatch(links []string, collectionToken string) (media.BatchSnapshot, error) {
-	return a.startMediaBatch(links, collectionToken, "", false)
+	return a.startMediaBatch(links, collectionToken, "", false, "")
 }
 func (a *App) RetryMediaBatch(token string) (media.BatchSnapshot, error) {
-	return a.startMediaBatch(nil, "", token, false)
+	return a.startMediaBatch(nil, "", token, false, "")
+}
+func (a *App) RetryMediaBatchItem(token, id string) (media.BatchSnapshot, error) {
+	return a.startMediaBatch(nil, "", token, false, id)
 }
 func (a *App) StartMixedMediaBatch(links []string) (media.BatchSnapshot, error) {
-	return a.startMediaBatch(links, "", "", true)
+	return a.startMediaBatch(links, "", "", true, "")
 }
-func (a *App) startMediaBatch(links []string, collectionToken, retryToken string, mixed bool) (media.BatchSnapshot, error) {
+func (a *App) startMediaBatch(links []string, collectionToken, retryToken string, mixed bool, retryID string) (media.BatchSnapshot, error) {
 	if !mixed && retryToken == "" {
 		if e := a.mediaNetworkAllowed(); e != nil {
 			return media.BatchSnapshot{}, e
@@ -56,7 +59,11 @@ func (a *App) startMediaBatch(links []string, collectionToken, retryToken string
 		if prior == nil || prior.Snapshot().Token != retryToken {
 			return media.BatchSnapshot{}, errors.New("media batch review is no longer available")
 		}
-		batch, e = prior.Retry()
+		if retryID != "" {
+			batch, e = prior.RetryItem(retryID)
+		} else {
+			batch, e = prior.Retry()
+		}
 	} else if mixed {
 		batch, e = media.NewMixedBatch(links)
 	} else {

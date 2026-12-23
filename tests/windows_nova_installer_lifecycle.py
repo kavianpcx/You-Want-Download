@@ -30,6 +30,7 @@ from windows_nova_installer_upgrade import (
     EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall, shutdown, profile, window_for,
 )
 from windows_portable_capture import record_region, write_json
+from installer_icon_frames import check_icon_identity, save_icon_sheet
 
 USER32 = ctypes.WinDLL("user32", use_last_error=True)
 USER32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -122,6 +123,61 @@ def assert_diagnostic_copy(window, diagnostic):
 
     until(copied, "Explicit Copy diagnostic details did not copy complete actual diagnostics", seconds=5)
 
+
+def measure_path_copy_baseline(window, edit):
+    """Measure rendered ink, not merely equal HWND top edges. Both controls
+    use the same Segoe UI font; path text was 10 px above the button in P7.
+    """
+    frame=window.capture_as_image().convert('RGB')
+    outer=window.rectangle()
+    copy=button(window,"Copy path").wrapper_object()
+    dpi=USER32.GetDpiForWindow(window.handle)
+    def bottom_ink(control):
+        r=control.rectangle()
+        # Exclude the border and focus outline. Normal Nova dark foreground
+        # has all three RGB channels over 140; inner surfaces are below that.
+        edge=max(2,round(3*dpi/96))
+        left,top,right,bottom=(r.left-outer.left+edge,r.top-outer.top+edge,
+                               r.right-outer.left-edge,r.bottom-outer.top-edge)
+        assert 0<=left<right<=frame.width and 0<=top<bottom<=frame.height
+        rows=[y for y in range(top,bottom) if sum(min(frame.getpixel((x,y)))>140 for x in range(left,right))>=2]
+        assert rows, "No rendered path/button ink found"
+        return rows[-1]
+    path_bottom,copy_bottom=bottom_ink(edit),bottom_ink(copy)
+    difference=round((copy_bottom-path_bottom)*96/dpi,2)
+    assert abs(difference)<=4, (difference,path_bottom,copy_bottom)
+    return {"path_ink_bottom_px":path_bottom,"copy_ink_bottom_px":copy_bottom,
+            "logical_baseline_delta":difference,"dpi":dpi}
+
+def exact_running_pids(exe):
+    found=set()
+    for process in psutil.process_iter(["exe"]):
+        try:
+            candidate=process.info.get("exe")
+            if candidate and Path(candidate).resolve()==exe.resolve():
+                found.add(process.pid)
+        except (psutil.NoSuchProcess,psutil.AccessDenied,OSError):pass
+    return found
+
+def shortcut_paths():
+    shell=win32com.client.Dispatch("WScript.Shell")
+    desktop=Path(shell.SpecialFolders("Desktop"))/"You Want Download.lnk"
+    group=Path(shell.SpecialFolders("Programs"))/"You Want Download"
+    return shell,{"desktop":desktop,"start":group/"You Want Download.lnk","uninstall":group/"Uninstall.lnk"}
+
+def verify_shortcut_targets(target):
+    shell,paths=shortcut_paths();receipt={}
+    for label,link in paths.items():
+        assert link.is_file(), f"Actual {label} shortcut not created: {link}"
+        shortcut=shell.CreateShortcut(str(link))
+        expected=target/("Uninstall.exe" if label=="uninstall" else EXE)
+        assert Path(shortcut.TargetPath).resolve()==expected.resolve(), (label,shortcut.TargetPath,expected)
+        icon=shortcut.IconLocation or ""
+        if icon not in ("",",0"):
+            icon_path,separator,index=icon.rpartition(",")
+            assert separator and index.strip()=="0" and Path(icon_path.strip('"')).resolve()==expected.resolve(), (label,icon)
+        receipt[label]={"link":str(link),"target":shortcut.TargetPath,"icon_location":icon or "target default"}
+    return receipt
 
 def assert_completion_path_copy(window, edit, expected):
     value=edit.window_text()
@@ -471,6 +527,13 @@ def inspect_welcome_controls(out, report, dialog, destination, target, scenario)
     time.sleep(.15)
     capture(out, report, dialog, scenario+"-browse-hover")
     report["checks"]["desktop_checkbox_keyboard_activation"] = True
+    # Fresh fixture deliberately opts in, so actual optional shortcut target is
+    # checked by the packaged run, rather than merely testing a checkbox.
+    _,links=shortcut_paths()
+    assert not any(path.exists() for path in links.values()), "Refusing to overwrite preexisting shortcuts"
+    if box.get_check_state()==0:
+        box.set_focus();send_keys("{SPACE}")
+        until(lambda: box.get_check_state()==1, "Could not select desktop shortcut for isolated fixture",3)
 
 
 def record(out, dialog, scenario):
@@ -584,9 +647,10 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 rendered_label(window, f"Version {VERSION}")
                 result_path = window.child_window(class_name="Edit")
                 result_path.wait("visible", timeout=8)
+                baseline=measure_path_copy_baseline(window,result_path.wrapper_object())
                 elided=assert_completion_path_copy(window,result_path,target)
                 if scenario=="candidate-fresh":assert elided,"Long Unicode completion path was not middle-elided"
-                report["checks"][scenario+"-completion-path-readable"] = {"copy_exact":True,"elided":elided}
+                report["checks"][scenario+"-completion-path-readable"] = {"copy_exact":True,"elided":elided,"alignment":baseline}
                 if scenario == "candidate-fresh":
                     inspect_completion_launch_choice(out, report, window, scenario, launch_after_finish)
             if absent_error:
@@ -617,7 +681,16 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             report["checks"]["opened_exact_install_folder"] = True
         # Stop the desktop recorder before the test window disappears.
         # This prevents unrelated runner windows from entering the evidence.
+        assert not exact_running_pids(target/EXE), "Fresh launch check needs no already-running target"
         button(window, "Close" if absent_error else "Finish").click_input()
+        launch_seen=set()
+        # Poll while the setup exits, including the normally brief launch
+        # boundary. Sampling cannot prove absence of arbitrarily short-lived
+        # transients; it does prove one sustained installed application PID.
+        started_sampling=time.monotonic()
+        while proc.poll() is None and time.monotonic()-started_sampling<25:
+            launch_seen.update(exact_running_pids(target/EXE))
+            time.sleep(.05)
         rc = proc.wait(timeout=25)
         assert (rc != 0) == bool(absent_error), f"{scenario} unexpected exit: {rc}"
         if not absent_error:
@@ -629,14 +702,21 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             app = window_for(Desktop(backend="uia"), target / EXE)
             pid = app.element_info.process_id
             assert Path(psutil.Process(pid).exe()).samefile(target / EXE)
+            until(lambda:exact_running_pids(target/EXE)=={pid},"Expected one exact installed application PID",5)
+            settle=time.monotonic()+1.0
+            while time.monotonic()<settle:
+                launch_seen.update(exact_running_pids(target/EXE))
+                time.sleep(.05)
+            assert launch_seen=={pid}, ("Unexpected additional application processes",launch_seen,pid)
             app.capture_as_image().save(out/(scenario+"-launched-app.png"))
             report["checks"]["checked_finish_launched_exact_installed_app"] = {
-                "pid": pid, "sha256": digest(target/EXE), "screenshot": scenario+"-launched-app.png"
+                "pid": pid, "observed_exact_pids": sorted(launch_seen), "sha256": digest(target/EXE), "screenshot": scenario+"-launched-app.png"
             }
             shutdown(target / EXE)
         elif not absent_error:
             # Unchecked Finish must not start this exact installed executable.
             time.sleep(.8)
+            assert not launch_seen, "Unchecked Finish unexpectedly started target"
             for app in psutil.process_iter(["exe"]):
                 try:
                     path = app.info.get("exe")
@@ -678,6 +758,10 @@ def ui_uninstall(target, out, report, *, locked_app=False):
         rendered_label(window, "Keep: downloads, history, queues, settings and partial/temporary data.")
         rendered_label(window, "Optional external media tools are untouched.")
         assert_no_legacy_back(window)
+        path=window.child_window(class_name="Edit");path.wait("visible",timeout=8)
+        alignment=measure_path_copy_baseline(window,path.wrapper_object())
+        elided=assert_completion_path_copy(window,path,target)
+        report["checks"][scenario+"-confirmation-path"]={"copy_exact":True,"elided":elided,"alignment":alignment}
         with record(out, window, scenario):
             start = time.monotonic()
             button(window, "Uninstall").click_input()
@@ -859,6 +943,12 @@ def main():
                                    "Fast progress may finish before a real frame can be observed."])
     try:
         report["icon_groups"]={"setup":inspect_pe_icon_groups(setup),"portable":inspect_pe_icon_groups(portable)}
+        ico_dir=Path(__file__).resolve().parents[1]/"build/windows"
+        sheet=[]
+        report["exact_icon_frames"]={}
+        for label,exe,expected in [("setup",setup,"yd-installer.ico"),("portable",portable,"icon.ico")]:
+            receipt,frames=check_icon_identity(exe,ico_dir/expected)
+            report["exact_icon_frames"][label]=receipt;sheet.append((label,frames))
         with tempfile.TemporaryDirectory(prefix="nova lifecycle ", ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             fresh = root / ("Fresh نصب in another folder " + "Long destination " * 4 + "end")
@@ -880,12 +970,20 @@ def main():
                 report["icon_groups"]["installed"]=inspect_pe_icon_groups(fresh/EXE)
                 report["icon_groups"]["uninstaller"]=inspect_pe_icon_groups(fresh/"Uninstall.exe")
                 assert digest(fresh/EXE) == image(portable)["sha256"]
+                for label,exe,expected in [("installed",fresh/EXE,"icon.ico"),("uninstaller",fresh/"Uninstall.exe","yd-uninstaller.ico")]:
+                    receipt,frames=check_icon_identity(exe,ico_dir/expected)
+                    report["exact_icon_frames"][label]=receipt;sheet.append((label,frames))
+                save_icon_sheet(args.out/"packaged-icon-frames.png",sheet)
+                report["checks"]["shortcut_targets"]=verify_shortcut_targets(fresh)
                 fresh_receipt = owned_files(fresh)
                 with held_without_delete(fresh/EXE):
                     ui_uninstall(fresh, args.out, report, locked_app=True)
                 assert owned_files(fresh) == fresh_receipt, "Failed uninstall modified owned files"
                 assert digest(downloaded) == preserve[downloaded], "Failed uninstall altered the existing download"
                 ui_uninstall(fresh, args.out, report)
+                _,links=shortcut_paths()
+                assert not any(path.exists() for path in links.values()), "Owned shortcuts survived removal"
+                report["checks"]["shortcut_removal"]=True
                 # A non-owned executable is a real collision, not a simulated error.
                 # Preserve it byte-for-byte, explain restarting Setup, and verify
                 # that the failed setup does not create an uninstaller.

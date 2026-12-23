@@ -1,6 +1,6 @@
 /* One review body, independent list and inspector; the action bar stays reachable. */
-#add-dialog.next-inline-mixed[open]{width:min(820px,calc(100vw - 24px));height:min(560px,calc(100vh - 24px));max-height:calc(100vh - 24px);overflow:hidden}
-html[data-interface-design=v2] #add-dialog.next-inline-mixed[open]{width:min(940px,calc(100vw - 32px));height:min(640px,calc(100vh - 28px))}
+#add-dialog.next-inline-mixed[open]{width:min(820px,calc(100vw - 24px));height:min(620px,calc(100vh - 24px));max-height:calc(100vh - 24px);overflow:hidden}
+html[data-interface-design=v2] #add-dialog.next-inline-mixed[open]{width:min(940px,calc(100vw - 32px));height:min(700px,calc(100vh - 28px))}
 #add-dialog.next-inline-mixed #add-form{height:100%;max-height:100%;overflow:hidden;box-sizing:border-box}
 #next-inline-mixed-region{display:flex;flex-direction:column;flex:1;min-height:0;gap:6px;overflow:hidden;padding:0;scroll-padding:0}
 #next-mixed-back{align-self:flex-start;min-height:28px;flex-shrink:0}
@@ -77,3 +77,46 @@ html[data-interface-design=v2] #next-media-batch .next-batch-inspector{width:292
 #next-media-batch .next-batch-format-chips>button[aria-pressed=true]{border:1px solid var(--accent);background:var(--selection,var(--panel));color:var(--text);font-weight:600}
 html[data-interface-design=v2] #next-media-batch .next-batch-format-chips>button{min-height:34px}
 .next-batch-timing-help{font-size:12px;line-height:1.35;color:var(--muted);padding:4px;overflow-wrap:anywhere}
+/* The header owns Back and the title; its padding protects the focus outline. */
+#add-dialog.next-inline-mixed .paste-heading{display:flex;align-items:center;gap:12px;padding:2px;min-width:0}
+#add-dialog.next-inline-mixed .paste-heading-icon{display:none}
+#add-dialog.next-inline-mixed .paste-heading>div:not(.paste-heading-icon){flex:1;min-width:0}
+#add-dialog.next-inline-mixed .paste-heading #dialog-heading{overflow-wrap:anywhere;margin:0}
+#add-dialog.next-inline-mixed .paste-heading #paste-heading-description:empty{display:none}
+#add-dialog.next-inline-mixed #next-mixed-back{flex:0 0 auto;align-self:center;white-space:nowrap;margin:2px;outline-offset:1px}
+#next-media-batch.next-mixed-batch .next-batch-controls{gap:6px 8px;align-items:center}
+#next-media-batch.next-mixed-batch .next-batch-controls>button{min-height:30px}
+#next-media-batch .next-batch-workspace{gap:16px}
+#next-media-batch .next-batch-inspector{width:256px;flex:0 0 256px;padding:3px 6px 6px 3px}
+html[data-interface-design=v2] #next-media-batch .next-batch-inspector{width:min(292px,calc(100cqw - 436px));flex-basis:min(292px,calc(100cqw - 436px))}
+#next-media-batch .next-batch-row:is(:hover,.is-checked){background:color-mix(in srgb,var(--accent) 5%,transparent)}
+#next-media-batch .next-batch-row.is-focused{background:var(--selection,var(--panel));box-shadow:inset 3px 0 var(--accent)}
+#next-media-batch .next-batch-row:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+#next-media-batch .next-batch-issue{display:flex;flex:0 0 auto;align-items:center;gap:6px;padding:5px 8px;border:1px solid var(--border);border-radius:5px;max-width:100%;min-width:0}
+#next-media-batch .next-batch-issue[hidden],#next-media-batch [hidden]{display:none!important}
+#next-media-batch .next-batch-issue-title{font-size:12px;line-height:1.35;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#next-media-batch .next-batch-issue button{flex:0 0 auto;min-height:28px}
+#next-media-batch>button:not([hidden]){align-self:start;flex-shrink:0}
+#next-media-batch .next-batch-item-detail>button{justify-self:start;white-space:normal;text-align:start}
+#next-media-batch .next-batch-format-chips{max-height:none;overflow:visible}
+#next-media-batch .next-batch-detail-back,#next-media-batch .next-batch-scope-back{margin:2px;flex-shrink:0}
+#next-media-batch .next-media-items:has(.next-batch-row-menu[open]){padding-bottom:128px}
+#next-media-batch .next-batch-row-menu>button:nth-of-type(3){top:calc(100% + 66px)}
+#next-media-batch .next-batch-row-menu>button:nth-of-type(4){top:calc(100% + 99px)}
+@container (min-width:693px) and (max-width:740px){
+ #next-media-batch .next-batch-workspace:not(.show-item-detail) .next-batch-inspector,
+ #next-media-batch .next-batch-workspace.show-item-detail .next-batch-inspector{display:flex;min-width:256px;width:256px;flex:0 0 256px}
+ #next-media-batch .next-batch-workspace.show-item-detail .next-batch-list-pane{display:flex}
+ #next-media-batch .next-batch-detail-back{display:none}
+}
+@container (max-width:692px){
+ #next-media-batch .next-batch-workspace.show-item-detail .next-batch-inspector{display:flex;width:auto;min-width:0;flex:1 1 auto}
+ #next-media-batch .next-batch-workspace.show-item-detail .next-batch-list-pane{display:none}
+ #next-media-batch .next-batch-detail-back{display:inline-flex}
+}
+@media(max-width:600px){
+ #add-dialog.next-inline-mixed #next-mixed-back{font-size:12px;padding-inline:6px}
+ #add-dialog.next-inline-mixed .paste-heading{gap:6px}
+ #next-media-batch .next-batch-issue{flex-wrap:wrap}
+ #next-media-batch .next-batch-issue-title{flex-basis:100%}
+}

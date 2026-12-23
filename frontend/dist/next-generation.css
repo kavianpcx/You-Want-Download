@@ -422,8 +422,8 @@ html[data-interface-design=v2] #next-inline-media-region .next-media-confirm :is
 #next-inline-media-region .next-media-confirm .next-media-timing>summary{display:grid;place-items:center;min-width:32px;padding:4px 8px}
 #next-inline-media-region .next-media-timing-menu{width:218px;border-radius:6px;max-width:calc(100vw - 48px)}
 #next-inline-media-region .next-media-timing-menu>p{font-size:11px;margin:4px;line-height:1.35}
-#next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:144px minmax(0,1fr);gap:12px;align-items:center}
-html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:184px minmax(0,1fr);gap:16px}
+#next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:128px minmax(0,1fr);gap:12px;align-items:center}
+html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:160px minmax(0,1fr);gap:16px}
 #next-inline-media-region #next-media-review-body .next-media-meta.next-audio-meta{grid-template-columns:64px minmax(0,1fr)}
 html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta.next-audio-meta{grid-template-columns:88px minmax(0,1fr)}
 #next-inline-media-region #next-media-review-body .next-media-meta.next-media-fallback,html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta.next-media-fallback{grid-template-columns:48px minmax(0,1fr);gap:12px}
@@ -438,11 +438,17 @@ html[data-interface-design=v2] #next-inline-media-region .next-media-identity h2
 #next-inline-media-region .next-media-choice-grid{gap:8px}
 html[data-interface-design=v2] #next-inline-media-region .next-media-choice-grid{gap:10px}
 #next-inline-media-region .next-media-choice-grid>.next-field{grid-template-columns:72px minmax(0,1fr);gap:8px}
-#next-inline-media-region .next-choice-options{padding:3px;scrollbar-width:none;scroll-padding-inline:6px;touch-action:pan-y pan-x;user-select:none}
+#next-inline-media-region .next-choice-options{box-sizing:border-box;padding:4px;overflow:hidden;scrollbar-width:none;scroll-padding-inline:4px;touch-action:pan-y;user-select:none;gap:6px}
+#next-inline-media-region .next-choice-options>button[hidden]{display:none!important}
+#next-inline-media-region .next-choice-rail.next-choice-measuring .next-choice-options>button,#next-inline-media-region .next-choice-rail.next-choice-paged .next-choice-options>button{flex:0 0 auto}
+#next-inline-media-region .next-choice-rail .next-choice-options>button.next-choice-long{max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+#next-inline-media-region .next-choice-rail .next-choice-options>button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#next-inline-media-region .next-choice-scroll[aria-disabled=true]{opacity:.45;cursor:default}
+#next-inline-media-region .next-thumbnail svg{width:26px;height:26px}
 #next-inline-media-region .next-choice-options::-webkit-scrollbar{display:none}
 #next-inline-media-region .next-choice-options.dragging{cursor:grabbing}
 #next-inline-media-region .next-choice-scroll[hidden]{display:none!important}
-#next-inline-media-region .next-choice-scroll{min-height:30px;flex-basis:28px}
+#next-inline-media-region .next-choice-scroll{min-height:30px;min-width:30px;flex-basis:30px;max-width:30px}
 html:not([data-interface-design=v2]) #next-inline-media-region #next-media-contents-choices .next-choice-options>button{flex:0 0 auto;border:0;background:transparent;gap:6px;padding-inline:4px}
 html:not([data-interface-design=v2]) #next-inline-media-region #next-media-contents-choices .next-choice-options>button:before{content:'';width:14px;height:14px;border:1px solid var(--muted);border-radius:50%;box-sizing:border-box;flex-shrink:0}
 html:not([data-interface-design=v2]) #next-inline-media-region #next-media-contents-choices .next-choice-options>button[aria-checked=true]:before{border:4px solid var(--accent)}
@@ -456,7 +462,7 @@ html:not([data-interface-design=v2]) #next-inline-media-region #next-media-conte
 #next-media-results.next-media-reviewed[hidden]{display:none!important}
 @media(max-height:650px){
  #next-inline-media-region #next-media-review-body,html[data-interface-design=v2] #next-media-review-body{gap:8px;padding:12px}
- #next-inline-media-region #next-media-review-body .next-media-meta,html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:136px minmax(0,1fr);gap:10px}
+ #next-inline-media-region #next-media-review-body .next-media-meta,html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:128px minmax(0,1fr);gap:10px}
  #next-inline-media-region #next-media-review-body .next-media-meta.next-audio-meta,html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta.next-audio-meta{grid-template-columns:64px minmax(0,1fr)}
  #next-inline-media-region #next-media-review-body .next-media-meta.next-media-fallback,html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta.next-media-fallback{grid-template-columns:48px minmax(0,1fr)}
 }
@@ -492,3 +498,16 @@ html[data-interface-design=v2] #next-media-review-body #next-media-items .next-p
 /* Follow-up media labels: readable interface-specific logical sizing. */
 #next-inline-media-region #next-media-review-body .next-field>span{font-size:12px}
 html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-field>span{font-size:13px}
+
+/* One collection explanation belongs under the heading. The separate status
+   region is retained for real errors and never consumes idle space. */
+#next-collection-summary:empty{display:none}
+#next-rule-preview-result:not(:empty){
+ padding:10px 12px;border:1px solid var(--border);border-radius:6px;min-width:0;
+ scroll-margin-block:8px;outline-offset:-2px;
+}
+#next-rule-preview-result>p{margin:6px 0 0}
+#next-rule-preview-result:focus{outline:2px solid var(--accent)}
+.next-rule-sample-details:not([open])>summary{margin-bottom:0}
+
+#next-collections-list{margin-block-start:12px}

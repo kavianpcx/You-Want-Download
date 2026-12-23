@@ -25,7 +25,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=ROOT/'frontend/
    p.evaluate("navigator.clipboard.writeText('https://files.example/current.zip?token=sample')");f.focus();p.keyboard.press('Control+a');p.keyboard.press('Control+v')
    expect(f).to_be_hidden();expect(d.get_by_role('button',name='Edit link')).to_be_visible()
    expect(d.locator('.paste-direct-name')).to_have_text('current.zip');expect(d.locator('.paste-direct-size')).to_have_text('Size unknown');expect(d.locator('.paste-direct-label')).to_have_attribute('title','https://files.example/current.zip?…');expect(d.locator('#paste-rows input')).to_be_hidden();expect(d.locator('.paste-check-row')).to_be_hidden();expect(d.locator('.paste-status')).to_be_hidden()
-   expect(d.locator('#paste-rule-preview')).to_contain_text('Save to /rules/archive')
+   expect(d.locator('#paste-rule-preview')).to_contain_text('Destination set by rule');expect(d.locator('#add-directory')).to_have_value('/rules/archive')
    d.get_by_role('button',name='Change folder').click();expect(d.locator('#add-directory')).to_have_value('/choose/now')
    d.get_by_role('button',name='Download now').wait_for(state='visible');expect(d.get_by_role('button',name='Download now')).to_be_enabled()
    p.wait_for_timeout(500);assert p.evaluate('fixture.previews.at(-1).explicitDestination')=='/choose/now'

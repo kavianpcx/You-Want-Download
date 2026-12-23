@@ -46,8 +46,9 @@ type BatchSnapshot struct {
 	CollectionCount int         `json:"collectionCount,omitempty"`
 }
 type BatchChoice struct {
-	ID       string `json:"id"`
-	FormatID string `json:"formatId,omitempty"`
+	ID        string `json:"id"`
+	FormatID  string `json:"formatId,omitempty"`
+	Directory string `json:"directory,omitempty"`
 }
 type BatchRequest struct {
 	PlanToken       string        `json:"planToken,omitempty"`
@@ -160,44 +161,51 @@ func newBatch(links []string, mixed bool) (*Batch, error) {
 
 // Retry creates a fresh review token without ever re-admitting previously accepted
 // siblings. It retains original source positions and the confirmed group identity.
-func (b *Batch) Retry() (*Batch, error) {
+func (b *Batch) Retry() (*Batch, error) { return b.retry("") }
+
+// RetryItem refreshes only the addressed stable review identity, leaving all
+// other items (including unavailable and unchosen items) in their original order.
+func (b *Batch) RetryItem(id string) (*Batch, error) {
+	if id == "" {
+		return nil, errors.New("choose an item to inspect again")
+	}
+	return b.retry(id)
+}
+func (b *Batch) retry(id string) (*Batch, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.state != "submitted" && b.state != "review" {
 		return nil, errors.New("finish the current review before retrying")
 	}
-	links := []string{}
-	originals := map[string]BatchItem{}
-	failures := 0
-	for _, it := range b.items {
-		failed := it.Status == "failed" || it.Status == "duplicate" || it.Status == "unavailable" || (it.Status == "ready" && !it.Direct && !it.Result.expiresAt.IsZero() && time.Now().After(it.Result.expiresAt))
-		if failed {
-			failures++
-		}
-		if failed || (b.state == "review" && it.Status == "ready") {
-			links = append(links, it.URL)
-			originals[it.URL] = it
-		}
-	}
-	if failures == 0 {
-		return nil, errors.New("no failed or conflicting items to review")
-	}
-	retry, e := newBatch(links, b.mixed)
-	if e != nil {
+	var rnd [16]byte
+	if _, e := rand.Read(rnd[:]); e != nil {
 		return nil, e
 	}
-	retry.groupID = b.groupID
-	retry.groupTotal = b.groupTotal
-	retry.collectionName = b.collectionName
-	retry.collectionCount = b.collectionCount
-	for i := range retry.items {
-		old := originals[retry.items[i].URL]
-		if old.Status == "ready" && (old.Direct || old.Result.expiresAt.After(time.Now())) {
-			retry.items[i] = old
-		} else {
-			retry.items[i].Position = old.Position
-			retry.items[i].ID = old.ID
+	retry := &Batch{mixed: b.mixed, token: hex.EncodeToString(rnd[:]), groupID: b.groupID,
+		state: "pending", done: make(chan struct{}), groupTotal: b.groupTotal,
+		collectionName: b.collectionName, collectionCount: b.collectionCount}
+	retry.thumbnailCtx, retry.thumbnailCancel = context.WithCancel(context.Background())
+	retry.thumbnailSlots = make(chan struct{}, batchWorkers)
+	failures := 0
+	for _, it := range b.items {
+		failed := it.Status == "failed" || it.Status == "duplicate" || it.Status == "unavailable" ||
+			(it.Status == "ready" && !it.Direct && !it.Result.expiresAt.IsZero() && time.Now().After(it.Result.expiresAt))
+		refresh := failed && (id == "" || it.ID == id)
+		if refresh {
+			failures++
+			it.Status = "waiting"
+			it.Message = ""
+			it.Result = Result{}
+			it.Artwork = false
+			it.JobID = ""
+		} else if b.state != "review" {
+			continue // Never re-admit accepted siblings after submission.
 		}
+		retry.items = append(retry.items, it)
+	}
+	if failures == 0 {
+		retry.thumbnailCancel()
+		return nil, errors.New("no failed or conflicting items to review")
 	}
 	return retry, nil
 }
@@ -234,7 +242,7 @@ func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished
 						return
 					}
 					b.mu.Lock()
-					if b.items[index].Status == "ready" {
+					if b.items[index].Status != "waiting" {
 						b.mu.Unlock()
 						continue
 					}
@@ -711,13 +719,22 @@ func (b *Batch) configureLocked(req BatchRequest, previews []BatchPreview, admis
 		admissions[i].Hold = req.Hold
 		admissions[i].OperationID = fmt.Sprintf("batch-%x", sha256.Sum256([]byte(b.token+"\x00"+previews[i].ID)))
 		admissions[i].QueueID = req.QueueID
-		admissions[i].Directory = directory
+		itemDirectory := directory
+		if override := strings.TrimSpace(req.Choices[i].Directory); override != "" {
+			if !filepath.IsAbs(override) {
+				previews[i].Eligible = false
+				previews[i].Message = "Choose an absolute destination folder for this item."
+			} else {
+				itemDirectory = filepath.Clean(override)
+			}
+		}
+		admissions[i].Directory = itemDirectory
 		admissions[i].Priority = req.Priority
 		admissions[i].DuplicateAction = req.DuplicateAction
 		if previews[i].Eligible {
 			previews[i].FileName = admissions[i].Plan.FileName
-			if directory != "" {
-				previews[i].FinalPath = filepath.Join(directory, previews[i].FileName)
+			if itemDirectory != "" {
+				previews[i].FinalPath = filepath.Join(itemDirectory, previews[i].FileName)
 			}
 		}
 	}

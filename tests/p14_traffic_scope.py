@@ -20,12 +20,12 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
    page.locator('[data-view=settings]').click();network='Network' if design=='v2' else 'Connection'
    page.get_by_role('tab',name=network,exact=True).click()
    profile=page.locator('#next-traffic-profiles');expect(profile).to_be_visible()
-   expect(page.locator('#next-traffic-save-scope')).to_have_text('Each Apply saves only its own traffic settings, not general preferences.')
+   expect(page.locator('#next-traffic-save-scope')).to_have_text('Saving limits does not switch the active traffic mode or save general preferences.')
    speed=profile.get_by_role('group',name='Custom limits').get_by_role('spinbutton',name='Per-file ceiling (KiB/s; 0 = unlimited)')
    speed.fill('32')
    assert speed.evaluate('e=>!e.checkValidity()')
    assert page.evaluate('!hasSettingsDraft()'),'invalid profile draft leaked into general preferences'
-   expect(page.locator('#next-traffic-apply')).to_be_disabled()
+   expect(page.locator('#next-traffic-apply')).to_be_disabled();expect(page.locator('#next-traffic-apply')).to_have_text('Save custom limits')
    assert page.evaluate("!fixture.calls.some(c=>c[0]==='traffic-profiles')")
    # Navigate to general settings without silently discarding/applying draft.
    page.get_by_role('tab',name='General',exact=True).click()

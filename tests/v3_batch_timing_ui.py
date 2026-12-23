@@ -32,7 +32,7 @@ def run(page,url,design):
  assert page.evaluate("window.ywdMixedBatchOpen(['https://files.example/one.zip','https://commons.wikimedia.org/wiki/File:fixture.ogv','https://media.example/unstable'],{queues:[{id:'later',name:'Later'},{id:'scheduled',name:'Scheduled',scheduledAt:'2035-10-12T08:30:00Z'},{id:'running',name:'Running',running:true}]})")
  panel=page.locator('#next-media-batch');expect(panel.get_by_role('status')).to_contain_text('3 selected')
  # Keyboard opens the exact advanced disclosure and can select both policies.
- if page.viewport_size['width']<=850:panel.get_by_role('button',name='Output & location').click()
+ panel.get_by_role('button',name='Review options').click()
  more=panel.locator('summary').filter(has_text='More options');more.focus();more.press('Enter')
  duplicates=panel.get_by_role('combobox',name='Existing files');expect(duplicates).to_be_visible();duplicates.focus()
  # The previously focused select could be obscured by the sticky footer.
@@ -41,7 +41,7 @@ def run(page,url,design):
  assert duplicates.evaluate("e=>{let r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e}")
  duplicates.press('End');expect(duplicates).to_have_value('keep')
  more.focus();more.press('Enter');expect(duplicates).not_to_be_visible()
- if page.viewport_size['width']<=850:panel.get_by_role('button',name='Back to items').click()
+ panel.locator('.next-batch-scope-back').click()
  first=panel.get_by_role('checkbox',name='Select one.zip');first.focus();first.press('Space');expect(first).not_to_be_checked()
  master=panel.get_by_role('checkbox',name='Select all available');assert master.evaluate('(e)=>e.indeterminate');master.focus();master.press('Space');expect(master).to_be_checked();expect(first).to_be_checked()
  assert page.evaluate('fixture.confirmRequests.length')==0
@@ -76,8 +76,8 @@ def run(page,url,design):
  panel.locator('[data-entry-id=b]').get_by_role('checkbox').check()
  expect(confirm).to_be_disabled();assert not panel.get_by_role('button',name='Preview selected formats').count()
  trigger.click();menu.get_by_role('button',name='Download now').click()
- if page.viewport_size['width']<=850:panel.get_by_role('button',name='Output & location').click()
- output=panel.locator('summary').filter(has_text='Output options');output.focus();output.press('Enter');quality=panel.get_by_role('combobox',name='Common quality');expect(quality).to_be_visible();quality.focus();quality.press('End');expect(quality).to_have_value('original')
+ panel.locator('[data-entry-id=b]').click()
+ original=panel.get_by_role('button',name='Original OGV');expect(original).to_be_visible();original.click();expect(original).to_have_attribute('aria-pressed','true')
  trigger.click();expect(menu.get_by_role('button',name='Add to list')).to_be_enabled();menu.get_by_role('button',name='Add to list').click()
  expect(confirm).to_have_text('Add 2 to list');expect(confirm).to_be_enabled()
  assert page.evaluate("fixture.previewRequests.at(-1).hold===true&&fixture.previewRequests.at(-1).choices.map(c=>c.id).join(',')==='a,b'")

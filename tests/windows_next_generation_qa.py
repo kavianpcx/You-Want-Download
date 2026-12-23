@@ -15,7 +15,7 @@ import time
 from pywinauto import Desktop,mouse
 from pywinauto.uia_defines import NoPatternInterfaceError
 from pywinauto.keyboard import send_keys
-import win32api
+import win32api,win32clipboard,win32con
 from windows_design_v2_qa import click, clipboard, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest,require_expected_receipt,write_json
 from windows_premium_compact_queue import install_fixture
@@ -39,6 +39,8 @@ def run(exe,out):
                 profile=Path(scratch);cfg,names=install_fixture(profile)
                 (cfg/'interface-design').write_text(interface+'\n',encoding='ascii')
                 db=cfg/'downloads.json';initial=json.loads(db.read_text())
+                initial['settings']['speedLimitKiB']=512
+                db.write_text(json.dumps(initial),encoding='utf-8')
                 # Genuine sidecar fixture, same production schema. Only references to held
                 # jobs; no remote transfer, no fabricated completed timestamps or files.
                 org=cfg/'collections.json';org.write_text(json.dumps({'version':1,'collections':[],
@@ -166,13 +168,22 @@ def run(exe,out):
                     case=report['cases'].setdefault(interface,{})
                     resize(1440,900)
                     assert not any(c.window_text()=='Media' and c.is_visible() and c.element_info.control_type=='Button' for c in descendants(w)), 'Unexpected permanent Media destination'
-                    act('Add URL');pick(w,'Paste one or more links',('Edit',),False,8);shot('media-empty-1440x900')
+                    act('Add URL');pick(w,'Links',('Edit',),False,8);shot('media-empty-1440x900')
                     # Classification-only direct link on reserved domain; no admission.
-                    enter('Paste one or more links','https://files.example/ordinary.zip');pick(w,'Download now',('Button',),False,12)
-                    shot('direct-link-preserves-add-url');case['direct_classification']='pass'
+                    enter('Links','https://files.example/ordinary.zip');pick(w,'Download now',('Button',),False,12)
+                    # Normal typed multiline entry, not paste-triggered collapse.
+                    # Ctrl+Enter moves to review, never admits an ordinary download.
+                    typed=control('Links',('Edit',));typed.set_focus()
+                    wait(lambda:typed.element_info.element.CurrentHasKeyboardFocus,
+                         'Exact Links textbox not focused before Ctrl+Enter',6)
+                    send_keys('^{ENTER}',pause=.12)
+                    pick(w,'Edit link',('Button',),False,8)
+                    pick(w,'Download now',('Button',),False,8)
+                    verify_held();assert not list((profile/'Downloads').iterdir())
+                    shot('direct-link-preserves-add-url');case['direct_classification']='pass';case['direct_ctrl_enter_no_admission']=True
                     send_keys('{ESC}',pause=.12);act('Add URL')
                     # Metadata-only Spotify branch, explicit inspection; never open source or download protected material.
-                    enter('Paste one or more links','https://open.spotify.com/track/fixture');act('Configure selected media')
+                    enter('Links','https://open.spotify.com/track/fixture');act('Configure selected media')
                     pick(w,'Open in Spotify',('Button',),False,12)
                     assert not any(c.window_text()=='Download now' and c.is_visible() and c.is_enabled() for c in descendants(w)),'Spotify incorrectly offers protected media download'
                     shot('spotify-metadata-only');case['spotify_no_download']='pass'
@@ -249,8 +260,15 @@ def run(exe,out):
                     act('Smart rules');act('New rule');enter('Name','Fixture ZIP rule');enter('File extensions (comma separated)','zip');act('Add action',('ComboBox',));send_keys('t{ENTER}',pause=.12);enter('Tags','Fixture reviewed')
                     shot('smart-rule-draft');act('Save rule')
                     wait(lambda:any(r['name']=='Fixture ZIP rule' for r in json.loads(org.read_text()).get('smartRules',[])),'Smart rule not saved',10)
-                    act('Test rules');enter('URL','https://files.example/fixture.zip');act('Add sample details',('Button','Group','Text','Custom'));enter('Filename','fixture.zip');enter('Explicit destination (optional)',str(profile/'Downloads'))
-                    act('Preview');text_found('Fixture ZIP rule');text_found('Tags: Fixture reviewed',prefix=True);shot('smart-rule-preview-no-job');verify_held();case['smart_rule_create_preview']='pass';act('Close')
+                    act('Test rules');enter('URL','https://files.example/fixture.zip')
+                    assert not any(c.window_text()=='Filename' and c.is_visible() for c in descendants(w,control_type='Edit')), 'Optional sample fields visible initially'
+                    act('Add sample details',('Button','Group','Text','Custom'));enter('Filename','fixture.zip')
+                    sample_destination=profile/'Downloads'/'preview-do-not-create'
+                    enter('Explicit destination (optional)',str(sample_destination))
+                    before_rule_preview=org.read_bytes()
+                    act('Preview');text_found('Fixture ZIP rule');text_found('Tags: Fixture reviewed',prefix=True);text_found('Destination: '+str(sample_destination))
+                    shot('smart-rule-preview-no-job');verify_held();assert not sample_destination.exists() and not list((profile/'Downloads').iterdir()) and org.read_bytes()==before_rule_preview
+                    case['smart_rule_create_preview']='pass';case['smart_rule_preview_no_file_side_effect']=True;act('Close')
                     # Network traffic profiles use real persisted engine settings; no transfer changes.
                     nav('Settings');act('Network' if interface=='v2' else 'Connection',('TabItem','Button'))
                     text_found('Bandwidth and traffic modes');custom=control('Custom limits',('Group','Text','Heading','Header'))
@@ -259,7 +277,18 @@ def run(exe,out):
                         if len([c for c in descendants(custom_group) if c.window_text()=='Per-file ceiling (KiB/s; 0 = unlimited)' and c.element_info.control_type in ('Edit','Spinner')])==1:break
                         custom_group=custom_group.parent()
                     enter('Per-file ceiling (KiB/s; 0 = unlimited)','128',('Edit','Spinner'),scope=custom_group)
-                    act('Apply traffic limits');wait(lambda:json.loads(db.read_text()).get('trafficProfiles',{}).get('custom',{}).get('speedLimitKiB')==128,'Custom traffic profile not saved',10)
+                    text_found('Current traffic mode: Balanced')
+                    act('Save custom limits');wait(lambda:json.loads(db.read_text()).get('trafficProfiles',{}).get('custom',{}).get('speedLimitKiB')==128,'Custom traffic profile not saved',10)
+                    assert json.loads(db.read_text()).get('trafficMode','balanced') in ('','balanced')
+                    text_found('Current traffic mode: Balanced')
+                    text_found('Effective ceiling at last check (future transfers):')
+                    text_found('512 KiB/s')
+                    # WebView2 may expose one paragraph text node or separate
+                    # children; both must still identify the actual cap source.
+                    reason=text_found('Limited by:',prefix=True)
+                    reason_scope=reason.parent()
+                    names=' '.join(c.window_text() for c in [reason,reason_scope]+descendants(reason_scope))
+                    assert 'Configured limit' in names,names
                     shot('network-traffic-profiles');verify_held();case['traffic_profiles']='pass'
                     # Real timed-ceiling control persists the selected local-clock
                     # interval; held transfers must stay held. Pacing is separately
@@ -271,7 +300,22 @@ def run(exe,out):
                         value=json.loads(db.read_text()).get('trafficSchedule',{})
                         return value.get('enabled') and value.get('startMinute')==1320 and value.get('endMinute')==360 and value.get('speedLimitKiB')==512 and value.get('weekdays')==list(range(7))
                     wait(timed_saved,'Timed ceiling configuration was not saved',10)
-                    shot('network-timed-ceiling');verify_held();case['timed_ceiling_persistence']='pass';nav('Collections')
+                    shot('network-timed-ceiling');verify_held();case['timed_ceiling_persistence']='pass'
+                    # Exercise an overlapping timed cap using the real local clock,
+                    # not a mocked engine status and not a midnight-only schedule.
+                    minute=time.localtime().tm_hour*60+time.localtime().tm_min
+                    def clock(value):return f'{(value%1440)//60:02d}:{value%60:02d}'
+                    enter('Start time',clock(minute-30))
+                    enter('End time',clock(minute+30))
+                    enter('Per-file ceiling (KiB/s)','64',('Edit','Spinner'))
+                    act('Apply timed ceiling')
+                    wait(lambda:json.loads(db.read_text()).get('trafficSchedule',{}).get('speedLimitKiB')==64,'Overlapping timed cap not saved',10)
+                    text_found('64 KiB/s')
+                    reason=text_found('Limited by:',prefix=True);reason_scope=reason.parent()
+                    names=' '.join(c.window_text() for c in [reason,reason_scope]+descendants(reason_scope))
+                    assert 'Timed ceiling' in names,names
+                    shot('network-balanced-timed-effective')
+                    verify_held();case['effective_timed_cap_reason']='pass';nav('Collections')
                     # Change traffic mode through the actual status selector and verify its persisted state later.
                     traffic=pick(w,'Traffic mode',('ComboBox','Button'),False,8);traffic.click_input();send_keys('{HOME}{DOWN}{DOWN}{ENTER}',pause=.12) # Balanced → Maximum → Background
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode was not persisted',8)
@@ -281,7 +325,7 @@ def run(exe,out):
                     # reveal its primary input immediately. Capture actual native
                     # pixels/UIA if it does not, rather than losing the failed state.
                     try:
-                        pick(w,'Paste one or more links',('Edit',),False,8)
+                        pick(w,'Links',('Edit',),False,8)
                         shot('media-compact-800x560')
                     except Exception:
                         shot('media-compact-800x560-diagnostic')
@@ -324,6 +368,21 @@ def run(exe,out):
                             row.click_input(coords=(click_x,max(4,rect.height()//2)))
                             details=wait(inspector_region,'Exact compact inspector did not open: '+expected_subject,12)
                             shot('premium-compact-details-inspector')
+                            sample=next(i for i in initial['items'] if i['fileName']==names[0])
+                            copies={'Copy filename':sample['fileName'],'Copy folder path':sample['directory'],'Copy source URL':sample.get('mirrorUrl') or sample['url']}
+                            for label,value in copies.items():
+                                # Set a different sentinel first, then click the exact named action
+                                # in the inspector and verify actual Unicode clipboard readback.
+                                clipboard(w,'P8 sentinel that differs from every copied target')
+                                act(label,scope=details)
+                                def copied_value():
+                                    try:
+                                        win32clipboard.OpenClipboard(w.handle)
+                                        try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==value
+                                        finally:win32clipboard.CloseClipboard()
+                                    except Exception:return False
+                                wait(copied_value,'Native inspector copy target did not match '+label,6)
+                            case['compact_inspector_exact_clipboard_targets']=list(copies)
                             close=pick(details,'Close details',('Button',),False,5);close.click_input()
                             wait(lambda:not inspector_region(),'Exact compact inspector did not dismiss',8)
                             verify_held();case['compact_inspector']='pass'

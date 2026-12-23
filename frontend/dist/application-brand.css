@@ -28,3 +28,7 @@ html[data-theme=cute]{--nova-ui-brand:url("application-brand-pink.svg")}
 html[data-theme=matrix]{--nova-ui-brand:url("application-brand-matrix.svg")}
 html[data-theme=black]{--nova-ui-brand:url("application-brand-pure-black.svg")}
 .app-brand>img{content:var(--nova-ui-brand,url("application-brand.png"))}
+
+/* Original already identifies the product in its native-style title bar.
+   Let the classic category navigation use the reclaimed vertical space. */
+html:not([data-interface-design=v2]) .rail > .brand{display:none!important}

@@ -507,7 +507,7 @@
  }
  const rowShape=i=>i.mediaGroup?mediaGroupShape(i):JSON.stringify(i.v2GroupMore?[i.id,i.v2Signature]:i.v2Group
   ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName]),i.v2Group.allEntries.map(({item:j})=>[j.id,j.fileName])]
-  :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.mediaPhase,i.mediaCanRetry,i.mediaCanCancel,i.error,i.queueHeld,i.queueRetryAt,i.v2Child,i.v2LastChild,i.mediaChild,i.mediaGroupIndex,busyRows.has(i.id)]);
+  :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.mediaPhase,i.mediaCanRetry,i.mediaCanCancel,i.error,i.queueHeld,i.queueId,i.queueRetryAt,i.v2Child,i.v2LastChild,i.mediaChild,i.mediaGroupIndex,busyRows.has(i.id)]);
  function updateRowProgress(node,item){
   const kind=progressMode(item), track=node.querySelector('.bar-track'), fill=track.firstElementChild;
   if(node.dataset.v2Progress!==kind)node.dataset.v2Progress=kind;
@@ -656,9 +656,18 @@
   const etaCopy=el('small','v2-inline-eta',eta);etaCopy.dir='ltr';etaCopy.hidden=eta==='—';metadata.append(etaCopy);
   const pill=node.querySelector('.status-chip');
   pill.classList.add('v2-state-pill');
-  pill.prepend(icon(statusGlyph[item.status]||'queue'));
-  if(item.queueHeld){const label=item.deferredMedia&&item.error?.startsWith('Needs review')?'Needs review':item.queueId?'Waiting to start':'Ready to start';pill.title=item.error||t(label);pill.classList.remove(item.status);pill.classList.add('held');pill.replaceChildren(icon('clock'),el('span','',label));}
-  else if(item.error){pill.title=item.error;}
+  const currentLabel=pill.textContent;
+  pill.replaceChildren(icon(statusGlyph[item.status]||'queue'),el('span','',currentLabel));
+  if(item.queueHeld){
+   const label=item.deferredMedia&&item.error?.startsWith('Needs review')?'Needs review':item.queueId?'Waiting to start':'Ready to start';
+   pill.title=item.error||t(label);pill.classList.remove(item.status);pill.classList.add('held');
+   pill.replaceChildren(icon('clock'),el('span','v2-status-full',label));
+   if(label==='Waiting to start'){
+    pill.setAttribute('aria-label',label);
+    pill.classList.add('v2-queue-waiting');
+    pill.append(el('span','v2-status-short','Waiting'));
+   }
+  }else if(item.error){pill.title=item.error;}
   node.replaceChildren(node.querySelector('.file-cell'),stats,progress,node.querySelector('.status-cell'),node.querySelector('.row-controls'));
   if(item.status==='error'&&!item.mediaOutput){
    const retry=node.querySelector('.row-transfer');if(retry){retry.title='Retry';retry.setAttribute('aria-label','Retry');
@@ -818,7 +827,7 @@
   const item=selectedItems()[0];if(!item)return;
   // The location shown and copied must be the same actual path, with
   // a folder fallback for older records that lack a full target.
-  const destination=item.directory||item.target||'';
+  const destination=detailFolder(item);
   const destinationField=$('detail-path');
   textValue(destinationField,destination||'—');
   destinationField.dataset.v2Tip=destination;
@@ -910,11 +919,11 @@
   controls.dataset.shape=actionShape;
   nameActions.replaceChildren(command('Copy filename','clipboard',()=>void copyPropertyValue(item.fileName)));
   const source=[];
-  if(item.mirrorUrl||item.url)source.push(command('Copy source link','clipboard',()=>copy(item.mirrorUrl||item.url)));
+  if(item.mirrorUrl||item.url)source.push(command('Copy source URL','clipboard',()=>void copyPropertyValue(item.mirrorUrl||item.url)));
   if(api?.OpenDownloadInBrowser&&(item.url||item.mirrorUrl))source.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
   sourceActions.replaceChildren(...source);
   const folder=[];
-  if(destination)folder.push(command('Copy folder','clipboard',()=>void copyPropertyValue(item.directory||destination)));
+  if(destination)folder.push(command('Copy folder path','clipboard',()=>void copyPropertyValue(destination)));
   if(item.status==='completed'&&api?.ShowFile)folder.push(command('Open folder','folder',()=>task('ShowFile',item.id)));
   folderActions.replaceChildren(...folder);
   errorActions.replaceChildren(...(item.status==='error'?[
@@ -936,6 +945,26 @@
  let hoveredName=null;
  function hideTip(){tip.hidden=true;hoveredName=null;}
  const list=$('download-list');
+ // The track follows the translated label widths at the current CSS font size.
+ // Measure once per locale/theme font and after fonts settle; the chosen width
+ // applies to every row, not whichever job most recently updated.
+ let statusMetricsKey='';
+ function measureCompactStatus(force=false){
+  const sample=list.querySelector('.v2-state-pill');
+  const css=getComputedStyle(sample||pane);
+  const family=sample?css.fontFamily:css.getPropertyValue('--v2-font').trim()||css.fontFamily;
+  const size=sample?css.fontSize:css.getPropertyValue('--v2-caption').trim()||'13px';
+  const font='400 '+size+' '+family, key=locale()+'|'+font;
+  if(!force&&key===statusMetricsKey)return;
+  statusMetricsKey=key;
+  const ctx=document.createElement('canvas').getContext('2d');if(!ctx)return;
+  ctx.font=font;
+  const longest=Math.max(...[...Object.values(statuses),'Waiting','Ready to start','Needs review','Retry pending','Checking file'].map(label=>ctx.measureText(t(label)).width));
+  pane.style.setProperty('--v2-compact-status-width',Math.ceil(longest+14+7+4)+'px');
+ }
+ document.fonts?.ready?.then(()=>measureCompactStatus(true));
+ window.addEventListener('resize',()=>measureCompactStatus());
+ new MutationObserver(()=>measureCompactStatus(true)).observe(document.documentElement,{attributes:true,attributeFilter:['lang','data-theme']});
  const compactInspector=matchMedia('(max-width:1279px), (max-height:739px)');
  let compactOpen=false,compactRowID='';
  const syncCompactInspector=()=>{
@@ -947,7 +976,7 @@
    compactOpen=next;
  };
  compactInspector.addEventListener('change',syncCompactInspector);
- pane.addEventListener('keydown',e=>{if(compactOpen&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDetails();renderSelected();}},true);
+ pane.addEventListener('keydown',e=>{if(compactOpen&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDetailsAndRestore();}},true);
  pane.addEventListener('pointerover',e=>{
    const target=e.target.closest('[data-v2-tip]');
    if(!target||target===hoveredName||!$('download-context')?.hidden)return;
@@ -988,6 +1017,7 @@
  };
  renderCounts=function(){
    const counts=originalRenderCounts();
+   measureCompactStatus();
    pauseAll.hidden=resumeAll.hidden=selectedIds.size>0;pauseAll.disabled=sourcePause.disabled;
    resumeAll.disabled=sourceResume.disabled;
    const waiting=typeof historyPending==='function'&&historyPending();

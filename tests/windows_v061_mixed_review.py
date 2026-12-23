@@ -21,6 +21,8 @@ import time
 import wave
 import zipfile
 import win32api
+import win32clipboard
+import win32con
 from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import clipboard, pick, screen_mode, wait
@@ -153,7 +155,38 @@ def run(exe,out):
                         manifest.add_window(p,w,interface+' '+name,'classic','en');manifest.flush()
                     def paste_draft():
                         focus_native(w,'Add URL');send_keys('{ENTER}',pause=.12)
-                        focus_native(w,'Paste one or more links',('Edit',));clipboard(w,'\r\n'.join(entries));send_keys('^v',pause=.12)
+                        # In exact P7 the V2 failure capture showed a completely empty
+                        # Edit after the paste (Original's same test passed all five
+                        # outputs). Verify clipboard and focused native Edit rather
+                        # than retrying a classification that never received input.
+                        expected='\n'.join(entries)
+                        copied='\r\n'.join(entries)
+                        receipts=case.setdefault('paste_attempts',[])
+                        def readback():
+                            edit=element_visible(w,'Links',('Edit',))
+                            if edit is None:return None
+                            return edit.iface_value.CurrentValue.replace('\r\n','\n').replace('\r','\n')
+                        for attempt in range(2):
+                            assert_no_admission(db,download,server)
+                            assert readback()=='','Refusing to paste into a nonempty or unknown draft'
+                            clipboard(w,copied)
+                            def clipboard_exact():
+                                win32clipboard.OpenClipboard(w.handle)
+                                try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==copied
+                                finally:win32clipboard.CloseClipboard()
+                            assert wait(clipboard_exact,'Clipboard did not retain exact mixed input',5)
+                            field=focus_native(w,'Links',('Edit',))
+                            assert field.iface_value.CurrentValue=='','Draft no longer empty at paste'
+                            send_keys('^v',pause=.12)
+                            deadline=time.monotonic()+4
+                            value=readback()
+                            while value!=expected and time.monotonic()<deadline:
+                                time.sleep(.2);value=readback()
+                            receipts.append({'attempt':attempt+1,'clipboard_exact':True,'actual_keyboard_focus':True,'readback_exact':value==expected,'empty':value==''})
+                            assert_no_admission(db,download,server)
+                            if value==expected:return
+                            assert value=='','Native Edit paste did not reproduce exact draft; refusing any ambiguous repeat: '+repr(value)
+                        raise AssertionError('Mixed input remained empty after two verified focused paste attempts')
                     def activate(label):
                         focus_native(w,label);send_keys('{ENTER}',pause=.12)
                     def review():
@@ -168,8 +201,56 @@ def run(exe,out):
                         # evaluating the complete reviewed set. No payload admissions.
                         wait(lambda:any(c.is_visible() and c.is_enabled() and 'big buck bunny' in c.window_text().lower() for c in w.descendants(control_type='CheckBox')),'Resolved licensed video is not selectable',55)
                         wait(lambda:element_visible(w,'1 unavailable',('Text','Group','StatusBar'),True),'Unavailable resolver result was not counted separately',25)
+                        # P7 warning identified only a count, while the actual blocker
+                        # is the second selected signed.zip colliding with its sibling.
+                        # Confirm the disabled unchecked discovery is not blamed.
+                        counts=wait(lambda:element_visible(w,'4 ready · 1 needs a decision · 1 unavailable',('Text','Group','StatusBar'),True),'Separate collision/availability counts missing',30)
+                        problem=wait(lambda:element_visible(w,'6. signed.zip — Filename conflict',('Text','Group','DataItem'),True),'Actual selected filename collision not identified',15)
+                        failed=next(c for c in w.descendants(control_type='CheckBox') if 'nonexistent' in c.window_text().lower())
+                        assert not failed.is_enabled() and failed.get_toggle_state()==0
+                        button=native_control(w,'Download 5 now',('Button',));assert not button.is_enabled()
+                        case.setdefault('decision_receipts',[]).append({'header':counts.window_text(),'blocker':problem.window_text(),'unchecked_unavailable':failed.window_text(),'confirmation_disabled':True})
+                    def destination_value():
+                        edit=element_visible(w,'Save to',('Edit',))
+                        return edit.iface_value.CurrentValue if edit is not None else None
+                    def assert_destination():
+                        value=destination_value()
+                        assert value is not None and Path(value).resolve()==other.resolve(),'Explicit destination not reflected by native Edit: '+repr(value)
                     def choose_destination():
-                        focus_native(w,'Save to',('Edit',));send_keys('^a',pause=.1);clipboard(w,str(other));send_keys('^v{TAB}',pause=.12)
+                        # P7 recheck showed default path BEFORE admission. The
+                        # old routine changed clipboard AFTER focus and didn't
+                        # verify text. Reacquire actual focus after setting
+                        # clipboard, then verify the exact edit before blurring.
+                        expected=str(other)
+                        initial=destination_value()
+                        assert initial is not None,'Cannot read current destination'
+                        receipts=case.setdefault('destination_receipts',[])
+                        def clipboard_exact():
+                            win32clipboard.OpenClipboard(w.handle)
+                            try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==expected
+                            finally:win32clipboard.CloseClipboard()
+                        for attempt in range(2):
+                            assert_no_admission(db,download,server)
+                            assert destination_value()==initial,'Refusing to overwrite an unexpected edited destination'
+                            clipboard(w,expected)
+                            assert wait(clipboard_exact,'Clipboard did not retain explicit destination',5)
+                            field=focus_native(w,'Save to',('Edit',))
+                            assert field.iface_value.CurrentValue==initial
+                            send_keys('^a^v',pause=.12)
+                            deadline=time.monotonic()+4
+                            value=destination_value()
+                            while value!=expected and time.monotonic()<deadline:
+                                time.sleep(.2);value=destination_value()
+                            receipt={'attempt':attempt+1,'clipboard_exact':True,'actual_keyboard_focus':True,'exact_input':value==expected,'unchanged':value==initial}
+                            receipts.append(receipt)
+                            if value==expected:
+                                send_keys('{TAB}',pause=.12)
+                                assert_destination()
+                                receipt.update({'exact_after_blur':True,'path':expected})
+                                assert_no_admission(db,download,server)
+                                return
+                            assert value==initial,'Destination edit changed unexpectedly; refusing repeated input: '+repr(value)
+                        raise AssertionError('Explicit destination remained unchanged after two verified focused paste attempts')
                     def open_disclosure(label, child):
                         # A fresh review reuses the panel and may preserve its
                         # disclosure state. P3 Original verified all outputs;
@@ -199,19 +280,28 @@ def run(exe,out):
                             send_keys('{ENTER}',pause=.12)
                         return reveal_disclosure(focus_child,focus_summary,activate_summary,record)
                     def choose_keep_names():
-                        box=open_disclosure('More options','Existing files')
-                        send_keys('%{DOWN}{END}{ENTER}',pause=.15)
-                        # The exact fixture has two same-name signed links. The
-                        # independent five-output checks below prove the keep
-                        # policy, never a skipped or overwritten output.
+                        activate('Resolve conflict')
+                        wait(lambda:element_visible(w,'Keep both filenames',('Button',)),'Selected collision inspector did not expose keep-both action',12)
+                        activate('Keep both filenames')
+                        counts=wait(lambda:element_visible(w,'5 selected · 1 unavailable',('Text','Group','StatusBar'),True),'Unrelated unavailable item blocked valid selections',15)
+                        focus_native(w,'Download 5 now',timeout=25)
+                        case.setdefault('decision_resolved',[]).append(counts.window_text())
                         assert_no_admission(db,download,server)
+                    def inspect_video():
+                        # Click the visible row body, not the independent checkbox.
+                        box=next(c for c in w.descendants(control_type='CheckBox') if 'big buck bunny' in c.window_text().lower() and c.is_visible())
+                        assert box.get_toggle_state()==1
+                        r=box.rectangle()
+                        mouse.click(coords=(r.right+84,(r.top+r.bottom)//2))
+                        wait(lambda:element_visible(w,'Edit output',('Text','Group')),'Focused video output inspector missing',8)
+                        assert next(c for c in w.descendants(control_type='CheckBox') if 'big buck bunny' in c.window_text().lower() and c.is_visible()).get_toggle_state()==1
                     r=w.rectangle();movie=evidence/'mixed-review-cancel-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
                         review();assert_no_admission(db,download,server);shot('01-reviewed-no-jobs')
                         choose_destination();assert not list(other.iterdir())
                         activate('Back to links');assert_no_admission(db,download,server);assert not list(other.iterdir())
                         send_keys('{ESC}',pause=.12)
-                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste one or more links',('Edit',)),'Cancel did not close Add URL',8)
+                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Links',('Edit',)),'Cancel did not close Add URL',8)
                         assert_no_admission(db,download,server);case['cancellation']='pass'
                         case['original_review_attempts']=[]
                         planned=None
@@ -220,17 +310,48 @@ def run(exe,out):
                         # only an explicitly unavailable original, from a fresh
                         # unconfirmed review, never a submitted transfer.
                         for attempt in range(1,4):
-                            review();choose_destination();choose_keep_names()
-                            box=focus_native(w,'Select archive.zip',('CheckBox',));assert box.get_toggle_state()==1;send_keys('{SPACE}',pause=.12)
-                            assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==0
-                            master=focus_native(w,'Select all available',('CheckBox',));assert master.get_toggle_state()==2
-                            send_keys('{SPACE}',pause=.12)
+                            review();choose_destination();choose_keep_names();shot('01a-resolved-decision')
+                            # P7 recheck showed the actual checked archive box in
+                            # the visible first row, but UIA SetFocus left focus on
+                            # the previously used native combo. This is a pointer
+                            # selection test, not a keyboard-focus assertion. Use
+                            # a freshly acquired exact visible checkbox and verify
+                            # state, then click once and verify actual toggle
+                            # (never repeat a toggle blindly).
+                            def click_selection(label, before, after):
+                                box=native_control(w,label,('CheckBox',))
+                                assert box.is_enabled() and box.get_toggle_state()==before
+                                box=element_visible(w,label,('CheckBox',))
+                                assert box is not None and box.is_enabled() and box.get_toggle_state()==before
+                                r=box.rectangle();frame=w.rectangle()
+                                assert frame.left<=r.left<r.right<=frame.right and frame.top<=r.top<r.bottom<=frame.bottom
+                                box.click_input()
+                                def toggled():
+                                    current=element_visible(w,label,('CheckBox',))
+                                    return current is not None and current.get_toggle_state()==after
+                                wait(toggled,'Exact checkbox did not toggle: '+label,8)
+                            click_selection('Select archive.zip',1,0)
+                            master=native_control(w,'Select all available',('CheckBox',));assert master.get_toggle_state()==2
+                            click_selection('Select all available',2,1)
                             assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==1
                             assert native_control(w,'Select all available',('CheckBox',)).get_toggle_state()==1
+                            assert_no_admission(db,download,server)
                             # Native focus avoids clicking a clipped select
                             # through the V2 sticky footer.
-                            open_disclosure('Output options','Common quality')
-                            send_keys('%{DOWN}{END}{ENTER}',pause=.15)
+                            inspect_video()
+                            # Exact publisher original represented by actual OGV option.
+                            # No shared media controls in a one-video/direct-file review.
+                            if element_visible(w,'OGV 480p',('Button',)):
+                                activate('OGV 480p')
+                            else:
+                                # The original-codec probe can legitimately be unavailable.
+                                # Do not silently use a WEBM derivative; retry fresh review.
+                                case['original_review_attempts'].append({'attempt':attempt,'status':'publisher original unavailable','detail':'No OGV 480p output choice'})
+                                shot('02a-original-unavailable-attempt-'+str(attempt))
+                                activate('Back to links');send_keys('{ESC}',pause=.12)
+                                wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Links',('Edit',)),'Unavailable preview did not cancel cleanly',8)
+                                assert_no_admission(db,download,server);assert not list(other.iterdir())
+                                continue
                             assert not element_visible(w,'Preview selected formats',('Button',)), 'Manual preview must not be required'
                             assert_no_admission(db,download,server);assert not list(other.iterdir())
                             deadline=time.monotonic()+40;unavailable=None
@@ -250,14 +371,15 @@ def run(exe,out):
                             case['original_review_attempts'].append({'attempt':attempt,'status':'publisher original unavailable','detail':unavailable.window_text()})
                             shot('02a-original-unavailable-attempt-'+str(attempt))
                             activate('Back to links');send_keys('{ESC}',pause=.12)
-                            wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste one or more links',('Edit',)),'Unavailable preview did not cancel cleanly',8)
+                            wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Links',('Edit',)),'Unavailable preview did not cancel cleanly',8)
                             assert_no_admission(db,download,server);assert not list(other.iterdir())
                         assert planned is not None,'External publisher original unavailable after three pre-admission reviews; mixed actual media confirmation not verified'
                         case['planned_media_output']=planned.window_text()
+                        assert_destination()
                         shot('02a-original-output-preview')
                         focus_native(w,'Download 5 now',timeout=40)
                         assert_no_admission(db,download,server);assert not list(other.iterdir());shot('02-final-confirmation')
-                        focus_native(w,'Download 5 now');send_keys('{ENTER}',pause=.12)
+                        focus_native(w,'Download 5 now');assert_destination();send_keys('{ENTER}',pause=.12)
                         trace=[]
                         def complete():
                             rows=read_shared_json(db)['items']
@@ -273,10 +395,22 @@ def run(exe,out):
                         case['actual_outputs']=verify_outputs(rows,origin,other)
                         assert not list(download.iterdir()),'Explicit destination overridden'
                         activate('Back to links');send_keys('{ESC}',pause=.12)
-                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste one or more links',('Edit',)),'Review did not close after completion',8)
+                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Links',('Edit',)),'Review did not close after completion',8)
                         shot('03-completed-history')
                     assert movie.exists() and movie.stat().st_size>4096
                     case.update(status='pass',history_rows=len(rows),before_confirmation='zero rows, no direct payload',recording=movie.name,server_events=list(server.events))
+                    # Verify durable selected IDs/file identity after a real restart.
+                    ids={row['id'] for row in rows}
+                    proc.terminate();proc.wait(timeout=12)
+                    proc=subprocess.Popen([str(exe)],cwd=profile,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                    w=wait(lambda:next((c for c in desk.windows(title='You Want Download') if c.is_visible() and c.element_info.process_id==proc.pid),None),'Restarted mixed app absent',35)
+                    pick(w,'All downloads',('Button',),True,25)
+                    restored=wait(lambda:read_shared_json(db)['items'] if len(read_shared_json(db)['items'])==5 else None,'Five durable records missing after restart',25)
+                    assert {row['id'] for row in restored}==ids
+                    assert sorted(verify_outputs(restored,origin,other),key=lambda x:x['identity'])==sorted(case['actual_outputs'],key=lambda x:x['identity'])
+                    assert not list(download.iterdir())
+                    case['restart_exact_ids_and_hashes']=True
+                    shot('04-restart-completed-history')
                 except Exception as exc:
                     case.update(status='failed',error=str(exc));write_json(out/'run-notes.json',report)
                     if 'w' in locals():

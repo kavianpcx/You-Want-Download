@@ -958,3 +958,28 @@ html[data-interface-design="v2"] #downloads-screen .v2-contextual-list-actions .
  .next-rule-editor .next-rule-conditions,.next-rule-editor .next-rule-targets{gap:6px}
  .next-rule-editor .next-rule-condition{padding-block:3px}
 }
+
+/* The compact status track is derived from the localized typography above,
+   with a cap to retain useful filename space. Keep the action target and an
+   8px gap even when only one action is available on a waiting row. */
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill.v2-queue-waiting>.v2-status-short{display:none}
+@container downloads-list (max-width:860px){
+ html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
+  grid-template-columns:minmax(0,1fr) minmax(74px,.24fr) clamp(96px,var(--v2-compact-status-width,116px),144px) 72px;
+  column-gap:8px;
+ }
+ html[data-interface-design="v2"] #downloads-screen .v2-state-pill.v2-queue-waiting>.v2-status-full{display:none}
+ html[data-interface-design="v2"] #downloads-screen .v2-state-pill.v2-queue-waiting>.v2-status-short{display:inline}
+}
+@container downloads-list (max-width:560px){
+ html[data-interface-design="v2"] #downloads-screen :is(.download-row,.v2-history-skeleton-row){
+  grid-template-columns:minmax(0,1fr) minmax(62px,.2fr) clamp(84px,var(--v2-compact-status-width,116px),124px) 72px;
+ }
+}
+html[data-interface-design="v2"] #downloads-screen .row-controls{gap:8px}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill>span{
+ min-inline-size:0;word-break:normal;overflow-wrap:break-word;text-wrap:balance;
+}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill.held>span{
+ overflow-wrap:break-word;text-wrap:balance;
+}

@@ -139,7 +139,7 @@
  function preview(){
   const ui=dialog('Test smart rules'),url=input('','url'),filename=input(),size=input('','number'),dest=input(),source=input(),media=input(),metadata=input();
   url.required=true;url.dir='ltr';size.min='0';dest.dir='ltr';
-  const result=el('div');result.id='next-rule-preview-result';result.setAttribute('role','status');
+  const result=el('div');result.id='next-rule-preview-result';result.setAttribute('role','status');result.tabIndex=-1;
   let revision=0;
   function localName(raw){try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return '';const last=u.pathname.split('/').filter(Boolean).pop();return last?decodeURIComponent(last).replace(/[\\/:*?"<>|\u0000-\u001f]/g,'_').slice(0,200):''}catch(_){return ''}}
   const test=btn('Preview',async()=>{
@@ -155,6 +155,11 @@
      if(value){const p=el('p',name+': '+value);p.dataset.noTranslate='';result.append(p)}
     }
     for(const warning of decision.warnings||[])result.append(el('p',warning));
+    // Keep every entered field mounted and retain the user's disclosure state.
+    // Bring the result into the scroll viewport and move focus on explicit
+    // Preview only; a stale response or a subsequent edit can never do this.
+    result.scrollIntoView({block:'nearest'});
+    result.focus({preventScroll:true});
    }catch(e){if(current===revision&&ui.d.open)ui.feedback.textContent=err(e)}
    finally{if(current===revision)test.disabled=false}
   },true);
@@ -162,7 +167,7 @@
   // Local sample derivation only; stale UI callbacks cannot publish a result for
   // a different URL or explicit setting. An explicit filename is never overwritten.
   for(const control of [url,filename,size,dest,source,media,metadata])control.addEventListener('input',()=>{++revision;test.disabled=false;result.replaceChildren();ui.feedback.textContent='';if(control===url)filename.placeholder=localName(url.value)});
-  const body=el('div');body.className='next-rule-body';body.append(el('p','Preview only. No files or downloads are created.'),field('URL',url),details,ui.feedback,result);
+  const body=el('div');body.className='next-rule-body';body.append(el('p','Preview only. No files or downloads are created.'),field('URL',url),ui.feedback,result,details);
   const footer=el('div');footer.className='next-actions next-rule-footer';footer.append(btn('Close',()=>ui.d.close()),test);ui.form.append(body,footer);ui.d.classList.add('next-rule-editor');ui.d.showModal();url.focus()
  }
  window.ywdNextRulesMount=()=>{if(initialized||!api?.ListSmartRules)return;const location=document.querySelector('#next-collections-panel');if(!location)return;initialized=true;const toggle=btn('Smart rules',()=>{panel.hidden=!panel.hidden;if(!panel.hidden)void load()});location.querySelector('.next-actions')?.append(toggle);location.append(panel)};

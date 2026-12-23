@@ -33,9 +33,11 @@ def run(page,url,design,out):
  # Two-link import at compact size, both rows and action visible, no manual Preview.
  page.set_viewport_size({'width':800,'height':560});expect(rows).to_have_count(2)
  for row in rows.all():expect(row).to_be_in_viewport()
- expect(confirm).to_be_in_viewport();expect(panel.get_by_role('button',name='Output & location')).to_be_visible();assert not panel.get_by_role('button',name='Preview selected formats').count()
+ expect(confirm).to_be_in_viewport();expect(panel.get_by_role('button',name='Edit output for 2 videos')).to_be_visible();assert not panel.get_by_role('button',name='Preview selected formats').count()
  page.screenshot(path=str(out/f'{design}-compact-review.png'))
- panel.get_by_role('button',name='Output & location').click();expect(panel.get_by_role('button',name='Audio M4A')).to_be_visible();panel.get_by_role('button',name='Audio M4A').click();panel.get_by_role('button',name='Back to items').click();expect(confirm).to_be_enabled();assert page.evaluate("fixture.intent.at(-1).choices.map(c=>[c.id,c.formatId]).join(';')==='stable-2,;stable-7,audio'")
+ rows.nth(1).click();expect(panel.get_by_role('button',name='Audio M4A')).to_be_visible();panel.get_by_role('button',name='Audio M4A').click();
+ if panel.get_by_role('button',name='Back to list').is_visible():panel.get_by_role('button',name='Back to list').click()
+ expect(confirm).to_be_enabled();assert page.evaluate("fixture.intent.at(-1).choices.map(c=>[c.id,c.formatId]).join(';')==='stable-2,;stable-7,audio'")
  expect(rows.nth(1)).to_contain_text('audio.m4a');page.screenshot(path=str(out/f'{design}-compact-audio.png'))
  # At large dimensions one list + inspector; focus does not invalidate plan.
  page.set_viewport_size({'width':1440,'height':900});expect(confirm).to_be_enabled();count=page.evaluate('fixture.intent.length');rows.nth(0).click();page.wait_for_timeout(250);assert page.evaluate('fixture.intent.length')==count
@@ -44,7 +46,7 @@ def run(page,url,design,out):
  page.evaluate('fixture.delay=true;fixture.pending=null');panel.get_by_role('textbox',name='Save to').fill('/new-folder');page.wait_for_function('()=>Boolean(fixture.pending)');expect(confirm).to_be_disabled();expect(rows.nth(0)).not_to_contain_text('video.mp4');expect(rows.nth(1)).not_to_contain_text('audio.m4a');expect(panel.locator('.next-batch-item-detail')).not_to_contain_text('Output:');expect(panel.locator('.next-batch-plan-status')).to_have_text('Checking selections…');page.evaluate('fixture.delay=false;fixture.pending()');expect(confirm).to_be_enabled();expect(rows.nth(1)).to_contain_text('audio.m4a')
  page.screenshot(path=str(out/f'{design}-wide-review.png'))
  # Exact explicit selection, no silent ready subset; force one plan ineligible.
- page.evaluate('fixture.forceUnavailable=true');rows.nth(0).get_by_role('checkbox').uncheck();rows.nth(0).get_by_role('checkbox').check();expect(panel.get_by_role('button',name='Exclude 1 unavailable')).to_be_visible();expect(confirm).to_be_disabled();assert page.evaluate('fixture.confirmed.length')==0
+ page.evaluate('fixture.forceUnavailable=true');rows.nth(0).get_by_role('checkbox').uncheck();rows.nth(0).get_by_role('checkbox').check();expect(panel.locator('.next-batch-issue').get_by_role('button',name='Exclude this item')).to_be_visible();expect(confirm).to_be_disabled();assert page.evaluate('fixture.confirmed.length')==0
  # Repair rather than exclude; then deliberate confirm resolves lost acknowledgment via receipt lookup.
  page.evaluate('fixture.forceUnavailable=false');rows.nth(0).get_by_role('checkbox').uncheck();rows.nth(0).get_by_role('checkbox').check();expect(confirm).to_be_enabled();confirm.evaluate('(e)=>{e.click();e.click()}');expect(panel.locator('#next-media-batch-receipts')).to_contain_text('Added');assert page.evaluate('fixture.confirmed.length')==1;assert page.evaluate("fixture.confirmed[0].choices.map(x=>x.id).join(',')==='stable-2,stable-7'&&fixture.confirmed[0].planToken.startsWith('plan-')")
  expect(panel.get_by_role('status')).to_contain_text('2 downloads accepted');page.locator('#next-mixed-back').click();expect(page.locator('#next-inline-mixed-region')).to_have_count(0)

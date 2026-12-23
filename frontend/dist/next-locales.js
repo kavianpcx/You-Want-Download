@@ -657,6 +657,22 @@ File name|Nombre de archivo|Dosya adı|Nom du fichier|Dateiname|ファイル名|
 Open Collections|Abrir colecciones|Koleksiyonları aç|Ouvrir les collections|Sammlungen öffnen|コレクションを開く|컬렉션 열기|打开收藏集
 Create collection|Crear colección|Koleksiyon oluştur|Créer une collection|Sammlung erstellen|コレクションを作成|컬렉션 만들기|创建收藏集
 Traffic: {mode}|Tráfico: {mode}|Trafik: {mode}|Trafic : {mode}|Verkehr: {mode}|通信: {mode}|트래픽: {mode}|流量：{mode}`,locales.slice(2));
+ put(`Saving limits does not switch the active traffic mode or save general preferences.|ذخیرهٔ محدودیت‌ها حالت فعال ترافیک یا تنظیمات عمومی را تغییر نمی‌دهد.|حفظ الحدود لا يغيّر وضع حركة البيانات النشط ولا يحفظ التفضيلات العامة.
+Save custom limits|ذخیرهٔ محدودیت‌های سفارشی|حفظ الحدود المخصصة
+Save background limits|ذخیرهٔ محدودیت‌های پس‌زمینه|حفظ حدود الخلفية
+Effective ceiling at last check (future transfers):|سقف مؤثر در آخرین بررسی (انتقال‌های آتی):|الحد الفعلي عند آخر فحص (عمليات النقل المقبلة):
+Unlimited|بدون سقف|غير محدود
+Limited by:|محدودشده توسط:|يحدده:
+Configured limit|محدودیت تنظیم‌شده|الحد المضبوط
+Timed ceiling|سقف زمان‌بندی‌شده|الحد المجدول`,locales.slice(0,2));
+ put(`Saving limits does not switch the active traffic mode or save general preferences.|Guardar límites no cambia el modo de tráfico activo ni guarda las preferencias generales.|Sınırları kaydetmek etkin trafik modunu değiştirmez ve genel tercihleri kaydetmez.|Enregistrer les limites ne change pas le mode actif et n’enregistre pas les préférences générales.|Das Speichern von Limits wechselt nicht den aktiven Verkehrsmodus und speichert keine allgemeinen Einstellungen.|制限の保存では現在の通信モードや一般設定は変更されません。|제한을 저장해도 활성 트래픽 모드나 일반 설정은 변경되지 않습니다.|保存限制不会切换当前流量模式或保存常规首选项。
+Save custom limits|Guardar límites personalizados|Özel sınırları kaydet|Enregistrer les limites personnalisées|Eigene Limits speichern|カスタム制限を保存|사용자 지정 제한 저장|保存自定义限制
+Save background limits|Guardar límites de segundo plano|Arka plan sınırlarını kaydet|Enregistrer les limites en arrière-plan|Hintergrundlimits speichern|バックグラウンド制限を保存|백그라운드 제한 저장|保存后台限制
+Effective ceiling at last check (future transfers):|Límite efectivo en la última comprobación (transferencias futuras):|Son denetimde geçerli sınır (gelecek aktarımlar):|Limite effective au dernier contrôle (transferts futurs) :|Wirksames Limit bei letzter Prüfung (künftige Übertragungen):|前回確認時の有効上限（今後の転送）：|마지막 확인 시 유효 한도(향후 전송):|上次检查时的有效上限（后续传输）：
+Unlimited|Sin límite|Sınırsız|Sans limite|Unbegrenzt|制限なし|무제한|无限制
+Limited by:|Limitado por:|Sınırlayan:|Limité par :|Begrenzt durch:|制限元：|제한 요인:|限制来源：
+Configured limit|Límite configurado|Yapılandırılan sınır|Limite configurée|Konfiguriertes Limit|設定済み上限|설정된 제한|配置的限制
+Timed ceiling|Límite programado|Zamanlanmış sınır|Limite programmée|Zeitgesteuertes Limit|時間指定の上限|예약된 한도|定时上限`,locales.slice(2));
  for(const l of locales)for(const mode of ['Balanced','Maximum','Background','Custom'])maps[l].set('Traffic: '+mode,maps[l].get('Traffic: {mode}').replace('{mode}',maps[l].get(mode)));
  put(`Manage collection: {name}|مدیریت مجموعه: {name}|إدارة المجموعة: {name}
 Edit collection: {name}|ویرایش مجموعه: {name}|تعديل المجموعة: {name}
@@ -863,6 +879,85 @@ Download video only|دانلود فقط ویدیو|تنزيل الفيديو ف�
  put(`Download audio|Descargar audio|Sesi indir|Télécharger l’audio|Audio herunterladen|音声をダウンロード|오디오 다운로드|下载音频
 Download video|Descargar vídeo|Videoyu indir|Télécharger la vidéo|Video herunterladen|動画をダウンロード|동영상 다운로드|下载视频
 Download video only|Descargar solo vídeo|Yalnızca videoyu indir|Télécharger la vidéo seule|Nur Video herunterladen|動画のみダウンロード|동영상만 다운로드|仅下载视频`,locales.slice(2));
+ put(`Links|پیوندها|الروابط
+Paste one link per line|در هر خط یک پیوند وارد کنید|ألصق رابطًا واحدًا في كل سطر
+Filename, schedule and verification|نام فایل، زمان‌بندی و بررسی صحت|اسم الملف والجدولة والتحقق
+Organize into subfolders|سازمان‌دهی در زیرپوشه‌ها|التنظيم في مجلدات فرعية
+Destination set by rule|مقصد تعیین‌شده توسط قانون|الوجهة المحددة حسب القاعدة
+Copy destination path|کپی مسیر مقصد|نسخ مسار الوجهة
+Copy source URL|کپی نشانی منبع|نسخ عنوان المصدر
+Copy folder path|کپی مسیر پوشه|نسخ مسار المجلد
+Waiting|در انتظار|قيد الانتظار
+Edit output|ویرایش خروجی|تعديل الإخراج
+Edit output for {n} videos|ویرایش خروجی {n} ویدیو|تعديل إخراج {n} فيديو
+Applies to {n} selected videos · {m} individual overrides retained|اعمال به {n} ویدیوی منتخب · حفظ {m} تنظیم فردی|ينطبق على {n} فيديو محدد · الاحتفاظ بـ {m} تعديل فردي
+{n} individual overrides retained. Direct files are not changed.|{n} تنظیم فردی حفظ شد. فایل‌های مستقیم تغییر نمی‌کنند.|تم الاحتفاظ بـ {n} تعديل فردي. الملفات المباشرة لا تتغير.
+Review options|گزینه‌های بازبینی|خيارات المراجعة
+Destination override|مقصد اختصاصی|وجهة مخصصة
+Item destination override|مقصد اختصاصی این مورد|وجهة مخصصة للعنصر
+Use shared destination|استفاده از مقصد مشترک|استخدام الوجهة المشتركة
+Use shared preference|استفاده از ترجیح مشترک|استخدام التفضيل المشترك
+Choose folder|انتخاب پوشه|اختيار مجلد
+Retry unavailable items|تلاش مجدد برای موارد ناموجود|إعادة محاولة العناصر غير المتاحة
+Back to list|بازگشت به فهرست|العودة إلى القائمة
+Item details|جزئیات مورد|تفاصيل العنصر
+Resolve conflict|رفع تداخل|حل التعارض
+Filename conflict|تداخل نام فایل|تعارض اسم الملف
+Inspect item|بررسی مورد|فحص العنصر
+Keep both filenames|حفظ هر دو فایل با نام‌های متفاوت|الاحتفاظ بالملفين بأسماء مختلفة
+Exclude this item|کنار گذاشتن این مورد|استبعاد هذا العنصر
+Change format|تغییر قالب|تغيير التنسيق
+Select a row to inspect it.|برای مشاهدهٔ جزئیات یک ردیف را انتخاب کنید.|حدد صفًا لفحصه.
+Resolve selected items before downloading.|پیش از دانلود، مشکل موارد منتخب را حل کنید.|حل مشكلات العناصر المحددة قبل التنزيل.
+Choose at least one item|حداقل یک مورد را انتخاب کنید|حدد عنصرًا واحدًا على الأقل
+{n} hidden selected|{n} مورد منتخب پنهان|{n} عنصر محدد ومخفي
+{n} on other pages|{n} مورد در صفحات دیگر|{n} في صفحات أخرى
+{n} ready|{n} مورد آماده|{n} جاهز
+{n} needs a decision|{n} مورد نیازمند تصمیم|{n} يتطلب قرارًا
+{n} need decisions|{n} مورد نیازمند تصمیم|{n} تتطلب قرارات
+{n} unknown size|اندازهٔ {n} مورد نامشخص|حجم {n} غير معروف
+{n} unknown sizes|اندازهٔ {n} مورد نامشخص|حجم {n} غير معروف
+Choose an absolute destination folder for this item.|برای این مورد یک مسیر کامل پوشهٔ مقصد انتخاب کنید.|اختر مسار مجلد وجهة مطلق لهذا العنصر.
+Start now does not save this draft. Saved stops and weekly rules still apply.|شروع فوری این پیش‌نویس را ذخیره نمی‌کند. توقف‌ها و قواعد هفتگی ذخیره‌شده همچنان اعمال می‌شوند.|البدء الآن لا يحفظ هذه المسودة. تظل أوقات التوقف والقواعد الأسبوعية المحفوظة سارية.
+Start now without saving changes. A saved one-time start is consumed; saved stops and weekly rules remain.|شروع فوری بدون ذخیرهٔ تغییرات. شروع یک‌بارهٔ ذخیره‌شده مصرف می‌شود؛ توقف‌ها و قواعد هفتگی باقی می‌مانند.|ابدأ الآن دون حفظ التغييرات. يُستهلك موعد البدء المحفوظ لمرة واحدة؛ تبقى أوقات التوقف والقواعد الأسبوعية.
+Start the selected queue now|شروع فوری صف منتخب|ابدأ قائمة الانتظار المحددة الآن
+Unsaved schedule changes were not applied.|تغییرات ذخیره‌نشدهٔ زمان‌بندی اعمال نشد.|لم تُطبق تعديلات الجدول غير المحفوظة.
+Manual|دستی|يدوي
+Next day|روز بعد|اليوم التالي`,locales.slice(0,2));
+ put(`Source details|جزئیات منبع|تفاصيل المصدر
+Track details unavailable|جزئیات آهنگ در دسترس نیست|تفاصيل المسار غير متوفرة
+Episode details unavailable|جزئیات قسمت در دسترس نیست|تفاصيل الحلقة غير متوفرة
+Playlist details unavailable|جزئیات فهرست پخش در دسترس نیست|تفاصيل قائمة التشغيل غير متوفرة
+Album details unavailable|جزئیات آلبوم در دسترس نیست|تفاصيل الألبوم غير متوفرة
+Media details unavailable|جزئیات رسانه در دسترس نیست|تفاصيل الوسائط غير متوفرة
+Audio downloading is not supported for this source.|دانلود صدا از این منبع پشتیبانی نمی‌شود.|تنزيل الصوت غير مدعوم لهذا المصدر.
+Metadata temporarily unavailable; audio downloading is not supported.|فراداده موقتاً در دسترس نیست؛ دانلود صدا پشتیبانی نمی‌شود.|البيانات الوصفية غير متوفرة مؤقتًا؛ تنزيل الصوت غير مدعوم.
+Checking filename…|در حال بررسی نام فایل…|جارٍ التحقق من اسم الملف…
+Artwork loading|در حال بارگیری تصویر|جارٍ تحميل الصورة
+Artwork unavailable|تصویر در دسترس نیست|الصورة غير متوفرة
+Source quality|کیفیت منبع|جودة المصدر
+Converts to {format}|تبدیل به {format}|تحويل إلى {format}
+Copies video stream|جریان ویدیو را کپی می‌کند|نسخ دفق الفيديو
+Combines video and audio|ویدیو و صدا را ترکیب می‌کند|دمج الفيديو والصوت
+This format cannot be started later. Choose Download now explicitly or select a format that supports Add to list.|این قالب قابل شروع در آینده نیست. صریحاً دانلود اکنون را انتخاب کنید یا قالبی با امکان افزودن به فهرست برگزینید.|لا يمكن بدء هذا التنسيق لاحقًا. اختر التنزيل الآن صراحةً أو تنسيقًا يدعم الإضافة إلى القائمة.`,locales.slice(0,2));
+ put(`Source details|Detalles de la fuente|Kaynak ayrıntıları|Détails de la source|Quellendetails|ソースの詳細|소스 세부 정보|来源详情
+Track details unavailable|Detalles de la pista no disponibles|Parça ayrıntıları kullanılamıyor|Détails du titre indisponibles|Titeldetails nicht verfügbar|トラック情報は利用できません|트랙 정보 없음|曲目信息不可用
+Episode details unavailable|Detalles del episodio no disponibles|Bölüm ayrıntıları kullanılamıyor|Détails de l’épisode indisponibles|Episodendetails nicht verfügbar|エピソード情報は利用できません|에피소드 정보 없음|单集信息不可用
+Playlist details unavailable|Detalles de la lista no disponibles|Oynatma listesi ayrıntıları kullanılamıyor|Détails de la liste de lecture indisponibles|Playlistdetails nicht verfügbar|再生リスト情報は利用できません|재생목록 정보 없음|播放列表详情不可用
+Album details unavailable|Detalles del álbum no disponibles|Albüm ayrıntıları kullanılamıyor|Détails de l’album indisponibles|Albumdetails nicht verfügbar|アルバム情報は利用できません|앨범 정보 없음|专辑详情不可用
+Media details unavailable|Detalles multimedia no disponibles|Medya ayrıntıları kullanılamıyor|Détails du média indisponibles|Mediendetails nicht verfügbar|メディア情報は利用できません|미디어 정보 없음|媒体详情不可用
+Audio downloading is not supported for this source.|Esta fuente no admite descargas de audio.|Bu kaynaktan ses indirme desteklenmiyor.|Cette source ne permet pas le téléchargement audio.|Diese Quelle unterstützt keine Audiodownloads.|このソースは音声のダウンロードに対応していません。|이 소스는 오디오 다운로드를 지원하지 않습니다.|此来源不支持音频下载。
+Metadata temporarily unavailable; audio downloading is not supported.|Metadatos no disponibles temporalmente; no se admite descargar audio.|Meta veriler geçici olarak kullanılamıyor; ses indirme desteklenmiyor.|Métadonnées temporairement indisponibles ; le téléchargement audio n’est pas pris en charge.|Metadaten vorübergehend nicht verfügbar; Audiodownloads werden nicht unterstützt.|メタデータは一時的に利用できません。音声ダウンロードは非対応です。|메타데이터를 일시적으로 사용할 수 없으며 오디오 다운로드는 지원되지 않습니다.|元数据暂时不可用；不支持音频下载。
+Checking filename…|Comprobando nombre…|Dosya adı kontrol ediliyor…|Vérification du nom…|Dateiname wird geprüft…|ファイル名を確認中…|파일 이름 확인 중…|正在检查文件名…
+Artwork loading|Cargando imagen|Görsel yükleniyor|Chargement de l’image|Cover wird geladen|アートワークを読み込み中|이미지 로드 중|正在加载封面
+Artwork unavailable|Imagen no disponible|Görsel kullanılamıyor|Image indisponible|Cover nicht verfügbar|アートワークなし|이미지 없음|封面不可用
+Source quality|Calidad de origen|Kaynak kalitesi|Qualité source|Quellqualität|ソース品質|원본 품질|源质量
+Converts to {format}|Convierte a {format}|{format} biçimine dönüştürür|Convertit en {format}|Konvertiert in {format}|{format} に変換|{format}(으)로 변환|转换为 {format}
+Copies video stream|Copia el flujo de vídeo|Video akışını kopyalar|Copie le flux vidéo|Kopiert den Videostream|動画ストリームをコピー|비디오 스트림 복사|复制视频流
+Combines video and audio|Combina vídeo y audio|Video ve sesi birleştirir|Combine vidéo et audio|Kombiniert Video und Audio|動画と音声を結合|비디오와 오디오 결합|合并视频和音频
+Previous options|Opciones anteriores|Önceki seçenekler|Options précédentes|Vorherige Optionen|前の選択肢|이전 옵션|上一个选项
+Next options|Opciones siguientes|Sonraki seçenekler|Options suivantes|Weitere Optionen|次の選択肢|다음 옵션|下一个选项
+This format cannot be started later. Choose Download now explicitly or select a format that supports Add to list.|Este formato no puede iniciarse más tarde. Elige descargar ahora o un formato que permita añadir a la lista.|Bu biçim daha sonra başlatılamaz. Şimdi indir’i veya listeye eklenebilen bir biçimi seçin.|Ce format ne peut pas être lancé plus tard. Choisissez explicitement Télécharger maintenant ou un format permettant l’ajout à la liste.|Dieses Format kann nicht später gestartet werden. Wähle ausdrücklich Jetzt herunterladen oder ein Format, das Zur Liste hinzufügen unterstützt.|この形式は後で開始できません。今すぐダウンロードするか、リストに追加できる形式を選択してください。|이 형식은 나중에 시작할 수 없습니다. 지금 다운로드를 명시적으로 선택하거나 목록에 추가할 수 있는 형식을 선택하세요.|此格式无法稍后启动。请明确选择立即下载，或选择支持添加到列表的格式。`,locales.slice(2));
  // A limited dynamic vocabulary, restricted to controls that generate it.
  const localNum=(l,s)=>new Intl.NumberFormat(l,{useGrouping:false}).format(Number(s));
  function copy(language,raw,node,attr){
@@ -885,9 +980,12 @@ Download video only|Descargar solo vídeo|Yalnızca videoyu indir|Télécharger 
     const named=raw.match(/^(For|Available outputs for|Actions for|Output for) (.+)$/s);
     if(named&&node.closest('#next-media-batch'))return fill(named[1]+' {name}',{name:bidi(named[2])});
     const fragments=raw.split(' · ');if(fragments.length&&node.closest('#next-media-batch')){
-      const translated=fragments.map(fragment=>{const x=fragment.match(/^(\d+) (selected|hidden|unavailable|inspecting|size unknown|downloads accepted|not added)$/);return x?fill('{n} '+x[2],{n:localNum(language,x[1])}):null;});
+      const translated=fragments.map(fragment=>{const x=fragment.match(/^(\d+) (selected|hidden|unavailable|inspecting|size unknown|downloads accepted|not added|hidden selected|on other pages|ready|needs a decision|need decisions|unknown size|unknown sizes)$/);return x?fill('{n} '+x[2],{n:localNum(language,x[1])}):null;});
       if(translated.every(Boolean))return translated.join(' · ');
     }
+    const commonEdit=raw.match(/^Edit output for (\d+) videos$/);if(commonEdit)return fill('Edit output for {n} videos',{n:localNum(language,commonEdit[1])});
+    const scope=raw.match(/^Applies to (\d+) selected videos · (\d+) individual overrides retained$/);if(scope)return fill('Applies to {n} selected videos · {m} individual overrides retained',{n:localNum(language,scope[1]),m:localNum(language,scope[2])});
+    const kept=raw.match(/^(\d+) individual overrides retained\. Direct files are not changed\.$/);if(kept)return fill('{n} individual overrides retained. Direct files are not changed.',{n:localNum(language,kept[1])});
     const attention=raw.match(/^(\d+) selected items? needs? attention\. Repair the choice or exclude explicitly\.$/);if(attention)return fill(raw.replace(attention[1],'{n}'),{n:localNum(language,attention[1])});
   }
 
@@ -896,7 +994,7 @@ Download video only|Descargar solo vídeo|Yalnızca videoyu indir|Télécharger 
   if(attr==='aria-label'&&node.closest('.next-collection-menu,.next-collection-menu-actions')){const m=raw.match(/^(Manage collection|Edit collection|Delete collection|Collection actions): (.+)$/s);if(m)return fill(m[1]+': {name}',{name:bidi(m[2])});}
   if(node.closest('#next-collection-scope')&&raw.startsWith('Collection: '))return fill('Collection: {name}',{name:bidi(raw.slice(12))});
   if(node.matches('#next-media-extractor')&&raw.startsWith('Selected extractor: '))return fill('Selected extractor: {path}',{path:bidi(raw.slice(20))});
-  if(node.matches('#next-media-size')){const m=raw.match(/^(Estimated|Reported) size: (.+)$/);if(m)return fill(m[1]+' size: {size}',{size:bidi(m[2])});}
+  if(node.matches('#next-media-size')){const parts=raw.split(' · ');if(parts.length>1)return parts.map(part=>{const c=part.match(/^Converts to (.+)$/);if(c)return fill('Converts to {format}',{format:bidi(c[1])})||part;const m=part.match(/^(Estimated|Reported) size: (.+)$/);return m?fill(m[1]+' size: {size}',{size:bidi(m[2])})||part:map.get(part)||part}).join(' · ');const m=raw.match(/^(Estimated|Reported) size: (.+)$/);if(m)return fill(m[1]+' size: {size}',{size:bidi(m[2])});}
   if(node.closest('.next-dialog')&&node.matches('h2')&&/^Delete .+\?$/.test(raw)&&!map.has(raw))return fill('Delete {name}?',{name:bidi(raw.slice(7,-1))});
   if(attr==='aria-label'&&node.closest('#next-rule-list,#next-media-items')){const m=raw.match(/^(Enable|Select) (.+)$/);if(m&&!map.has(raw))return fill(m[1]+' {name}',{name:bidi(m[2])});}
   if(node.matches('#next-media-items-summary')){const m=raw.match(/^(\d+) visible · (\d+) selected(?: · (\d+) hidden)? · (\d+) total( \(partial enumeration\))? · Total size unknown; availability checked per item\.$/);if(m&&map.has('{n} visible · {m} selected'))return [fill('{n} visible · {m} selected',{n:localNum(language,m[1]),m:localNum(language,m[2])}),m[3]?fill('{n} hidden',{n:localNum(language,m[3])}):'',fill('{n} total',{n:localNum(language,m[4])})+(m[5]?' '+map.get('(partial enumeration)'):''),map.get('Total size unknown; availability checked per item.')].filter(Boolean).join(' · ');}

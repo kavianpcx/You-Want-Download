@@ -83,6 +83,9 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 	if e != nil {
 		return res, e
 	}
+	if fixture, ok := playlistFixtureResolve(ctx, res, wantCollection); ok {
+		return fixture, parent.Err()
+	}
 	if res.Source == "spotify" {
 		return r.resolveSpotify(ctx, res, u), parent.Err()
 	}

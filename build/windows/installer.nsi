@@ -233,7 +233,10 @@ Function ${Prefix}NovaOutcome
       !insertmacro NovaSurfaceText 8% 48% 53% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
       !insertmacro NovaSurfaceText 68% 48% 24% 7% "Version ${APP_VERSION}" ${NOVA_DIM} $NovaBodyFont
       ; One native read-only line, measured middle elision, exact explicit copy.
-      ${NSD_CreateText} 8% 57% 67% 10% "$INSTDIR"
+      ; Native single-line EDIT aligns ink to top. Center the read-only line
+      ; within the taller Copy path hit area instead of faking vertical alignment
+      ; with multiline/owner-drawn controls (which break selection and UIA).
+      ${NSD_CreateText} 8% 59% 67% 6% "$INSTDIR"
       Pop $NovaPath
       !insertmacro NovaColorField $NovaPath
       SendMessage $NovaPath ${EM_SETREADONLY} 1 0
@@ -346,7 +349,7 @@ Function un.NovaConfirm
   !insertmacro NovaText 19% 9% 76% 7% "REMOVE APPLICATION" ${NOVA_BLUE} $NovaBodyFont
   !insertmacro NovaText 19% 18% 76% 14% "Uninstall You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaSurfaceText 8% 47% 84% 7% "Installation location  /  Version $NovaUninstallVersion" ${NOVA_FG} $NovaLabelFont
-  ${NSD_CreateText} 8% 55% 67% 10% "$INSTDIR"
+  ${NSD_CreateText} 8% 57% 67% 6% "$INSTDIR"
   Pop $NovaPath
   !insertmacro NovaColorField $NovaPath
   SendMessage $NovaPath ${EM_SETREADONLY} 1 0

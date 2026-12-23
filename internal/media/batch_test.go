@@ -824,3 +824,89 @@ func TestMixedBatchAutomaticRecommendationAllowsAudioOnlySource(t *testing.T) {
 		t.Fatal("explicit shared type silently substituted", p, e)
 	}
 }
+
+func TestBatchRetryItemRetainsStableUnavailableSiblingAndSelectionIDs(t *testing.T) {
+	links := []string{batchLink("ready"), batchLink("failure-a"), batchLink("failure-b")}
+	batch, err := NewBatch(links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := batchFixtureResolver(t)
+	batch.Start(context.Background(), func(ctx context.Context, raw string) (Result, error) {
+		if raw != links[0] {
+			return Result{}, errors.New("fixture unavailable")
+		}
+		return resolver.Resolve(ctx, raw)
+	}, nil)
+	batch.Wait()
+	before := batch.Snapshot()
+	retry, err := batch.RetryItem(before.Items[1].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	retry.Start(context.Background(), func(ctx context.Context, raw string) (Result, error) {
+		calls++
+		if raw != links[1] {
+			t.Errorf("wrong item retried: %s", raw)
+		}
+		return resolver.Resolve(ctx, raw)
+	}, nil)
+	retry.Wait()
+	after := retry.Snapshot()
+	if calls != 1 || len(after.Items) != 3 || after.Token == before.Token {
+		t.Fatalf("wrong retry snapshot: %#v calls %d", after, calls)
+	}
+	for i, row := range after.Items {
+		if row.ID != before.Items[i].ID || row.Position != before.Items[i].Position {
+			t.Fatal("unstable ID or ordinal", row)
+		}
+	}
+	if after.Items[0].Status != "ready" || after.Items[1].Status != "ready" || after.Items[2].Status != "unavailable" {
+		t.Fatal(after)
+	}
+}
+func TestBatchPerItemDestinationOverrideBoundToPlan(t *testing.T) {
+	batch, err := NewMixedBatch([]string{"https://example.test/one.zip", "https://example.test/two.zip"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch.Start(context.Background(), nil, nil)
+	batch.Wait()
+	items := batch.Snapshot().Items
+	base, other := t.TempDir(), t.TempDir()
+	req := BatchRequest{Choices: []BatchChoice{{ID: items[0].ID, Directory: other}, {ID: items[1].ID}}, Directory: base}
+	rows, err := batch.PreviewRequest(req)
+	if err != nil || len(rows) != 2 || rows[0].FinalPath != filepath.Join(other, "one.zip") || rows[1].FinalPath != filepath.Join(base, "two.zip") {
+		t.Fatal(rows, err)
+	}
+	req.PlanToken = rows[0].PlanToken
+	stale := req
+	stale.Choices = append([]BatchChoice(nil), req.Choices...)
+	stale.Choices[0].Directory = base
+	calls := 0
+	admit := func(a BatchAdmission) (string, error) {
+		calls++
+		if calls == 1 && a.Directory != other || calls == 2 && a.Directory != base {
+			t.Fatal("wrong directory", a)
+		}
+		return fmt.Sprintf("job-%d", calls), nil
+	}
+	if _, err := batch.Confirm(stale, admit); err == nil || calls != 0 {
+		t.Fatal("stale override unexpectedly admitted", err, calls)
+	}
+	bad := req
+	bad.Choices = append([]BatchChoice(nil), req.Choices...)
+	bad.Choices[0].Directory = "relative"
+	if _, err := batch.Confirm(bad, admit); err == nil || calls != 0 {
+		t.Fatal("relative override unexpectedly admitted", err, calls)
+	}
+	first, err := batch.Confirm(req, admit)
+	if err != nil || calls != 2 {
+		t.Fatal(first, err, calls)
+	}
+	repeat, err := batch.Confirm(req, admit)
+	if err != nil || calls != 2 || repeat[0].JobID != first[0].JobID {
+		t.Fatal(repeat, err, calls)
+	}
+}

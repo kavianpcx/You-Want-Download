@@ -40,17 +40,25 @@ func (r *Resolver) resolveSpotify(ctx context.Context, res Result, u *url.URL) R
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	rsp, err := c.Do(req)
 	if err != nil {
+		res.Status = StatusUnavailable
+		res.Message = "Public metadata temporarily unavailable. Audio downloading is not supported."
 		return res
 	}
 	defer rsp.Body.Close()
 	if rsp.StatusCode != 200 || rsp.Request == nil || rsp.Request.URL.Hostname() != "open.spotify.com" || rsp.Request.URL.Path != "/oembed" || contentType(rsp.Header) != "application/json" {
-		if rsp.StatusCode == 429 {
-			res.Message = "Spotify metadata is rate limited; try again later. Open in Spotify. Audio downloading is not supported."
+		if rsp.StatusCode == 429 || rsp.StatusCode >= 500 {
+			res.Status = StatusUnavailable
+			res.Message = "Public metadata temporarily unavailable. Audio downloading is not supported."
 		}
 		return res
 	}
 	b, err := io.ReadAll(io.LimitReader(rsp.Body, 65537))
-	if err != nil || len(b) > 65536 {
+	if err != nil {
+		res.Status = StatusUnavailable
+		res.Message = "Public metadata temporarily unavailable. Audio downloading is not supported."
+		return res
+	}
+	if len(b) > 65536 {
 		return res
 	}
 	var data struct {

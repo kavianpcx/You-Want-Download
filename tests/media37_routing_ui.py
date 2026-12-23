@@ -13,7 +13,7 @@ FIXTURE = r"""
 window.routeCalls=[];
 window.directCalls=[];
 window.pendingClasses=[];
-window.go.main.App.ReviewPastedLinks = async text=>{const seen=new Set();return text.trim().split(/\s+/).map(url=>{let status=!/^https?:/.test(url)?'invalid':seen.has(url)?'duplicate':'valid';seen.add(url);return {url,status}})};
+window.go.main.App.ReviewPastedLinks = async text=>{const seen=new Set();return text.trim().split(/\s+/).map(url=>{let status=!/^https?:/.test(url)?'unsupported':seen.has(url)?'duplicate':'valid';seen.add(url);return {url,status}})};
 fixture.mixedRequests=[];fixture.mixedConfirmations=[];fixture.mixedCancels=[];fixture.batchSnapshot=null;
 const batchRow=(url,i)=>{const direct=!url.includes('media.example'),bad=url.includes('unavailable');return {id:'item-'+(i+1),direct,url,position:i+1,status:bad?'unavailable':'ready',message:bad?'Fixture source unavailable':'',result:{title:direct?'':url.split('/').pop(),formats:direct||bad?[]:[{id:'video1',mode:'video-audio',downloadable:true,label:'Video MP4'},{id:'audio1',mode:'audio-only',downloadable:true,label:'Audio M4A'}]}}};
 Object.assign(window.go.main.App,{
@@ -69,7 +69,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             field.fill(entered)
             expect(page.locator('#paste-start')).to_contain_text('Review files and media')
             expect(page.locator('#paste-rows li').nth(1)).to_contain_text('Media link')
-            expect(page.locator('#paste-rows li').nth(2)).to_contain_text('Invalid link')
+            expect(page.locator('#paste-rows li').nth(2)).to_contain_text('Unsupported link')
             expect(page.locator('#paste-rows li').nth(3)).to_contain_text('Duplicate')
             page.locator('#paste-start').click()
             mixed=page.locator('#next-inline-mixed-region')
@@ -81,7 +81,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             assert page.evaluate('() => fixture.mixedRequests[0]')==expected
             assert page.evaluate('() => fixture.mixedConfirmations.length')==0
             assert page.evaluate('() => directCalls.length')==1
-            mixed.get_by_role('button',name='Back to links').click()
+            dialog.get_by_role('button',name='Back to links').click()
             expect(field).to_be_visible()
             assert field.input_value()==entered
             page.wait_for_function('() => fixture.mixedCancels.length===1')
@@ -101,7 +101,12 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             expect(mixed.get_by_role('status')).to_contain_text('4 selected')
             expect(rows.filter(has_text='Fixture source unavailable').locator('input')).to_be_disabled()
             mixed.get_by_role('button',name='Change').click()
-            expect(mixed.get_by_role('textbox',name='Save to')).to_have_value('/selected folder')
+            destination=mixed.get_by_role('textbox',name='Save to')
+            expect(destination).to_have_value('/selected folder')
+            destination.fill('/explicit destination')
+            destination.press('Tab')
+            expect(destination).to_have_value('/explicit destination')
+            mixed.get_by_role('button',name='Review options',exact=True).click()
             mixed.locator('summary').filter(has_text='More options').click()
             mixed.get_by_role('combobox',name='Existing files').select_option('keep')
             assert not mixed.get_by_role('button',name='Preview selected formats').count()
@@ -110,6 +115,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             assert mixed.locator('.next-batch-row').count()==5
             assert mixed.locator('.next-batch-row').evaluate_all('(rows)=>rows.map(r=>r.dataset.entryId)')==['item-1','item-2','item-3','item-4','item-5']
             assert page.evaluate('() => fixture.mixedConfirmations.length')==0
+            expect(destination).to_have_value('/explicit destination')
             page.set_viewport_size({'width':800,'height':560})
             confirm.scroll_into_view_if_needed()
             rect=confirm.bounding_box()
@@ -118,10 +124,10 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             confirm.evaluate('(e)=>{e.click();e.click()}')
             page.wait_for_function('() => fixture.mixedConfirmations.length===1')
             expect(mixed.locator('#next-media-batch-receipts')).to_contain_text('Fixture admission rejected')
-            assert page.evaluate('() => fixture.mixedConfirmations[0].req.directory')=='/selected folder'
+            assert page.evaluate('() => fixture.mixedConfirmations[0].req.directory')=='/explicit destination'
             assert page.evaluate('() => fixture.mixedConfirmations[0].req.choices.map(c=>c.id)')==['item-1','item-2','item-3','item-4']
             assert page.evaluate('() => directCalls.length')==1
-            mixed.get_by_role('button',name='Back to links').click()
+            dialog.get_by_role('button',name='Back to links').click()
             expect(page.locator('#paste-rows li').nth(0)).to_contain_text('Added')
             expect(page.locator('#paste-rows li').nth(1)).not_to_contain_text('Added')
             page.keyboard.press('Escape')
@@ -134,7 +140,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             expect(page.locator('#paste-start')).to_contain_text('Review files and media')
             page.locator('#paste-start').click()
             expect(mixed.get_by_role('status')).to_contain_text('2 selected')
-            mixed.get_by_role('button',name='Back to links').click()
+            dialog.get_by_role('button',name='Back to links').click()
             expect(dialog.get_by_role('heading',name='Review browser downloads')).to_be_visible()
             expect(page.locator('#paste-select-all')).to_be_checked()
             expect(dialog.get_by_role('button',name='Review files and media')).to_be_enabled()

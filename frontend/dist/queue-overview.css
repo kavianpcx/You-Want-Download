@@ -330,3 +330,35 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queu
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-workspace-identity #v3-queue-strip{
  inline-size:100%;max-inline-size:100%;
 }
+
+/* Queue membership is not file deletion. Retain the independent keyboard
+   control, but use the same quiet foreground as reordering rather than red. */
+#queues-dialog .queue-member-actions .queue-member-remove:not(:disabled),
+#queues-dialog .queue-member-actions .queue-member-remove:not(:disabled) svg,
+html[data-theme=light] #queues-dialog .queue-member-actions .queue-member-remove:not(:disabled) svg,
+html[data-theme=light] #queues-dialog.queue-original-page .queue-member-actions .queue-member-remove:not(:disabled) svg{
+ color:var(--text);
+}
+#queues-dialog .queue-member-actions .queue-member-remove:not(:disabled):hover{background:var(--panel2)}
+#queues-dialog .queue-member-actions .queue-member-remove:not(:disabled):hover svg{color:var(--text)}
+#queues-dialog .original-single-queue-name{flex:1;min-inline-size:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;padding:5px 8px;line-height:20px}
+#queues-dialog .original-single-queue-name[hidden],#queues-dialog #original-queue-picker[hidden]{display:none!important}
+/* Invalid drafts remain discoverable as disabled Save, distinct from a
+   clean editor where there is nothing to save. */
+#queues-dialog[data-schedule-dirty=true] #queue-set[data-draft-ready=false]{visibility:visible}
+#queue-timeline-next:not([hidden]){display:inline-flex;flex-wrap:wrap;column-gap:5px}
+#queue-timeline-next .queue-overnight-days{font-variant-numeric:tabular-nums}
+#queue-timeline-next .queue-overnight-days[hidden]{display:none}
+#queues-dialog .queue-start-policy{margin-block:4px 8px}
+/* Selected weekday identification does not depend on outline/focus alone. */
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:checked){
+ background:var(--accent-bg);color:var(--text);font-weight:600;
+}
+html[data-interface-design=v2] #queues-dialog .queue-member-popover .queue-member-remove:not(:disabled),
+html[data-interface-design=v2] #queues-dialog .queue-member-popover .queue-member-remove:not(:disabled) svg{color:var(--text)}
+/* V2's earlier secondary-only Save rule predates the draft action hierarchy. */
+html[data-interface-design=v2] #queues-dialog[data-schedule-dirty=true] #queue-set.primary-btn:not(:disabled){
+ background:var(--v2-action);color:var(--v2-on-accent);border-color:transparent;
+}
+html[data-interface-design=v2] #queues-dialog[data-schedule-dirty=true] #queue-set.primary-btn:hover:not(:disabled){background:var(--v2-action-hover)}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:checked) .queue-weekday-label{color:var(--text);font-weight:600}

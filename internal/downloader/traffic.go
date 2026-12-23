@@ -116,19 +116,20 @@ func trafficSettings(s Settings, mode string, p TrafficProfiles) Settings {
 }
 
 type TrafficState struct {
-	Schedule                TrafficSchedule `json:"schedule"`
-	ScheduledSpeedLimitKiB  int             `json:"scheduledSpeedLimitKiB"`
-	Mode                    string          `json:"mode"`
-	Profiles                TrafficProfiles `json:"profiles"`
-	ConfiguredConcurrency   int             `json:"configuredConcurrency"`
-	EffectiveConcurrency    int             `json:"effectiveConcurrency"`
-	ConfiguredConnections   int             `json:"configuredConnections"`
-	EffectiveConnections    int             `json:"effectiveConnections"`
-	ConfiguredSpeedLimitKiB int             `json:"configuredSpeedLimitKiB"`
-	EffectiveSpeedLimitKiB  int             `json:"effectiveSpeedLimitKiB"`
-	ConfiguredAdaptive      bool            `json:"configuredAdaptive"`
-	EffectiveAdaptive       bool            `json:"effectiveAdaptive"`
-	ActiveCount             int             `json:"activeCount"`
+	Schedule                   TrafficSchedule `json:"schedule"`
+	ScheduledSpeedLimitKiB     int             `json:"scheduledSpeedLimitKiB"`
+	Mode                       string          `json:"mode"`
+	Profiles                   TrafficProfiles `json:"profiles"`
+	ConfiguredConcurrency      int             `json:"configuredConcurrency"`
+	EffectiveConcurrency       int             `json:"effectiveConcurrency"`
+	ConfiguredConnections      int             `json:"configuredConnections"`
+	EffectiveConnections       int             `json:"effectiveConnections"`
+	ConfiguredSpeedLimitKiB    int             `json:"configuredSpeedLimitKiB"`
+	EffectiveSpeedLimitKiB     int             `json:"effectiveSpeedLimitKiB"`
+	EffectiveSpeedLimitSources []string        `json:"effectiveSpeedLimitSources"`
+	ConfiguredAdaptive         bool            `json:"configuredAdaptive"`
+	EffectiveAdaptive          bool            `json:"effectiveAdaptive"`
+	ActiveCount                int             `json:"activeCount"`
 }
 
 func (e *Engine) TrafficState() TrafficState {
@@ -139,13 +140,36 @@ func (e *Engine) TrafficState() TrafficState {
 	effective := trafficSettings(cfg, e.trafficMode, profiles)
 	scheduled := e.trafficSchedule.speedAt(time.Now())
 	effective.SpeedLimitKiB = stricterSpeed(effective.SpeedLimitKiB, scheduled)
+	// Explain the minimum already applied above. Zero is unlimited and never
+	// wins over a real ceiling. Include tied sources, rather than claiming the
+	// schedule further restricts an equal or stricter configured ceiling.
+	sources := make([]string, 0, 3)
+	if cap := effective.SpeedLimitKiB; cap > 0 {
+		if cfg.SpeedLimitKiB == cap {
+			sources = append(sources, "manual")
+		}
+		switch storedTrafficMode(e.trafficMode) {
+		case TrafficBackground:
+			if profiles.Background.SpeedLimitKiB == cap {
+				sources = append(sources, TrafficBackground)
+			}
+		case TrafficCustom:
+			if profiles.Custom.SpeedLimitKiB == cap {
+				sources = append(sources, TrafficCustom)
+			}
+		}
+		if scheduled == cap {
+			sources = append(sources, "timed")
+		}
+	}
 	return TrafficState{
 		Schedule: e.trafficSchedule.clone(), ScheduledSpeedLimitKiB: scheduled,
 		Mode: storedTrafficMode(e.trafficMode), Profiles: profiles,
 		ConfiguredConcurrency: cfg.Concurrency, EffectiveConcurrency: effective.Concurrency,
 		ConfiguredConnections: cfg.Segments, EffectiveConnections: effective.Segments,
 		ConfiguredSpeedLimitKiB: cfg.SpeedLimitKiB, EffectiveSpeedLimitKiB: effective.SpeedLimitKiB,
-		ConfiguredAdaptive: cfg.SegmentsAuto, EffectiveAdaptive: effective.SegmentsAuto,
+		EffectiveSpeedLimitSources: sources,
+		ConfiguredAdaptive:         cfg.SegmentsAuto, EffectiveAdaptive: effective.SegmentsAuto,
 		ActiveCount: len(e.active),
 	}
 }

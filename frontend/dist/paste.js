@@ -11,13 +11,13 @@
  const designV2=()=>document.documentElement.dataset.interfaceDesign==='v2';
  const canQueue=()=>Boolean(api?.SaveBatch);
  let rows=[], generation=0, timer=0, parsing=false, currentCheck=null, submitting=false, choosing=false, browserReview=false, browserBatch=false;
- let captureEnvelope=null, captureCommitted=false, reviewSessionActive=false, sessionID='',checkSerial=0,collapseDirectAfterParse=false;
+ let captureEnvelope=null, captureCommitted=false, reviewSessionActive=false, sessionID='',checkSerial=0,collapseDirectAfterParse=false,continueRevision=-1;
  const newID=()=>crypto.randomUUID?.()||Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
  const stage=dialog.querySelector('.paste-stage');const help=$('paste-help');
- input.placeholder='Paste one or more links';input.rows=2;stage.querySelector('label').textContent='Paste one or more links';
- $('add-advanced').querySelector('summary').replaceChildren(document.createTextNode('Options'));
+ input.placeholder='https://example.com/archive.zip';input.rows=2;stage.querySelector('label').textContent='Links';
+ $('add-advanced').querySelector('summary').replaceChildren(document.createTextNode('Filename, schedule and verification'));
  $('add-advanced').querySelector('.dialog-note').hidden=true;
- const editLink=el('button','secondary-btn paste-edit-link','Edit link');editLink.type='button';editLink.hidden=true;editLink.onclick=()=>{stage.hidden=false;dialog.classList.add('paste-editing-link');editLink.hidden=true;input.focus()};dialog.querySelector('.paste-heading .icon-btn').before(editLink);
+ const editLink=el('button','secondary-btn paste-edit-link','Edit link');editLink.type='button';editLink.hidden=true;editLink.onclick=()=>{stage.hidden=false;dialog.classList.add('paste-editing-link');editLink.hidden=true;sync();input.focus()};dialog.querySelector('.paste-heading .icon-btn').before(editLink);
  const safeDisplayURL=raw=>{try{const u=new URL(raw);return u.host?u.protocol+'//'+u.host+u.pathname+(u.search?'?…':''):''}catch{return 'Invalid link'}};
  const safeFileName=raw=>{try{return decodeURIComponent(new URL(raw).pathname.split('/').pop()||'').replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,'').trim()}catch{return ''}};
  // A bounded in-process guard prevents replay of a just-resolved browser event.
@@ -83,7 +83,7 @@
      const result=rulePreview.decision;
      undoRule.hidden=!result?.matchedRuleIds?.length&&!rulePreview.error;
      ruleCaption.textContent=rulePreview.error||result?.blockingReason||(!result?.matchedRuleIds?.length?'':[
-       result.destination&&result.destination!==draft.context.explicitDestination?'Save to '+result.destination:'',
+       result.destination&&result.destination!==draft.context.explicitDestination?'Destination set by rule':'',
        result.queueId&&result.queueId!==draft.context.queueId?'Queue '+((state.queues||[]).find(q=>q.id===result.queueId)?.name||result.queueId):'',
        result.priority?'Priority '+result.priority:'',
        ...(result.matchedRuleNames||[]),...(result.warnings||[])].filter(Boolean).join(' · '));
@@ -266,7 +266,19 @@
    row.check.textContent=row.media?'Configure media':'Check';
    row.check.setAttribute('aria-label',(row.media?'Configure media link ':'Check link ')+(row.index+1));
    if(row.sizeNode)row.sizeNode.textContent=row.size==null?'Unknown':formatSize(row.size);
-   if(row.directSize){row.directSize.textContent=row.size==null?'Size unknown':formatSize(row.size);}
+   if(row.directSize){
+     row.directSize.textContent=row.size==null?'Size unknown':formatSize(row.size);
+     const name=row.element.querySelector('.paste-direct-name'),proposed=advancedEligible()&&$('add-filename').value.trim()||safeFileName(row.url)||'Download link';
+     if(name.dataset.proposedName!==proposed){
+       name.dataset.proposedName=proposed;name.title=proposed;
+       const suffix=proposed.match(/(?:\.tar\.(?:gz|bz2|xz|zst)|\.part[._ -]?[0-9]{1,6}\.(?:rar|zip|7z)|\.[a-z0-9]{1,16})$/i);
+       if(suffix&&suffix.index>0){
+         const stem=el('span','paste-name-stem',proposed.slice(0,suffix.index));
+         const extension=el('bdi','paste-name-extension',suffix[0]);extension.dir='ltr';
+         name.replaceChildren(stem,extension);
+       }else name.textContent=proposed;
+     }
+   }
  }
  function queueAdmissionRunning(q){const now=Date.now();return !q.scheduledAt&&!(q.stopAt&&Date.parse(q.stopAt)<=now)&&!(q.weeklySchedule&&!q.weeklySchedule.localTime&&Date.parse(q.weeklySchedule.nextAt)<=now)&&state.items.some(i=>i.queueId===q.id&&!i.queueHeld&&['queued','downloading'].includes(i.status));}
  function queueTimingCaption(q){
@@ -314,8 +326,9 @@
    dialog.classList.toggle('paste-single-direct',singleDirect);
    dialog.classList.toggle('paste-empty-entry',emptyEntry);
    editLink.hidden=!singleDirect||!stage.hidden||Boolean(captureEnvelope);
-   help.textContent=rows.length>=180?'Up to 200 links per review.':'';
-   help.hidden=!help.textContent;
+   // Keep the entry label and one actionable hint; do not duplicate the prompt.
+   help.textContent=rows.length>=180?'Up to 200 links per review.':'Paste one link per line';
+   help.hidden=stage.hidden;
    ruleRegion.hidden=emptyEntry||!rulesEnabled||Boolean(captureEnvelope)||rows.length!==1||!singleDirect;
    if(singleDirect){
      rows[0].mark.hidden=true; rows[0].chip.hidden=true; rows[0].detail.hidden=true;
@@ -348,14 +361,14 @@
    queueChoice.disabled=locked||!api?.SaveBatch;
    syncCustomSelect(queuePicker);
    const rulePending=ensureRulePreview();
-   folder.value=folderOverride||suggestedDirectory();folder.title=folder.value;
-   buttonStart.disabled=locked||parsing||selectedRows.length===0||rulePending||(rulesLoading&&singleDirect)||(files.length>0&&((savingQueue&&noQueue)||!organization.valid()));organization.render();organization.row.querySelector('p').hidden=false;organization.setDisabled(locked);
+   renderDestination();
+   buttonStart.disabled=locked||parsing||selectedRows.length===0||rulePending||(rulesLoading&&singleDirect)||(files.length>0&&((savingQueue&&noQueue)||!organization.valid()));organization.setDisabled(locked);
    buttonStart.querySelector('svg').hidden=emptyEntry;buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
    const scheduled=timing==='now'&&!captureEnvelope&&!savingQueue&&advancedEligible()&&$('add-schedule').value;
    const n=files.length;
    const action=emptyEntry?'Continue':rulePreview?.key===ruleState()?.key&&rulePreview?.decision?.queueId&&ruleChoice.checked&&!savingQueue?'Add to '+((state.queues||[]).find(q=>q.id===rulePreview.decision.queueId)?.name||'queue'):savingQueue?(q?`Add ${n} to ${q.name}`:'Add to queue'):timing==='list'?(n>1?`Add ${n} to list`:'Add to list'):scheduled?'Schedule download':n===1?'Download now':n>1?`Download ${n} now`:'Download now';
    const explicitAction=media.length?(files.length?'Review files and media':media.length===1?'Configure selected media':'Review selected media'):action;
-   buttonStart.title=explicitAction;
+   buttonStart.title=explicitAction;if(!stage.hidden)buttonStart.setAttribute('aria-keyshortcuts','Control+Enter');else buttonStart.removeAttribute('aria-keyshortcuts');
    buttonStart.lastElementChild.textContent=submitting?'Adding…':explicitAction;
    $('browse-directory').disabled=locked;
    $('paste-reset-folder').hidden=!folderOverride;
@@ -447,7 +460,7 @@
  function scheduleReview(){
    clearTimeout(timer);
    rulePreview=null;
-   const token=++generation,text=input.value;
+   const token=++generation,text=input.value;continueRevision=-1;
    rows=[];rowsUI.replaceChildren();resetAdvanced();
    if(pasteBytes.encode(text).length>maxPasteBytes){
      parsing=false;feedback('Pasted text exceeds 1 MiB. Split it into smaller batches.',true);sync();return;
@@ -472,7 +485,7 @@
        parsing=false;
        const collapse=collapseDirectAfterParse&&rows.length===1&&addable(rows[0])&&!rows[0].media;
        collapseDirectAfterParse=false;if(collapse){stage.hidden=true;dialog.classList.remove('paste-editing-link')}
-       sync();if(collapse)(buttonStart.disabled?editLink:buttonStart).focus();
+       sync();if(continueRevision===token){continueRevision=-1;if(!collapse)continueEntry()}if(collapse)(buttonStart.disabled?editLink:buttonStart).focus();
      }
    }
  }
@@ -655,6 +668,23 @@
  dialog.querySelectorAll('[data-paste-dismiss]').forEach(button=>button.addEventListener('click',close));
  input.addEventListener('paste',()=>{collapseDirectAfterParse=true});
  input.addEventListener('input',scheduleReview);
+ // A multiline Enter must remain native. Ctrl+Enter advances the draft only;
+ // a direct transfer still requires a separate explicit confirmation.
+ function continueEntry(){
+   if(!dialog.open||lockAll()||stage.hidden||!selectedRows().length)return;
+   if(parsing){continueRevision=generation;return}
+   if(selectedRows().some(r=>!r.mediaClass)&&api?.ClassifyLinks)return;
+   if(rows.length===1&&selectedFiles().length===1&&!browserBatch){stage.hidden=true;dialog.classList.remove('paste-editing-link');sync();(buttonStart.disabled?editLink:buttonStart).focus();return}
+   if(selectedMedia().length&&!buttonStart.disabled){form.requestSubmit(buttonStart);return}
+   if(!buttonStart.disabled)buttonStart.focus();
+ }
+ input.addEventListener('keydown',e=>{
+   if(e.key!=='Enter'||(!e.ctrlKey&&!e.metaKey)||e.altKey||e.shiftKey||e.isComposing)return;
+   e.preventDefault();e.stopPropagation();
+   if(e.repeat||!input.value.trim()||lockAll())return;
+   if(parsing){continueRevision=generation;return}
+   continueEntry();
+ });
  $('add-schedule').addEventListener('input',sync);
  for(const field of [$('paste-now'),queueChoice,queuePicker])field.addEventListener('input',sync);
  queuePicker.addEventListener('change',sync);
@@ -673,15 +703,35 @@
    if($('add-filename').value.trim())return $('add-filename').value.trim();
    try{return decodeURIComponent(new URL(entries[0].url).pathname.split('/').pop())}catch{return ''}
  },()=>{rulePreview=null;sync()});
- const organizationPanel=document.createElement('details');organizationPanel.className='paste-folder-options';const organizationSummary=document.createElement('summary');organizationSummary.textContent='Folder options';organizationPanel.append(organizationSummary,organization.row);folder.closest('label').parentElement.after(organizationPanel);
+ const organizationPanel=document.createElement('details');organizationPanel.className='paste-folder-options';const organizationSummary=document.createElement('summary');organizationSummary.textContent='Organize into subfolders';organizationPanel.append(organizationSummary,organization.row);folder.closest('label').parentElement.after(organizationPanel);
  folder.setAttribute('dir','ltr');
  $('browse-directory').querySelector('span').textContent='Change';
  $('browse-directory').setAttribute('aria-label','Change folder');
- const copyPath=el('button','secondary-btn paste-copy-path','Copy path');copyPath.type='button';copyPath.onclick=async()=>{try{const path=effectiveDirectory()||folder.value;if(window.runtime?.ClipboardSetText){if(await window.runtime.ClipboardSetText(path)===false)throw Error()}else await navigator.clipboard.writeText(path);feedback('Path copied.')}catch{feedback('Could not copy the path.',true)}};organizationPanel.append(copyPath);
+ const copyPath=el('button','secondary-btn paste-copy-path','Copy destination path');copyPath.type='button';copyPath.onclick=async()=>{try{const path=proposedPath()||folder.value;if(window.runtime?.ClipboardSetText){if(await window.runtime.ClipboardSetText(path)===false)throw Error()}else await navigator.clipboard.writeText(path);feedback('Path copied.')}catch{feedback('Could not copy the path.',true)}};organizationPanel.append(copyPath);
+ // A readonly field follows the currently proposed folder. It is not input to
+ // submission; the user's explicit folder and the rule decision remain separate.
+ function displayDirectory(){
+   const base=organization.valid()?organization.value():folderOverride||suggestedDirectory();
+   const draft=ruleState(),decision=rulePreview?.key===draft?.key&&ruleChoice.checked?rulePreview?.decision:null;
+   return String((organization.valid()?effectiveDirectory():'')||decision?.destination||base||'');
+ }
+ function proposedPath(){
+   const dir=displayDirectory(),picked=selectedRows();
+   if(!dir||picked.length!==1||picked[0].media)return dir;
+   const name=(advancedEligible()&&$('add-filename').value.trim())||safeFileName(picked[0].url);
+   if(!name||/[\\/<>:"|?*\u0000-\u001f]/u.test(name))return dir;
+   return dir.replace(/[\\/]+$/,'')+(/[\\]/.test(dir)||/^[A-Za-z]:/.test(dir)?'\\':'/')+name;
+ }
  function effectiveDirectory(){return organization.mode.value==='direct'?folderOverride:organization.value()}
  function renderDestination(){
-   folder.value=folderOverride||suggestedDirectory();
-   folder.title=folder.value;organization.render();
+   folder.value=displayDirectory();
+   folder.title=proposedPath()||folder.value;organization.render();
+   // The destination is displayed once, outside the disclosure. Keep only the
+   // subfolder validation error there. The proposed full path is available
+   // through the explicitly labelled copy action and keyboard selection.
+   organization.row.querySelector('p').hidden=organization.valid();
+   copyPath.disabled=!folder.value||!organization.valid();
+   copyPath.title=proposedPath()||folder.value;
    $('paste-defaults').textContent=folderOverride?'For this download only.':separateInstallerFolder?'Installers use their saved folder.':'';
  }
  $('paste-reset-folder').addEventListener('click',()=>{folderOverride='';organization.reset();renderDestination();sync();$('browse-directory').focus()});
@@ -726,7 +776,7 @@
    const media=selectedMedia(),picked=selectedFiles();
    if(media.length>1||(picked.length&&media.length)){
      if(!organization.valid()||(canQueue()&&queueChoice.checked&&!queuePicker.value))return;
-     const options={timing:window.ywdReviewTiming(),directory:effectiveDirectory()||folder.value.trim(),queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',queues:(state.queues||[]).map(q=>({id:q.id,name:q.name,scheduledAt:q.scheduledAt,weeklySchedule:q.weeklySchedule,stopAt:q.stopAt,running:queueAdmissionRunning(q)})),
+     const options={timing:window.ywdReviewTiming(),directory:effectiveDirectory()||suggestedDirectory(),queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',queues:(state.queues||[]).map(q=>({id:q.id,name:q.name,scheduledAt:q.scheduledAt,weeklySchedule:q.weeklySchedule,stopAt:q.stopAt,running:queueAdmissionRunning(q)})),
        onAccepted:urls=>{if(generation!==token||!dialog.open)return;const accepted=new Set(urls);for(const row of rows)if(accepted.has(row.url)){row.status='submitted';row.selected=false;}sync();},
        onBack:()=>{if(dialog.open&&generation===token){sync();buttonStart.focus();}}};
      if(!window.ywdMixedBatchOpen?.(selectedRows().map(r=>r.url),options))feedback('Mixed review unavailable. Retry after finishing the current media inspection; no downloads were started.',true);
