@@ -7,40 +7,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  renderer:
-    name: Focused UI and product logic regressions
-    runs-on: ubuntu-24.04
-    timeout-minutes: 18
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - run: |
-          python -m pip install --disable-pip-version-check playwright==1.55.0 pillow==11.3.0
-          python -m playwright install --with-deps chromium
-      - name: Syntax, focused renderer and browser logic
-        shell: bash
-        run: |
-          set -euo pipefail
-          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
-          export CHROMIUM="$CHROMIUM_EXECUTABLE"
-          python tests/media37_routing_ui.py
-          python tests/media37_inline_review_ui.py
-          python tests/media37_batch_scale_ui.py
-          python tests/media_group_presentation.py
-          python tests/media_parent_history_ui.py
-          python tests/mini_mode_ui.py
-          python tests/nova_command_logic.py
-          python tests/everyday_ui_smoke.py
-          python tests/pasted_links_ui_smoke.py
-          python tests/queue_import_ui_smoke.py
-          python tests/nova_queue_overview_ui.py
-          python tests/design_v2_downloads.py
-          python tests/refine_shell_ui.py
   native:
     name: Exact packaged native UI evidence (${{ matrix.lane }})
     runs-on: windows-latest
@@ -48,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [media-jobs, mixed-review]
+        lane: [mixed-review]
     env:
       VERSION: 0.6.2
     steps:

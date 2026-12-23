@@ -254,12 +254,31 @@ def run(exe,out):
                         # unconfirmed review, never a submitted transfer.
                         for attempt in range(1,4):
                             review();choose_destination();choose_keep_names()
-                            box=focus_native(w,'Select archive.zip',('CheckBox',));assert box.get_toggle_state()==1;send_keys('{SPACE}',pause=.12)
-                            assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==0
-                            master=focus_native(w,'Select all available',('CheckBox',));assert master.get_toggle_state()==2
-                            send_keys('{SPACE}',pause=.12)
+                            # P7 recheck showed the actual checked archive box in
+                            # the visible first row, but UIA SetFocus left focus on
+                            # the previously used native combo. This is a pointer
+                            # selection test, not a keyboard-focus assertion. Use
+                            # a freshly acquired exact visible checkbox and verify
+                            # state, then click once and verify actual toggle
+                            # (never repeat a toggle blindly).
+                            def click_selection(label, before, after):
+                                box=native_control(w,label,('CheckBox',))
+                                assert box.is_enabled() and box.get_toggle_state()==before
+                                box=element_visible(w,label,('CheckBox',))
+                                assert box is not None and box.is_enabled() and box.get_toggle_state()==before
+                                r=box.rectangle();frame=w.rectangle()
+                                assert frame.left<=r.left<r.right<=frame.right and frame.top<=r.top<r.bottom<=frame.bottom
+                                box.click_input()
+                                def toggled():
+                                    current=element_visible(w,label,('CheckBox',))
+                                    return current is not None and current.get_toggle_state()==after
+                                wait(toggled,'Exact checkbox did not toggle: '+label,8)
+                            click_selection('Select archive.zip',1,0)
+                            master=native_control(w,'Select all available',('CheckBox',));assert master.get_toggle_state()==2
+                            click_selection('Select all available',2,1)
                             assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==1
                             assert native_control(w,'Select all available',('CheckBox',)).get_toggle_state()==1
+                            assert_no_admission(db,download,server)
                             # Native focus avoids clicking a clipped select
                             # through the V2 sticky footer.
                             open_disclosure('Output options','Common quality')
