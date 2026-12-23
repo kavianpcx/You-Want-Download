@@ -1,0 +1,72 @@
+name: Independent v0.6.0 Linux direct confirmation
+on:
+  push:
+    branches: ['qa/independent-v060-release-audit']
+    paths: ['.github/workflows/independent-v060-install-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  linux-transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Install exact published package and input automation
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          curl -fL --retry 2 https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0/You-Want-Download-0.6.0-linux-amd64.deb -o app.deb
+          echo '1d9b8f4628a6e3b0e0c968abf3741803a9fde53a586eebe738ad31158d504c5e  app.deb' | sha256sum -c
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool imagemagick openbox tesseract-ocr ./app.deb
+      - name: Actual Linux UI direct file transfer with independent digest
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/ywd-fresh-transfer"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+          mkdir -p "$HOME/Downloads" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" fixture
+          python -c "from pathlib import Path; Path('fixture/audit-direct.bin').write_bytes(bytes(range(256))*4096)"
+          sha256sum fixture/audit-direct.bin | tee evidence/reference.txt
+          python -m http.server 18743 --bind 127.0.0.1 --directory fixture > evidence/http.log 2>&1 &
+          server=$!
+          trap "kill $server 2>/dev/null || true" EXIT
+          xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
+            set -eu
+            openbox > evidence/window-manager.log 2>&1 &
+            you-want-download > evidence/app.log 2>&1 &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            for i in $(seq 1 50); do
+              kill -0 "$app"
+              win=$(xdotool search --onlyvisible --name "You Want Download" 2>/dev/null | head -n1 || true)
+              [ -n "$win" ] && break
+              sleep 1
+            done
+            test -n "$win"
+            xdotool windowactivate --sync "$win"
+            sleep 3
+            xdotool key ctrl+n
+            sleep 2
+            xdotool type --clearmodifiers "http://127.0.0.1:18743/audit-direct.bin"
+            sleep 3
+            import -window root evidence/linux-before-confirm.png
+            tesseract evidence/linux-before-confirm.png evidence/review 2>/dev/null
+            grep -qi 'audit-direct' evidence/review.txt
+            # Fixed 1440x900 desktop; observed actual primary button center in prior screenshot.
+            xdotool mousemove 957 738 click 1
+            for i in $(seq 1 45); do
+              [ -f "$HOME/Downloads/audit-direct.bin" ] && cmp -s fixture/audit-direct.bin "$HOME/Downloads/audit-direct.bin" && break
+              sleep 1
+            done
+            import -window root evidence/linux-after-download.png
+            test -f "$HOME/Downloads/audit-direct.bin"
+            cmp fixture/audit-direct.bin "$HOME/Downloads/audit-direct.bin"
+            sha256sum "$HOME/Downloads/audit-direct.bin" | tee evidence/actual.txt
+            find "$HOME/Downloads" -maxdepth 2 -type f -printf "%f %s bytes\n" > evidence/download-directory.txt
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-v060-linux-confirmed-transfer
+          path: evidence
+          if-no-files-found: warn
+          retention-days: 7
