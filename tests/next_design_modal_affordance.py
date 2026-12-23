@@ -35,6 +35,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
        else:
         p.locator('[data-view=collections]').click();p.get_by_role('button',name='Smart rules').click();p.locator('#next-rules-panel').get_by_role('button',name='New rule').click()
        d=p.locator('dialog.next-dialog[open]');expect(d).to_be_visible()
+       if modal=='rule': d.locator('.next-rule-advanced summary').click()
        for t in ['classic','cinema','light','cute','matrix','black']:
         p.evaluate("(t)=>document.documentElement.dataset.theme=t",t)
         p.wait_for_timeout(350)

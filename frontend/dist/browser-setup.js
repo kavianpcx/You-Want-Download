@@ -2,6 +2,7 @@
  'use strict';
  const api=window.go?.main?.App, d=document.createElement('dialog');
  d.className='queue-dialog browser-setup-dialog';
+ d.id='browser-setup-dialog';
  d.setAttribute('aria-labelledby','browser-setup-heading');
  d.innerHTML=`
   <div class="dialog-content browser-setup-content">
@@ -13,13 +14,16 @@
     <label class="browser-setup-picker">Browser<select id="browser-setup-browser" aria-label="Browser"></select></label>
     <button type="button" class="secondary-btn" id="browser-setup-refresh" title="Refresh browser detection and connection status" aria-label="Refresh browser status"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
    </div>
-   <dl class="browser-setup-stage-list" aria-label="Browser integration stages">
-    <dt>Recognition</dt><dd id="browser-stage-recognition"></dd>
-    <dt>Installation</dt><dd id="browser-stage-installation"></dd>
-    <dt>Extension</dt><dd id="browser-stage-extension"></dd>
-    <dt>Connection</dt><dd id="browser-stage-connection"></dd>
-   </dl>
    <p id="browser-setup-status" class="browser-setup-status" role="status" aria-live="polite"></p>
+   <details class="browser-setup-stage-details">
+    <summary>Details</summary>
+    <dl class="browser-setup-stage-list" aria-label="Browser integration stages">
+     <dt>Recognition</dt><dd id="browser-stage-recognition"></dd>
+     <dt>Installation</dt><dd id="browser-stage-installation"></dd>
+     <dt>Extension</dt><dd id="browser-stage-extension"></dd>
+     <dt>Connection</dt><dd id="browser-stage-connection"></dd>
+    </dl>
+   </details>
    <p id="browser-setup-feedback" role="status" aria-live="polite"></p>
    <div class="dialog-buttons browser-setup-footer">
     <button type="button" class="secondary-btn" id="browser-setup-guide" aria-expanded="false" aria-controls="browser-setup-instructions">Manual setup</button>
@@ -71,6 +75,7 @@
  document.body.append(d);
  const find=s=>d.querySelector(s), browser=find('#browser-setup-browser'), button=find('#browser-setup-open');
  const refreshButton=find('#browser-setup-refresh');
+ const stageDetails=find('.browser-setup-stage-details');
  const status=find('#browser-setup-status'), instructions=find('#browser-setup-instructions'), manualButton=find('#browser-setup-guide');
  const directory=find('#browser-setup-directory'), next=find('#browser-setup-next');
  const copy=find('#browser-setup-copy'), reveal=find('#browser-setup-reveal'), reopen=find('#browser-setup-reopen');
@@ -156,6 +161,7 @@
    choice?.id==='manual'?'Prepare extension folder':'Set up extension';
   manualButton.disabled=loading||busy;
   manualButton.setAttribute('aria-expanded',String(showManual));
+  if(showManual && d.dataset.manualVisible!=='true')stageDetails.open=false;
   d.dataset.manualVisible=String(showManual);
   instructions.hidden=!showManual;
   copy.disabled=unsupported||busy||!item?.directory||!api?.CopyBrowserSetupPath;
@@ -259,6 +265,7 @@
   if(d.open)return;
   focusFrom=document.activeElement;
   showManual=false;
+  stageDetails.open=false;
   setFeedback('');
   d.showModal();
   void refresh();

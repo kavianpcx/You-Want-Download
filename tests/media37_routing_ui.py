@@ -13,7 +13,18 @@ FIXTURE = r"""
 window.routeCalls=[];
 window.directCalls=[];
 window.pendingClasses=[];
-window.go.main.App.ReviewPastedLinks = async text=>text.trim().split(/\s+/).map(url=>({url,status:'valid'}));
+window.go.main.App.ReviewPastedLinks = async text=>{const seen=new Set();return text.trim().split(/\s+/).map(url=>{let status=!/^https?:/.test(url)?'invalid':seen.has(url)?'duplicate':'valid';seen.add(url);return {url,status}})};
+fixture.mixedRequests=[];fixture.mixedConfirmations=[];fixture.mixedCancels=[];fixture.batchSnapshot=null;
+const batchRow=(url,i)=>{const direct=!url.includes('media.example'),bad=url.includes('unavailable');return {id:'item-'+(i+1),direct,url,position:i+1,status:bad?'unavailable':'ready',message:bad?'Fixture source unavailable':'',result:{title:direct?'':url.split('/').pop(),formats:direct||bad?[]:[{id:'video1',mode:'video-audio',downloadable:true,label:'Video MP4'},{id:'audio1',mode:'audio-only',downloadable:true,label:'Audio M4A'}]}}};
+Object.assign(window.go.main.App,{
+ StartMediaBatch:async()=>{throw Error('wrong route')},
+ StartMixedMediaBatch:async urls=>{fixture.mixedRequests.push(urls);fixture.batchSnapshot={mixed:true,token:'draft-'+fixture.mixedRequests.length,state:'review',items:urls.map(batchRow)};if(fixture.delayMixed)return new Promise(resolve=>fixture.pendingMixed=()=>resolve(fixture.batchSnapshot));return fixture.batchSnapshot},
+ MediaBatch:async()=>fixture.batchSnapshot,
+ CancelMediaBatch:async token=>{fixture.mixedCancels.push(token);fixture.batchSnapshot.state='cancelled'},
+ PreviewMediaBatchRequest:async(token,req)=>req.choices.map(c=>({id:c.id,formatId:c.formatId||'',eligible:true,fileName:c.id+'.zip',finalPath:req.directory+'/'+c.id+'.zip'})),
+ ConfirmMediaBatch:async(token,req)=>{fixture.mixedConfirmations.push({token,req});const rows=req.choices.map((c,i)=>({id:c.id,jobId:i===1?'':'job-'+i,status:i===1?'failed':'accepted',message:i===1?'Fixture admission rejected':''}));fixture.batchSnapshot.state='submitted';fixture.batchSnapshot.items.forEach(row=>{const receipt=rows.find(r=>r.id===row.id);if(receipt)Object.assign(row,{status:receipt.status,jobId:receipt.jobId,message:receipt.message});else if(row.status==='ready')row.status='not-selected'});return rows},
+ ReviewBatch:async urls=>urls.map(url=>({url})),
+});
 window.go.main.App.ClassifyLinks = async links=>{
  const result=links.map(url=>({url,kind:url.includes('media.example')?'video':'direct-file',source:url.includes('media.example')?'fixture':'direct'}));
  if(links.some(link=>link.includes('stale')))return new Promise(resolve=>pendingClasses.push(()=>resolve(result)));
@@ -45,20 +56,103 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             expect(dialog).not_to_be_visible()
             page.wait_for_function('() => directCalls.length===1')
             assert page.evaluate('() => directCalls[0][0]') == 'https://files.example/archive.zip?x=a%2Cb&sig=Case'
-            # Mixed direct/media URLs never silently enter one another's path.
+            # Mixed draft has exactly one native Add dialog and no transfer
+            # until the explicit, unified final confirmation.
+            direct='https://files.example/direct.zip?sig=Case%2B1'
+            signed='https://files.example/direct.zip?sig=Case%2B2'
+            video='https://media.example/video'
+            audio='https://media.example/audio'
+            unavailable='https://media.example/unavailable'
+            entered='\n'.join([direct,video,'ftp://files.example/invalid.zip',direct,audio,signed,unavailable])
+            expected=[direct,video,audio,signed,unavailable]
             page.evaluate("() => window.openPastedDownloads(false)")
-            field.fill('https://files.example/direct.zip\nhttps://media.example/video')
-            expect(page.locator('#paste-start')).to_contain_text('Start download (direct files only)')
+            field.fill(entered)
+            expect(page.locator('#paste-start')).to_contain_text('Review files and media')
             expect(page.locator('#paste-rows li').nth(1)).to_contain_text('Media link')
+            expect(page.locator('#paste-rows li').nth(2)).to_contain_text('Invalid link')
+            expect(page.locator('#paste-rows li').nth(3)).to_contain_text('Duplicate')
             page.locator('#paste-start').click()
-            expect(dialog).to_be_visible()
+            mixed=page.locator('#next-inline-mixed-region')
+            expect(mixed).to_be_visible()
+            expect(mixed.get_by_role('heading',name='Files')).to_be_visible()
+            expect(mixed.get_by_role('heading',name='Media')).to_be_visible()
+            expect(mixed.locator('.next-batch-row')).to_have_count(5)
+            expect(mixed.get_by_role('status')).to_contain_text('4 selected')
+            expect(mixed.get_by_role('status')).to_contain_text('1 unavailable')
+            assert page.evaluate('() => fixture.mixedRequests[0]')==expected
+            assert page.evaluate('() => fixture.mixedConfirmations.length')==0
+            assert page.evaluate('() => directCalls.length')==1
+            mixed.get_by_role('button',name='Back to links').click()
+            expect(field).to_be_visible()
+            assert field.input_value()==entered
+            page.wait_for_function('() => fixture.mixedCancels.length===1')
+            page.keyboard.press('Escape')
+            expect(dialog).not_to_be_visible()
+            # Reopen using identical inputs. Scope and signed query order persist.
+            page.evaluate("() => window.openPastedDownloads(false)")
+            field.fill(entered)
+            expect(page.locator('#paste-start')).to_contain_text('Review files and media')
+            page.locator('#paste-start').click()
+            expect(mixed.get_by_role('status')).to_contain_text('4 selected')
+            rows=mixed.locator('.next-batch-row')
+            # Disable one selected item and restore it; metadata failures stay disabled.
+            rows.locator('input').first.uncheck()
+            expect(mixed.get_by_role('status')).to_contain_text('3 selected')
+            rows.locator('input').first.check()
+            expect(mixed.get_by_role('status')).to_contain_text('4 selected')
+            expect(rows.filter(has_text='Fixture source unavailable').locator('input')).to_be_disabled()
+            mixed.get_by_role('button',name='Browse').click()
+            expect(mixed.get_by_role('textbox',name='Save to (optional)')).to_have_value('/selected folder')
+            mixed.get_by_role('combobox',name='Existing files').select_option('keep')
+            mixed.get_by_role('button',name='Preview selected formats').click()
+            confirm=mixed.get_by_role('button',name='Start 4 downloads')
+            expect(confirm).to_be_enabled()
+            expect(mixed.get_by_role('status')).to_contain_text('2 files · 2 media')
+            assert page.evaluate('() => fixture.mixedConfirmations.length')==0
+            page.set_viewport_size({'width':800,'height':560})
+            confirm.scroll_into_view_if_needed()
+            rect=confirm.bounding_box()
+            assert rect and rect['y']>=0 and rect['y']+rect['height']<=560,rect
+            # Attempt rapid repeated action; exactly one bridge confirmation.
+            confirm.evaluate('(e)=>{e.click();e.click()}')
+            page.wait_for_function('() => fixture.mixedConfirmations.length===1')
+            expect(mixed.locator('#next-media-batch-receipts')).to_contain_text('Fixture admission rejected')
+            assert page.evaluate('() => fixture.mixedConfirmations[0].req.directory')=='/selected folder'
+            assert page.evaluate('() => fixture.mixedConfirmations[0].req.choices.map(c=>c.id)')==['item-1','item-2','item-3','item-4']
+            assert page.evaluate('() => directCalls.length')==1
+            mixed.get_by_role('button',name='Back to links').click()
             expect(page.locator('#paste-rows li').nth(0)).to_contain_text('Added')
-            expect(page.locator('#paste-start')).to_contain_text('Configure selected media')
-            assert page.evaluate('() => directCalls[1]') == ['https://files.example/direct.zip']
+            expect(page.locator('#paste-rows li').nth(1)).not_to_contain_text('Added')
+            page.keyboard.press('Escape')
+            expect(dialog).not_to_be_visible()
+            # Manual browser discovery hands the same heterogeneous draft to the
+            # same review. It does not silently admit URLs.
+            page.set_viewport_size({'width':1024,'height':768})
+            assert page.evaluate('(urls)=>window.reviewDownloadLinks(urls)',[direct,video])
+            page.locator('#paste-select-all').check()
+            expect(page.locator('#paste-start')).to_contain_text('Review files and media')
             page.locator('#paste-start').click()
-            expect(page.locator('#paste-rows li').nth(1)).to_contain_text('Added')
-            expect(page.locator('#paste-start')).to_be_disabled()
-            assert page.evaluate('() => routeCalls') == ['https://media.example/video']
+            expect(mixed.get_by_role('status')).to_contain_text('2 selected')
+            page.keyboard.press('Escape')
+            expect(dialog).not_to_be_visible()
+            assert page.evaluate('() => fixture.mixedConfirmations.length')==1
+            # Cancel before asynchronous batch start returns. The obsolete
+            # response must be cancelled, not repaint the reopened Add dialog.
+            page.wait_for_function('() => fixture.mixedCancels.length>=2')
+            page.evaluate("() => {fixture.delayMixed=true;return window.openPastedDownloads(false)}")
+            field.fill(direct+'\n'+video)
+            expect(page.locator('#paste-start')).to_contain_text('Review files and media')
+            page.locator('#paste-start').click()
+            page.wait_for_function('() => Boolean(fixture.pendingMixed)')
+            page.keyboard.press('Escape')
+            expect(dialog).not_to_be_visible()
+            page.evaluate('() => fixture.pendingMixed()')
+            page.wait_for_function('() => fixture.mixedCancels.length>=3')
+            page.evaluate("() => window.openPastedDownloads(false)")
+            field.fill(signed)
+            expect(page.locator('#paste-start')).to_contain_text('Start download')
+            expect(mixed).not_to_be_visible()
+            assert page.evaluate('() => fixture.mixedConfirmations.length')==1
             page.keyboard.press('Escape')
             expect(dialog).not_to_be_visible()
             print('PASS',design)

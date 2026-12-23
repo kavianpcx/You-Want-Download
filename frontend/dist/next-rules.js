@@ -25,7 +25,8 @@
   actions.append(up,down,btn('Edit',()=>edit(r)),btn('Delete',()=>remove(r)));row.append(enabled,main,actions);list.append(row)
  }}
  function dialog(title){const d=el('dialog');d.className='next-dialog next-rule-dialog';const form=el('form');form.method='dialog';const h=el('h2',title);form.append(h);const feedback=el('p');feedback.setAttribute('role','status');feedback.className='next-muted';d.append(form);document.body.append(d);d.addEventListener('close',()=>d.remove());return {d,form,feedback}}
- function split(s){return String(s||'').split(',').map(x=>x.trim()).filter(Boolean)}
+ function split(s){return [...new Set(String(s||'').split(',').map(x=>x.trim()).filter(Boolean))]}
+ function normalizedExtensions(s){return [...new Set(split(s).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))]}
  async function edit(existing={}){
   const m=existing.match||{},a=existing.action||{},ui=dialog(existing.id?'Edit rule':'New rule'),f=ui.form;
   const name=input(existing.name);name.required=true;name.maxLength=80;
@@ -42,13 +43,28 @@
    return {amount,group,bytes(){return amount.value===''?null:Number(amount.value)*Number(unit.value)}}
   }
   const min=sizeControl(m.minBytes),max=sizeControl(m.maxBytes);min.amount.setAttribute('aria-label','Minimum size');max.amount.setAttribute('aria-label','Maximum size');
-  const dest=input(a.destination);dest.dir='ltr';const tags=input((a.tagNames||[]).join(', ')),category=input(a.category);
+  const dest=input(a.destination);dest.dir='ltr';dest.maxLength=4096;const tags=input((a.tagNames||[]).join(', '));tags.maxLength=2600;tags.placeholder='Separate tags with commas';
+  const destRow=el('div');destRow.className='next-rule-path';destRow.append(field('Destination',dest),btn('Browse',async()=>{try{const path=await call('ChooseDirectory');if(path&&ui.d.open){dest.value=path;updatePath()}}catch(e){ui.feedback.textContent=err(e)}}));
+  const destinationPreview=el('p');destinationPreview.className='next-muted next-rule-path-preview';destinationPreview.dir='ltr';destinationPreview.dataset.noTranslate='';
+  function absolutePath(path){const normalized=path.replace(/\\/g,'/');return /^[A-Za-z]:\//.test(normalized)||/^\/\/[^/]+\/[^/]+/.test(normalized)||(path.startsWith('/')&&!path.startsWith('//'))}
+  function updatePath(){const path=dest.value.trim();dest.setCustomValidity(path&&(!absolutePath(path)||/[\u0000-\u001f]/.test(path))?'Choose an absolute folder path.':'');destinationPreview.textContent=path?(absolutePath(path)?path+'  (folder writability is checked before download)':'Choose an absolute folder path.'):'No destination override';destinationPreview.title=path}
+  dest.addEventListener('input',updatePath);updatePath();
   const priority=choice([['','No change'],['low','Low'],['normal','Normal'],['high','High']],a.priority||'');
   const queues=choice([['','No change'],...(state.queues||[]).map(q=>[q.id,q.name])],a.queueId||'');if(a.queueId&&!queues.value){queues.append(new Option('Unavailable queue',a.queueId));queues.value=a.queueId}
   let collections=[];try{collections=await call('ListCollections')||[]}catch(_){}
   const collection=choice([['','No change'],...collections.filter(c=>c.kind==='manual').map(c=>[c.id,c.name])],a.collectionIds?.[0]||'');if(a.collectionIds?.[0]&&!collection.value){collection.append(new Option('Unavailable collection',a.collectionIds?.[0]));collection.value=a.collectionIds?.[0]}
   let presets=[];try{presets=(await call('ListMediaPresets')).presets||[]}catch(_){}
   const preset=choice([['','No change'],...presets.map(p=>[p.id,p.name])],a.presetId||'');if(a.presetId&&!preset.value){preset.append(new Option('Unavailable preset',a.presetId));preset.value=a.presetId}
+  let categoryNames=[];try{categoryNames=(await call('ListDownloadCategories')||[]).map(c=>c.name).filter(Boolean)}catch(_){}
+  categoryNames=[...new Set(categoryNames)];
+  const category=choice([['','No change'],...categoryNames.map((name,i)=>['known:'+i,name]),['custom','Custom category…']],a.category?(categoryNames.includes(a.category)?'known:'+categoryNames.indexOf(a.category):'custom'):'');
+  const customCategory=input(a.category&&!categoryNames.includes(a.category)?a.category:'');customCategory.maxLength=80;
+  const categoryField=field('Custom category name',customCategory);function categorySync(){categoryField.hidden=category.value!=='custom';customCategory.required=!categoryField.hidden}category.addEventListener('change',categorySync);categorySync();
+  const categoryGroup=el('div');categoryGroup.className='next-rule-control-group';categoryGroup.append(field('Category',category),categoryField);
+  function categoryValue(){return category.value==='custom'?customCategory.value.trim():category.value.startsWith('known:')?categoryNames[Number(category.value.slice(6))]||'':''}
+  const tagsGroup=el('div');tagsGroup.className='next-rule-control-group';tagsGroup.append(field('Tags',tags));const tagTokens=el('div');tagTokens.className='next-rule-tag-tokens';tagsGroup.append(tagTokens);
+  function syncTags(){tagTokens.replaceChildren();for(const tag of split(tags.value)){const token=btn(tag+' ×',()=>{tags.value=split(tags.value).filter(x=>x!==tag).join(', ');syncTags();tags.focus()});token.setAttribute('aria-label','Remove tag '+tag);token.dataset.noTranslate='';tagTokens.append(token)}}
+  tags.addEventListener('input',syncTags);syncTags();
   function condition(property,op,control){const row=el('div');row.className='next-rule-condition';const oper=el('span',op);oper.className='next-rule-operator';row.append(el('strong',property),oper,control);return row}
   function chips(control,values){const box=el('div');box.className='next-rule-chips';for(const val of values){const b=btn(val,()=>{const set=new Set(split(control.value));set.has(val)?set.delete(val):set.add(val);control.value=[...set].join(', ');sync()});box.append(b)}function sync(){const set=new Set(split(control.value));for(const b of box.children)b.setAttribute('aria-pressed',String(set.has(b.textContent)))}control.addEventListener('input',sync);sync();return box}
   const extensions=field('File extensions (comma separated)',ext);extensions.append(chips(ext,['zip','rar','7z','pdf','mp4','mp3']));
@@ -58,16 +74,39 @@
   const mediaField=field('Media types',media);mediaField.append(chips(media,['video','audio','playlist','album']));
   const statuses=field('Statuses',conditions);statuses.append(chips(conditions,['queued','waiting','paused','completed','error']));
   advanced.append(el('summary','More match conditions'),condition('Source domain','matches',field('Domains',domain)),condition('Filename','contains',field('Filename contains',filename)),condition('Media type','is one of',mediaField),condition('Source','is one of',field('Sources',source)),condition('Download status','is one of',statuses),condition('Metadata','contains',field('Metadata contains',metadata)));
-  const targets=el('div');targets.className='next-form-grid';targets.append(field('Destination',dest),field('Category',category),field('Tags',tags),field('Queue',queues),field('Priority',priority),field('Collection',collection),field('Media preset',preset));
-  const save=btn('Save rule',async()=>{if(!f.reportValidity()||save.disabled)return;const lo=min.bytes(),hi=max.bytes();if([lo,hi].some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0))||(lo!==null&&hi!==null&&lo>hi)){ui.feedback.textContent='Enter a valid file-size interval in whole bytes.';return}save.disabled=true;try{
-   await call('SaveSmartRule',{id:existing.id||'',name:name.value,enabled:existing.enabled??true,
-    match:{extensions:split(ext.value),domains:split(domain.value),filenameContains:filename.value,mediaTypes:split(media.value),minBytes:lo,maxBytes:hi,sources:split(source.value),statuses:split(conditions.value),metadataContains:metadata.value},
-    action:{destination:dest.value,category:category.value,tagNames:split(tags.value),queueId:queues.value,priority:priority.value,collectionIds:collection.value?[collection.value]:[],presetId:preset.value}});
-   ui.d.close();await load()}catch(e){ui.feedback.textContent=err(e);save.disabled=false}
+  const targets=el('div');targets.className='next-form-grid next-rule-targets';const destination=el('div');destination.className='next-rule-control-group next-rule-full';destination.append(destRow,destinationPreview);targets.append(destination,categoryGroup,tagsGroup,field('Queue',queues),field('Priority',priority),field('Collection',collection),field('Media preset',preset));
+  function payload(){return {id:existing.id||'',name:name.value,enabled:existing.enabled??true,
+    match:{extensions:normalizedExtensions(ext.value),domains:split(domain.value),filenameContains:filename.value,mediaTypes:split(media.value),minBytes:min.bytes(),maxBytes:max.bytes(),sources:split(source.value),statuses:split(conditions.value),metadataContains:metadata.value},
+    action:{destination:dest.value.trim(),category:categoryValue(),tagNames:split(tags.value),queueId:queues.value,priority:priority.value,collectionIds:collection.value?[collection.value,...(a.collectionIds||[]).slice(1)]:[],presetId:preset.value}}}
+  const original=JSON.stringify(payload());
+  const save=btn('Save rule',async()=>{
+   if(!f.reportValidity()||save.disabled)return;
+   const request=payload(),m=request.match,a=request.action,lo=m.minBytes,hi=m.maxBytes;
+   const fail=msg=>{ui.feedback.textContent=msg;ui.feedback.scrollIntoView({block:'nearest'})};
+   if([lo,hi].some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0))||(lo!==null&&hi!==null&&lo>hi)){fail('Enter a valid file-size interval in whole bytes.');return}
+   if(!m.extensions.length&&!m.domains.length&&!m.filenameContains.trim()&&!m.mediaTypes.length&&!m.sources.length&&!m.statuses.length&&!m.metadataContains.trim()&&lo===null&&hi===null){fail('Choose at least one match condition.');return}
+   if(category.value==='custom'&&!a.category){fail('Enter a custom category name.');return}
+   if(!a.destination&&!a.category&&!a.tagNames.length&&!a.queueId&&!a.priority&&!a.collectionIds.length&&!a.presetId){fail('Choose at least one rule action.');return}
+   if(a.queueId&&!(state.queues||[]).some(q=>q.id===a.queueId)||a.collectionIds.some(id=>!collections.some(c=>c.id===id&&c.kind==='manual'))||a.presetId&&!presets.some(p=>p.id===a.presetId)){fail('Choose an existing queue, collection or preset.');return}
+   if(a.presetId&&!m.mediaTypes.length){fail('Media preset rules must specify applicable media types.');return}
+   save.disabled=true;cancel.disabled=true;
+   try{
+    if(a.destination&&a.destination!==(existing.action?.destination||'')&&api?.InspectSmartRuleDestination){
+     const checked=await call('InspectSmartRuleDestination',a.destination);
+     if(!ui.d.open)return;
+     // Keep the draft if the new path changed while its ACL was being checked.
+     if(JSON.stringify(payload())!==JSON.stringify(request)){fail('The draft changed. Review the updated values before saving.');save.disabled=false;cancel.disabled=false;return}
+     destinationPreview.textContent=checked.exists?'Destination is accessible: '+checked.path:'Existing parent is accessible; the folder will be created only when a download is added: '+checked.path;
+    }
+    await call('SaveSmartRule',request);ui.d.close();await load()}catch(e){fail(err(e));save.disabled=false;cancel.disabled=false}
   },true);
-  const actions=el('div');actions.className='next-actions';actions.append(btn('Cancel',()=>ui.d.close()),save);
-  f.append(field('Name',name),el('h3','Match all specified conditions'),criteria,advanced,el('h3','Apply matching actions'),targets,ui.feedback,actions);
-  ui.d.showModal();name.focus()
+  const actions=el('div');actions.className='next-actions next-rule-footer';const guard=el('div');guard.className='next-rule-discard';guard.hidden=true;
+  const cancel=btn('Cancel',requestClose);actions.append(cancel,save);guard.append(el('span','Discard unsaved rule changes?'),btn('Continue editing',()=>{guard.hidden=true;cancel.focus()}),btn('Discard changes',()=>ui.d.close()));
+  function requestClose(){if(save.disabled)return;if(JSON.stringify(payload())===original){ui.d.close();return}guard.hidden=false;guard.querySelector('button').focus()}
+  ui.d.addEventListener('cancel',e=>{e.preventDefault();requestClose()});
+  const body=el('div');body.className='next-rule-body';
+  body.append(field('Name',name),el('h3','Match all specified conditions'),criteria,advanced,el('h3','Apply matching actions'),targets,ui.feedback);
+  f.append(body,guard,actions);ui.d.classList.add('next-rule-editor');ui.d.showModal();name.focus()
  }
  function remove(r){const ui=dialog('Delete rule?');ui.form.append(el('p','This removes the automation only, not downloads or files.'),ui.feedback,btn('Cancel',()=>ui.d.close()),btn('Delete rule',async()=>{try{await call('DeleteSmartRule',r.id);ui.d.close();await load()}catch(e){ui.feedback.textContent=err(e)}},true));ui.d.showModal()}
  function preview(){const ui=dialog('Test smart rules');const url=input('','url'),filename=input(),size=input('','number'),dest=input(),source=input(),media=input(),metadata=input();url.required=true;size.min='0';dest.dir='ltr';const result=el('div');result.id='next-rule-preview-result';const test=btn('Preview',async()=>{if(!ui.form.reportValidity())return;try{const decision=await call('PreviewSmartRules',{url:url.value,fileName:filename.value,size:size.value===''?null:Number(size.value),source:source.value,mediaType:media.value,status:'queued',metadata:metadata.value,explicitDestination:dest.value});result.replaceChildren(el('strong',(decision.matchedRuleNames||[]).join(', ')||'No matching rules'));for(const [name,value] of Object.entries({Destination:decision.destination,Queue:decision.queueId,Priority:decision.priority,Category:decision.category,Tags:decision.tagNames?.join(', '),Preset:decision.presetId})){if(value){const p=el('p',name+': '+value);p.dataset.noTranslate='';result.append(p)}}for(const warning of decision.warnings||[])result.append(el('p',warning))}catch(e){ui.feedback.textContent=err(e)}},true);

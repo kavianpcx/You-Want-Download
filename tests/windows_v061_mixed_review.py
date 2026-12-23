@@ -1,0 +1,216 @@
+"""Exact installed/portable Windows mixed Add URL QA, no mocked resolver.
+
+Uses one licensed Commons video plus generated loopback ZIP/audio entities. No
+payload GET is allowed before explicit confirmation; independent digest receipts
+check the real final output. Further source/playlist/browser coverage is separate.
+"""
+import argparse
+import ctypes
+from hashlib import sha256, sha1
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+from threading import Lock, Thread
+import time
+import wave
+import zipfile
+import win32api
+from pywinauto import Desktop, mouse
+from pywinauto.keyboard import send_keys
+from windows_design_v2_qa import clipboard, pick, screen_mode, wait
+from windows_next_wikimedia_qa import PAGE, SOURCE, SIZE, PUBLISHER_SHA1, ATTRIBUTION, preflight, seed, element_visible, focus_native, native_control
+from windows_next_mediajobs_qa import read_shared_json,actual_tool,run_tool
+from windows_portable_capture import NativeManifest, require_expected_receipt, record_region, write_json
+
+
+def make_zip(content):
+    out=BytesIO()
+    with zipfile.ZipFile(out,'w',compression=zipfile.ZIP_DEFLATED) as z:
+        entry=zipfile.ZipInfo('payload.txt',date_time=(2020,1,1,0,0,0))
+        z.writestr(entry,content)
+    return out.getvalue()
+
+
+def make_audio():
+    out=BytesIO()
+    with wave.open(out,'wb') as w:
+        w.setnchannels(1);w.setsampwidth(2);w.setframerate(8000)
+        w.writeframes(bytes(range(256))*64)
+    return out.getvalue()
+
+
+UNAVAILABLE='https://commons.wikimedia.org/wiki/File:YWD-independent-QA-nonexistent-20261223.ogv'
+PAYLOADS={'/archive.zip':make_zip(b'YWD controlled archive fixture\n'*128),
+          '/tone.wav':make_audio(),
+          '/signed.zip?token=qa-fixture-a':make_zip(b'first independently signed fixture variant\n'),
+          '/signed.zip?token=qa-fixture-b':make_zip(b'second independently signed fixture variant\n')}
+
+class Fixture(BaseHTTPRequestHandler):
+    def log_message(self,*_): pass
+    def do_HEAD(self): self.respond(False)
+    def do_GET(self): self.respond(True)
+    def respond(self,body):
+        if self.path not in PAYLOADS:
+            self.send_error(404);return
+        data=PAYLOADS[self.path];lo,hi=0,len(data)-1
+        m=re.fullmatch(r'bytes=(\d+)-(\d*)',self.headers.get('Range',''))
+        if m:
+            lo=int(m[1]);hi=min(hi,int(m[2])) if m[2] else hi
+            if lo>hi:self.send_error(416);return
+        self.send_response(206 if m else 200)
+        self.send_header('Content-Type','audio/wav' if self.path.endswith('.wav') else 'application/zip')
+        self.send_header('Content-Length',str(hi-lo+1));self.send_header('Accept-Ranges','bytes')
+        self.send_header('ETag','"'+sha256(data).hexdigest()+'"')
+        if m:self.send_header('Content-Range',f'bytes {lo}-{hi}/{len(data)}')
+        self.end_headers()
+        with self.server.state_lock:self.server.events.append(dict(method=self.command,path=self.path,first=lo,last=hi,bytes=hi-lo+1 if body else 0))
+        if body:
+            try:self.wfile.write(data[lo:hi+1])
+            except OSError:pass
+
+
+def assert_no_admission(db,download,server):
+    assert read_shared_json(db)['items']==[],'Review or cancellation created an unconfirmed download record'
+    assert not list(download.iterdir()),'Review or cancellation created an unconfirmed file or folder'
+    with server.state_lock:
+        # HEAD and one-byte range probes are classification only; no complete
+        # body or substantial direct payload may be requested during review.
+        assert not server.events,'Ordinary direct entries were contacted before explicit confirmation'
+
+
+def verify_outputs(rows,origin,destination):
+    # Match each URL's exact response bytes, including independent query tokens.
+    # A same-name distinct signed URL must not overwrite the other result.
+    seen=set();receipt=[]
+    for row in rows:
+        u=row['url'];p=Path(row['target'])
+        assert p.is_file() and p.parent.resolve()==destination.resolve(),str(p)
+        assert str(p.resolve()).casefold() not in seen,'Two history jobs share the same final output path';seen.add(str(p.resolve()).casefold())
+        data=p.read_bytes();digest=sha256(data).hexdigest()
+        if u==SOURCE:
+            assert len(data)==SIZE and sha1(data).hexdigest()==PUBLISHER_SHA1 and digest=='b7194bf98076fef55f1a6e570a1eb9c338e482efdd096677d29480fbcfbd536a','Licensed video publisher bytes mismatch'
+            ffprobe,_=actual_tool('ffprobe');probe=json.loads(run_tool(ffprobe,'-v','error','-protocol_whitelist','file','-show_entries','stream=codec_name,codec_type','-of','json','-i',str(p)))
+            assert [(st['codec_type'],st['codec_name']) for st in probe['streams'] if st['codec_type'] in ('video','audio')]==[('video','theora'),('audio','vorbis')]
+            assert row.get('publicMedia'),'Resolved media must retain public-only route'
+        else:
+            assert u.startswith(origin) and u[len(origin):] in PAYLOADS,'Unexpected direct URL: '+u
+            assert data==PAYLOADS[u[len(origin):]],'Direct bytes mismatch'
+            assert not row.get('publicMedia'),'Ordinary loopback file incorrectly admitted as public-only media'
+        receipt.append({'identity':'licensed-video' if u==SOURCE else u[len(origin):], 'filename':p.name,'bytes':len(data),'sha256':digest})
+    assert {q['identity'] for q in receipt}==set(PAYLOADS)|{'licensed-video'},receipt
+    return receipt
+
+
+def run(exe,out):
+    if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise RuntimeError('Exact-package UIA QA requires disposable hosted Windows')
+    commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
+    report={'source_commit':commit,'portable_sha256':sha,'preflight':preflight(),'license':ATTRIBUTION,'cases':{}}
+    write_json(out/'run-notes.json',report)
+    if report['preflight']['status']!='eligible':
+        raise RuntimeError('Licensed external fixture unavailable; mixed actual media confirmation not verified: '+str(report['preflight']))
+    desk=Desktop(backend='uia');user32=ctypes.windll.user32;prior=screen_mode(prefer_large=True)
+    taskbar=user32.FindWindowW('Shell_TrayWnd',None);hide=bool(taskbar and user32.IsWindowVisible(taskbar))
+    if hide:user32.ShowWindow(taskbar,0)
+    try:
+        with tempfile.TemporaryDirectory(prefix='ywd-v061-mixed-',ignore_cleanup_errors=True) as outer, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
+            server.state_lock=Lock();server.events=[];Thread(target=server.serve_forever,daemon=True).start()
+            origin=f'http://127.0.0.1:{server.server_port}'
+            entries=[origin+'/archive.zip',PAGE,origin+'/tone.wav',UNAVAILABLE,'ftp://invalid.example/not-a-download',origin+'/archive.zip',origin+'/signed.zip?token=qa-fixture-a',origin+'/signed.zip?token=qa-fixture-b']
+            for interface in ('original','v2'):
+                with server.state_lock:server.events.clear()
+                evidence=out/interface;evidence.mkdir(exist_ok=True);profile=Path(outer)/interface;profile.mkdir()
+                manifest=NativeManifest(evidence/'CAPTURE-MANIFEST.json',exe,'Exact uninstrumented v0.6.1 Windows portable; mixed authorized media/direct review')
+                cfg,db,download=seed(profile,interface)
+                other=profile/'Explicit destination';other.mkdir()
+                env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
+                proc=None;case=report['cases'].setdefault(interface,{'status':'started'})
+                try:
+                    proc=subprocess.Popen([str(exe)],cwd=profile,env=env,creationflags=subprocess.CREATE_NO_WINDOW,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                    w=wait(lambda:next((c for c in desk.windows(title='You Want Download') if c.is_visible() and c.element_info.process_id==proc.pid),None),'Native app window absent',35)
+                    pick(w,'All downloads',('Button',),True,25)
+                    if user32.GetSystemMetrics(0)>=1440 and user32.GetSystemMetrics(1)>=900:assert user32.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,1440,900,0x04)
+                    def shot(name):
+                        r=w.rectangle();mouse.move(coords=(max(0,r.left-3),max(0,r.top-3)));time.sleep(.12)
+                        p=evidence/(name+'.png');im=w.capture_as_image().convert('RGB');assert not all(a==b for a,b in im.getextrema()),'Blank capture';im.save(p)
+                        manifest.add_window(p,w,interface+' '+name,'classic','en');manifest.flush()
+                    def paste_draft():
+                        focus_native(w,'Add URL');send_keys('{ENTER}',pause=.12)
+                        focus_native(w,'Paste links',('Edit',));clipboard(w,'\r\n'.join(entries));send_keys('^v',pause=.12)
+                    def activate(label):
+                        focus_native(w,label);send_keys('{ENTER}',pause=.12)
+                    def review():
+                        paste_draft()
+                        wait(lambda:element_visible(w,'1 duplicate',('Text','Group'),True) or element_visible(w,'Duplicate',('Text','Group'),True),'Initial review did not identify duplicate link',12)
+                        wait(lambda:element_visible(w,'1 invalid',('Text','Group'),True) or element_visible(w,'Invalid link',('Text','Group'),True),'Initial review did not identify malformed link',12)
+                        shot('00-parse-duplicate-invalid')
+                        activate('Review files and media')
+                        wait(lambda:element_visible(w,'Files',('Text','Heading','Group')) and element_visible(w,'Media',('Text','Heading','Group')),'Grouped mixed review missing',30)
+                        # Wait for the licensed item and available direct entries before
+                        # evaluating the complete reviewed set. No payload admissions.
+                        wait(lambda:any(c.is_visible() and c.is_enabled() and 'big buck bunny' in c.window_text().lower() for c in w.descendants(control_type='CheckBox')),'Resolved licensed video is not selectable',55)
+                        wait(lambda:element_visible(w,'1 unavailable',('Text','Group','StatusBar'),True),'Unavailable resolver result was not counted separately',25)
+                    def choose_destination():
+                        focus_native(w,'Save to (optional)',('Edit',));send_keys('^a',pause=.1);clipboard(w,str(other));send_keys('^v{TAB}',pause=.12)
+                    def choose_keep_names():
+                        box=native_control(w,'Existing files',('ComboBox','Button'));box.click_input();time.sleep(.15)
+                        choice=element_visible(w,'Download again with unique filename',('ListItem','MenuItem','Text'))
+                        if choice:choice.click_input()
+                        else:send_keys('{END}{ENTER}',pause=.12)
+                    r=w.rectangle();movie=evidence/'mixed-review-cancel-confirm.mp4'
+                    with record_region(movie,(r.left,r.top,r.width(),r.height())):
+                        review();assert_no_admission(db,download,server);shot('01-reviewed-no-jobs')
+                        choose_destination();assert not list(other.iterdir())
+                        activate('Back to links');assert_no_admission(db,download,server);assert not list(other.iterdir())
+                        send_keys('{ESC}',pause=.12)
+                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste links',('Edit',)),'Cancel did not close Add URL',8)
+                        assert_no_admission(db,download,server);case['cancellation']='pass'
+                        review();choose_destination();choose_keep_names()
+                        box=focus_native(w,'Select '+origin+'/archive.zip',('CheckBox',));assert box.get_toggle_state()==1;send_keys('{SPACE}',pause=.12)
+                        assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==0
+                        activate('Select all reviewed available')
+                        assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==1
+                        quality=native_control(w,'Common quality',('ComboBox','Button'));quality.click_input();time.sleep(.12)
+                        send_keys('{END}{ENTER}',pause=.12)
+                        activate('Preview selected formats')
+                        focus_native(w,'Start 5 downloads',timeout=40)
+                        assert_no_admission(db,download,server);assert not list(other.iterdir());shot('02-final-confirmation')
+                        focus_native(w,'Start 5 downloads');send_keys('{ENTER}',pause=.12)
+                        trace=[]
+                        def complete():
+                            rows=read_shared_json(db)['items']
+                            observed=[(row.get('id'),row.get('status'),row.get('downloaded')) for row in rows]
+                            if not trace or trace[-1]!=observed:trace.append(observed)
+                            if len(rows)>5:raise AssertionError('Multiple jobs from one confirmation')
+                            if len(rows)==5 and all(row['status']=='completed' for row in rows):return rows
+                            return None
+                        rows=wait(complete,'Five independently selected jobs did not finish',100)
+                        assert all(len(sample)<=5 for sample in trace),'Transient duplicate history rows'
+                        case['actual_outputs']=verify_outputs(rows,origin,other);case['transitions']=trace
+                        assert not list(download.iterdir()),'Explicit destination overridden'
+                        activate('Back to links');send_keys('{ESC}',pause=.12)
+                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste links',('Edit',)),'Review did not close after completion',8)
+                        shot('03-completed-history')
+                    assert movie.exists() and movie.stat().st_size>4096
+                    case.update(status='pass',history_rows=len(rows),before_confirmation='zero rows, no direct payload',recording=movie.name,server_events=list(server.events))
+                except Exception as exc:
+                    case.update(status='failed',error=str(exc));write_json(out/'run-notes.json',report)
+                    if 'w' in locals():
+                        try:shot('failure')
+                        except Exception:pass
+                    raise
+                finally:
+                    if proc is not None and proc.poll() is None:proc.terminate();proc.wait(timeout=10)
+                write_json(out/'run-notes.json',report)
+    finally:
+        if hide:user32.ShowWindow(taskbar,5)
+        if prior:
+            try:win32api.ChangeDisplaySettings(prior,0)
+            except Exception:pass
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);args=p.parse_args();run(args.exe.resolve(),args.out.resolve())

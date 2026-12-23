@@ -69,7 +69,7 @@ func (r *Resolver) ResolveCollection(ctx context.Context, raw string) (Result, e
 }
 func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bool) (Result, error) {
 	res := Classify(raw)
-	if res.Kind == KindInvalid || res.Kind == KindDirect || res.Source == "spotify" {
+	if res.Kind == KindInvalid || res.Kind == KindDirect {
 		return res, nil
 	}
 	if err := parent.Err(); err != nil {
@@ -80,6 +80,9 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 	u, e := parseHTTP(res.URL)
 	if e != nil {
 		return res, e
+	}
+	if res.Source == "spotify" {
+		return r.resolveSpotify(ctx, res, u), parent.Err()
 	}
 	if !publicURL(u) {
 		res.Status = StatusUnsupported
@@ -152,6 +155,9 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		} else {
 			res.Status = StatusUnavailable
 			res.Message = "Media information is unavailable. Check the trusted resolver or retry later."
+			if res.Source == "youtube" || res.Source == "youtube-music" {
+				res.Message = "YouTube media is unavailable with this restricted resolver. Full YouTube support requires a reviewed local JavaScript runtime and challenge solver; neither is enabled. Open the source instead."
+			}
 		}
 		return res, nil
 	}

@@ -100,12 +100,52 @@
  matchMedia('(min-width:1280px)').addEventListener('change',()=>{if(manager.classList.contains('queue-original-page'))showTab(currentTab)});
  const queueRows=new Map();
  const modernWorkspace=()=>manager.classList.contains('v2-queues-page');
+ const compactOriginalMedia=matchMedia('(max-width:1279px)');
+ const compactOriginal=()=>manager.classList.contains('queue-original-page')&&compactOriginalMedia.matches;
+ // Keep the full desktop queue list in Original's spacious workspace, but at
+ // narrow sizes avoid spending an entire column on a truncated queue name.
+ const originalPickerWrap=el('div','original-queue-picker-wrap');
+ originalPickerWrap.hidden=true;
+ const originalPicker=el('select','original-queue-picker');
+ originalPicker.id='original-queue-picker';
+ originalPicker.setAttribute('data-native-select','');
+ originalPicker.setAttribute('aria-label','Select queue');
+ const originalRename=el('button','icon-btn original-queue-picker-action');
+ const originalDelete=el('button','icon-btn original-queue-picker-action original-queue-picker-delete');
+ for(const [button,label,glyph] of [[originalRename,'Rename queue','queue-edit'],[originalDelete,'Delete queue','queue-trash']]){
+   button.type='button';button.title=label;button.setAttribute('aria-label',label);button.append(icon(glyph));
+ }
+ originalRename.setAttribute('aria-controls','queue-create-form');
+ originalRename.setAttribute('aria-expanded','false');
+ originalPicker.addEventListener('change',()=>{if(!busy)selectQueue(originalPicker.value)});
+ originalRename.onclick=()=>{const q=currentQueue();if(!busy&&q){const open=createForm.hidden||renameID!==q.id;toggleCreate(open,q);if(!open)originalRename.focus();}};
+ originalDelete.onclick=()=>{const q=currentQueue();if(!busy&&q){toggleCreate(false);promptDelete(q);}};
+ originalPickerWrap.append(originalPicker,originalRename,originalDelete);queueList.before(originalPickerWrap);
+ function refreshOriginalPicker(){
+   const q=currentQueue(), key=JSON.stringify(available.map(item=>[item.id,item.name]));
+   if(originalPicker.dataset.key!==key){
+     originalPicker.dataset.key=key;originalPicker.replaceChildren(...available.map(item=>{const entry=option(item.id,item.name);entry.setAttribute('data-no-translate','');return entry;}));
+   }
+   originalPicker.value=q?.id||'';originalPicker.title=q?.name||'Select queue';
+   originalPicker.disabled=busy||!q;
+   originalRename.disabled=busy||!q||!api?.RenameQueue;originalDelete.disabled=busy||!q||!api?.DeleteQueue;
+   for(const [button,label] of [[originalRename,'Rename queue'],[originalDelete,'Delete queue']]){
+     const caption=q?label+': '+q.name:label;if(button.dataset.caption!==caption){button.dataset.caption=caption;button.setAttribute('aria-label',caption);}
+   }
+   originalRename.setAttribute('aria-expanded',String(!!q&&renameID===q.id&&!createForm.hidden));
+   originalPickerWrap.hidden=!q||!compactOriginal();
+ }
+ compactOriginalMedia.addEventListener('change',()=>{
+   if(!manager.classList.contains('queue-original-page')||!manager.open)return;
+   const focused=queueList.contains(document.activeElement)||originalPickerWrap.contains(document.activeElement);
+   renderManager();if(focused)selectedQueueButton().focus({preventScroll:true});
+ });
  function selectedQueueButton(){
    if(modernWorkspace()){
      if(work.hidden)return newQueue;
      return (matchMedia('(max-width:1099px)').matches&&byId('v2-queue-switcher')?.nextElementSibling?.querySelector('.select-trigger'))||byId('queue-selected-name');
    }
-   return queueRows.get(managerPicker.value)?.button||newQueue;
+   return compactOriginal()&&!originalPickerWrap.hidden?originalPicker:(queueRows.get(managerPicker.value)?.button||newQueue);
  }
  function renderQueueList(){
    // V2's application rail is the single list of queues. A selected-queue
@@ -178,6 +218,7 @@
      row.rename.tabIndex=row.del.tabIndex=selected?0:-1;
      row.rename.setAttribute('aria-expanded',String(renameID===id&&!createForm.hidden));
    }
+   refreshOriginalPicker();
    if(focused)selectedQueueButton().focus();
  }
  manager.addEventListener('click',event=>{
@@ -595,12 +636,13 @@
    newQueue.setAttribute('aria-expanded',String(open&&!editing));
    renameID=open?editing?.id||'':'';
    for(const [id,row] of queueRows)row.rename.setAttribute('aria-expanded',String(renameID===id));
+   originalRename.setAttribute('aria-expanded',String(!!renameID));
    createForm.reset();createName.value=editing?.name||'';
    createFeedback.textContent='';renderCreateLabel(!!editing);
    if (open) {createName.focus();if(editing)createName.select()}
  }
  newQueue.onclick=()=>{setFeedback(manager,'');toggleCreate(createForm.hidden||!!renameID)};
- byId('queue-create-cancel').onclick=()=>{const invoker=queueRows.get(renameID)?.rename||(newQueue.hidden?selectedQueueButton():newQueue);toggleCreate(false);invoker.focus()};
+ byId('queue-create-cancel').onclick=()=>{const invoker=(compactOriginal()&&renameID?originalRename:queueRows.get(renameID)?.rename)||(newQueue.hidden?selectedQueueButton():newQueue);toggleCreate(false);invoker.focus()};
  createForm.onsubmit=event=>{
    event.preventDefault();
    const queueName=createName.value.trim();
@@ -991,7 +1033,11 @@
      const eta=etas[i];
      const text=[formatSize(job.total),displayStatus(job)+progress,eta];
      for(const [j,cell] of [row.size,row.status,row.eta].entries())if(cell.textContent!==text[j])cell.textContent=text[j];
-     for(const button of row.controls)button.disabled=busy||button.dataset.end==='true'||!api?.MoveQueueJob;
+     for(const button of row.controls){
+       const boundary=button.dataset.end==='true';button.disabled=busy||boundary||!api?.MoveQueueJob;
+       const caption=boundary?(button.dataset.move==='-1'?'Already first in the queue':'Already last in the queue'):(button.dataset.move==='-1'?'Move download up':'Move download down');
+       if(button.dataset.tooltip!==caption){button.dataset.tooltip=caption;button.title=caption;}
+     }
      row.remove.disabled=busy||job.status==='downloading'||!api?.RemoveFromQueue;
      row.status.title=job.error||'';
      if(manager.classList.contains('v2-queues-page'))row.status.dataset.status=job.queueHeld?'held':job.status;
@@ -1142,7 +1188,7 @@
    work.hidden=!q;byId('queue-footer').hidden=!q;
    const toolbar=manager.querySelector('.v2-queue-files-toolbar');
    if(modernWorkspace()&&toolbar&&!toolbar.contains(importButton))toolbar.append(importButton);
-   byId('queue-list-title').hidden=!q;queueList.hidden=!q||modernWorkspace();
+   byId('queue-list-title').hidden=!q||compactOriginal();queueList.hidden=!q||modernWorkspace()||compactOriginal();
    const empty=available.length===0;
    manager.classList.toggle('empty-queues',empty);
    byId('queue-empty-intro').hidden=!empty;

@@ -18,7 +18,13 @@ fixture.jobs.push(
 );
 fixture.mediaJobs=[{id:'durable-parent',title:'Authorized processed media',state:'downloading',downloadedBytes:100,totalBytes:200,canCancel:true,destination:'/safe/result.flac',
  children:[{id:'owned-source',identity:'matching-source',state:'downloading'}, {id:'wrong-source',identity:'not-matching',state:'completed'}]}];
+// Raw source child was intentionally placed in explicit collections and
+// matches the smart filter. Unvalidated/orphan source items remain ordinary.
+fixture.collections.push({id:'manual-media',name:'Manual media records',kind:'manual',jobIds:['owned-source','orphan-source','wrong-source']},{id:'smart-media',name:'Smart video records',kind:'smart',rule:{fileTypes:['video']},jobIds:[]});
 Object.assign(go.main.App,{
+ ListVirtualCollections:async()=>[{id:'virtual-media',name:'Virtual media records',kind:'virtual',jobIds:['owned-source','orphan-source','wrong-source']}],
+ ListDownloadTags:async()=>[{name:'Tagged media records',jobIds:['owned-source','orphan-source','wrong-source']}],
+ ListDownloadCategories:async()=>[{name:'Categorized media records',jobIds:['owned-source','orphan-source','wrong-source']}],
  CancelMediaJob:async id=>{fixture.calls.push(['cancel-media-parent',id]);fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'cancelled',canCancel:false,canRetry:true}},
  RetryMediaJob:async id=>{fixture.calls.push(['retry-media-parent',id]);fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'waiting',canCancel:true,canRetry:false}},
 });
@@ -31,29 +37,72 @@ def run(p,url,design):
  section=p.locator('#next-media-parent-history');expect(section).to_be_visible()
  expect(section).to_contain_text('Authorized processed media')
  expect(section).to_contain_text('1 media output · 1 verified source transfer')
+ expect(p.locator('#cnt-all')).to_have_text('6')
+ expect(p.locator('#cnt-completed')).to_have_text('3')
+ expect(p.locator('#cnt-downloading')).to_have_text('2')
  if design=='v2':expect(p.locator('.v2-download-summary')).to_contain_text(' · 1 media output')
  expect(p.locator('[data-id=owned-source]')).to_have_count(0)
  expect(p.locator('[data-id=orphan-source]')).to_be_visible()
  expect(p.locator('[data-id=wrong-source]')).to_be_visible()
  section.get_by_role('button',name='Show source transfers').click()
- expect(p.locator('[data-id=owned-source]')).to_be_visible()
- select=p.get_by_role('checkbox',name='Select source.mp4',exact=True);select.scroll_into_view_if_needed();expect(select).to_be_in_viewport()
+ expect(p.locator('[data-id=owned-source]')).to_have_count(0)
+ expect(section.locator('.next-media-readonly-sources')).to_contain_text('source.mp4 · Downloading · 100 B / 200 B')
+ expect(section.locator('.next-media-readonly-sources')).to_be_visible()
+ assert p.get_by_role('checkbox',name='Select source.mp4',exact=True).count()==0
  section.get_by_role('button',name='Hide source transfers').click()
  expect(p.locator('[data-id=owned-source]')).to_have_count(0)
  section.get_by_role('button',name='Cancel job').click()
  expect(section).to_contain_text('Cancelled')
+ # Intentional cancellation is not a failure. The parent stays in All.
+ expect(p.locator('#cnt-all')).to_have_text('6')
+ expect(p.locator('#cnt-error')).to_have_text('1')
+ p.locator('[data-view=error]').first.click()
+ expect(section).not_to_be_visible()
+ p.locator('[data-view=all]').first.click()
+ expect(section).to_contain_text('Cancelled')
  section.get_by_role('button',name='Retry job').click()
  expect(section).to_contain_text('Waiting')
  assert p.evaluate("fixture.calls.some(c=>c[0]==='cancel-media-parent'&&c[1]==='durable-parent') && fixture.calls.some(c=>c[0]==='retry-media-parent'&&c[1]==='durable-parent')")
- # A filtered result restores raw source records; cannot silently hide them.
- p.locator('[data-view=downloading]').first.click()
+ # Reproduce the actual audit disagreement: a completed source while
+ # the logical output is still waiting. Completed count must not rise.
+ p.evaluate("fixture.jobs.find(j=>j.id==='owned-source').status='completed';fixture.jobs.find(j=>j.id==='owned-source').downloaded=200;fixture.mediaJobs[0].children[0].state='completed';fixture.mediaJobs[0].downloadedBytes=200;fixture.emit()")
+ expect(p.locator('#cnt-completed')).to_have_text('3')
+ # Count and render parent outputs by logical state, never by completed child.
+ p.locator('[data-view=queued]').first.click()
+ expect(section).to_be_visible()
+ expect(section).to_contain_text('Waiting')
+ expect(p.locator('[data-id=owned-source]')).to_have_count(0)
+ p.locator('[data-view=completed]').first.click()
  expect(section).not_to_be_visible()
- expect(p.locator('[data-id=owned-source]')).to_be_visible()
+ expect(p.locator('[data-id=owned-source]')).to_have_count(0)
+ p.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'completed',receipt:{sizeBytes:1974},canCancel:false,canRetry:false}")
+ p.locator('[data-view=all]').first.click()
+ expect(section).to_contain_text('Processed output checked')
+ expect(p.locator('#cnt-completed')).to_have_text('4')
+ p.locator('[data-view=completed]').first.click()
+ expect(section).to_be_visible()
+ expect(section).to_contain_text('Authorized processed media')
+ expect(p.locator('[data-id=owned-source]')).to_have_count(0)
  p.locator('[data-view=all]').first.click()
  expect(section).to_be_visible()
  expect(p.locator('[data-id=owned-source]')).to_have_count(0)
  # The sibling section does not pretend to be an engine row.
  assert p.locator('[data-id=durable-parent]').count()==0
+ # Both explicit membership and a computed smart rule exclude the protected
+ # implementation source, matching the actual file list after navigation.
+ for title in ['Manual media records','Smart video records','Virtual media records','Tagged media records','Categorized media records']:
+  p.locator('[data-view=collections]').first.click()
+  card=p.locator('.next-collection-card').filter(has_text=title)
+  expect(card.locator('[data-collection-count]')).to_contain_text('· 2 files')
+  card.get_by_role('button',name='View downloads: '+title,exact=True).click()
+  expect(p.locator('#next-collection-scope')).to_contain_text('2 files')
+  expect(p.locator('[data-id=orphan-source]')).to_be_visible()
+  expect(p.locator('[data-id=wrong-source]')).to_be_visible()
+  expect(p.locator('[data-id=owned-source]')).to_have_count(0)
+  expect(section).not_to_be_visible()
+  p.locator('#next-collection-clear').click()
+  expect(section).to_be_visible()
+ assert not p.evaluate("fixture.calls.some(c=>['remove','delete-collection','collection-items'].includes(c[0]))")
  print('PASS',design,'parent rendering, validated source visibility, disclosure, parent-only cancel/retry')
 if __name__=='__main__':
  with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'frontend'/'dist')) as server:

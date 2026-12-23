@@ -177,8 +177,8 @@
  const bar=document.createElement('progress');bar.max=100;bar.setAttribute('aria-label','Active download progress');
  const progressMetric=el('div','v2-transfer-progress');
  const progressHeading=el('div','v2-progress-heading');
- const progressText=el('strong','v2-transfer-percent','—');
- progressHeading.append(el('span','','Active download progress'),progressText);
+ const progressText=el('strong','v2-transfer-percent','—'), progressLabel=el('span','','Active download progress');
+ progressHeading.append(progressLabel,progressText);
  const figures=el('div','v2-transfer-figures'), etaMetric=el('div','v2-transfer-remaining');
  etaMetric.append(el('span','v2-transfer-label','Time left'),eta);
  figures.append(summary,etaMetric);
@@ -990,9 +990,8 @@
    pauseAll.disabled=sourcePause.disabled;
    resumeAll.disabled=sourceResume.disabled;
    const waiting=typeof historyPending==='function'&&historyPending();
-   const counts={all:state.items.length}, active=blankTotals();let activeCount=0;
+   const counts=Object.fromEntries(['all','downloading','queued','completed','error','paused'].map(s=>[s,count(s)])), active=blankTotals();let activeCount=0;
   for(const item of state.items){
-   counts[item.status]=(counts[item.status]||0)+1;
    if(activeTransfer(item)){activeCount++;accumulate(active,item);}
   }
   lastFilterCounts=counts;
@@ -1008,6 +1007,8 @@
   }
    if(!$('downloads-screen').hidden)textValue(speed,waiting?'—':formatSpeed(active.speed));
    headlineLoading=waiting;
+   const workerLabel=state.items.some(i=>activeTransfer(i)&&window.ywdMediaParentSuppressChild?.(i))?'Active file and source transfer progress':'Active download progress';
+   textValue(progressLabel,t(workerLabel));bar.setAttribute('aria-label',t(workerLabel));
    const known=!waiting&&active.size&&!active.unknown;
    bar.hidden=!waiting&&!activeCount;
    hero.classList.toggle('v2-idle-transfer',!waiting&&!activeCount);

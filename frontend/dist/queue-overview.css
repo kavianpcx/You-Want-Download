@@ -155,3 +155,41 @@ html:not([data-interface-design="v2"]) .queue-card-name{font-size:13px}
  min-block-size:0;max-inline-size:100%;font-size:11px;
 }
 #queues-dialog .queue-timeline-key .queue-draft-state[data-changed=false]{visibility:hidden;}
+
+/* Original's compact queue workspace uses one selection row rather than a
+   second permanent sidebar. Keep the primary grid as the only vertical
+   viewport; the file list uses its own horizontal scroll only if needed. */
+#queues-dialog .original-queue-picker-wrap{display:none}
+@media(max-width:1279px){
+ #queues-dialog.queue-original-page:not(.empty-queues) .scheduler-grid{
+  grid-template-columns:minmax(0,1fr);align-content:start;gap:8px;
+ }
+ #queues-dialog.queue-original-page:not(.empty-queues) .scheduler-sidebar{
+  display:flex;flex-flow:row wrap;align-items:center;padding:6px;gap:8px;
+ }
+ #queues-dialog.queue-original-page:not(.empty-queues) .original-queue-picker-wrap:not([hidden]){
+  display:flex;flex:1 1 200px;align-items:center;min-inline-size:0;gap:4px;
+ }
+ #queues-dialog.queue-original-page .original-queue-picker{
+  flex:1;min-inline-size:0;min-block-size:32px;margin:0;padding:4px 8px;appearance:auto;color-scheme:inherit;
+  color:var(--text);background:var(--panel);border:1px solid var(--theme-control-boundary,var(--line));
+  border-radius:5px;font:inherit;text-overflow:ellipsis;
+ }
+ /* The inherited generic theme field rule uses the softer surface divider.
+    Preserve the shared semantic interactive boundary for this native select. */
+ #queues-dialog.queue-original-page #original-queue-picker{border-color:var(--theme-control-boundary,var(--line))}
+ #queues-dialog.queue-original-page #original-queue-picker:focus-visible{border-color:var(--accent)}
+ #queues-dialog.queue-original-page .original-queue-picker-action{flex:none;inline-size:30px;block-size:30px;padding:0}
+ #queues-dialog.queue-original-page .original-queue-picker-action svg{inline-size:14px;block-size:14px}
+ #queues-dialog.queue-original-page .original-queue-picker-delete:not(:disabled){color:var(--bad)}
+ #queues-dialog.queue-original-page:not(.empty-queues) .scheduler-sidebar>button{inline-size:auto;min-block-size:32px}
+ /* The selector already carries the complete queue name with its full-value
+    tooltip. Keep the inspector heading available to assistive technology but
+    avoid repeating the same visual name. */
+ #queues-dialog.queue-original-page .scheduler-queue-header{padding-block:4px}
+ #queues-dialog.queue-original-page #queue-selected-name{
+  position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+ }
+ #queues-dialog.queue-original-page .queue-table-scroll{max-block-size:none;max-height:none;overflow-y:hidden;overflow-x:auto;}
+}
+#queues-dialog.queue-original-page .queue-file-table tbody :is(th,td){padding-block:5px}

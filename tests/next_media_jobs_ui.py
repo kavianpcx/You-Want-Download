@@ -59,7 +59,7 @@ def run(page,url,design):
  jobs.get_by_role('button',name='Retry job').click();expect(jobs).to_contain_text('Waiting');wait_js(page,"fixture.calls.some(c=>c[0]==='retry-media-job'&&c[1]==='job1')")
  # A state marked completed without a receipt must not offer output access.
  page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'completed',canCancel:false}");expect(jobs).to_contain_text('Output verification unavailable');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0)
- page.evaluate("fixture.mediaJobs[0].receipt={sizeBytes:1974,sha256:'f'.repeat(64)}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('Processed output checked');jobs.get_by_role('button',name='Open output').click();wait_js(page,"fixture.calls.some(c=>c[0]==='open-media-output'&&c[1]==='job1')")
+ page.evaluate("fixture.mediaJobs[0].receipt={sizeBytes:1974,sha256:'f'.repeat(64)}");page.locator('#next-media-jobs .next-media-diagnostics').last.locator('summary').click();page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('Processed output checked');jobs.get_by_role('button',name='Open output').click();wait_js(page,"fixture.calls.some(c=>c[0]==='open-media-output'&&c[1]==='job1')")
  # Hold an asynchronous refresh, leave Media, and resolve the stale
  # snapshot. It must not repaint the hidden workspace or overwrite history.
  page.evaluate("()=>{window.savedListMediaJobs=go.main.App.ListMediaJobs;go.main.App.ListMediaJobs=()=>new Promise(resolve=>{window.finishOldJobs=()=>resolve([{id:'stale',title:'Late response',state:'failed'}])})}")

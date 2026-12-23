@@ -185,27 +185,33 @@ def locate_card_action(w,title,label):
     return wait(locate, f'Native scoped media action missing: {title} / {label}', 20)
 
 
-def locate_source_checkbox(w, filename):
-    # Both interfaces use the same accessible name for an engine child.
-    # A compact V2 history has two independent scroll panes; the final
-    # source can be outside the visible table viewport. Use UIA scrolling
-    # when exposed, then wheel in the file table (not the parent cards).
-    label='Select '+filename
+def locate_readonly_source(w, filename):
+    # Disclosure is now a read-only technical list within parent cards.
+    # Require the visible source name and no destructive selection control.
+    assert not any(c.window_text()=='Select '+filename for c in w.descendants(control_type='CheckBox'))
+    attempts=0
     def locate():
-        for control in w.descendants(control_type='CheckBox'):
-            if control.window_text()!=label:
+        nonlocal attempts
+        attempts+=1
+        bounds=w.rectangle()
+        for control in w.descendants():
+            if control.element_info.control_type not in ('Text','ListItem') or not control.window_text().startswith(filename+' · '):
                 continue
             try:
                 control.iface_scroll_item.ScrollIntoView()
             except Exception:
                 pass
-            rect=control.rectangle();bounds=w.rectangle()
+            rect=control.rectangle()
             if control.is_visible() and rect.width()>0 and rect.height()>0 and bounds.top<=rect.top<rect.bottom<=bounds.bottom-22:
                 return control
-        bounds=w.rectangle()
-        mouse.scroll(coords=(bounds.right-100,bounds.bottom-80),wheel_dist=-2)
+        # The technical child list is deliberately inside the parent pane.
+        # Wheel there rather than the independent ordinary download table.
+        disclosures=[c for c in w.descendants(control_type='Button') if c.window_text()=='Hide source transfers' and c.is_visible()]
+        if disclosures:
+            r=disclosures[0].rectangle()
+            mouse.scroll(coords=(max(bounds.left+280,r.left-180),min(bounds.bottom-40,r.bottom+55)),wheel_dist=-2 if attempts%6>=3 else 2)
         return None
-    return wait(locate,f'Native disclosed source checkbox missing: {filename}',15)
+    return wait(locate,f'Native disclosed read-only source missing: {filename}',15)
 
 
 def watch_state(path, job_id, done, trace, output):
@@ -347,7 +353,7 @@ def run(exe,out):
                     try:
                         for record in records.values():
                             for source in record['originals']:
-                                locate_source_checkbox(w,source['path'].name)
+                                locate_readonly_source(w,source['path'].name)
                         shot(w,'main-history-source-transfers')
                     except Exception:
                         shot(w,'main-history-disclosure-failure')

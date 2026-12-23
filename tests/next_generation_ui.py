@@ -148,7 +148,7 @@ def run(page, url, interface):
     fill_value(dialog.get_by_role('textbox',name='Name'),'QA collection')
     dialog.get_by_role('button',name='Save collection').click()
     expect(page.locator('#next-collections-list')).to_contain_text('QA collection')
-    card=page.locator('.next-collection-card').filter(has_text='QA collection');card.locator('summary').click();card.get_by_role('button',name='Delete',exact=True).click()
+    card=page.locator('.next-collection-card').filter(has_text='QA collection');card.get_by_role('button',name='Manage collection: QA collection').click();page.get_by_role('button',name='Delete collection: QA collection',exact=True).click()
     page.locator('dialog.next-dialog[open]').get_by_role('button',name='Delete collection').click()
     expect(page.locator('#next-collections-list')).not_to_contain_text('QA collection')
     assert page.evaluate("fixture.calls.every(c=>c[0]!=='remove')"),'Deleting collection deleted download history'

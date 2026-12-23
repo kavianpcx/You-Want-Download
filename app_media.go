@@ -127,13 +127,19 @@ func (a *App) resolveMedia(raw, token string, collection bool) (MediaResolution,
 	defer func() { cancel(); a.media.mu.Lock(); a.media.resolving--; a.media.mu.Unlock() }()
 	settings := a.engine.Snapshot().Settings
 	local := media.Classify(raw)
-	if local.Kind != media.KindDirect && local.Kind != media.KindInvalid && local.Source != "spotify" {
+	metadataOnly := false
+	if local.Kind != media.KindDirect && local.Kind != media.KindInvalid {
 		routed := settings.ProxyURL != "" || settings.NetworkMode != "system"
 		for _, name := range []string{"HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"} {
 			routed = routed || os.Getenv(name) != ""
 		}
 		if routed {
-			return MediaResolution{Result: local}, errors.New("Automatic media inspection is unavailable with the current proxy or adapter routing. Existing network settings were not bypassed.")
+			if local.Source == "spotify" {
+				metadataOnly = true
+				local.Message = "Spotify metadata was not requested because custom network routing is configured. Open in Spotify. No audio download is available."
+			} else {
+				return MediaResolution{Result: local}, errors.New("Automatic media inspection is unavailable with the current proxy or adapter routing. Existing network settings were not bypassed.")
+			}
 		}
 	}
 	if extractor == "" {
@@ -147,7 +153,9 @@ func (a *App) resolveMedia(raw, token string, collection bool) (MediaResolution,
 	resolver := media.NewResolver(media.Options{ExtractorPath: extractor, DirectPlanSupported: true})
 	var result media.Result
 	var err error
-	if collection {
+	if metadataOnly {
+		result = local
+	} else if collection {
 		result, err = resolver.ResolveCollection(ctx, raw)
 	} else {
 		result, err = resolver.Resolve(ctx, raw)

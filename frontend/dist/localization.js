@@ -226,6 +226,9 @@
   'Stop and clear schedule':'توقف و پاک کردن زمان‌بندی',
   'Move download up':'انتقال دانلود به بالا',
   'Move download down':'انتقال دانلود به پایین',
+  'Select queue':'انتخاب صف',
+  'Already first in the queue':'از قبل اولین فایل صف است',
+  'Already last in the queue':'از قبل آخرین فایل صف است',
   'Clear selection':'لغو انتخاب‌ها',
   'Close':'بستن',
   'Close Add URLs':'بستن پنجرهٔ افزودن لینک‌ها',
@@ -678,7 +681,7 @@
       (node.matches('.v2-queue-card-data,#queue-list,.v2-row-error') || node.closest('.v2-queue-overflow') || (attr&&node.matches('.scheduler-row-action,.v2-queue-card-action')));
    if(!v2CatalogEligible)return true;
   }
-  if(attr==='title'&&node.matches('.download-row'))return true;
+  if(attr==='title'&&node.matches('.download-row,#original-queue-picker'))return true;
   if(attr==='title'&&node.matches('.status-chip'))return true;
   if(node.closest('.select-option,.select-value')&&!chooseLabels(node))return true;
   if(node.closest('option')&&!node.closest('#capture-priority')&&(!node.closest('select[data-native-select]')||!node.closest('option[value]')))return true;
@@ -701,8 +704,13 @@
    const template=language==='fa'?fa.get(key):window.ywdLocaleCopy?.[language]?.get(key);
    if(template)return template.replace('{n}',new Intl.NumberFormat(language).format(Number(action[2]||action[3])));
   }
+  if(attr==='aria-label'&&node.matches('.original-queue-picker-action')){
+   const match=raw.match(/^(Rename queue|Delete queue): (.+)$/s);
+   const prefix=match&&(language==='fa'?fa.get(match[1]):window.ywdLocaleCopy?.[language]?.get(match[1]));
+   if(prefix)return prefix+': '+isolate(match[2]);
+  }
   const designCatalog=window.ywdDesignV2LocaleCopy?.[language];
-  if(designCatalog&&(document.documentElement.dataset.interfaceDesign==='v2'||node.id==='queue-global-limit'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker'))){
+  if(designCatalog&&(document.documentElement.dataset.interfaceDesign==='v2'||node.id==='queue-global-limit'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker,.browser-setup-stage-details'))){
    const asciiDigits=raw.replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c)%10));
    const format=n=>new Intl.NumberFormat(language).format(Number(n));
    const translateNums=(regex,key)=>{const m=asciiDigits.match(regex),t=m&&designCatalog.get(key);return t?.replace('{n}',()=>format(m[1])).replace('{m}',()=>format(m[2]));};

@@ -1,7 +1,7 @@
 name: Next Generation candidate - build and verify (no publication)
 on:
   push:
-    branches: ['qa/ywd-v060-next-generation']
+    branches: ['qa/ywd-v061-independent-fixes']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,16 +19,16 @@ jobs:
       - name: Validate version and test new core packages
         run: |
           set -euo pipefail
-          test "$(jq -er '.info.productVersion' wails.json)" = '0.6.0'
+          python3 scripts/verify-product-version.py 0.6.1
           go test -race -count=1 ./internal/downloader ./internal/media ./internal/mediajobs ./internal/collections ./internal/browserinbox ./internal/browserhandoff
-          YWD_RUN_NOVA_MATRIX=1 YWD_NOVA_REPETITIONS=1 YWD_NOVA_SIZE=10000000 YWD_NOVA_AUTO=1 go test -count=1 -run '^TestNovaConnectionMatrix$' -v ./internal/downloader
+          YWD_RUN_NOVA_MATRIX=1 YWD_NOVA_REQUIRE_VERIFIED=1 YWD_NOVA_REPETITIONS=3 YWD_NOVA_SIZE=10000000 YWD_NOVA_AUTO=1 go test -count=1 -run '^TestNovaConnectionMatrix$' -v ./internal/downloader
       - name: Verify genuine generated media processing and rule integration
         shell: bash
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
           YWD_QA_REQUIRE_FFMPEG=1 go test -count=1 -run '^TestIndependentAuthorizedMediaProcessingPipeline$' -v ./internal/media
-          CGO_ENABLED=0 go test -count=1 -run '^TestIndependent(SmartRulesPreviewCommitSafety|ManagedComponentRespectsProxy)$' -v .
+          CGO_ENABLED=0 go test -count=1 -run '^(TestIndependent(SmartRulesPreviewCommitSafety|ManagedComponentRespectsProxy)|TestAppMixedMediaBatchDirectHashAndIdempotentAdmission|TestBrowserManualMediaReviewRouting|TestOrdinaryHistoryRemovalPreservesMediaParentSources)$' -v .
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -51,6 +51,11 @@ jobs:
           node tests/browser_setup_native_host_menu.mjs
           python tests/browser_selection_button_ui.py
           python tests/next_generation_ui.py
+          python tests/v061_browser_polish.py
+          python tests/v061_settings_polish.py
+          python tests/v061_collections_rules_ui.py
+          python tests/v061_queue_tab_ui.py
+          python tests/v061_queue_theme_ui.py
           python tests/next_phase2_features_ui.py
           python tests/next_traffic_schedule_ui.py
           python tests/test_next_release_gates.py
@@ -99,7 +104,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 18
     env:
-      VERSION: 0.6.0
+      VERSION: 0.6.1
     outputs:
       package-artifact-id: ${{ steps.windows-package.outputs.artifact-id }}
     steps:
@@ -184,12 +189,21 @@ jobs:
           $setup = Get-Item "release/You-Want-Download-$env:VERSION-x64-Setup.exe"
           $receipts = foreach ($asset in (Get-ChildItem release -File)) {
             $signature = if ($asset.Extension -eq '.exe') { (Get-AuthenticodeSignature $asset.FullName).Status.ToString() } else { 'not-applicable' }
-            @{name=$asset.Name; bytes=$asset.Length; sha256=(Get-FileHash $asset.FullName).Hash.ToLowerInvariant(); authenticode=$signature}
+            $identity = $null
+            if ($asset.Extension -eq '.exe') {
+              $info = $asset.VersionInfo
+              $versionPattern = '^' + [regex]::Escape($env:VERSION) + '(?:\.0)?$'
+              if ($info.ProductVersion -notmatch $versionPattern -or $info.FileVersion -notmatch $versionPattern -or $info.ProductName -ne 'You Want Download' -or $info.FileDescription -notlike 'You Want Download*') {
+                throw "Unexpected Explorer metadata for $($asset.Name): $($info | Format-List ProductVersion,FileVersion,ProductName,FileDescription | Out-String)"
+              }
+              $identity = @{productVersion=$info.ProductVersion;fileVersion=$info.FileVersion;productName=$info.ProductName;fileDescription=$info.FileDescription}
+            }
+            @{name=$asset.Name; bytes=$asset.Length; sha256=(Get-FileHash $asset.FullName).Hash.ToLowerInvariant(); authenticode=$signature; versionInfo=$identity}
           }
           $limitOK = $setup.Length -le 7500000
           @{ commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; setupBudgetBytes=7500000;
-             priorSetupBytes=6362304;
-             priorPortableBytes=18406912; setupWithinBudget=$limitOK; assets=$receipts } |
+             priorSetupBytes=7291731;
+             priorPortableBytes=20863488; setupWithinBudget=$limitOK; assets=$receipts } |
             ConvertTo-Json -Depth 4 | Set-Content release/nova-windows-receipt.json -Encoding UTF8
           Write-Host "Setup.exe: $($setup.Length) bytes (budget 7500000; within budget: $limitOK)."
           if (-not $limitOK) { Write-Warning 'Setup exceeds the owner budget; not ready to ship.' }
@@ -206,7 +220,7 @@ jobs:
     name: Build Debian/Ubuntu Linux release asset
     runs-on: ubuntu-22.04
     env:
-      VERSION: 0.6.0
+      VERSION: 0.6.1
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -271,9 +285,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [next, themes, queue, progress, browser-import, browser-management, resize, media-jobs]
+        lane: [next, themes, queue, progress, browser-import, browser-management, resize, media-jobs, mixed-review]
     env:
-      VERSION: 0.6.0
+      VERSION: 0.6.1
     steps:
       - uses: actions/checkout@v4
         with:
@@ -288,7 +302,7 @@ jobs:
       - name: Verify the exact same-run candidate receipt
         shell: pwsh
         run: |
-          python scripts/verify-candidate-receipt.py release 0.6.0 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          python scripts/verify-candidate-receipt.py release 0.6.1 $env:GITHUB_SHA $env:GITHUB_RUN_ID
           if ($LASTEXITCODE -ne 0) { throw 'Incorrect candidate bytes' }
       - name: Prepare exact portable for native QA
         id: nova-native-ready
@@ -383,6 +397,13 @@ jobs:
           ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
             python tests/windows_next_wikimedia_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Wikimedia-Page
           }
+      - name: Native mixed URL review cancel and actual five-file admission in both interfaces
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'mixed-review' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_v061_mixed_review.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Mixed-Review
+          }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -391,7 +412,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
   interactive-lifecycle:
-    name: Exact candidate installer, rollback, v0.5.39 upgrade, protected cleanup
+    name: Exact candidate installer, rollback, v0.6.0 upgrade, protected cleanup
     needs: package
     runs-on: windows-latest
     timeout-minutes: 30
@@ -416,19 +437,19 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
             Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
           }
-      - name: Verify the public v0.5.39 baseline and run real exact candidate lifecycle
+      - name: Verify the public v0.6.0 baseline and run real exact candidate lifecycle
         shell: pwsh
         env:
-          YWD_QA_BASELINE: 0.5.39
-          YWD_QA_CANDIDATE_VERSION: 0.6.0
+          YWD_QA_BASELINE: 0.6.0
+          YWD_QA_CANDIDATE_VERSION: 0.6.1
           PYTHONUTF8: '1'
         run: |
-          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.0 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.1 $env:GITHUB_SHA $env:GITHUB_RUN_ID
           if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
-          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.39-x64-Setup.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.39/You-Want-Download-0.5.39-x64-Setup.exe' -OutFile $baseline
-          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '471e10b0802f193129cc9480e9d2187d43f89123c7512bbc5c38586dd59b5e40' -or (Get-Item $baseline).Length -ne 6362304) { throw 'Published .39 baseline changed or unavailable' }
-          python tests/windows_nova_installer_lifecycle.py --baseline $baseline --setup candidate-distribution/You-Want-Download-0.6.0-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.0-Portable.exe --out evidence
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.0-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0/You-Want-Download-0.6.0-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '12f645198c7fef5e62df3a726953b6bd62e6419ea64ab747c189e2792d2640f5' -or (Get-Item $baseline).Length -ne 7291731) { throw 'Published .0 baseline changed or unavailable' }
+          python tests/windows_nova_installer_lifecycle.py --baseline $baseline --setup candidate-distribution/You-Want-Download-0.6.1-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.1-Portable.exe --out evidence
           if ($LASTEXITCODE -ne 0) { throw 'Native installer lifecycle failed' }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -437,7 +458,7 @@ jobs:
           path: evidence
           if-no-files-found: warn
   installed-upgrade:
-    name: Actual v0.5.39 in-app update, partial resume and stock silent removal
+    name: Actual v0.6.0 in-app update, partial resume and stock silent removal
     needs: package
     runs-on: windows-latest
     timeout-minutes: 35
@@ -451,8 +472,8 @@ jobs:
           path: candidate-distribution
       - uses: actions/checkout@v4
         with:
-          ref: 422fd2a076e204f836ab6eabafbd08e0b33a446c
-          path: baseline-v0539
+          ref: 0e85d5968081468ac5999aeb90ee93e4a2c08cba
+          path: baseline-v0600
           persist-credentials: false
       - uses: actions/setup-go@v5
         with:
@@ -463,34 +484,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Build transport-only public v0.5.39 fixture from pinned tag source
+      - name: Build transport-only public v0.6.0 fixture from pinned tag source
         shell: pwsh
         run: |
-          python tests/prepare_nova_update_baseline.py baseline-v0539 --version 0.5.39 --portable-too
+          python tests/prepare_nova_update_baseline.py baseline-v0600 --version 0.6.0 --portable-too
           if ($LASTEXITCODE -ne 0) { throw 'Fixture injection rejected the public tag' }
           go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
           if ($LASTEXITCODE -ne 0) { throw 'Wails installation failed' }
-          Push-Location baseline-v0539
+          Push-Location baseline-v0600
           go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
           if ($LASTEXITCODE -ne 0) { throw 'Baseline native host build failed' }
-          wails build -platform windows/amd64 -webview2 embed -o YWD-v0539-Fixture.exe -ldflags '-X main.Version=0.5.39'
-          if ($LASTEXITCODE -ne 0) { throw 'Public v0.5.39 fixture build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o YWD-v0600-Fixture.exe -ldflags '-X main.Version=0.6.0'
+          if ($LASTEXITCODE -ne 0) { throw 'Public v0.6.0 fixture build failed' }
           Pop-Location
       - name: Verify exact candidate and exact published baseline, then use the real installed-app updater
         shell: pwsh
         env:
-          YWD_QA_BASELINE: 0.5.39
-          YWD_QA_CANDIDATE_VERSION: 0.6.0
+          YWD_QA_BASELINE: 0.6.0
+          YWD_QA_CANDIDATE_VERSION: 0.6.1
           PYTHONUTF8: '1'
         run: |
           python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
           if ($LASTEXITCODE -ne 0) { throw 'Native QA dependencies failed' }
-          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.0 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.1 $env:GITHUB_SHA $env:GITHUB_RUN_ID
           if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
-          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.39-x64-Setup.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.39/You-Want-Download-0.5.39-x64-Setup.exe' -OutFile $baseline
-          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '471e10b0802f193129cc9480e9d2187d43f89123c7512bbc5c38586dd59b5e40' -or (Get-Item $baseline).Length -ne 6362304) { throw 'Published .39 baseline changed or unavailable' }
-          python tests/windows_nova_installer_upgrade.py --baseline $baseline --fixture-baseline baseline-v0539/build/bin/YWD-v0539-Fixture.exe --setup candidate-distribution/You-Want-Download-0.6.0-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.0-Portable.exe --out evidence
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.0-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0/You-Want-Download-0.6.0-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '12f645198c7fef5e62df3a726953b6bd62e6419ea64ab747c189e2792d2640f5' -or (Get-Item $baseline).Length -ne 7291731) { throw 'Published .0 baseline changed or unavailable' }
+          python tests/windows_nova_installer_upgrade.py --baseline $baseline --fixture-baseline baseline-v0600/build/bin/YWD-v0600-Fixture.exe --setup candidate-distribution/You-Want-Download-0.6.1-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.1-Portable.exe --out evidence
           if ($LASTEXITCODE -ne 0) { throw 'Actual native installed upgrade or stock uninstall failed' }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -498,21 +519,21 @@ jobs:
           name: ywd-next-installed-upgrade
           path: evidence
           if-no-files-found: warn
-      - name: Verify the exact v0.5.39 Portable and run actual self-update, partial resume and relocation
+      - name: Verify the exact v0.6.0 Portable and run actual self-update, partial resume and relocation
         shell: pwsh
         env:
-          YWD_QA_BASELINE: 0.5.39
-          YWD_QA_CANDIDATE_VERSION: 0.6.0
+          YWD_QA_BASELINE: 0.6.0
+          YWD_QA_CANDIDATE_VERSION: 0.6.1
           PACKAGE_ARTIFACT_ID: ${{ needs.package.outputs.package-artifact-id }}
           PYTHONUTF8: '1'
         run: |
           if ($env:PACKAGE_ARTIFACT_ID -notmatch '^[1-9][0-9]*$') { throw 'Expected same-run artifact ID' }
-          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.0 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.1 $env:GITHUB_SHA $env:GITHUB_RUN_ID
           if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
-          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.39-Portable.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.39/You-Want-Download-0.5.39-Portable.exe' -OutFile $baseline
-          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '8e74a8e3fab269840e1a7bfe0159b793130fd3313853b0ae9e5d2cf22951b9a4' -or (Get-Item $baseline).Length -ne 18406912) { throw 'Published .39 Portable baseline changed or unavailable' }
-          python tests/windows_nova_portable_upgrade.py --upgrade-only --baseline $baseline --fixture-baseline baseline-v0539/build/bin/YWD-v0539-Fixture.exe --portable candidate-distribution/You-Want-Download-0.6.0-Portable.exe --artifact-id $env:PACKAGE_ARTIFACT_ID --out portable-evidence
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.0-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0/You-Want-Download-0.6.0-Portable.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '5deb891f92897823ece70aaa52565c0c7a80d300f959cedcf8bbd64f833f4fe2' -or (Get-Item $baseline).Length -ne 20863488) { throw 'Published .0 Portable baseline changed or unavailable' }
+          python tests/windows_nova_portable_upgrade.py --upgrade-only --baseline $baseline --fixture-baseline baseline-v0600/build/bin/YWD-v0600-Fixture.exe --portable candidate-distribution/You-Want-Download-0.6.1-Portable.exe --artifact-id $env:PACKAGE_ARTIFACT_ID --out portable-evidence
           if ($LASTEXITCODE -ne 0) { throw 'Actual native Portable self-update or relocation failed' }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -521,7 +542,7 @@ jobs:
           path: portable-evidence
           if-no-files-found: warn
 # Optional targeted native performance job for next-generation-candidate.yml.
-# Uses real published v0.5.39 pinned receipt and exact SAME run candidate.
+# Uses real published v0.6.0 pinned receipt and exact SAME run candidate.
 # Not yet executed. Existing tests/windows_settled_idle.py records warm idle
 # process-tree CPU, memory, UIA hydration, stable membership and paired samples.
   paired-settled-idle:
@@ -552,16 +573,16 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check psutil==7.0.0 pywinauto==0.6.9
           if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
-          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.0 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.1 $env:GITHUB_SHA $env:GITHUB_RUN_ID
           if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
-          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.5.39-Portable.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.5.39/You-Want-Download-0.5.39-Portable.exe' -OutFile $old
-          $oldHash = '8e74a8e3fab269840e1a7bfe0159b793130fd3313853b0ae9e5d2cf22951b9a4'
-          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHash -or (Get-Item $old).Length -ne 18406912) { throw 'Wrong published v0.5.39 baseline' }
-          $assets = @(Get-ChildItem candidate-distribution -Filter 'You-Want-Download-0.6.0-Portable.exe' -Recurse)
+          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.0-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0/You-Want-Download-0.6.0-Portable.exe' -OutFile $old
+          $oldHash = '5deb891f92897823ece70aaa52565c0c7a80d300f959cedcf8bbd64f833f4fe2'
+          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHash -or (Get-Item $old).Length -ne 20863488) { throw 'Wrong published v0.6.0 baseline' }
+          $assets = @(Get-ChildItem candidate-distribution -Filter 'You-Want-Download-0.6.1-Portable.exe' -Recurse)
           if ($assets.Count -ne 1) { throw 'Wrong candidate artifact contents' }
           $newHash = (Get-FileHash $assets[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          python tests/windows_settled_idle.py --baseline $old --baseline-tag v0.5.39 --baseline-sha256 $oldHash --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset 10000 --design $env:DESIGN --pairs 3 --extra-attempts 4 --out evidence
+          python tests/windows_settled_idle.py --baseline $old --baseline-tag v0.6.0 --baseline-sha256 $oldHash --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset 10000 --design $env:DESIGN --pairs 3 --extra-attempts 4 --out evidence
           if ($LASTEXITCODE -ne 0) { throw 'Insufficient valid native measurements' }
       - uses: actions/upload-artifact@v4
         if: always()
@@ -569,3 +590,41 @@ jobs:
           name: ywd-next-paired-idle-${{ matrix.interface }}-10000
           path: evidence
           if-no-files-found: warn
+
+# Add to exact candidate workflow, preserving candidate artifact's original SHA/receipt.
+  linux-native-direct:
+    name: Exact installed Linux candidate — real direct transfer in both interfaces
+    needs: linux-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VERSION: 0.6.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify DEB and install native desktop QA dependencies
+        run: |
+          set -euo pipefail
+          python scripts/verify-next-linux-receipt.py verify candidate-distribution "$VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick openbox tesseract-ocr "./candidate-distribution/You-Want-Download-$VERSION-linux-amd64.deb"
+          python -m pip install --disable-pip-version-check pillow==11.3.0
+      - name: Native Add URL, explicit confirmation, one GET, exact hash, no residue
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1440x900x24' python tests/linux_v061_direct_confirmation.py --package "candidate-distribution/You-Want-Download-$VERSION-linux-amd64.deb" --version "$VERSION" --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v061-linux-native-direct
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7

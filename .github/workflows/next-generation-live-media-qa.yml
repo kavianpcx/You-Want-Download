@@ -2,7 +2,7 @@ name: Next Generation - explicit authorized live media QA
 on:
   workflow_dispatch:
   push:
-    branches: ['qa/ywd-v060-next-generation']
+    branches: ['qa/ywd-v061-independent-fixes']
 permissions:
   contents: read
 jobs:
@@ -48,6 +48,16 @@ jobs:
           set -o pipefail
           mkdir -p live-media-evidence
           go test -count=1 -timeout 2m -v -run '^TestIndependentLiveAuthorizedWikimediaPagePlan$' ./internal/media | tee live-media-evidence/authorized-page-plan.log
+      - name: Optional official Spotify public oEmbed metadata only (external availability)
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          YWD_LIVE_SPOTIFY_METADATA_QA: '1'
+        run: |
+          set -o pipefail
+          mkdir -p live-media-evidence
+          go test -count=1 -timeout 2m -v -run '^TestLiveSpotifyPublicMetadataQA$' ./internal/media | tee live-media-evidence/spotify-public-metadata.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -40,6 +40,7 @@ InstallColors /windows
 Icon "yd-installer.ico"
 UninstallIcon "yd-uninstaller.ico"
 VIProductVersion "${APP_VERSION}.0"
+VIFileVersion "${APP_VERSION}.0"
 VIAddVersionKey "LegalCopyright" "Copyright (c) You Want Download contributors"
 VIAddVersionKey "ProductName" "You Want Download"
 VIAddVersionKey "FileDescription" "You Want Download Setup and Uninstall"

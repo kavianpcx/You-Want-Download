@@ -15,6 +15,10 @@ Choose at least one weekday.|Elige al menos un día de la semana.|En az bir gün
 Stop and clear schedule|Detener y borrar programación|Durdur ve zamanlamayı temizle|إيقاف ومسح الجدولة|Arrêter et effacer la planification|Stoppen und Zeitplan löschen|停止してスケジュールを消去|중지하고 예약 지우기|停止并清除计划
 Move download up|Subir descarga|İndirmeyi yukarı taşı|نقل التنزيل لأعلى|Déplacer le téléchargement vers le haut|Download nach oben verschieben|ダウンロードを上へ移動|다운로드 위로 이동|上移下载
 Move download down|Bajar descarga|İndirmeyi aşağı taşı|نقل التنزيل لأسفل|Déplacer le téléchargement vers le bas|Download nach unten verschieben|ダウンロードを下へ移動|다운로드 아래로 이동|下移下载
+Select queue|Seleccionar cola|Kuyruk seç|اختر قائمة الانتظار|Sélectionner une file|Warteschlange auswählen|キューを選択|대기열 선택|选择队列
+Rename queue|Renombrar cola|Kuyruğu yeniden adlandır|إعادة تسمية قائمة الانتظار|Renommer la file|Warteschlange umbenennen|キューの名前を変更|대기열 이름 변경|重命名队列
+Already first in the queue|Ya es el primero de la cola|Zaten kuyruğun başında|الأول بالفعل في قائمة الانتظار|Déjà en tête de file|Bereits an erster Stelle der Warteschlange|すでにキューの先頭です|이미 대기열의 첫 항목입니다|已是队列中的第一项
+Already last in the queue|Ya es el último de la cola|Zaten kuyruğun sonunda|الأخير بالفعل في قائمة الانتظار|Déjà en fin de file|Bereits an letzter Stelle der Warteschlange|すでにキューの末尾です|이미 대기열의 마지막 항목입니다|已是队列中的最后一项
 Retry pending|Reintento pendiente|Yeniden deneme bekleniyor|بانتظار إعادة المحاولة|Nouvelle tentative en attente|Erneuter Versuch ausstehend|再試行待ち|재시도 대기 중|等待重试
 Settings|Ajustes|Ayarlar|الإعدادات|Paramètres|Einstellungen|設定|설정|设置
 App language|Idioma de la aplicación|Uygulama dili|لغة التطبيق|Langue de l’application|App-Sprache|アプリの言語|앱 언어|应用语言

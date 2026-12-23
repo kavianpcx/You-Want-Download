@@ -24,6 +24,8 @@ import win32api
 import win32con
 from windows_design_v2_qa import click, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
+from windows_next_mediajobs_qa import read_shared_json
+from pywinauto.keyboard import send_keys
 from next_browser_capture_fixture import CAPTURE_HOST, CAPTURE_ORIGIN, start_fixture, exercise_capture
 
 LEGACY_PIN=('01fadbc7255514f2aad809b5f0268269c77c8b85',
@@ -40,13 +42,15 @@ class Fixture(BaseHTTPRequestHandler):
     def log_message(self,*_):pass
 
     def do_GET(self):
-        if self.path not in ('/light','/dark'):self.send_error(404);return
+        if self.path not in ('/light','/dark','/mixed'):self.send_error(404);return
         dark=self.path=='/dark'
         lang, direction=('fa','rtl') if dark else ('en','ltr')
         bg,panel,text,link=('#090f1a','#141f31','#eef3ff','#82aaff') if dark else ('#edf1f8','#ffffff','#182130','#164ac5')
         heading='گروه پیوندهای نمونه' if dark else 'Archive selection fixture'
         note='دویست بخش آرشیو برای بازبینی. فایلی دانلود نمی‌شود.' if dark else 'Two hundred archive volumes for review. No transfer starts.'
         names=''.join(f'<a href="https://downloads.example.com/qa-dataset.part{i:03d}.rar">{("بخش آرشیو" if dark else "Archive volume")} {i:02d}</a>' for i in range(1,COUNT+1))
+        if self.path=='/mixed':
+            names='<a href="https://downloads.example.com/mixed-review.zip">Direct ZIP fixture</a><a href="https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv">Licensed Wikimedia video</a>'
         html=(f'<!doctype html><html lang="{lang}" dir="{direction}"><meta charset=utf-8><title>YWD handoff fixture</title>'
               f'<style>body{{background:{bg};color:{text};font:16px Segoe UI,sans-serif;padding:28px}}'
               f'main{{max-width:680px;margin:auto;padding:20px 28px;background:{panel};border-radius:14px}}'
@@ -406,6 +410,45 @@ def run(exe,helper,source,out,extension):
                     elif video.is_file():
                         video.unlink();report['limits'].append('Native review extended beyond browser recorder bounds; no clipped handoff clip retained.')
 
+                    # Real installed extension selection -> same native Add URL,
+                    # canceled before admission. Preserve established history.
+                    def mixed_native_cancel(interface):
+                        before_ids=[r['id'] for r in read_shared_json(config/'downloads.json')['items']]
+                        wait(lambda:not any(w.is_visible() for w in desktop.windows(title=REVIEW)),'Prior native review did not dismiss',10)
+                        accessibility=context.new_cdp_session(page)
+                        chrome=display('mixed');local_marker=page.locator(f'[{ATTR}="selection"]');page.keyboard.press('Control+a');local_marker.wait_for(state='visible',timeout=8000)
+                        observed_mixed_downloads=[]
+                        page.on('download',lambda dl:observed_mixed_downloads.append(dl.url))
+                        wait(lambda:any(node.get('name',{}).get('value')=='Review 2 selected download links in You Want Download' and
+                            node.get('role',{}).get('value')=='button' and not node.get('ignored')
+                            for node in accessibility.send('Accessibility.getFullAXTree')['nodes']),
+                            'Mixed selection does not report two eligible links',8)
+                        mixed_box=local_marker.bounding_box();assert mixed_box
+                        page.mouse.click(mixed_box['x']+16,mixed_box['y']+min(20,mixed_box['height']/2))
+                        wait(lambda:not ctypes.windll.user32.IsIconic(ctypes.c_void_p(main.handle)), 'Mixed browser handoff did not restore the main native review',10)
+                        main.set_focus()
+                        selection=pick(main,'Select all visible',('CheckBox',),False,15)
+                        if selection.get_toggle_state()!=1:selection.click_input()
+                        assert selection.get_toggle_state()==1,'Mixed browser draft did not select both visible links'
+                        mixed=pick(main,'Review files and media',('Button',),False,25)
+                        assert mixed.is_enabled(),'Mixed native draft not actionable'
+                        assert not any(w.is_visible() for w in desktop.windows(title=REVIEW)),'Mixed review opened a separate child workflow'
+                        assert [r['id'] for r in read_shared_json(config/'downloads.json')['items']]==before_ids,'Browser mixed link review created a transfer without confirmation'
+                        mixed.click_input()
+                        pick(main,'Back to links',('Button',),False,15)
+                        pick(main,'Files',('Text','Group','Heading'),False,15)
+                        pick(main,'Media',('Text','Group','Heading'),False,15)
+                        image=out/f'native-mixed-handoff-review-{interface}.png';main.capture_as_image().save(image)
+                        manifest.add_window(image,main,f'native-mixed-handoff-review-{interface}','classic','en')
+                        click(main,'Back to links');main.set_focus();send_keys('{ESC}',pause=.12)
+                        wait(lambda:not any(c.is_visible() and c.window_text()=='Review files and media' for c in main.descendants(control_type='Button')),'Cancelled mixed browser review did not dismiss',10)
+                        assert [r['id'] for r in read_shared_json(config/'downloads.json')['items']]==before_ids,'Cancelled mixed browser review admitted a transfer'
+                        assert len(context.pages)==1,'Browser mixed review opened an intermediate tab'
+                        assert not observed_mixed_downloads,'Unconfirmed mixed review produced a browser-owned download'
+                        report['checks']['installed-extension-mixed-native-review-cancel-'+interface]='pass'
+
+                    mixed_native_cancel('v2')
+
                     # Exercise Chrome's native menu (not a synthetic extension
                     # event) for the separate single-link direct command.
                     def native_single_link(label):
@@ -483,6 +526,9 @@ def run(exe,helper,source,out,extension):
                         pick(main,'Tasks',('Button','MenuItem','Group','Text'),True,25)
                         return app,main
                     exercise_capture(context=context,page=page,desktop=desktop,app=app,main=main,profile=profile,config=config,source=source,commit=commit,out=out,manifest=manifest,extension=extension,server=capture_server,report=report,wait=wait,pick=pick,mouse=mouse,COMError=COMError,psutil=psutil,extension_icon_point=extension_icon_point,restart_original=restart_original)
+                    # exercise_capture ends in Original after the automatic path.
+                    assert (config/'interface-design').read_text().strip()=='original'
+                    mixed_native_cancel('original')
                 finally:
                     context.close()
 

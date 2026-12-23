@@ -145,7 +145,7 @@ func (r *Resolver) resolveCommons(ctx context.Context, res Result, u *url.URL) R
 		return res
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "YouWantDownload/0.6.0 (https://github.com/kavianpcx/You-Want-Download)")
+	req.Header.Set("User-Agent", "YouWantDownload/0.6.1 (https://github.com/kavianpcx/You-Want-Download)")
 	rsp, e := r.client.Do(req)
 	if e != nil {
 		return res

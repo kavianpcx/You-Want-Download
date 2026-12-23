@@ -222,6 +222,7 @@
    const marked=defaultRows.filter(r=>r.selected).length;
    const duplicates=rows.filter(r=>r.status==='duplicate').length,invalid=rows.filter(r=>r.status==='invalid').length;
    const locked=lockAll();
+   checkAll.hidden=rows.length===1;selectAll.parentElement.hidden=rows.length===1;
    const media=selectedRows.filter(r=>r.media),files=selectedRows.filter(r=>!r.media);
    input.readOnly=locked||Boolean(captureEnvelope);
    filters.hidden=!browserBatch;filters.disabled=locked;
@@ -249,7 +250,7 @@
    const scheduled=!captureEnvelope&&!savingQueue&&advancedEligible()&&$('add-schedule').value;
    const n=files.length;
    const action=rulePreview&&ruleChoice.checked?(rulePreview.queueId?'Confirm add to queue':'Confirm download with rules'):savingQueue?(n===1?'Add download to queue':n>1?`Add ${n} downloads to queue`:'Add selected to queue'):scheduled?'Schedule download':n===1?'Start download':n>1?`Start ${n} downloads`:'Start selected now';
-   const explicitAction=media.length?(files.length?action+' (direct files only)':media.length===1?'Configure selected media':'Review selected media'):action;
+   const explicitAction=media.length?(files.length?'Review files and media':media.length===1?'Configure selected media':'Review selected media'):action;
    buttonStart.title=explicitAction;
    buttonStart.lastElementChild.textContent=submitting?'Adding…':explicitAction;
    $('browse-directory').disabled=locked;
@@ -402,7 +403,7 @@
      }
    }
  }
- const close=()=>{if(!submitting&&!choosing)dialog.close();};
+ const close=()=>{if(!submitting&&!choosing&&!window.ywdMediaBatchSubmitting?.())dialog.close();};
  async function open(forceClipboard=false,browserUrl='',browserRows=null,capture=null){
    if(window.ywdMiniRestore)await window.ywdMiniRestore();
    if(dialog.open){if(!browserUrl&&!lockAll())input.focus();return false;}
@@ -440,7 +441,7 @@
      rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=false;return row});
      groupMultipart();sync();
      parsing=true;sync();try{await classifyRows(token)}catch(_){}finally{if(dialog.open&&generation===token){parsing=false;sync()}}
-     if(dialog.open&&generation===token)$('paste-select-all').focus();
+     if(dialog.open&&generation===token)(rows.length===1?rows[0].mark:$('paste-select-all')).focus();
      return true;
    }
    if(browserReview){
@@ -512,7 +513,7 @@
    return open(false,'',result);
  };
  dialog.addEventListener('click',e=>{if(e.target===dialog)close()});
- dialog.addEventListener('cancel',e=>{if(submitting||choosing)e.preventDefault()});
+ dialog.addEventListener('cancel',e=>{if(submitting||choosing||window.ywdMediaBatchSubmitting?.())e.preventDefault()});
  dialog.addEventListener('close',()=>{
    // A previous close event can be queued when the keyboard immediately reopens the dialog.
    if(dialog.open)return;
@@ -573,7 +574,7 @@
  };
  form.addEventListener('submit',async e=>{
    e.preventDefault();
-   if(lockAll()||parsing||!selectedRows().length)return;
+   if(lockAll()||parsing||!selectedRows().length||dialog.classList.contains('next-inline-mixed'))return;
    const token=generation;
    // Classify all selected links again before admission if any previous result
    // is missing. Never fall through to ordinary download after a failed check.
@@ -585,6 +586,14 @@
      if(!dialog.open||generation!==token)return;
    }
    const media=selectedMedia(),picked=selectedFiles();
+   if(picked.length&&media.length){
+     if(!organization.valid()||(canQueue()&&queueChoice.checked&&!queuePicker.value))return;
+     const options={directory:effectiveDirectory()||folder.value.trim(),queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',queues:(state.queues||[]).filter(q=>!q.scheduledAt&&!q.weeklySchedule&&!q.stopAt).map(q=>({id:q.id,name:q.name})),
+       onAccepted:urls=>{if(generation!==token||!dialog.open)return;const accepted=new Set(urls);for(const row of rows)if(accepted.has(row.url)){row.status='submitted';row.selected=false;}sync();},
+       onBack:()=>{if(dialog.open&&generation===token){sync();buttonStart.focus();}}};
+     if(!window.ywdMixedBatchOpen?.(selectedRows().map(r=>r.url),options))feedback('Mixed review unavailable. Retry after finishing the current media inspection; no downloads were started.',true);
+     return;
+   }
    if(!picked.length&&media.length===1){void configureMedia(media[0],token);return}
    if(!picked.length&&media.length>1){
      if(api?.StartMediaBatch&&window.ywdMediaBatchOpen){dialog.close();window.ywdMediaBatchOpen(media.map(r=>r.url));}

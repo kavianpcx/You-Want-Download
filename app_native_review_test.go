@@ -77,3 +77,12 @@ func TestNativeReviewFullBatchPreservesLongSignedURLs(t *testing.T) {
 		t.Fatal("native review did not receive the full selection unchanged")
 	}
 }
+
+func TestBrowserManualMediaReviewRouting(t *testing.T) {
+	if browserLinksNeedMediaReview([]string{"https://example.test/a.zip", "https://example.test/b.mp3"}) {
+		t.Fatal("ordinary files incorrectly moved to media review")
+	}
+	if !browserLinksNeedMediaReview([]string{"https://example.test/a.zip", "https://commons.wikimedia.org/wiki/File:Example.ogv"}) {
+		t.Fatal("mixed browser discovery would bypass media review")
+	}
+}

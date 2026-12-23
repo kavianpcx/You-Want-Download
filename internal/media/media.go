@@ -194,7 +194,7 @@ func Classify(raw string) Result {
 	if r.Source == "spotify" {
 		r.Kind = KindRestricted
 		r.Status = StatusMetadata
-		r.Message = "Spotify links are not downloadable audio. Open in Spotify. Authorized metadata access is not configured."
+		r.Message = "Spotify links are metadata only. Inspect supported public links for basic information; audio downloads are not available."
 		switch {
 		case strings.Contains(p, "/album/"):
 			r.Kind = KindAlbum
@@ -316,8 +316,8 @@ type Service struct {
 func Catalog() []Service {
 	const conditional = "Recognized source. Optional trusted local resolver may expose some authorized progressive formats; live end-to-end availability is not verified."
 	return []Service{
-		{"youtube", "YouTube", StatusPartial, conditional},
-		{"youtube-music", "YouTube Music", StatusPartial, conditional},
+		{"youtube", "YouTube", StatusPartial, conditional + " Full support needs an approved local JavaScript runtime and challenge solver, not enabled here."},
+		{"youtube-music", "YouTube Music", StatusPartial, conditional + " Full support needs an approved local JavaScript runtime and challenge solver, not enabled here."},
 		{"soundcloud", "SoundCloud", StatusPartial, conditional},
 		{"vimeo", "Vimeo", StatusPartial, conditional},
 		{"dailymotion", "Dailymotion", StatusPartial, conditional},
@@ -325,7 +325,7 @@ func Catalog() []Service {
 		{"bandcamp", "Bandcamp", StatusPartial, conditional},
 		{"internet-archive", "Internet Archive", StatusPartial, conditional},
 		{"wikimedia", "Wikimedia Commons", StatusPartial, "Public File description pages use the official media API. Only separately verified progressive media formats are offered."},
-		{"spotify", "Spotify", StatusMetadata, "Recognizes Spotify link types. Authorized metadata access is not configured; no downloadable Spotify audio."},
+		{"spotify", "Spotify", StatusMetadata, "Public Spotify oEmbed may provide title and artwork for supported links. Artist, duration and collection entries are unavailable without an authorized metadata API. No Spotify audio downloads."},
 		{"direct", "Direct audio and video files", StatusDirect, "Use the existing normal file download workflow."},
 	}
 }

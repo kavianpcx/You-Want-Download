@@ -21,6 +21,13 @@ def verify(folder, version, commit, run):
     if set(names) != expected or len(names) != len(expected):
         raise ValueError("Receipt package list does not match the candidate version")
     for entry in data["assets"]:
+        if version == "0.6.1" and entry["name"].endswith(".exe"):
+            info = entry.get("versionInfo") or {}
+            allowed = {version, version + ".0"}
+            if (info.get("productName") != "You Want Download" or
+                not str(info.get("fileDescription", "")).startswith("You Want Download") or
+                info.get("productVersion") not in allowed or info.get("fileVersion") not in allowed):
+                raise ValueError("Missing or mismatched Windows version metadata receipt: " + entry["name"])
         file = folder / entry["name"]
         if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size == entry["bytes"]:
             raise ValueError(f"Wrong artifact size or type: {file.name}")

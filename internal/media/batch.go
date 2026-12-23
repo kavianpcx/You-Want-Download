@@ -8,7 +8,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -23,6 +25,7 @@ const batchTimeout = 45 * time.Minute
 const batchItemTimeout = 45 * time.Second
 
 type BatchItem struct {
+	Direct   bool   `json:"direct,omitempty"`
 	ID       string `json:"id"`
 	Position int    `json:"position"`
 	URL      string `json:"url"`
@@ -32,6 +35,7 @@ type BatchItem struct {
 	JobID    string `json:"jobId,omitempty"`
 }
 type BatchSnapshot struct {
+	Mixed           bool        `json:"mixed,omitempty"`
 	Token           string      `json:"token"`
 	State           string      `json:"state"`
 	Limit           int         `json:"limit"`
@@ -44,6 +48,8 @@ type BatchChoice struct {
 	FormatID string `json:"formatId,omitempty"`
 }
 type BatchRequest struct {
+	QueueID         string        `json:"queueId,omitempty"`
+	ExactHeight     int           `json:"exactHeight,omitempty"`
 	Choices         []BatchChoice `json:"choices"`
 	Preset          Preset        `json:"preset"`
 	Directory       string        `json:"directory"`
@@ -69,6 +75,8 @@ type BatchReceipt struct {
 	Message string `json:"message,omitempty"`
 }
 type BatchAdmission struct {
+	Direct          bool
+	QueueID         string
 	GroupID         string
 	GroupName       string
 	GroupIndex      int
@@ -80,6 +88,7 @@ type BatchAdmission struct {
 	DuplicateAction string
 }
 type Batch struct {
+	mixed           bool
 	mu              sync.Mutex
 	token, state    string
 	items           []BatchItem
@@ -95,7 +104,19 @@ type Batch struct {
 type BatchResolveFunc func(context.Context, string) (Result, error)
 type BatchAdmitFunc func(BatchAdmission) (string, error)
 
-func NewBatch(links []string) (*Batch, error) {
+func NewBatch(links []string) (*Batch, error) { return newBatch(links, false) }
+
+// NewMixedBatch adds explicitly recognizable ordinary file links to the same
+// reviewed transaction. They never enter the media resolver or public-media
+// transfer pipeline. Generic webpages remain unavailable rather than becoming
+// accidental HTML downloads.
+func NewMixedBatch(links []string) (*Batch, error) {
+	if len(links) > 200 {
+		return nil, errors.New("review up to 200 pasted links at a time")
+	}
+	return newBatch(links, true)
+}
+func newBatch(links []string, mixed bool) (*Batch, error) {
 	if len(links) == 0 || len(links) > BatchLimit {
 		return nil, fmt.Errorf("select between 1 and %d media items for review", BatchLimit)
 	}
@@ -103,7 +124,7 @@ func NewBatch(links []string) (*Batch, error) {
 	if _, e := rand.Read(rnd[:]); e != nil {
 		return nil, e
 	}
-	b := &Batch{token: hex.EncodeToString(rnd[:]), groupID: hex.EncodeToString(rnd[:]), state: "pending", done: make(chan struct{}), items: make([]BatchItem, 0, len(links))}
+	b := &Batch{mixed: mixed, token: hex.EncodeToString(rnd[:]), groupID: hex.EncodeToString(rnd[:]), state: "pending", done: make(chan struct{}), items: make([]BatchItem, 0, len(links))}
 	seen := map[string]bool{}
 	for _, raw := range links {
 		l := Classify(raw)
@@ -116,7 +137,7 @@ func NewBatch(links []string) (*Batch, error) {
 			return nil, errors.New("the batch contains the same link more than once")
 		}
 		seen[l.URL] = true
-		b.items = append(b.items, BatchItem{ID: fmt.Sprintf("item-%d", len(b.items)+1), URL: l.URL, Status: "waiting", Position: len(b.items) + 1})
+		b.items = append(b.items, BatchItem{Direct: mixed && l.Kind == KindDirect, ID: fmt.Sprintf("item-%d", len(b.items)+1), URL: l.URL, Status: "waiting", Position: len(b.items) + 1})
 	}
 	return b, nil
 }
@@ -132,7 +153,7 @@ func (b *Batch) Retry() (*Batch, error) {
 	links := []string{}
 	originals := map[string]BatchItem{}
 	for _, it := range b.items {
-		if it.Status == "failed" || it.Status == "duplicate" || (b.state == "review" && it.Status == "unavailable") {
+		if it.Status == "failed" || it.Status == "duplicate" || it.Status == "unavailable" {
 			links = append(links, it.URL)
 			originals[it.URL] = it
 		}
@@ -140,7 +161,7 @@ func (b *Batch) Retry() (*Batch, error) {
 	if len(links) == 0 {
 		return nil, errors.New("no failed or conflicting items to review")
 	}
-	retry, e := NewBatch(links)
+	retry, e := newBatch(links, b.mixed)
 	if e != nil {
 		return nil, e
 	}
@@ -189,10 +210,17 @@ func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished
 					}
 					b.mu.Lock()
 					raw := b.items[index].URL
+					direct := b.items[index].Direct
 					b.items[index].Status = "resolving"
 					b.mu.Unlock()
 					itemCtx, itemCancel := context.WithTimeout(ctx, batchItemTimeout)
-					result, err := resolve(itemCtx, raw)
+					var result Result
+					var err error
+					if direct {
+						result = Classify(raw)
+					} else {
+						result, err = resolve(itemCtx, raw)
+					}
 					itemCancel()
 					b.mu.Lock()
 					item := &b.items[index]
@@ -208,7 +236,18 @@ func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished
 						item.Result.Thumbnail = ""
 						item.Status = "unavailable"
 						item.Message = result.Message
-						if batchResultAllowed(result) {
+						// Ordinary extensionless URLs can also be identified by the
+						// resolver's successful public HEAD metadata check. Only
+						// promote its exact original URL and explicit direct-file
+						// result. Failed/HTML/protected/manifest responses never
+						// enter the ordinary file transaction by implication.
+						original := Classify(item.URL)
+						identifiedDirect := b.mixed && original.Kind == KindWeb && original.Source == "web" && result.URL == item.URL && result.Kind == KindDirect && result.Status == StatusDirect
+						if (item.Direct && result.Kind == KindDirect) || identifiedDirect {
+							item.Direct = true
+							item.Status = "ready"
+							item.Message = "Direct file · size not checked"
+						} else if batchResultAllowed(result) {
 							for _, f := range result.Formats {
 								if f.Downloadable {
 									if _, e := result.Plan(f.ID); e == nil {
@@ -217,6 +256,13 @@ func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished
 										break
 									}
 								}
+							}
+						}
+						if item.Status == "unavailable" && item.Message == "" {
+							if item.Result.Kind == KindPlaylist || item.Result.Kind == KindAlbum || item.Result.Kind == KindCollection {
+								item.Message = "Inspect this collection separately to choose individual items."
+							} else {
+								item.Message = "This item has no compatible direct format. Processing-required formats need individual media review."
 							}
 						}
 					}
@@ -266,7 +312,7 @@ func (b *Batch) Snapshot() BatchSnapshot {
 	return b.snapshotLocked()
 }
 func (b *Batch) snapshotLocked() BatchSnapshot {
-	out := BatchSnapshot{Token: b.token, State: b.state, Limit: BatchLimit, CollectionName: b.collectionName, CollectionCount: b.collectionCount, Items: append([]BatchItem(nil), b.items...)}
+	out := BatchSnapshot{Mixed: b.mixed, Token: b.token, State: b.state, Limit: BatchLimit, CollectionName: b.collectionName, CollectionCount: b.collectionCount, Items: append([]BatchItem(nil), b.items...)}
 	for i := range out.Items {
 		// Ensure Go callers cannot get a handle to the backend representation map.
 		out.Items[i].Result.plans = nil
@@ -312,7 +358,7 @@ func (b *Batch) Wait() {
 		<-d
 	}
 }
-func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice) ([]BatchPreview, []BatchAdmission, error) {
+func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice, exact ...int) ([]BatchPreview, []BatchAdmission, error) {
 	if b.state != "review" {
 		return nil, nil, errors.New("wait for current media inspection or start a new review")
 	}
@@ -352,6 +398,21 @@ func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice) ([]BatchPrev
 		p := BatchPreview{ID: ch.ID}
 		var adm BatchAdmission
 		func() {
+			if it.Direct {
+				if it.Status != "ready" || ch.FormatID != "" {
+					p.Message = "This direct file is not available for review."
+					return
+				}
+				u, e := url.Parse(it.URL)
+				if e != nil {
+					p.Message = "Invalid file URL"
+					return
+				}
+				p.FileName = safeBaseName(path.Base(u.Path))
+				p.Eligible = true
+				adm = BatchAdmission{Direct: true, Plan: Plan{URL: it.URL, FileName: p.FileName}}
+				return
+			}
 			if it.Status != "ready" || !batchResultAllowed(it.Result) {
 				p.Message = "This item is not available for a guarded direct media download."
 				return
@@ -359,9 +420,22 @@ func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice) ([]BatchPrev
 			formatID := ch.FormatID
 			if formatID == "" {
 				if preset.Mode != "" {
-					f, ok := SelectBatchFormat(it.Result, preset)
+					candidate := it.Result
+					if len(exact) > 0 && exact[0] > 0 && preset.Mode != "audio-only" {
+						candidate.Formats = nil
+						for _, format := range it.Result.Formats {
+							if format.Height == exact[0] {
+								candidate.Formats = append(candidate.Formats, format)
+							}
+						}
+					}
+					f, ok := SelectBatchFormat(candidate, preset)
 					if !ok {
-						p.Message = "No available format matches the common preference; choose an individual format."
+						if preset.Preference == "original" {
+							p.Message = "The original representation is unavailable for this choice; select an individual format or another preference."
+						} else {
+							p.Message = "No available format matches the common preference; choose an individual format."
+						}
 						return
 					}
 					formatID = f.ID
@@ -398,10 +472,16 @@ func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice) ([]BatchPrev
 			p.SizeBytes = plan.SizeBytes
 			p.Eligible = true
 			adm = BatchAdmission{Plan: plan, Identity: identity, GroupID: b.groupID, GroupName: b.collectionName, GroupIndex: it.Position, GroupTotal: len(choices)}
-			if b.groupTotal > 0 {
+			if b.mixed {
+				adm.GroupID = ""
+				adm.GroupName = ""
+				adm.GroupIndex = 0
+				adm.GroupTotal = 0
+			}
+			if !b.mixed && b.groupTotal > 0 {
 				adm.GroupTotal = b.groupTotal
 			}
-			if adm.GroupName == "" {
+			if !b.mixed && adm.GroupName == "" {
 				adm.GroupName = "Media batch"
 			}
 		}()
@@ -424,6 +504,38 @@ func SelectBatchFormat(r Result, p Preset) (Format, bool) {
 			continue
 		}
 		filtered.Formats = append(filtered.Formats, f)
+	}
+	if p.Preference == "original" {
+		// The resolver's original recommendation may be a publisher-specific
+		// representation, not the highest-resolution derivative. Respect its
+		// identity even if a derivative survives the guarded direct filter.
+		originalID := ""
+		for _, rec := range r.Recommendations {
+			if rec.Kind == "original" && rec.Mode == p.Mode {
+				originalID = rec.FormatID
+				break
+			}
+		}
+		// Older fixtures/adapters may expose the explicit alias before
+		// computing recommendations. Preserve that identity too.
+		if originalID == "" {
+			for _, f := range r.Formats {
+				if f.ID == "original" && f.Mode == p.Mode {
+					originalID = f.ID
+					break
+				}
+			}
+		}
+		if originalID != "" {
+			for _, f := range filtered.Formats {
+				if f.ID == originalID {
+					only := filtered
+					only.Formats = []Format{f}
+					return SelectPresetFormat(only, p)
+				}
+			}
+			return Format{}, false
+		}
 	}
 	return SelectPresetFormat(filtered, p)
 }
@@ -537,6 +649,11 @@ func (b *Batch) configureLocked(req BatchRequest, previews []BatchPreview, admis
 		}
 	}
 	for i := range admissions {
+		if req.QueueID != "" && !admissions[i].Direct && previews[i].Eligible {
+			previews[i].Eligible = false
+			previews[i].Message = "Resolved media URLs may expire; choose Start now, or select files only for the queue."
+		}
+		admissions[i].QueueID = req.QueueID
 		admissions[i].Directory = directory
 		admissions[i].Priority = req.Priority
 		admissions[i].DuplicateAction = req.DuplicateAction
@@ -553,7 +670,7 @@ func (b *Batch) configureLocked(req BatchRequest, previews []BatchPreview, admis
 func (b *Batch) PreviewRequest(req BatchRequest) ([]BatchPreview, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	previews, admissions, e := b.prepareLocked(req.Preset, req.Choices)
+	previews, admissions, e := b.prepareLocked(req.Preset, req.Choices, req.ExactHeight)
 	if e != nil {
 		return nil, e
 	}
@@ -570,7 +687,7 @@ func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt,
 		b.mu.Unlock()
 		return out, nil
 	}
-	previews, admissions, e := b.prepareLocked(req.Preset, req.Choices)
+	previews, admissions, e := b.prepareLocked(req.Preset, req.Choices, req.ExactHeight)
 	if e != nil {
 		b.mu.Unlock()
 		return nil, e
@@ -604,7 +721,9 @@ func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt,
 		b.mu.Lock()
 		for j := range b.items {
 			if b.items[j].ID == p.ID {
-				_, err = b.items[j].Result.Plan(p.FormatID)
+				if !adm.Direct {
+					_, err = b.items[j].Result.Plan(p.FormatID)
+				}
 				break
 			}
 		}

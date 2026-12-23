@@ -771,7 +771,7 @@ def main():
                 with network_denied_for_installer(candidate) as isolated:
                     report["checks"]["fresh-egress"] = isolated
                     setup_scenario(candidate, fresh, args.out, report, "candidate-fresh", open_folder=True, launch_after_finish=True)
-                installed(fresh, VERSION)
+                report["fresh_version_info"] = installed(fresh, VERSION)
                 assert digest(fresh/EXE) == image(portable)["sha256"]
                 fresh_receipt = owned_files(fresh)
                 with held_without_delete(fresh/EXE):
@@ -807,7 +807,7 @@ def main():
                 report["checks"]["real-second-replacement-rollback"] = True
                 setup_scenario(candidate, install, args.out, report, "candidate-retry-manual-upgrade",
                                registered_default=True)
-                installed(install, VERSION)
+                report["upgraded_version_info"] = installed(install, VERSION)
                 assert digest(install/EXE) == image(portable)["sha256"]
                 report["checks"]["upgraded-payload"] = {name:image(install/name) for name in [EXE,"Uninstall.exe"]}
                 # Exercise real uninstall with owned and foreign registration

@@ -320,3 +320,210 @@ func TestBatchRetryOnlyFailedKeepsGroupPositionAndNewReviewToken(t *testing.T) {
 		t.Fatal("accepted jobs were eligible for reinspection")
 	}
 }
+
+func TestMixedBatchMetadataOnlyAndPerItemAdmission(t *testing.T) {
+	directOne := "https://files.example/fixture.zip?sig=Case%2B1"
+	directTwo := "https://files.example/fixture.zip?sig=Case%2B2"
+	links := []string{directOne, batchLink("video"), batchLink("audio"), batchLink("unavailable"), directTwo}
+	b, e := NewMixedBatch(links)
+	if e != nil {
+		t.Fatal(e)
+	}
+	resolver := batchFixtureResolver(t)
+	var inspect atomic.Int32
+	b.Start(context.Background(), func(ctx context.Context, raw string) (Result, error) {
+		inspect.Add(1)
+		if raw == directOne || raw == directTwo {
+			t.Fatal("direct file inspected by media resolver")
+		}
+		if raw == links[3] {
+			return Result{}, errors.New("fixture resolver unavailable")
+		}
+		return resolver.Resolve(ctx, raw)
+	}, nil)
+	b.Wait()
+	s := b.Snapshot()
+	if !s.Mixed || s.State != "review" || len(s.Items) != 5 || inspect.Load() != 3 || !s.Items[0].Direct || !s.Items[4].Direct || s.Items[3].Status != "unavailable" {
+		t.Fatal(s, inspect.Load())
+	}
+	for i, item := range s.Items {
+		if item.URL != links[i] || item.Position != i+1 {
+			t.Fatal(item)
+		}
+	}
+	opts := BatchRequest{Choices: []BatchChoice{{ID: "item-1"}, {ID: "item-2", FormatID: "video"}, {ID: "item-3", FormatID: "audio"}, {ID: "item-5"}}, Directory: t.TempDir(), Priority: "high", DuplicateAction: "keep"}
+	var admissions []BatchAdmission
+	admit := func(a BatchAdmission) (string, error) {
+		admissions = append(admissions, a)
+		if strings.Contains(a.Plan.URL, "/audio-audio") {
+			return "", errors.New("fixture admission rejected")
+		}
+		return fmt.Sprintf("job-%d", len(admissions)), nil
+	}
+	prev, e := b.PreviewRequest(opts)
+	if e != nil || len(prev) != 4 || len(admissions) != 0 || !prev[0].Eligible || !prev[1].Eligible || !prev[2].Eligible || !prev[3].Eligible {
+		t.Fatal(prev, e)
+	}
+	queued := opts
+	queued.QueueID = "manual"
+	qprev, e := b.PreviewRequest(queued)
+	if e != nil || !qprev[0].Eligible || qprev[1].Eligible || qprev[2].Eligible || !qprev[3].Eligible {
+		t.Fatal(qprev, e)
+	}
+	if _, e = b.Confirm(queued, admit); e == nil || len(admissions) != 0 {
+		t.Fatal("unsupported deferred media was admitted", e, admissions)
+	}
+	first, e := b.Confirm(opts, admit)
+	if e != nil || len(admissions) != 4 || first[2].Status != "failed" || first[3].Status != "accepted" {
+		t.Fatal(first, e, admissions)
+	}
+	if !admissions[0].Direct || admissions[0].Plan.URL != directOne || admissions[0].Identity != "" || admissions[1].Direct || admissions[1].Identity == "" || admissions[3].Plan.URL != directTwo {
+		t.Fatal(admissions)
+	}
+	for _, a := range admissions {
+		if a.Directory != opts.Directory || a.Priority != "high" || a.GroupID != "" {
+			t.Fatal(a)
+		}
+	}
+	second, e := b.Confirm(opts, admit)
+	if e != nil || !reflect.DeepEqual(first, second) || len(admissions) != 4 {
+		t.Fatal(second, e, admissions)
+	}
+	retry, e := b.Retry()
+	if e != nil || len(retry.items) != 2 || retry.items[0].ID != "item-3" || retry.items[1].ID != "item-4" {
+		t.Fatal(retry, e)
+	}
+
+	canceled, e := NewMixedBatch(links)
+	if e != nil {
+		t.Fatal(e)
+	}
+	canceled.Start(context.Background(), resolver.Resolve, nil)
+	canceled.Wait()
+	if e = canceled.Cancel(); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = canceled.Confirm(opts, admit); e == nil || len(admissions) != 4 {
+		t.Fatal("canceled review launched jobs", e)
+	}
+}
+
+func TestBatchStrict1080DoesNotFallbackSilently(t *testing.T) {
+	b := resolvedFixtureBatch(t, "one")
+	req := BatchRequest{Preset: Preset{Mode: "video-audio", Preference: "compatible", OutputFormat: "original"}, Choices: []BatchChoice{{ID: "item-1"}}, ExactHeight: 720}
+	rows, e := b.PreviewRequest(req)
+	if e != nil || len(rows) != 1 || rows[0].Eligible {
+		t.Fatal(rows, e)
+	}
+	req.ExactHeight = 1080
+	rows, e = b.PreviewRequest(req)
+	if e != nil || !rows[0].Eligible {
+		t.Fatal(rows, e)
+	}
+}
+
+func TestMixedBatchPromotesOnlySuccessfulExactDirectMetadata(t *testing.T) {
+	links := []string{"https://example.test/download?sig=Case%2B1", "https://example.test/webpage", "https://example.test/protected", "https://example.test/manifest", "https://example.test/offline", "https://example.test/wrong"}
+	r := NewResolver(Options{HTTPClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != "HEAD" {
+			t.Errorf("unexpected payload request: %s", req.Method)
+		}
+		switch req.URL.Path {
+		case "/download":
+			return response(req, 200, "application/zip", "123"), nil
+		case "/webpage":
+			return response(req, 200, "text/html", "123"), nil
+		case "/protected":
+			return response(req, 401, "text/html", "123"), nil
+		case "/manifest":
+			return response(req, 200, "application/vnd.apple.mpegurl", "123"), nil
+		default:
+			return nil, errors.New("fixture unavailable")
+		}
+	})}})
+	batch, e := NewMixedBatch(links)
+	if e != nil {
+		t.Fatal(e)
+	}
+	batch.Start(context.Background(), func(ctx context.Context, raw string) (Result, error) {
+		if raw == links[5] {
+			return Result{Kind: KindDirect, Status: StatusDirect, URL: links[0]}, nil
+		}
+		return r.Resolve(ctx, raw)
+	}, nil)
+	batch.Wait()
+	s := batch.Snapshot()
+	if !s.Items[0].Direct || s.Items[0].Status != "ready" || s.Items[0].URL != links[0] {
+		t.Fatal(s.Items[0])
+	}
+	for _, it := range s.Items[1:] {
+		if it.Direct || it.Status == "ready" {
+			t.Fatal("unconfirmed direct response admitted", it)
+		}
+	}
+	req := BatchRequest{Choices: []BatchChoice{{ID: "item-1"}}}
+	receipts, e := batch.Confirm(req, func(adm BatchAdmission) (string, error) {
+		if !adm.Direct || adm.Plan.URL != links[0] || adm.Identity != "" {
+			t.Fatal(adm)
+		}
+		return "fixture-job", nil
+	})
+	if e != nil || len(receipts) != 1 || receipts[0].JobID != "fixture-job" {
+		t.Fatal(receipts, e)
+	}
+}
+
+func TestBatchOriginalPreferenceHonorsPublisherRepresentation(t *testing.T) {
+	fixture := Result{Title: "Publisher source", MediaID: "fixture", Source: "wikimedia", Kind: KindVideo, Status: StatusVerified, expiresAt: time.Now().Add(time.Hour), plans: map[string]Plan{}, Formats: []Format{
+		{ID: "original", Mode: "video-audio", Extension: "ogv", Height: 480, Width: 854, Downloadable: true},
+		{ID: "1080p.vp9.webm", Mode: "video-audio", Extension: "webm", Height: 1080, Width: 1920, Downloadable: true},
+		{ID: "audio", Mode: "audio-only", Extension: "m4a", Downloadable: true},
+	}}
+	for _, f := range fixture.Formats {
+		fixture.plans[f.ID] = Plan{URL: "https://cdn.example/" + f.ID, Source: fixture.Source, MediaID: fixture.MediaID, FormatID: f.ID, FileName: "fixture." + f.Extension}
+	}
+	computeRecommendations(&fixture)
+	p := Preset{Mode: "video-audio", Preference: "original", OutputFormat: "original"}
+	if f, ok := SelectBatchFormat(fixture, p); !ok || f.ID != "original" || f.Extension != "ogv" {
+		t.Fatal("did not preserve publisher original", f, ok)
+	}
+	p.Preference = "best-quality"
+	if f, ok := SelectBatchFormat(fixture, p); !ok || f.ID != "1080p.vp9.webm" {
+		t.Fatal("best-quality was changed", f, ok)
+	}
+	p.Preference = "original"
+	p.OutputFormat = "webm"
+	if f, ok := SelectBatchFormat(fixture, p); ok {
+		t.Fatal("original silently replaced by higher derivative to match container", f)
+	}
+	p.OutputFormat = "original"
+	p.MaxHeight = 360
+	if f, ok := SelectBatchFormat(fixture, p); ok {
+		t.Fatal("original exceeds strict cap", f)
+	}
+	p.MaxHeight = 0
+	fixture.Formats[0].ProcessingRequired = true
+	if f, ok := SelectBatchFormat(fixture, p); ok {
+		t.Fatal("unavailable original silently replaced", f)
+	}
+	fixture.Formats[0].ProcessingRequired = false
+	delete(fixture.plans, "original")
+	if f, ok := SelectBatchFormat(fixture, p); ok {
+		t.Fatal("original plan absent; no silent substitute", f)
+	}
+	// The actual preview also exposes a usable recovery explanation.
+	batch, e := NewBatch([]string{"https://commons.wikimedia.org/wiki/File:fixture.ogv"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	batch.Start(context.Background(), func(context.Context, string) (Result, error) { return fixture, nil }, nil)
+	batch.Wait()
+	rows, e := batch.PreviewRequest(BatchRequest{Preset: p, Choices: []BatchChoice{{ID: "item-1"}}})
+	if e != nil || len(rows) != 1 || rows[0].Eligible || !strings.Contains(rows[0].Message, "original representation is unavailable") {
+		t.Fatal(rows, e)
+	}
+	p.Mode = "audio-only"
+	if f, ok := SelectBatchFormat(fixture, p); !ok || f.ID != "audio" {
+		t.Fatal("native audio original unavailable despite verified plan", f)
+	}
+}

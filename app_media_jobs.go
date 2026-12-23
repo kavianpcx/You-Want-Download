@@ -291,6 +291,24 @@ func (a *App) ListMediaJobs() ([]MediaJob, error) {
 	}
 	return mgr.List(), nil
 }
+
+// A parent owns its durable source IDs even when a source becomes unavailable.
+// Never remove a retained source record through the ordinary history actions.
+func (a *App) protectedMediaSourceIDs() (map[string]bool, error) {
+	jobs, err := a.ListMediaJobs()
+	if err != nil {
+		return nil, err
+	}
+	owned := make(map[string]bool)
+	for _, j := range jobs {
+		for _, c := range j.Children {
+			if c.ID != "" {
+				owned[c.ID] = true
+			}
+		}
+	}
+	return owned, nil
+}
 func (a *App) CancelMediaJob(id string) error {
 	mgr, e := a.getMediaJobs(false)
 	if e != nil {

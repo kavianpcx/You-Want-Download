@@ -37,7 +37,7 @@
  let inlineReview=null;
  function stop(message=''){
   playlistDraft?.disconnect?.();playlistDraft=null;
-  serial++;busy=false;presetApply=null;result=null;savedToken='';output.hidden=true;analyze.disabled=false;cancel.hidden=true;
+  serial++;busy=false;presetApply=null;result=null;savedToken='';output.hidden=true;analyze.className='next-primary';analyze.hidden=false;analyze.disabled=false;cancel.hidden=true;
   if(message)status.textContent=message;
   if(typeof api?.CancelMediaResolution==='function')return Promise.resolve(api.CancelMediaResolution()).catch(()=>{});
   return Promise.resolve();
@@ -72,12 +72,28 @@
  function reviewNext(){if(!playlistReview.length){status.textContent='Collection review finished.';return}urlInput.value=playlistReview[0].url;void inspect()}
  function renderMedia(){
   output.replaceChildren();output.hidden=false;
-  const meta=node('div');meta.className='next-media-meta';const thumb=node('div');thumb.className='next-thumbnail';if(result.kind==='audio'){meta.classList.add('next-audio-meta');thumb.classList.add('next-audio-art')}
+  // Inspection is the primary action only before a result. Editing/pasting a new URL restores it.
+  analyze.className='next-button';analyze.hidden=true;
+  const meta=node('div');meta.className='next-media-meta';const thumb=node('div');thumb.className='next-thumbnail';
+  const collectionKind=['playlist','album','collection'].includes(result.kind),audioKind=result.kind==='audio'||result.source==='spotify',videoKind=['video','live'].includes(result.kind)||result.formats?.some(f=>f.mode==='video-audio'||f.mode==='video-only');
+  if(audioKind&&!collectionKind){meta.classList.add('next-audio-meta');thumb.classList.add('next-audio-art')}
   if(/^data:image\/(?:png|jpeg|webp);base64,/.test(result.thumbnail||'')){
    const img=node('img');img.src=result.thumbnail;img.alt='Media thumbnail';thumb.append(img)
-  }else{thumb.classList.add('next-media-no-art');thumb.setAttribute('aria-label','Artwork unavailable');const glyph=node('span','','♪');glyph.setAttribute('aria-hidden','true');thumb.append(glyph);}
-  const info=node('div');info.className='next-media-identity';info.setAttribute('data-no-translate','');const title=node('h2','',result.title||'Media link');title.title=title.textContent;info.append(title,text('',[result.creator,result.album,result.source,result.kind].filter(Boolean).join(' · ')));
-  if(Number.isFinite(result.durationSeconds)&&result.durationSeconds>0)info.append(text('',Math.floor(result.durationSeconds/60)+' min '+Math.floor(result.durationSeconds%60)+' sec'));
+  }else{
+   meta.classList.add('next-media-fallback');thumb.classList.add('next-media-no-art');thumb.setAttribute('aria-label','Artwork unavailable');
+   const kind=collectionKind?'collection':audioKind?'audio':videoKind?'video':'unknown';
+   thumb.dataset.artKind=kind;
+   // Semantic, neutral line icons; never imply that missing art is genuine.
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.5');svg.setAttribute('stroke-linecap','round');svg.setAttribute('stroke-linejoin','round');
+   const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',({video:'M3 5h18v14H3z M10 9l5 3-5 3z',audio:'M9 18V5l11-2v13 M9 18a3 2 0 1 1-3-2h3 M20 16a3 2 0 1 1-3-2h3',collection:'M4 3h16v13H4z M7 19h14 M10 22h12 M10 7l5 3-5 3z',unknown:'M7 3h7l4 4v14H7z M14 3v5h4 M10 12h5 M10 16h5'})[kind]);svg.append(path);thumb.append(svg);
+  }
+  const info=node('div');info.className='next-media-identity';info.setAttribute('data-no-translate','');const title=node('h2','',result.title||'Media link');title.title=title.textContent;
+  const services={youtube:'YouTube','youtube-music':'YouTube Music',spotify:'Spotify',soundcloud:'SoundCloud',vimeo:'Vimeo',dailymotion:'Dailymotion',twitch:'Twitch',bandcamp:'Bandcamp','internet-archive':'Internet Archive',wikimedia:'Wikimedia Commons',web:'Web',direct:'Direct file'};
+  const seconds=Math.floor(result.durationSeconds);
+  const duration=Number.isFinite(seconds)&&seconds>0?(seconds>=3600?Math.floor(seconds/3600)+':'+String(Math.floor(seconds/60)%60).padStart(2,'0'):Math.floor(seconds/60))+':'+String(seconds%60).padStart(2,'0'):'';
+  const byline=text('',[result.creator,result.album,services[result.source]||result.source,duration].filter(Boolean).join(' · '));if(duration)byline.setAttribute('aria-label',[result.creator,result.album,services[result.source]||result.source,seconds+' seconds duration'].filter(Boolean).join(' · '));
+  info.append(title,byline);
   meta.append(thumb,info);output.append(meta);
   if(result.canResolveCollection&&!result.items?.length)output.append(button('next-media-collection','Inspect collection instead',()=>inspect(true)));
   if(result.items?.length){
@@ -95,7 +111,7 @@
    // Exact links, not display IDs, identify selected items. Repeated playlist
    // entries with the same link cannot create duplicate backend batch jobs.
    const seen=new Set(),items=collection.items.map((item,index)=>{const repeat=Boolean(item.url&&seen.has(item.url));if(item.url)seen.add(item.url);return {item,index,repeat}});
-   const allowed=r=>Boolean(r.item.url&&!r.repeat&&!['private','premium_only','subscriber_only','needs_auth'].includes(r.item.availability));
+   const allowed=r=>Boolean(r.item.url&&!r.repeat&&!['private','premium_only','subscriber_only','needs_auth','unavailable'].includes(String(r.item.availability||'').toLowerCase()));
    const words={
     en:['Previous page','Next page','Select this page','Clear selection','Showing {a}–{b} of {m} matches · {s}/1000 selected · {h} off this page','{e} inspected · {u} unavailable · {t} total reported','Total not reported','Partial enumeration','No matching items','Repeated link','Select up to 1000 items for review and explicit batch confirmation. Total size is unknown until item inspection.'],
     fa:['صفحه قبل','صفحه بعد','انتخاب این صفحه','پاک کردن انتخاب','نمایش {a} تا {b} از {m} نتیجه · {s}/۱۰۰۰ انتخاب‌شده · {h} خارج از صفحه','{e} بررسی‌شده · {u} در دسترس نیست · {t} کل گزارش‌شده','تعداد کل گزارش نشده','فهرست ناقص','نتیجه‌ای یافت نشد','پیوند تکراری','تا ۱۰۰۰ مورد برای بازبینی انتخاب کنید. هر دانلود به تأیید صریح نیاز دارد. حجم کل تا بررسی موارد نامشخص است.'],
@@ -136,7 +152,7 @@
     displayed=matches.slice(pageIndex*pageSize,pageIndex*pageSize+pageSize);mountedRows=[];entries.replaceChildren();
     previous.textContent=copy(0);next.textContent=copy(1);clear.textContent=copy(3);
     allCaption.textContent=copy(2);all.setAttribute('aria-label',copy(2));info.textContent=copy(10);
-    const enumerated=collection.enumeratedCount||items.length,unavailable=Math.max(0,collection.unavailableCount||0),reported=collection.collectionCount||0;
+    const enumerated=collection.enumeratedCount||items.length,unavailable=Math.max(items.filter(r=>!allowed(r)).length,collection.unavailableCount||0),reported=collection.collectionCount||0;
     details.textContent=(reported?copy(5,{e:enumerated,u:unavailable,t:reported}):copy(5,{e:enumerated,u:unavailable,t:0}).split(' · ').slice(0,2).join(' · ')+' · '+copy(6))+(collection.collectionTruncated?' · '+copy(7):'');
     for(const row of displayed){
      const item=row.item,li=node('li'),check=node('input');check.type='checkbox';check.setAttribute('aria-label','Select '+(item.title||'Media item'));
@@ -168,6 +184,7 @@
 
   const formats=Array.isArray(result.formats)?result.formats.filter(f=>f.downloadable):[];
   if(!formats.length){
+   if(result.status==='temporarily-unavailable'){analyze.hidden=false;analyze.className='next-button'}
    if(savedToken)output.append(button('next-media-source',result.source==='spotify'?'Open in Spotify':'Open original source',async()=>{try{await call('OpenMediaSource',savedToken)}catch(e){status.textContent=error(e)}}));
    return;
   }
@@ -201,8 +218,8 @@
   function updateName(){const token=savedToken,current=++namingSequence;if(typeof api?.PreviewMediaFilename!=='function'){filenamePreview.textContent='Filename is determined from the source.';exactFilename='';nameValid=true;syncDestination();return}nameValid=false;exactFilename='';syncDestination();Promise.resolve(call('PreviewMediaFilename',token,selectedFormat,nameTemplate.value.trim())).then(name=>{if(current===namingSequence&&token===savedToken){filenamePreview.textContent=name;filenamePreview.setAttribute('data-no-translate','');exactFilename=name;nameValid=true;syncDestination()}}).catch(e=>{if(current===namingSequence&&token===savedToken){filenamePreview.textContent=error(e);exactFilename='';nameValid=false;syncDestination()}})}
   function updateSize(){document.querySelector('#next-media-duplicate')?.remove();const f=formats.find(x=>x.id===selectedFormat);size.textContent=f?.sizeBytes?((f.sizeEstimated?'Approx. ':'Reported size: ')+formatSize(f.sizeBytes)):'Size unknown';formatDetails.textContent=[f?.height?f.height+'p':'',f?.fps?f.fps+' fps':'',f?.extension?.toUpperCase(),f?.videoCodec,f?.audioCodec,f?.audioLanguage,f?.audioBitrateKbps?f.audioBitrateKbps+' kbps':f?.bitrateKbps?f.bitrateKbps+' kbps':''].filter(Boolean).join(' · ');dl.disabled=!selectedFormat||typeof api?.PreviewMediaFilename==='function';updateName();if(savedToken&&selectedFormat)void window.ywdMediaProcessingDraft?.(savedToken,selectedFormat,Boolean(/^data:image\/(?:png|jpeg);base64,/.test(result.thumbnail||'')))}
   mode.addEventListener('change',()=>{selectedMode=mode.value;pick()});fmt.addEventListener('change',()=>{selectedFormat=fmt.value;recommendation.value='';updateSize()});recommendation.addEventListener('change',()=>{if(recommendation.value){fmt.value=recommendation.value;selectedFormat=fmt.value;updateSize()}});
-  const grid=node('div');grid.className='next-form-grid';const preferenceField=label('Format preference',recommendation);grid.append(label('Media type',mode),label('Quality and format',fmt),preferenceField);const pathRow=node('div');pathRow.className='next-path';pathRow.append(label('Save to',folder),browse);folder.addEventListener('input',syncDestination);
-  const advanced=node('details');advanced.className='next-tools';advanced.append(node('summary','','Advanced output'),label('Naming template (optional)',nameTemplate),label('Priority',priority));filenamePreview.classList.add('next-media-output-name');
+  const grid=node('div');grid.className='next-form-grid';const preferenceField=label('Format preference',recommendation);grid.append(label('Media type',mode),label('Quality and format',fmt));const pathRow=node('div');pathRow.className='next-path';pathRow.append(label('Save to',folder),browse);folder.addEventListener('input',syncDestination);
+  const advanced=node('details');advanced.className='next-tools';advanced.append(node('summary','','Advanced output'),preferenceField,label('Naming template (optional)',nameTemplate),label('Priority',priority));filenamePreview.classList.add('next-media-output-name');
   if(organization){const disclosure=node('details');disclosure.className='next-tools';disclosure.append(node('summary','','Folder organization'),organization.row);pathRow.ywdDisclosure=disclosure}
   if(result.subtitleLanguages?.length){advanced.append(text('', 'Source subtitle metadata: '+result.subtitleLanguages.map(x=>[x.language||x.code,x.automatic?'automatic':'provided'].filter(Boolean).join(' · ')).join(', ')+'. Subtitle download and embedding are unavailable in this candidate.'))}
   if(result.chapters?.length){advanced.append(text('',result.chapters.length+' source chapters identified. Chapter-range export is unavailable.'))}nameTemplate.addEventListener('input',()=>{document.querySelector('#next-media-duplicate')?.remove();dl.disabled=true;updateName()});const footer=node('div');footer.className='next-media-confirm';footer.append(size,dl);output.append(grid,formatDetails,pathRow,filenamePreview);if(state.queues?.length)output.append(text('','Scheduled media queues are unavailable for links that can expire.'));if(pathRow.ywdDisclosure)output.append(pathRow.ywdDisclosure);output.append(advanced,footer);pick();
@@ -285,32 +302,74 @@
   if(!known.length)return {handled:false};
   if(links.length===1)return {handled:await route(links[0],valid)};
   if(known.length===links.length&&api?.StartMediaBatch&&window.ywdMediaBatchOpen){$('add-dialog').close();window.ywdMediaBatchOpen(links);return {handled:true}}
-  return {handled:true,message:'This selection includes media-page links. Keep direct files selected for this transfer, or select only media links to review them together.'};
+  return {handled:Boolean(window.ywdMixedBatchOpen?.(links,{directory:$('add-directory')?.value.trim()})),message:undefined};
  };
  async function loadCollections(){
   try{const manual=await call('ListCollections')||[];let virtual=[],tags=[],categories=[];if(api?.ListVirtualCollections)virtual=await call('ListVirtualCollections')||[];if(api?.ListDownloadTags)tags=(await call('ListDownloadTags')||[]).map(t=>({...t,id:'tag:'+t.name,kind:'tag'}));if(api?.ListDownloadCategories)categories=(await call('ListDownloadCategories')||[]).map(t=>({...t,id:'category:'+t.name,kind:'category'}));collections=[...manual,...virtual,...tags,...categories];paintCollections()}
   catch(e){collectionInfo.textContent=error(e)}
  }
- function paintCollections(){
-  list.replaceChildren();if(!collections.length){list.append(text('', 'No collections yet. Create one to organize your downloads.'));return}
-  for(const c of collections){
-   const article=node('article');article.className='next-collection-card';
-   const show=button('', 'View downloads',()=>openCollection(c));show.classList.add('next-collection-open');show.setAttribute('aria-label','View downloads: '+c.name);show.title=c.name;
-   const title=node('h2','',c.name);title.setAttribute('data-no-translate','');const count=text('','');count.dataset.collectionCount=c.id;
-   const labelBlock=node('div');labelBlock.append(title,count);show.replaceChildren(icon('folder'),labelBlock);article.append(show);
-   if(c.kind==='manual'||c.kind==='smart'){
-    const menu=node('details');menu.className='next-collection-menu';const summary=node('summary','','⋯');summary.setAttribute('aria-label','Manage collection');summary.title='Manage '+c.name;menu.append(summary);
-    const actions=node('div');actions.className='next-collection-menu-actions';actions.append(button('','Edit',()=>{menu.open=false;editCollection(c)}),button('','Delete',()=>{menu.open=false;deleteCollection(c)}));
-    if(c.kind==='manual')actions.append(button('','Add selected downloads',async()=>{menu.open=false;try{const ids=[...selectedIds];if(!ids.length)throw Error('Select downloads in the library first.');await call('SetCollectionItems',c.id,ids,true);await loadCollections();report('Selected downloads added to collection.')}catch(e){collectionInfo.textContent=error(e)}}));
-    menu.append(actions);article.append(menu);
-   }
-   if(c.explanation)article.append(text('',c.explanation));list.append(article)
+ // The list updates in-place by collection identity. An open management menu
+ // cannot disappear because a catalogue refresh replaced its trigger.
+ const collectionCards=new Map();let activeCollectionMenu=null;
+ function collectionKindIcon(c){if(c.kind==='smart')return 'list-filter';if(c.kind==='tag')return 'link';if(c.kind==='category')return 'layers';if(c.kind==='virtual')return /recent|week|today|date|complete/i.test(c.name+' '+c.id)?'clock':/large|size/i.test(c.name+' '+c.id)?'archive':'download-library';return 'folder'}
+ function closeCollectionMenu(restore=false){
+  if(!activeCollectionMenu)return;const {entry,menu}=activeCollectionMenu;activeCollectionMenu=null;menu.remove();
+  entry.trigger?.setAttribute('aria-expanded','false');
+  if(restore&&entry.trigger?.isConnected&&!panel.hidden)entry.trigger.focus({preventScroll:true});
+ }
+ function positionCollectionMenu(){
+  if(!activeCollectionMenu)return;const {entry,menu}=activeCollectionMenu,t=entry.trigger.getBoundingClientRect(),p=panel.getBoundingClientRect();
+  if(panel.hidden||t.bottom<p.top||t.top>p.bottom){closeCollectionMenu();return}
+  const rtl=getComputedStyle(entry.trigger).direction==='rtl',width=menu.offsetWidth,height=menu.offsetHeight;
+  const left=rtl?t.left:t.right-width,above=t.top-height-4,below=t.bottom+4;
+  menu.style.left=Math.max(8,Math.min(innerWidth-width-8,left))+'px';menu.style.top=Math.max(8,below+height<=innerHeight-8?below:above>=8?above:innerHeight-height-8)+'px';
+ }
+ function showCollectionMenu(entry){
+  if(activeCollectionMenu?.entry===entry){closeCollectionMenu(true);return}closeCollectionMenu();
+  const menu=node('div','next-active-collection-menu');menu.className='next-collection-menu-actions';menu.setAttribute('role','group');menu.setAttribute('aria-label','Collection actions: '+entry.collection.name);
+  const action=(copy,fn)=>{const b=button('',copy,()=>{closeCollectionMenu(true);fn(entry.collection)});b.setAttribute('aria-label',copy+' collection: '+entry.collection.name);menu.append(b);return b};
+  action('Edit',editCollection);action('Delete',deleteCollection);
+  if(entry.collection.kind==='manual'){
+   const add=button('','Add selected downloads',async()=>{const c=entry.collection,ids=[...selectedIds];if(!ids.length)return;closeCollectionMenu(true);try{await call('SetCollectionItems',c.id,ids,true);await loadCollections();report('Selected downloads added to collection.')}catch(e){collectionInfo.textContent=error(e)}});
+   add.disabled=!selectedIds.size;add.title=add.disabled?'Select downloads in the library first.':'Add selected downloads to this collection';if(add.disabled)menu.append(text('','Select downloads in the library first.'));menu.append(add);
   }
-  refreshCollectionCounts();
+  // Body overlay escapes both the grid and the scrolling workspace; the native
+  // accessible controls retain their names and never sit below a clipped edge.
+  document.body.append(menu);activeCollectionMenu={entry,menu};entry.trigger.setAttribute('aria-expanded','true');positionCollectionMenu();menu.querySelector('button').focus({preventScroll:true});
+ }
+ document.addEventListener('pointerdown',e=>{if(activeCollectionMenu&&!activeCollectionMenu.menu.contains(e.target)&&!activeCollectionMenu.entry.trigger.contains(e.target))closeCollectionMenu()},true);
+ document.addEventListener('keydown',e=>{if(!activeCollectionMenu)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();closeCollectionMenu(true);return}if(e.key==='Tab'&&!activeCollectionMenu.menu.contains(document.activeElement))closeCollectionMenu();else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)&&activeCollectionMenu.menu.contains(document.activeElement)){const buttons=[...activeCollectionMenu.menu.querySelectorAll('button:not(:disabled)')];const i=buttons.indexOf(document.activeElement);e.preventDefault();buttons[e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowDown'?1:-1)+buttons.length)%buttons.length]?.focus()}},true);
+ document.addEventListener('focusin',e=>{if(activeCollectionMenu&&!activeCollectionMenu.menu.contains(e.target)&&e.target!==activeCollectionMenu.entry.trigger)closeCollectionMenu()},true);
+ panel.addEventListener('scroll',positionCollectionMenu,{passive:true});window.addEventListener('resize',positionCollectionMenu);
+ function paintCollections(){
+  const retained=new Set(collections.map(c=>c.id));
+  for(const [id,entry] of collectionCards){if(retained.has(id))continue;if(activeCollectionMenu?.entry===entry)closeCollectionMenu();entry.article.remove();collectionCards.delete(id)}
+  const empty=list.querySelector('.next-collection-empty');if(empty)empty.remove();
+  if(!collections.length){const p=text('', 'No collections yet. Create one to organize your downloads.');p.classList.add('next-collection-empty');list.append(p);return}
+  for(let i=0;i<collections.length;i++){
+   const c=collections[i];let entry=collectionCards.get(c.id);
+   if(!entry){
+    const article=node('article');article.className='next-collection-card';
+    entry={article,collection:c};const show=button('', 'View downloads',()=>openCollection(entry.collection));show.classList.add('next-collection-open');
+    const title=node('h2');title.setAttribute('data-no-translate','');const count=text('','');count.dataset.collectionCount=c.id;
+    const labelBlock=node('div');labelBlock.className='next-collection-label';labelBlock.append(title,count);show.replaceChildren(icon(collectionKindIcon(c)),labelBlock);article.append(show);
+    entry.show=show;entry.title=title;entry.count=count;
+    if(c.kind==='manual'||c.kind==='smart'){
+     const trigger=button('','',()=>showCollectionMenu(entry));trigger.className='next-collection-menu';trigger.append(icon('more'));trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls','next-active-collection-menu');article.append(trigger);entry.trigger=trigger;
+    }
+    collectionCards.set(c.id,entry)
+   }
+   entry.collection=c;entry.show.setAttribute('aria-label','View downloads: '+c.name);entry.show.title=c.name;entry.title.textContent=c.name;
+   if(entry.trigger){entry.trigger.setAttribute('aria-label','Manage collection: '+c.name);entry.trigger.title='Manage '+c.name}
+   if(c.explanation){if(!entry.explanation){entry.explanation=text('','');entry.explanation.classList.add('next-collection-explanation');entry.show.querySelector('.next-collection-label').append(entry.explanation)}entry.explanation.textContent=c.explanation}else if(entry.explanation){entry.explanation.remove();delete entry.explanation}
+   // Do not reparent unchanged cards (which would disturb keyboard focus).
+   if(list.children[i]!==entry.article)list.insertBefore(entry.article,list.children[i]||null);
+  }
+  positionCollectionMenu();refreshCollectionCounts();
  }
  const collectionMembership=new WeakMap();
  function matchesCollection(c,item){if(c.kind!=='smart'){let ids=collectionMembership.get(c);if(!ids){ids=new Set(c.jobIds);collectionMembership.set(c,ids)}return ids.has(item.id)};const r=c.rule||{},statuses=r.statuses||[],types=r.fileTypes||[],needle=(r.query||'').toLowerCase();return (!statuses.length||statuses.includes(item.status)||(statuses.includes('waiting')&&isQueued(item)))&&(!types.length||types.includes(fileType(item.fileName)))&&(!needle||[item.fileName,item.url].join(' ').toLowerCase().includes(needle))}
- function refreshCollectionCounts(){if(lastScope!=='collections')return;for(const c of collections){const target=[...list.querySelectorAll('[data-collection-count]')].find(el=>el.dataset.collectionCount===c.id);if(target){const n=state.items.filter(item=>matchesCollection(c,item)).length;const value=({smart:'Smart collection',manual:'Manual collection',virtual:'Built-in view',tag:'Tag',category:'Category'}[c.kind]||c.kind)+' · '+(historyTotalsUnknown()?'…':n)+(n===1?' file':' files');if(target.textContent!==value)target.textContent=value}}}
+ function refreshCollectionCounts(){if(lastScope!=='collections')return;for(const c of collections){const target=[...list.querySelectorAll('[data-collection-count]')].find(el=>el.dataset.collectionCount===c.id);if(target){const n=state.items.filter(item=>!window.ywdMediaParentSuppressChild?.(item)&&matchesCollection(c,item)).length;const value=({smart:'Smart collection',manual:'Manual collection',virtual:'Built-in view',tag:'Tag',category:'Category'}[c.kind]||c.kind)+' · '+(historyTotalsUnknown()?'…':n)+(n===1?' file':' files');if(target.textContent!==value)target.textContent=value}}}
  window.ywdNextRefreshCollections=refreshCollectionCounts;
  let collectionScope=null;
  const scopeTag=node('div','next-collection-scope');scopeTag.className='next-collection-scope';scopeTag.hidden=true;
@@ -386,8 +445,12 @@
   dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();name.focus()
  }
  function deleteCollection(c){
-  const d=node('dialog');d.className='next-dialog';d.append(node('h2','','Delete '+c.name+'?'),text('','Only the collection is removed. Downloads and their files remain.'));
-  const row=node('div');row.className='next-actions';row.append(button('','Cancel',()=>d.close()),button('','Delete collection',async()=>{try{await call('DeleteCollection',c.id);d.close();await loadCollections()}catch(e){d.append(text('',error(e)))}}));d.append(row);document.body.append(d);d.addEventListener('close',()=>d.remove());d.showModal()
+  const origin=collectionCards.get(c.id)?.trigger;
+  const d=node('dialog');d.className='next-dialog';const title=node('h2','next-delete-collection-title','Delete collection?');const name=text('',c.name);name.dataset.noTranslate='';d.setAttribute('aria-labelledby',title.id);d.append(title,name,text('','Downloaded files and download history are kept.'));
+  const msg=text('','');msg.setAttribute('role','status');
+  const row=node('div');row.className='next-actions';let deleted=false;
+  const remove=button('','Delete collection',async()=>{if(remove.disabled)return;remove.disabled=true;cancel.disabled=true;try{await call('DeleteCollection',c.id);deleted=true;d.close();if(collectionScope?.id===c.id){window.ywdNextClearCollection();switchView('all')}await loadCollections();create.focus({preventScroll:true})}catch(e){msg.textContent=error(e);remove.disabled=false;cancel.disabled=false}});
+  const cancel=button('','Cancel',()=>d.close());row.append(cancel,remove);d.append(msg,row);document.body.append(d);d.addEventListener('close',()=>{d.remove();if(!deleted&&origin?.isConnected)origin.focus({preventScroll:true})});d.showModal();cancel.focus()
  }
  const modeChoices=[['balanced','Balanced'],['maximum','Maximum'],['background','Background'],['custom','Custom']];
  const mode=select('next-traffic-mode',modeChoices);mode.title='Traffic mode for future transfers';mode.setAttribute('aria-label','Traffic mode');mode.hidden=true;
@@ -413,7 +476,7 @@
   const prior=lastScope;lastScope=next;
   if(prior==='media'&&next!=='media'&&!inlineReview)stop();
   if(next==='settings')void loadTraffic();
-  if(next!=='all')window.ywdNextClearCollection();window.ywdMediaJobsView?.(next);
+  if(next!=='collections')closeCollectionMenu();if(next!=='all')window.ywdNextClearCollection();window.ywdMediaJobsView?.(next);
   panel.hidden=!['media','collections'].includes(next);panel.classList.toggle('active-screen',!panel.hidden);
   media.hidden=next!=='media';cols.hidden=next!=='collections';
   if(next==='media'){heading.textContent='Media';desc.textContent='Inspect a supported link and choose the media you are authorized to download.'}

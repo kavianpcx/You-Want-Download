@@ -8,6 +8,7 @@ import (
 
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
 	"github.com/kavianpcx/You-Want-Download/internal/media"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type mediaBatchState struct {
@@ -19,14 +20,19 @@ type mediaBatchState struct {
 // StartMediaBatch accepts explicitly chosen links or selected item URLs from
 // the current inspected collection. It performs metadata requests only.
 func (a *App) StartMediaBatch(links []string, collectionToken string) (media.BatchSnapshot, error) {
-	return a.startMediaBatch(links, collectionToken, "")
+	return a.startMediaBatch(links, collectionToken, "", false)
 }
 func (a *App) RetryMediaBatch(token string) (media.BatchSnapshot, error) {
-	return a.startMediaBatch(nil, "", token)
+	return a.startMediaBatch(nil, "", token, false)
 }
-func (a *App) startMediaBatch(links []string, collectionToken, retryToken string) (media.BatchSnapshot, error) {
-	if e := a.mediaNetworkAllowed(); e != nil {
-		return media.BatchSnapshot{}, e
+func (a *App) StartMixedMediaBatch(links []string) (media.BatchSnapshot, error) {
+	return a.startMediaBatch(links, "", "", true)
+}
+func (a *App) startMediaBatch(links []string, collectionToken, retryToken string, mixed bool) (media.BatchSnapshot, error) {
+	if !mixed && retryToken == "" {
+		if e := a.mediaNetworkAllowed(); e != nil {
+			return media.BatchSnapshot{}, e
+		}
 	}
 	a.mediaBatch.mu.Lock()
 	defer a.mediaBatch.mu.Unlock()
@@ -47,6 +53,8 @@ func (a *App) startMediaBatch(links []string, collectionToken, retryToken string
 			return media.BatchSnapshot{}, errors.New("media batch review is no longer available")
 		}
 		batch, e = prior.Retry()
+	} else if mixed {
+		batch, e = media.NewMixedBatch(links)
 	} else {
 		batch, e = media.NewBatch(links)
 	}
@@ -110,6 +118,26 @@ func (a *App) MediaBatch(token string) (media.BatchSnapshot, error) {
 	}
 	return b.Snapshot(), nil
 }
+
+// OpenMediaBatchSource opens only the originally reviewed page, never a
+// renderer-supplied path or the resolver's temporary representation URL.
+func (a *App) OpenMediaBatchSource(token, id string) error {
+	b, e := a.mediaBatchByToken(token)
+	if e != nil {
+		return e
+	}
+	for _, it := range b.Snapshot().Items {
+		if it.ID == id && !it.Direct && media.Classify(it.URL).Kind != media.KindInvalid {
+			if a.ctx == nil {
+				return errors.New("browser is unavailable")
+			}
+			wailsruntime.BrowserOpenURL(a.ctx, it.URL)
+			return nil
+		}
+	}
+	return errors.New("source item no longer available")
+}
+
 func (a *App) CancelMediaBatch(token string) error {
 	b, e := a.mediaBatchByToken(token)
 	if e != nil {
@@ -154,6 +182,9 @@ func (a *App) ConfirmMediaBatch(token string, req media.BatchRequest) ([]media.B
 		req.Directory = a.engine.Snapshot().Settings.DownloadDirectory
 	}
 	return b.Confirm(req, func(adm media.BatchAdmission) (string, error) {
+		if adm.Direct {
+			return a.Add(downloader.AddRequest{URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, Priority: adm.Priority, QueueID: adm.QueueID, DuplicateAction: adm.DuplicateAction})
+		}
 		return a.Add(downloader.AddRequest{URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, PublicMedia: true, Priority: adm.Priority, MediaIdentity: adm.Identity, ExpectedMediaBytes: adm.Plan.SizeBytes, DuplicateAction: adm.DuplicateAction, MediaGroupID: adm.GroupID, MediaGroupName: adm.GroupName, MediaGroupIndex: adm.GroupIndex, MediaGroupTotal: adm.GroupTotal})
 	})
 }

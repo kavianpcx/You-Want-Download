@@ -57,6 +57,13 @@ func (a *App) SaveSmartRule(rule collections.SmartRule) (string, error) {
 	}
 	return s.SaveSmartRule(rule)
 }
+
+// InspectSmartRuleDestination checks the existing directory or nearest parent
+// without writing anything. Future downloads still validate the destination.
+func (a *App) InspectSmartRuleDestination(path string) (collections.DestinationReadiness, error) {
+	return collections.InspectDestination(path)
+}
+
 func (a *App) DeleteSmartRule(id string) error {
 	s, err := a.collectionStore()
 	if err != nil {

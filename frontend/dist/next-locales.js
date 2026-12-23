@@ -15,6 +15,19 @@ Timed ceiling saved.|سقف زمان‌بندی‌شده ذخیره شد.|تم �
 At last check, no timed ceiling applied.|در آخرین بررسی، سقف زمان‌بندی‌شده فعال نبود.|عند آخر فحص لم يكن هناك حد مجدول.
 Could not save toolbar preferences.|ذخیره تنظیمات نوار ابزار ممکن نشد.|تعذر حفظ تفضيلات شريط الأدوات.
 Transfer update delayed. Restore main window to check.|به‌روزرسانی انتقال تأخیر دارد. پنجره اصلی را باز کنید.|تأخر تحديث النقل. أعد فتح النافذة الرئيسية للتحقق.
+Review files and media|بازبینی فایل‌ها و رسانه|مراجعة الملفات والوسائط
+Choose items and review available media formats. Nothing starts until confirmation.|موارد را انتخاب و قالب‌های رسانه را بررسی کنید. تا تأیید شما دانلودی شروع نمی‌شود.|حدد العناصر وراجع التنسيقات المتاحة. لن يبدأ أي تنزيل قبل التأكيد.
+Mixed download review|بازبینی دانلود ترکیبی|مراجعة التنزيل المختلط
+Back to links|بازگشت به پیوندها|العودة إلى الروابط
+Start or add files to queue|شروع یا افزودن فایل‌ها به صف|البدء أو إضافة الملفات إلى قائمة الانتظار
+Existing files|فایل‌های موجود|الملفات الموجودة
+Save to (optional)|ذخیره در (اختیاری)|الحفظ في (اختياري)
+Selected base folder|پوشهٔ اصلی انتخاب‌شده|المجلد الأساسي المحدد
+Skip conflicting existing files|رد کردن فایل‌های موجودِ متعارض|تخطي الملفات المتعارضة الموجودة
+Download again with unique filename|دانلود دوباره با نام فایل یکتا|إعادة التنزيل باسم ملف فريد
+1080p only (strict)|فقط کیفیت 1080p|1080p فقط
+Up to 1080p (allow lower)|تا 1080p (اجازهٔ کیفیت کمتر)|حتى 1080p (السماح بجودة أقل)
+Open source|باز کردن منبع|فتح المصدر
 Media batch review|بازبینی گروهی رسانه|مراجعة مجموعة الوسائط
 Analyze batch|بررسی گروهی|تحليل المجموعة
 Cancel batch analysis|لغو بررسی گروهی|إلغاء تحليل المجموعة
@@ -645,6 +658,25 @@ Open Collections|Abrir colecciones|Koleksiyonları aç|Ouvrir les collections|Sa
 Create collection|Crear colección|Koleksiyon oluştur|Créer une collection|Sammlung erstellen|コレクションを作成|컬렉션 만들기|创建收藏集
 Traffic: {mode}|Tráfico: {mode}|Trafik: {mode}|Trafic : {mode}|Verkehr: {mode}|通信: {mode}|트래픽: {mode}|流量：{mode}`,locales.slice(2));
  for(const l of locales)for(const mode of ['Balanced','Maximum','Background','Custom'])maps[l].set('Traffic: '+mode,maps[l].get('Traffic: {mode}').replace('{mode}',maps[l].get(mode)));
+ put(`Manage collection: {name}|مدیریت مجموعه: {name}|إدارة المجموعة: {name}
+Edit collection: {name}|ویرایش مجموعه: {name}|تعديل المجموعة: {name}
+Delete collection: {name}|حذف مجموعه: {name}|حذف المجموعة: {name}
+Collection actions: {name}|عملیات مجموعه: {name}|إجراءات المجموعة: {name}
+Select downloads in the library first.|ابتدا دانلودها را در کتابخانه انتخاب کنید.|حدد التنزيلات في المكتبة أولاً.
+Delete collection?|مجموعه حذف شود؟|حذف المجموعة؟
+Downloaded files and download history are kept.|فایل‌های دانلودشده و تاریخچه دانلودها حفظ می‌شوند.|يتم الاحتفاظ بالملفات التي تم تنزيلها وسجل التنزيل.
+Custom category…|دسته سفارشی…|فئة مخصصة…
+Custom category name|نام دسته سفارشی|اسم الفئة المخصصة
+Enter a custom category name.|نام دسته سفارشی را وارد کنید.|أدخل اسم الفئة المخصصة.
+Separate tags with commas|برچسب‌ها را با ویرگول جدا کنید|افصل الوسوم بفواصل
+Choose at least one match condition.|حداقل یک شرط انتخاب کنید.|اختر شرط مطابقة واحدًا على الأقل.
+Choose at least one rule action.|حداقل یک عملیات انتخاب کنید.|اختر إجراءً واحدًا للقاعدة على الأقل.
+Choose an existing queue, collection or preset.|صف، مجموعه یا پیش‌تنظیم موجود را انتخاب کنید.|اختر قائمة انتظار أو مجموعة أو إعدادًا مسبقًا موجودًا.
+Media preset rules must specify applicable media types.|نوع رسانه مناسب برای قانون پیش‌تنظیم را مشخص کنید.|يجب تحديد أنواع الوسائط المناسبة لقواعد الإعداد المسبق.
+Discard unsaved rule changes?|تغییرات ذخیره‌نشده قانون کنار گذاشته شود؟|تجاهل تغييرات القاعدة غير المحفوظة؟
+Continue editing|ادامه ویرایش|متابعة التحرير
+Discard changes|کنار گذاشتن تغییرات|تجاهل التغييرات
+The draft changed. Review the updated values before saving.|پیش‌نویس تغییر کرد. پیش از ذخیره مقادیر جدید را بررسی کنید.|تغيرت المسودة. راجع القيم المحدثة قبل الحفظ.`,locales.slice(0,2));
  // A limited dynamic vocabulary, restricted to controls that generate it.
  const localNum=(l,s)=>new Intl.NumberFormat(l,{useGrouping:false}).format(Number(s));
  function copy(language,raw,node,attr){
@@ -656,6 +688,7 @@ Traffic: {mode}|Tráfico: {mode}|Trafik: {mode}|Trafic : {mode}|Verkehr: {mode}|
   const bidi=value=>'\u2068'+value+'\u2069';
   const col=raw.match(/^(Resize (.+) column|Move (.+) (earlier|later)|Sort by (.+)|(.+) width)$/);
   if(col&&attr&&node.closest('#next-columns-dialog,.table-header')){const name=col[2]||col[3]||col[5]||col[6];const key=col[2]?'Resize {column} column':col[3]?'Move {column} '+col[4]:col[5]?'Sort by {column}':'{column} width';return fill(key,{column:map.get(name)||name});}
+  if(attr==='aria-label'&&node.closest('.next-collection-menu,.next-collection-menu-actions')){const m=raw.match(/^(Manage collection|Edit collection|Delete collection|Collection actions): (.+)$/s);if(m)return fill(m[1]+': {name}',{name:bidi(m[2])});}
   if(node.closest('#next-collection-scope')&&raw.startsWith('Collection: '))return fill('Collection: {name}',{name:bidi(raw.slice(12))});
   if(node.matches('#next-media-extractor')&&raw.startsWith('Selected extractor: '))return fill('Selected extractor: {path}',{path:bidi(raw.slice(20))});
   if(node.matches('#next-media-size')){const m=raw.match(/^(Estimated|Reported) size: (.+)$/);if(m)return fill(m[1]+' size: {size}',{size:bidi(m[2])});}

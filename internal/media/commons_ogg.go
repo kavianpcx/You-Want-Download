@@ -129,7 +129,7 @@ func (r *Resolver) probeCommonsOggOriginal(ctx context.Context, u *url.URL, size
 	}
 	req.Header.Set("Range", fmt.Sprintf("bytes=0-%d", n-1))
 	req.Header.Set("Accept-Encoding", "identity")
-	req.Header.Set("User-Agent", "YouWantDownload/0.6.0 (https://github.com/kavianpcx/You-Want-Download)")
+	req.Header.Set("User-Agent", "YouWantDownload/0.6.1 (https://github.com/kavianpcx/You-Want-Download)")
 	// Don't follow any redirect for this representation probe. The public-only
 	// transport remains enabled; this adds exact same-object request semantics.
 	c := *r.client

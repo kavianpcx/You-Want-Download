@@ -117,6 +117,9 @@ func (a *App) startNativeReviewInbox(ctx context.Context) {
 // Only browser inbox data is passed to the same executable over two inherited
 // stdio pipes, never via a command line, shell, local port, or state file.
 func (a *App) openNativeBrowserReview(links []string) bool {
+	if browserLinksNeedMediaReview(links) {
+		return false
+	}
 	return a.openNativeBrowserReviewRequest(links, nil)
 }
 func (a *App) openNativeBrowserReviewRequest(links []string, capture *browserinbox.CaptureReview) bool {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 	"github.com/kavianpcx/You-Want-Download/internal/downloader"
+	"github.com/kavianpcx/You-Want-Download/internal/media"
 )
 
 const nativeReviewArgument = "--ywd-private-browser-review"
@@ -101,6 +102,25 @@ func writeReview(w io.Writer, value any) error {
 	_, err := w.Write(b.Bytes())
 	return err
 }
+
+// A manual browser discovery batch containing known media routes to the main
+// desktop review where the existing resolver and mixed transaction live. Actual
+// browser-owned captured files keep their separate acknowledged handoff.
+func browserLinksNeedMediaReview(links []string) bool {
+	for _, raw := range links {
+		info := media.Classify(raw)
+		switch info.Kind {
+		case media.KindVideo, media.KindAudio, media.KindPlaylist, media.KindAlbum, media.KindCollection, media.KindLive, media.KindRestricted:
+			return true
+		case media.KindWeb:
+			if info.Source == "wikimedia" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func prepareNativeReview(links []string, state downloader.Snapshot) (reviewInput, error) {
 	safe, err := browserinbox.Validate(links)
 	if err != nil {

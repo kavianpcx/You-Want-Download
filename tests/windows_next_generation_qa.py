@@ -206,7 +206,7 @@ def run(exe,out):
                     enter('Name','Fixture documents');click(w,'Save collection',('Button',),False,8)
                     pick(w,'View downloads: Fixture documents',('Button',),False,8);shot('created-collection');case['collection_create']='pass'
                     for title,filename,case_id in [('Fixture tag',names[0],'tag_view'),('Fixture category',names[1],'category_view')]:
-                        entry=control('View downloads: '+title,('Button',));scope=entry.parent();assert not any(c.window_text()=='Manage collection' and c.is_visible() for c in descendants(scope)),'Built-in named view offers collection management'
+                        entry=control('View downloads: '+title,('Button',));scope=entry.parent();assert not any(c.window_text().startswith('Manage collection: ') and c.is_visible() for c in descendants(scope)),'Built-in named view offers collection management'
                         act('View downloads: '+title);text_found(title);text_found('Collection: '+title,prefix=True)
                         # WebView2 can flatten table-cell static text into the
                         # accessibility row. Every real row exposes an exact
@@ -225,7 +225,7 @@ def run(exe,out):
                             raise
                         shot(case_id+'-filtered')
                         verify_held();case[case_id]='pass';act('Show all downloads');nav('Collections')
-                    built=control('View downloads: Large files',('Button',)).parent();assert not any(c.window_text()=='Manage collection' and c.is_visible() for c in descendants(built)),'Virtual view offers management'
+                    built=control('View downloads: Large files',('Button',)).parent();assert not any(c.window_text().startswith('Manage collection: ') and c.is_visible() for c in descendants(built)),'Virtual view offers management'
                     act('View downloads: Large files');text_found('Large files');text_found('Collection: Large files · 0 files')
                     # The prior P14 job did not capture the failed empty state.
                     # Always preserve the native pixels before its AX assertion,
@@ -435,12 +435,28 @@ def run(exe,out):
                     # not a generic Delete control that could target another collection.
                     title=pick(w,'View downloads: Fixture documents',('Button',),False,8);card=title.parent()
                     for _ in range(4):
-                        managers=[c for c in descendants(card) if c.is_visible() and c.window_text()=='Manage collection']
+                        managers=[c for c in descendants(card) if c.is_visible() and c.window_text()=='Manage collection: Fixture documents']
                         if len(managers)==1:break
                         card=card.parent()
                     assert len(managers)==1,'Created collection management action not uniquely scoped'
-                    managers[0].click_input()
-                    act('Delete',scope=card);click(w,'Delete collection',('Button',),False,8)
+                    # The anchored overlay lives outside the card's clipping viewport. Exact
+                    # accessible action names bind this menu to its owning collection.
+                    manager=managers[0];manager.click_input()
+                    try:
+                        delete=pick(w,'Delete collection: Fixture documents',('Button',),False,8)
+                        assert delete.is_visible()
+                        shot('collection-menu-after-restart')
+                        # Verify keyboard Escape cancels the real popup, then keyboard
+                        # Space opens the same accessible trigger again.
+                        send_keys('{ESC}',pause=.12)
+                        wait(lambda:not any(c.window_text()=='Delete collection: Fixture documents' and c.is_visible() for c in descendants(w)),'Collection menu did not close on Escape',6)
+                        manager=pick(w,'Manage collection: Fixture documents',('Button',),False,8);manager.set_focus();send_keys('{SPACE}',pause=.12)
+                        delete=pick(w,'Delete collection: Fixture documents',('Button',),False,8)
+                        delete.click_input();click(w,'Delete collection',('Button',),False,8)
+                    except Exception:
+                        shot('collection-menu-failed')
+                        write_json(evidence/'collection-menu-uia.json',[{'name':c.window_text(),'type':c.element_info.control_type,'visible':c.is_visible(),'rect':str(c.rectangle())} for c in descendants(w)])
+                        raise
                     wait(lambda:not any(c.window_text()=='View downloads: Fixture documents' and c.is_visible() for c in descendants(w)),'Deleted collection still present',8)
                     after=json.loads(db.read_text());assert {i['id'] for i in after['items']}=={i['id'] for i in initial['items']}
                     assert all(i['queueHeld'] for i in after['items']),'Mode or collection action unintentionally released held downloads'

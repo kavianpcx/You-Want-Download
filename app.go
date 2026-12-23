@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var Version = "0.6.0"
+var Version = "0.6.1"
 
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 
@@ -247,6 +247,19 @@ func (a *App) Remove(id string) error {
 	if err := a.waitForEngine(); err != nil {
 		return err
 	}
+	job, err := a.engine.Get(id)
+	if err != nil {
+		return err
+	}
+	if job.PublicMedia {
+		owned, err := a.protectedMediaSourceIDs()
+		if err != nil {
+			return err
+		}
+		if owned[id] {
+			return errors.New("this source transfer belongs to a media processing job; use its parent job instead")
+		}
+	}
 	return a.engine.Remove(id)
 }
 func (a *App) UpdateSettings(s downloader.Settings) error {
@@ -313,8 +326,20 @@ func (a *App) ClearCompleted() error {
 	if err := a.waitForEngine(); err != nil {
 		return err
 	}
-	for _, j := range a.engine.Snapshot().Items {
-		if j.Status == "completed" {
+	items := a.engine.Snapshot().Items
+	var owned map[string]bool
+	for _, j := range items {
+		if j.Status == "completed" && j.PublicMedia {
+			var err error
+			owned, err = a.protectedMediaSourceIDs()
+			if err != nil {
+				return err
+			}
+			break
+		}
+	}
+	for _, j := range items {
+		if j.Status == "completed" && !owned[j.ID] {
 			if err := a.engine.Remove(j.ID); err != nil {
 				return err
 			}

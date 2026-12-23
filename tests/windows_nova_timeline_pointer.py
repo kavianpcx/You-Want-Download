@@ -1,5 +1,6 @@
 """Use native Windows pointer input to change and save packaged queue schedules."""
 import argparse
+import ctypes
 from hashlib import sha256
 import json
 import os
@@ -9,11 +10,25 @@ import tempfile
 import time
 
 from pywinauto import Desktop, mouse
+from pywinauto.keyboard import send_keys
 
 from windows_design_v2_qa import pick, wait
 from windows_portable_capture import record_region
 from windows_premium_compact_queue import install_fixture, QID, QUEUE
 
+
+def tab_state(control):
+    # WebView2 generally exposes ARIA tab selection via UIA's
+    # SelectionItem. Older WebView2 can expose the same selection
+    # state via MSAA. Neither a screenshot nor a missing pattern is
+    # silently accepted as selection.
+    try:
+        return bool(control.iface_selection_item.CurrentIsSelected), "UIA.SelectionItem"
+    except Exception:
+        try:
+            return bool(control.iface_legacy_iaccessible.CurrentState & 0x2), "UIA.LegacyIAccessible"
+        except Exception:
+            return None, "selection pattern unavailable"
 
 def verify(exe, out, mode):
     with tempfile.TemporaryDirectory(prefix="nova-timeline-", ignore_cleanup_errors=True) as scratch:
@@ -39,17 +54,73 @@ def verify(exe, out, mode):
             w.set_focus()
             pick(w, "Queues", timeout=25).click_input()
             pick(w, "Open queue: "+QUEUE, timeout=16).click_input()
-            schedule_tabs = [x for x in w.descendants() if x.window_text()=="Schedule"
-                             and x.element_info.control_type in ("TabItem","Button") and x.is_visible()]
-            if schedule_tabs:
-                schedule_tabs[0].click_input()
+            # The public independent audit found Files still selected and an
+            # empty slider tree. The old one-shot enumeration could run while
+            # openManager was waiting for State or while the window resized,
+            # silently skipping the click. Verify the actual compact tab and
+            # its accessibility state instead of assuming it was opened.
+            def tab_control(name):
+                area=w.rectangle()
+                for x in w.descendants():
+                    if (x.window_text()==name and x.element_info.control_type in ("TabItem","Button")
+                            and x.is_visible() and x.is_enabled()):
+                        r=x.rectangle()
+                        if r.width()>10 and r.height()>10 and area.left<r.left<r.right<area.right and area.top<r.top<r.bottom<area.bottom:
+                            return x
+            def accessible_clock_controls():
+                names={x.window_text() for x in w.descendants()
+                       if x.element_info.control_type in ("ComboBox","Button") and x.is_enabled()}
+                return {"Start hour","End hour"}.issubset(names)
+            def selected_tab(name, other):
+                control=tab_control(name);opposite=tab_control(other)
+                if control is None or opposite is None:return None
+                selected,method=tab_state(control)
+                alternate,alternate_method=tab_state(opposite)
+                if selected is True and alternate is False:
+                    if name=="Schedule" and not accessible_clock_controls():return None
+                    if name=="Files in the queue" and accessible_clock_controls():return None
+                    return dict(name=name, selected=True, other_selected=False, method=method,
+                                other_method=alternate_method, clock_controls=accessible_clock_controls())
+            # Compact bounds ensure the product is in its genuine tabbed mode,
+            # not the deliberately simultaneous two-panel wide layout. The
+            # fixture uses the same user-visible selector in both designs.
+            def resize(width,height):
+                outer=w.rectangle(); hwnd=ctypes.c_void_p(w.handle)
+                if not ctypes.windll.user32.SetWindowPos(hwnd,0,outer.left,outer.top,width,height,0x14):
+                    raise ctypes.WinError()
+                wait(lambda:abs(w.rectangle().width()-width)<=2 and abs(w.rectangle().height()-height)<=2,
+                     f"Window did not reach {width} x {height}",5)
+            resize(800,560)
+            states=[]
+            states.append(wait(lambda:selected_tab("Files in the queue","Schedule"),
+                                "Files tab was not selected and enabled before pointer action",18))
+            w.capture_as_image().save(out/(mode+"-files-tab-before.png"))
+            schedule=wait(lambda:tab_control("Schedule"),"Schedule tab missing, clipped or disabled",18)
+            schedule.click_input()
+            states.append(wait(lambda:selected_tab("Schedule","Files in the queue"),
+                               "Actual Schedule-tab pointer click did not select Schedule and expose both clocks",12))
+            w.capture_as_image().save(out/(mode+"-schedule-tab-pointer.png"))
+            # Verify actual keyboard tab navigation, not a second click.
+            wait(lambda:tab_control("Schedule"),"Schedule tab unavailable for keyboard",8).set_focus()
+            send_keys("{RIGHT}")
+            states.append(wait(lambda:selected_tab("Files in the queue","Schedule"),
+                               "ArrowRight did not select Files tab",8))
+            wait(lambda:tab_control("Files in the queue"),"Files tab unavailable for keyboard",8).set_focus()
+            send_keys("{LEFT}")
+            states.append(wait(lambda:selected_tab("Schedule","Files in the queue"),
+                               "ArrowLeft did not select Schedule and expose both clocks",8))
+            w.capture_as_image().save(out/(mode+"-schedule-tab-keyboard.png"))
+            # Return to the regular compact pointer fixture width, preserving
+            # the selected tab. Actual drags, persistence and save remain
+            # mandatory below; the 800x560 tab verification is independent.
+            resize(1000,660)
+            states.append(wait(lambda:selected_tab("Schedule","Files in the queue"),
+                               "Schedule tab selection was lost after resizing",8))
             def slider(name):
                 return pick(w,name,("Slider",),timeout=10)
             def value(name):
                 return round(slider(name).iface_range_value.CurrentValue)
             start, end, band = "Start time", "Stop time", "Move scheduled interval"
-            # Scroll the existing schedule pane into view, using actual visible geometry.
-            pick(w,"Start hour",("ComboBox","Button"),timeout=12)
             def raw_slider(name):
                 # The native AX tree retains clipped controls with a genuine
                 # rectangle but IsOffscreen=true. Inspect that geometry before
@@ -172,14 +243,35 @@ def verify(exe, out, mode):
                 save.click_input()
                 wait(lambda: saved()==(clock(moved),clock(moved_end)),"Pointer changes did not survive Save",16)
             assert clip.is_file() and clip.stat().st_size>4096
-            return dict(interface=mode, start_drag_minutes=first-510, stop_drag_minutes=last-840,
-                        interval_drag_minutes=moved-first, saved=saved(), native_recording=clip.name,
+            committed = saved()
+            subprocess.run(["taskkill","/pid",str(proc.pid),"/t","/f"],capture_output=True,check=False)
+            proc.wait(timeout=12)
+            proc=subprocess.Popen([str(exe)],cwd=root,env=env)
+            w=wait(lambda:next((x for x in desk.windows(title="You Want Download")
+                      if x.is_visible() and x.element_info.process_id==proc.pid),None),"Restarted packaged queue window missing",35)
+            resize(1000,660)
+            w.set_focus()
+            pick(w, "Queues", timeout=25).click_input()
+            pick(w, "Open queue: "+QUEUE, timeout=16).click_input()
+            wait(lambda:selected_tab("Files in the queue","Schedule"),"Restarted Files tab unavailable",18)
+            wait(lambda:tab_control("Schedule"),"Restarted Schedule tab unavailable",18).click_input()
+            states.append(wait(lambda:selected_tab("Schedule","Files in the queue"),
+                               "Restarted Schedule tab did not expose both clocks",12))
+            reveal_timeline()
+            assert (value(start),value(end))==(moved,moved_end) and saved()==committed,"Restart did not hydrate the saved schedule"
+            w.capture_as_image().save(out/(mode+"-timeline-after-restart.png"))
+            return dict(interface=mode, tab_states=states, start_drag_minutes=first-510, stop_drag_minutes=last-840,
+                        interval_drag_minutes=moved-first, saved=committed, restart_verified=True, native_recording=clip.name,
                         recording_sha256=sha256(clip.read_bytes()).hexdigest())
         except Exception:
             if 'w' in locals():
                 try:
                     w.capture_as_image().save(out/(mode+'-timeline-failed-state.png'))
-                    (out/(mode+'-timeline-failure-uia.json')).write_text(json.dumps([{'name':x.window_text(),'type':x.element_info.control_type,'rectangle':str(x.rectangle()),'visible':x.is_visible()} for x in w.descendants() if x.window_text() in ('Start time','Stop time','Move scheduled interval','Save schedule')],indent=2),encoding='utf-8')
+                    (out/(mode+'-timeline-failure-uia.json')).write_text(json.dumps([{
+                        'name':x.window_text(),'type':x.element_info.control_type,'rectangle':str(x.rectangle()),
+                        'visible':x.is_visible(),'enabled':x.is_enabled(),
+                        'selection':tab_state(x) if x.window_text() in ('Schedule','Files in the queue') else None
+                    } for x in w.descendants() if x.window_text() in ('Schedule','Files in the queue','Start hour','End hour','Start time','Stop time','Move scheduled interval','Save schedule')],indent=2),encoding='utf-8')
                 except Exception:pass
             raise
         finally:

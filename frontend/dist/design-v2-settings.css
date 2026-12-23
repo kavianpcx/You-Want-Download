@@ -802,3 +802,12 @@ html[data-interface-design=v2] #settings-screen .appearance-choices{gap:16px}
  }
  html:not([data-interface-design=v2]) #v2-design-picker .v2-design-art{block-size:52px}
 }
+
+/* Pink retains an accent for commands/selection, not every technical label.
+   The neutral body colors below are local to Network explanations. */
+html[data-interface-design=v2][data-theme=cute] #settings-screen [data-setting-group=proxy] :is(.setting-info h2,.v2-setting-cluster-head h3,.next-traffic-profiles h2){color:#f3f1f3}
+html[data-interface-design=v2][data-theme=cute] #settings-screen [data-setting-group=proxy] :is(.setting-info p:not([role=status],.v2-proxy-feedback),.setting-foot,.v2-proxy-configured,.next-traffic-profiles>p,.next-traffic-profiles legend){color:#c9c6cc}
+/* Preserve Original Matrix's compact personality but use comfortably
+   readable settings paragraphs and language chooser text. */
+html[data-theme=matrix]:not([data-interface-design=v2]) #settings-screen :is(.setting-info p,.appearance-field p,.appearance-languages>label){font-size:12px;line-height:1.5;color:var(--text);font-weight:400}
+html[data-theme=matrix]:not([data-interface-design=v2]) #settings-screen :is(.appearance-field legend,.appearance-languages>label:has(input:checked)){color:var(--text)}

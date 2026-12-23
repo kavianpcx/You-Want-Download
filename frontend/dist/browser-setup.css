@@ -149,3 +149,18 @@ html:not([data-interface-design=v2]):is(:not([data-theme]),[data-theme=classic])
  .browser-setup-dialog[data-manual-visible=true] .browser-setup-head{margin:0}
  .browser-setup-dialog[data-manual-visible=true] .browser-setup-stage-list{font-size:11px;gap:2px 10px}
 }
+
+/* Browser setup status is the conclusion; the four independent facts remain
+   available through the keyboard-operable diagnostic disclosure. */
+.browser-setup-stage-details{min-inline-size:0}
+.browser-setup-stage-details>summary{cursor:pointer;width:max-content;max-width:100%;font-size:12px;color:var(--muted);padding-block:3px;line-height:1.4}
+.browser-setup-stage-details>summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:3px}
+.browser-setup-stage-details[open]>.browser-setup-stage-list{margin-block-start:5px}
+html[data-interface-design=v2] .browser-setup-stage-details>summary{color:var(--v2-secondary);font-size:13px;font-weight:400}
+html[data-interface-design=v2] .browser-setup-dialog .browser-setup-picker .select-trigger{min-block-size:40px;height:40px}
+html[data-interface-design=v2] .browser-setup-picker-row{grid-template-columns:minmax(0,1fr) 40px}
+html[data-interface-design=v2] .browser-setup-picker-row #browser-setup-refresh{min-block-size:40px;height:40px;width:40px}
+/* Light mode should dim the page instead of washing it to white, and keep
+   the dialog's elevation proportionate to a desktop utility. Scope narrowly. */
+html[data-theme=light] .browser-setup-dialog.queue-dialog{box-shadow:0 8px 24px rgb(22 31 48 / .16),0 2px 6px rgb(22 31 48 / .08);border:1px solid var(--line)}
+html[data-theme=light] #browser-setup-dialog::backdrop{background:rgb(24 37 60 / .16)}
