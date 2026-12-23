@@ -36,7 +36,10 @@ def run(port):
             ChooseDirectory:async()=>{fixture.folderCalls++;return '/chosen/downloads'},
             ReviewPastedLinks:async text=>{
               fixture.reviews.push(text);
-              if(fixture.reviewLag && text.includes('previous'))await new Promise(r=>setTimeout(r,500));
+              if(fixture.reviewLag && text.includes('previous')){
+                await new Promise(resolve=>{fixture.releasePreviousReview=resolve});
+                fixture.previousReviewReturned=true;
+              }
               const links=text.match(/[a-z]+:\/\/[^\s,()]+/gi)||[];
               return links.map((url,i)=>({url,status:!/^https?:/.test(url)?'invalid':links.indexOf(url)<i?'duplicate':'valid'}));
             },
@@ -45,7 +48,11 @@ def run(port):
               const results = urls.map(url => url.endsWith('one.zip')
                 ? {url,status:'available'} : {url,status:'unknown',reason:'The server did not support HEAD.'});
               for(const [index,row] of results.entries()){
-                await new Promise(r=>setTimeout(r,index===0?100:600));
+                // The UI must genuinely expose the first result and unresolved second
+                // result until the test explicitly releases it. A fixed subsecond
+                // delay is not guaranteed to be observable on a busy runner.
+                if(index>0)await new Promise(resolve=>{fixture.releaseNextCheck=resolve});
+                else await new Promise(r=>setTimeout(r,100));
                 handlers['downloads:pasted-link-checked']?.({index,row});
               }
               return results;
@@ -91,6 +98,9 @@ def run(port):
         expect(dialog.get_by_text("Server replied")).to_be_visible()
         expect(dialog.get_by_text("Checking…",exact=True)).to_be_visible()
         expect(dialog.get_by_text("The file download has not been tested.",exact=False)).to_be_visible()
+        page.wait_for_function("() => typeof fixture.releaseNextCheck==='function'")
+        assert page.evaluate("fixture.downloads.length") == 0
+        page.evaluate("fixture.releaseNextCheck()")
         expect(dialog.get_by_text("Not confirmed")).to_be_visible()
         assert page.evaluate("fixture.checks.map(x=>x.length)") == [2]
         assert page.evaluate("fixture.downloads.length") == 0
@@ -117,11 +127,14 @@ def run(port):
         field = dialog.get_by_role("textbox",name="Links")
         page.evaluate("fixture.reviewLag=true")
         field.fill("https://files.example/previous.zip")
-        page.wait_for_function("() => fixture.reviews.some(x=>x.includes('previous.zip'))")
+        page.wait_for_function("() => typeof fixture.releasePreviousReview==='function'")
         field.fill("https://files.example/current.zip")
-        expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/current.zip")
-        page.wait_for_timeout(500)
-        expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/current.zip")
+        expect(dialog.locator('#paste-rows bdi[title="https://files.example/current.zip"]')).to_have_text('https://files.example/current.zip')
+        page.evaluate("fixture.releasePreviousReview()")
+        page.wait_for_function("() => fixture.previousReviewReturned===true")
+        page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))")
+        expect(dialog.locator('#paste-rows bdi[title="https://files.example/current.zip"]')).to_have_text('https://files.example/current.zip')
+        expect(dialog.locator('#paste-rows bdi[title="https://files.example/previous.zip"]')).to_have_count(0)
         expect(dialog.locator("#add-advanced summary")).to_be_visible()
         dialog.locator("#add-advanced summary").click()
         expect(dialog.get_by_role("textbox",name="Save to")).to_have_value("/downloads")
@@ -136,7 +149,7 @@ def run(port):
         assert req.pop("operationId") and req=={"urls":["https://files.example/current.zip","https://files.example/tool.exe"],"directory":"","hold":False}
         page.keyboard.press("Control+n")
         field.fill("https://files.example/tool.exe")
-        expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/tool.exe")
+        expect(dialog.locator('#paste-rows bdi[title="https://files.example/tool.exe"]')).to_have_text('https://files.example/tool.exe')
         expect(dialog.locator('#add-directory')).to_have_value('/installers')
         dialog.locator("#add-advanced summary").click()
         dialog.locator("#add-filename").fill("renamed.exe")
@@ -158,7 +171,7 @@ def run(port):
         field.focus()
         page.keyboard.press("Control+a")
         page.keyboard.press("Control+v")
-        expect(dialog.locator("#paste-rows bdi")).to_have_text("https://files.example/replacement.oddextension")
+        expect(dialog.locator('#paste-rows bdi[title="https://files.example/replacement.oddextension"]')).to_have_text('https://files.example/replacement.oddextension')
         assert page.evaluate("fixture.clipboardReads") == reads
         # Submit the 200-row batch with a deliberately excluded URL. No HEAD
         # checks are required and no link outside this explicit selection is added.

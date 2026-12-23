@@ -5,7 +5,7 @@ Does not substitute an ordinary direct file for delayed media/provider verificat
 import argparse, ctypes, json, os, stat, subprocess, tempfile, time
 from pathlib import Path
 from hashlib import sha256
-import win32api
+import win32api, win32clipboard, win32con
 from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import clipboard, pick, screen_mode, wait
@@ -81,15 +81,61 @@ def run(exe,out):
                 def activate(w,label,kinds=('Button',)):
                     focus_native(w,label,kinds);send_keys('{ENTER}',pause=.12)
                 def draft(w,url):
+                    # Read the complete URI from the actual Edit control even
+                    # when classification replaces it with a compact filename.
+                    # Filename stem and extension are now independent visual
+                    # nodes and cannot serve as a full URI readback.
+                    before_ids={r['id'] for r in rows()}
+                    requested='/'+url.rsplit('/',1)[1]
+                    def no_admission():
+                        assert {r['id'] for r in rows()}==before_ids,'Unconfirmed direct review changed durable job IDs'
+                        assert not [e for e in server.events if e['path']==requested],'Unconfirmed direct review contacted the source'
+                    def inspect():
+                        if element_visible(w,'Edit link',('Button',)):
+                            return ('compact',None)
+                        field=element_visible(w,'Links',('Edit',))
+                        if field is None:return ('unavailable',None)
+                        try:return ('edit',field.iface_value.CurrentValue)
+                        except Exception:return ('readback-unavailable',None)
+                    def exact_clipboard():
+                        try:
+                            win32clipboard.OpenClipboard(w.handle)
+                            try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==url
+                            finally:win32clipboard.CloseClipboard()
+                        except Exception:return False
+                    def primary_ready():
+                        for label in ('Download now','Add to list'):
+                            control=element_visible(w,label,('Button',))
+                            if control and control.is_enabled():return control
+                        return None
                     activate(w,'Add URL')
-                    clipboard(w,url)
-                    edit=focus_native(w,'Links',('Edit',));send_keys('^v',pause=.12)
-                    wait(lambda:element_visible(w,'Download now',('Button',)) or element_visible(w,'Add to list',('Button',)), 'No direct timing primary action',15)
-                    # Explicit focused paste verification: input is present or
-                    # the resolved review shows the actual fixture filename.
-                    try:value=edit.iface_value.CurrentValue
-                    except Exception:value=''
-                    assert value==url or element_visible(w,url.rsplit('/',1)[1],('Text','DataItem','Group'),True),'URL did not reach actual review'
+                    receipt={'expected_url':url,'attempts':[]}
+                    case.setdefault('review_url_readback',[]).append(receipt)
+                    for attempt in range(2):
+                        no_admission()
+                        blank=focus_native(w,'Links',('Edit',))
+                        assert blank.iface_value.CurrentValue=='','Retry forbidden: exact native entry not demonstrably empty'
+                        clipboard(w,url);wait(exact_clipboard,'Fixture clipboard URI did not match',5)
+                        field=focus_native(w,'Links',('Edit',));assert field.iface_value.CurrentValue==''
+                        send_keys('^v',pause=.12)
+                        deadline=time.monotonic()+4
+                        state=inspect()
+                        while state!=('edit',url) and state[0]!='compact' and time.monotonic()<deadline:
+                            no_admission();time.sleep(.15);state=inspect()
+                        receipt['attempts'].append({'clipboard_exact':True,'native_focus':True,'observed':state})
+                        if state==('edit',url) or state[0]=='compact':break
+                        assert state==('edit',''),'Paste readback unknown/nonempty; refusing duplicate paste'
+                    else:raise AssertionError('Exact focused Links remained empty after two verified clipboard attempts')
+                    no_admission();wait(primary_ready,'No enabled direct timing primary action',15)
+                    if element_visible(w,'Edit link',('Button',)):
+                        activate(w,'Edit link')
+                    entry=focus_native(w,'Links',('Edit',))
+                    actual=entry.iface_value.CurrentValue
+                    assert actual==url,'Reopened direct review URI did not match exactly: '+repr(actual)
+                    receipt['exact_reopened_uri']=actual
+                    send_keys('^{ENTER}',pause=.12)
+                    wait(lambda:element_visible(w,'Edit link',('Button',)) and primary_ready(),'Ctrl+Enter failed to restore compact direct confirmation',10)
+                    no_admission();receipt['ctrl_enter_no_admission']=True
                 def complete(path):
                     return wait(lambda:next((r for r in rows() if r.get('url')==origin+path and r.get('status')=='completed'),None),'Expected durable completed row missing',45)
                 def bytecheck(row,path):

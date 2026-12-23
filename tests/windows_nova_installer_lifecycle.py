@@ -27,7 +27,7 @@ import psutil
 
 from windows_nova_installer_upgrade import (
     BASELINE_EXE_SHA, BASELINE_SETUP_BYTES, BASELINE_SETUP_SHA, BASELINE_VERSION,
-    EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall, shutdown, profile, window_for,
+    EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall, shutdown, window_for,
 )
 from windows_portable_capture import record_region, write_json
 from installer_icon_frames import check_icon_identity, save_icon_sheet
@@ -167,6 +167,7 @@ def shortcut_paths():
 
 def verify_shortcut_targets(target):
     shell,paths=shortcut_paths();receipt={}
+    assert readreg(UNINSTALL,"DesktopShortcut")==1, "Checked desktop shortcut not recorded as installer-owned"
     for label,link in paths.items():
         assert link.is_file(), f"Actual {label} shortcut not created: {link}"
         shortcut=shell.CreateShortcut(str(link))
@@ -571,11 +572,31 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                    registered_default=False, launch_after_finish=False):
     started = time.monotonic()
     launch_env = None
-    if launch_after_finish:
-        profile_root = target.parent / "Finish launch profile"
-        _, launch_env = profile(profile_root)
-    proc = nsis(setup, None if registered_default else target, launch_env)
+    owned_config = None
+    proc = None
     try:
+        if launch_after_finish:
+            # The installer uses native $DESKTOP/$SMPROGRAMS shell folders.
+            # Do NOT change APPDATA/USERPROFILE/LOCALAPPDATA in its environment:
+            # that creates a different, incomplete shell profile from the parent
+            # WScript shortcut verifier and the subsequent native uninstaller.
+            # We only run on a disposable hosted runner. Refuse existing YWD
+            # configuration, and create/delete only this explicitly owned fixture.
+            config = Path(os.environ["APPDATA"])/"YouWantDownload"
+            assert not config.exists(), f"Refusing to overwrite preexisting configuration: {config}"
+            config.mkdir(parents=False,exist_ok=False)
+            owned_config = config
+            (config/"startup-choice-v1").write_text("dismissed\n",encoding="ascii")
+            launch_env = dict(os.environ,WEBVIEW2_USER_DATA_FOLDER=str(target.parent/"Finish launch WebView2"))
+            _,links=shortcut_paths()
+            assert links["desktop"].parent.is_dir(), "Hosted shell desktop is missing"
+            assert links["start"].parent.parent.is_dir(), "Hosted shell Programs is missing"
+            report["checks"]["fresh_shell_identity"]={
+                "actual_profile":os.environ["USERPROFILE"],"actual_appdata":os.environ["APPDATA"],
+                "actual_localappdata":os.environ["LOCALAPPDATA"],
+                "shortcuts":{key:str(value) for key,value in links.items()},
+                "test_owned_config":str(owned_config),"isolated_webview":launch_env["WEBVIEW2_USER_DATA_FOLDER"]}
+        proc = nsis(setup, None if registered_default else target, launch_env)
         desktop = Desktop(backend="win32")
 
         def welcome():
@@ -616,6 +637,10 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
         with record(out, window, scenario):
             if scenario == "candidate-fresh":
                 inspect_welcome_controls(out, report, window, destination, target, scenario)
+                box=button(window,"Create a desktop shortcut").wrapper_object()
+                assert box.get_check_state()==1, "Desktop shortcut option not checked before Install"
+                report["checks"]["fresh_desktop_checked_before_install"]=True
+                capture(out,report,window,"candidate-fresh-desktop-checked-before-install")
             install = button(window, "Install")
             clicked = time.monotonic()
             install.click_input()
@@ -652,6 +677,10 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 if scenario=="candidate-fresh":assert elided,"Long Unicode completion path was not middle-elided"
                 report["checks"][scenario+"-completion-path-readable"] = {"copy_exact":True,"elided":elided,"alignment":baseline}
                 if scenario == "candidate-fresh":
+                    _,links=shortcut_paths()
+                    report["checks"]["fresh_shortcut_observation_before_finish"]={
+                        "desktop_registered":readreg(UNINSTALL,"DesktopShortcut"),
+                        "links":{key:{"path":str(value),"exists":value.is_file()} for key,value in links.items()}}
                     inspect_completion_launch_choice(out, report, window, scenario, launch_after_finish)
             if absent_error:
                 rendered_label(window, absent_error)
@@ -728,9 +757,15 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
         report["checks"][scenario] = dict(exit=rc, startup_to_welcome_seconds=round(visible_time, 3),
             install_to_outcome_seconds=round(outcome_time, 3))
     finally:
-        if proc.poll() is None:
+        if proc is not None and proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=10)
+        if owned_config is not None:
+            shutdown(target/EXE)
+            assert not exact_running_pids(target/EXE), "Unable to stop isolated app before cleanup"
+            # Exact directory this function created only, never a preexisting
+            # profile, and never shell links or user Downloads.
+            shutil.rmtree(owned_config)
 
 
 def ui_uninstall(target, out, report, *, locked_app=False):

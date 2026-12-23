@@ -284,8 +284,8 @@ def run(exe,out):
                         wait(lambda:element_visible(w,'Keep both filenames',('Button',)),'Selected collision inspector did not expose keep-both action',12)
                         activate('Keep both filenames')
                         counts=wait(lambda:element_visible(w,'5 selected · 1 unavailable',('Text','Group','StatusBar'),True),'Unrelated unavailable item blocked valid selections',15)
+                        decision_text=counts.window_text();case.setdefault('decision_resolved',[]).append(decision_text)
                         focus_native(w,'Download 5 now',timeout=25)
-                        case.setdefault('decision_resolved',[]).append(counts.window_text())
                         assert_no_admission(db,download,server)
                     def inspect_video():
                         # Click the visible row body, not the independent checkbox.
@@ -298,6 +298,18 @@ def run(exe,out):
                     r=w.rectangle();movie=evidence/'mixed-review-cancel-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
                         review();assert_no_admission(db,download,server);shot('01-reviewed-no-jobs')
+                        # Retry unavailable discovery with no admission. The known
+                        # missing Commons item must stay unselected and distinct
+                        # from the two selected filename-conflict identities.
+                        activate('Retry unavailable items')
+                        def retry_settled():
+                            action=element_visible(w,'Retry unavailable items',('Button',))
+                            return element_visible(w,'4 ready · 1 needs a decision · 1 unavailable',('Text','Group','StatusBar'),True) if action is not None and action.is_enabled() else None
+                        counts=wait(retry_settled,'Retry did not retain the five selected intentions and one failed discovery',65)
+                        failed=next(c for c in w.descendants(control_type='CheckBox') if 'nonexistent' in c.window_text().lower())
+                        assert not failed.is_enabled() and failed.get_toggle_state()==0
+                        assert not native_control(w,'Download 5 now',('Button',)).is_enabled()
+                        assert_no_admission(db,download,server);case['failed_discovery_retry']=counts.window_text();shot('01b-failed-discovery-retried')
                         choose_destination();assert not list(other.iterdir())
                         activate('Back to links');assert_no_admission(db,download,server);assert not list(other.iterdir())
                         send_keys('{ESC}',pause=.12)
@@ -377,17 +389,48 @@ def run(exe,out):
                         case['planned_media_output']=planned.window_text()
                         assert_destination()
                         shot('02a-original-output-preview')
-                        focus_native(w,'Download 5 now',timeout=40)
+                        native_control(w,'Download 5 now',('Button',),40)
                         assert_no_admission(db,download,server);assert not list(other.iterdir());shot('02-final-confirmation')
-                        focus_native(w,'Download 5 now');assert_destination();send_keys('{ENTER}',pause=.12)
-                        trace=[]
+                        assert_destination()
+                        # The prior exact binary's before/timeout screenshots both
+                        # show the unchanged enabled confirmation with zero history
+                        # after UIA SetFocus + injected Enter. Do not retry an
+                        # ambiguous admission. In this focused native mouse test,
+                        # reacquire the visible exact enabled button, verify its
+                        # rectangle and foreground window, then click once.
+                        button=native_control(w,'Download 5 now',('Button',),25)
+                        rect=button.rectangle();frame=w.rectangle()
+                        assert button.is_enabled() and button.is_visible()
+                        assert frame.left<=rect.left<rect.right<=frame.right and frame.top<=rect.top<rect.bottom<=frame.bottom
+                        center=((rect.left+rect.right)//2,(rect.top+rect.bottom)//2)
+                        w.set_focus();assert user32.GetForegroundWindow()==w.handle
+                        # UIA center hit check is recorded, not silently trusted
+                        # as a click acknowledgement.
+                        try:
+                            over=desk.from_point(*center)
+                            hit={'name':over.window_text(),'type':over.element_info.control_type}
+                        except Exception as exc:hit={'uia_hit_unavailable':str(exc)}
+                        case['confirmation_activation']={'method':'single native pointer click','label':button.window_text(),'point':center,'rect':[rect.left,rect.top,rect.right,rect.bottom],'uia_hit':hit}
+                        assert_no_admission(db,download,server);assert not list(other.iterdir())
+                        mouse.click(coords=center)
+                        trace=[];case['transitions']=trace
                         def complete():
                             rows=read_shared_json(db)['items']
                             observed=[(row.get('id'),row.get('status'),row.get('downloaded')) for row in rows]
-                            if not trace or trace[-1]!=observed:trace.append(observed)
+                            if not trace or trace[-1]!=observed:
+                                trace.append(observed)
+                                case['latest_rows']=[{'id':row.get('id'),'status':row.get('status'),'downloaded':row.get('downloaded'),'url':row.get('url'),'error':row.get('error')} for row in rows]
                             if len(rows)>5:raise AssertionError('Multiple jobs from one confirmation')
                             if len(rows)==5 and all(row['status']=='completed' for row in rows):return rows
                             return None
+                        # First prove actual acceptance; if it is absent, capture current
+                        # button/status/UI and DB state rather than a blind second click.
+                        def acknowledged():
+                            rows=read_shared_json(db)['items']
+                            complete()
+                            return len(rows)>0 or element_visible(w,'downloads accepted',('Text','Group','StatusBar'),True)
+                        wait(acknowledged,'Single confirmation showed no UI or history acknowledgement',20)
+                        shot('02b-confirmation-acknowledged')
                         rows=wait(complete,'Five independently selected jobs did not finish',100)
                         assert all(len(sample)<=5 for sample in trace),'Transient duplicate history rows'
                         case['transitions']=trace
@@ -412,7 +455,12 @@ def run(exe,out):
                     case['restart_exact_ids_and_hashes']=True
                     shot('04-restart-completed-history')
                 except Exception as exc:
-                    case.update(status='failed',error=str(exc));write_json(out/'run-notes.json',report)
+                    case.update(status='failed',error=str(exc),server_events=list(server.events))
+                    try:
+                        case['failure_history']=read_shared_json(db).get('items',[])
+                        case['failure_destination_files']=[p.name for p in other.iterdir()]
+                    except Exception as diagnostic:case['failure_diagnostic_error']=str(diagnostic)
+                    write_json(out/'run-notes.json',report)
                     if 'w' in locals():
                         try:shot('failure')
                         except Exception:pass

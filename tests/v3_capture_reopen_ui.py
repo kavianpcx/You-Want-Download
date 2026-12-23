@@ -33,7 +33,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=ROOT/'frontend/
    p.evaluate("document.querySelector('#add-dialog').close()")
    p.get_by_role('button',name='1 browser import waiting — Review').click()
    expect(d.get_by_role('heading',name='Import download')).to_be_visible()
-   expect(d.locator('#paste-rows bdi').first).to_have_text('https://files.example/pending.zip')
+   expect(d.locator('#paste-rows bdi[title="https://files.example/pending.zip"]')).to_have_text('https://files.example/pending.zip')
    d.locator('#paste-start').click();expect(d).not_to_be_visible()
    p.evaluate("window.openYwdCapturedLink(capture('pending'))");expect(d).not_to_be_visible()
    assert p.evaluate('cancelled')==['first'] and p.evaluate('confirmed')==['pending']

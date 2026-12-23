@@ -1,0 +1,264 @@
+name: P8 exact-byte targeted QA recovery (no publication)
+on:
+  push:
+    branches: ['qa/ywd-v062-p8-exact-recheck']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  renderer-recovery:
+    name: P8 exact source renderer recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python -m pip install --disable-pip-version-check playwright==1.55.0 pillow==11.3.0
+          python -m playwright install --with-deps chromium
+      - name: Only impacted selectors and renderer tail
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          export CHROMIUM="$CHROMIUM_EXECUTABLE"
+          python tests/p8_timed_traffic_locator_contract.py
+          python tests/p8_mixed_decision_ui.py
+          python tests/v3_capture_reopen_ui.py
+          python tests/everyday_ui_smoke.py
+          python tests/pasted_links_ui_smoke.py
+          python tests/queue_import_ui_smoke.py
+          python tests/nova_queue_overview_ui.py
+          python tests/design_v2_downloads.py
+          python tests/refine_shell_ui.py
+          P8_FORCED_COLORS_OUT=p8-renderer-proof/forced-colors python tests/p8_forced_colors_ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p8-source-recheck-renderer-evidence
+          path: p8-renderer-proof/
+          if-no-files-found: warn
+          retention-days: 7
+  native:
+    name: Exact packaged native UI evidence (${{ matrix.lane }})
+
+    runs-on: windows-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [direct-timing, keyboard-locale, next, mixed-review]
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: release
+          run-id: 51397463343
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the exact same-run candidate receipt
+        shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.2 aaa364375cc77af1c14563cbd1a9ba7acfa8a8cf 51397463343
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect candidate bytes' }
+      - name: Prepare exact portable for native QA
+        id: nova-native-ready
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
+          $exe = 'nova-native/exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item "release/You-Want-Download-$env:VERSION-Portable.exe" $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii nova-native/exact/SHA256SUMS.txt
+          if ($sum -ne "2de26d30a16186f42869558942cef5d703e41b11fc26b57b7bfe15f4eed45d6c") { throw "P8 portable hash mismatch" }
+          "aaa364375cc77af1c14563cbd1a9ba7acfa8a8cf" | Set-Content -Encoding ascii nova-native/exact/COMMIT.txt
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=aaa364375cc77af1c14563cbd1a9ba7acfa8a8cf"
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Could not provision isolated headed Chromium' }
+          Expand-Archive -Path "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip" -DestinationPath nova-native/extension-dist
+      - name: Verify next-generation native workflows in both interfaces
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'next' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_next_generation_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Next-Generation
+          }
+      - name: Native mixed URL review cancel and actual five-file admission in both interfaces
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'mixed-review' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_v061_mixed_review.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Mixed-Review
+          }
+      - name: Native Add URL Download now and Add to list restart / same-record Start
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'direct-timing' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_v3_direct_timing.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Direct-Timing
+          }
+      - name: Packaged keyboard focus and actual Persian layout in both shells
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'keyboard-locale' }}
+        shell: pwsh
+        run: |
+          python tests/windows_p8_keyboard_locale.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Keyboard-Locale
+          if ($LASTEXITCODE -ne 0) { throw 'Native keyboard locale verification failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p8-recheck-native-${{ matrix.lane }}
+          path: nova-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7
+
+  interactive-lifecycle:
+    name: Exact candidate installer, rollback, v0.6.1 upgrade, protected cleanup
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: candidate-distribution
+          run-id: 51397463343
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision installer QA
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Verify the public v0.6.1 baseline and run real exact candidate lifecycle
+        shell: pwsh
+        env:
+          YWD_QA_BASELINE: 0.6.1
+          YWD_QA_CANDIDATE_VERSION: 0.6.2
+          PYTHONUTF8: '1'
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.2 aaa364375cc77af1c14563cbd1a9ba7acfa8a8cf 51397463343
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.1-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.1/You-Want-Download-0.6.1-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '409cec0343f5918d529e86f5d5a28ea7493cdb36da9222d6ce8ad6cf3048f644' -or (Get-Item $baseline).Length -ne 7308644) { throw 'Published .1 baseline changed or unavailable' }
+          python tests/windows_nova_installer_lifecycle.py --baseline $baseline --setup candidate-distribution/You-Want-Download-0.6.2-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.2-Portable.exe --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Native installer lifecycle failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p8-recheck-installer-lifecycle
+          path: evidence
+          if-no-files-found: warn
+  native-playlist-fixture:
+    name: Actual packaged playlist review and exact fixture outputs (Original and Premium V2)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Save revised test-only UIA harness
+        shell: pwsh
+        run: |
+          Copy-Item tests/windows_p8_playlist_fixture_qa.py "$env:RUNNER_TEMP/windows_p8_playlist_fixture_qa.py"
+      - uses: actions/checkout@v4
+        with:
+          ref: aaa364375cc77af1c14563cbd1a9ba7acfa8a8cf
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prove fixture disabled in ordinary build and verify real tagged admission
+        shell: pwsh
+        run: |
+          go test -count=1 -run '^TestPlaylistQAFixtureAbsentFromOrdinaryBuild$' ./internal/media
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture exposure guard failed' }
+          go test -tags ywd_playlist_qa -count=1 -run '^TestPlaylistQAFixtureRealAdmission$' -v .
+          if ($LASTEXITCODE -ne 0) { throw 'Tagged deterministic admission failed' }
+      - name: Build non-distributable native fixture executable from exact source
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails install failed' }
+          go build -mod=readonly -trimpath -ldflags '-s -w' -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Embedded browser helper build failed' }
+          $ldflags = "-X main.Version=$env:VERSION"
+          wails build -platform windows/amd64 -webview2 embed -tags ywd_playlist_qa -o YWD-P8-Playlist-Fixture.exe -ldflags $ldflags
+          if ($LASTEXITCODE -ne 0) { throw 'Tagged fixture package build failed' }
+          New-Item -ItemType Directory -Force playlist-qa/exact,playlist-qa/evidence | Out-Null
+          # Local name retained only for shared evidence-receipt utility.
+          # Never publish, upload, or copy this executable into release/.
+          $name = 'YWD-Premium-V2-Portable-QA.exe'
+          $exe = "playlist-qa/exact/$name"
+          Copy-Item build/bin/YWD-P8-Playlist-Fixture.exe $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  $name" | Set-Content -Encoding ascii playlist-qa/exact/SHA256SUMS.txt
+          git rev-parse HEAD | Set-Content -Encoding ascii playlist-qa/exact/COMMIT.txt
+          if ((Get-Content playlist-qa/exact/COMMIT.txt -Raw).Trim() -ne "aaa364375cc77af1c14563cbd1a9ba7acfa8a8cf") { throw 'Unexpected fixture build source' }
+          $buildInfo = go version -m $exe
+          if (-not ($buildInfo -match 'ywd_playlist_qa')) { throw 'QA build tag missing' }
+          $buildInfo | Set-Content -Encoding utf8 playlist-qa/evidence/fixture-build-provenance.txt
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=aaa364375cc77af1c14563cbd1a9ba7acfa8a8cf"
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+      - name: Provision native pointer, keyboard, capture and actual stream inspection
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture QA dependencies missing' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue) -or -not (Get-Command ffprobe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Exercise one/two videos, ambiguous watch, large playlists, retry, cancellation, exact selected formats and restart
+        shell: pwsh
+        run: |
+          Copy-Item "$env:RUNNER_TEMP/windows_p8_playlist_fixture_qa.py" tests/windows_p8_playlist_fixture_qa.py
+          ./tests/nova_windows_isolated_native.ps1 -Executable playlist-qa/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_p8_playlist_fixture_qa.py playlist-qa/exact/YWD-Premium-V2-Portable-QA.exe --out playlist-qa/evidence
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p8-recheck-playlist-fixture-evidence
+          path: playlist-qa/evidence/
+          if-no-files-found: warn
+          retention-days: 7
