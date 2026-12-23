@@ -118,12 +118,17 @@ def checkbox(w,n,enabled=None,checked=None,timeout=25):
         return c
     return wait(match,'Checkbox '+name+' not in expected state',timeout)
 def native_selection_count(w):
-    # A row can move offscreen after applying a filter; this summary counts
-    # the complete selection including hidden rows. Never infer from focus.
-    labels=read_uia(lambda:[x.window_text() for x in w.descendants() if x.is_visible() and x.element_info.control_type in TEXT])
-    counts={int(m.group(1).replace(',','')) for text in labels if (m:=re.search(r'(?<![\d,])([\d,]+) selected(?:\s*·|$)',text))}
-    assert len(counts)==1,('Native selection count ambiguous',counts,labels[:70])
-    return counts.pop()
+    # WebView2 can expose only a partial AX tree during a legitimate
+    # retry/validation rebuild. Wait for the selection summary to exist;
+    # never infer the count from the focused inspector or accept two counts.
+    labels=[]
+    def count():
+        nonlocal labels
+        labels=read_uia(lambda:[x.window_text() for x in w.descendants() if x.is_visible() and x.element_info.control_type in TEXT])
+        counts={int(m.group(1).replace(',','')) for text in labels if (m:=re.search(r'(?<![\d,])([\d,]+) selected(?:\s*·|$)',text))}
+        assert len(counts)<=1,('Native selection count ambiguous',counts,labels[:70])
+        return (counts.pop(),) if counts else None
+    return wait(count,'Native selection summary did not settle',15)[0]
 def checkbox_states(w):
     return read_uia(lambda:{c.window_text():c.get_toggle_state() for c in w.descendants(control_type='CheckBox') if c.window_text().startswith('Select QA track ')})
 def exact_pointer(w,name,kind,timeout=12,alternate_hit=None):
@@ -377,8 +382,14 @@ def two_selected(w,app,shot,cancel):
     proof=focus_row(w,3)
     app.trace.append({'retry_inspector_pointer':proof,'item':3,'remaining_selected':native_selection_count(w)})
     activate(w,'Retry')
+    # The recovered checkbox can become enabled one frame before the
+    # toolbar returns to the native accessibility tree. Require both the
+    # exact hidden selection disclosure and recovered unchecked item.
     checkbox(w,3,True,False,30)
+    summary(w,'2 selected · 2 hidden selected')
     assert native_selection_count(w)==2
+    checkbox(w,3,True,False)
+    app.trace.append({'retry_settled':True,'item':3,'selected_count':2,'hidden_selected_count':2,'recovered_unselected':True})
     edit(w,'Filter media batch results','QA track 0002')
     checkbox(w,2,True,True);visible(w,'QA track 0002.mp4',TEXT,True)
     edit(w,'Filter media batch results','QA track 0007')
@@ -431,13 +442,13 @@ def verify_outputs(app,ffprobe):
     assert payloads and {s.split('\t')[1] for s in payloads}=={f'https://ywd-playlist-fixture.invalid/track/000002.mp4',f'https://ywd-playlist-fixture.invalid/track/000007.webm'}
     return result
 
-def run(exe,out,shells=('original','v2')):
+def run(exe,out,shells=('original','v2'),ten_item_only=False):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise RuntimeError('Disposable hosted Windows required')
     commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
     build_info=subprocess.check_output(['go','version','-m',str(exe)],text=True)
     assert 'ywd_playlist_qa' in build_info,'Ordinary package cannot run a deterministic provider fixture test'
     (out/'fixture-build-info.txt').write_text(build_info)
-    report={'source_commit':commit,'fixture_portable_sha256':sha,'build_tag':'ywd_playlist_qa','fixture_only':True,'live_youtube_verified':False,'method':'Actual native Wails UI Automation pointer/keyboard and Go engine with deterministic metadata and exact-host in-memory synthetic HTTP payloads; not a public binary or live provider claim.', 'requested_shells':list(shells),'cases':{}}
+    report={'source_commit':commit,'fixture_portable_sha256':sha,'build_tag':'ywd_playlist_qa','fixture_only':True,'live_youtube_verified':False,'method':'Actual native Wails UI Automation pointer/keyboard and Go engine with deterministic metadata and exact-host in-memory synthetic HTTP payloads; not a public binary or live provider claim.', 'requested_shells':list(shells),'scope':'ten-item-cancel-confirm-restart-only' if ten_item_only else 'full-native-routes-and-ten-item-admission','cases':{}}
     user32=ctypes.windll.user32;prior=screen_mode(prefer_large=True)
     taskbar=user32.FindWindowW('Shell_TrayWnd',None);hide=bool(taskbar and user32.IsWindowVisible(taskbar))
     if hide:user32.ShowWindow(taskbar,0)
@@ -452,8 +463,9 @@ def run(exe,out,shells=('original','v2')):
                 try:
                     w=app.connect()
                     shot=lambda name:app.shot(name,evidence,manifest,shell)
-                    common_routes(w,app,shot)
-                    large_routes(w,app,shot)
+                    if not ten_item_only:
+                        common_routes(w,app,shot)
+                        large_routes(w,app,shot)
                     r=app.w.rectangle();movie=evidence/'actual-10-item-cancel-and-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
                         two_selected(w,app,shot,True)
@@ -465,7 +477,7 @@ def run(exe,out,shells=('original','v2')):
                     actual=verify_outputs(app,ffprobe)
                     assert actual==receipt,'Restart altered IDs, positions or final files'
                     shot('10-restart-completed')
-                    case.update(status='pass',native_ui_trace=app.trace,routes=['single video','two independent','watch plus explicit playlist','playlist only 10/100/1000'],selected_source_order=[2,7],acceptance_receipt_order=admission_order,outputs=receipt,exact_job_count=2,zero_preconfirmation_payloads=True,retry_without_reselection=True,restart_preserved=True)
+                    case.update(status='pass',native_ui_trace=app.trace,routes=['playlist only 10: cancel, retry, confirm, restart'] if ten_item_only else ['single video','two independent','watch plus explicit playlist','playlist only 10/100/1000'],selected_source_order=[2,7],acceptance_receipt_order=admission_order,outputs=receipt,exact_job_count=2,zero_preconfirmation_payloads=True,retry_without_reselection=True,restart_preserved=True)
                 except Exception as exc:
                     case.update(status='failed',error=str(exc),native_ui_trace=app.trace)
                     try:case['uia']=[(c.element_info.control_type,c.window_text()) for c in app.w.descendants() if c.is_visible() and c.window_text()][:180]
@@ -480,5 +492,6 @@ def run(exe,out,shells=('original','v2')):
         if prior:win32api.ChangeDisplaySettings(prior,0)
         write_json(out/'run-notes.json',report)
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--shell',choices=('original','v2'));a=p.parse_args()
-    run(a.exe.resolve(strict=True),a.out.resolve(),(a.shell,) if a.shell else ('original','v2'))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--shell',choices=('original','v2'));p.add_argument('--ten-item-only',action='store_true',help='Focused fresh-profile native ten-item cancellation/admission/restart; do not repeat already verified routing and 100/1000 enumeration');a=p.parse_args()
+    if a.ten_item_only and not a.shell:p.error('--ten-item-only requires --shell')
+    run(a.exe.resolve(strict=True),a.out.resolve(),(a.shell,) if a.shell else ('original','v2'),a.ten_item_only)
