@@ -226,7 +226,9 @@ def report_benchmark(args):
             return None
 
     result = {
-        "schema": 1, "candidate_commit": args.candidate_commit, "public_tag": args.baseline_tag,
+        "schema": 1, "candidate_commit": args.candidate_commit, "baseline_label": args.baseline_tag,
+        "baseline_kind": args.baseline_kind, "public_tag": args.baseline_tag if args.baseline_kind == "public" else None,
+        "legacy_metric_key_note": "public denotes the baseline executable in paired samples; it is not a public release when baseline_kind=candidate.",
         "binary_sha256": hashes, "fixture_history_rows": args.dataset, "design": args.design,
         "setup": {
             "runner": os.environ.get("ImageOS"), "runner_image": os.environ.get("ImageVersion"),
@@ -244,7 +246,7 @@ def report_benchmark(args):
             "confidence": "descriptive paired bootstrap percentile interval and two-sided exact sign test",
         },
         "limits": [
-            "The public app's normal launch-time update check is not modified; settling begins only after UI readiness and exceeds the updater manifest timeouts.",
+            "The baseline app's normal launch-time update check is not modified; settling begins only after UI readiness and exceeds the updater manifest timeouts.",
             f"Only {args.design} warm process-tree CPU and memory on this hosted runner; not cold startup, energy, graphics, whole-system usage, or a physical PC.",
             "CPU sampling uses cumulative counters for stable observed process identities. A process entirely between snapshots is unobservable.",
             "Confidence estimates from this workload’s limited paired samples are coarse and do not establish equivalence or causal attribution.",
@@ -387,6 +389,7 @@ def main():
     parser.add_argument("--candidate", required=True, type=lambda s: Path(s).resolve(strict=True))
     parser.add_argument("--baseline-sha256", default=PUBLIC_SHA)
     parser.add_argument("--baseline-tag", default=PUBLIC_TAG)
+    parser.add_argument("--baseline-kind", choices=["public", "candidate"], default="public")
     parser.add_argument("--candidate-commit", required=True)
     parser.add_argument("--candidate-sha256", required=True)
     parser.add_argument("--design", choices=["original", "v2"], default="v2")

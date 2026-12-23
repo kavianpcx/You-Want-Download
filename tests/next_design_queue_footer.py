@@ -22,6 +22,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'fronten
             panel=page.locator('#queue-schedule-panel');expect(panel).to_be_visible();scroller=panel.locator('.v2-queue-schedule-scroll');expect(scroller).to_be_visible()
             # Keep current state; open repeat/timeline to exercise the tall form.
             page.locator('#queue-mode-repeat').check();page.locator('#queue-start-enabled').check();page.locator('#queue-end-enabled').check()
+            first_day=page.locator('.scheduler-weekdays input').first
+            if not first_day.is_checked():first_day.check(force=True)
             for offset in (0,10000):
                 scroller.evaluate('(e,offset)=>e.scrollTop=offset',offset)
                 for name in ('#queue-set','#queue-clear'):

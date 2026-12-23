@@ -272,7 +272,14 @@ def run(exe, out, commit):
                 else: row=pick(w,ARCHIVE,('Button',),True,8).parent()
                 right_edge(row)
                 try:
-                    result=menu_in_client(('Download properties…',) if child else ('Resume selected','Remove selected…'))
+                    if child: result=menu_in_client(('Download properties…',))
+                    else:
+                        # Two live children may still be transferring. The
+                        # parent menu reports the actual eligible subset,
+                        # rather than falsely promising to resume every part.
+                        resume=[x.window_text() for x in w.descendants(control_type='MenuItem') if x.is_visible() and x.window_text().startswith('Resume ')]
+                        assert len(resume)==1 and (resume[0]=='Resume selected' or __import__('re').fullmatch(r'Resume [1-9][0-9]* of 13',resume[0])),resume
+                        result=menu_in_client((resume[0],'Remove selected…'))
                     if not child:
                         leaked=[x for x in w.descendants(control_type='MenuItem')
                                 if x.is_visible() and x.window_text()=='Download properties…']

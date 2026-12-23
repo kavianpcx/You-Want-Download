@@ -7,11 +7,12 @@
  const split=document.createElement('span');split.style.cssText='position:relative;display:inline-flex;gap:2px';primary.before(split);split.append(primary);
  const timingArrow=document.createElement('button');timingArrow.type='button';timingArrow.className='secondary';timingArrow.textContent='▾';timingArrow.setAttribute('aria-label','Choose download timing');timingArrow.setAttribute('aria-expanded','false');
  const timingMenu=document.createElement('div');timingMenu.hidden=true;timingMenu.setAttribute('role','menu');timingMenu.style.cssText='position:absolute;z-index:10;bottom:calc(100% + 6px);right:0;min-width:170px;display:none;background:var(--panel,#182332);border:1px solid #6b7890;border-radius:6px;padding:4px';
+ timingArrow.style.minWidth='32px';
  const closeTiming=()=>{timingMenu.hidden=true;timingMenu.style.display='none';timingArrow.setAttribute('aria-expanded','false')};
  for(const [mode,label] of [['start','Download now'],['list','Add to list'],['queue','Add to queue']]){const b=document.createElement('button');b.type='button';b.className='secondary';b.style.cssText='display:block;width:100%;margin:2px 0';b.textContent=label;b.setAttribute('role','menuitemradio');b.dataset.timing=mode;b.onclick=()=>{timing=mode;withQueue.checked=mode==='queue';closeTiming();sync();if(mode==='queue'){const toggle=document.querySelector('.v2-review-settings-toggle');if(!picker.getClientRects().length&&toggle?.getClientRects().length&&toggle.getAttribute('aria-expanded')!=='true')toggle.click();if(!picker.disabled&&picker.getClientRects().length)picker.focus();else if(!toggle?.getClientRects().length)primary.focus()}else primary.focus()};timingMenu.append(b)}
  timingArrow.onclick=()=>{if(!timingMenu.hidden){closeTiming();return}timingMenu.hidden=false;timingMenu.style.display='block';timingArrow.setAttribute('aria-expanded','true');timingMenu.querySelector('[data-timing="'+timing+'"]').focus()};
- timingMenu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeTiming();timingArrow.focus()}else if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();const a=[...timingMenu.children];a[(a.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus()}});
- split.append(timingArrow,timingMenu);withQueue.closest('label').hidden=true;
+ timingMenu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeTiming();timingArrow.focus()}else if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();const a=[...timingMenu.children];a[e.key==='Home'?0:e.key==='End'?a.length-1:(a.indexOf(document.activeElement)+(e.key==='ArrowDown'?1:-1)+a.length)%a.length].focus()}});
+ split.append(timingArrow,timingMenu);withQueue.closest('label').hidden=true;document.addEventListener('pointerdown',e=>{if(!split.contains(e.target))closeTiming()});
  const picker=byId('queue-picker'), queueHint=byId('queue-hint'), cancel=byId('cancel'), feedback=byId('feedback');
  let directory='', busy=false,mounting=true,closed=false,queueEntries=[];
  window.addEventListener('pagehide',()=>{closed=true;},{once:true});
@@ -40,6 +41,9 @@
      e.row.hidden=e.filtered||Boolean(e.group?.collapsed);
      if(e.filtered)hidden++
    }
+   const tiny=entries.length<=2&&!hidden;
+   const filters=document.querySelector('.review-filters');if(filters)filters.hidden=singleDirect||tiny;
+   const filterToggle=document.querySelector('.v2-review-filter-toggle');if(filterToggle)filterToggle.hidden=singleDirect||tiny;
    byId('hidden-count').textContent=hidden?(sizeSummary?
      window.ywdNativeReviewV2.count(hidden===1?'{n} link hidden':'{n} links hidden',hidden):
      hidden+' link'+(hidden===1?'':'s')+' hidden'):'';
@@ -132,7 +136,7 @@
  try {
    if(!api)throw Error('Open this review from the desktop app.');
    const model=await api.Review();timing=model.defaultTiming==="list"?"list":"start";
-   const capture=Boolean(model.captureId);if(capture){captureSize=Number(model.captureLength)||0;byId('capture-priority-field').hidden=false;document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Confirm destination, queue and priority. Cancel leaves this download unstarted.'}
+   const capture=Boolean(model.captureId);if(capture){captureSize=Number(model.captureLength)||0;byId('capture-priority-field').hidden=false;document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Cancel leaves this download unstarted.'}
    if (['cinema','light','cute','black','matrix'].includes(model.theme)) document.documentElement.dataset.theme=model.theme;
    singleDirect=model.links.length===1&&(capture||linkKind(model.links[0])==='file');
    document.documentElement.dataset.reviewMode=singleDirect?'single':'batch';
@@ -148,7 +152,7 @@
      label.className='review-search-original';search.setAttribute('aria-label','Search in links');label.append(search);
      document.querySelector('.review-list').prepend(label);
    }
-   if(capture){document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Confirm destination, queue and priority. Cancel leaves this download unstarted.'}
+   if(capture){document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Cancel leaves this download unstarted.'}
    if(model.links.length>32)await yieldForPaint();
    const fragment=document.createDocumentFragment();
    let sliceStart=performance.now();
@@ -188,12 +192,12 @@
        badge.dataset.kind=archive?'archive':executable?'program':picture?'image':/^(mp4|mkv|mov|avi|webm|mp3|wav|flac)$/.test(ext)?'media':ext==='pdf'?'pdf':'file';
        badge.textContent=ext.toUpperCase()||'FILE';format.append(badge);
      }else format.textContent=ext.toUpperCase()||'FILE';
-     const size=cell('file-size');size.textContent='Unknown';size.title='Size is not requested before you confirm the download.';
-     if(captureSize){size.textContent=sizeText(captureSize);size.title='Reported size from the anonymous download check.';}
-     const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
+     const size=cell('file-size');size.textContent='Unknown';size.title='Size unknown';
+     if(captureSize){size.textContent=sizeText(captureSize);size.title='Reported size';}
+     const link=document.createElement('span');link.className='link';const safe=new URL(url);link.textContent=safe.hostname;link.title=safe.hostname+safe.pathname+(safe.search?'?…':'');
      cell('source-cell').append(link);
      if(modern||singleDirect){
-       if(!captureSize)size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';
+       if(!captureSize)size.textContent=singleDirect?'Size unknown':'Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';
        const identity=document.createElement('span');identity.className=modern?'v2-review-identity':'single-review-identity';
        // Keep the source-cell node for Original; V2 displays source metadata with file identity.
        const source=link.cloneNode(true);identity.append(file,source);label.append(identity);
@@ -225,19 +229,27 @@
    if(capture)byId('capture-browser-fallback').onclick=async()=>{if(busy)return;busy=true;sync();try{await api.ReleaseCapture();await api.Close()}catch(e){feedback.textContent=String(e?.message||e);busy=false;sync()}};
    const folderLabel=byId('directory');
    const savedFolder=model.directory||'Default download folder';
-   if(singleDirect&&window.ywdFolderOrganization){
+   const shortenFolder=path=>path.length<=48?path:path.slice(0,20)+'…'+path.slice(-25);
+   const fullFolder=()=>organization?.mode.value!=='direct'&&organization?.value()?organization.value():(directory||savedFolder);
+   folderLabel.tabIndex=0;
+   folderLabel.addEventListener('focus',()=>folderLabel.textContent=fullFolder());
+   folderLabel.addEventListener('blur',()=>folderLabel.textContent=shortenFolder(fullFolder()));
+   const copy=document.createElement('button');copy.type='button';copy.className='secondary review-copy-path';copy.textContent='Copy path';copy.onclick=async()=>{try{const path=fullFolder();if(window.runtime?.ClipboardSetText){if(await window.runtime.ClipboardSetText(path)===false)throw Error()}else await navigator.clipboard.writeText(path);feedback.textContent='Path copied.'}catch{feedback.textContent='Could not copy the path.'}};
+   folderLabel.parentElement.append(copy);
+   copy.hidden=true;
+   if(window.ywdFolderOrganization){
      organization=window.ywdFolderOrganization.make(
        ()=>directory||model.directory||'',
-       ()=>capture&&byId('capture-filename').value.trim()||model.previewNames[0]||'',
-       sync
+       ()=>singleDirect&&(capture&&byId('capture-filename').value.trim()||model.previewNames[0])||'',
+       ()=>{paintFolder();sync()}
      );
-     document.querySelector('.review-destination .destination').after(organization.row);
+     const options=document.createElement('details');options.className='review-folder-options';const summary=document.createElement('summary');summary.textContent='Folder options';options.append(summary,organization.row,copy);copy.hidden=false;document.querySelector('.review-destination .destination').after(options);
      if(capture)byId('capture-filename').addEventListener('input',()=>{organization.render();sync()});
    }
    function paintFolder(){
-     folderLabel.textContent=directory||savedFolder;
+     folderLabel.textContent=document.activeElement===folderLabel?fullFolder():shortenFolder(fullFolder());
+     folderLabel.title=fullFolder();folderLabel.setAttribute('aria-label',fullFolder());
      organization?.render();
-     if(modern)folderLabel.title=directory||model.directory||'';
      if(capture){
        byId('capture-folder-reset').hidden=!directory;
        byId('capture-folder-policy').textContent=directory?'Custom folder for this download only.':'Use the saved download folders unless you choose another folder.';

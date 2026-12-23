@@ -1,10 +1,14 @@
 package media
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -632,5 +636,191 @@ func TestBatchTimingVerifiedPublisherOnlyAndStableEntryOperation(t *testing.T) {
 	second, e := b.Confirm(req, func(BatchAdmission) (string, error) { t.Fatal("repeat submitted"); return "", nil })
 	if e != nil || !reflect.DeepEqual(receipt, second) {
 		t.Fatal(second, e)
+	}
+}
+
+func TestBatchPlanTokenRejectsChangedSelectionAndReplay(t *testing.T) {
+	b := resolvedFixtureBatch(t, "one", "two")
+	req := BatchRequest{Choices: []BatchChoice{{ID: "item-1", FormatID: "video"}, {ID: "item-2", FormatID: "video"}}, Directory: t.TempDir()}
+	rows, err := b.PreviewRequest(req)
+	if err != nil || len(rows) != 2 || rows[0].PlanToken == "" || rows[0].PlanToken != rows[1].PlanToken {
+		t.Fatal(rows, err)
+	}
+	req.PlanToken = rows[0].PlanToken
+	calls := 0
+	accept := func(a BatchAdmission) (string, error) { calls++; return fmt.Sprintf("job-%d", calls), nil }
+	changed := req
+	changed.Choices = changed.Choices[:1]
+	if _, err = b.Confirm(changed, accept); err == nil || calls != 0 {
+		t.Fatal("stale selection was admitted", calls, err)
+	}
+	changed = req
+	changed.Hold = true
+	if _, err = b.Confirm(changed, accept); err == nil || calls != 0 {
+		t.Fatal("stale timing was admitted", calls, err)
+	}
+	changed = req
+	changed.Priority = "high"
+	if _, err = b.Confirm(changed, accept); err == nil || calls != 0 {
+		t.Fatal("stale policy was admitted", calls, err)
+	}
+	receipts, err := b.Confirm(req, accept)
+	if err != nil || calls != 2 || len(receipts) != 2 {
+		t.Fatal(receipts, err, calls)
+	}
+	same, err := b.Confirm(req, accept)
+	if err != nil || calls != 2 || !reflect.DeepEqual(same, receipts) {
+		t.Fatal(same, err, calls)
+	}
+	if _, err = b.Confirm(changed, accept); err == nil || calls != 2 {
+		t.Fatal("different request replayed old receipt", err, calls)
+	}
+}
+func TestBatchRetryBeforeSubmissionRetainsReadySiblingAndID(t *testing.T) {
+	links := []string{batchLink("ready"), batchLink("failed")}
+	batch, err := NewBatch(links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolver := batchFixtureResolver(t)
+	batch.Start(context.Background(), func(ctx context.Context, raw string) (Result, error) {
+		if raw == links[1] {
+			return Result{}, errors.New("fixture offline")
+		}
+		return resolver.Resolve(ctx, raw)
+	}, nil)
+	batch.Wait()
+	retry, err := batch.Retry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	retry.Start(context.Background(), func(ctx context.Context, raw string) (Result, error) {
+		calls++
+		if raw != links[1] {
+			t.Fatal("already ready sibling reinspected")
+		}
+		return resolver.Resolve(ctx, raw)
+	}, nil)
+	retry.Wait()
+	snap := retry.Snapshot()
+	if calls != 1 || len(snap.Items) != 2 || snap.Items[0].ID != "item-1" || snap.Items[1].ID != "item-2" || snap.Items[0].Status != "ready" || snap.Items[1].Status != "ready" {
+		t.Fatal(calls, snap)
+	}
+}
+
+func TestBatchLazyArtworkPrivateBoundedAndCancelled(t *testing.T) {
+	r := batchFixtureResolver(t)
+	r.options.DeferThumbnail = true
+	run := r.run
+	r.run = func(ctx context.Context, raw string, wantCollection bool) ([]byte, error) {
+		data, e := run(ctx, raw, wantCollection)
+		if e != nil {
+			return nil, e
+		}
+		return []byte(strings.TrimSuffix(string(data), "}") + `,"thumbnail":"https://cdn.example/cover.png?private-art-token=secret"}`), nil
+	}
+	links := []string{batchLink("a"), batchLink("b"), batchLink("c"), batchLink("d"), batchLink("e")}
+	batch, e := NewBatch(links)
+	if e != nil {
+		t.Fatal(e)
+	}
+	batch.Start(context.Background(), r.Resolve, nil)
+	batch.Wait()
+	snap := batch.Snapshot()
+	raw, _ := json.Marshal(snap)
+	if strings.Contains(string(raw), "private-art-token") || len(snap.Items) != 5 || !snap.Items[0].Artwork || snap.Items[0].Result.Thumbnail != "" {
+		t.Fatal("source leaked or eager thumbnail fetched")
+	}
+	var pngBytes bytes.Buffer
+	_ = png.Encode(&pngBytes, image.NewRGBA(image.Rect(0, 0, 2, 2)))
+	var calls, active, peak atomic.Int32
+	gate := make(chan struct{})
+	ready := make(chan struct{}, 5)
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Path != "/cover.png" || req.URL.Query().Get("private-art-token") != "secret" {
+			t.Error("unexpected artwork request")
+		}
+		calls.Add(1)
+		now := active.Add(1)
+		for old := peak.Load(); now > old && !peak.CompareAndSwap(old, now); old = peak.Load() {
+		}
+		defer active.Add(-1)
+		ready <- struct{}{}
+		select {
+		case <-gate:
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(pngBytes.Bytes())), ContentLength: int64(pngBytes.Len()), Request: req}, nil
+	})}
+	if v := batch.thumbnailWithClient("unknown-id", client); v != "" || calls.Load() != 0 {
+		t.Fatal("arbitrary id requested artwork")
+	}
+	done := make(chan string, 5)
+	for _, item := range snap.Items {
+		go func(id string) { done <- batch.thumbnailWithClient(id, client) }(item.ID)
+	}
+	for i := 0; i < 3; i++ {
+		select {
+		case <-ready:
+		case <-time.After(time.Second):
+			t.Fatal("bounded request did not start")
+		}
+	}
+	if calls.Load() != 3 || peak.Load() != 3 {
+		t.Fatal(calls.Load(), peak.Load())
+	}
+	if e = batch.Cancel(); e != nil {
+		t.Fatal(e)
+	}
+	close(gate)
+	for i := 0; i < 5; i++ {
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("cancelled request remained blocked")
+		}
+	}
+	if calls.Load() != 3 || batch.thumbnailWithClient(snap.Items[0].ID, client) != "" {
+		t.Fatal("cancelled review fetched another image", calls.Load())
+	}
+	t.Log("five metadata entries retained only private artwork references; 3 active maximum; cancelled pending and active; unknown identity makes no request")
+}
+
+func TestMixedBatchAutomaticRecommendationAllowsAudioOnlySource(t *testing.T) {
+	links := []string{"https://files.example/archive.zip", batchLink("video"), batchLink("audio")}
+	b, e := NewMixedBatch(links)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r := batchFixtureResolver(t)
+	b.Start(context.Background(), func(ctx context.Context, raw string) (Result, error) {
+		res, err := r.Resolve(ctx, raw)
+		if raw == links[2] {
+			res.Kind = KindAudio
+			filtered := []Format{}
+			for _, f := range res.Formats {
+				if f.Mode == "audio-only" {
+					filtered = append(filtered, f)
+				}
+			}
+			res.Formats = filtered
+			res.RecommendedFormatID = "audio"
+		}
+		return res, err
+	}, nil)
+	b.Wait()
+	req := BatchRequest{Choices: []BatchChoice{{ID: "item-1"}, {ID: "item-2"}, {ID: "item-3"}}, Preset: Preset{Name: "Batch preference", NamingTemplate: "{title}.{ext}"}, Directory: t.TempDir()}
+	p, e := b.PreviewRequest(req)
+	if e != nil || len(p) != 3 || !p[0].Eligible || !p[1].Eligible || p[1].FormatID != "video" || !p[2].Eligible || p[2].FormatID != "audio" {
+		t.Fatal(p, e)
+	}
+	req.Preset.Mode = "video-audio"
+	req.Preset.Preference = "recommended"
+	req.Preset.OutputFormat = "original"
+	p, e = b.PreviewRequest(req)
+	if e != nil || !p[1].Eligible || p[2].Eligible {
+		t.Fatal("explicit shared type silently substituted", p, e)
 	}
 }

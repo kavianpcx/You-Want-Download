@@ -201,6 +201,22 @@ Function NovaOpenFolder
   ExecShell "open" "$INSTDIR"
 FunctionEnd
 
+!macro NovaCopyPathFunction Prefix
+Function ${Prefix}NovaCopyPath
+  Pop $0
+  System::Call '$PLUGINSDIR\nova-controls.dll::NovaCopyText(p $HWNDPARENT, w "$INSTDIR")i.r1'
+  ${If} $1 == 0
+    ; Clipboard is locked. Expose and select the full original value for a
+    ; retry with Ctrl+C; never report successful copy on failure.
+    ${NSD_SetText} $NovaPath "$INSTDIR"
+    SendMessage $NovaPath ${EM_SETSEL} 0 -1
+    System::Call 'user32::SetFocus(p $NovaPath)p'
+  ${EndIf}
+FunctionEnd
+!macroend
+!insertmacro NovaCopyPathFunction ""
+!insertmacro NovaCopyPathFunction "un."
+
 !macro NovaOutcomePage Prefix SuccessTitle SuccessDescription FailureTitle
 Function ${Prefix}NovaOutcome
   Call ${Prefix}NovaPage
@@ -211,17 +227,21 @@ Function ${Prefix}NovaOutcome
   ${If} $NovaFailure == ""
     ${NSD_SetText} $0 "&Finish"
     !insertmacro NovaOutcomeMark 6
-    !insertmacro NovaText 18% 9% 77% 7% "COMPLETED" ${NOVA_GREEN} $NovaLabelFont
-    !insertmacro NovaText 18% 17% 77% 14% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
-    !insertmacro NovaText 18% 31% 77% 9% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
+    !insertmacro NovaText 18% 10% 77% 14% "${SuccessTitle}" ${NOVA_FG} $NovaHeadingFont
+    !insertmacro NovaText 18% 26% 77% 9% "${SuccessDescription}" ${NOVA_DIM} $NovaBodyFont
     !if "${Prefix}" == ""
       !insertmacro NovaSurfaceText 8% 48% 53% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
       !insertmacro NovaSurfaceText 68% 48% 24% 7% "Version ${APP_VERSION}" ${NOVA_DIM} $NovaBodyFont
-      ; Wrap long paths; retain native selection and keyboard copying.
-      ${NSD_CreateMLText} 8% 57% 84% 14% "$INSTDIR"
+      ; One native read-only line, measured middle elision, exact explicit copy.
+      ${NSD_CreateText} 8% 57% 67% 10% "$INSTDIR"
+      Pop $NovaPath
+      !insertmacro NovaColorField $NovaPath
+      SendMessage $NovaPath ${EM_SETREADONLY} 1 0
+      System::Call '$PLUGINSDIR\nova-controls.dll::NovaDisplayPath(p $NovaPath, w "$INSTDIR")i'
+      ${NSD_CreateButton} 77% 57% 15% 10% "&Copy path"
       Pop $R0
-      !insertmacro NovaColorField $R0
-      SendMessage $R0 ${EM_SETREADONLY} 1 0
+      !insertmacro NovaButton $R0 0
+      ${NSD_OnClick} $R0 NovaCopyPath
       ${NSD_CreateCheckbox} 6% 80% 53% 10% "&Launch You Want Download"
       Pop $NovaLaunch
       !insertmacro NovaCheckbox $NovaLaunch
@@ -272,7 +292,7 @@ Function ${Prefix}NovaOutcome
     ; Read-only, selectable native edit: the actual failure, not a generic
     ; placeholder. Ctrl+A/Ctrl+C work without changing the user clipboard
     ; unless they explicitly copy.
-    ${NSD_CreateMLText} 8% 79% 84% 14% "$NovaFailure$\r$\nPackage ${APP_VERSION}$\r$\nInstallation folder: $INSTDIR"
+    nsDialogs::CreateControl "EDIT" 0x50210844 ${WS_EX_CLIENTEDGE} 8% 79% 84% 14% "$NovaFailure$\r$\nPackage ${APP_VERSION}$\r$\nInstallation folder: $INSTDIR"
     Pop $NovaErrorDetails
     !insertmacro NovaColorField $NovaErrorDetails
     SendMessage $NovaErrorDetails ${EM_SETREADONLY} 1 0
@@ -326,10 +346,15 @@ Function un.NovaConfirm
   !insertmacro NovaText 19% 9% 76% 7% "REMOVE APPLICATION" ${NOVA_BLUE} $NovaBodyFont
   !insertmacro NovaText 19% 18% 76% 14% "Uninstall You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaSurfaceText 8% 47% 84% 7% "Installation location  /  Version $NovaUninstallVersion" ${NOVA_FG} $NovaLabelFont
-  ${NSD_CreateMLText} 8% 55% 84% 13% "$INSTDIR"
+  ${NSD_CreateText} 8% 55% 67% 10% "$INSTDIR"
+  Pop $NovaPath
+  !insertmacro NovaColorField $NovaPath
+  SendMessage $NovaPath ${EM_SETREADONLY} 1 0
+  System::Call '$PLUGINSDIR\nova-controls.dll::NovaDisplayPath(p $NovaPath, w "$INSTDIR")i'
+  ${NSD_CreateButton} 77% 55% 15% 10% "&Copy path"
   Pop $R0
-  !insertmacro NovaColorField $R0
-  SendMessage $R0 ${EM_SETREADONLY} 1 0
+  !insertmacro NovaButton $R0 0
+  ${NSD_OnClick} $R0 un.NovaCopyPath
   !insertmacro NovaSurfaceText 8% 69% 84% 7% "Remove: installed app, shortcuts and owned browser registration." ${NOVA_DIM} $NovaBodyFont
   !insertmacro NovaSurfaceText 8% 77% 84% 7% "Keep: downloads, history, queues, settings and partial/temporary data." ${NOVA_DIM} $NovaBodyFont
   !insertmacro NovaSurfaceText 8% 85% 84% 7% "Optional external media tools are untouched." ${NOVA_DIM} $NovaBodyFont

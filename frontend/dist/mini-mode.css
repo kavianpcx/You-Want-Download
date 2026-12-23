@@ -50,3 +50,11 @@ html[data-mini-mode] #mini-mode-panel .mini-transfer{padding-block:5px;}
 html[data-mini-mode] #mini-mode-panel .mini-progress{margin-top:5px;}
 html[data-mini-mode] #mini-mode-panel .mini-footer{min-height:26px;}
 html[data-mini-mode] #mini-mode-panel .mini-footer button{height:28px;}
+/* One line for idle; the native shell changes size only on mode transition. */
+#mini-mode-panel #mini-idle{margin:0;color:var(--text);font-size:13px;font-variant-numeric:tabular-nums;}
+#mini-mode-panel #mini-idle[hidden],#mini-mode-panel .mini-summary[hidden],#mini-other[hidden]{display:none}
+#mini-mode-panel[data-idle=true] .mini-content{justify-content:center;padding-block:6px;gap:4px;}
+#mini-mode-panel[data-idle=true] .mini-footer{min-height:0;margin-top:0;}
+#mini-mode-panel[data-idle=true] .mini-footer:not(:has(#mini-message:not(:empty))){display:none}
+#mini-mode-panel .mini-secondary{min-width:0;display:grid;gap:1px;}
+#mini-mode-panel #mini-other{font-size:11px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.3}

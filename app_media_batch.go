@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -45,6 +46,9 @@ func (a *App) startMediaBatch(links []string, collectionToken, retryToken string
 		case "pending", "resolving", "cancelling", "submitting":
 			return media.BatchSnapshot{}, errors.New("finish or cancel the current batch before starting another")
 		}
+		// A final state is published just before the resolver releases its slot.
+		// A deliberate retry should wait for that final bookkeeping rather than fail.
+		prior.Wait()
 	}
 	var batch *media.Batch
 	var e error
@@ -91,7 +95,10 @@ func (a *App) startMediaBatch(links []string, collectionToken, retryToken string
 			}
 		}
 	}
-	resolver := media.NewResolver(media.Options{ExtractorPath: extractor, DirectPlanSupported: true})
+	resolver := media.NewResolver(media.Options{ExtractorPath: extractor, DirectPlanSupported: true, DeferThumbnail: true})
+	if prior != nil {
+		_ = prior.Cancel()
+	}
 	a.mediaBatch.current = batch
 	batch.Start(context.Background(), func(ctx context.Context, raw string) (media.Result, error) {
 		// The app may receive preference changes while the batch is resolving. Check
@@ -138,6 +145,18 @@ func (a *App) OpenMediaBatchSource(token, id string) error {
 	return errors.New("source item no longer available")
 }
 
+// MediaBatchThumbnail is scoped to the current reviewed item and performs no transfer admission.
+func (a *App) MediaBatchThumbnail(token, id string) (string, error) {
+	b, e := a.mediaBatchByToken(token)
+	if e != nil {
+		return "", e
+	}
+	if e = a.mediaNetworkAllowed(); e != nil {
+		return "", e
+	}
+	return b.Thumbnail(id), nil
+}
+
 func (a *App) CancelMediaBatch(token string) error {
 	b, e := a.mediaBatchByToken(token)
 	if e != nil {
@@ -177,9 +196,41 @@ func (a *App) PreviewMediaBatchRequest(token string, req media.BatchRequest) ([]
 	if e = a.validateMediaBatchQueue(req.QueueID); e != nil {
 		return nil, e
 	}
-	return b.PreviewRequest(req)
+	rows, err := b.PreviewRequest(req)
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, len(rows))
+	for i, r := range rows {
+		if r.Eligible {
+			paths[i] = r.FinalPath
+		}
+	}
+	targets, messages := a.engine.PreviewBatchTargets(paths, req.DuplicateAction == "keep")
+	for i := range rows {
+		if messages[i] != "" {
+			rows[i].Eligible = false
+			rows[i].Message = messages[i]
+		} else if targets[i] != "" {
+			rows[i].FinalPath = targets[i]
+			rows[i].FileName = filepath.Base(targets[i])
+		}
+	}
+	for _, row := range rows {
+		if !row.Eligible {
+			for i := range rows {
+				rows[i].PlanToken = ""
+			}
+			break
+		}
+	}
+	return rows, nil
 }
 func (a *App) ConfirmMediaBatch(token string, req media.BatchRequest) ([]media.BatchReceipt, error) {
+	if req.PlanToken == "" {
+		return nil, errors.New("review the selected output and destination before confirming")
+	}
+
 	// Hold the App batch mutex to ensure a concurrent Start cannot discard the
 	// exact confirmed review or hide an in-progress receipt. Shutdown also waits
 	// for the submission to finish before closing the engine.
@@ -200,7 +251,7 @@ func (a *App) ConfirmMediaBatch(token string, req media.BatchRequest) ([]media.B
 			return nil, e
 		}
 	}
-	return b.Confirm(req, func(adm media.BatchAdmission) (string, error) {
+	receipts, err := b.Confirm(req, func(adm media.BatchAdmission) (string, error) {
 		if adm.Direct {
 			return a.Add(downloader.AddRequest{Hold: adm.Hold, OperationID: adm.OperationID, URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, Priority: adm.Priority, QueueID: adm.QueueID, DuplicateAction: adm.DuplicateAction})
 		}
@@ -215,6 +266,16 @@ func (a *App) ConfirmMediaBatch(token string, req media.BatchRequest) ([]media.B
 		}
 		return a.Add(arg)
 	})
+	if err == nil {
+		for i := range receipts {
+			if receipts[i].JobID != "" {
+				if job, e := a.engine.Get(receipts[i].JobID); e == nil {
+					receipts[i].FileName = job.FileName
+				}
+			}
+		}
+	}
+	return receipts, err
 }
 func (a *App) cancelMediaBatchOnShutdown() {
 	a.mediaBatch.mu.Lock()

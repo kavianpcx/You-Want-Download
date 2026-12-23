@@ -66,9 +66,11 @@ func (r *Resolver) resolveSpotify(ctx context.Context, res Result, u *url.URL) R
 	// Artwork is optional and sourced only from Spotify's documented CDN
 	// families, decoded and bounded using the normal media image guard.
 	if art, err := parseHTTP(data.Thumbnail); err == nil && art.Scheme == "https" && publicURL(art) && (belongs(art.Hostname(), "scdn.co") || belongs(art.Hostname(), "spotifycdn.com")) {
-		thumbCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		res.Thumbnail = imageData(thumbCtx, &c, data.Thumbnail)
-		cancel()
+		if !r.options.DeferThumbnail {
+			thumbCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			res.Thumbnail = imageData(thumbCtx, &c, data.Thumbnail)
+			cancel()
+		} // batch keeps a neutral metadata-only tile; no unnecessary CDN request
 	}
 	return res
 }

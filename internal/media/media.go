@@ -60,6 +60,7 @@ type Result struct {
 	UnavailableCount     int                `json:"unavailableCount,omitempty"`
 	Creator              string             `json:"creator,omitempty"`
 	Thumbnail            string             `json:"thumbnail,omitempty"`
+	thumbnailSource      string             // never returned to the renderer
 	DurationSeconds      float64            `json:"durationSeconds,omitempty"`
 	Formats              []Format           `json:"formats"`
 	Items                []Item             `json:"items"`

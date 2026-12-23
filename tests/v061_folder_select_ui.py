@@ -28,6 +28,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=dist)) a
    p.locator('#add-url').fill('https://files.example/fixture.zip')
    expect(p.locator('#paste-start')).to_be_enabled()
    sel=p.locator('#add-form .next-folder-organization select')
+   expect(sel).to_be_hidden();p.locator('.paste-folder-options>summary').click()
    expect(sel).to_be_visible()
    for theme in ['classic','cinema','light','cute','matrix','black']:
     for lang in ['en','fa']:

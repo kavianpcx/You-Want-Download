@@ -37,6 +37,8 @@ type Options struct {
 	// A metadata HEAD does not secure subsequent GETs. Without that integration
 	// formats are listed for information, never offered as ready downloads.
 	DirectPlanSupported bool
+	// DeferThumbnail keeps only the backend-owned artwork URL for lazy batch display.
+	DeferThumbnail bool
 }
 
 type Resolver struct {
@@ -452,9 +454,15 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 	res.Status = StatusMetadata
 	res.Message = "Metadata is available, but no independently downloadable format has been verified."
 	if info.Thumbnail != "" {
-		thumbCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
-		res.Thumbnail = imageData(thumbCtx, r.client, info.Thumbnail)
-		cancel()
+		if r.options.DeferThumbnail {
+			if u, e := parseHTTP(info.Thumbnail); e == nil && publicURL(u) {
+				res.thumbnailSource = u.String()
+			}
+		} else {
+			thumbCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+			res.Thumbnail = imageData(thumbCtx, r.client, info.Thumbnail)
+			cancel()
+		}
 	}
 	rawCandidates := map[int]extractorFormat{}
 	seen := map[string]bool{}

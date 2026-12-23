@@ -259,3 +259,19 @@ html[data-review-mode=single] #capture-priority-field button.secondary{padding:5
 footer>span:has(>#primary){flex:0 1 auto;min-inline-size:0;max-inline-size:100%}
 footer>span:has(>#primary)>#primary{inline-size:auto;min-inline-size:112px;flex:0 1 auto;max-inline-size:100%}
 footer>span:has(>#primary)>button[aria-label="Choose download timing"]{flex:0 0 32px;padding-inline:4px}
+
+.review-folder-options{min-width:0;padding:4px 0}
+.review-folder-options summary{font-size:12px;cursor:pointer;color:var(--text);min-height:24px;align-content:center}
+.review-folder-options .next-folder-organization{display:grid;gap:6px;min-width:0}
+.review-folder-options .next-folder-organization label{min-width:0;display:grid;gap:4px;font-size:12px}
+.review-folder-options .next-folder-organization :is(select,input){max-width:100%;min-width:0;margin:0}
+.review-folder-options .next-folder-organization p{overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate;font-size:12px}
+.review-copy-path{min-height:24px;padding:3px 6px;font-size:11px;white-space:nowrap;align-self:start}
+#directory{unicode-bidi:isolate;direction:ltr}
+#directory:focus{overflow-wrap:anywhere;white-space:normal;outline:2px solid var(--accent)}
+html[data-review-mode=single] .review-folder-options .next-folder-organization{padding:4px 0}
+@media(max-height:480px){
+ html:not([data-interface-design=v2]):not([data-review-mode=single]) .review-options{min-block-size:0;max-block-size:calc(100dvh - 230px);overflow:auto;align-content:start;scrollbar-width:thin}
+ html:not([data-interface-design=v2]):not([data-review-mode=single]) .review-filters{align-content:start}
+}
+html[data-review-mode=single] .file-size{white-space:normal;overflow-wrap:normal;line-height:1.2}

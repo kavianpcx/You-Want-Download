@@ -153,7 +153,7 @@ def run(exe,out):
                         manifest.add_window(p,w,interface+' '+name,'classic','en');manifest.flush()
                     def paste_draft():
                         focus_native(w,'Add URL');send_keys('{ENTER}',pause=.12)
-                        focus_native(w,'Paste links',('Edit',));clipboard(w,'\r\n'.join(entries));send_keys('^v',pause=.12)
+                        focus_native(w,'Paste one or more links',('Edit',));clipboard(w,'\r\n'.join(entries));send_keys('^v',pause=.12)
                     def activate(label):
                         focus_native(w,label);send_keys('{ENTER}',pause=.12)
                     def review():
@@ -162,13 +162,13 @@ def run(exe,out):
                         wait(lambda:element_visible(w,'1 invalid',('Text','Group'),True) or element_visible(w,'Invalid link',('Text','Group'),True),'Initial review did not identify malformed link',12)
                         shot('00-parse-duplicate-invalid')
                         activate('Review files and media')
-                        wait(lambda:element_visible(w,'Files',('Text','Heading','Group')) and element_visible(w,'Media',('Text','Heading','Group')),'Grouped mixed review missing',30)
+                        wait(lambda:element_visible(w,'Review 6 items',('Text','Heading','Group')),'Unified mixed review missing',30)
                         # Wait for the licensed item and available direct entries before
                         # evaluating the complete reviewed set. No payload admissions.
                         wait(lambda:any(c.is_visible() and c.is_enabled() and 'big buck bunny' in c.window_text().lower() for c in w.descendants(control_type='CheckBox')),'Resolved licensed video is not selectable',55)
                         wait(lambda:element_visible(w,'1 unavailable',('Text','Group','StatusBar'),True),'Unavailable resolver result was not counted separately',25)
                     def choose_destination():
-                        focus_native(w,'Save to (optional)',('Edit',));send_keys('^a',pause=.1);clipboard(w,str(other));send_keys('^v{TAB}',pause=.12)
+                        focus_native(w,'Save to',('Edit',));send_keys('^a',pause=.1);clipboard(w,str(other));send_keys('^v{TAB}',pause=.12)
                     def open_disclosure(label, child):
                         # A fresh review reuses the panel and may preserve its
                         # disclosure state. P3 Original verified all outputs;
@@ -210,7 +210,7 @@ def run(exe,out):
                         choose_destination();assert not list(other.iterdir())
                         activate('Back to links');assert_no_admission(db,download,server);assert not list(other.iterdir())
                         send_keys('{ESC}',pause=.12)
-                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste links',('Edit',)),'Cancel did not close Add URL',8)
+                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste one or more links',('Edit',)),'Cancel did not close Add URL',8)
                         assert_no_admission(db,download,server);case['cancellation']='pass'
                         case['original_review_attempts']=[]
                         planned=None
@@ -222,21 +222,21 @@ def run(exe,out):
                             review();choose_destination();choose_keep_names()
                             box=focus_native(w,'Select archive.zip',('CheckBox',));assert box.get_toggle_state()==1;send_keys('{SPACE}',pause=.12)
                             assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==0
-                            master=focus_native(w,'Select available items on this page',('CheckBox',));assert master.get_toggle_state()==2
+                            master=focus_native(w,'Select all available',('CheckBox',));assert master.get_toggle_state()==2
                             send_keys('{SPACE}',pause=.12)
                             assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==1
-                            assert native_control(w,'Select available items on this page',('CheckBox',)).get_toggle_state()==1
+                            assert native_control(w,'Select all available',('CheckBox',)).get_toggle_state()==1
                             # Native focus avoids clicking a clipped select
                             # through the V2 sticky footer.
                             open_disclosure('Output options','Common quality')
                             send_keys('%{DOWN}{END}{ENTER}',pause=.15)
-                            activate('Preview selected formats')
+                            assert not element_visible(w,'Preview selected formats',('Button',)), 'Manual preview must not be required'
                             assert_no_admission(db,download,server);assert not list(other.iterdir())
                             deadline=time.monotonic()+40;unavailable=None
                             while time.monotonic()<deadline:
-                                planned=element_visible(w,'Big buck bunny ecu.ogv · ',('Text','DataItem','Group'),True)
+                                planned=element_visible(w,'Big buck bunny ecu.ogv',('Text','DataItem','Group'),True)
                                 if planned is not None:break
-                                derivative=element_visible(w,'Big buck bunny ecu.webm · ',('Text','DataItem','Group'),True)
+                                derivative=element_visible(w,'Big buck bunny ecu.webm',('Text','DataItem','Group'),True)
                                 assert derivative is None,'Original preference silently planned a derivative; refusing admission'
                                 unavailable=element_visible(w,'original representation is unavailable',('Text','DataItem','Group'),True)
                                 if unavailable is not None:break
@@ -249,7 +249,7 @@ def run(exe,out):
                             case['original_review_attempts'].append({'attempt':attempt,'status':'publisher original unavailable','detail':unavailable.window_text()})
                             shot('02a-original-unavailable-attempt-'+str(attempt))
                             activate('Back to links');send_keys('{ESC}',pause=.12)
-                            wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste links',('Edit',)),'Unavailable preview did not cancel cleanly',8)
+                            wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste one or more links',('Edit',)),'Unavailable preview did not cancel cleanly',8)
                             assert_no_admission(db,download,server);assert not list(other.iterdir())
                         assert planned is not None,'External publisher original unavailable after three pre-admission reviews; mixed actual media confirmation not verified'
                         case['planned_media_output']=planned.window_text()
@@ -272,7 +272,7 @@ def run(exe,out):
                         case['actual_outputs']=verify_outputs(rows,origin,other)
                         assert not list(download.iterdir()),'Explicit destination overridden'
                         activate('Back to links');send_keys('{ESC}',pause=.12)
-                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste links',('Edit',)),'Review did not close after completion',8)
+                        wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste one or more links',('Edit',)),'Review did not close after completion',8)
                         shot('03-completed-history')
                     assert movie.exists() and movie.stat().st_size>4096
                     case.update(status='pass',history_rows=len(rows),before_confirmation='zero rows, no direct payload',recording=movie.name,server_events=list(server.events))

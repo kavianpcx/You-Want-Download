@@ -165,3 +165,29 @@ html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-add-scroll{pa
 html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-paste-add-identity:has(.paste-file-icon){grid-template-columns:30px minmax(0,1fr)}
 html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-paste-add-identity .paste-file-icon{inline-size:30px;block-size:30px}
 html[data-interface-design=v2] #add-dialog.paste-single-direct .v2-paste-add-identity .paste-file-icon :is(svg,img){inline-size:28px;block-size:28px}
+
+/* Follow-up: quiet link entry and a true single-file confirmation. */
+#add-dialog.paste-empty-entry .paste-heading-icon{display:none}
+#add-dialog.paste-empty-entry .paste-stage textarea{height:60px;min-height:60px}
+#add-dialog.paste-empty-entry #paste-start{min-inline-size:100px}
+#add-dialog.paste-single-direct .paste-row{grid-template-columns:minmax(0,1fr);padding-block:12px}
+#add-dialog.paste-single-direct .paste-row>.paste-status,
+#add-dialog.paste-single-direct .paste-row>.paste-check-row,
+#add-dialog.paste-single-direct .paste-row>input[type=checkbox]{display:none!important}
+#add-dialog.paste-single-direct .paste-direct-name{font-size:14px}
+#add-dialog .paste-folder-options{margin:4px 0;padding:4px 0;min-inline-size:0}
+#add-dialog .paste-folder-options>summary{cursor:pointer;color:var(--text);font-size:12px}
+#add-dialog .paste-folder-options>.next-folder-organization{margin:8px 0}
+#add-dialog .paste-copy-path{min-block-size:24px}
+#add-dialog #paste-batch-mode:not([hidden]){padding:0;border:0;margin:6px 0;min-width:0}
+#add-dialog #paste-batch-mode:not([hidden])>legend,#add-dialog #paste-batch-mode .scheduler-choice,#add-dialog #paste-queue-fields p{display:none!important}
+#add-dialog #paste-rule-preview{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:4px 0;border:0;background:transparent}
+#add-dialog #paste-rule-preview p{flex:1;margin:0;min-inline-size:50%;font-size:12px}
+#add-dialog #paste-rule-preview p:empty{display:none}
+#add-dialog #paste-rule-preview button{min-block-size:24px}
+#add-dialog .paste-edit-link{min-inline-size:24px;min-block-size:28px;white-space:nowrap;margin-inline-start:auto}
+#add-dialog .paste-heading:has(.paste-edit-link:not([hidden])) .icon-btn{margin-inline-start:0}
+#add-dialog .paste-stage:has(#paste-help[hidden]) textarea{margin-block-end:0}
+#add-dialog .paste-destination #add-directory{unicode-bidi:isolate}
+html:root #add-dialog .paste-folder-options select[data-native-select]{border-color:var(--muted)}
+@media(forced-colors:active){html:root #add-dialog .paste-folder-options select[data-native-select]{border-color:ButtonText}}

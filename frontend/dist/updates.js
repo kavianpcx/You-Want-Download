@@ -47,12 +47,14 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
  };
  const describe = info => {
   const available = info?.status === 'available';
-  visualState(available ? (info.canInstall ? 'available' : 'unsupported') : info?.status === 'current' ? 'current' : info?.status === 'newer' ? 'newer' : 'failure');
+  visualState(available ? (info.canInstall ? 'available' : 'unsupported') : info?.status === 'current' ? 'current' : info?.status === 'newer' ? 'newer' : 'unreachable');
   if(updateScreen){
    if(available)updateScreen.dataset.availableVersion=info.version;
    else delete updateScreen.dataset.availableVersion;
   }
   current.textContent = 'v' + getVersion() + (available && document.documentElement.dataset.interfaceDesign!=='v2' ? ' · available ' + info.version : '');
+  // A published release record is not a verified executable or signing receipt.
+  if(available&&info.canInstall){status.textContent='Package integrity will be checked before installation. This does not establish a trusted publisher signature.';return;}
   status.textContent = info?.message || 'Could not check for updates. Try again.';
   if (available && !info.canInstall) status.textContent += (info.message ? ' ' : '') + 'Use Open releases for this installation.';
  };
@@ -68,7 +70,7 @@ window.createUpdateControls = ({api, preview, task, getVersion}) => {
   seen.add(info.version);
   restoreFocus = document.activeElement;
   title.textContent = 'Update ' + info.version + ' is available';
-  message.textContent = eligible(info) ? 'Install now? The app will restart.' : 'Download it from the official release page.';
+  message.textContent = eligible(info) ? 'Finish or pause active downloads before updating. The app will restart.' : 'Download it from the official release page.';
   card.hidden = false;
   // This is a best-effort native mirror for a hidden/minimized window. The
   // card remains the sole place to give install consent and see progress.

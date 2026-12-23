@@ -9,6 +9,7 @@ import platform
 import re
 import shutil
 import subprocess
+import struct
 import tempfile
 import time
 import uuid
@@ -35,6 +36,54 @@ USER32.GetClientRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 USER32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 USER32.GetDpiForWindow.argtypes = [wintypes.HWND]
 
+
+
+def inspect_pe_icon_groups(path):
+    """Read PE icon directory resources without executing the binary."""
+    kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+    pointer=ctypes.c_void_p
+    kernel.LoadLibraryExW.argtypes=[wintypes.LPCWSTR,pointer,wintypes.DWORD]
+    kernel.LoadLibraryExW.restype=pointer
+    kernel.FreeLibrary.argtypes=[pointer]
+    kernel.FindResourceW.argtypes=[pointer,pointer,pointer]
+    kernel.FindResourceW.restype=pointer
+    kernel.SizeofResource.argtypes=[pointer,pointer]
+    kernel.SizeofResource.restype=wintypes.DWORD
+    kernel.LoadResource.argtypes=[pointer,pointer]
+    kernel.LoadResource.restype=pointer
+    kernel.LockResource.argtypes=[pointer]
+    kernel.LockResource.restype=pointer
+    callback_type=ctypes.WINFUNCTYPE(wintypes.BOOL,pointer,pointer,pointer,ctypes.c_ssize_t)
+    kernel.EnumResourceNamesW.argtypes=[pointer,pointer,callback_type,ctypes.c_ssize_t]
+    module=kernel.LoadLibraryExW(str(path),None,2) # LOAD_LIBRARY_AS_DATAFILE
+    assert module, (path,ctypes.get_last_error())
+    groups=[]
+    failures=[]
+    @callback_type
+    def read_group(_module,_kind,name,_param):
+        try:
+            resource=kernel.FindResourceW(module,name,14)
+            length=kernel.SizeofResource(module,resource)
+            address=kernel.LockResource(kernel.LoadResource(module,resource))
+            raw=ctypes.string_at(address,length) if address and length else b''
+            _reserved,kind,count=struct.unpack_from('<HHH',raw)
+            assert kind==1 and len(raw)>=6+14*count
+            group=[]
+            for i in range(count):
+                width,height,_,_,planes,bits,length,ident=struct.unpack_from('<BBBBHHIH',raw,6+14*i)
+                group.append(dict(width=width or 256,height=height or 256,bits=bits,bytes=length,resource=ident))
+            groups.append(group)
+        except Exception as exc:
+            failures.append(str(exc))
+        return 1
+    try:
+        kernel.EnumResourceNamesW(module,14,read_group,0)
+        assert groups and not failures,(path,failures)
+        expected={16,20,24,32,48,256}
+        assert any(expected.issubset({frame['width'] for frame in group if frame['width']==frame['height']}) for group in groups),(path,groups)
+        return groups
+    finally:
+        kernel.FreeLibrary(module)
 
 def until(predicate, description, seconds=30, interval=0.10):
     end = time.monotonic() + seconds
@@ -73,6 +122,29 @@ def assert_diagnostic_copy(window, diagnostic):
 
     until(copied, "Explicit Copy diagnostic details did not copy complete actual diagnostics", seconds=5)
 
+
+def assert_completion_path_copy(window, edit, expected):
+    value=edit.window_text()
+    style=USER32.GetWindowLongW(edit.handle,-16)
+    assert style & 0x800, "Location must remain native/read-only"
+    assert not style & (0x4 | 0x100000 | 0x200000), "Location must not have multiline/horizontal/vertical scrollbars"
+    if "…" in value:
+        head,tail=value.split("…",1)
+        assert head and tail and str(expected).casefold().startswith(head.casefold()) and str(expected).casefold().endswith(tail.casefold()), value
+    else:
+        assert Path(value).resolve()==expected.resolve(), value
+    sequence=USER32.GetClipboardSequenceNumber()
+    button(window,"Copy path").click_input()
+    def copied():
+        try:
+            if USER32.GetClipboardSequenceNumber()==sequence:return False
+            win32clipboard.OpenClipboard()
+            try:return Path(win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)).resolve()==expected.resolve()
+            finally:win32clipboard.CloseClipboard()
+        except (OSError,pywintypes.error,TypeError):
+            return False
+    until(copied,"Explicit Copy path did not copy the full exact installation path",seconds=5)
+    return "…" in value
 
 def label(window, caption):
     window.child_window(title=caption, class_name="Static").wait("visible", timeout=45)
@@ -268,9 +340,39 @@ def progress_evidence(out, report, dialog, scenario):
                         capture(out, report, dialog, scenario+"-progress-expanded-details")
                         if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(log):
                             receipt["expanded_details_screenshot"] = scenario+"-progress-expanded-details.png"
-                            win32gui.SendMessage(details, 0x00F5, 0, 0)
+                            copy_log=win32gui.GetDlgItem(page,0x6A03)
+                            assert copy_log and win32gui.IsWindowVisible(copy_log),"Expanded live log has no Copy details action"
+                            if receipt["details_native_items"]>0:
+                                # Snapshot immutable log lines before copy. More lines may
+                                # arrive between reads; the copied live log must include the
+                                # entire prior prefix exactly, not a truncated excerpt.
+                                try:
+                                    view=dialog.child_window(handle=log).wrapper_object()
+                                    prior_count=view.item_count()
+                                    prior=[view.get_item(i).text() for i in range(prior_count)]
+                                except Exception:
+                                    if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(log):
+                                        raise
+                                    prior=[]
+                                if prior and win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(copy_log):
+                                    sequence=USER32.GetClipboardSequenceNumber()
+                                    win32gui.SendMessage(copy_log,0x00F5,0,0)
+                                    if win32gui.IsWindow(copy_log):
+                                        assert win32gui.GetWindowText(copy_log)=="Copied details","Progress log copy failed"
+                                        assert USER32.GetClipboardSequenceNumber()!=sequence
+                                        win32clipboard.OpenClipboard()
+                                        try:
+                                            copied=win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)
+                                        finally:win32clipboard.CloseClipboard()
+                                        assert copied.startswith("\r\n".join(prior)+"\r\n"),"Incomplete or altered native log copy"
+                                        receipt["progress_copy"]={"prior_lines":len(prior),"copied_chars":len(copied)}
+                                else:
+                                    receipt["progress_copy_unobserved"]="Install transitioned before copy or log was empty"
+                            if win32gui.IsWindow(details) and win32gui.IsWindowVisible(details):
+                                win32gui.SendMessage(details, 0x00F5, 0, 0)
                             if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(hwnd):
                                 assert not win32gui.IsWindowVisible(log), "Hide details did not collapse the live log"
+                                assert not win32gui.IsWindowVisible(copy_log), "Hidden live log left Copy details visible"
                                 assert win32gui.IsWindowVisible(details) and "Show details" in win32gui.GetWindowText(details), "Hide details did not restore the Show details button"
                                 receipt["details_hide"] = True
                                 capture(out, report, dialog, scenario+"-progress-collapsed-details")
@@ -482,9 +584,9 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 rendered_label(window, f"Version {VERSION}")
                 result_path = window.child_window(class_name="Edit")
                 result_path.wait("visible", timeout=8)
-                assert Path(result_path.window_text()).resolve() == target.resolve(), "Completion path is inexact"
-                assert USER32.GetWindowLongW(result_path.handle, -16) & 0x804 == 0x804, "Completion path should wrap and remain read only"
-                report["checks"][scenario+"-completion-path-readable"] = True
+                elided=assert_completion_path_copy(window,result_path,target)
+                if scenario=="candidate-fresh":assert elided,"Long Unicode completion path was not middle-elided"
+                report["checks"][scenario+"-completion-path-readable"] = {"copy_exact":True,"elided":elided}
                 if scenario == "candidate-fresh":
                     inspect_completion_launch_choice(out, report, window, scenario, launch_after_finish)
             if absent_error:
@@ -500,6 +602,7 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 assert f"Package {VERSION}" in diagnostic.window_text()
                 assert absent_error in diagnostic.window_text()
                 assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
+                assert not USER32.GetWindowLongW(diagnostic.handle, -16) & 0x100000, "Diagnostics should wrap without horizontal scrollbar"
                 assert_diagnostic_copy(window, diagnostic)
                 report["checks"][scenario+"-diagnostic-copy"] = True
                 capture(out, report, window, scenario+"-technical-details")
@@ -602,6 +705,7 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 assert f"Package {VERSION}" in diagnostic.window_text()
                 assert "Close You Want Download and run Uninstall again." in diagnostic.window_text()
                 assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
+                assert not USER32.GetWindowLongW(diagnostic.handle, -16) & 0x100000, "Diagnostics should wrap without horizontal scrollbar"
                 assert_diagnostic_copy(window, diagnostic)
                 report["checks"][scenario+"-diagnostic-copy"] = True
                 capture(out, report, window, scenario+"-technical-details")
@@ -754,6 +858,7 @@ def main():
                   evidence_limits=["DPI recorded as measured on hosted Windows; other scales not implied.",
                                    "Fast progress may finish before a real frame can be observed."])
     try:
+        report["icon_groups"]={"setup":inspect_pe_icon_groups(setup),"portable":inspect_pe_icon_groups(portable)}
         with tempfile.TemporaryDirectory(prefix="nova lifecycle ", ignore_cleanup_errors=True) as folder:
             root = Path(folder)
             fresh = root / ("Fresh نصب in another folder " + "Long destination " * 4 + "end")
@@ -772,6 +877,8 @@ def main():
                     report["checks"]["fresh-egress"] = isolated
                     setup_scenario(candidate, fresh, args.out, report, "candidate-fresh", open_folder=True, launch_after_finish=True)
                 report["fresh_version_info"] = installed(fresh, VERSION)
+                report["icon_groups"]["installed"]=inspect_pe_icon_groups(fresh/EXE)
+                report["icon_groups"]["uninstaller"]=inspect_pe_icon_groups(fresh/"Uninstall.exe")
                 assert digest(fresh/EXE) == image(portable)["sha256"]
                 fresh_receipt = owned_files(fresh)
                 with held_without_delete(fresh/EXE):

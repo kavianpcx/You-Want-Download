@@ -31,11 +31,13 @@ def run(page,url,design):
  page.locator('[data-view=all]').first.click();page.locator('#new-download').click();fill_value(page.locator('#add-url'),VIDEO)
  # Explicit user review invokes the same route as the Add URL form.
  page.evaluate("(url)=>window.ywdNextInspectAdd(url,()=>true)",VIDEO)
- box=page.locator('#next-media-process-options');expect(box).to_be_visible()
  direct=page.locator('#next-media-download');expect(direct).to_be_visible();assert page.evaluate("!fixture.calls.some(c=>c[0]==='start-processing')")
- box.get_by_role('checkbox',name='Process downloaded media').check();expect(direct).not_to_be_visible();selector=page.locator('#next-media-process-choice');selector.select_option('1');expect(box).to_contain_text('Fixture.mp4')
- box.get_by_role('checkbox',name='Process downloaded media').uncheck();expect(direct).to_be_visible()
- box.get_by_role('checkbox',name='Process downloaded media').check();selector.select_option('0');expect(box).to_contain_text('Fixture.mp3');box.get_by_role('button',name='Download and process').click()
+ contents=page.locator('#next-media-contents-choices');contents.get_by_role('radio',name='Video only').click()
+ expect(page.locator('#next-media-filename-preview')).to_have_text('Fixture.mp4')
+ contents.get_by_role('radio',name='Video + Audio').click();expect(page.locator('#next-media-format')).to_have_value('video1')
+ contents.get_by_role('radio',name='Audio only').click();quality=page.locator('#next-media-quality-choices');quality.get_by_role('radio',name='Source quality').click()
+ expect(page.locator('#next-media-filename-preview')).to_have_text('Fixture.mp3');expect(page.locator('#next-media-size')).to_contain_text('Converts to MP3');assert page.locator('#next-media-results button.next-primary:visible').count()==1
+ direct.click()
  wait_js(page,"fixture.calls.filter(c=>c[0]==='start-processing').length===1 && fixture.calls.find(c=>c[0]==='start-processing')[2].outputFormat==='mp3'")
  jobs=page.locator('[data-id="media-output:job1"]');expect(jobs).to_contain_text('Waiting')
  cancel=jobs.get_by_role('button',name='Cancel job Fixture.mp3');cancel.focus()

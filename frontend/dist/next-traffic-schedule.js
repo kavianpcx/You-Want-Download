@@ -5,15 +5,17 @@
  const el=(tag,caption)=>{const n=document.createElement(tag);if(caption)n.textContent=caption;return n};
  const label=(title,input)=>{const n=el('label');n.append(el('span',title),input);return n};
  const timeString=minute=>String(Math.floor(minute/60)).padStart(2,'0')+':'+String(minute%60).padStart(2,'0');
- const minuteValue=value=>{const m=/^(\d\d):(\d\d)$/.exec(value);return m?Number(m[1])*60+Number(m[2]):-1};
+ const minuteValue=value=>{const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(value);return m?Number(m[1])*60+Number(m[2]):-1};
  const dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
  const shape=s=>s?.enabled?{enabled:true,startMinute:s.startMinute,endMinute:s.endMinute,weekdays:[...s.weekdays].sort((a,b)=>a-b),speedLimitKiB:s.speedLimitKiB}:{enabled:false,startMinute:0,endMinute:0,weekdays:[],speedLimitKiB:0};
- let panel,committed,dirty=false,busy=false,enabled,start,end,limit,days,form,save,feedback,active;
+ let panel,committed,dirty=false,busy=false,enabled,start,end,limit,days,form,save,feedback,active,values,fieldset;
  const read=()=>shape({enabled:enabled.checked,startMinute:minuteValue(start.value),endMinute:minuteValue(end.value),weekdays:days.flatMap((d,i)=>d.checked?[i]:[]),speedLimitKiB:Number(limit.value)});
  const update=()=>{
-  const v=read();for(const n of [start,end,limit,...days])n.disabled=busy||!enabled.checked;
+  const v=read();values.hidden=fieldset.hidden=!enabled.checked;for(const n of [start,end,limit,...days])n.disabled=busy||!enabled.checked;
   enabled.disabled=busy;
-  start.setCustomValidity(enabled.checked&&v.startMinute===v.endMinute?'Choose distinct start and end times.':'');
+  start.setCustomValidity(enabled.checked&&v.startMinute===v.endMinute&&v.startMinute!==-1?'Choose distinct start and end times.':'');
+  start.setAttribute('aria-invalid',String(enabled.checked&&!start.checkValidity()));
+  end.setAttribute('aria-invalid',String(enabled.checked&&!end.checkValidity()));
   days[0].setCustomValidity(enabled.checked&&!v.weekdays.length?'Select at least one weekday.':'');
   dirty=JSON.stringify(v)!==JSON.stringify(committed);
   save.disabled=busy||!dirty||![enabled,start,end,limit,...days].every(n=>n.checkValidity());
@@ -34,12 +36,16 @@
    const detail=el('p','Clock boundaries apply during supported active transfers. Schedule edits apply to new transfer attempts. Overnight times use the selected starting weekday and local time.');
    form=el('div');form.className='next-timed-form';
    enabled=el('input');enabled.type='checkbox';enabled.id='next-traffic-schedule-enabled';
-   start=el('input');start.type='time';start.id='next-traffic-schedule-start';start.required=true;
-   end=el('input');end.type='time';end.id='next-traffic-schedule-end';end.required=true;
+   const clock=(id)=>{
+    const f=el('input');f.type='text';f.id=id;f.className='queue-clock-field';f.required=true;f.dir='ltr';f.inputMode='numeric';f.maxLength=5;f.placeholder='HH:mm';f.pattern='([01][0-9]|2[0-3]):[0-5][0-9]';
+    f.addEventListener('keydown',e=>{const value=minuteValue(f.value);if(value<0||!['ArrowUp','ArrowDown'].includes(e.key))return;e.preventDefault();f.value=timeString(Math.max(0,Math.min(1439,value+(e.key==='ArrowUp'?1:-1)*(e.shiftKey?15:1))));f.dispatchEvent(new Event('input',{bubbles:true}))});
+    return f;
+   };
+   start=clock('next-traffic-schedule-start');end=clock('next-traffic-schedule-end');
    limit=el('input');limit.type='number';limit.min='64';limit.max='1048576';limit.step='1';limit.required=true;limit.id='next-traffic-schedule-limit';
-   const values=el('div');values.className='next-timed-fields';values.append(label('Start time',start),label('End time',end),label('Per-file ceiling (KiB/s)',limit));
-   const fieldset=el('fieldset');fieldset.className='next-timed-days';fieldset.append(el('legend','Starting weekdays'));
-   days=dayNames.map((day,i)=>{const input=el('input');input.type='checkbox';input.id='next-traffic-weekday-'+i;fieldset.append(label(day,input));return input});
+   values=el('div');values.className='next-timed-fields';values.append(label('Start time',start),label('End time',end),label('Per-file ceiling (KiB/s)',limit));
+   fieldset=el('fieldset');fieldset.className='next-timed-days';fieldset.append(el('legend','Starting weekdays'));
+   days=dayNames.map((day,i)=>{const input=el('input');input.type='checkbox';input.id='next-traffic-weekday-'+i;input.setAttribute('aria-label',day);const target=label(day.slice(0,3),input);target.title=day;fieldset.append(target);return input});
    active=el('p');active.className='next-timed-status';active.setAttribute('role','status');
    feedback=el('p');feedback.id='next-traffic-schedule-feedback';feedback.setAttribute('role','status');
    save=el('button','Apply timed ceiling');save.type='button';save.id='next-traffic-schedule-apply';save.className='primary-btn';save.disabled=true;

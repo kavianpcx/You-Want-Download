@@ -39,14 +39,14 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler, directory=BASE/
         expect(menu.get_by_role('menuitem',name='Download properties…')).to_have_count(0)
         expect(menu.get_by_role('menuitem',name='Open folder')).to_have_count(0)
         expect(menu.get_by_role('menuitem',name='Add to queue…')).to_be_disabled()
-        expect(menu.get_by_role('menuitem',name='Pause selected')).to_be_focused()
-        menu.get_by_role('menuitem',name='Pause selected').press('Escape')
+        expect(menu.get_by_role('menuitem',name='Pause 2 of 3')).to_be_focused()
+        menu.get_by_role('menuitem',name='Pause 2 of 3').press('Escape')
         expect(pack.get_by_role('button',name='More actions for Library')).to_be_focused()
         expect(other).to_be_checked()
         pack.dispatch_event('contextmenu', {'clientX':799,'clientY':557,'button':2})
         area=menu.bounding_box()
         assert area and area['x']>=0 and area['y']>=0 and area['x']+area['width']<=800 and area['y']+area['height']<=560,area
-        menu.get_by_role('menuitem',name='Pause selected').click()
+        menu.get_by_role('menuitem',name='Pause 2 of 3').click()
         page.wait_for_function("() => pausedParts.length === 2")
         assert page.evaluate('pausedParts') == ['group-file-1','group-file-2']
         expect(other).to_be_checked()

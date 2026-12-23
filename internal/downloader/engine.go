@@ -21,6 +21,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 )
 
 const MinPartSize int64 = 512 * 1024
@@ -29,7 +30,8 @@ const DefaultConnections = 8
 
 var rangePattern = regexp.MustCompile(`(?i)^bytes (\d+)-(\d+)/(\d+|\*)$`)
 var invalidName = regexp.MustCompile(`[<>:"/\\|?*\x00-\x1f]`)
-var deviceName = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\..*)?$`)
+var deviceName = regexp.MustCompile(`(?i)^(CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(\..*)?$`)
+var compoundDownloadSuffix = regexp.MustCompile(`(?i)(\.tar\.(gz|bz2|xz|zst)|\.part[0-9]+\.(rar|zip|7z)|\.(rar|zip|7z)\.[0-9]{3})$`)
 
 type Settings struct {
 	DefaultDownloadTiming string   `json:"defaultDownloadTiming,omitempty"`
@@ -432,16 +434,38 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 func cleanName(s string) string {
-	s = invalidName.ReplaceAllString(strings.TrimSpace(s), "_")
+	s = invalidName.ReplaceAllString(strings.TrimSpace(strings.ToValidUTF8(s, "_")), "_")
 	s = strings.TrimRight(s, ". ")
-	if len(s) > 170 {
-		s = s[:170]
-	}
 	if s == "" || s == "." || s == ".." {
 		s = "download"
 	}
-	if deviceName.MatchString(s) {
+	// Windows device stems stay reserved even when followed by an extension.
+	stem := strings.TrimRight(strings.SplitN(s, ".", 2)[0], ". ")
+	if deviceName.MatchString(stem) || deviceName.MatchString(s) {
 		s = "_" + s
+	}
+	const maxNameBytes = 170 // leave room for collision suffixes and platform paths
+	if len(s) > maxNameBytes {
+		suffix := compoundDownloadSuffix.FindString(s)
+		if suffix == "" {
+			suffix = filepath.Ext(s)
+		}
+		if len(suffix) > 32 || suffix == s {
+			suffix = ""
+		}
+		base := strings.TrimSuffix(s, suffix)
+		limit := maxNameBytes - len(suffix)
+		if len(base) > limit {
+			base = base[:limit]
+			for !utf8.ValidString(base) {
+				base = base[:len(base)-1]
+			}
+		}
+		base = strings.TrimRight(base, ". ")
+		if base == "" {
+			base = "download"
+		}
+		s = base + suffix
 	}
 	return s
 }

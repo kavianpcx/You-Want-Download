@@ -83,7 +83,7 @@ def run(exe,out):
                 def draft(w,url):
                     activate(w,'Add URL')
                     clipboard(w,url)
-                    edit=focus_native(w,'Paste links',('Edit',));send_keys('^v',pause=.12)
+                    edit=focus_native(w,'Paste one or more links',('Edit',));send_keys('^v',pause=.12)
                     wait(lambda:element_visible(w,'Download now',('Button',)) or element_visible(w,'Add to list',('Button',)), 'No direct timing primary action',15)
                     # Explicit focused paste verification: input is present or
                     # the resolved review shows the actual fixture filename.

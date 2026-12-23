@@ -155,3 +155,34 @@ func TestIndependentAuthorizedMediaProcessingPipeline(t *testing.T) {
 	}
 	t.Log(fmt.Sprintf("source hash %s preserved; output no-clobber and cancel verified", before))
 }
+
+// The .ogv extension denotes the already allowlisted Ogg demuxer. This
+// generated, authorized fixture verifies the real Theora/Vorbis → FLAC path.
+func TestIndependentAuthorizedOgvAudio(t *testing.T) {
+	ffmpeg, ffprobe := qaTool(t, "ffmpeg"), qaTool(t, "ffprobe")
+	root := t.TempDir()
+	source, output := filepath.Join(root, "publisher.ogv"), filepath.Join(root, "requested.flac")
+	qaFFRun(t, ffmpeg, "-hide_banner", "-loglevel", "error", "-nostdin", "-f", "lavfi", "-i", "testsrc2=size=128x72:rate=15", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=44100", "-t", "1.2", "-c:v", "libtheora", "-threads", "1", "-c:a", "libvorbis", "-y", source)
+	qaProbe(t, ffprobe, source, true, true)
+	before := qaDigest(t, source)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	receipt, err := media.ProcessLocal(ctx, media.ProcessingRequest{FFmpegPath: ffmpeg, FFprobePath: ffprobe, InputPath: source, Destination: output, Mode: "audio-only", OutputFormat: "flac"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qaProbe(t, ffprobe, output, false, true)
+	if receipt.State != "completed" || receipt.AudioCodec != "flac" || receipt.SHA256 != qaDigest(t, output) || before != qaDigest(t, source) {
+		t.Fatalf("invalid actual OGV/FLAC output receipt %+v", receipt)
+	}
+	video := filepath.Join(root, "requested-video.mkv")
+	vr, err := media.ProcessLocal(ctx, media.ProcessingRequest{FFmpegPath: ffmpeg, FFprobePath: ffprobe, InputPath: source, Destination: video, Mode: "video-only", OutputFormat: "mkv"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	qaProbe(t, ffprobe, video, true, false)
+	if vr.State != "completed" || vr.VideoCodec != "theora" || vr.SHA256 != qaDigest(t, video) || before != qaDigest(t, source) {
+		t.Fatalf("invalid actual OGV/MKV receipt %+v", vr)
+	}
+
+}

@@ -20,7 +20,7 @@
   image:['M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4m-5-7h1'],
   video:['M3 5h18v14H3zM7 5v14m10-14v14M3 10h4m-4 4h4m10-4h4m-4 4h4m-11-4 4 2-4 2z'],
   audio:['M4 12h3l2-5 3 10 3-13 2 10h3'],
-  unknown:['M5 3h9l5 5v13H5zM14 3v5h5m-7 9h.01m-2-5a2 2 0 1 1 3 2c-.7.4-1 .7-1 1']
+  unknown:['M5 3h9l5 5v13H5zM14 3v5h5M8 13h8m-8 3h6']
  };
  const sprite=document.createElementNS(svgNS,'svg');sprite.classList.add('symbols');sprite.setAttribute('aria-hidden','true');
  for(const [name,strokes] of Object.entries(paths)){
@@ -67,7 +67,7 @@
   const b=el('button','v2-download-action');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.append(icon(glyph),el('span','',label));b.addEventListener('click',fn);return b;
  }
  const locale=()=>document.documentElement.lang;
- const t=s=>window.ywdDesignV2LocaleCopy?.[locale()]?.get(s)||s;
+ const t=s=>window.ywdDesignV2LocaleCopy?.[locale()]?.get(s)||window.ywdNextLocaleCopy?.[locale()]?.get(s)||s;
  let numberLocale, integers, percentages, seconds;
  function refreshFormatters(){
   const current=locale();if(current===numberLocale)return;
@@ -108,7 +108,7 @@
  const hero=el('section','v2-transfer-hero');
  // The graph maps real, bounded samples into a fixed recent-time window.
  // A single sample is described in text, never extrapolated across the chart.
- function speedChart(id, minWindow=12000) {
+ function speedChart(id) {
   const svg=(tag)=>document.createElementNS('http://www.w3.org/2000/svg',tag);
   const chart=svg('svg');
   chart.setAttribute('viewBox','0 0 280 60');chart.setAttribute('preserveAspectRatio','none');chart.setAttribute('role','img');
@@ -123,47 +123,49 @@
   const defs=svg('defs');defs.append(gradient);
   const guides=svg('path');guides.setAttribute('class','v2-chart-guides');guides.setAttribute('d','M0 20H280 M0 40H280 M0 57H280');
   const area=svg('polygon');area.setAttribute('class','v2-hero-graph-fill');area.setAttribute('fill','url(#'+id+')');
-  const line=svg('polyline'), dot=svg('circle');dot.setAttribute('r','2.3');
-  chart.append(chartTitle,defs,guides,area,line,dot);
+  const line=svg('path');line.setAttribute('class','v2-chart-line');
+  chart.append(chartTitle,defs,guides,area,line);
   const stateLabel=el('span','v2-chart-state'),scale=el('span','v2-chart-scale');
   scale.hidden=true;scale.setAttribute('aria-hidden','true');
-  let samples=[], last=0, wasActive=false, wasCollecting=false;
+  let samples=[], last=0, wasActive=false, wasCollecting=false,axisMaximum=0;
+  const duration=48000;
   function setRate(rate,key,loading=false,collecting=rate>0){
    const now=performance.now();
-   if(key!==setRate.key){setRate.key=key;samples=[];last=-Infinity;}
+   if(key!==setRate.key){setRate.key=key;samples=[];axisMaximum=0;last=-Infinity;}
    const active=rate>0;
    const sampling=active||collecting;
    if(now-last<950&&active===wasActive&&sampling===wasCollecting)return;
    last=now;wasActive=active;wasCollecting=sampling;
    // Completion and pause now arrive as final explicit snapshots. Do not rely
    // on repeated idle snapshots to age out a graph with no live transfer.
-   if(!sampling)samples=[];
-   if(rate||samples.length){
-    samples.push([now,rate]);
-    samples=samples.filter(([time])=>now-time<=48000);
-    if(!samples.some(([,value])=>value>0))samples=[];
-   }
+   if(!sampling){samples=[];axisMaximum=0;}
+   if(sampling){samples.push([now,Math.max(0,rate)]);samples=samples.filter(([time])=>now-time<=duration);if(!samples.some(([,value])=>value>0))samples=[];}
    const status=loading?'Loading download history…':samples.length<2?(collecting?'Collecting speed…':'Waiting for an active download'):'';
    if(stateLabel.dataset.source!==status){stateLabel.dataset.source=status;textValue(stateLabel,t(status));}
    chart.toggleAttribute('hidden',samples.length<2);
-   const max=Math.max(1,...samples.map(([,value])=>value))*1.16;
-   const duration=Math.max(minWindow,samples.length?now-samples[0][0]:0);
+   const peak=Math.max(0,...samples.map(([,value])=>value));
+   // Scale upward on bucket crossings, downward only beyond a full octave.
+   // A changing last sample no longer rescales every existing point.
+   if(!axisMaximum||peak>axisMaximum||peak<axisMaximum/4)axisMaximum=Math.max(1024,2**Math.ceil(Math.log2(Math.max(1,peak))));
+   const max=axisMaximum;
    // No artificial history or axes: describe the actual graph bounds
    // using the same speed units and its real horizontal time scale.
    refreshFormatters();
    const interval=seconds.format(duration/1000);
-   const rangeLabel=formatSpeed(0)+'–'+formatSpeed(Math.ceil(max))+' · '+interval;
+   const rangeLabel=t('Current')+' '+formatSpeed(rate)+' · '+t('Peak')+' '+formatSpeed(peak)+' · '+interval;
    const description=t('Live speed')+' · '+rangeLabel;
    scale.hidden=samples.length<2;textValue(scale,scale.hidden?'':rangeLabel);
    if(chart.getAttribute('aria-label')!==description){
      chart.setAttribute('aria-label',description);chartTitle.textContent=description;
    }
-   const points=samples.map(([time,value])=>[275-(now-time)/duration*270,56-value/max*46]);
+   const segments=[];let previous=-Infinity;
+   for(const [time,value] of samples){if(time-previous>4000)segments.push([]);segments.at(-1).push([275-(now-time)/duration*270,56-value/max*46]);previous=time}
+   const paths=segments.filter(points=>points.length>1);
    const coord=list=>list.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' ');
-   line.setAttribute('points',coord(points));
-   area.setAttribute('points',points.length>1?coord([[points[0][0],57],...points,[points.at(-1)[0],57]]):'');
-   dot.setAttribute('visibility',points.length?'visible':'hidden');
-   if(points.length){dot.setAttribute('cx',points.at(-1)[0]);dot.setAttribute('cy',points.at(-1)[1]);}
+   line.setAttribute('d',paths.map(points=>'M'+coord(points)).join(' '));
+   area.setAttribute('points',paths.length===1?coord([[paths[0][0][0],57],...paths[0],[paths[0].at(-1)[0],57]]):'');
+   chart.toggleAttribute('hidden',!paths.length);
+   scale.hidden=!paths.length;
   }
   return {chart,stateLabel,scale,setRate};
  }
@@ -816,7 +818,7 @@
   const item=selectedItems()[0];if(!item)return;
   // The location shown and copied must be the same actual path, with
   // a folder fallback for older records that lack a full target.
-  const destination=item.target||item.directory||'';
+  const destination=item.directory||item.target||'';
   const destinationField=$('detail-path');
   textValue(destinationField,destination||'—');
   destinationField.dataset.v2Tip=destination;
@@ -906,13 +908,13 @@
   const actionShape=JSON.stringify([item.id,item.fileName,item.status,item.error,item.url,item.mirrorUrl,item.actualSha256,item.sha256,destination]);
   if(controls.dataset.shape===actionShape)return;
   controls.dataset.shape=actionShape;
-  nameActions.replaceChildren(command('Copy file name','clipboard',()=>void copyPropertyValue(item.fileName)));
+  nameActions.replaceChildren(command('Copy filename','clipboard',()=>void copyPropertyValue(item.fileName)));
   const source=[];
-  if(item.mirrorUrl||item.url)source.push(command('Copy link','clipboard',()=>copy(item.mirrorUrl||item.url)));
+  if(item.mirrorUrl||item.url)source.push(command('Copy source link','clipboard',()=>copy(item.mirrorUrl||item.url)));
   if(api?.OpenDownloadInBrowser&&(item.url||item.mirrorUrl))source.push(command('Open link','external',()=>task('OpenDownloadInBrowser',item.id)));
   sourceActions.replaceChildren(...source);
   const folder=[];
-  if(destination)folder.push(command('Copy destination path','clipboard',()=>void copyPropertyValue(destination)));
+  if(destination)folder.push(command('Copy folder','clipboard',()=>void copyPropertyValue(item.directory||destination)));
   if(item.status==='completed'&&api?.ShowFile)folder.push(command('Open folder','folder',()=>task('ShowFile',item.id)));
   folderActions.replaceChildren(...folder);
   errorActions.replaceChildren(...(item.status==='error'?[
@@ -923,7 +925,7 @@
   if(item.actualSha256&&/^[a-f0-9]{64}$/i.test(item.actualSha256))more.push(command('Copy calculated SHA-256','clipboard',()=>void copyPropertyValue(item.actualSha256)));
   if(item.sha256&&/^[a-f0-9]{64}$/i.test(item.sha256))more.push(command('Copy expected SHA-256','clipboard',()=>void copyPropertyValue(item.sha256)));
   let windows,open;
-  if(item.status==='completed'&&api?.OpenFile){open=command('Open file','download',()=>task('OpenFile',item.id));more.push(open);}
+  if(item.status==='completed'&&api?.OpenFile){open=command('Open file','file',()=>task('OpenFile',item.id));more.push(open);}
   if(item.status==='completed'&&api?.ShowWindowsProperties){
    windows=command('Windows Properties…','file',()=>task('ShowWindowsProperties',item.id));more.push(windows);
   }
@@ -966,7 +968,8 @@
  renderSelected=function(visible=visibleDownloads()){
   originalRenderSelected(visible);
   const items=selectedItems(visible);
-  const showActions=items.length>0&&items.some(i=>canPause(i)||canResume(i)||(!i.mediaOutput&&i.queueHeld&&!i.queueId));
+  pauseAll.hidden=resumeAll.hidden=selectedIds.size>0;
+  const showActions=items.length>0&&items.some(i=>canPause(i)||canResume(i)||canStartHeld(i));
   toolbar.querySelector('.transfer-actions').hidden=!showActions;
   const hiddenSelected=Math.max(0,selectedIds.size-items.length);
   contextual.hidden=!selectedIds.size;

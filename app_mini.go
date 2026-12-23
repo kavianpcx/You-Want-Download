@@ -16,6 +16,7 @@ import (
 type miniModeState struct {
 	mu                                       sync.Mutex
 	active, pinned, loaded, restoreMaximized bool
+	compact                                  bool
 	restoreWidth, restoreHeight              int
 	restorePosition, lastPosition            *miniPoint
 }
@@ -115,7 +116,7 @@ func (a *App) SetMiniMode(enabled, alwaysOnTop bool) (MiniModeStatus, error) {
 			wailsruntime.WindowCenter(a.ctx)
 		}
 		wailsruntime.WindowSetAlwaysOnTop(a.ctx, alwaysOnTop)
-		m.active, m.pinned = true, alwaysOnTop
+		m.active, m.pinned, m.compact = true, alwaysOnTop, false
 		return state(), nil
 	}
 	// Remember only a complete rectangle inside an actual work area. No raw
@@ -147,9 +148,38 @@ func (a *App) SetMiniMode(enabled, alwaysOnTop bool) (MiniModeStatus, error) {
 	if m.restoreMaximized {
 		wailsruntime.WindowMaximise(a.ctx)
 	}
-	m.active, m.pinned = false, false
+	m.active, m.pinned, m.compact = false, false, false
 	return state(), nil
 }
+
+// SetMiniModeCompact selects fixed, bounded idle/transfer geometries only.
+// It is idempotent and keeps the existing native position. Rendering another
+// progress event does not request another resize.
+func (a *App) SetMiniModeCompact(compact bool) (MiniModeStatus, error) {
+	m := &a.mini
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	state := MiniModeStatus{m.active, m.pinned}
+	if !m.active || a.ctx == nil || compact == m.compact {
+		return state, nil
+	}
+	if compact {
+		wailsruntime.WindowSetMinSize(a.ctx, 300, 112)
+		wailsruntime.WindowSetSize(a.ctx, 344, 112)
+	} else {
+		wailsruntime.WindowSetSize(a.ctx, 344, 204)
+		wailsruntime.WindowSetMinSize(a.ctx, 300, 190)
+	}
+	// Keep the anchor when it still fits. If an idle window was dragged
+	// near the bottom edge before a transfer began, retain the nearest
+	// valid position instead of hiding the active controls off-screen.
+	if !fitMiniWindow() {
+		wailsruntime.WindowCenter(a.ctx)
+	}
+	m.compact = compact
+	return state, nil
+}
+
 func (a *App) SetMiniModePin(alwaysOnTop bool) (MiniModeStatus, error) {
 	m := &a.mini
 	m.mu.Lock()
@@ -179,4 +209,16 @@ func miniRectAt(p *miniPoint, width, height int32) (miniRect, bool) {
 		return miniRect{}, false
 	}
 	return miniRect{p.X, p.Y, int32(right), int32(bottom)}, true
+}
+
+// miniClampPosition preserves the top-left anchor unless the new window
+// dimensions would leave the verified monitor work area.
+func miniClampPosition(r, work miniRect) (*miniPoint, bool) {
+	width, height := int64(r.Right)-int64(r.Left), int64(r.Bottom)-int64(r.Top)
+	if width <= 0 || height <= 0 || width > int64(work.Right)-int64(work.Left) || height > int64(work.Bottom)-int64(work.Top) {
+		return nil, false
+	}
+	x := max(int64(work.Left), min(int64(r.Left), int64(work.Right)-width))
+	y := max(int64(work.Top), min(int64(r.Top), int64(work.Bottom)-height))
+	return &miniPoint{int32(x), int32(y)}, true
 }

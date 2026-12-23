@@ -29,9 +29,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         page.locator('[data-id="older"]').click()
         expect(page.locator('#details')).to_be_visible()
         # Copying the displayed location must use exactly the displayed path.
-        expect(page.locator('#detail-path')).to_have_text('C:/downloads/Existing.zip')
-        page.locator('#details').get_by_role('button',name='Copy destination path').click()
-        page.wait_for_function("fixture.copy==='C:/downloads/Existing.zip'")
+        expect(page.locator('#detail-path')).to_have_text('C:/downloads')
+        page.locator('#details').get_by_role('button',name='Copy folder').click()
+        page.wait_for_function("fixture.copy==='C:/downloads'")
         page.wait_for_timeout(1050)
         page.evaluate("fixture.emit()")
         graph=page.locator('.v2-details-live svg')
@@ -48,5 +48,5 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         expect(graph).to_be_hidden()
         page.evaluate("Object.assign(fixture.jobs.find(j=>j.id==='older'),{status:'downloading',speed:0});fixture.emit()")
         expect(graph).to_be_hidden() # Do not fake a history of activity.
-        print('PASS: displayed and copied exact path; real graph scale/title; configured, active and peak requests distinguished; idle / no measured traffic has no fake plot')
+        print('PASS: displayed and copied containing folder; real graph scale/title; configured, active and peak requests distinguished; idle / no measured traffic has no fake plot')
         browser.close()

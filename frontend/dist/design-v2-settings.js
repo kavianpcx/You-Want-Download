@@ -57,6 +57,8 @@
  'Downloading update':['در حال دانلود به‌روزرسانی','Descargando actualización','Güncelleme indiriliyor','جارٍ تنزيل التحديث','Téléchargement de la mise à jour','Update wird geladen','更新をダウンロード中','업데이트 다운로드 중','正在下载更新'],
  'Verifying update':['در حال بررسی صحت به‌روزرسانی','Verificando actualización','Güncelleme doğrulanıyor','جارٍ التحقق من التحديث','Vérification de la mise à jour','Update wird verifiziert','更新を検証中','업데이트 확인 중','正在验证更新'],
  'Update verified':['به‌روزرسانی تأیید شد','Actualización verificada','Güncelleme doğrulandı','تم التحقق من التحديث','Mise à jour vérifiée','Update verifiziert','更新を検証済み','업데이트 검증 완료','更新已验证'],
+ 'Integrity checked':['صحت بسته بررسی شد','Integridad comprobada','Bütünlük kontrol edildi','تم التحقق من سلامة الحزمة','Intégrité vérifiée','Integrität geprüft','整合性確認済み','무결성 확인됨','已检查完整性'],
+ 'Could not check for updates':['بررسی به‌روزرسانی‌ها ممکن نبود','No se pudieron comprobar las actualizaciones','Güncellemeler denetlenemedi','تعذر التحقق من التحديثات','Impossible de vérifier les mises à jour','Updates konnten nicht geprüft werden','更新を確認できませんでした','업데이트를 확인할 수 없음','无法检查更新'],
  'Update failed':['به‌روزرسانی ناموفق بود','Error de actualización','Güncelleme başarısız','فشل التحديث','Échec de la mise à jour','Update fehlgeschlagen','更新に失敗しました','업데이트 실패','更新失败'],
  'Advanced':['پیشرفته','Avanzado','Gelişmiş','متقدم','Avancé','Erweitert','詳細','고급','高级'],
  'Files':['فایل‌ها','Archivos','Dosyalar','الملفات','Fichiers','Dateien','ファイル','파일','文件'],
@@ -168,7 +170,7 @@
     const caption=name.querySelector('.appearance-choice-caption');
     let marker=caption.querySelector('.theme-committed-marker');
     if(!marker){marker=own(node('small',null,'theme-committed-marker'),'In use');caption.append(marker);}
-    marker.hidden=field.value!==committed;
+    marker.hidden=!dirty||field.value!==committed;
     let previewMarker=caption.querySelector('.theme-preview-marker');
     if(!previewMarker){previewMarker=own(node('small',null,'theme-preview-marker'),'Preview');caption.append(previewMarker);}
     previewMarker.hidden=!(dirty&&field.checked);
@@ -230,8 +232,8 @@
   if(progress)updateCopy.append(progress);
   if(note)updateCopy.append(note);
   release.append(visit);
-  const captions={idle:'Update status',checking:'Checking for updates',current:'Up to date',newer:'Newer than public release',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Update verified',failure:'Update failed'};
-  const glyphs={current:['v2-done','check'],newer:['info','alert'],available:['download','arrow-up'],unsupported:['info','alert'],failure:['alert','info'],ready:['v2-done','check'],verifying:['shield','clock'],downloading:['download','download'],checking:['refresh','update'],idle:['refresh','update']};
+  const captions={idle:'Update status',checking:'Checking for updates',current:'Up to date',newer:'Newer than public release',available:'Update available',unsupported:'Update available',downloading:'Downloading update',verifying:'Verifying update',ready:'Integrity checked',failure:'Update failed',unreachable:'Could not check for updates'};
+  const glyphs={unreachable:['alert','info'],current:['v2-done','check'],newer:['info','alert'],available:['download','arrow-up'],unsupported:['info','alert'],failure:['alert','info'],ready:['v2-done','check'],verifying:['shield','clock'],downloading:['download','download'],checking:['refresh','update'],idle:['refresh','update']};
   const paint=()=>{
    const state=screen.dataset.updateState||'idle';
    // Keep the controller's actual buttons and steady announcement in place.

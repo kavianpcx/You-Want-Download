@@ -540,6 +540,23 @@ function selectedItems(visible=null){
 }
 const canPause=i=>!i.mediaOutput&&!i.queueHeld&&!busyRows.has(i.id)&&['queued','downloading'].includes(i.status);
 const canResume=i=>!i.mediaOutput&&!i.queueHeld&&!busyRows.has(i.id)&&['paused','error'].includes(i.status);
+const canResumePaused=i=>canResume(i)&&i.status==='paused';
+const canRetry=i=>canResume(i)&&i.status==='error';
+const canStartHeld=i=>!i.mediaOutput&&i.queueHeld&&!i.queueId&&!busyRows.has(i.id);
+function actionCaption(verb,count,total){
+ const lang=document.documentElement.lang;
+ const copy=key=>window.ywdNextLocaleCopy?.[lang]?.get(key)||window.ywdDesignV2LocaleCopy?.[lang]?.get(key)||window.ywdLocaleCopy?.[lang]?.get(key);
+ const translated=copy(verb)||verb;
+ return count===total?translated:(copy('{action} {count} of {total}')||'{action} {count} of {total}').replace('{action}',translated).replace('{count}',new Intl.NumberFormat(lang).format(count)).replace('{total}',new Intl.NumberFormat(lang).format(total));
+}
+async function startHeldItems(items){
+ const ids=items.filter(canStartHeld).map(i=>i.id);
+ if(!ids.length)return;
+ ids.forEach(id=>busyRows.add(id));renderList();
+ try{for(const id of ids)await task('StartDownloadFirst',id,false)}
+ finally{ids.forEach(id=>busyRows.delete(id));renderList()}
+}
+
 function syncDownloadRowMark(r){
  const scope=r._packageSelectionIds;
  const picked=scope?scope.reduce((n,id)=>n+Number(selectedIds.has(id)),0):0;
@@ -636,6 +653,34 @@ async function copyPropertyValue(value){
   }else await navigator.clipboard.writeText(value);
  }catch(_){report('Could not copy to clipboard.','error')}
 }
+async function openCompletedRow(item){
+ if(busyRows.has(item.id))return;
+ busyRows.add(item.id);
+ try{
+  // Resolve only the requested item. No per-row filesystem polling or
+  // synchronous disk reads while scrolling a large completed history.
+  if(api?.CompletedFileActions){
+   const flags=await api.CompletedFileActions(item.id);
+   if(!flags?.fileExists){
+    // False means missing OR not safely accessible (e.g. substituted file).
+    // Never open an unverified target; let the user find it in its recorded folder.
+    if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return;
+    const dialog=el('dialog');dialog.id='missing-file-dialog';dialog.setAttribute('aria-labelledby','missing-file-title');
+    const content=el('div','dialog-content'),head=el('header','dialog-head'),title=el('h2','','File is unavailable');
+    title.id='missing-file-title';head.append(title);
+    const copy=el('p','','The saved file cannot be opened. Open its containing folder to locate it.');
+    const footer=el('div','dialog-buttons'),close=el('button','secondary-btn','Close'),locate=el('button','primary-btn','Show containing folder');
+    footer.append(close,locate);content.append(head,copy,footer);dialog.append(content);document.body.append(dialog);
+    close.onclick=()=>dialog.close();locate.onclick=()=>{dialog.close();void task('ShowFile',item.id)};
+    dialog.addEventListener('close',()=>{dialog.remove();document.querySelector('[data-id="'+CSS.escape(item.id)+'"] .row-transfer')?.focus({preventScroll:true})},{once:true});
+    dialog.showModal();close.focus();
+    return;
+   }
+  }
+  await task('OpenFile',item.id);
+ }catch(e){report(e?.message||String(e),'error')}
+ finally{busyRows.delete(item.id);renderList()}
+}
 function enableCompletedFileActions({windows,open},item,current,onShow){
  for(const button of [windows,open])if(button){button.hidden=true;button.disabled=true;}
  if(preview||item?.status!=='completed'||!api?.CompletedFileActions||(!windows&&!open))return;
@@ -686,8 +731,10 @@ function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
   const line=el('div');line.setAttribute('role','separator');menu.append(line);
  };
  const suffix=packageScope||group.length>1?' selected':'';
- add('Pause'+suffix,'pause',jobs=>runRows('Pause',jobs),group.some(canPause));
- add((group.length===1&&group[0].status==='error'?'Retry':'Resume')+suffix,'play',jobs=>runRows('Resume',jobs),group.some(canResume));
+ for(const [caption,glyph,eligibility,execute] of [['Pause','pause',canPause,jobs=>runRows('Pause',jobs)],['Resume','play',canResumePaused,jobs=>runRows('Resume',jobs)],['Retry','refresh',canRetry,jobs=>runRows('Resume',jobs)],['Start','play',canStartHeld,startHeldItems]]){
+  const count=group.filter(eligibility).length;
+  if(count)add(count===group.length&&group.length>1?caption+' selected':actionCaption(caption,count,group.length),glyph,jobs=>execute(jobs.filter(eligibility)));
+ }
  if(!packageScope&&group.length===1&&group[0].status!=='completed')add('Show details','info',jobs=>selectRow(jobs[0].id,{openDetails:true}));
  if(!packageScope&&group.length===1&&group[0].queueHeld&&group[0].queueId){
   add('Open containing queue','queue',jobs=>{const id=jobs[0].queueId;if(isV2())window.ywdDesignV2Queues?.open(id);else switchView('queues',()=>window.ywdOriginalQueuePage?.open(id));});
@@ -722,7 +769,7 @@ function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
   if(job.target)add('Copy destination path','clipboard',jobs=>{if(jobs.length===1)void copyPropertyValue(jobs[0].target)});
   if(job.status==='completed'){
    const windows=api?.ShowWindowsProperties?add('Windows Properties…',isV2()?'windows':'info',jobs=>{if(jobs.length===1)void task('ShowWindowsProperties',jobs[0].id)},false):null;
-   const open=api?.OpenFile?add('Open file','download',jobs=>{if(jobs.length===1)void task('OpenFile',jobs[0].id)},false):null;
+   const open=api?.OpenFile?add('Open file','file',jobs=>{if(jobs.length===1)void task('OpenFile',jobs[0].id)},false):null;
    enableCompletedFileActions({windows,open},job,
     ()=>!menu.hidden&&contextRow===i.id&&selectedNow().length===1&&selectedNow()[0].id===job.id,positionMenu);
   }
@@ -790,12 +837,12 @@ function row(i){
  r.dataset.id=i.id;r.setAttribute('role','row');r.tabIndex=0;if(i.mediaChild){r.classList.add('media-group-child');r.dataset.mediaPosition=String(i.mediaGroupIndex);}
  const activeURL=i.mirrorUrl||i.url;
  const checked=selectedIds.has(i.id);
- r.setAttribute('aria-selected',String(checked));r.classList.toggle('active',checked);r.title=activeURL;
+ r.setAttribute('aria-selected',String(checked));r.classList.toggle('active',checked);r.title=i.fileName;
  const file=el('div','file-cell'),fileIcon=el('div','file-icon'),fileText=el('div','file-text');
  const mark=el('input','row-select');mark.type='checkbox';mark.checked=checked;mark.dataset.part='select';mark.setAttribute('aria-label','Select '+i.fileName);
  mark.addEventListener('click',e=>{e.stopPropagation();selectRow(i.id,{toggle:true,range:e.shiftKey})});
  const type=fileType(i.fileName);renderFileTypeIcon(fileIcon,i.fileName,type);const name=filenameLabel('strong','',i.fileName);const host=el('small','');
- try{host.textContent=new URL(activeURL).hostname}catch{host.textContent=activeURL}
+ try{host.textContent=new URL(activeURL).hostname}catch{host.textContent='—'}
  if(i.mediaChild){host.prepend('Item '+i.mediaGroupIndex+' · ');}fileText.append(name,host);file.append(mark,fileIcon,fileText);
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
  track.append(fill);const detail=el('div','progress-description');
@@ -804,13 +851,13 @@ function row(i){
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');
  for(const cell of [size,speed])cell.title=cell.textContent;
  const controls=el('div','row-controls');
- const method=i.mediaOutput?(i.status==='completed'?'OpenMediaJobOutput':i.mediaCanRetry?'RetryMediaJob':i.mediaCanCancel?'CancelMediaJob':null):i.queueHeld&&!i.queueId?'Resume':['queued','downloading'].includes(i.status)?'Pause':['paused','error'].includes(i.status)?'Resume':null;
- const actionLabel=i.mediaOutput?({OpenMediaJobOutput:'Open output',RetryMediaJob:'Continue processing',CancelMediaJob:'Cancel job'}[method]):i.queueHeld&&!i.queueId?'Start':i.status==='error'?'Retry':method;
+ const method=i.mediaOutput?(i.status==='completed'?'OpenMediaJobOutput':i.mediaCanRetry?'RetryMediaJob':i.mediaCanCancel?'CancelMediaJob':null):i.queueHeld&&!i.queueId?'Resume':['queued','downloading'].includes(i.status)?'Pause':['paused','error'].includes(i.status)?'Resume':i.status==='completed'&&api?.OpenFile?'OpenFile':null;
+ const actionLabel=i.mediaOutput?({OpenMediaJobOutput:'Open output',RetryMediaJob:'Continue processing',CancelMediaJob:'Cancel job'}[method]):i.queueHeld&&!i.queueId?'Start':i.status==='error'?'Retry':method==='OpenFile'?'Open file':method;
  const toggle=el('button','row-action row-transfer');toggle.type='button';toggle.dataset.part='transfer';
- toggle.append(icon(method==='Pause'?'pause':'play'));
+ toggle.append(icon(method==='Pause'?'pause':method==='OpenFile'||method==='OpenMediaJobOutput'?'file':method==='CancelMediaJob'?'close':i.status==='error'||method==='RetryMediaJob'?'refresh':'play'));
  toggle.hidden=!method||(i.queueHeld&&!!i.queueId);toggle.disabled=busyRows.has(i.id)||!method;
  toggle.title=actionLabel||'';toggle.setAttribute('aria-label',(actionLabel||'Transfer')+' '+i.fileName);
- toggle.addEventListener('click',e=>{e.stopPropagation();if(method){if(i.mediaOutput)window.ywdMediaJobAction?.(i,method);else if(i.queueHeld&&!i.queueId)task('StartDownloadFirst',i.id,false);else runRows(method,[i])}});
+ toggle.addEventListener('click',e=>{e.stopPropagation();if(method){if(i.mediaOutput)window.ywdMediaJobAction?.(i,method);else if(i.queueHeld&&!i.queueId)startHeldItems([i]);else if(method==='OpenFile')openCompletedRow(i);else runRows(method,[i])}});
  const more=el('button','row-action row-more');more.type='button';more.dataset.part='more';more.title='More actions';
  more.setAttribute('aria-haspopup','menu');more.setAttribute('aria-label','More actions for '+i.fileName);more.append(icon('more'));
  const openFromButton=(anchor,invoker)=>{const b=anchor.getBoundingClientRect();showDownloadMenu(i,b.right-180,b.bottom+4,invoker)};
@@ -1143,13 +1190,32 @@ function renderSelected(visible=visibleDownloads()){
  const i=jobs.length===1?jobs[0]:null;
  const showDetails=i&&!i.mediaOutput&&i.id===detailsID&&i.id!==deferredDetailsFor;
  $('details').hidden=!showDetails;
- $('action-resume').disabled=!jobs.some(canResume);
- $('action-pause').disabled=!jobs.some(canPause);
  const hiddenSelected=Math.max(0,selectedIds.size-jobs.length);
  const labels=window.ywdDesignV2LocaleCopy?.[document.documentElement.lang], number=new Intl.NumberFormat(document.documentElement.lang);
- const selectionText=hiddenSelected?(labels?.get('{total} selected')||'{total} selected').replace('{total}',number.format(jobs.length))+' · '+number.format(hiddenSelected)+' '+(labels?.get('hidden by filters')||'hidden by filters'):jobs.length>1?`${jobs.length} selected`:'';
+ const selectionText=selectedIds.size?(labels?.get('{total} selected')||'{total} selected').replace('{total}',number.format(jobs.length))+(hiddenSelected?' · '+number.format(hiddenSelected)+' '+(labels?.get('hidden by filters')||'hidden by filters'):''):'';
  const clear=$('next-clear-selection');if(clear)clear.hidden=!selectedIds.size;
- let startHeld=$('action-start-held');if(!startHeld){startHeld=el('button','secondary-btn');startHeld.id='action-start-held';startHeld.type='button';$('action-resume').parentElement.append(startHeld);startHeld.onclick=async()=>{const held=selectedItems().filter(j=>!j.mediaOutput&&j.queueHeld&&!j.queueId);for(const j of held)await task('StartDownloadFirst',j.id,false)}}const heldCount=jobs.filter(j=>!j.mediaOutput&&j.queueHeld&&!j.queueId).length;startHeld.hidden=!heldCount;startHeld.textContent='Start '+heldCount+' selected';
+ const resume=$('action-resume'),pause=$('action-pause');
+ function extraAction(id,which,fn){
+  let b=$(id);if(!b){b=el('button','tool-btn');b.id=id;b.type='button';b.append(icon(which),el('span'));resume.parentElement.append(b);b.onclick=fn}
+  return b;
+ }
+ const start=extraAction('action-start-held','play',()=>startHeldItems(selectedItems()));
+ const retry=extraAction('action-retry','refresh',()=>runRows('Resume',selectedItems().filter(canRetry)));
+ const resumables=jobs.filter(canResumePaused).length,retries=jobs.filter(canRetry).length,pauses=jobs.filter(canPause).length,held=jobs.filter(canStartHeld).length;
+ function setAction(button,verb,count){
+  const caption=actionCaption(verb,count,jobs.length);
+  button.disabled=button.hidden=!count;button.dataset.partialScope=String(count>0&&count<jobs.length);
+  button.title=caption;button.setAttribute('aria-label',caption);
+  const label=button.querySelector('span');if(label&&label.textContent!==caption)label.textContent=caption;
+ }
+ resume.dataset.retryOnly=String(!resumables&&!!retries);
+ // Keep the historical resume action ID when a failed-only list is selected;
+ // its displayed verb and actual predicate still say Retry.
+ setAction(resume,resume.dataset.retryOnly==='true'?'Retry':'Resume',resumables||retries);
+ resume.querySelector('use')?.setAttribute('href',resume.dataset.retryOnly==='true'?'#i-refresh':'#i-play');
+ setAction(retry,'Retry',resumables?retries:0);
+ setAction(pause,'Pause',pauses);
+ setAction(start,'Start',held);
  if($('selection-count').textContent!==selectionText)$('selection-count').textContent=selectionText;
  const all=$('select-visible');
  all.disabled=!visible.length;all.checked=!!visible.length&&jobs.length===visible.length;
@@ -1412,7 +1478,7 @@ function bindClicks(){
   if(!searchFrame)searchFrame=requestAnimationFrame(()=>{searchFrame=0;renderList()});
  });
  $('file-type-filter').addEventListener('change',renderList);
- $('action-resume').addEventListener('click',()=>runRows('Resume',selectedItems()));
+ $('action-resume').addEventListener('click',()=>runRows('Resume',selectedItems().filter($('action-resume').dataset.retryOnly==='true'?canRetry:canResumePaused)));
  $('action-pause').addEventListener('click',()=>runRows('Pause',selectedItems()));
  $('select-visible').addEventListener('change',e=>selectVisible(e.target.checked));
  $('download-context').addEventListener('keydown',e=>{

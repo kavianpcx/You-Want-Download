@@ -101,7 +101,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'native-
                     expect(page.locator('html')).to_have_attribute('data-review-mode','single')
                     for selector in ('#select-visible','#review-search','.review-filters','.check-col'):
                         expect(page.locator(selector).first).to_be_hidden()
-                    expect(page.locator('.file-size')).to_have_text('Unknown')
+                    expect(page.locator('.file-size')).to_have_text('Size unknown')
                     expect(page.get_by_role('button',name='Download now')).to_be_enabled()
                     expect(page.get_by_role('button',name='Choose folder')).to_be_visible()
                     assert page.locator('footer').evaluate('el=>el.getBoundingClientRect().bottom<=innerHeight+1')

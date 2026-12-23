@@ -54,16 +54,31 @@
  const endControls=setupClock(endClock,endTime,'End');
  const dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
  const dayInputs=dayNames.map((day,i)=>{
-   const label=document.createElement('label'), input=document.createElement('input');
+   const label=document.createElement('label'), input=document.createElement('input'), caption=el('span','queue-weekday-label',day.slice(0,3));
    input.type='checkbox';input.value=String(i);
-   label.append(input,document.createTextNode(day.slice(0,3)));
+   caption.setAttribute('data-no-translate','');
+   label.append(input,caption);
    input.setAttribute('aria-label',day);
    byId('queue-repeat-fields').querySelector('.scheduler-weekdays').append(label);
    return input;
  });
+ function localizeWeekdays(){
+   const locale=document.documentElement.lang||'en';
+   const format=style=>new Intl.DateTimeFormat(locale,{weekday:style,timeZone:'UTC'});
+   const short=format('short'), full=format('long');
+   for(const [i,input] of dayInputs.entries()){
+     const date=new Date(Date.UTC(2023,0,1+i)), label=input.parentElement, caption=label.querySelector('.queue-weekday-label');
+     const name=full.format(date);
+     input.setAttribute('aria-label',name);label.title=name;caption.textContent=short.format(date);
+   }
+ }
+ new MutationObserver(localizeWeekdays).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ localizeWeekdays();
  let queueListKey='', scheduleKey='', calendarDate=null, calendarTopLayer=false;
  const currentQueue=()=>available.find(x=>x.id===managerPicker.value);
- const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&matchMedia('(min-width:1100px)').matches||
+ // Split only when the actual work area can provide 560px for files,
+ // 380px for the schedule, and the 16px separation (not screen width).
+ const twoColumnQueue=()=>manager.classList.contains('v2-queues-page')&&work.clientWidth>=956||
    manager.classList.contains('queue-original-page')&&matchMedia('(min-width:1280px)').matches;
  let currentTab=0;
  const draftByQueue=new Map();
@@ -83,16 +98,22 @@
  const monthLong=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'long'});
  function showTab(index,focus=false){
    currentTab=index;
-   const split=twoColumnQueue();
+   const split=twoColumnQueue(), modern=manager.classList.contains('v2-queues-page');
+   manager.classList.toggle('queue-detail-split',modern&&split);
+   manager.dataset.queueTab=index===1?'files':'schedule';
    const showSections=split&&manager.classList.contains('queue-original-page');
-   byId('queue-tabs').hidden=showSections;
+   const tabList=byId('queue-tabs');
+   // Files precedes Schedule in Premium V2; Original retains classic order.
+   if(modern&&tabList.firstElementChild!==queueTabs[1])tabList.prepend(queueTabs[1]);
+   tabList.hidden=split;
    queueTabs.forEach((tab,i)=>{
      tab.setAttribute('aria-selected',String(index===i));tab.tabIndex=i===index?0:-1;
      const panel=byId(tab.getAttribute('aria-controls'));
      panel.hidden=!split&&i!==index;
      sectionHeadings[i].hidden=!showSections;
-     panel.setAttribute('role',showSections?'region':'tabpanel');
-     panel.setAttribute('aria-labelledby',showSections?sectionHeadings[i].id:tab.id);
+     panel.setAttribute('role',split?'region':'tabpanel');
+     const label=showSections?sectionHeadings[i].id:split&&modern?(i?'v2-queue-files-heading':'v2-queue-schedule-heading'):tab.id;
+     panel.setAttribute('aria-labelledby',label);
    });
    byId('queue-schedule-actions').hidden=!split&&index!==0;
    if(!split&&index!==0)toggleCalendar(false);
@@ -103,10 +124,15 @@
    tab.onkeydown=event=>{
      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
      event.preventDefault();
-     showTab(event.key==='Home'?0:event.key==='End'?1:1-i,true);
+     const visualOrder=[...byId('queue-tabs').children].map(t=>queueTabs.indexOf(t));
+     showTab(event.key==='Home'?visualOrder[0]:event.key==='End'?visualOrder.at(-1):1-i,true);
    };
  });
- matchMedia('(min-width:1100px)').addEventListener('change',()=>{if(manager.classList.contains('v2-queues-page'))showTab(currentTab)});
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
+   if(!manager.open||!manager.classList.contains('v2-queues-page')||manager.classList.contains('queue-detail-split')===twoColumnQueue())return;
+   const focused=document.activeElement, pane=queueTabs.findIndex(tab=>byId(tab.getAttribute('aria-controls')).contains(focused));
+   showTab(pane>=0?pane:currentTab);
+ }).observe(work);
  matchMedia('(min-width:1280px)').addEventListener('change',()=>{if(manager.classList.contains('queue-original-page'))showTab(currentTab)});
  const queueRows=new Map();
  const modernWorkspace=()=>manager.classList.contains('v2-queues-page');
@@ -127,7 +153,13 @@
  }
  originalRename.setAttribute('aria-controls','queue-create-form');
  originalRename.setAttribute('aria-expanded','false');
- originalPicker.addEventListener('change',()=>{if(!busy)selectQueue(originalPicker.value)});
+ originalPicker.addEventListener('change',()=>{
+   const target=originalPicker.value;
+   // Native selection changes immediately on input. Keep the actual current
+   // queue displayed until Save/Discard is accepted, even when cancelled.
+   originalPicker.value=managerPicker.value;
+   if(!busy)selectQueue(target,null,true);
+ });
  originalRename.onclick=()=>{const q=currentQueue();if(!busy&&q){const open=createForm.hidden||renameID!==q.id;toggleCreate(open,q);if(!open)originalRename.focus();}};
  originalDelete.onclick=()=>{const q=currentQueue();if(!busy&&q){toggleCreate(false);promptDelete(q);}};
  originalPickerWrap.append(originalPicker,originalRename,originalDelete);queueList.before(originalPickerWrap);
@@ -158,6 +190,12 @@
    }
    return compactOriginal()&&!originalPickerWrap.hidden?originalPicker:(queueRows.get(managerPicker.value)?.button||newQueue);
  }
+ function revealSelectedQueue(strip,button=strip.querySelector('[aria-selected=true]')){
+   if(strip.hidden||!button)return;
+   const outer=strip.getBoundingClientRect(),inner=button.getBoundingClientRect();
+   const delta=inner.left<outer.left?inner.left-outer.left-5:inner.right>outer.right?inner.right-outer.right+5:0;
+   if(delta)strip.scrollBy({left:delta,behavior:'instant'});
+ }
  function renderQueueList(){
    // V2's application rail is the single list of queues. A selected-queue
    // menu in the workspace exposes just the actions for that queue.
@@ -165,23 +203,28 @@
      const q=currentQueue(), picker=byId('v2-queue-switcher');
      const key=JSON.stringify(available.map(q=>[q.id,q.name]));
      if(picker){
-       picker.parentElement.hidden=true;
+       // enhanceSelects may wrap the legacy picker. Mount the real tab strip
+       // as a sibling of the entire legacy holder rather than inside it.
+       const holder=picker.closest('.v2-queue-switcher-wrap')||picker.parentElement;
+       holder.hidden=true;
        let strip=byId('v3-queue-strip');
        if(!strip){
          strip=el('div','v3-queue-strip');strip.id='v3-queue-strip';strip.setAttribute('role','tablist');strip.setAttribute('aria-label','Switch queue');
-         picker.parentElement.after(strip);
+         holder.after(strip);
+         if(typeof ResizeObserver==='function')new ResizeObserver(()=>revealSelectedQueue(strip)).observe(strip);
        }
+       if(strip.parentElement!==holder.parentElement)holder.after(strip);
        if(strip.dataset.key!==key){
          strip.dataset.key=key;
          strip.replaceChildren(...available.map(item=>{
            const button=el('button','v3-queue-tab',item.name);button.type='button';button.title=item.name;
-           button.dataset.queue=item.id;button.setAttribute('role','tab');button.setAttribute('data-no-translate','');
-           button.onclick=()=>selectQueue(item.id);
+           button.dataset.queue=item.id;button.setAttribute('role','tab');button.setAttribute('aria-controls','queue-work');button.setAttribute('data-no-translate','');
+           button.onclick=()=>selectQueue(item.id,null,true);
            button.onkeydown=event=>{
              if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
              const tabs=[...strip.children],idx=tabs.indexOf(button),sign=getComputedStyle(strip).direction==='rtl'?-1:1;
              const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:Math.max(0,Math.min(tabs.length-1,idx+(event.key==='ArrowRight'?1:-1)*sign));
-             event.preventDefault();selectQueue(tabs[next].dataset.queue);tabs[next].focus();
+             event.preventDefault();selectQueue(tabs[next].dataset.queue,null,true);
            };
            return button;
          }));
@@ -193,6 +236,10 @@
          button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;button.disabled=busy;
          button.dataset.dirty=String(dirty);
          button.setAttribute('aria-label',button.textContent+(dirty?' — Unsaved changes':''));
+         if(selected&&!strip.hidden&&strip.dataset.visibleID!==q?.id){
+           strip.dataset.visibleID=q.id;
+           revealSelectedQueue(strip,button);
+         }
        }
      }
      const menu=byId('v2-selected-queue-menu');
@@ -217,7 +264,7 @@
        const item=el('li','scheduler-queue-row'), button=el('button','scheduler-queue-button');
        button.type='button';button.dataset.queue=q.id;button.title=q.name;
        button.append(icon('folder'),el('span','scheduler-queue-name',q.name));
-       button.onclick=()=>selectQueue(q.id);
+       button.onclick=()=>selectQueue(q.id,null,true);
        const rename=el('button','icon-btn scheduler-row-action'), del=el('button','icon-btn scheduler-row-action scheduler-row-delete');
        for(const [control,name,glyph] of [[rename,'Rename queue','queue-edit'],[del,'Delete queue','queue-trash']]){
          control.type='button';control.title=name;
@@ -227,14 +274,11 @@
        rename.onclick=()=>{
          if(busy)return;
          const open=createForm.hidden||renameID!==q.id;
-         if(managerPicker.value!==q.id)selectQueue(q.id);
-         toggleCreate(open,q);
-         if(!open)rename.focus();
+         selectQueue(q.id,()=>{toggleCreate(open,q);if(!open)rename.focus();});
        };
        del.onclick=()=>{
          if(busy)return;
-         if(managerPicker.value!==q.id)selectQueue(q.id);
-         toggleCreate(false);promptDelete(q);
+         selectQueue(q.id,()=>{toggleCreate(false);promptDelete(q);});
        };
        item.append(button,rename,del);queueRows.set(q.id,{button,rename,del,item});
        return item;
@@ -270,24 +314,33 @@
    if(current<0||!buttons.length||busy)return;
    event.preventDefault();
    const next=event.key==='Home'?0:event.key==='End'?buttons.length-1:Math.max(0,Math.min(buttons.length-1,current+(event.key==='ArrowDown'?1:-1)));
-   selectQueue(buttons[next].dataset.queue);buttons[next].focus();
+   selectQueue(buttons[next].dataset.queue,null,true);
  };
  function rememberQueueDraft(){
    finishTimelineDrag(true);
    const from=managerPicker.value;
    if(from){
-     queueViewByID.set(from,{tab:currentTab,scroll:manager.querySelector('.scheduler-grid').scrollTop,filesScroll:manager.querySelector('.queue-table-scroll').scrollTop});
+     queueViewByID.set(from,{tab:currentTab,scroll:manager.querySelector('.scheduler-grid').scrollTop,filesScroll:manager.querySelector('.queue-table-scroll').scrollTop,scheduleScroll:manager.querySelector('.v2-queue-schedule-scroll')?.scrollTop||0});
      if(savedScheduleDraft!==scheduleDraftKey())draftByQueue.set(from,{base:savedScheduleDraft,repeat:scheduleMode.checked,start:startEnabled.checked,stop:endEnabled.checked,clock:scheduleTime.value,end:endTime.value,date:scheduleDate.value,days:dayInputs.map(x=>x.checked)});
      else draftByQueue.delete(from);
    }
  }
- function selectQueue(id){
-   if(busy||id===managerPicker.value)return;
-   rememberQueueDraft();
-   closeImports();toggleCalendar(false);toggleCreate(false);
-   selectedQueue=id;managerPicker.value=id;setFeedback(manager,'');renderManager();
-   const view=queueViewByID.get(id);showTab(view?.tab??1);
-   manager.querySelector('.scheduler-grid').scrollTop=view?.scroll||0;manager.querySelector('.queue-table-scroll').scrollTop=view?.filesScroll||0;
+ function selectQueue(id,after=null,focus=false){
+   if(busy||!available.some(q=>q.id===id))return;
+   if(id===managerPicker.value){after?.();if(focus)selectedQueueButton()?.focus({preventScroll:true});return;}
+   const navigate=()=>{
+     if(!available.some(q=>q.id===id))return;
+     rememberQueueDraft();
+     closeImports();toggleCalendar(false);toggleCreate(false);
+     selectedQueue=id;managerPicker.value=id;setFeedback(manager,'');renderManager();
+     const view=queueViewByID.get(id);showTab(view?.tab??1);
+     manager.querySelector('.scheduler-grid').scrollTop=view?.scroll||0;
+     manager.querySelector('.queue-table-scroll').scrollTop=view?.filesScroll||0;
+     const scroller=manager.querySelector('.v2-queue-schedule-scroll');
+     if(scroller)scroller.scrollTop=view?.scheduleScroll||0;
+     after?.();if(focus)selectedQueueButton()?.focus({preventScroll:true});
+   };
+   if(!requestLeave(navigate,()=>selectedQueueButton(),id))navigate();
  }
  function updateDateLabel(){
    const date=scheduleDate.value?new Date(scheduleDate.value+'T12:00'):null;
@@ -299,7 +352,7 @@
  }
  function updateOnceNote(){
    const note=byId('queue-once-default-note');
-   if(note)note.textContent=scheduleDate.value?'':'No date selected. Uses the next occurrence on your system clock.';
+   if(note)note.textContent=scheduleDate.value?'':'Next occurrence on your system clock';
  }
  function scheduleDisplay(q){
    const weekly=q?.weeklySchedule;
@@ -342,6 +395,7 @@
    edge.handle.setAttribute('aria-label',kind==='start'?'Start time':'Stop time');
    edge.handle.setAttribute('aria-valuemin','0');
    edge.handle.setAttribute('aria-valuemax','1439');
+   const bubble=el('span','queue-timeline-bubble');bubble.setAttribute('aria-hidden','true');edge.handle.append(bubble);edge.bubble=bubble;
    previewTrack.append(edge.handle);
    edge.handle.addEventListener('keydown',event=>{
      if(edge.handle.tabIndex===-1||timelineDrag||event.altKey||event.ctrlKey||event.metaKey)return;
@@ -359,6 +413,7 @@
      edge.handle.focus({preventScroll:true});
      edge.handle.setPointerCapture(event.pointerId);
      timelineDrag={edge,id:event.pointerId,original:edge.clock.value,x:event.clientX,width:bounds.width,queue:managerPicker.value};
+     edge.handle.dataset.dragging='true';
    });
    edge.handle.addEventListener('pointermove',event=>{
      if(timelineDrag?.id!==event.pointerId||timelineDrag.edge!==edge||!sameTimelineDraft(timelineDrag))return;
@@ -374,6 +429,13 @@
      });
    }
  }
+ previewTrack.addEventListener('pointerdown',event=>{
+   if(event.target!==previewTrack||busy||timelineDrag||!event.isPrimary||event.button!==0)return;
+   const edge=previewEdges.find(edge=>edge.handle===document.activeElement&&edge.toggle.checked);
+   if(!edge)return; // A neutral track click must not guess which endpoint.
+   const rect=previewTrack.getBoundingClientRect();if(!rect.width)return;
+   event.preventDefault();setDraftMinute(edge,Math.round((event.clientX-rect.left)*1440/rect.width));
+ });
  function interval(){
    if(!previewEdges.every(edge=>edge.toggle.checked&&edge.clock.value))return null;
    const values=previewEdges.map(edge=>minutes(edge.clock.value));
@@ -431,6 +493,7 @@
      else rotateInterval(drag.values,0);
    }
    const handle=drag.edge?.handle||drag.handle;
+   if(drag.edge)delete handle.dataset.dragging;
    if(handle.hasPointerCapture(drag.id))handle.releasePointerCapture(drag.id);
  }
  function setDraftMinute(edge,value){
@@ -471,13 +534,13 @@
      bands[0].setAttribute('aria-valuetext',times.join(' – '));
    }
    for(const [i,offset] of [a,b].entries()){
-     const {caption,handle}=previewEdges[i];
+     const {caption,handle,bubble}=previewEdges[i];
      caption.hidden=handle.hidden=offset===null;
      caption.querySelector('bdi').textContent=times[i];
      handle.tabIndex=offset===null||busy?-1:0;
      handle.setAttribute('aria-disabled',String(busy));
      if(offset===null)continue;
-     handle.style.left=position(offset);
+     handle.style.left=position(offset);bubble.textContent=times[i];
      handle.setAttribute('aria-valuenow',String(offset));
      handle.setAttribute('aria-valuetext',times[i]);
    }
@@ -485,8 +548,29 @@
    schedulePreview.hidden=a===null&&b===null;
  }
  let savedScheduleDraft='';
- const scheduleDraftKey=()=>JSON.stringify([scheduleMode.checked,startEnabled.checked?scheduleTime.value:'',endEnabled.checked?endTime.value:'',
+ const scheduleDraftKey=()=>!startEnabled.checked&&!endEnabled.checked?'manual':JSON.stringify([scheduleMode.checked,startEnabled.checked?scheduleTime.value:'',endEnabled.checked?endTime.value:'',
    scheduleMode.checked?'':scheduleDate.value,scheduleMode.checked?dayInputs.filter(x=>x.checked).map(x=>x.value):[]]);
+ const nextOccurrence=el('p','queue-note queue-next-occurrence');
+ nextOccurrence.id='queue-next-occurrence';nextOccurrence.hidden=true;
+ autoDateNote.after(nextOccurrence);
+ function updateNextOccurrence(){
+   const enabled=startEnabled.checked||endEnabled.checked;
+   nextOccurrence.hidden=!enabled||scheduleMode.checked;
+   if(nextOccurrence.hidden)return;
+   const start=startEnabled.checked?scheduleTime.value:'',end=endEnabled.checked?endTime.value:'';
+   if((startEnabled.checked&&!start)||(endEnabled.checked&&!end)||(start&&start===end)){
+     nextOccurrence.textContent='';return;
+   }
+   try{
+     const [a,b]=onceWindow(scheduleDate.value,start,end);
+     const now=new Date();
+     if((a&&a<=now)||(b&&b<=now))throw new Error('Choose a future schedule time.');
+     const value=[a&&'Starts '+localFormat.format(a),b&&'Stops '+localFormat.format(b)].filter(Boolean).join(' · ');
+     if(nextOccurrence.textContent!==value)nextOccurrence.textContent=value;
+     nextOccurrence.dataset.invalid='false';
+   }catch(error){nextOccurrence.textContent=error?.message||String(error);nextOccurrence.dataset.invalid='true';return nextOccurrence.textContent;}
+   return '';
+ }
  const draftStatus=el('p','queue-note queue-draft-state');
  draftStatus.id='queue-draft-status';
  // Put the draft cue in the existing timeline legend rather than a new
@@ -509,6 +593,7 @@
    const enabled=startEnabled.checked||endEnabled.checked;
    const noDays=enabled&&scheduleMode.checked&&!dayInputs.some(input=>input.checked);
    const invalidClock=(startEnabled.checked&&!scheduleTime.value)||(endEnabled.checked&&!endTime.value);
+   const occurrenceError=updateNextOccurrence();
    const hasTimeline=(startEnabled.checked&&!!scheduleTime.value)||(endEnabled.checked&&!!endTime.value);
    const legend=schedulePreview.querySelector('.queue-timeline-key');
    if(hasTimeline){if(draftStatus.parentElement!==legend)legend.append(draftStatus);}
@@ -516,13 +601,16 @@
    draftStatus.hidden=!hasTimeline&&!changed;
    draftStatus.dataset.changed=String(changed);
    draftStatus.setAttribute('aria-hidden',String(!changed));
-   const caption=invalidClock?'Enter a valid HH:mm time.':sameTime?'Choose a different stop time.':noDays?'Choose at least one weekday.':'Unsaved schedule changes';
+   const caption=invalidClock?'Enter a valid HH:mm time.':sameTime?'Choose a different stop time.':noDays?'Choose at least one weekday.':occurrenceError||'Unsaved schedule changes';
    if(draftStatus.dataset.caption!==caption){draftStatus.dataset.caption=caption;draftStatus.textContent=caption;}
-   draftStatus.dataset.invalid=String(sameTime||noDays||invalidClock);
+   draftStatus.dataset.invalid=String(!!(sameTime||noDays||invalidClock||occurrenceError));
    const activeTab=byId('v3-queue-strip')?.querySelector('[aria-selected=true]');
    if(activeTab){activeTab.dataset.dirty=String(changed);activeTab.setAttribute('aria-label',activeTab.textContent+(changed?' — Unsaved changes':''));}
    const button=byId('queue-set');
-   if(button)button.disabled=busy||!currentQueue()||sameTime||noDays||invalidClock||!changed||(!enabled&&!currentQueue()?.scheduledAt&&!currentQueue()?.stopAt&&!currentQueue()?.weeklySchedule)||(!scheduleMode.checked&&startEnabled.checked&&!jobs.some(j=>j.queueId===managerPicker.value&&j.queueHeld))||(enabled&&scheduleMode.checked&&!api?.ScheduleQueueWeekly);
+   if(button){
+     const unavailable=!currentQueue()||sameTime||noDays||invalidClock||!!occurrenceError||!changed||(!enabled&&!currentQueue()?.scheduledAt&&!currentQueue()?.stopAt&&!currentQueue()?.weeklySchedule)||(!scheduleMode.checked&&startEnabled.checked&&!jobs.some(j=>j.queueId===managerPicker.value&&j.queueHeld))||(enabled&&scheduleMode.checked&&!api?.ScheduleQueueWeekly);
+     button.disabled=busy||unavailable;button.dataset.draftReady=String(!unavailable);
+   }
  }
  for(const day of dayInputs)day.addEventListener('change',updateScheduleDraft);
  function updateScheduleMode(){
@@ -706,7 +794,7 @@
    const editing=renameID;
    createFeedback.textContent='';
    let saved=false;
-   void run(manager,async()=>{
+   const commit=()=>void run(manager,async()=>{
      let id=editing;
      try {
        if (id) await call('RenameQueue',id,queueName);
@@ -721,6 +809,7 @@
      managerPicker.value=id;if(!editing)showTab(1);
      setFeedback(manager,editing?'Queue renamed.':'Queue created. Add downloads when ready.');
    }).then(()=>{(saved?selectedQueueButton():createName).focus()});
+   if(editing||!requestLeave(commit,()=>selectedQueueButton()))commit();
  };
  const deletePrompt=document.createElement('dialog');
  deletePrompt.className='queue-dialog queue-assignment';
@@ -1024,15 +1113,57 @@
    const seconds=Math.max(0,Math.ceil((Date.parse(value)-Date.now())/1000));
    return seconds>=60?Math.ceil(seconds/60)+' min':seconds+' s';
  }
- let memberRows=[];
+ let memberRows=[], openMemberMenu=null;
+ function closeMemberMenu(restore=false){
+   const menu=openMemberMenu;if(!menu)return;openMemberMenu=null;
+   try{menu.popup.hidePopover?.()}catch{}
+   menu.trigger.setAttribute('aria-expanded','false');
+   menu.popup.hidden=true;menu.actions.append(menu.popup);
+   if(restore&&menu.trigger.isConnected)menu.trigger.focus({preventScroll:true});
+ }
+ function positionMemberMenu(){
+   const menu=openMemberMenu;if(!menu)return;
+   const box=menu.trigger.getBoundingClientRect(), popup=menu.popup.getBoundingClientRect(), viewport=manager.getBoundingClientRect();
+   const leftLimit=Math.max(8,viewport.left+8), rightLimit=Math.min(innerWidth-8,viewport.right-8);
+   const upper=Math.max(8,viewport.top+8), lower=Math.min(innerHeight-8,viewport.bottom-8);
+   if(box.bottom<=upper||box.top>=lower){closeMemberMenu();return;}
+   const left=getComputedStyle(manager).direction==='rtl'?box.left:box.right-popup.width;
+   const top=box.bottom+popup.height+4<=lower?box.bottom+4:box.top-popup.height-4;
+   menu.popup.style.left=Math.max(leftLimit,Math.min(rightLimit-popup.width,left))+'px';
+   menu.popup.style.top=Math.max(upper,Math.min(lower-popup.height,top))+'px';
+ }
+ function showMemberMenu(menu){
+   if(openMemberMenu===menu){closeMemberMenu(true);return;}
+   closeMemberMenu();if(busy)return;
+   openMemberMenu=menu;manager.append(menu.popup);menu.popup.hidden=false;
+   menu.trigger.setAttribute('aria-expanded','true');
+   // Prefer the browser top layer so the list's independent scrollbar cannot
+   // clip the action menu. Position the same menu as a fixed fallback.
+   try{menu.popup.showPopover()}catch{menu.popup.removeAttribute('popover');}
+   positionMemberMenu();
+   (menu.popup.querySelector('button:not(:disabled)')||menu.popup).focus({preventScroll:true});
+ }
+ document.addEventListener('pointerdown',event=>{
+   if(openMemberMenu&&!openMemberMenu.popup.contains(event.target)&&!openMemberMenu.trigger.contains(event.target))closeMemberMenu();
+ },true);
+ manager.addEventListener('focusin',event=>{
+   if(openMemberMenu&&!openMemberMenu.popup.contains(event.target)&&!openMemberMenu.trigger.contains(event.target))closeMemberMenu();
+ });
+ manager.addEventListener('keydown',event=>{
+   if(event.key==='Escape'&&openMemberMenu){event.preventDefault();event.stopPropagation();closeMemberMenu(true);}
+ },true);
+ manager.addEventListener('scroll',()=>{if(openMemberMenu)positionMemberMenu()},true);
+ window.addEventListener('resize',positionMemberMenu);
+ manager.addEventListener('close',()=>closeMemberMenu());
  members.closest('table').querySelector('thead th:last-child').textContent='Actions';
  function renderMembers(q,downloads){
    const key=JSON.stringify([q?.id,downloads.map(j=>[j.id,j.fileName])]);
    let refocus=null;
    if(key!==memberKey){
      memberKey=key;
-     const focused=document.activeElement?.closest('#queue-jobs button');
+     const focused=document.activeElement?.closest('#queue-jobs button')||openMemberMenu?.trigger;
      if(focused)refocus=[focused.dataset.job,focused.dataset.move];
+     closeMemberMenu();
      memberRows=downloads.map((job,i)=>{
        const row=el('tr'), name=el('th','queue-file-name'), size=el('td'), status=el('td','queue-file-status');
        const eta=el('td'), actionCell=el('td'), actions=el('div','queue-member-actions');
@@ -1056,19 +1187,33 @@
          const button=el('button','secondary-btn');button.type='button';button.append(icon(delta<0?'arrow-up':'arrow-down'));
          button.dataset.job=job.id;button.dataset.move=String(delta);button.dataset.end=String(atEnd);
          button.setAttribute('aria-label',`Move ${job.fileName} ${direction}`);
-         button.title=`Move download ${direction}`;button.onclick=()=>void moveMember(q.id,job.id,delta);
+         button.title=`Move download ${direction}`;button.onclick=()=>{closeMemberMenu();void moveMember(q.id,job.id,delta);};
          actions.append(button);controls.push(button);
        }
        const remove=el('button','secondary-btn');remove.type='button';remove.append(icon('close'));remove.dataset.job=job.id;remove.dataset.move='remove';
        remove.setAttribute('aria-label',`Remove ${job.fileName} from queue`);remove.title='Remove from queue (keep the download)';
-       remove.onclick=()=>run(manager,async()=>{
+       remove.onclick=()=>{closeMemberMenu();void run(manager,async()=>{
          await call('RemoveFromQueue',[job.id]);await refreshFromBackend();
          setFeedback(manager,'Removed from this queue. Files and progress kept.');
-       });
+       }).then(()=>{const next=memberRows[Math.min(i,memberRows.length-1)];(next?.menu?.trigger||next?.controls?.find(b=>!b.disabled)||selectedQueueButton()).focus({preventScroll:true});});};
        remove.classList.add('queue-member-remove');
-       actions.append(remove);actionCell.append(actions);
+       actions.append(remove);
+       let menu=null;
+       if(modern){
+         const popup=el('div','queue-member-popover');popup.id='queue-member-action-'+i;
+         popup.setAttribute('popover','manual');popup.hidden=true;popup.tabIndex=-1;
+         popup.setAttribute('role','group');popup.setAttribute('aria-label','Queue file actions: '+job.fileName);
+         for(const [button,label] of [[controls[0],'Move up'],[controls[1],'Move down'],[remove,'Remove from queue']])button.append(el('span','',label));
+         popup.append(...actions.children);
+         const trigger=el('button','secondary-btn queue-member-menu-trigger');
+         trigger.type='button';trigger.append(icon('more'));trigger.title='Queue file actions';trigger.dataset.job=job.id;trigger.dataset.move='menu';
+         trigger.setAttribute('aria-label','Queue file actions: '+job.fileName);
+         trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls',popup.id);
+         menu={trigger,popup,actions};trigger.onclick=()=>showMemberMenu(menu);actions.append(trigger,popup);
+       }
+       actionCell.append(actions);
        row.append(name,size,status,eta,actionCell);
-       return {row,size,status,eta,controls,remove};
+       return {row,size,status,eta,controls,remove,menu};
      });
      members.replaceChildren(...memberRows.map(x=>x.row));
      if(!downloads.length){
@@ -1096,14 +1241,15 @@
        if(button.dataset.tooltip!==caption){button.dataset.tooltip=caption;button.title=caption;}
      }
      row.remove.disabled=busy||job.status==='downloading'||!api?.RemoveFromQueue;
+     if(row.menu)row.menu.trigger.disabled=busy||[...row.controls,row.remove].every(control=>control.disabled);
      row.status.title=job.error||'';
      if(manager.classList.contains('v2-queues-page'))row.status.dataset.status=job.queueHeld?'held':job.status;
    }
    if(refocus)focusMember(...refocus);
  }
  function focusMember(id,delta){
-   const candidates=[...members.querySelectorAll('button')].filter(b=>b.dataset.job===id&&!b.disabled);
-   (candidates.find(b=>b.dataset.move===String(delta))||candidates[0]||selectedQueueButton()).focus();
+   const candidates=[...members.querySelectorAll('button')].filter(b=>b.dataset.job===id&&!b.disabled&&!b.closest('[hidden]'));
+   (candidates.find(b=>b.dataset.move===String(delta))||candidates.find(b=>b.dataset.move==='menu')||candidates[0]||selectedQueueButton()).focus();
  }
  async function moveMember(queueID,jobID,delta){
    await run(manager,async()=>{
@@ -1593,12 +1739,15 @@
  // main-shell routes. Preserve other queues' in-session drafts; only the
  // currently displayed queue is saved or discarded by this prompt.
  let pendingLeave=null, leaveFocus=null;
- const requestLeave=(navigate)=>{
+ const requestLeave=(navigate,returnFocus=null,targetID='')=>{
    if(!manager.open||!currentQueue())return false;
    if(busy||leavePrompt.open)return true;
    if(savedScheduleDraft===scheduleDraftKey())return false;
-   pendingLeave=navigate;leaveFocus=document.activeElement;
-   leavePrompt.querySelector('p').textContent='Save changes for '+currentQueue().name+' before leaving the queue?';
+   pendingLeave=navigate;leaveFocus=returnFocus||(()=>document.activeElement);
+   // Capture the real invoker now; a modal's active element is not its invoker.
+   if(!returnFocus){const prior=document.activeElement;leaveFocus=()=>prior;}
+   const target=available.find(q=>q.id===targetID);
+   leavePrompt.querySelector('p').textContent=target?'Save changes for '+currentQueue().name+' before switching to '+target.name+'?':'Save changes for '+currentQueue().name+' before leaving the queue?';
    leavePrompt.querySelector('[data-leave=save]').disabled=byId('queue-set').disabled;
    leavePrompt.showModal();leavePrompt.querySelector('[data-leave=cancel]').focus();
    return true;
@@ -1608,7 +1757,7 @@
  overviewBack.onclick=()=>{if(!requestLeave(leaveAction))leaveAction();};
  const cancelLeave=()=>{
    pendingLeave=null;leavePrompt.close();
-   if(leaveFocus?.isConnected)leaveFocus.focus({preventScroll:true});
+   const focus=leaveFocus?.();if(focus?.isConnected)focus.focus({preventScroll:true});
  };
  leavePrompt.querySelector('[data-leave=cancel]').onclick=cancelLeave;
  leavePrompt.addEventListener('cancel',e=>{e.preventDefault();cancelLeave()});
@@ -1621,7 +1770,7 @@
    const navigate=pendingLeave;pendingLeave=null;leavePrompt.close();
    await byId('queue-set').onclick();
    if(savedScheduleDraft===scheduleDraftKey())navigate?.();
-   else if(leaveFocus?.isConnected)leaveFocus.focus({preventScroll:true});
+   else {const focus=leaveFocus?.();if(focus?.isConnected)focus.focus({preventScroll:true});}
  };
  overviewBack.hidden=!!queueCompanion;
  manager.querySelectorAll('[data-queue-dismiss]').forEach(button=>button.onclick=()=>{if(!busy)manager.close()});
@@ -1678,11 +1827,33 @@
      setFeedback(manager,'Schedule saved.');
    }
  });
- byId('queue-clear').onclick=()=>run(manager,async()=>{
-   if(api?.ScheduleQueueWindow)await call('ScheduleQueueWindow',managerPicker.value,'','');
-   else await call('ScheduleQueue',managerPicker.value,'');
-   draftByQueue.delete(managerPicker.value);scheduleKey='';await refreshFromBackend();
-   setFeedback(manager,'Schedule cleared. Held downloads will not start automatically.');
- });
+ const clearPrompt=el('dialog','queue-dialog');clearPrompt.id='queue-clear-prompt';
+ clearPrompt.setAttribute('aria-labelledby','queue-clear-heading');
+ clearPrompt.innerHTML='<div class="dialog-content"><h3 id="queue-clear-heading">Clear schedule?</h3><p class="queue-note"></p><div class="dialog-buttons"><button type="button" class="secondary-btn" data-clear="cancel">Cancel</button><button type="button" class="primary-btn" data-clear="confirm">Clear schedule</button></div></div>';
+ document.body.append(clearPrompt);
+ let pendingClear=null,clearInvoker=null;
+ const cancelClear=()=>{pendingClear=null;clearPrompt.close();clearInvoker?.focus({preventScroll:true});};
+ clearPrompt.querySelector('[data-clear=cancel]').onclick=cancelClear;
+ clearPrompt.addEventListener('cancel',e=>{e.preventDefault();cancelClear()});
+ clearPrompt.querySelector('[data-clear=confirm]').onclick=async()=>{
+   const action=pendingClear,invoker=clearInvoker;pendingClear=null;clearPrompt.close();
+   await action?.();const focus=invoker&&!invoker.disabled?invoker:selectedQueueButton();
+   focus?.focus({preventScroll:true});
+ };
+ window.ywdConfirmClearQueueSchedule=(queue,action,invoker)=>{
+   if(!queue||busy||clearPrompt.open)return;
+   pendingClear=action;clearInvoker=invoker;
+   clearPrompt.querySelector('p').textContent='Remove the saved schedule for '+queue.name+'? Running downloads continue. Waiting downloads will not start automatically.';
+   clearPrompt.showModal();clearPrompt.querySelector('[data-clear=cancel]').focus();
+ };
+ byId('queue-clear').onclick=()=>{
+   const q=currentQueue();if(!q)return;
+   window.ywdConfirmClearQueueSchedule(q,()=>run(manager,async()=>{
+     if(api?.ScheduleQueueWindow)await call('ScheduleQueueWindow',q.id,'','');
+     else await call('ScheduleQueue',q.id,'');
+     draftByQueue.delete(q.id);scheduleKey='';await refreshFromBackend();
+     setFeedback(manager,'Schedule cleared. Held downloads will not start automatically.');
+   }),byId('queue-clear'));
+ };
 
 })();

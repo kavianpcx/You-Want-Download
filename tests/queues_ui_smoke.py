@@ -215,6 +215,7 @@ def run(port):
             page.evaluate("(date)=>{const d=new Date(date+'T02:30');d.setDate(d.getDate()+1);return d.toISOString()}",date)
         ]
         manager.get_by_role("button", name="Clear schedule").click()
+        page.locator('#queue-clear-prompt').get_by_role('button',name='Clear schedule').click()
         expect(manager.get_by_text("No schedule set.")).to_be_visible()
         end.check()
         manager.get_by_role("radio", name="Repeat on selected days").check()
@@ -230,6 +231,7 @@ def run(port):
             "weekly","q2",{"localTime":"","endLocalTime":"20:45","weekdays":[1,5],"timeZone":"Asia/Tehran"}
         ]
         manager.get_by_role("button", name="Clear schedule").click()
+        page.locator('#queue-clear-prompt').get_by_role('button',name='Clear schedule').click()
         retry = manager.get_by_role("checkbox", name="Retry temporary failures automatically")
         expect(retry).not_to_be_visible()
         manager.locator("#queue-advanced > summary").click()

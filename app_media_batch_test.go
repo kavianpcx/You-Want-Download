@@ -129,6 +129,14 @@ func TestAppMixedMediaBatchDirectHashAndIdempotentAdmission(t *testing.T) {
 	}
 	second = wait(second.Token)
 	req := media.BatchRequest{Choices: []media.BatchChoice{{ID: "item-1"}, {ID: "item-3"}}, Directory: dest, DuplicateAction: "keep"}
+	plan, err := app.PreviewMediaBatchRequest(second.Token, req)
+	if err != nil || len(plan) != 2 || plan[0].FileName != "fixture.zip" || plan[1].FileName != "fixture (1).zip" || plan[0].FinalPath == plan[1].FinalPath {
+		t.Fatal(plan, err)
+	}
+	if _, err = os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatal("collision preview created destination", err)
+	}
+	req.PlanToken = plan[0].PlanToken
 	receipt, e := app.ConfirmMediaBatch(second.Token, req)
 	if e != nil || len(receipt) != 2 || receipt[0].JobID == "" || receipt[1].JobID == "" || receipt[0].JobID == receipt[1].JobID {
 		t.Fatal(receipt, e)
@@ -209,6 +217,7 @@ func TestAppBatchHoldQueuePersistAndNoPayloadBeforeExplicitStart(t *testing.T) {
 		if gets.Load() != 0 {
 			t.Fatal("preview transferred payload")
 		}
+		req.PlanToken = p[0].PlanToken
 		r, err := a.ConfirmMediaBatch(b.Token, req)
 		if err != nil || len(r) != 2 || r[0].JobID == "" || r[1].JobID == "" {
 			t.Fatal(r, err)
@@ -336,6 +345,7 @@ func TestAppDirectBatchJoinsExistingScheduleWithoutStarting(t *testing.T) {
 	if err != nil || len(p) != 2 || !p[0].Eligible || !p[1].Eligible {
 		t.Fatal(p, err)
 	}
+	req.PlanToken = p[0].PlanToken
 	r, err := a.ConfirmMediaBatch(b.Token, req)
 	if err != nil || len(r) != 2 {
 		t.Fatal(r, err)

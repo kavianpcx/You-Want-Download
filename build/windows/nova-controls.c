@@ -8,6 +8,85 @@
 #include <commctrl.h>
 
 #pragma comment(linker, "/EXPORT:NovaStyle=_NovaStyle@8")
+#pragma comment(linker, "/EXPORT:NovaDisplayPath=_NovaDisplayPath@8")
+#pragma comment(linker, "/EXPORT:NovaCopyText=_NovaCopyText@8")
+
+/* Keep the EDIT control native/selectable; simply supply a width-fit display
+   string. The complete original path is retained by NSIS and copied explicitly.
+   The GDI font measurement uses the real DPI/font and never truncates a
+   UTF-16 surrogate pair. */
+int WINAPI NovaDisplayPath(HWND w, LPCWSTR path) {
+    int length, available, left, right;
+    SIZE measured;
+    RECT rect;
+    HDC dc;
+    HGDIOBJ oldFont;
+    WCHAR *display;
+    DWORD margins;
+    if(!IsWindow(w)||!path)return 0;
+    length=lstrlenW(path);
+    if(length<1||length>32767)return 0;
+    if(!GetClientRect(w,&rect))return 0;
+    margins=(DWORD)SendMessageW(w,EM_GETMARGINS,0,0);
+    available=rect.right-rect.left-LOWORD(margins)-HIWORD(margins)-2;
+    if(available<=0)return 0;
+    dc=GetDC(w); if(!dc)return 0;
+    oldFont=SelectObject(dc,(HGDIOBJ)SendMessageW(w,WM_GETFONT,0,0));
+    if(!GetTextExtentPoint32W(dc,path,length,&measured)||measured.cx<=available||length<5) {
+        if(oldFont)SelectObject(dc,oldFont);
+        ReleaseDC(w,dc);
+        return SetWindowTextW(w,path);
+    }
+    display=(WCHAR*)HeapAlloc(GetProcessHeap(),0,((SIZE_T)length+1)*sizeof(WCHAR));
+    if(!display){if(oldFont)SelectObject(dc,oldFont);ReleaseDC(w,dc);return 0;}
+    /* Allocate a little more room for the end (usually the chosen folder). */
+    left=(length-1)/3;right=left+1;
+    while(left>=3&&right<length-1) {
+        int suffix,displayLen;
+        if(left>0&&path[left-1]>=0xD800&&path[left-1]<=0xDBFF)--left;
+        if(path[right]>=0xDC00&&path[right]<=0xDFFF)++right;
+        suffix=length-right;
+        CopyMemory(display,path,(SIZE_T)left*sizeof(WCHAR));
+        display[left]=0x2026;
+        CopyMemory(display+left+1,path+right,(SIZE_T)(suffix+1)*sizeof(WCHAR));
+        displayLen=left+1+suffix;
+        if(GetTextExtentPoint32W(dc,display,displayLen,&measured)&&measured.cx<=available){
+            SetWindowTextW(w,display);
+            HeapFree(GetProcessHeap(),0,display);
+            if(oldFont)SelectObject(dc,oldFont);
+            ReleaseDC(w,dc);
+            return 1;
+        }
+        if(left>(length-right)/2&&left>3)--left;else ++right;
+    }
+    HeapFree(GetProcessHeap(),0,display);
+    if(oldFont)SelectObject(dc,oldFont);
+    ReleaseDC(w,dc);
+    /* Very narrow high-DPI layouts keep the full native selectable value and
+       horizontal keyboard scrolling, without introducing visible scrollbars. */
+    return SetWindowTextW(w,path);
+}
+
+/* Exact Unicode clipboard data, invoked only by a user click. */
+int WINAPI NovaCopyText(HWND owner,LPCWSTR value) {
+    SIZE_T size;
+    HGLOBAL memory;
+    void *ptr;
+    int success=0;
+    if(!value)return 0;
+    size=((SIZE_T)lstrlenW(value)+1)*sizeof(WCHAR);
+    memory=GlobalAlloc(GMEM_MOVEABLE,size);if(!memory)return 0;
+    ptr=GlobalLock(memory);if(!ptr){GlobalFree(memory);return 0;}
+    CopyMemory(ptr,value,size);GlobalUnlock(memory);
+    if(OpenClipboard(owner)){
+        if(EmptyClipboard()&&SetClipboardData(CF_UNICODETEXT,memory)){
+            success=1;memory=NULL;
+        }
+        CloseClipboard();
+    }
+    if(memory)GlobalFree(memory);
+    return success;
+}
 
 enum { SECONDARY, PRIMARY, DESTRUCTIVE, CHECKBOX };
 #define HOVER 0x100u
@@ -534,17 +613,69 @@ static LRESULT CALLBACK progressStatus(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_
     return DefSubclassProc(w,msg,wp,lp);
 }
 
+#define NOVA_COPY_PROGRESS_ID 0x6A03
+/* Copy the complete current native log, not a reconstruction or an excerpt.
+   Read on the owner UI thread and bound allocation; report failure rather than
+   silently truncate. The underlying ListView and its provider stay stock. */
+static int copyProgressLog(HWND page,HWND log) {
+    int count=(int)SendMessageW(log,LVM_GETITEMCOUNT,0,0),i,ok=0;
+    SIZE_T length=0,capacity=65536,limit=16777216;
+    WCHAR *output,*line;
+    if(count<=0)return 0;
+    output=(WCHAR*)HeapAlloc(GetProcessHeap(),0,capacity*sizeof(WCHAR));
+    line=(WCHAR*)HeapAlloc(GetProcessHeap(),0,32768*sizeof(WCHAR));
+    if(!output||!line)goto done;
+    for(i=0;i<count;++i) {
+        LVITEMW item;
+        LRESULT n;
+        SIZE_T required;
+        ZeroMemory(&item,sizeof(item));
+        item.iSubItem=0;item.pszText=line;item.cchTextMax=32768;
+        n=SendMessageW(log,LVM_GETITEMTEXTW,(WPARAM)i,(LPARAM)&item);
+        if(n<0||n>=32767)goto done;
+        required=length+(SIZE_T)n+3;
+        if(required>limit)goto done;
+        if(required>capacity){
+            WCHAR *next;
+            while(capacity<required)capacity*=2;
+            if(capacity>limit)capacity=limit;
+            next=(WCHAR*)HeapReAlloc(GetProcessHeap(),0,output,capacity*sizeof(WCHAR));
+            if(!next)goto done;
+            output=next;
+        }
+        CopyMemory(output+length,line,(SIZE_T)n*sizeof(WCHAR));
+        length+=(SIZE_T)n;output[length++]=L'\r';output[length++]=L'\n';
+    }
+    output[length]=0;
+    ok=NovaCopyText(page,output);
+done:
+    if(output)HeapFree(GetProcessHeap(),0,output);
+    if(line)HeapFree(GetProcessHeap(),0,line);
+    return ok;
+}
 /* NSIS's original Show details command is one-way: it hides its own
    button. Retain the real engine-owned list view and logs, but intercept
    only the explicit user disclosure command to permit both directions.
    No timer, synthetic progress, added extraction or installation delay. */
 static LRESULT CALLBACK detailsToggleParent(HWND page,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
     HWND button=(HWND)data;
+    if(msg==WM_COMMAND && LOWORD(wp)==NOVA_COPY_PROGRESS_ID && HIWORD(wp)==BN_CLICKED) {
+        HWND log=GetDlgItem(page,1016),copy=GetDlgItem(page,NOVA_COPY_PROGRESS_ID);
+        if(IsWindow(log)&&IsWindow(copy)&&IsWindowVisible(log)&&(HWND)lp==copy) {
+            SetWindowTextW(copy,copyProgressLog(page,log)?L"Copied details":L"Retry copy");
+            return 0;
+        }
+    }
     if(msg==WM_COMMAND && LOWORD(wp)==1027 && HIWORD(wp)==BN_CLICKED && (HWND)lp==button) {
         HWND log=GetDlgItem(page,1016);
         if(IsWindow(button)&&IsWindow(log)) {
             BOOL expanded=(GetWindowLongPtrW(log,GWL_STYLE)&WS_VISIBLE)!=0;
+            HWND copy=GetDlgItem(page,NOVA_COPY_PROGRESS_ID);
             ShowWindow(log,expanded?SW_HIDE:SW_SHOW);
+            if(IsWindow(copy)){
+                SetWindowTextW(copy,L"Copy details");
+                ShowWindow(copy,expanded?SW_HIDE:SW_SHOW);
+            }
             SetWindowTextW(button,expanded?L"Show details":L"Hide details");
             // Focus remains on the same live HWND; stock TAB and Space work.
             if(!expanded) {
@@ -560,10 +691,25 @@ static LRESULT CALLBACK detailsToggleParent(HWND page,UINT msg,WPARAM wp,LPARAM 
     return DefSubclassProc(page,msg,wp,lp);
 }
 static int prepareDetailsToggle(HWND button) {
-    HWND page=GetParent(button),log=GetDlgItem(page,1016);
+    HWND page=GetParent(button),log=GetDlgItem(page,1016),copy;
+    RECT rect;
+    HINSTANCE instance=(HINSTANCE)GetWindowLongPtrW(page,GWLP_HINSTANCE);
+    DWORD_PTR previousStyle=0;
     if(GetDlgCtrlID(button)!=1027||!IsWindow(log))return 0;
     if(!SetWindowSubclass(page,detailsToggleParent,3,(DWORD_PTR)button))return 0;
     SetWindowTextW(button,(GetWindowLongPtrW(log,GWL_STYLE)&WS_VISIBLE)?L"Hide details":L"Show details");
+    if(GetWindowRect(button,&rect)&&!IsWindow(GetDlgItem(page,NOVA_COPY_PROGRESS_ID))){
+        int width=rect.right-rect.left,height=rect.bottom-rect.top;
+        MapWindowPoints(NULL,page,(POINT*)&rect,2);
+        copy=CreateWindowExW(0,L"BUTTON",L"Copy details",WS_CHILD|WS_TABSTOP|BS_PUSHBUTTON,
+            rect.right+max(8,height/3),rect.top,width,height,page,(HMENU)(INT_PTR)NOVA_COPY_PROGRESS_ID,instance,NULL);
+        if(IsWindow(copy)){
+            SendMessageW(copy,WM_SETFONT,SendMessageW(button,WM_GETFONT,0,0),TRUE);
+            if(GetWindowSubclass(button,control,1,&previousStyle))SetWindowSubclass(copy,control,1,(DWORD_PTR)SECONDARY);
+            SetWindowPos(copy,button,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+            ShowWindow(copy,(GetWindowLongPtrW(log,GWL_STYLE)&WS_VISIBLE)?SW_SHOW:SW_HIDE);
+        }
+    }
     return 1;
 }
 

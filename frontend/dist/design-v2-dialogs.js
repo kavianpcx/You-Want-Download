@@ -32,7 +32,6 @@
    if(!filesPane.closest('.v2-queue-files-group'))schedulePane.before(filesPane);
    const splitLayout=matchMedia('(min-width:1100px)'), compactLayout=matchMedia('(max-width:1099px) and (max-height:690px)');
    const reposition=()=>{
-     const split=splitLayout.matches;
      const limit=manager.querySelector('.queue-limit-control');
      const actions=by('queue-schedule-actions');
      // This initializer can precede queues.js. Do not insert placeholder text
@@ -43,10 +42,8 @@
        schedulePane.append(actions);
        focused?.focus({preventScroll:true});
      }
-     for(const [pane,heading,tab] of [[schedulePane,'v2-queue-schedule-heading','queue-tab-schedule'],[filesPane,'v2-queue-files-heading','queue-tab-files']]){
-       pane.setAttribute('role',split?'region':'tabpanel');
-       pane.setAttribute('aria-labelledby',split?heading:tab);
-     }
+     // queues.js owns the pane visibility and ARIA role using measured
+     // workspace width. Do not overwrite that state from screen width.
    };
    splitLayout.addEventListener('change',reposition);
    compactLayout.addEventListener('change',reposition);

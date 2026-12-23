@@ -108,7 +108,7 @@ window.go={main:{App:{
 
 def single_and_bulk(page, base):
     page.goto(base)
-    dialog=page.get_by_role('dialog', name='Add URLs')
+    dialog=page.get_by_role('dialog', name='Add links')
     page.get_by_role('button',name='Add URL',exact=False).first.click()
     expect(dialog.locator('#paste-rows bdi')).to_have_text('https://files.example/single.zip')
     page.keyboard.press('Escape')
@@ -122,7 +122,7 @@ def single_and_bulk(page, base):
     expect(dialog.get_by_role('button',name='Download now')).to_be_disabled()
     dialog.get_by_role('checkbox',name='Select link 2').press('Space')
     expect(toggle).to_have_js_property('indeterminate',True)
-    dialog.get_by_role('button',name='Choose another folder').click()
+    dialog.get_by_role('button',name='Change folder').click()
     start=dialog.get_by_role('button',name='Download now')
     assert start.evaluate("e=>e.getBoundingClientRect().bottom<=innerHeight"), 'Start clipped at 790×500'
     page.evaluate('fixture.reject=true')
@@ -158,8 +158,8 @@ def existing_profile(page, base):
     expect(row.get_by_text('Downloading')).to_be_visible()
     assert page.evaluate("fixture.calls") == [['pause','older'],['resume','older']]
     page.keyboard.press('Control+n')
-    dialog=page.get_by_role('dialog',name='Add URLs')
-    text=dialog.get_by_role('textbox',name='Paste links')
+    dialog=page.get_by_role('dialog',name='Add links')
+    text=dialog.get_by_role('textbox',name='Paste one or more links')
     expect(text).to_have_value('')
     assert 'clipboard' not in [call[0] for call in page.evaluate('fixture.calls')]
     text.fill('https://files.example/one.zip')
@@ -434,15 +434,17 @@ def inline_extension_setup(page, base):
     dialog.get_by_role('button',name='Copy folder path').click()
     expect(dialog.get_by_text('Folder path copied.',exact=False)).to_be_visible()
     expect(dialog.locator('#browser-setup-status')).to_have_text('Desktop connector ready. Browser connection not yet verified.')
+    expect(dialog.get_by_role('button',name='Reopen browser')).to_be_hidden()
+    dialog.get_by_text('Troubleshooting',exact=True).click()
     dialog.get_by_role('button',name='Show prepared folder').click()
     expect(dialog.get_by_text('Prepared folder opened.',exact=False)).to_be_visible()
-    dialog.get_by_role('button',name='Copy address and open browser').click()
+    dialog.get_by_role('button',name='Reopen browser').click()
     expect(dialog.locator('#browser-setup-feedback')).to_have_text('Address copied. Paste it into the browser address bar and press Enter.')
     expect(dialog.get_by_role('textbox',name='Extensions address')).to_have_value('edge://extensions/')
     dialog.get_by_role('button',name='Copy address',exact=True).click()
     expect(dialog.locator('#browser-setup-feedback')).to_have_text('Extensions address copied. Paste it into the browser address bar.')
     page.evaluate('fixture.rejectBrowserLaunch=true')
-    dialog.get_by_role('button',name='Copy address and open browser').click()
+    dialog.get_by_role('button',name='Reopen browser').click()
     expect(dialog.locator('#browser-setup-feedback')).to_have_text('Open the selected browser manually, then copy and paste the Extensions address.')
     expect(dialog.get_by_role('button',name='Copy address',exact=True)).to_be_enabled()
     assert page.evaluate('fixture.calls') == [['prepare-browser','edge'],['copy-browser-path','/fixture/browser-extension'],['reveal-browser-folder'],['copy-address-and-open-browser','edge'],['copy-browser-address','edge'],['copy-address-and-open-browser','edge']]
@@ -465,7 +467,7 @@ def manual_extension_preparation(page, base):
     dialog.get_by_role('button',name='Prepare extension folder').click()
     expect(dialog.get_by_text('Reload',exact=False)).to_be_visible()
     expect(dialog.get_by_text('Open your browser’s Extensions page',exact=False)).to_be_visible()
-    expect(dialog.get_by_role('button',name='Copy address and open browser')).to_be_hidden()
+    expect(dialog.get_by_role('button',name='Reopen browser')).to_be_hidden()
     expect(dialog.get_by_role('textbox',name='Extensions address')).to_be_hidden()
     assert page.evaluate('fixture.calls') == [['prepare-browser','manual']]
 
@@ -523,8 +525,8 @@ def browser_connection_requires_real_backend_status(page, base):
 def dst_schedule(page,base):
     page.goto(base+'?existing')
     page.keyboard.press('Control+n')
-    dialog=page.get_by_role('dialog',name='Add URLs')
-    dialog.get_by_role('textbox',name='Paste links').fill('https://files.example/later.zip')
+    dialog=page.get_by_role('dialog',name='Add links')
+    dialog.get_by_role('textbox',name='Paste one or more links').fill('https://files.example/later.zip')
     dialog.locator('#add-advanced summary').click()
     schedule=dialog.locator('#add-schedule')
     schedule.fill('2030-03-10T02:30') # DST skips 02:00–02:59 in the browser's timezone.

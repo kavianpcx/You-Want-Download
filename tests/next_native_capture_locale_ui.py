@@ -43,6 +43,7 @@ def check(page,url,design,lang):
  assert page.evaluate('calls[1]')=='closed'
  page.reload();expect(page.locator('#primary')).to_be_enabled()
  organization=page.locator('.next-folder-organization select')
+ expect(organization).to_be_hidden();page.locator('.review-folder-options>summary').click()
  expect(organization).to_be_visible()
  organization.select_option('custom')
  page.locator('.next-folder-organization input').fill('../escape')

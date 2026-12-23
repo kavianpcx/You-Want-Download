@@ -27,7 +27,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=ROOT/'frontend/
    expect(d.get_by_text('1 browser import waiting separately.',exact=False)).to_be_visible()
    # Native close posts an asynchronous close event; open a different draft in the same JavaScript turn.
    p.evaluate("""async()=>{document.querySelector('#add-dialog').close();await window.openPastedDownloads(false);await window.openYwdCapturedLink(capture('first'));}""")
-   expect(d.get_by_role('heading',name='Add URLs')).to_be_visible()
+   expect(d.get_by_role('heading',name='Add links')).to_be_visible()
    expect(d.get_by_text('1 browser import waiting separately.',exact=False)).to_be_visible()
    assert p.evaluate('cancelled')==['first'] and not p.evaluate('confirmed')
    p.evaluate("document.querySelector('#add-dialog').close()")

@@ -251,11 +251,16 @@ def run(base):
         for fixture_name in ('newer','failure','unsupported','available'):
             update_page.evaluate('status=>fixture.nextUpdate=status',fixture_name)
             update_page.locator('#check-update').click()
-            update_state(fixture_name)
+            update_state('unreachable' if fixture_name=='failure' else fixture_name)
+            if fixture_name=='failure':
+                expect(screen.get_by_role('heading',name='Could not check for updates')).to_be_visible()
+                expect(screen.get_by_role('heading',name='Up to date')).to_have_count(0)
+                expect(screen.locator('#install-update')).to_be_hidden()
             if fixture_name=='newer':
                 expect(screen.get_by_role('heading',name='Newer than public release')).to_be_visible()
                 expect(screen.get_by_role('heading',name='Up to date')).to_have_count(0)
                 expect(screen.locator('#install-update')).to_be_hidden()
+        expect(screen.locator('#update-status')).to_contain_text('This does not establish a trusted publisher signature.')
         update_page.locator('#install-update').click()
         update_page.evaluate("fixture.updateProgress('downloading', 60, 100)")
         update_state('downloading')
@@ -264,6 +269,7 @@ def run(base):
         update_state('verifying')
         update_page.evaluate("fixture.finishInstall({status:'ready',message:'Update verified. Closing the app to install.'})")
         update_state('ready')
+        expect(screen.get_by_role('heading',name='Integrity checked')).to_be_visible()
         assert update_page.evaluate("fixture.calls.some(([op])=>op==='close-window')")
         update_page.close()
         if capture_dir := os.environ.get('YWD_V2_SETTINGS_CAPTURE_DIR'):

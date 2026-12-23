@@ -29,6 +29,7 @@ def run(p,url,design):
     dialog=p.locator('#add-dialog')
     if not dialog.count():dialog=p.locator('dialog[open]')
     p.locator('#add-url').fill('https://files.example/fixture.zip')
+    expect(p.get_by_role('combobox',name='Folder organization')).to_be_hidden();p.locator('.paste-folder-options>summary').click()
     mode=p.get_by_role('combobox',name='Folder organization')
     expect(mode).to_have_value('direct')
     p.locator('#browse-directory').click();mode.select_option('Archives')

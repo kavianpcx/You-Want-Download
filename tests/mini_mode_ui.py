@@ -11,10 +11,11 @@ HTML="""<!doctype html><meta charset=utf-8><html data-theme=classic>
 <link rel=stylesheet href=/design-v2.css><link rel=stylesheet href=/application-brand.css>
 <link rel=stylesheet href=/mini-mode.css>
 <body><main id=ordinary>Main Downloads</main><script>
-window.calls=[];
+window.calls=[];window.compactCalls=[];
 window.go={main:{App:{
  SetMiniMode:async(enabled,pin)=>{calls.push(['mode',enabled,pin]);return {enabled,alwaysOnTop:pin}},
  SetMiniModePin:async(pin)=>{calls.push(['pin',pin]);return {enabled:true,alwaysOnTop:pin}},
+ SetMiniModeCompact:async(compact)=>{window.compactCalls.push(compact);return {enabled:true}},
  Pause:async(id)=>{calls.push(['pause',id]);fixture[0].status='paused';ywdMiniUpdate(fixture,true)},
  Resume:async(id)=>{calls.push(['resume',id]);fixture[0].status='downloading';ywdMiniUpdate(fixture,true)}
 }}};
@@ -99,9 +100,21 @@ def run():
   assert page.evaluate('ywdMiniOpen()') is True
   page.evaluate("ywdMiniUpdate([],true);window.go.main.App.SetMiniModePin=async()=>{throw Error('Pin unavailable')};true")
   expect(page.locator('#mini-message')).to_be_empty()
+  expect(page.locator('#mini-idle')).to_have_text('No active downloads · 0 B/s')
+  expect(page.locator('.mini-summary')).to_be_hidden()
+  assert page.evaluate('compactCalls')==[True]
+  page.set_viewport_size({'width':344,'height':112})
+  assert page.evaluate("document.querySelector('.mini-content').scrollHeight<=document.querySelector('.mini-content').clientHeight+1")
+  page.evaluate("ywdMiniUpdate([],true);ywdMiniUpdate([],true)")
+  assert page.evaluate('compactCalls')==[True],'No repeated geometry request for an idle progress update'
   page.get_by_role('button',name='Always on top').click()
   expect(page.locator('#mini-message')).to_be_visible()
   expect(page.locator('#mini-message')).to_have_text('Pin unavailable')
+  page.evaluate("fixture[0].status='downloading';ywdMiniUpdate(fixture,true);ywdMiniUpdate(fixture,true)")
+  page.wait_for_function('compactCalls.length===2')
+  assert page.evaluate('compactCalls')==[True,False]
+  page.set_viewport_size({'width':344,'height':204})
+  expect(page.locator('#mini-action')).to_be_visible()
   assert page.evaluate('ywdMiniRestore()') is True
   browser.close()
  server.shutdown()

@@ -7,3 +7,7 @@ package main
 // The existing WindowCenter on the current display is the safe fallback.
 func currentMiniPoint() *miniPoint  { return nil }
 func moveMiniPoint(*miniPoint) bool { return false }
+
+// Non-Windows work-area origins cannot be verified through Wails; retain
+// the current platform-managed position during a transition.
+func fitMiniWindow() bool { return true }

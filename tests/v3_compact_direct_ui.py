@@ -25,7 +25,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=ROOT/'frontend/
    field.fill('https://files.example/folder/one%20file.zip?token=sample')
    expect(d.locator('.paste-direct-name')).to_have_text('one file.zip')
    expect(d.locator('.paste-direct-host')).to_have_text('files.example')
-   expect(d.locator('.paste-direct-label')).to_have_attribute('title','https://files.example/folder/one%20file.zip?token=sample')
+   expect(d.locator('.paste-direct-label')).to_have_attribute('title','https://files.example/folder/one%20file.zip?…')
    expect(d.locator('#add-directory')).to_be_visible()
    face=d.locator('#paste-start');expect(face).to_be_enabled()
    assert face.evaluate('e=>e.getBoundingClientRect().bottom<=innerHeight')

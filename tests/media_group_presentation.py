@@ -61,7 +61,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietHandler,directory=BASE/'
             expect(group.locator('.media-group-meta')).to_contain_text('1 of 3 shown')
             expect(rows).to_have_count(1)
             group.get_by_role('button',name='More actions for visible collection items').click()
-            page.locator('#download-context').get_by_role('menuitem',name='Pause selected').click()
+            page.locator('#download-context').get_by_role('menuitem',name='Pause',exact=True).click()
             page.wait_for_function('pausedItems.length===1')
             assert page.evaluate('pausedItems')==['track-2']
             page.close()

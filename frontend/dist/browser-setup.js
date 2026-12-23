@@ -23,32 +23,39 @@
      <dt>Installation</dt><dd id="browser-stage-installation"></dd>
      <dt>Extension</dt><dd id="browser-stage-extension"></dd>
      <dt>Connection</dt><dd id="browser-stage-connection"></dd>
+     <dt>Profile scope</dt><dd id="browser-stage-profile"></dd>
+     <dt>Download handoff</dt><dd>Not tested in this dialog</dd>
     </dl>
    </details>
    <p id="browser-setup-feedback" role="status" aria-live="polite"></p>
    <section id="browser-setup-instructions" hidden aria-labelledby="browser-setup-ready">
     <h3 id="browser-setup-ready" class="browser-setup-sr-only">Manual setup</h3>
     <p id="browser-setup-next"></p>
-    <ol id="browser-setup-local-steps">
-     <li>Open your browser’s Extensions page and turn on Developer mode.</li>
-     <li>Choose Load unpacked and select the prepared folder. Reload only an already installed extension that needs repair.</li>
-     <li>From the extension’s icon menu, choose Test desktop connection.</li>
+    <ol id="browser-setup-local-steps" class="browser-setup-steps">
+     <li><span>Open your browser’s Extensions page and turn on Developer mode.</span>
+      <div class="browser-setup-row" id="browser-setup-address-help" hidden>
+       <label>Extensions address<input id="browser-setup-address" dir="ltr" readonly></label>
+       <button type="button" class="secondary-btn" id="browser-setup-address-copy">Copy address</button>
+      </div>
+     </li>
+     <li><span>Choose Load unpacked and select the prepared folder. Reload only an already installed extension that needs repair.</span>
+      <div class="browser-setup-row" id="browser-setup-directory-help" hidden>
+       <label>Prepared extension folder<input id="browser-setup-directory" dir="ltr" readonly></label>
+       <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
+      </div>
+     </li>
+     <li>From the extension’s icon menu, choose Test desktop connection. Then use Check connection below.</li>
     </ol>
-    <div class="browser-setup-row" id="browser-setup-address-help" hidden>
-     <label>Extensions address<input id="browser-setup-address" dir="ltr" readonly></label>
-     <button type="button" class="secondary-btn" id="browser-setup-address-copy">Copy address</button>
-    </div>
-    <div class="browser-setup-row" id="browser-setup-directory-help" hidden>
-     <label>Prepared extension folder<input id="browser-setup-directory" dir="ltr" readonly></label>
-     <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
-    </div>
-    <div class="browser-setup-row browser-setup-manual-actions">
-     <button type="button" class="secondary-btn browser-setup-manual-main" id="browser-setup-reopen">Copy address and open browser</button>
-     <button type="button" class="secondary-btn" id="browser-setup-reveal">Show prepared folder</button>
-     <button type="button" class="secondary-btn" id="browser-setup-prepare-manual">Prepare folder</button>
-     <button type="button" class="secondary-btn" id="browser-setup-portable">Identify portable browser</button>
-     <button type="button" class="secondary-btn" id="browser-setup-help">Setup guide</button>
-    </div>
+    <details id="browser-setup-recovery">
+     <summary>Troubleshooting</summary>
+     <div class="browser-setup-row browser-setup-manual-actions">
+      <button type="button" class="secondary-btn" id="browser-setup-reopen">Reopen browser</button>
+      <button type="button" class="secondary-btn" id="browser-setup-reveal">Show prepared folder</button>
+      <button type="button" class="secondary-btn" id="browser-setup-prepare-manual">Prepare folder</button>
+      <button type="button" class="secondary-btn" id="browser-setup-portable">Identify portable browser</button>
+      <button type="button" class="secondary-btn" id="browser-setup-help">Setup guide</button>
+     </div>
+    </details>
     <details id="browser-artifact-review" hidden>
      <summary>Review a published file</summary>
      <p>Start the review from the browser extension menu. Use the checksum and byte size supplied by a publisher you trust, not a value from the page address. The browser continues to own the download.</p>
@@ -83,7 +90,7 @@
  const copy=find('#browser-setup-copy'), reveal=find('#browser-setup-reveal'), reopen=find('#browser-setup-reopen');
  const addressHelp=find('#browser-setup-address-help'), address=find('#browser-setup-address'), copyAddress=find('#browser-setup-address-copy');
  const directoryHelp=find('#browser-setup-directory-help'), help=find('#browser-setup-help');
- const localSteps=find('#browser-setup-local-steps'), portable=find('#browser-setup-portable'), prepareManual=find('#browser-setup-prepare-manual');
+ const localSteps=find('#browser-setup-local-steps'), recovery=find('#browser-setup-recovery'), portable=find('#browser-setup-portable'), prepareManual=find('#browser-setup-prepare-manual');
  const artifact=find('#browser-artifact-review'), artifactCode=find('#browser-artifact-code');
  const artifactHash=find('#browser-artifact-sha'), artifactSize=find('#browser-artifact-size');
  const artifactApprove=find('#browser-artifact-approve'), artifactReply=find('#browser-artifact-reply');
@@ -125,6 +132,7 @@
   find('#browser-stage-extension').textContent=record?.connected===true?'Observed active':!choice?'Not checked':
    manual?'Manual preparation':record?.state==='unsupported'||choice.installMode==='detection-only'?'Setup unavailable':choice.installMode==='signed-xpi-unavailable'?'Signed package unavailable':
    currentRegistration(record,item)?'Browser approval must be verified':item?.directory?'Prepared; not verified':choice.installMode==='guided-local'?'Guided setup available':'Not verified';
+  find('#browser-stage-profile').textContent=record?.connected===true?'Recent browser session only':'Not verified';
   find('#browser-stage-connection').textContent=record?.verificationFailed?'Check failed':record?.connected===true?'Recently verified':record?.state==='repair-required'?'Repair required':
    currentRegistration(record,item)?'Connector registered; unverified':'Not verified';
  }
@@ -163,7 +171,7 @@
    choice?.id==='manual'?'Prepare extension folder':'Set up extension';
   manualButton.disabled=loading||busy;
   manualButton.setAttribute('aria-expanded',String(showManual));
-  if(showManual && d.dataset.manualVisible!=='true')stageDetails.open=false;
+  if(showManual && d.dataset.manualVisible!=='true'){stageDetails.open=false;recovery.open=false;}
   d.dataset.manualVisible=String(showManual);
   instructions.hidden=!showManual;
   copy.disabled=unsupported||busy||!item?.directory||!api?.CopyBrowserSetupPath;
@@ -177,6 +185,8 @@
   directoryHelp.hidden=unsupported||!item?.directory;
   directory.value=item?.directory||'';directory.title=directory.value;
   localSteps.hidden=unsupported||!item?.directory||record?.connected===true;
+  next.hidden=!localSteps.hidden&&record?.connected!==true;
+  recovery.hidden=!api?.OpenBrowserExtensionGuide&&!api?.RevealBrowserExtensionFolder&&!api?.OpenBrowserForExtensionSetup&&!api?.InspectPortableBrowser;
   portable.hidden=!api?.InspectPortableBrowser||(choice?.id!=='manual'&&choice?.id!=='other');
   portable.disabled=busy;
   prepareManual.hidden=true; // The main setup action already prepares the supported extension.
@@ -214,7 +224,9 @@
      try {available=!!(current.connected===true&&await api?.BrowserArtifactReviewAvailable?.(id));}catch{}
      if(!d.open||browser.value!==id||revision!==version)return;
      current.artifactReview=available;
+     const previouslyConnected=statuses.get(id)?.connected===true;
      statuses.set(id,current);
+     if(current.connected===true&&!previouslyConnected)showManual=false;
      if(current.state==='setup-required'||current.state==='repair-required'||current.connected===true)setupStates.delete(id);
     }
     if(report||current?.connected===true||!busy)statusForSelection();
@@ -269,6 +281,8 @@
   focusFrom=document.activeElement;
   showManual=false;
   stageDetails.open=false;
+  recovery.open=false;
+  find('.browser-setup-body').scrollTop=0;
   setFeedback('');
   d.showModal();
   void refresh();
@@ -278,6 +292,7 @@
   clearArtifact();
   setFeedback('');
   showManual=false;
+  find('.browser-setup-body').scrollTop=0;
   saveChoice();
   statusForSelection();
   toggleControls();

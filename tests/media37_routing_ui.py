@@ -74,8 +74,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             page.locator('#paste-start').click()
             mixed=page.locator('#next-inline-mixed-region')
             expect(mixed).to_be_visible()
-            expect(mixed.get_by_role('heading',name='Files')).to_be_visible()
-            expect(mixed.get_by_role('heading',name='Media')).to_be_visible()
+            expect(page.locator('#dialog-heading')).to_have_text('Review 5 items')
             expect(mixed.locator('.next-batch-row')).to_have_count(5)
             expect(mixed.get_by_role('status')).to_contain_text('4 selected')
             expect(mixed.get_by_role('status')).to_contain_text('1 unavailable')
@@ -101,14 +100,15 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             rows.locator('input').first.check()
             expect(mixed.get_by_role('status')).to_contain_text('4 selected')
             expect(rows.filter(has_text='Fixture source unavailable').locator('input')).to_be_disabled()
-            mixed.get_by_role('button',name='Browse').click()
-            expect(mixed.get_by_role('textbox',name='Save to (optional)')).to_have_value('/selected folder')
+            mixed.get_by_role('button',name='Change').click()
+            expect(mixed.get_by_role('textbox',name='Save to')).to_have_value('/selected folder')
             mixed.locator('summary').filter(has_text='More options').click()
             mixed.get_by_role('combobox',name='Existing files').select_option('keep')
-            mixed.get_by_role('button',name='Preview selected formats').click()
+            assert not mixed.get_by_role('button',name='Preview selected formats').count()
             confirm=mixed.get_by_role('button',name='Download 4 now')
             expect(confirm).to_be_enabled()
-            expect(mixed.get_by_role('status')).to_contain_text('2 files · 2 media')
+            assert mixed.locator('.next-batch-row').count()==5
+            assert mixed.locator('.next-batch-row').evaluate_all('(rows)=>rows.map(r=>r.dataset.entryId)')==['item-1','item-2','item-3','item-4','item-5']
             assert page.evaluate('() => fixture.mixedConfirmations.length')==0
             page.set_viewport_size({'width':800,'height':560})
             confirm.scroll_into_view_if_needed()
@@ -142,7 +142,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             # label, not the ordinary pasted-URL dialog's Close Add URLs label.
             close=dialog.get_by_role('button',name='Close browser download review',exact=True)
             expect(close).to_be_visible()
-            expect(dialog.get_by_role('button',name='Close Add URLs',exact=True)).to_have_count(0)
+            expect(dialog.get_by_role('button',name='Close Add links',exact=True)).to_have_count(0)
             close.focus();expect(close).to_be_focused();page.keyboard.press('Enter')
             expect(dialog).not_to_be_visible()
             assert page.evaluate('() => fixture.mixedConfirmations.length')==1

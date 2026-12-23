@@ -77,6 +77,9 @@ def main():
                 expect(page.locator("#queue-summary")).to_contain_text("3 total")
                 name = "Office assets — نسخهٔ فارسی و English — 週次バックアップ distribution queue with many sections"
                 page.locator(".v2-saved-queue").get_by_text(name, exact=True).click()
+                prompt=page.locator('#v3-queue-leave-prompt')
+                expect(prompt).to_be_visible()
+                prompt.get_by_role('button',name='Discard').click()
                 expect(page.locator("#queue-selected-name")).to_have_text(name)
                 expect(page.locator("#queue-selected-name")).to_have_attribute("title", name)
                 page.locator(".v2-saved-queue").get_by_text("Night transfers",exact=True).click()

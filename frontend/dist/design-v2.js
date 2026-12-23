@@ -89,12 +89,19 @@
   const queueRegion=ui('section','v2-queue-region');queueRegion.append(unit,knownQueues);
   const primaryNav=rail.querySelector('#navigation'), utilities=rail.querySelector('nav[aria-label="Preferences"]')||rail.querySelector('nav:last-of-type');
   const footer=rail.querySelector('.rail-bottom');
-  queue.querySelector('svg use')?.setAttribute('href','#i-layers');
+  // Collections organize; queues execute ordered downloads. Give each a
+  // distinct semantic glyph that remains recognizable in the compact rail.
+  const svgNS='http://www.w3.org/2000/svg',symbols=document.querySelector('svg defs')||document.getElementById('i-layers')?.parentElement;
+  function semanticSymbol(id,d){if(!symbols||document.getElementById(id))return;const symbol=document.createElementNS(svgNS,'symbol'),path=document.createElementNS(svgNS,'path');symbol.id=id;symbol.setAttribute('viewBox','0 0 24 24');path.setAttribute('d',d);symbol.append(path);symbols.append(symbol)}
+  semanticSymbol('i-v3-collection-folder','M3 6h7l2 3h9v12H3zM15 10v7l2-1.6 2 1.6v-7');
+  semanticSymbol('i-v3-queue-clock','M3 5h14M3 10h10M3 15h7M3 20h7M18 12a5 5 0 1 0 0 10 5 5 0 0 0 0-10m0 2v3l2 1');
+  queue.querySelector('svg use')?.setAttribute('href','#i-v3-queue-clock');
   const workspaceNav=ui('div','v2-rail-workspace');
-  const group=(caption,content)=>{const section=ui('section','next-nav-section');section.append(ui('h2','next-nav-caption',caption),content);return section};
+  const group=(caption,content)=>{const section=ui('section','next-nav-section');if(caption)section.append(ui('h2','next-nav-caption',caption));section.append(content);return section};
   const collectionButton=primaryNav.querySelector('[data-view="collections"]');
+  collectionButton?.querySelector('svg use')?.setAttribute('href','#i-v3-collection-folder');
   const collectionNav=ui('nav');collectionNav.setAttribute('aria-label','Collections');if(collectionButton)collectionNav.append(collectionButton);
-  workspaceNav.append(group('Downloads',primaryNav),group('Collections',collectionNav),group('Queues',queueRegion));
+  workspaceNav.append(group('Downloads',primaryNav),group('Collections',collectionNav),group('',queueRegion));
   const appNav=ui('div','v2-rail-utilities');appNav.append(group('Tools',utilities),footer);
   rail.classList.add('v2-rail-shell');rail.append(workspaceNav,appNav);
   for(const [key,name] of [['all','v2-grid'],['downloading','download'],['completed','v2-done'],['updates','refresh']]){

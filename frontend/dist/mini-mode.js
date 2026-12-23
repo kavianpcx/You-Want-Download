@@ -14,6 +14,7 @@
   </div>
  </header>
  <div class="mini-content">
+  <p id="mini-idle" hidden>No active downloads · 0 B/s</p>
   <div class="mini-summary">
    <div><small>Total download speed</small><strong id="mini-speed" dir="ltr">—</strong></div>
    <span id="mini-active">Loading…</span>
@@ -22,12 +23,22 @@
    <div class="mini-transfer-title"><bdi id="mini-filename" data-no-translate></bdi><span id="mini-job-status"></span></div>
    <div class="mini-progress"><progress id="mini-progress" max="100" aria-label="Current download progress"></progress><span id="mini-percent"></span></div>
   </div>
-  <div class="mini-footer"><span id="mini-message" role="status"></span><button type="button" class="secondary-btn" id="mini-action" hidden><svg aria-hidden="true"><use id="mini-action-icon" href="#i-pause"/></svg><span id="mini-action-label">Pause</span></button></div>
+  <div class="mini-footer"><span class="mini-secondary"><bdi id="mini-other" data-no-translate hidden></bdi><span id="mini-message" role="status"></span></span><button type="button" class="secondary-btn" id="mini-action" hidden><svg aria-hidden="true"><use id="mini-action-icon" href="#i-pause"/></svg><span id="mini-action-label">Pause</span></button></div>
  </div>`;
  document.body.append(panel);
  const get=id=>document.getElementById(id);
  let active=false, switching=false, pinned=false, busy=false, currentID='', preferredID='', known=false, items=[];
  let waiting=[],pendingAction=null;
+ let requestedCompact=false,compactPending=false,compactApplied=false;
+ async function reconcileCompact(){
+   if(!active||!api?.SetMiniModeCompact||compactPending||requestedCompact===compactApplied)return;
+   compactPending=true;const wanted=requestedCompact;
+   try{const response=await api.SetMiniModeCompact(wanted);if(active&&response?.enabled)compactApplied=wanted;}
+   catch{/* Keep the usable shell if the platform rejects resize. Retry on
+          an actual idle/active transition, not on every state sample. */compactApplied=wanted;return;}
+   finally{compactPending=false;}
+   if(active&&requestedCompact!==compactApplied)void reconcileCompact();
+ }
  function clearPending(){clearTimeout(pendingAction?.timer);pendingAction=null;busy=false}
  function checkPending(){if(!known||!pendingAction)return;const job=items.find(i=>i.id===pendingAction.id);if(!job||job.queueHeld||job.status!==pendingAction.from){clearPending()}}
  const finishSwitch=()=>{switching=false;const ready=waiting;waiting=[];for(const resolve of ready)resolve()};
@@ -48,7 +59,13 @@
     items.find(i=>i.id===currentID&&!i.queueHeld&&i.status==='paused')||items.find(i=>i.status==='paused'&&!i.queueHeld));
   currentID=selected?.id||'';
   const transfer=get('mini-transfer'),progress=get('mini-progress'),action=get('mini-action');
-  panel.dataset.idle=String(known&&!selected);transfer.hidden=!selected;
+  const idle=known&&!selected;
+  panel.dataset.idle=String(idle);get('mini-idle').hidden=!idle;transfer.hidden=!selected;
+  panel.querySelector('.mini-summary').hidden=idle;
+  requestedCompact=idle;void reconcileCompact();
+  const other=selected&&running.find(i=>i.id!==selected.id);
+  get('mini-other').hidden=!other;
+  if(other){const name=String(other.fileName||'Unnamed download');label('mini-other',name);get('mini-other').title=name;}
   action.hidden=!selected;
   if(!selected){
    if(!busy)label('mini-message',known?'':'Loading transfer summary…');
@@ -65,7 +82,8 @@
   const resume=selected.status==='paused';
   label('mini-action-label',resume?'Resume':'Pause');get('mini-action-icon').setAttribute('href',resume?'#i-play':'#i-pause');
   action.disabled=busy||!api?.[resume?'Resume':'Pause'];
-  if(!busy)label('mini-message',running.length>1?selected.status==='paused'?'Selected paused download':'Showing one of '+running.length:'');
+  const more=running.length-Number(selected.status==='downloading')-Number(!!other);
+  if(!busy)label('mini-message',more>0?'+'+more+' more active':'');
  }
  // Called with existing renderer snapshot by renderCounts, including
  // hydration completeness. No second poll, engine, or copied job state.
@@ -73,6 +91,7 @@
  function status(next,expected){
   if(typeof next?.enabled!=='boolean'||next.enabled!==expected)throw new Error('Mini Mode did not switch.');
   active=next.enabled;pinned=Boolean(next.alwaysOnTop);
+  requestedCompact=false;compactApplied=false;
   panel.hidden=!active;root.toggleAttribute('data-mini-mode',active);
   get('mini-top').setAttribute('aria-pressed',String(pinned));
   if(active)render()

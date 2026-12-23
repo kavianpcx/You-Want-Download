@@ -84,3 +84,20 @@ func moveMiniPoint(p *miniPoint) bool {
 	// resulting rectangle no longer fits, caller centers as a safe fallback.
 	return currentMiniPoint() != nil
 }
+
+// fitMiniWindow observes actual Windows geometry after a fixed mini resize.
+func fitMiniWindow() bool {
+	_, rect, ok := miniMainWindow()
+	if !ok {
+		return false
+	}
+	work, ok := miniWorkArea(rect)
+	if !ok {
+		return false
+	}
+	if miniContained(rect, work) {
+		return true
+	}
+	position, ok := miniClampPosition(rect, work)
+	return ok && moveMiniPoint(position)
+}

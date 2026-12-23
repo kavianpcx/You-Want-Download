@@ -25,7 +25,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
    speed.fill('32')
    assert speed.evaluate('e=>!e.checkValidity()')
    assert page.evaluate('!hasSettingsDraft()'),'invalid profile draft leaked into general preferences'
-   page.locator('#next-traffic-apply').click()
+   expect(page.locator('#next-traffic-apply')).to_be_disabled()
    assert page.evaluate("!fixture.calls.some(c=>c[0]==='traffic-profiles')")
    # Navigate to general settings without silently discarding/applying draft.
    page.get_by_role('tab',name='General',exact=True).click()

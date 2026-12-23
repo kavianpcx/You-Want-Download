@@ -63,7 +63,7 @@ def run(page,url,interface):
     modal.get_by_role('combobox',name='Media type').select_option('audio-only')
     expect(modal.get_by_role('combobox',name='Preferred maximum resolution')).not_to_be_visible()
     modal.get_by_role('combobox',name='Output container').select_option('m4a')
-    expect(modal.locator('#next-preset-naming-sample')).to_have_text('Example: Example title.m4a')
+    expect(modal.locator('#next-preset-naming-sample')).to_have_text('Filename preview: Your favorite song.m4a')
     for width,height in [(800,560),(1440,900)]:
         page.set_viewport_size({'width':width,'height':height})
         expect(modal.get_by_role('button',name='Save preset')).to_be_in_viewport()

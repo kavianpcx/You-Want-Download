@@ -686,6 +686,177 @@ Applies to new Add URL reviews. Individual choices never change this default.|ب
 Could not save this preference.|ذخیره این تنظیم ممکن نشد.|تعذر حفظ هذا التفضيل.
 Add to list|افزودن به فهرست|إضافة إلى القائمة
 Download now|دانلود اکنون|تنزيل الآن`,locales.slice(0,2));
+ put(`Add links|افزودن لینک‌ها|إضافة روابط
+Paste one or more links|یک یا چند لینک را جای‌گذاری کنید|ألصق رابطًا واحدًا أو أكثر
+Close Add links|بستن افزودن لینک‌ها|إغلاق إضافة الروابط
+Continue|ادامه|متابعة
+Change folder|تغییر پوشه|تغيير المجلد
+Change|تغییر|تغيير
+Rules on|قوانین فعال|القواعد مفعّلة
+Review links|بازبینی لینک‌ها|مراجعة الروابط
+Check size|بررسی حجم|التحقق من الحجم
+Edit link|ویرایش لینک|تعديل الرابط
+Technical details|جزئیات فنی|التفاصيل التقنية
+Spotify track|آهنگ Spotify|مقطوعة Spotify
+Spotify episode|قسمت Spotify|حلقة Spotify
+Spotify playlist|فهرست پخش Spotify|قائمة تشغيل Spotify
+Spotify link|لینک Spotify|رابط Spotify
+Track information is unavailable. You can open this link in Spotify.|اطلاعات آهنگ در دسترس نیست. می‌توانید لینک را در Spotify باز کنید.|معلومات المقطوعة غير متاحة. يمكنك فتح هذا الرابط في Spotify.
+No downloadable file found|فایل قابل دانلودی پیدا نشد|لم يُعثر على ملف قابل للتنزيل
+Select all available|انتخاب همه موارد موجود|تحديد كل العناصر المتاحة
+Select visible|انتخاب موارد قابل مشاهده|تحديد العناصر الظاهرة
+Only this item|فقط این مورد|هذا العنصر فقط
+Reveal|نمایش موارد|إظهار
+Choose at least one item|حداقل یک مورد را انتخاب کنید|اختر عنصرًا واحدًا على الأقل
+Copy full path|کپی مسیر کامل|نسخ المسار الكامل
+Copy filename|کپی نام فایل|نسخ اسم الملف
+Copy folder|کپی پوشه|نسخ المجلد
+Copy source link|کپی لینک منبع|نسخ رابط المصدر
+Use automatic selection|استفاده از انتخاب خودکار|استخدام الاختيار التلقائي
+Create subfolder|ساخت زیرپوشه|إنشاء مجلد فرعي
+Smart views|نماهای هوشمند|العروض الذكية
+Queue file actions|عملیات فایل‌های صف|إجراءات ملفات قائمة الانتظار
+Remove from queue|حذف از صف|إزالة من قائمة الانتظار
+Move up|انتقال به بالا|نقل للأعلى
+Move down|انتقال به پایین|نقل للأسفل
+Resume queue|ادامه صف|استئناف قائمة الانتظار
+Clear schedule?|زمان‌بندی پاک شود؟|مسح الجدول؟
+Next occurrence on your system clock|اجرای بعدی بر اساس ساعت سیستم|الموعد التالي وفق ساعة النظام
+No active downloads · 0 B/s|دانلود فعالی نیست · ۰ B/s|لا توجد تنزيلات نشطة · ٠ B/s
+Start at|شروع در|البدء عند
+Stop at|توقف در|التوقف عند
+Ends next day|پایان در روز بعد|ينتهي في اليوم التالي
+Save changes for {name} before switching to {target}?|تغییرات {name} پیش از رفتن به {target} ذخیره شوند؟|حفظ تغييرات {name} قبل الانتقال إلى {target}؟
+Remove the saved schedule for {name}? Running downloads continue. Waiting downloads will not start automatically.|زمان‌بندی ذخیره شده {name} پاک شود؟ دانلودهای جاری ادامه می‌یابند؛ موارد در انتظار خودکار شروع نمی‌شوند.|إزالة الجدول المحفوظ لـ {name}؟ تستمر التنزيلات الجارية. لن تبدأ التنزيلات المنتظرة تلقائيًا.`,locales.slice(0,2));
+ put(`If all conditions match|اگر همهٔ شرط‌ها برقرار باشند|إذا تحققت جميع الشروط
+Then apply|سپس اعمال کن|ثم طبّق
+Add condition…|افزودن شرط…|إضافة شرط…
+Add condition|افزودن شرط|إضافة شرط
+Dismiss|بستن|إغلاق
+Current|فعلی|الحالي
+Peak|بیشینه|الذروة`,locales.slice(0,2));
+ put(`Profile scope|محدوده نمایه|نطاق الملف الشخصي
+Recent browser session only|فقط نشست اخیر مرورگر|جلسة المتصفح الأخيرة فقط
+Download handoff|واگذاری دانلود|تسليم التنزيل
+Not tested in this dialog|در این پنجره آزمایش نشده|لم يختبر في هذه النافذة
+Troubleshooting|رفع اشکال|استكشاف الأخطاء وإصلاحها
+Reopen browser|باز کردن دوباره مرورگر|إعادة فتح المتصفح
+From the extension’s icon menu, choose Test desktop connection. Then use Check connection below.|از منوی افزونه، آزمایش اتصال برنامه را انتخاب کنید. سپس بررسی اتصال را در پایین بزنید.|من قائمة رمز الإضافة اختر اختبار الاتصال بالتطبيق، ثم تحقق من الاتصال أدناه.
+Edit limits|ویرایش محدودیت‌ها|تحرير الحدود
+Current traffic mode: {mode}|حالت فعلی ترافیک: {mode}|وضع حركة البيانات الحالي: {mode}
+Integrity checked|صحت بسته بررسی شد|تم التحقق من سلامة الحزمة
+Could not check for updates|بررسی به‌روزرسانی‌ها ممکن نبود|تعذر التحقق من التحديثات
+Package integrity will be checked before installation. This does not establish a trusted publisher signature.|صحت بسته پیش از نصب بررسی می‌شود. این بررسی اثبات امضای معتبر ناشر نیست.|سيتم التحقق من سلامة الحزمة قبل التثبيت. لا يثبت ذلك توقيع ناشر موثوق.
+Finish or pause active downloads before updating. The app will restart.|پیش از به‌روزرسانی دانلودهای فعال را پایان دهید یا متوقف کنید. برنامه دوباره راه‌اندازی می‌شود.|أكمل التنزيلات النشطة أو أوقفها مؤقتًا قبل التحديث. ستتم إعادة تشغيل التطبيق.`,locales.slice(0,2));
+ put(`Download handoff|Entrega de descarga|İndirme devri|Transfert de téléchargement|Download-Übergabe|ダウンロードの引き継ぎ|다운로드 인계|下载移交
+Not tested in this dialog|No probado en este diálogo|Bu pencerede test edilmedi|Non testé dans cette fenêtre|In diesem Dialog nicht getestet|このダイアログでは未検証|이 대화 상자에서 테스트하지 않음|未在此对话框中测试
+Troubleshooting|Solución de problemas|Sorun giderme|Dépannage|Problembehandlung|トラブルシューティング|문제 해결|故障排除
+Reopen browser|Volver a abrir el navegador|Tarayıcıyı yeniden aç|Rouvrir le navigateur|Browser erneut öffnen|ブラウザーを再度開く|브라우저 다시 열기|重新打开浏览器
+From the extension’s icon menu, choose Test desktop connection. Then use Check connection below.|En el menú de la extensión, prueba la conexión de escritorio. Luego comprueba la conexión abajo.|Uzantı simgesinin menüsünden masaüstü bağlantısını test et. Sonra aşağıdaki bağlantı kontrolünü kullan.|Dans le menu de l’extension, testez la connexion au bureau. Puis utilisez Vérifier la connexion ci-dessous.|Wähle im Erweiterungsmenü den Desktop-Verbindungstest. Prüfe danach unten die Verbindung.|拡張機能アイコンのメニューでデスクトップ接続をテストし、下の接続確認を使用します。|확장 프로그램 아이콘 메뉴에서 데스크톱 연결 테스트를 선택하고 아래에서 연결을 확인하세요.|在扩展图标菜单中测试桌面连接，然后使用下方的连接检查。
+Edit limits|Editar límites|Sınırları düzenle|Modifier les limites|Limits bearbeiten|上限を編集|제한 편집|编辑限制
+Current traffic mode: {mode}|Modo de tráfico actual: {mode}|Geçerli trafik modu: {mode}|Mode de trafic actuel : {mode}|Aktueller Verkehrsmodus: {mode}|現在の通信モード：{mode}|현재 트래픽 모드: {mode}|当前流量模式：{mode}
+Integrity checked|Integridad comprobada|Bütünlük kontrol edildi|Intégrité vérifiée|Integrität geprüft|整合性確認済み|무결성 확인됨|已检查完整性
+Could not check for updates|No se pudieron comprobar las actualizaciones|Güncellemeler denetlenemedi|Impossible de vérifier les mises à jour|Updates konnten nicht geprüft werden|更新を確認できませんでした|업데이트를 확인할 수 없음|无法检查更新
+Package integrity will be checked before installation. This does not establish a trusted publisher signature.|Se comprobará la integridad del paquete antes de instalarlo. Esto no acredita una firma de editor de confianza.|Paket bütünlüğü kurulumdan önce denetlenir. Bu, güvenilen yayıncı imzasını kanıtlamaz.|L’intégrité du paquet sera vérifiée avant l’installation. Cela ne prouve pas une signature d’éditeur approuvée.|Die Paketintegrität wird vor der Installation geprüft. Das bestätigt keine vertrauenswürdige Herausgebersignatur.|インストール前にパッケージの整合性を確認します。信頼された発行元の署名を証明するものではありません。|설치 전에 패키지 무결성을 확인합니다. 신뢰할 수 있는 게시자 서명을 증명하는 것은 아닙니다.|安装前将检查软件包完整性。这不代表已验证可信发布者签名。
+Finish or pause active downloads before updating. The app will restart.|Finaliza o pausa las descargas activas antes de actualizar. La aplicación se reiniciará.|Güncellemeden önce etkin indirmeleri bitir veya duraklat. Uygulama yeniden başlatılacak.|Terminez ou mettez en pause les téléchargements actifs avant la mise à jour. L’application va redémarrer.|Beende oder pausiere aktive Downloads vor dem Update. Die App startet neu.|更新前に進行中のダウンロードを終了または一時停止してください。アプリが再起動します。|업데이트 전에 활성 다운로드를 완료하거나 일시 중지하세요. 앱이 다시 시작됩니다.|更新前请完成或暂停活动下载。应用将重新启动。`,locales.slice(2));
+ for(const l of locales)for(const mode of ['Balanced','Maximum','Background','Custom'])maps[l].set('Current traffic mode: '+mode,maps[l].get('Current traffic mode: {mode}').replace('{mode}',maps[l].get(mode)||mode));
+ put(`File is unavailable|فایل در دسترس نیست|الملف غير متاح
+The saved file cannot be opened. Open its containing folder to locate it.|فایل ذخیره شده باز نمی‌شود. پوشهٔ آن را برای پیدا کردن فایل باز کنید.|تعذر فتح الملف المحفوظ. افتح المجلد الذي يحتوي عليه لتحديد موقعه.
+Show containing folder|نمایش پوشهٔ فایل|إظهار المجلد الحاوي`,locales.slice(0,2));
+put(`Spotify track|آهنگ Spotify|مسار Spotify
+Spotify episode|قسمت Spotify|حلقة Spotify
+Spotify playlist|فهرست پخش Spotify|قائمة تشغيل Spotify
+Spotify album|آلبوم Spotify|ألبوم Spotify
+Spotify collection|مجموعه Spotify|مجموعة Spotify
+Spotify link|پیوند Spotify|رابط Spotify
+Only metadata is available. Downloading Spotify audio is not supported.|فقط فراداده در دسترس است. دانلود صدای Spotify پشتیبانی نمی‌شود.|تتوفر البيانات الوصفية فقط. لا يدعم تنزيل صوت Spotify.
+Track information is unavailable. You can open this link in Spotify.|اطلاعات آهنگ در دسترس نیست. می‌توانید پیوند را در Spotify باز کنید.|معلومات المسار غير متوفرة. يمكنك فتح الرابط في Spotify.
+No downloadable file found.|فایل قابل دانلود پیدا نشد.|لم يُعثر على ملف قابل للتنزيل.
+No downloadable file found|فایل قابل دانلود پیدا نشد|لم يُعثر على ملف قابل للتنزيل
+Source unavailable|منبع در دسترس نیست|المصدر غير متاح
+Access required|دسترسی لازم است|يلزم الوصول
+Review source|بازبینی منبع|مراجعة المصدر
+Checking output options…|بررسی گزینه‌های خروجی…|التحقق من خيارات الإخراج…
+This video|این ویدیو|هذا الفيديو
+Only this item|فقط این مورد|هذا العنصر فقط
+Item actions|عملیات مورد|إجراءات العنصر
+Select page|انتخاب صفحه|تحديد الصفحة
+Select visible|انتخاب موارد نمایان|تحديد العناصر الظاهرة
+Select all available|انتخاب همه موارد موجود|تحديد كل العناصر المتاحة
+Reveal selected|نمایش موارد انتخاب‌شده|إظهار العناصر المحددة
+Collection is incomplete. Only loaded items can be selected.|مجموعه ناقص است. فقط موارد بارگیری‌شده قابل انتخاب‌اند.|المجموعة غير مكتملة. يمكن تحديد العناصر المحملة فقط.
+Sequential inspection is required in this build. You can cancel at any time.|در این نسخه بررسی ترتیبی لازم است. هر زمان می‌توانید لغو کنید.|يتطلب هذا الإصدار الفحص بالتتابع. يمكنك الإلغاء في أي وقت.
+Technical details|جزئیات فنی|التفاصيل التقنية
+Choose exact stream|انتخاب جریان دقیق|اختيار الدفق المحدد
+Use automatic selection|استفاده از انتخاب خودکار|استخدام الاختيار التلقائي
+Best available · Original|بهترین موجود · اصلی|أفضل متاح · أصلي
+Previous options|گزینه‌های قبلی|الخيارات السابقة
+Next options|گزینه‌های بعدی|الخيارات التالية
+Optional processing tools|ابزارهای اختیاری پردازش|أدوات المعالجة الاختيارية
+Select trusted installed FFmpeg and ffprobe to enable compatible processing.|برای فعال‌کردن پردازش سازگار، FFmpeg و ffprobe معتبر نصب‌شده را انتخاب کنید.|اختر FFmpeg وffprobe المثبتين والموثوقين لتمكين المعالجة المتوافقة.
+Compatible processing is not yet available.|پردازش سازگار هنوز در دسترس نیست.|المعالجة المتوافقة غير متوفرة بعد.
+Scheduled media is not supported for this source.|زمان‌بندی رسانه برای این منبع پشتیبانی نمی‌شود.|جدولة الوسائط غير مدعومة لهذا المصدر.
+Deferred or scheduled media is unavailable for this source.|رسانه معوق یا زمان‌بندی‌شده برای این منبع موجود نیست.|الوسائط المؤجلة أو المجدولة غير متاحة لهذا المصدر.
+Edit naming|ویرایش نام‌گذاری|تعديل التسمية`,locales.slice(0,2));
+ put(`Choose your downloads|دانلودهای خود را انتخاب کنید|اختر تنزيلاتك
+Checking selections…|در حال بررسی انتخاب‌ها…|جارٍ فحص التحديدات…
+Check again|بررسی دوباره|الفحص مجددًا
+Choose at least one item|حداقل یک مورد انتخاب کنید|اختر عنصرًا واحدًا على الأقل
+Choose items|انتخاب موارد|اختر العناصر
+Select all available|انتخاب همه موارد موجود|تحديد كل العناصر المتاحة
+Select visible|انتخاب موارد نمایان|تحديد العناصر الظاهرة
+Select page|انتخاب این صفحه|تحديد الصفحة
+Clear all selections|پاک کردن همه انتخاب‌ها|مسح جميع التحديدات
+Reveal selected|نمایش موارد منتخب|إظهار العناصر المحددة
+Output & location|خروجی و محل ذخیره|الإخراج والموقع
+Back to items|بازگشت به موارد|العودة إلى العناصر
+Item settings|تنظیمات مورد|إعدادات العنصر
+Common preference|ترجیح مشترک|التفضيل المشترك
+Reset overrides|بازنشانی تنظیمات جداگانه|إعادة ضبط الاستثناءات
+Selected files|فایل‌های منتخب|الملفات المحددة
+Review results above|نتیجه‌ها را در بالا بررسی کنید|راجع النتائج أعلاه
+Create subfolder|ایجاد زیرپوشه|إنشاء مجلد فرعي
+Save to|ذخیره در|حفظ في
+Size unknown|اندازه نامشخص|الحجم غير معروف
+Only this item|فقط این مورد|هذا العنصر فقط
+Open source|باز کردن منبع|فتح المصدر
+Manual start supports direct files and verified publisher originals only.|شروع دستی فقط فایل‌های مستقیم و نسخه‌های اصلی تأییدشده را پشتیبانی می‌کند.|يدعم البدء اليدوي الملفات المباشرة والنسخ الأصلية الموثقة فقط.
+Queues support direct files and require an existing queue.|صف‌ها فقط فایل‌های مستقیم را پشتیبانی می‌کنند و به یک صف موجود نیاز دارند.|تدعم قوائم الانتظار الملفات المباشرة وتتطلب قائمة موجودة.
+Submitting confirmed selection…|در حال ثبت انتخاب تأییدشده…|جارٍ إرسال الاختيار المؤكد…
+The review did not return every selected item. Check again.|همه موارد منتخب بررسی نشدند. دوباره بررسی کنید.|لم تشمل المراجعة كل العناصر المحددة. افحص مجددًا.
+Review revision mismatch. Check again.|نسخه بازبینی تغییر کرده است. دوباره بررسی کنید.|إصدار المراجعة غير مطابق. افحص مجددًا.
+Filename already exists or conflicts with another selected item. Choose keep both or exclude this item.|نام فایل از قبل وجود دارد یا با مورد منتخب دیگری تداخل دارد. هر دو را نگه دارید یا این مورد را حذف کنید.|اسم الملف موجود أو يتعارض مع عنصر محدد آخر. احتفظ بكليهما أو استبعد هذا العنصر.
+Cannot inspect destination filename.|بررسی نام فایل مقصد ممکن نیست.|تعذر فحص اسم الملف الوجهة.
+Review {n} item|بازبینی {n} مورد|مراجعة {n} عنصر
+Review {n} items|بازبینی {n} مورد|مراجعة {n} عناصر
+Select all available ({n})|انتخاب همه موارد موجود ({n})|تحديد كل العناصر المتاحة ({n})
+Exclude {n} unavailable|حذف {n} مورد ناموجود از انتخاب|استبعاد {n} غير متاح
+{n} selected|{n} مورد منتخب|{n} محدد
+{n} hidden|{n} مورد پنهان|{n} مخفي
+{n} unavailable|{n} مورد ناموجود|{n} غير متاح
+{n} inspecting|در حال بررسی {n} مورد|جارٍ فحص {n}
+{n} size unknown|اندازه {n} مورد نامشخص|حجم {n} غير معروف
+{n} downloads accepted|{n} دانلود پذیرفته شد|تم قبول {n} تنزيل
+{n} not added|{n} مورد افزوده نشد|لم تتم إضافة {n}
+{n} selected item needs attention. Repair the choice or exclude explicitly.|{n} مورد منتخب نیاز به بررسی دارد. انتخاب را اصلاح یا آن را کنار بگذارید.|عنصر محدد {n} يحتاج إلى الانتباه. صحح الاختيار أو استبعده صراحة.
+{n} selected items need attention. Repair the choice or exclude explicitly.|{n} مورد منتخب نیاز به بررسی دارند. انتخاب را اصلاح یا آنها را کنار بگذارید.|{n} من العناصر المحددة تحتاج إلى الانتباه. صحح الاختيار أو استبعدها صراحة.
+For {name}|برای {name}|لـ {name}
+Apply to {n} media items|اعمال به {n} مورد رسانه|تطبيق على {n} عناصر وسائط
+Available outputs for {name}|خروجی‌های موجود برای {name}|المخرجات المتاحة لـ {name}
+Actions for {name}|عملیات برای {name}|إجراءات لـ {name}
+Output for {name}|خروجی برای {name}|الإخراج لـ {name}`,locales.slice(0,2));
+
+ put(`Unsupported link|لینک پشتیبانی‌نشده|رابط غير مدعوم
+Only HTTP(S) links can be added.|فقط لینک‌های HTTP(S) را می‌توان افزود.|يمكن إضافة روابط HTTP(S) فقط.
+Folder options|گزینه‌های پوشه|خيارات المجلد
+Copy path|کپی مسیر|نسخ المسار
+Path copied.|مسیر کپی شد.|تم نسخ المسار.
+Could not copy the path.|کپی مسیر ممکن نشد.|تعذر نسخ المسار.
+Checking rules…|در حال بررسی قوانین…|جارٍ فحص القواعد…
+Undo|بازگرداندن|تراجع
+Could not check rules. Turn off rules for this download or retry.|بررسی قوانین ممکن نشد. قوانین را برای این دانلود غیرفعال کنید یا دوباره تلاش کنید.|تعذر فحص القواعد. عطّل القواعد لهذا التنزيل أو أعد المحاولة.
+Cancel leaves this download unstarted.|لغو کردن این دانلود را شروع نمی‌کند.|الإلغاء يترك هذا التنزيل دون بدء.`,locales.slice(0,2));
+ put(`Recommended for each item|پیشنهادی برای هر مورد|الموصى به لكل عنصر`,locales.slice(0,2));
  // A limited dynamic vocabulary, restricted to controls that generate it.
  const localNum=(l,s)=>new Intl.NumberFormat(l,{useGrouping:false}).format(Number(s));
  function copy(language,raw,node,attr){
@@ -695,6 +866,25 @@ Download now|دانلود اکنون|تنزيل الآن`,locales.slice(0,2));
   const res=raw.match(/^Up to (\d+)p$/);if(res&&node.matches('option'))return map.get('Up to {n}p')?.replace('{n}',res[1])||null;
   const fill=(key,values)=>{let t=map.get(key);if(!t)return null;for(const [k,v] of Object.entries(values))t=t.replace('{'+k+'}',()=>v);return t;};
   const bidi=value=>'\u2068'+value+'\u2069';
+  if(node.closest('#queue-screen,.queue-dialog,.v3-queue-leave,.v2-switch-dialog,dialog')){
+   const switchQueue=raw.match(/^Save changes for (.+) before switching to (.+)\?$/s);
+   if(switchQueue)return fill('Save changes for {name} before switching to {target}?',{name:bidi(switchQueue[1]),target:bidi(switchQueue[2])});
+   const clearQueue=raw.match(/^Remove the saved schedule for (.+)\? Running downloads continue\. Waiting downloads will not start automatically\.$/s);
+   if(clearQueue)return fill('Remove the saved schedule for {name}? Running downloads continue. Waiting downloads will not start automatically.',{name:bidi(clearQueue[1])});
+  }
+
+  if(node.closest('#next-media-batch,#next-inline-mixed-region')||node.matches('#dialog-heading')){
+    const simple=raw.match(/^(Review (\d+) items?|Select all available \((\d+)\)|Exclude (\d+) unavailable|Apply to (\d+) media items)$/);
+    if(simple){const n=simple[2]||simple[3]||simple[4]||simple[5];return fill(raw.replace(n,'{n}'),{n:localNum(language,n)})||null;}
+    const named=raw.match(/^(For|Available outputs for|Actions for|Output for) (.+)$/s);
+    if(named&&node.closest('#next-media-batch'))return fill(named[1]+' {name}',{name:bidi(named[2])});
+    const fragments=raw.split(' · ');if(fragments.length&&node.closest('#next-media-batch')){
+      const translated=fragments.map(fragment=>{const x=fragment.match(/^(\d+) (selected|hidden|unavailable|inspecting|size unknown|downloads accepted|not added)$/);return x?fill('{n} '+x[2],{n:localNum(language,x[1])}):null;});
+      if(translated.every(Boolean))return translated.join(' · ');
+    }
+    const attention=raw.match(/^(\d+) selected items? needs? attention\. Repair the choice or exclude explicitly\.$/);if(attention)return fill(raw.replace(attention[1],'{n}'),{n:localNum(language,attention[1])});
+  }
+
   const col=raw.match(/^(Resize (.+) column|Move (.+) (earlier|later)|Sort by (.+)|(.+) width)$/);
   if(col&&attr&&node.closest('#next-columns-dialog,.table-header')){const name=col[2]||col[3]||col[5]||col[6];const key=col[2]?'Resize {column} column':col[3]?'Move {column} '+col[4]:col[5]?'Sort by {column}':'{column} width';return fill(key,{column:map.get(name)||name});}
   if(attr==='aria-label'&&node.closest('.next-collection-menu,.next-collection-menu-actions')){const m=raw.match(/^(Manage collection|Edit collection|Delete collection|Collection actions): (.+)$/s);if(m)return fill(m[1]+': {name}',{name:bidi(m[2])});}

@@ -27,7 +27,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then sudo apt-get update && sudo apt-get install -y ffmpeg; fi
-          YWD_QA_REQUIRE_FFMPEG=1 go test -count=1 -run '^TestIndependentAuthorizedMediaProcessingPipeline$' -v ./internal/media
+          YWD_QA_REQUIRE_FFMPEG=1 go test -count=1 -run '^(TestIndependentAuthorizedMediaProcessingPipeline|TestIndependentAuthorizedOgvAudio)$' -v ./internal/media
           CGO_ENABLED=0 go test -count=1 -run '^(TestIndependent(SmartRulesPreviewCommitSafety|ManagedComponentRespectsProxy)|TestAppMixedMediaBatchDirectHashAndIdempotentAdmission|TestBrowserManualMediaReviewRouting|TestOrdinaryHistoryRemovalPreservesMediaParentSources)$' -v .
       - uses: actions/setup-python@v5
         with:
@@ -60,6 +60,13 @@ jobs:
           python tests/v3_queue_sidebar_leave_ui.py
           python tests/v3_progressive_settings_ui.py
           python tests/v3_library_contract_ui.py
+          python tests/followup_shell_precision.py
+          python tests/followup_direct_review_ui.py
+          python tests/followup_queue_interaction_ui.py
+          python tests/followup_batch_review_ui.py
+          python tests/followup_batch_artwork_ui.py
+          python tests/followup_single_media_ui.py
+          python tests/followup_settings_browser_ui.py
           python tests/v3_compact_direct_ui.py
           python tests/v3_capture_reopen_ui.py
           python tests/v3_batch_timing_ui.py
@@ -383,6 +390,12 @@ jobs:
           ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
             python tests/windows_nova_scheduled_transfer.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Queue/Scheduled-Transfer.json
           }
+      - name: Actual queue switch Save Discard Cancel and restart proof
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'queue' }}
+        shell: pwsh
+        run: |
+          python tests/windows_followup_queue_switch.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Queue-Switch
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged queue switching proof failed' }
       - name: Record actual native transfer through a network stall and recovery
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'progress' }}
         shell: pwsh
@@ -418,6 +431,12 @@ jobs:
           ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
             python tests/windows_next_wikimedia_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --held --out nova-native/evidence/Wikimedia-Held
           }
+      - name: Actual authorized video Audio only mode selection and one processed output
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'media-jobs' }}
+        shell: pwsh
+        run: |
+          python tests/windows_followup_media_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Followup-Media
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged media mode selection or output validation failed' }
       - name: Native mixed URL review cancel and actual five-file admission in both interfaces
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'mixed-review' }}
         shell: pwsh
@@ -590,6 +609,14 @@ jobs:
         with:
           name: ywd-next-windows-x64
           path: candidate-distribution
+      # Compare against the actual reviewed P4 candidate, not an earlier public release.
+      # Same repository read-only Actions token; SHA and size verified below.
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: p4-baseline-distribution
+          run-id: 51357114503
+          github-token: ${{ github.token }}
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -603,14 +630,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
           python scripts/verify-candidate-receipt.py candidate-distribution 0.6.2 $env:GITHUB_SHA $env:GITHUB_RUN_ID
           if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
-          $old = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.1-Portable.exe'
-          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.1/You-Want-Download-0.6.1-Portable.exe' -OutFile $old
-          $oldHash = 'add2fdf8f4f4f74d420e48172fa1fe4372e3d404e1e8d264a78a5fefa18787cd'
-          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHash -or (Get-Item $old).Length -ne 20944384) { throw 'Wrong published v0.6.1 baseline' }
+          python scripts/verify-candidate-receipt.py p4-baseline-distribution 0.6.2 063cf9be038017e630a41434ad60a3c9964ffc56 51357114503
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong reviewed P4 baseline receipt' }
+          $oldFiles = @(Get-ChildItem p4-baseline-distribution -Filter 'You-Want-Download-0.6.2-Portable.exe' -Recurse)
+          if ($oldFiles.Count -ne 1) { throw 'Wrong P4 baseline artifact contents' }
+          $old = $oldFiles[0].FullName
+          $oldHash = '9362953fae53460396a439208f055a2652593aaed80dcc9c42435a2e38ab3df3'
+          if ((Get-FileHash $old -Algorithm SHA256).Hash -ne $oldHash -or (Get-Item $old).Length -ne 21044224) { throw 'Wrong reviewed P4 baseline' }
           $assets = @(Get-ChildItem candidate-distribution -Filter 'You-Want-Download-0.6.2-Portable.exe' -Recurse)
           if ($assets.Count -ne 1) { throw 'Wrong candidate artifact contents' }
           $newHash = (Get-FileHash $assets[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-          python tests/windows_settled_idle.py --baseline $old --baseline-tag v0.6.1 --baseline-sha256 $oldHash --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset 10000 --design $env:DESIGN --pairs 3 --extra-attempts 4 --out evidence
+          python tests/windows_settled_idle.py --baseline $old --baseline-tag P4-063cf9be --baseline-kind candidate --baseline-sha256 $oldHash --candidate $assets[0].FullName --candidate-commit $env:GITHUB_SHA --candidate-sha256 $newHash --dataset 10000 --design $env:DESIGN --pairs 3 --extra-attempts 4 --out evidence
           if ($LASTEXITCODE -ne 0) { throw 'Insufficient valid native measurements' }
       - uses: actions/upload-artifact@v4
         if: always()

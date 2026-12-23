@@ -63,14 +63,18 @@
    const rename=action('Rename queue',()=>{const q=available().find(q=>q.id===id);if(q)showForm(q)});
    const start=action('Start queue',()=>manage('StartQueue',id));
    const stop=action('Stop queue',()=>manage('StopQueue',id));
-   const clear=action('Clear schedule',()=>api?.ScheduleQueueWindow?manage('ScheduleQueueWindow',id,'',''):manage('ScheduleQueue',id,''));
+   const clear=action('Clear schedule',()=>window.ywdConfirmClearQueueSchedule?.(available().find(q=>q.id===id),()=>api?.ScheduleQueueWindow?manage('ScheduleQueueWindow',id,'',''):manage('ScheduleQueue',id,''),toggle));
    action('Open queue',()=>detail(id));
    // Reuse the established deletion confirmation and its ownership behavior.
    const remove=action('Delete queue',()=>window.ywdConfirmQueueOverviewDelete?.(id,toggle));
    menu.append(actions);toggle.onclick=()=>closeMenus(menu);
    menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();menu.open=false;toggle.focus();}});
-   item.append(button,menu);
-   return {item,button,title,stats,status,schedule,track,bar,toggle,rename,start,stop,clear,remove};
+   // The only queue can be managed directly without opening a second
+   // tiny menu. Keep the action a sibling of the navigation button.
+   const primary=el('button','secondary-btn queue-card-primary');
+   primary.type='button';primary.hidden=true;
+   item.append(button,menu,primary);
+   return {item,button,title,stats,status,schedule,track,bar,toggle,rename,start,stop,clear,remove,primary};
  }
  async function manage(method,id,...args){
    if(pending||!api?.[method])return;
@@ -135,6 +139,13 @@
      c.start.disabled=pending||!api?.StartQueue||!(d.held||d.paused||d.failed);
      c.stop.disabled=pending||!api?.StopQueue||!(d.active||d.queued);
      c.clear.disabled=pending||!(api?.ScheduleQueueWindow||api?.ScheduleQueue)||!(q.scheduledAt||q.stopAt||weekly);
+     const running=!!(d.active||d.queued), canStart=!!(d.held||d.paused||d.failed);
+     const direct=running?'StopQueue':canStart?'StartQueue':'';
+     const primaryText=running?(q.scheduledAt||q.stopAt||weekly?'Stop and clear schedule':'Stop queue'):d.paused&&!d.held?'Resume queue':'Start queue';
+     c.primary.hidden=queues.length!==1||!direct;
+     c.primary.disabled=pending||!api?.[direct];
+     set(c.primary,primaryText);
+     c.primary.onclick=()=>manage(direct,id);
      if(cursor!==c.item)list.insertBefore(c.item,cursor);else cursor=cursor.nextElementSibling;
    }
    $('queue-overview-empty').hidden=queues.length!==0;

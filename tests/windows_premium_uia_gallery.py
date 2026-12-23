@@ -154,11 +154,11 @@ def run(exe, out):
                     def add_dialog():
                         nav('All downloads'); nav('Add URL')
                         try:
-                            pick(w,'Close Add URLs',('Button',),True,8)
+                            pick(w,'Close Add links',('Button',),True,8)
                             shot(f'responsive-add-{tag}')
                             if (width,height)==(1440,900):shot('03-add-url')
                         finally:
-                            try:click(w,'Close Add URLs',('Button',),True,3)
+                            try:click(w,'Close Add links',('Button',),True,3)
                             except AssertionError:send_keys('{ESC}')
                     attempt('add-'+tag,add_dialog)
 

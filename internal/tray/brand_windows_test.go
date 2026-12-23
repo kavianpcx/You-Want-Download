@@ -9,7 +9,7 @@ import (
 
 func TestNovaTrayFramesLoadWithNativeAPI(t *testing.T) {
 	for _, light := range []bool{false, true} {
-		for _, size := range []int{16, 20, 32, 48, 64} {
+		for _, size := range []int{16, 20, 24, 32, 48, 64} {
 			frame := novaTrayFrame(light, size)
 			width := int(binary.LittleEndian.Uint32(frame[4:8]))
 			height := int(binary.LittleEndian.Uint32(frame[8:12]))

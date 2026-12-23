@@ -126,7 +126,7 @@ def paste_media_link(w,db,download,case):
         transition=element_visible(w,'Edit link',('Button',))
         if transition is not None:
             return {'state':'inline-review'}
-        edit=element_visible(w,'Paste links',('Edit',))
+        edit=element_visible(w,'Paste one or more links',('Edit',))
         if edit is None:
             return {'state':'edit-unavailable'}
         try:
@@ -152,7 +152,7 @@ def paste_media_link(w,db,download,case):
             finally:win32clipboard.CloseClipboard()
         assert wait(copied_value,'Clipboard did not retain the exact licensed page URL',5)
         receipt['clipboard_exact']=True
-        field=focus_native(w,'Paste links',('Edit',))
+        field=focus_native(w,'Paste one or more links',('Edit',))
         if attempt:
             assert field.iface_value.CurrentValue=='','Retry forbidden: focused input no longer empty'
         receipt['actual_keyboard_focus']=True
@@ -174,6 +174,8 @@ def select_original(w,case):
     # preference alias. Its explicit label and codec detail are known from
     # the licensed source. The durable URL, size, hash and codec gates below
     # independently establish that this option was the publisher original.
+    native_control(w,'Technical details',('Button','Group','Text','Custom','TreeItem'),15).click_input()
+    native_control(w,'Choose exact stream',('Button',),15).click_input()
     combo=native_control(w,'Exact stream',('ComboBox','Button'),15)
     combo.click_input();time.sleep(.20)
     kinds=('ListItem','MenuItem','Text')
@@ -194,7 +196,12 @@ def select_original(w,case):
             if element_visible(w,CODEC_DETAIL,fragment=True):
                 receipt['keyboard_option_index']=i
                 break
-    detail=wait(lambda:element_visible(w,CODEC_DETAIL,fragment=True),'Original OGV representation with exact Theora/Vorbis detail not selected',8)
+    def visible_codec():
+        detail=element_visible(w,CODEC_DETAIL,fragment=True)
+        if detail is not None:return detail
+        r=w.rectangle();mouse.scroll(coords=(r.left+r.width()*3//4,r.top+r.height()*2//3),wheel_dist=-2)
+        return None
+    detail=wait(visible_codec,'Original OGV representation with exact Theora/Vorbis detail not selected',12)
     receipt['visible_representation_detail']=detail.window_text()
     return detail
 
@@ -231,7 +238,7 @@ def run(exe,out,held_mode=False):
                     nav=focus_native(w,'Add URL')
                     case['add_url_focus']={'name':nav.window_text(),'rectangle':str(nav.rectangle()),'actual_keyboard_focus':True}
                     send_keys('{ENTER}',pause=.12)
-                    field=focus_native(w,'Paste links',('Edit',))
+                    field=focus_native(w,'Paste one or more links',('Edit',))
                     case['media_navigation']='pass'
                     def shot(name):
                         w.set_focus();r=w.rectangle();mouse.move(coords=(max(0,r.left-3),max(0,r.top-3)));time.sleep(.15)
@@ -243,13 +250,12 @@ def run(exe,out,held_mode=False):
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
                         paste_media_link(w,db,download,case)
                         if not element_visible(w,'Edit link',('Button',)):
-                            focus_native(w,'Configure selected media');send_keys('{ENTER}',pause=.12)
+                            label='Configure selected media' if element_visible(w,'Configure selected media',('Button',)) is not None else 'Continue';focus_native(w,label);send_keys('{ENTER}',pause=.12)
                         wait(lambda:element_visible(w,'Edit link',('Button',)),
                              'Pasted media link did not transition within the Add URL dialog',30)
                         case['inline_media_review']='pass'
                         details=wait(lambda:element_visible(w,'More options',('Button','Group','Text','Custom','TreeItem')),'Actual source did not expose advanced stream disclosure',45)
                         details.click_input()
-                        wait(lambda:next((c for c in w.descendants() if c.element_info.control_type in ('ComboBox','Button') and c.window_text()=='Exact stream'),None),'Actual source did not expose exact stream controls',10)
                         select_original(w,case)
                         persisted=read_shared_json(db)
                         assert persisted['items']==[] and not list(download.iterdir()),'Analysis/format selection created unconfirmed transfer'

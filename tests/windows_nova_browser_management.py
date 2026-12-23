@@ -588,13 +588,17 @@ def run(exe,out):
                         copied=actual_setup_copy(app,'Copy address',out,f'{bid}-copy-address',result,
                             'Extensions address copied. Paste it into the browser address bar.',expected)
                         result['copy_address']=copied
+                        # The optional browser reopening action lives in a separate recovery disclosure.
+                        # Use keyboard-accessible native controls to reveal it (no duplicated default control).
+                        # Focused keyboard activation also reveals an offscreen summary.
+                        activate_setup_button(app,'Troubleshooting')
                         close_runner_browser(image)
                         assert not current_windows(desk,image)
                         for phase in ('cold','warm'):
                             known={w.handle for w in current_windows(desk,image)}
                             if phase=='warm':assert known,'Browser was not already open for the warm check'
                             app.set_focus()
-                            actual_setup_copy(app,'Copy address and open browser',out,f'{bid}-{phase}-copy-open',result,
+                            actual_setup_copy(app,'Reopen browser',out,f'{bid}-{phase}-copy-open',result,
                                 'Address copied. Paste it into the browser address bar and press Enter.',expected,clipboard_only=False)
                             onboarding=result.setdefault(f'{phase}_onboarding_actions', [])
                             navigation_receipts=result.setdefault(f'{phase}_browser_navigation',[])

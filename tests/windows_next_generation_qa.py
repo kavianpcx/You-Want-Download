@@ -422,7 +422,9 @@ def run(exe,out):
                     def mini_size():
                         rr=w.rectangle();dpi=user32.GetDpiForWindow(w.handle)
                         logical=(rr.width()*96/dpi,rr.height()*96/dpi) if dpi else (rr.width(),rr.height())
-                        return (rr,dpi,logical) if 300<=logical[0]<=430 and 190<=logical[1]<=300 else None
+                        idle=any(c.window_text()=='No active downloads · 0 B/s' and c.is_visible() for c in descendants(w))
+                        expected=(104,138) if idle else (190,300)
+                        return (rr,dpi,logical) if 300<=logical[0]<=430 and expected[0]<=logical[1]<=expected[1] else None
                     rr,dpi,logical=wait(mini_size,'Mini Mode did not shrink the real native HWND',8)
                     case['mini_window']={'dpi':dpi,'logical_size':logical,'native_size':(rr.width(),rr.height())}
                     click(w,'Always on top',('Button',),False,8)

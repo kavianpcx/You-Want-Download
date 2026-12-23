@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"os"
 	"path"
@@ -26,6 +27,7 @@ const batchItemTimeout = 45 * time.Second
 
 type BatchItem struct {
 	Direct   bool   `json:"direct,omitempty"`
+	Artwork  bool   `json:"artwork,omitempty"`
 	ID       string `json:"id"`
 	Position int    `json:"position"`
 	URL      string `json:"url"`
@@ -48,6 +50,7 @@ type BatchChoice struct {
 	FormatID string `json:"formatId,omitempty"`
 }
 type BatchRequest struct {
+	PlanToken       string        `json:"planToken,omitempty"`
 	Hold            bool          `json:"hold,omitempty"`
 	QueueID         string        `json:"queueId,omitempty"`
 	ExactHeight     int           `json:"exactHeight,omitempty"`
@@ -61,6 +64,7 @@ type BatchRequest struct {
 	DuplicateAction string        `json:"duplicateAction,omitempty"`
 }
 type BatchPreview struct {
+	PlanToken string `json:"planToken,omitempty"`
 	FinalPath string `json:"finalPath,omitempty"`
 	ID        string `json:"id"`
 	FormatID  string `json:"formatId,omitempty"`
@@ -70,10 +74,11 @@ type BatchPreview struct {
 	Message   string `json:"message,omitempty"`
 }
 type BatchReceipt struct {
-	ID      string `json:"id"`
-	JobID   string `json:"jobId,omitempty"`
-	Status  string `json:"status"`
-	Message string `json:"message,omitempty"`
+	FileName string `json:"fileName,omitempty"`
+	ID       string `json:"id"`
+	JobID    string `json:"jobId,omitempty"`
+	Status   string `json:"status"`
+	Message  string `json:"message,omitempty"`
 }
 type BatchAdmission struct {
 	Hold            bool
@@ -92,18 +97,23 @@ type BatchAdmission struct {
 	DuplicateAction string
 }
 type Batch struct {
-	mixed           bool
-	mu              sync.Mutex
-	token, state    string
-	items           []BatchItem
-	cancel          context.CancelFunc
-	done            chan struct{}
-	submitDone      chan struct{}
-	receipts        []BatchReceipt
-	collectionName  string
-	collectionCount int
-	groupID         string
-	groupTotal      int
+	mixed              bool
+	mu                 sync.Mutex
+	token, state       string
+	items              []BatchItem
+	cancel             context.CancelFunc
+	done               chan struct{}
+	submitDone         chan struct{}
+	receipts           []BatchReceipt
+	submittedSignature string
+	submittedToken     string
+	thumbnailCtx       context.Context
+	thumbnailCancel    context.CancelFunc
+	thumbnailSlots     chan struct{}
+	collectionName     string
+	collectionCount    int
+	groupID            string
+	groupTotal         int
 }
 type BatchResolveFunc func(context.Context, string) (Result, error)
 type BatchAdmitFunc func(BatchAdmission) (string, error)
@@ -143,6 +153,8 @@ func newBatch(links []string, mixed bool) (*Batch, error) {
 		seen[l.URL] = true
 		b.items = append(b.items, BatchItem{Direct: mixed && l.Kind == KindDirect, ID: fmt.Sprintf("item-%d", len(b.items)+1), URL: l.URL, Status: "waiting", Position: len(b.items) + 1})
 	}
+	b.thumbnailCtx, b.thumbnailCancel = context.WithCancel(context.Background())
+	b.thumbnailSlots = make(chan struct{}, batchWorkers)
 	return b, nil
 }
 
@@ -156,13 +168,18 @@ func (b *Batch) Retry() (*Batch, error) {
 	}
 	links := []string{}
 	originals := map[string]BatchItem{}
+	failures := 0
 	for _, it := range b.items {
-		if it.Status == "failed" || it.Status == "duplicate" || it.Status == "unavailable" {
+		failed := it.Status == "failed" || it.Status == "duplicate" || it.Status == "unavailable" || (it.Status == "ready" && !it.Direct && !it.Result.expiresAt.IsZero() && time.Now().After(it.Result.expiresAt))
+		if failed {
+			failures++
+		}
+		if failed || (b.state == "review" && it.Status == "ready") {
 			links = append(links, it.URL)
 			originals[it.URL] = it
 		}
 	}
-	if len(links) == 0 {
+	if failures == 0 {
 		return nil, errors.New("no failed or conflicting items to review")
 	}
 	retry, e := newBatch(links, b.mixed)
@@ -175,8 +192,12 @@ func (b *Batch) Retry() (*Batch, error) {
 	retry.collectionCount = b.collectionCount
 	for i := range retry.items {
 		old := originals[retry.items[i].URL]
-		retry.items[i].Position = old.Position
-		retry.items[i].ID = old.ID
+		if old.Status == "ready" && (old.Direct || old.Result.expiresAt.After(time.Now())) {
+			retry.items[i] = old
+		} else {
+			retry.items[i].Position = old.Position
+			retry.items[i].ID = old.ID
+		}
 	}
 	return retry, nil
 }
@@ -213,6 +234,10 @@ func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished
 						return
 					}
 					b.mu.Lock()
+					if b.items[index].Status == "ready" {
+						b.mu.Unlock()
+						continue
+					}
 					raw := b.items[index].URL
 					direct := b.items[index].Direct
 					b.items[index].Status = "resolving"
@@ -238,6 +263,7 @@ func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished
 						item.Result = result
 						// Do not retain large artwork for independently resolved items.
 						item.Result.Thumbnail = ""
+						item.Artwork = result.thumbnailSource != ""
 						item.Status = "unavailable"
 						item.Message = result.Message
 						// Ordinary extensionless URLs can also be identified by the
@@ -320,6 +346,7 @@ func (b *Batch) snapshotLocked() BatchSnapshot {
 	for i := range out.Items {
 		// Ensure Go callers cannot get a handle to the backend representation map.
 		out.Items[i].Result.plans = nil
+		out.Items[i].Result.thumbnailSource = ""
 		out.Items[i].Result.expiresAt = time.Time{}
 		out.Items[i].Result.Formats = append([]Format(nil), out.Items[i].Result.Formats...)
 		out.Items[i].Result.Items = append([]Item(nil), out.Items[i].Result.Items...)
@@ -332,6 +359,9 @@ func (b *Batch) snapshotLocked() BatchSnapshot {
 func (b *Batch) Cancel() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.thumbnailCancel != nil {
+		b.thumbnailCancel()
+	}
 	switch b.state {
 	case "resolving":
 		b.state = "cancelling"
@@ -412,7 +442,13 @@ func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice, exact ...int
 					p.Message = "Invalid file URL"
 					return
 				}
-				p.FileName = safeBaseName(path.Base(u.Path))
+				name := path.Base(u.Path)
+				extension := path.Ext(name)
+				if len(extension) > 1 && len(extension) <= 32 && name != extension {
+					p.FileName = safeBaseName(strings.TrimSuffix(name, extension)) + "." + safeBaseName(strings.TrimPrefix(extension, "."))
+				} else {
+					p.FileName = safeBaseName(name)
+				}
 				p.Eligible = true
 				adm = BatchAdmission{Direct: true, Plan: Plan{URL: it.URL, FileName: p.FileName}}
 				return
@@ -607,8 +643,8 @@ func (b *Batch) configureLocked(req BatchRequest, previews []BatchPreview, admis
 		}
 	}
 	if req.FolderMode == "collection" {
-		if b.collectionName == "" || directory == "" {
-			return errors.New("choose an absolute base folder for this collection")
+		if (b.collectionName == "" && strings.TrimSpace(req.FolderName) == "") || directory == "" {
+			return errors.New("choose an absolute base folder and a subfolder name")
 		}
 		name := req.FolderName
 		if strings.TrimSpace(name) == "" {
@@ -688,6 +724,20 @@ func (b *Batch) configureLocked(req BatchRequest, previews []BatchPreview, admis
 	return nil
 }
 
+// requestSignature binds the token to all user-controlled choices. The resolved
+// plan digest below also binds the exact representation URLs, without exposing
+// those URLs outside the backend. A replay may only retrieve the original receipt.
+func requestSignature(req BatchRequest) string {
+	req.PlanToken = ""
+	data, _ := json.Marshal(req)
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:])
+}
+func (b *Batch) planToken(req BatchRequest, admissions []BatchAdmission) string {
+	data, _ := json.Marshal([]any{b.token, requestSignature(req), admissions})
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:])
+}
 func (b *Batch) PreviewRequest(req BatchRequest) ([]BatchPreview, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -698,12 +748,20 @@ func (b *Batch) PreviewRequest(req BatchRequest) ([]BatchPreview, error) {
 	if e = b.configureLocked(req, previews, admissions); e != nil {
 		return nil, e
 	}
+	token := b.planToken(req, admissions)
+	for i := range previews {
+		previews[i].PlanToken = token
+	}
 	return previews, nil
 }
 
 func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt, error) {
 	b.mu.Lock()
 	if b.state == "submitted" {
+		if b.submittedSignature != requestSignature(req) || b.submittedToken != req.PlanToken {
+			b.mu.Unlock()
+			return nil, errors.New("submission differs from the original confirmed review")
+		}
 		out := append([]BatchReceipt(nil), b.receipts...)
 		b.mu.Unlock()
 		return out, nil
@@ -717,6 +775,10 @@ func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt,
 		b.mu.Unlock()
 		return nil, e
 	}
+	if req.PlanToken != "" && req.PlanToken != b.planToken(req, admissions) {
+		b.mu.Unlock()
+		return nil, errors.New("review plan changed; check the current selection again")
+	}
 	for _, p := range previews {
 		if !p.Eligible {
 			b.mu.Unlock()
@@ -726,6 +788,11 @@ func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt,
 	if b.groupTotal == 0 {
 		b.groupTotal = len(req.Choices)
 	}
+	if b.thumbnailCancel != nil {
+		b.thumbnailCancel()
+	}
+	b.submittedSignature = requestSignature(req)
+	b.submittedToken = req.PlanToken
 	b.state = "submitting"
 	b.submitDone = make(chan struct{})
 	done := b.submitDone
@@ -813,4 +880,42 @@ func ValidateBatchCollection(collection Result, links []string) error {
 		}
 	}
 	return nil
+}
+
+// Thumbnail retrieves only the trusted, private resolver artwork reference for
+// a reviewed item; the renderer never submits an artwork URL. Requests remain
+// bounded and are cancelled when the review is discarded or confirmed.
+func (b *Batch) Thumbnail(id string) string {
+	client := defaultHTTPClient()
+	defer client.CloseIdleConnections()
+	return b.thumbnailWithClient(id, client)
+}
+func (b *Batch) thumbnailWithClient(id string, client *http.Client) string {
+	b.mu.Lock()
+	raw := ""
+	if b.state == "review" || b.state == "resolving" {
+		for _, item := range b.items {
+			if item.ID == id && item.Artwork {
+				raw = item.Result.thumbnailSource
+				break
+			}
+		}
+	}
+	ctx, slots := b.thumbnailCtx, b.thumbnailSlots
+	b.mu.Unlock()
+	if raw == "" || ctx == nil || slots == nil {
+		return ""
+	}
+	select {
+	case slots <- struct{}{}:
+		defer func() { <-slots }()
+	case <-ctx.Done():
+		return ""
+	}
+	request, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if request.Err() != nil {
+		return ""
+	}
+	return imageData(request, client, raw)
 }
