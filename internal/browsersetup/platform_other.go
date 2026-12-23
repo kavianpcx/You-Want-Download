@@ -8,7 +8,13 @@ import (
 	"runtime"
 )
 
-func Choices() []Browser { return Browsers() }
+func Choices() []Browser {
+	choices := catalogWithDetected(nil)
+	for i := range choices {
+		choices[i].DetectionUnavailable = true
+	}
+	return choices
+}
 
 func Browsers() []Browser { return []Browser{} }
 func Locate(string) (string, string, error) {

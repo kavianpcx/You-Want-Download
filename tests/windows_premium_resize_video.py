@@ -132,15 +132,38 @@ def capture(exe, out, *, inspector_only=False):
             child=select_archive_child()
             child.click_input(coords=(110,max(4,child.rectangle().height()//2)))
             def inspector():
-                button = pick(w,'Close details',('Button',),True,8)
-                panel = button.parent()
-                for _ in range(5):
-                    frame = panel.rectangle()
-                    if frame.width() > 0 and frame.height() > 200:
-                        break
-                    panel = panel.parent()
-                if not any((ARCHIVE+'.part01.rar') in x.window_text() for x in panel.descendants()):
-                    raise AssertionError('The selected archive member is no longer the inspector subject')
+                # During native resize an anonymous UIA ancestor may be a
+                # sticky header, document fragment, or stale layout wrapper.
+                # Query the application's named region instead. Its label is
+                # the actual visible heading + selected filename; do not infer
+                # identity from a height threshold or an arbitrary descendant.
+                expected='Download details '+ARCHIVE+'.part01.rar'
+                diagnostics=[]
+                def matching_region():
+                    diagnostics.clear()
+                    for candidate in w.descendants():
+                        kind=candidate.element_info.control_type
+                        if kind not in ('Group','Pane','Document') or not candidate.is_visible():
+                            continue
+                        label=candidate.window_text()
+                        if not label.startswith('Download details'):
+                            continue
+                        diagnostics.append(dict(name=label,type=kind,bounds=str(candidate.rectangle())))
+                        if label!=expected:
+                            continue
+                        # An exact named region must actually contain the visible
+                        # close control, excluding a tab group or detached label.
+                        if any(child.is_visible() and child.window_text()=='Close details'
+                               for child in candidate.descendants(control_type='Button')):
+                            return candidate
+                    return None
+                try:
+                    return wait(matching_region,'The selected archive member is no longer the inspector subject',6)
+                except AssertionError:
+                    image=out/'inspector-subject-diagnostic.png';w.capture_as_image().save(image)
+                    if manifest:manifest.add_window(image,w,'Inspector subject diagnostic','classic','en')
+                    (out/'inspector-subject-diagnostic.json').write_text(json.dumps(dict(expected=expected,observed=diagnostics,trajectory=measurements),indent=2))
+                    raise
             def corner_drag(dx, dy, duration, direction):
                 # Query the real window's non-client corner before issuing
                 # native pointer input, rather than assuming border thickness.

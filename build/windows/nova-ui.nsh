@@ -36,6 +36,7 @@ Var NovaFolderResult
 Var NovaUninstallVersion
 Var NovaErrorExpanded
 Var NovaErrorDetails
+Var NovaCopyDetails
 
 !macro NovaText x y width height text color font
   ${NSD_CreateLabel} "${x}" "${y}" "${width}" "${height}" "${text}"
@@ -241,10 +242,16 @@ Function ${P}NovaInit
   CreateFont $NovaLabelFont "Segoe UI" 10 600
   GetDlgItem $0 $HWNDPARENT 1
   GetDlgItem $1 $HWNDPARENT 2
-  ${If} $NovaContrast == 0
-    InitPluginsDir
-    File /oname=$PLUGINSDIR\nova-controls.dll "nova-controls.dll"
-  ${EndIf}
+  ; The single-choice welcome, engine-owned progress, and terminal outcome
+  ; never offer Back. NSIS can nevertheless show its legacy navigation HWND
+  ; for one frame while transitioning out of instfiles (especially uninstall).
+  ; Remove that unused control's geometry and suppress later visibility in
+  ; the native subclass. This also applies in system high-contrast mode.
+  InitPluginsDir
+  File /oname=$PLUGINSDIR\nova-controls.dll "nova-controls.dll"
+  GetDlgItem $R0 $HWNDPARENT 3 ; IDC_BACK
+  System::Call 'user32::SetWindowPos(p $R0,p 0,i 0,i 0,i 0,i 0,i 0x94)'
+  System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $R0,i 10)i'
   !insertmacro NovaButton $0 1
   !insertmacro NovaButton $1 0
   StrCpy $NovaBodyTop 0
@@ -358,7 +365,7 @@ Function ${P}NovaProgress
   IntOp $1 $NovaWidth * 84
   IntOp $1 $1 / 100
   ${If} $NovaContrast == 0
-    IntOp $R1 $NovaWidth * 4
+    IntOp $R1 $NovaWidth * 5
     IntOp $R1 $R1 / 100
     IntOp $R2 $NovaWidth - $R1
     IntOp $R2 $R2 - $R1
@@ -377,6 +384,9 @@ Function ${P}NovaProgress
   IntOp $3 $NovaDPI * 20
   IntOp $3 $3 / 96
   GetDlgItem $R0 $NovaDlg 1006
+  ; NSIS may call its progress caption Completed before the terminal outcome
+  ; (including on failure). Keep that transient caption neutral, even in HC.
+  System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $R0,i 11)i'
   IntOp $R4 $1 * 75
   IntOp $R4 $R4 / 100
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i $R4,i r3,i 0x10)'
@@ -408,6 +418,9 @@ Function ${P}NovaProgress
   GetDlgItem $R0 $NovaDlg 1027
   System::Call 'user32::SetWindowPos(p $R0,p 0,i r0,i r2,i $R3,i r3,i 0x14)'
   !insertmacro NovaButton $R0 0
+  ; Reversible disclosure works in system high contrast too. The native log
+  ; is never copied, recreated or populated by the presentation layer.
+  System::Call '$PLUGINSDIR\nova-controls.dll::NovaStyle(p $R0,i 12)i'
   IntOp $2 $NovaBodyHeight * 67
   IntOp $2 $2 / 100
   IntOp $3 $NovaBodyHeight * 25

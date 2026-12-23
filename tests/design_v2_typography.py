@@ -56,7 +56,7 @@ def main():
                 assert downloads.locator("#download-list .download-row").first.evaluate("""r => {
                     const status=r.querySelector('.status-cell'), file=r.querySelector('.file-cell'), progress=r.querySelector('.v2-card-transfer');
                     const [rb,sb,fb,pb]=[r,status,file,progress].map(e=>e.getBoundingClientRect());
-                    return rb.height===64 && sb.top>=rb.top && sb.bottom<=rb.bottom && fb.right<=sb.left && (getComputedStyle(progress).visibility==='hidden' || fb.bottom<=pb.top+1 || fb.right<=pb.left) && pb.right<=sb.left;
+                    return rb.height===58 && sb.top>=rb.top && sb.bottom<=rb.bottom && fb.right<=sb.left && (getComputedStyle(progress).visibility==='hidden' || fb.bottom<=pb.top+1 || fb.right<=pb.left) && pb.right<=sb.left;
                 }"""), width
 
             queues=browser.new_page(viewport={"width":1440,"height":900})

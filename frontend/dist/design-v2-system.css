@@ -104,7 +104,7 @@ html[data-interface-design="v2"] .v2-window-bar{
  background:color-mix(in srgb,var(--v2-sidebar) 80%,var(--v2-bg));
  border-block-end:1px solid var(--v2-border);
 }
-html[data-interface-design="v2"] .v2-window-identity{font:600 16px/1.3 var(--v2-font);gap:10px;overflow:hidden}
+html[data-interface-design="v2"] .v2-window-identity{font:600 15px/1.3 var(--v2-font);gap:8px;overflow:hidden}
 html[data-interface-design="v2"] .v2-window-identity>span:nth-child(2){
  min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
 }
@@ -151,11 +151,18 @@ html[data-interface-design="v2"] .v2-rail-shell .nav-btn{
  padding:6px 8px;border:1px solid transparent;border-radius:var(--v2-radius);background:transparent;
  color:var(--v2-text);text-align:start;font:400 var(--v2-body)/1.35 var(--v2-font);position:relative;
 }
-html[data-interface-design="v2"] .v2-rail-shell .nav-btn:hover:not(:disabled){background:var(--v2-hover)}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn:hover:not(:disabled):not(.selected):not([aria-current="page"]){background:var(--v2-hover)}
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn:is(.selected,[aria-current="page"]){
  color:var(--v2-text);background:var(--v2-selected);font-weight:400;
  border-color:transparent;
 }
+/* Current destination remains recognizable from both hover and keyboard focus.
+   In the collapsed rail, the indicator stays alongside the icon. */
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn:is(.selected,[aria-current="page"])::before{
+ content:"";position:absolute;inset-inline-start:0;inset-block:10px;
+ inline-size:2px;border-radius:2px;background:var(--v2-accent);pointer-events:none;
+}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn:focus-visible{outline-offset:-3px}
 html[data-interface-design="v2"] .v2-rail-shell .nav-btn>svg{inline-size:var(--v2-icon);block-size:var(--v2-icon);stroke-width:1.55}
 html[data-interface-design="v2"] .v2-rail-shell :is(#navigation .nav-btn:has(.nav-number),.v2-saved-queue){
  display:grid;grid-template-columns:var(--v2-icon) minmax(0,1fr) max-content;
@@ -189,8 +196,8 @@ html[data-interface-design="v2"] .v2-global-status{
  margin-block-start:2px;padding:4px 0;background:transparent;color:var(--v2-secondary);
  border:0;border-block-start:1px solid var(--v2-border);border-radius:0;font-size:var(--v2-fine);font-variant-numeric:tabular-nums;
 }
-html[data-interface-design="v2"] .v2-global-counts{display:flex;align-items:center;gap:12px}
-html[data-interface-design="v2"] .v2-global-mark{display:grid;color:var(--v2-accent)}
+html[data-interface-design="v2"] .v2-global-counts{display:flex;align-items:center;gap:10px;min-inline-size:0}
+html[data-interface-design="v2"] .v2-global-mark{display:none}
 html[data-interface-design="v2"] .v2-global-mark svg{width:16px;height:16px}
 html[data-interface-design="v2"] .v2-global-waiting{border-inline-start:1px solid var(--v2-border);padding-inline-start:12px}
 html[data-interface-design="v2"] .v2-global-speed{margin-inline-start:auto;direction:ltr;white-space:nowrap}
@@ -228,7 +235,7 @@ html[data-interface-design="v2"]{
 html[data-interface-design="v2"] :is(button,.nav-btn,.select-trigger,.select-option,.scheduler-queue-row,.review-filters label){
  transition:color var(--v2-fast) ease,background-color var(--v2-fast) ease,border-color var(--v2-fast) ease,opacity var(--v2-fast) ease;
 }
-html[data-interface-design="v2"] .v2-rail-shell .nav-btn:active:not(:disabled){background:var(--v2-selected)}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn:active:not(:disabled):not(.selected):not([aria-current="page"]){background:var(--v2-hover)}
 html[data-interface-design="v2"] :is(.v2-window-actions,.v2-rail-shell,.v2-command-head) svg{stroke-linecap:round;stroke-linejoin:round;fill:none}
 html[data-interface-design="v2"] .v2-shell-tooltip{
  position:fixed;z-index:101;pointer-events:none;max-inline-size:min(320px,calc(100vw - 16px));
@@ -388,9 +395,70 @@ html[data-interface-design="v2"] :is(.v2-global-counts,.v2-global-speed) {
 /* Responsive surfaces use the same keyboard focus as the native inputs. */
 html[data-interface-design="v2"] .v2-title-version{
  font:400 12px/1.35 var(--v2-font);color:var(--v2-secondary);
- margin-inline-start:8px;flex:none
+ margin-inline-start:4px;flex:none
 }
-@media(max-width:1099px){html[data-interface-design="v2"] .v2-title-version{display:none}}
+@media(max-width:1279px){html[data-interface-design="v2"] .v2-title-version{display:none}}
+@media(max-width:900px){
+ html[data-interface-design="v2"] .v2-window-bar{
+  grid-template-columns:minmax(0,1fr) min(41vw,345px) minmax(172px,.85fr);
+  gap:8px;
+ }
+ html[data-interface-design="v2"] .v2-search-trigger{padding-inline:10px}
+}
 html[data-interface-design="v2"] :is(input[type="checkbox"],input[type="radio"]){
  inline-size:16px;block-size:16px;flex:none;margin:0;accent-color:var(--v2-action)
+}
+
+/* Next Generation: independently tuned Premium V2 shell. Keep this final
+   system layer separate from Original and from feature-specific workspaces. */
+html[data-interface-design="v2"]{
+ --v2-chrome:48px;--v2-control:36px;--v2-rail:220px;--v2-icon:17px;
+ --v2-gap:14px;--v2-gutter:24px;--v2-row:58px;
+ --v2-title:28px;--v2-live:28px;
+}
+html[data-interface-design="v2"]:is([data-theme="classic"],:not([data-theme])){
+ --v2-bg:#0d1117;--v2-sidebar:#111720;--v2-surface:#171e29;--v2-elevated:#1d2633;
+ --v2-floating:#1d2633;--v2-text:#edf2f8;--v2-secondary:#94a3b8;--v2-muted:#94a3b8;
+ --v2-border:#283343;--v2-accent:#528bff;--v2-action:#2e63d1;--v2-button-hover:#386cd1;--v2-action-hover:var(--v2-button-hover);--v2-hover:#202a38;
+ --v2-selected:#1d2c44;--v2-focus:#91b5ff;--v2-success:#39c98a;--v2-warning:#eab65d;
+}
+html[data-interface-design="v2"] .v2-window-bar{
+ background:var(--v2-sidebar);padding-inline-start:18px;
+}
+html[data-interface-design="v2"] .v2-window-identity{font-size:14px;gap:8px}
+html[data-interface-design="v2"] .v2-search-trigger{
+ border-radius:var(--v2-radius);background:var(--v2-bg);padding-inline:12px;
+}
+html[data-interface-design="v2"] .v2-search-trigger>svg{inline-size:17px;block-size:17px}
+html[data-interface-design="v2"] .v2-window-actions .v2-overflow{border-color:transparent;background:transparent}
+html[data-interface-design="v2"] .v2-window-actions .v2-overflow:hover{background:var(--v2-hover)}
+html[data-interface-design="v2"] .v2-rail-shell{
+ padding:16px 10px 12px;border-inline-end:1px solid var(--v2-border)
+}
+html[data-interface-design="v2"] .v2-rail-shell .v2-rail-workspace{gap:16px}
+html[data-interface-design="v2"] .v2-rail-shell nav{gap:2px}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn{
+ min-block-size:36px;padding:5px 10px;column-gap:9px;font-size:13px
+}
+html[data-interface-design="v2"] .v2-rail-shell .v2-saved-queue{min-block-size:34px}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn:is(.selected,[aria-current="page"])::before{inset-block:9px}
+html[data-interface-design="v2"] .v2-rail-shell .nav-btn>svg{stroke-width:1.6}
+html[data-interface-design="v2"] .v2-rail-shell .next-nav-section{display:grid;align-content:start;gap:2px;min-inline-size:0}
+html[data-interface-design="v2"] .v2-rail-shell .next-nav-link{min-block-size:36px;min-inline-size:0}
+html[data-interface-design="v2"] .v2-rail-shell .next-nav-section>:is(h2,h3,.next-nav-caption){
+ margin:0;padding:0 10px 5px;color:var(--v2-secondary);font:600 11px/1.35 var(--v2-font);
+ letter-spacing:.045em;
+}
+html[data-interface-design="v2"] .v2-global-status{min-block-size:30px;color:var(--v2-secondary)}
+@media (max-width:1099px){
+ html[data-interface-design="v2"]{--v2-rail:60px;--v2-gutter:16px}
+ html[data-interface-design="v2"] .v2-window-bar{padding-inline-start:12px}
+ html[data-interface-design="v2"] .v2-rail-shell{padding:10px 8px}
+ html[data-interface-design="v2"] .v2-rail-shell .v2-rail-workspace{gap:10px}
+ html[data-interface-design="v2"] .v2-rail-shell .nav-btn{padding:0}
+ html[data-interface-design="v2"] .v2-rail-shell .next-nav-section>:is(h2,h3,.next-nav-caption){display:none}
+}
+@media (max-height:650px){
+ html[data-interface-design="v2"]{--v2-gap:10px}
+ html[data-interface-design="v2"] .v2-rail-shell .v2-rail-workspace{gap:8px}
 }

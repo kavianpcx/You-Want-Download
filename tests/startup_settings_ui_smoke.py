@@ -40,7 +40,8 @@ def run(url):
         page.get_by_role("button", name="Settings", exact=True).click()
         toggle=page.get_by_role("checkbox", name="Start with Windows")
         expect(toggle).not_to_be_checked()
-        page.get_by_role("button", name="Save settings").click()
+        # A clean settings draft has no Save operation.
+        expect(page.get_by_role("button", name="Save settings")).to_be_disabled()
         assert page.evaluate("startupFixture.writes.length") == 0
         toggle.check()
         assert page.evaluate("startupFixture.writes") == []

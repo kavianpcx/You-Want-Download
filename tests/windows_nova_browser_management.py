@@ -8,14 +8,16 @@ from pathlib import Path
 import subprocess
 import tempfile
 import time
+import traceback
 import winreg
 
 import psutil
-from pywinauto import Desktop
+from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 import win32api
 import win32clipboard
 import win32con
+import win32gui
 from windows_design_v2_qa import click, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest, require_expected_receipt, write_json
 
@@ -59,16 +61,170 @@ def clipboard_text():
     finally:win32clipboard.CloseClipboard()
 
 
+
+def setup_button_now(app,name):
+    return next((x for x in app.descendants(control_type='Button')
+        if x.window_text()==name and x.is_enabled()),None)
+
+
+def setup_button(app,name,timeout=12):
+    # WebView2's accessible tree can expose an enabled real HTML button
+    # outside the currently scrolled panel viewport. Visibility alone is
+    # not a reliable test of whether Manual setup is already expanded.
+    return wait(lambda:setup_button_now(app,name),
+        'Prepared native setup control unavailable: '+name,timeout)
+
+
+def reveal_setup_button_by_tab(app,name):
+    # Some provider builds virtualize the offscreen accessible subtree.
+    # Visible Manual setup starts a short, predictable keyboard tab order;
+    # Tab, unlike Space, cannot accidentally trigger another operation.
+    def start_focus():
+        app.set_focus();manual=setup_button(app,'Manual setup',2);manual.set_focus()
+        return ctypes.windll.user32.GetForegroundWindow()==app.handle and manual.element_info.element.CurrentHasKeyboardFocus
+    wait(start_focus,'Manual setup did not retain keyboard focus',8)
+    for _ in range(12):
+        control=setup_button_now(app,name)
+        if control:return control
+        assert ctypes.windll.user32.GetForegroundWindow()==app.handle,'App lost foreground during setup keyboard navigation'
+        send_keys('{TAB}',pause=.12)
+    raise AssertionError('Prepared native setup control absent after keyboard navigation: '+name)
+
+
+def activate_setup_button(app,name):
+    # Use genuine focused keyboard activation: WebView2 may omit Invoke
+    # for ARIA-expanded or offscreen buttons. Setting focus on the actual
+    # target scrolls the panel into view. Never send input to the asynchronously
+    # launched browser or to a different accessible element.
+    def focused():
+        app.set_focus()
+        control=setup_button_now(app,name) or reveal_setup_button_by_tab(app,name)
+        control.set_focus()
+        if ctypes.windll.user32.GetForegroundWindow()!=app.handle:
+            return False
+        if not control.element_info.element.CurrentHasKeyboardFocus:
+            return False
+        return control
+    control=wait(focused,'Exact setup control did not retain keyboard focus: '+name,10)
+    assert control.element_info.element.CurrentHasKeyboardFocus
+    assert ctypes.windll.user32.GetForegroundWindow()==app.handle
+    send_keys('{SPACE}',pause=.12)
+    return control
+
+
+_COPY_FEEDBACK=(
+    'Address copied. Paste it into the browser address bar and press Enter.',
+    'Folder path copied.', 'Extensions address copied. Paste it into the browser address bar.',
+    'Copying folder path…', 'Copying Extensions address…', 'Copying address and opening browser…',
+    'Select and copy the folder path manually.', 'Copy the selected Extensions address manually.',
+    'Open the selected browser manually, then copy and paste the Extensions address.',
+)
+
+
+def copy_feedback(app):
+    return sorted({c.window_text() for c in app.descendants(control_type='Text')
+                   if c.is_visible() and c.window_text() in _COPY_FEEDBACK})
+
+
+def physical_setup_click(app,name,out,stem):
+    # P8 screenshots show both failed clipboard buttons visible. The previous
+    # feedback did not change, even though UIA SetFocus reported success. A
+    # real pointer action proves activation independently of keyboard dispatch.
+    def focused():
+        app.set_focus()
+        control=setup_button_now(app,name) or reveal_setup_button_by_tab(app,name)
+        control.set_focus()  # scroll actual HTML button into view
+        if ctypes.windll.user32.GetForegroundWindow()!=app.handle:return False
+        if not control.element_info.element.CurrentHasKeyboardFocus:return False
+        return True
+    wait(focused,'Exact copy action did not retain keyboard focus: '+name,10)
+    img=out/(stem+'-before-click.png')
+    app.capture_as_image().save(img)
+    ancestor=ctypes.windll.user32.GetAncestor
+    ancestor.argtypes=[ctypes.c_void_p,ctypes.c_uint]
+    ancestor.restype=ctypes.c_void_p
+    desk=Desktop(backend='uia')
+    def point():
+        # Reacquire after focus-triggered scrolling and the evidence capture.
+        if ctypes.windll.user32.GetForegroundWindow()!=app.handle:return False
+        control=setup_button_now(app,name)
+        if not control or not control.is_visible() or not control.element_info.element.CurrentHasKeyboardFocus:return False
+        r=control.rectangle();x,y=(r.left+r.right)//2,(r.top+r.bottom)//2
+        dialog=next((d for d in app.descendants(control_type='Window')
+                     if d.window_text()=='Browser integration' and d.is_visible()),None)
+        if not dialog:return False
+        d=dialog.rectangle();a=app.rectangle()
+        if not (r.width()>2 and r.height()>2 and d.left<=x<d.right and d.top<=y<d.bottom
+                and a.left<=x<a.right and a.top<=y<a.bottom):return False
+        if ancestor(win32gui.WindowFromPoint((x,y)),2)!=app.handle:return False
+        target_id=tuple(control.element_info.element.GetRuntimeId())
+        hit=desk.from_point(x,y)
+        for _ in range(8):
+            if not hit:return False
+            if tuple(hit.element_info.element.GetRuntimeId())==target_id:
+                return (x,y)
+            hit=hit.parent()
+        return False
+    coords=wait(point,'Actual visible copy-button hit test failed: '+name,8)
+    # Recheck exact foreground and HWND at the point immediately before click.
+    assert ctypes.windll.user32.GetForegroundWindow()==app.handle
+    assert ancestor(win32gui.WindowFromPoint(coords),2)==app.handle
+    mouse.click(coords=coords)
+    return {'method':'verified-real-pointer','before_click_screenshot':img.name,'point_px':list(coords)}
+
+
+def actual_setup_copy(app,name,out,stem,result,expected_feedback,expected_value=None,clipboard_only=True):
+    # Each successful receipt MUST have a newly changed clipboard sequence, a
+    # success state produced by the actual handler, and the intended text.
+    # A missing event can be retried once only for a clipboard-only action,
+    # never for the combined browser launch or a demonstrated handler failure.
+    actions=result.setdefault('clipboard_action_receipts',[])
+    for attempt in range(2 if clipboard_only else 1):
+        previous=copy_feedback(app)
+        sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+        record=physical_setup_click(app,name,out,f'{stem}-{attempt+1}')
+        record.update(action=name,attempt=attempt+1,previous_feedback=previous,sequence_before=sequence)
+        actions.append(record)
+        try:
+            wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
+                 'Native clipboard sequence unchanged after actual '+name+' action',8)
+        except AssertionError:
+            record['sequence_after']=ctypes.windll.user32.GetClipboardSequenceNumber()
+            record['feedback_after']=copy_feedback(app)
+            if (not clipboard_only or attempt!=0 or record['sequence_after']!=sequence
+                    or record['feedback_after']!=previous):raise
+            # No handler feedback and no clipboard mutation: one deliberate
+            # retry of the idempotent copy action, not an automatic launch.
+            continue
+        record['sequence_after']=ctypes.windll.user32.GetClipboardSequenceNumber()
+        value=wait(clipboard_text,'Actual native clipboard empty after '+name,5)
+        if expected_value is not None:assert value==expected_value,(name,value)
+        wait(lambda:expected_feedback in copy_feedback(app), 'Actual handler did not report success: '+name,5)
+        record['feedback_after']=copy_feedback(app)
+        record['exact_expected_value_verified']=expected_value is not None
+        return value
+    raise AssertionError('No fresh native clipboard receipt: '+name)
+
+def foreground_handle():
+    return ctypes.windll.user32.GetForegroundWindow()
+
+
 def native_address(wnd):
     # Read the address bar of the real browser window, not title nor process
     # arguments. No address is submitted by this capture keyboard sequence.
-    wnd.set_focus()
+    def focused():
+        if foreground_handle()!=wnd.handle:wnd.set_focus()
+        return foreground_handle()==wnd.handle
+    wait(focused,'Exact addressed browser did not regain foreground for final readback',8)
     sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+    assert foreground_handle()==wnd.handle
     send_keys('^l',pause=.12)
+    assert foreground_handle()==wnd.handle,'Browser lost foreground before actual address copy'
     send_keys('^c',pause=.12)
     wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
          'Browser did not supply a fresh clipboard address',3)
     address=wait(clipboard_text,'Address bar is empty',3)
+    assert foreground_handle()==wnd.handle,'Browser lost foreground during final address readback'
     send_keys('{ESC}')
     return address
 
@@ -146,20 +302,43 @@ def edge_onboarding_active(wnd):
                    'Continue without my data','Continue without signing in or syncing')))
 
 
-def wait_for_omnibox(desktop, image, report):
+def choose_ready_browser(windows,known_at_launch,elapsed,foreground):
+    """Choose only a genuine active browser after asynchronous launch settles."""
+    if not windows:return None
+    if known_at_launch is None:return windows[0]
+    current=foreground()
+    active=next((w for w in windows if w.handle==current),None)
+    if active and (active.handle not in known_at_launch or elapsed>=2.0):
+        return active if foreground()==active.handle else None
+    if elapsed<2.0:return None
+    # If a browser does not raise itself after launch, a user can bring it
+    # forward. Request ordinary focus only on a verified browser window,
+    # prefer a newly launched HWND, then require actual foreground proof.
+    target=next((w for w in windows if w.handle not in known_at_launch),windows[0])
+    if foreground()!=target.handle:target.set_focus()
+    return target if foreground()==target.handle else None
+
+
+def wait_for_omnibox(desktop, image, report, known_at_launch=None):
     seen = {}
+    # Warm launches can asynchronously create a new Chrome window while the
+    # already open Extensions window still exposes a perfectly valid UIA
+    # omnibox. Do not select an arbitrary ready background window, then race
+    # Chrome's own activation with a synchronous SetFocus assertion.
+    started=time.monotonic()
 
     def find():
         windows = current_windows(desktop, image)
         foreground = ctypes.windll.user32.GetForegroundWindow()
         windows.sort(key=lambda w: w.handle != foreground)
+        ready=[]
         for wnd in windows:
             if image=='msedge.exe' and edge_onboarding_active(wnd):
                 continue
             if any(c.is_visible() and any(label in c.window_text().lower() for label in (
                     'address and search bar', 'address or search bar', 'search or enter web address'))
                     for c in wnd.descendants(control_type='Edit')):
-                return wnd
+                ready.append(wnd);continue
             # Stock Chrome sometimes omits the omnibox from the UIA Edit
             # collection. A genuine titled browser tab plus native class is
             # enough to try Ctrl+L; later checks still require an Extensions
@@ -172,12 +351,18 @@ def wait_for_omnibox(desktop, image, report):
                 controls=wnd.descendants(control_type='Button')
                 if all(any(c.is_visible() and c.window_text()==label for c in controls)
                        for label in ('New Tab','Close tab')):
-                    return wnd
+                    ready.append(wnd);continue
             if wnd.class_name()=='Chrome_WidgetWin_1' and (
                 caption in ('New Tab','Extensions') or
                 ' - ' in caption and any(caption.endswith(' - '+name) for name in NAMES.values())
             ):
-                return wnd
+                ready.append(wnd);continue
+        # If a real Edge onboarding overlay owns the foreground, complete its
+        # visible supported confirmation flow rather than focusing an old tab.
+        active_edge_onboarding=image=='msedge.exe' and any(
+            w.handle==foreground_handle() and edge_onboarding_active(w) for w in windows)
+        if ready and not active_edge_onboarding:
+            return choose_ready_browser(ready,known_at_launch,time.monotonic()-started,foreground_handle)
         # The Edge wizard presents several consecutive pages with Continue and
         # no window caption. Include native headings/text as well as button
         # labels to distinguish pages; allow one retry of a delayed UI action.
@@ -294,6 +479,42 @@ def run(exe,out):
                 def visible_entries():
                     return {c.window_text() for c in app.descendants()
                             if c.is_visible() and c.element_info.control_type in ('ListItem','MenuItem','RadioButton','Button','Text')}
+                def fresh_setup_dialog():
+                    # Prepared-folder and open-browser actions scroll the
+                    # dialog to its bottom. P7's actual Chrome screenshot
+                    # has the Browser selector and Close above its viewport;
+                    # do not require them to stay visible for the next target.
+                    def focus_app():
+                        app.set_focus()
+                        return ctypes.windll.user32.GetForegroundWindow()==app.handle
+                    wait(focus_app,'Exact desktop app did not regain foreground',8)
+                    close_control=setup_button_now(app,'Close browser setup')
+                    manual=setup_button_now(app,'Manual setup')
+                    if manual and not close_control:
+                        # The presence of manual action children proves the
+                        # disclosure is expanded, even if its header is above
+                        # the scroll position. Collapse through its real button.
+                        if setup_button_now(app,'Copy address') or setup_button_now(app,'Copy folder path'):
+                            activate_setup_button(app,'Manual setup')
+                            close_control=setup_button(app,'Close browser setup',8)
+                        else:
+                            # Offscreen UIA subtree may omit Close; reverse Tab
+                            # from the real Manual button moves toward the header.
+                            manual.set_focus()
+                            for _ in range(8):
+                                close_control=setup_button_now(app,'Close browser setup')
+                                if close_control:break
+                                assert ctypes.windll.user32.GetForegroundWindow()==app.handle
+                                send_keys('+{TAB}',pause=.12)
+                            assert close_control,'Open setup dialog Close control unavailable'
+                    if close_control:
+                        activate_setup_button(app,'Close browser setup')
+                        wait(lambda:not setup_button_now(app,'Close browser setup') and not setup_button_now(app,'Manual setup'),
+                             'Browser setup dialog did not close',8)
+                    # General is the only supported entry point. Opening
+                    # a new actual dialog resets Manual and its scroll viewport.
+                    click(app,'Set up in browser')
+                    selector()
                 show_browser_options()
                 entries=wait(lambda:next((seen for seen in [visible_entries()] if seen.intersection(NAMES.values())),None),
                     'No detected browsers in the native setup control',10)
@@ -310,7 +531,8 @@ def run(exe,out):
                     previous=current_registration(key)
                     try:
                         result['previous_browser_processes_closed']=close_runner_browser(image)
-                        app.set_focus()
+                        fresh_setup_dialog()
+                        result['fresh_setup_dialog']=True
                         show_browser_options()
                         click(app,NAMES[bid],('ListItem','MenuItem','RadioButton','Button','Text'))
                         sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
@@ -323,18 +545,32 @@ def run(exe,out):
                         result['primary_opened_selected_browser']=True
                         app.set_focus()
                         # The compact dialog keeps fallback controls under Manual.
-                        manual=wait(lambda:next((x for x in app.descendants(control_type='Button')
-                            if x.is_visible() and x.is_enabled() and x.window_text()=='Manual setup'),None),
-                            'Manual fallback remains unavailable after preparation',20)
-                        if not any(x.is_visible() and x.window_text()=='Copy folder path'
-                                   for x in app.descendants(control_type='Button')):
-                            manual.click_input()
-                        pick(app,'Copy folder path',('Button',),timeout=20)
-                        sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                        click(app,'Copy folder path')
-                        wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
-                            'Prepared path was not copied by the native application',8)
-                        folder=Path(wait(clipboard_text,'Prepared extension directory missing from clipboard',5))
+                        setup_button(app,'Manual setup',20)
+                        # Setup can already expand Manual (as observed in both
+                        # P6 screenshots). Do not collapse it merely because
+                        # a child is offscreen. Wait for the prepared tree;
+                        # only open the disclosure if no enabled child exists.
+                        if not setup_button_now(app,'Copy folder path') and not setup_button_now(app,'Copy address'):
+                            try:
+                                wait(lambda:setup_button_now(app,'Copy folder path') or setup_button_now(app,'Copy address'),
+                                     'Prepared Manual subtree not yet exposed',3)
+                            except AssertionError:
+                                activate_setup_button(app,'Manual setup')
+                        # If Copy address is visible while the folder action is
+                        # below the viewport, Manual is already expanded.
+                        # Tab reveals the actual folder button if necessary.
+                        # The exact read-only path is accessible even when
+                        # visually truncated. Verify the copied receipt against
+                        # its full native ValuePattern, not a prior clipboard.
+                        folder_button=setup_button_now(app,'Copy folder path') or reveal_setup_button_by_tab(app,'Copy folder path')
+                        folder_button.set_focus()  # reveal its full read-only companion in UIA
+                        folder_edit=wait(lambda:next((c for c in app.descendants(control_type='Edit')
+                            if c.window_text()=='Prepared extension folder'),None),
+                            'Prepared folder field missing from native setup',12)
+                        expected_folder=folder_edit.iface_value.CurrentValue
+                        assert expected_folder and Path(expected_folder).is_relative_to(config)
+                        folder=Path(actual_setup_copy(app,'Copy folder path',out,f'{bid}-copy-folder',result,
+                            'Folder path copied.',expected_folder))
                         assert folder.is_dir() and folder.is_relative_to(config),folder
                         assert (folder/'manifest.json').is_file(),folder
                         registration=current_registration(key)[2]
@@ -349,12 +585,8 @@ def run(exe,out):
                         manifest.add_window(img,app,f'{bid} prepared browser integration','classic','en')
                         # Verify the separate fallback, then verify the combined
                         # action copies the correct address on both cold and warm starts.
-                        sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                        click(app,'Copy address')
-                        wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
-                            'Application did not place a fresh browser URL on the clipboard',5)
-                        copied=wait(clipboard_text,'Application did not place the browser URL on the clipboard',5)
-                        assert copied==expected,(bid,copied)
+                        copied=actual_setup_copy(app,'Copy address',out,f'{bid}-copy-address',result,
+                            'Extensions address copied. Paste it into the browser address bar.',expected)
                         result['copy_address']=copied
                         close_runner_browser(image)
                         assert not current_windows(desk,image)
@@ -362,47 +594,98 @@ def run(exe,out):
                             known={w.handle for w in current_windows(desk,image)}
                             if phase=='warm':assert known,'Browser was not already open for the warm check'
                             app.set_focus()
-                            sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
-                            click(app,'Copy address and open browser')
-                            wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
-                                f'{bid} {phase}: clipboard was not updated by combined action',8)
-                            assert wait(clipboard_text,'Address missing from clipboard',5)==expected
+                            actual_setup_copy(app,'Copy address and open browser',out,f'{bid}-{phase}-copy-open',result,
+                                'Address copied. Paste it into the browser address bar and press Enter.',expected,clipboard_only=False)
                             onboarding=result.setdefault(f'{phase}_onboarding_actions', [])
-                            wnd=wait_for_omnibox(desk,image,onboarding)
-                            assert wait(clipboard_text,'Address missing after browser onboarding',5)==expected
-                            wnd.set_focus()
-                            old_caption = wnd.window_text().lower()
-                            if 'extensions' in old_caption or "what's new" in old_caption:
-                                # The warm check must navigate again; it can't
-                                # inherit the cold Extensions tab as a pass.
-                                send_keys('^t',pause=.12)
-                                wait(lambda: wnd.window_text().lower()!=old_caption and
-                                     'extensions' not in wnd.window_text().lower(),
-                                     f'{bid} {phase}: browser did not open a new tab',7)
-                            # The operator's documented browser action: paste the actual copied
-                            # text. The test does not send an alternative target or change policy.
-                            def paste_in_foreground():
-                                wnd.set_focus()
-                                if ctypes.windll.user32.GetForegroundWindow()!=wnd.handle:
-                                    return False
-                                if clipboard_text()!=expected:
-                                    # Retry only while the app-copied URL remains on the clipboard.
-                                    raise AssertionError('The copied browser address changed before navigation')
-                                send_keys('^l',pause=.12)
-                                send_keys('^v',pause=.12)
-                                # New browser tabs can replace the focused pane as they finish
-                                # opening. Check the actual foreground before committing Enter.
-                                if ctypes.windll.user32.GetForegroundWindow()!=wnd.handle:
-                                    return False
-                                send_keys('{ENTER}',pause=.12)
-                                return True
-                            wait(paste_in_foreground,f'{bid} {phase}: browser did not retain keyboard focus',5)
-                            addressed = wnd.handle
+                            navigation_receipts=result.setdefault(f'{phase}_browser_navigation',[])
+                            wnd=None;addressed=None
                             def opened_extensions():
                                 return next((w for w in current_windows(desk,image)
                                     if w.handle==addressed and 'extensions' in w.window_text().lower()),None)
-                            wnd=wait(opened_extensions,
-                                f'{bid} {phase}: browser did not reach Extensions after user paste',30)
+                            def fresh_tab_and_paste():
+                                # Always navigate a fresh actual browser tab, not
+                                # an existing Extensions tab from a prior phase.
+                                # The selected window MUST be the actual foreground
+                                # window after the asynchronous browser launch.
+                                assert foreground_handle()==addressed,'Selected browser lost foreground before fresh tab'
+                                assert clipboard_text()==expected,'Original app-copied URL is no longer available'
+                                send_keys('^t',pause=.12)
+                                def active_new_tab():
+                                    return (foreground_handle()==addressed and
+                                            'new tab' in wnd.window_text().lower())
+                                wait(active_new_tab,f'{bid} {phase}: fresh New Tab did not become active',8)
+                                time.sleep(.65)
+                                assert active_new_tab(),'Late browser startup tab replaced the new tab before paste'
+                                assert clipboard_text()==expected
+                                send_keys('^l',pause=.12)
+                                assert active_new_tab(),'New Tab lost active foreground before paste'
+                                send_keys('^v',pause=.12)
+                                assert active_new_tab(),'New Tab lost active foreground during paste'
+                                # Inspect the actual pasted omnibox text BEFORE
+                                # Enter. Use its visible focused UIA Value when
+                                # available, otherwise genuine select/copy readback.
+                                readback=None
+                                for c in wnd.descendants(control_type='Edit'):
+                                    try:
+                                        name=c.window_text().lower()
+                                        if (c.is_visible() and c.element_info.element.CurrentHasKeyboardFocus and
+                                            any(label in name for label in ('address and search bar','address or search bar','search or enter web address'))):
+                                            readback=c.iface_value.CurrentValue
+                                            break
+                                    except Exception:continue
+                                method='native omnibox UIA value'
+                                if not readback:
+                                    method='native focused omnibox select/copy readback'
+                                    sequence=ctypes.windll.user32.GetClipboardSequenceNumber()
+                                    assert active_new_tab(),'New Tab lost active foreground before readback'
+                                    send_keys('^a',pause=.12)
+                                    assert active_new_tab(),'New Tab lost active foreground before clipboard readback'
+                                    send_keys('^c',pause=.12)
+                                    wait(lambda:ctypes.windll.user32.GetClipboardSequenceNumber()!=sequence,
+                                         'Pasted address did not produce fresh native readback',4)
+                                    readback=wait(clipboard_text,'Pasted omnibox text unavailable',4)
+                                navigation_receipts.append({'active_tab':wnd.window_text(),'readback_method':method,'address_before_enter':readback,
+                                    'addressed_hwnd':addressed,'foreground_before_enter':foreground_handle()})
+                                assert readback.rstrip('/')==expected.rstrip('/'),'Actual pasted omnibox text differs from app copy'
+                                assert clipboard_text().rstrip('/')==expected.rstrip('/')
+                                assert active_new_tab(),'Native browser tab changed before Enter'
+                                send_keys('{ENTER}',pause=.12)
+                            for navigation_attempt in range(2):
+                                # Re-select after a real foreground transition. Never
+                                # re-run setup, copy/open, register, or paste to a
+                                # browser whose active native window is unverified.
+                                wnd=wait_for_omnibox(desk,image,onboarding,known_at_launch=known)
+                                addressed=wnd.handle
+                                navigation_receipts.append({'focus_selection':wnd.window_text(),'addressed_hwnd':addressed,
+                                    'foreground_hwnd':foreground_handle(),'known_before_launch':sorted(known)})
+                                try:
+                                    assert wait(clipboard_text,'Address missing after browser onboarding',5)==expected
+                                    fresh_tab_and_paste()
+                                    wnd=wait(opened_extensions,
+                                        f'{bid} {phase}: browser did not reach Extensions after verified user paste',12)
+                                    break
+                                except AssertionError as navigation_error:
+                                    caption=wnd.window_text().lower()
+                                    foreground=foreground_handle()
+                                    live=current_windows(desk,image)
+                                    replacement=next((w for w in live if w.handle==foreground and w.handle!=addressed),None)
+                                    reason=str(navigation_error)
+                                    navigation_receipts.append({'observed_failed_tab':wnd.window_text(),'error':reason,
+                                        'addressed_hwnd':addressed,'foreground_hwnd':foreground,
+                                        'live_browser_windows':[{'hwnd':w.handle,'title':w.window_text()} for w in live]})
+                                    # One deliberate replay only for observed
+                                    # focus/startup transitions, with the exact
+                                    # original copied URL still available. A
+                                    # wrong address, a stale clipboard, or a
+                                    # non-browser foreground is never accepted.
+                                    focus_before_input=reason=='Selected browser lost foreground before fresh tab'
+                                    late_focus=bool(replacement and ('foreground' in reason or 'tab changed before Enter' in reason))
+                                    startup_tab=any(x in caption for x in ("what's new",'new tab')) and (
+                                        'fresh New Tab' in reason or 'startup tab' in reason or 'foreground' in reason or
+                                        'did not reach Extensions' in reason or 'tab changed before Enter' in reason)
+                                    if (navigation_attempt!=0 or not (focus_before_input or late_focus or startup_tab)
+                                        or clipboard_text().rstrip('/')!=expected.rstrip('/')):raise
+                            assert 'extensions' in wnd.window_text().lower()
                             # A first-run overlay can arrive after navigation.
                             # Independently re-read the actual address bar after
                             # the visible onboarding is dismissed; never accept
@@ -422,14 +705,16 @@ def run(exe,out):
                             if image=='msedge.exe':
                                 assert not edge_onboarding_active(wnd), 'First-run overlay obscures Extensions'
                             assert address.rstrip('/')==expected.rstrip('/'),(bid,phase,address)
+                            assert foreground_handle()==addressed,'Genuine Extensions screenshot target lost foreground'
                             img=out/f'{bid}-{phase}-genuine-extensions.png';wnd.capture_as_image().save(img)
+                            assert foreground_handle()==addressed,'Genuine Extensions screenshot target changed'
                             manifest.add_window(img,wnd,f'{bid} genuine Windows Extensions via manual paste ({phase})','browser default','en')
                             result[phase]={'address':address,'process_id':wnd.element_info.process_id,
                                            'method':'application copy/open followed by user paste in browser'}
                         result['status']='passed'
                     except Exception as e:
                         windows=current_windows(desk,image)
-                        result.update(status='failed',error=f'{type(e).__name__}: {e}',
+                        result.update(status='failed',error=f'{type(e).__name__}: {e}',traceback=traceback.format_exc(),
                                       browser_titles=[w.window_text() for w in windows],
                                       visible_onboarding_controls=[
                                           {'kind': c.element_info.control_type, 'name': c.window_text()[:100]}
@@ -437,6 +722,15 @@ def run(exe,out):
                                           if c.element_info.control_type in ('Button','Text','Header') and c.is_visible()
                                           and c.window_text()
                                       ][:50])
+                        # Capture the desktop application too, even when the
+                        # failure precedes browser launch; retain original evidence.
+                        try:
+                            app.set_focus()
+                            app.capture_as_image().save(out/f'{bid}-unexpected-app.png')
+                            result['visible_app_controls']=[{'kind':c.element_info.control_type,'name':c.window_text()[:100]}
+                                for c in app.descendants() if c.is_visible() and c.window_text()][:80]
+                        except Exception as capture_error:
+                            result['app_diagnostic_capture_error']=str(capture_error)
                         if windows:
                             windows[0].capture_as_image().save(out/f'{bid}-unexpected-browser.png')
                     finally:

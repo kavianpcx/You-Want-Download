@@ -123,6 +123,10 @@ def capture(exe, root):
                             invoke('Proxy / SOCKS' if flag=='original' else 'Network',('TabItem',))
                             pick(win,'HTTP / HTTPS / SOCKS5 proxy' if flag=='original' else 'Proxy URL',
                                  ('Text','Header','Group','Edit'),True,8)
+                            if flag == 'v2':
+                                proxy_edit=pick(win,'Proxy URL',('Edit',),False,8)
+                                assert proxy_edit.rectangle().width() >= 300, 'V2 1440px proxy input must be practically editable'
+                                pick(win,'No custom proxy.',('Text','Group'),True,8)
                             snapshot(display_key,'Proxy-Settings')
                             invoke('Downloads',('TabItem',))
                             snapshot(display_key,'Downloads-Settings')
@@ -148,6 +152,11 @@ def capture(exe, root):
                             pick(win,'Open queue: '+QUEUE,('Button',),False,8)
                             snapshot(display_key,'Queue-Overview')
                             invoke('Open queue: '+QUEUE,('Button',))
+                            # Original wide workspace now exposes real section headings;
+                            # at compact effective DPI it retains a tab selector.
+                            if flag=='original':
+                                pick(win,'Files in the queue',('Text','Heading','Header','TabItem','Button'),False,8)
+                                pick(win,'Schedule',('Text','Heading','Header','TabItem','Button'),False,8)
                             pick(win,'Start hour',('ComboBox','Button'),True,8)
                             snapshot(display_key,'Queue-Details')
                         except Exception as error:

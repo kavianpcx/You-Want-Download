@@ -195,7 +195,7 @@ def run(portable, out, setup, mode):
                 button('Restore')
                 add([single])
                 assert not network(), 'Single preview made a network request'
-                button('Start selected now').click_input()
+                button('Start download').click_input()
                 first = default/names[0]
                 wait(lambda: first.is_file() and digest(first)==sha256(payloads[single]).hexdigest(),
                      'Confirmed single URL not saved intact to default folder',45)
@@ -209,7 +209,7 @@ def run(portable, out, setup, mode):
                 choose_folder()
                 snap('selected-signed-url-and-custom-folder')
                 assert network()==before, 'Preview/folder selection made a request before confirmation'
-                button('Start selected now').click_input()
+                button('Start 2 downloads').click_input()
                 signed_file = alternate/names[1]
                 sibling_file = alternate/names[3]
                 wait(lambda: signed_file.is_file() and digest(signed_file)==sha256(payloads[signed]).hexdigest(),
@@ -225,7 +225,7 @@ def run(portable, out, setup, mode):
                 wait(lambda: len(item_state(state))==3, 'The three approved downloads did not all persist',25)
                 before = network()
                 add([single])
-                button('Start selected now').click_input()
+                button('Start download').click_input()
                 if mode=='v2':
                     button('Review request').click_input()
                 button('Keep a copy')
@@ -267,7 +267,7 @@ def run(portable, out, setup, mode):
                             queue=pick(wnd,'Queue',('ComboBox','Button'),timeout=12)
                         queue.click_input()
                         pick(wnd,'QA Held Queue',('ListItem','DataItem','Text'),timeout=15).click_input()
-                        button('Add selected to queue').click_input()
+                        button(('Add download to queue' if len(routes)-bool(drop)==1 else f'Add {len(routes)-bool(drop)} downloads to queue')).click_input()
                         expected={base+route for ix,route in enumerate(routes,1) if ix!=drop}
                         def saved():
                             actual=[it for it in item_state(state) if urlsplit(it['url']).path.startswith('/held-')]

@@ -17,16 +17,21 @@ def verify_geometry(card, width, locale):
        return [r.left, r.right, r.top, r.bottom];
       };
       return {bounds: bounds(card), preview: bounds(card.querySelector('.v2-design-art')),
-              label: bounds(card.querySelector('strong')), marker: bounds(card.querySelector('.v2-design-marker')),
+              label: bounds(card.querySelector('strong')),
               row: bounds(card.querySelector('.v2-design-option-heading')), help: bounds(card.querySelector('.v2-design-help')),
               horizontalOverflow: card.scrollWidth - card.clientWidth, width: box.width};
     }""")
-    box, preview, label, marker, row, help_box = [metrics[key] for key in ('bounds','preview','label','marker','row','help')]
+    box, preview, label, row, help_box = [metrics[key] for key in ('bounds','preview','label','row','help')]
     assert metrics['horizontalOverflow'] <= 1, (width, locale, metrics)
     assert metrics['width'] >= 155, (width, locale, metrics)
-    assert preview[3] < row[2] <= row[3] < help_box[2], (width, locale, metrics)
-    assert label[1] <= marker[0] or marker[1] <= label[0], (width, locale, metrics)
-    for left, right, top, bottom in [preview, label, marker, help_box]:
+    # Original is intentionally side-by-side at large viewport widths and
+    # either design may be vertically stacked. Preview and all copy must be
+    # disjoint in either arrangement; title must always precede help.
+    assert row[3] <= help_box[2], (width, locale, metrics)
+    assert (preview[3] <= row[2] or
+            preview[1] <= min(row[0],help_box[0]) or
+            preview[0] >= max(row[1],help_box[1])), (width, locale, metrics)
+    for left, right, top, bottom in [preview, label, help_box]:
         assert box[0] - 1 <= left < right <= box[1] + 1 and box[2] - 1 <= top < bottom <= box[3] + 1, (width, locale, metrics)
 
 
@@ -52,7 +57,7 @@ def verify(base):
             expect(current).to_be_disabled()
             expect(current).to_have_attribute('aria-pressed','true')
             expect(current.locator('.v2-design-active')).to_have_text('In use')
-            expect(cards.nth(0).locator('.v2-design-default')).to_have_text('Default design')
+            expect(picker.locator('.v2-design-default,.v2-design-marker')).to_have_count(0)
             expect(alternate).to_have_attribute('aria-pressed','false')
             expect(alternate).to_be_enabled()
             expect(picker.locator('.v2-design-art-original .v2-design-scene-inspector')).to_have_count(0)

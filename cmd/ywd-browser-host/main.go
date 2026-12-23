@@ -14,6 +14,7 @@ import (
 
 	"github.com/kavianpcx/You-Want-Download/internal/browserinbox"
 	"github.com/kavianpcx/You-Want-Download/internal/browsersetup"
+	"github.com/kavianpcx/You-Want-Download/internal/startup"
 )
 
 const name = "com.you_want_download.browser"
@@ -40,6 +41,7 @@ func browserArgument(args []string, manifest string) bool {
 }
 
 type request struct {
+	Capture     json.RawMessage `json:"capture"`
 	Links       []string        `json:"links"`
 	Check       string          `json:"check"`
 	RequestID   string          `json:"requestId"`
@@ -49,12 +51,16 @@ type request struct {
 	Replay      json.RawMessage `json:"handoffReplayEvidence"`
 }
 type response struct {
-	OK          bool   `json:"ok"`
-	Check       string `json:"check,omitempty"`
-	Reservation string `json:"handoffReservation,omitempty"`
-	Offer       string `json:"handoffOffer,omitempty"`
-	Intake      string `json:"handoffIntake,omitempty"`
-	Replay      string `json:"handoffReplay,omitempty"`
+	captureCreated bool   `json:"-"`
+	CaptureState   string `json:"captureState,omitempty"`
+	CaptureID      string `json:"captureId,omitempty"`
+	CaptureJobID   string `json:"captureJobId,omitempty"`
+	OK             bool   `json:"ok"`
+	Check          string `json:"check,omitempty"`
+	Reservation    string `json:"handoffReservation,omitempty"`
+	Offer          string `json:"handoffOffer,omitempty"`
+	Intake         string `json:"handoffIntake,omitempty"`
+	Replay         string `json:"handoffReplay,omitempty"`
 }
 
 func receive(input io.Reader, destination func(string, []string) error, reserve ...func(browserinbox.HandoffReservation) (string, error)) (response, error) {
@@ -66,6 +72,11 @@ func receiveWithOffer(input io.Reader, destination func(string, []string) error,
 }
 
 func receiveWithBrowserFlows(input io.Reader, destination func(string, []string) error, offer func(browserinbox.HandoffOfferClaim) bool, intake func(browserinbox.HandoffIntake) error, reserve ...func(browserinbox.HandoffReservation) (string, error)) (response, error) {
+	return receiveWithCaptureFlows(input, destination, offer, intake, nil, reserve...)
+}
+
+func receiveWithCaptureFlows(input io.Reader, destination func(string, []string) error, offer func(browserinbox.HandoffOfferClaim) bool, intake func(browserinbox.HandoffIntake) error, capture func(browserinbox.CaptureRequest) (browserinbox.CaptureResult, error), reserve ...func(browserinbox.HandoffReservation) (string, error)) (response, error) {
+
 	var size uint32
 	if err := binary.Read(input, binary.LittleEndian, &size); err != nil {
 		return response{}, err
@@ -85,6 +96,24 @@ func receiveWithBrowserFlows(input io.Reader, destination func(string, []string)
 	}
 	if decoder.Decode(new(any)) != io.EOF {
 		return response{}, errors.New("invalid browser message")
+	}
+	if req.Capture != nil {
+		var fields map[string]json.RawMessage
+		if capture == nil || json.Unmarshal(data, &fields) != nil || len(fields) != 1 {
+			return response{}, errors.New("invalid or unsupported capture request")
+		}
+		var packet *browserinbox.CaptureRequest
+		decoder := json.NewDecoder(bytes.NewReader(req.Capture))
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&packet) != nil || packet == nil || decoder.Decode(new(any)) != io.EOF {
+			return response{}, errors.New("invalid capture request")
+		}
+		result, err := capture(*packet)
+		id := packet.ID
+		if result.ID != "" {
+			id = result.ID
+		}
+		return response{OK: err == nil, CaptureState: result.State, CaptureID: id, CaptureJobID: result.JobID, captureCreated: result.Created}, err
 	}
 	if req.Replay != nil {
 		var replayHandler func(browserinbox.BrowserReplayMessage) error
@@ -190,16 +219,24 @@ func main() {
 	var reservationHandler []func(browserinbox.HandoffReservation) (string, error)
 	var offerHandler func(browserinbox.HandoffOfferClaim) bool
 	var intakeHandler func(browserinbox.HandoffIntake) error
+	var captureHandler func(browserinbox.CaptureRequest) (browserinbox.CaptureResult, error)
 	if os.Args[1] == origin {
 		reservationHandler = append(reservationHandler, browserinbox.HandleHandoffReservation)
 		offerHandler = verifyLiveOfferClaim
 		intakeHandler = recordLiveIntake
+		captureHandler = browserinbox.HandleCaptureRequest
 	}
-	result, err := receiveWithBrowserFlows(os.Stdin, browserinbox.PutRequest, offerHandler, intakeHandler, reservationHandler...)
+	result, err := receiveWithCaptureFlows(os.Stdin, browserinbox.PutRequest, offerHandler, intakeHandler, captureHandler, reservationHandler...)
 	if err == nil && result.OK && result.Check != "" && os.Args[1] == origin {
 		// Record while the parent and its one-shot launch bridge still exist.
 		// The message contains no browser ID or profile assertion to trust.
 		browsersetup.RecordNativeConnection()
+	}
+	// Only a genuinely new durable pending capture may wake/start the
+	// previously validated primary application. Status/retry/cancel frames
+	// never launch a process. Browser-supplied paths/arguments are not used.
+	if err == nil && result.OK && result.captureCreated && result.CaptureState == "pending" && os.Args[1] == origin {
+		startup.WakeOrLaunchBrowserReview()
 	}
 	if reply(os.Stdout, result) != nil {
 		os.Exit(1)

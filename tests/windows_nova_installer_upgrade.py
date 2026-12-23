@@ -25,6 +25,15 @@ BASELINE_CHECK_CACHE_SECONDS = 15
 BASELINE_SETUP_SHA = "a4cecec38dbb285d525ce1b8fd4ca1a84572c80bf3cc21298af73107d76fe0d8"
 BASELINE_EXE_SHA = "f0c3723b2c9a73040551494cc0272933eef6179ca7ea89cde1119aa58fc3953d"
 BASELINE_SETUP_BYTES = 6193920
+# Test-only opt-in for the next-generation candidate. Keep the prior lane default.
+if os.environ.get("YWD_QA_BASELINE") == "0.5.39":
+    if os.environ.get("YWD_QA_CANDIDATE_VERSION") != "0.6.0":
+        raise ValueError("Unrecognized next-generation candidate/version pair")
+    VERSION = "0.6.0"
+    BASELINE_VERSION = "0.5.39"
+    BASELINE_SETUP_SHA = "471e10b0802f193129cc9480e9d2187d43f89123c7512bbc5c38586dd59b5e40"
+    BASELINE_EXE_SHA = "8e74a8e3fab269840e1a7bfe0159b793130fd3313853b0ae9e5d2cf22951b9a4"
+    BASELINE_SETUP_BYTES = 6362304
 MAXIMUM_SETUP_BYTES = 7500000
 FILE_NAME = "Nova interrupted update transfer.bin"
 FILE_ID = "nova-stageb-update-active"
@@ -386,7 +395,7 @@ def verify(args, out, report, temp):
       try:
         # First use the exact previously published installer and verify matching stock EXE.
         run_setup(args.baseline,app_dir,BASELINE_VERSION)
-        assert digest(exe)==BASELINE_EXE_SHA,"Baseline Setup did not install the verified public v0.5.38 bytes"
+        assert digest(exe)==BASELINE_EXE_SHA,f"Baseline Setup did not install the verified public {BASELINE_VERSION} bytes"
         check_shortcuts(app_dir)
         registered = readreg(UNINSTALL, 'InstallLocation')
         long_parent = win32api.GetLongPathName(str(app_dir))
@@ -395,7 +404,7 @@ def verify(args, out, report, temp):
             "registered_baseline": registered, "long_win32": long_parent,
             "eight_dot_three_alias_exercised": os.path.normcase(registered) != os.path.normcase(long_parent),
         }
-        mark("verified_public_v0538_install",{"setup_sha256":BASELINE_SETUP_SHA,"installed_sha256":BASELINE_EXE_SHA})
+        mark("verified_public_v"+BASELINE_VERSION.replace(".","")+"_install",{"setup_sha256":BASELINE_SETUP_SHA,"installed_sha256":BASELINE_EXE_SHA})
 
         # Only the installed baseline executable in this disposable folder is then
         # exchanged for the pinned source rebuild. Registry/install identity/profile
@@ -523,7 +532,19 @@ def verify(args, out, report, temp):
         wait(lambda:not any((entry/"handoff.json").is_file() or (entry/"ready").is_file()
                             for entry in cache.glob("update-*")),
              "Update helper did not release staging artifacts",35)
-        uninstall(app_dir)
+        if BASELINE_VERSION == "0.5.39":
+            # This is the actual installation just returned by the existing
+            # application's in-app updater, not a manual Setup substitution.
+            # Capture ordinary /S launcher and exact three-part removal.
+            from windows_nova_installer_lifecycle import diagnose_silent_uninstall
+            shutdown(exe)
+            before_removal = {"app_sha256": digest(exe), "uninstaller_sha256": digest(app_dir/"Uninstall.exe"),
+                              "registry_install_location": readreg(UNINSTALL, "InstallLocation")}
+            report["post_in_app_upgrade_uninstall_identity"] = before_removal
+            diagnose_silent_uninstall(app_dir, temp, report, cwd=Path.cwd())
+            assert report["checks"]["stock_silent_uninstall"]["passed"] is True
+        else:
+            uninstall(app_dir)
         assert not shortcut_targets(app_dir),"Installer-owned Start menu shortcuts remained after uninstall"
         assert state_path.exists() and digest(target)==EXPECTED_PAYLOAD and digest(completed)==preexisting
         assert (cfg/"interface-design").read_text(encoding="utf-8-sig").strip()=="v2"
@@ -566,16 +587,36 @@ def verify_recovery(args, out, report, temp):
         failure=window.child_window(title="Installation failed",class_name="Static")
         try:
             failure.wait("visible",timeout=35)
+            # P14 separates the reason from the action. Assert both actual
+            # captions instead of the obsolete single caption, without
+            # weakening the existing foreign-file protection assertions.
+            if VERSION == "0.6.0":
+                reason="This folder contains application files not owned by this installation."
+                recovery="Close Setup and restart it to choose another folder."
+                window.child_window(title=recovery,class_name="Static").wait("visible",timeout=9)
+            else:
+                reason="Choose another folder. This destination already contains application files not owned by this installation."
+            window.child_window(title=reason,class_name="Static").wait("visible",timeout=9)
+            window.capture_as_image().save(out/"04-setup-real-error.png")
+            details=window.child_window(title="Show technical details",class_name="Button")
+            details.wait("visible enabled",timeout=10).click_input()
+            window.child_window(title="Hide technical details",class_name="Button").wait("visible",timeout=8)
+            diagnostic=window.child_window(class_name="Edit")
+            diagnostic.wait("visible",timeout=8)
+            assert reason in diagnostic.window_text()
+            assert f"Package {VERSION}" in diagnostic.window_text()
+            assert "Installation folder:" in diagnostic.window_text()
+            if VERSION == "0.6.0":
+                # The lifecycle suite independently checks actual clipboard
+                # bytes; confirm this action is reachable in the real outcome.
+                window.child_window(title="Copy diagnostic details",class_name="Button").wait("visible enabled",timeout=8)
+                report["checks"]["foreign_destination_recovery_guidance"]={
+                    "reason":reason,"instruction":recovery,"copy_details_visible":True}
+            window.capture_as_image().save(out/"05-setup-real-error-details.png")
         except Exception:
             if window.exists():
                 window.capture_as_image().save(out/"04-setup-unexpected-recovery-state.png")
             raise
-        window.child_window(title="Choose another folder. This destination already contains application files not owned by this installation.",class_name="Static").wait("visible",timeout=9)
-        window.capture_as_image().save(out/"04-setup-real-error.png")
-        details=window.child_window(title="Show technical details",class_name="Button")
-        details.wait("visible enabled",timeout=10).click_input()
-        window.child_window(title="Hide technical details",class_name="Button").wait("visible",timeout=8)
-        window.capture_as_image().save(out/"05-setup-real-error-details.png")
         window.child_window(control_id=1, title_re=r"^(?:&)?Close$",class_name="Button").click_input()
         assert proc.wait(timeout=20)!=0,"Interactive setup falsely reported success"
     finally:
@@ -607,7 +648,7 @@ def main():
                 candidate={"version":VERSION,
                            "setup_bytes":args.setup.stat().st_size,"setup_sha256":digest(args.setup),
                            "portable_bytes":args.portable.stat().st_size,"portable_sha256":digest(args.portable)},
-                transport_scope="The exact public installer is verified before substituting the pinned v0.5.38 "
+                transport_scope=f"The exact public installer is verified before substituting the pinned {BASELINE_VERSION} "
                   "fixture-only updater transport. Candidate uses exact distribution bytes; GitHub production "
                   "feed, account and TLS certificate trust store never touched.")
     try:

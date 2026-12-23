@@ -164,9 +164,19 @@ def run(exe, out):
 
                 width,height = min(1440,size[0]-12),min(900,size[1]-12)
                 resize(width,height)
+                def download_destination(dest,key):
+                    nav(dest)
+                    if dest == 'Completed':
+                        # The fixture contains 13 archive parts, only five completed.
+                        # Read the actual native accessibility tree before its capture.
+                        def package_truth():
+                            texts = ' '.join(c.window_text() for c in w.descendants() if c.is_visible())
+                            return ('5 of 13 parts shown' in texts and '5 completed overall' in texts)
+                        wait(package_truth, 'Filtered archive must disclose visible subset and overall completion', 8)
+                    shot(key)
                 for dest,key in (('Completed','01-completed-transfers'),('Failed','01-failed-transfer'),
                                  ('All downloads','01-downloads-classic'),('Updates','06-updates'),('Queues','05-queues')):
-                    attempt(key, lambda dest=dest,key=key:(nav(dest),shot(key)))
+                    attempt(key, lambda dest=dest,key=key:download_destination(dest,key))
 
                 def active():
                     nav('All downloads')
@@ -228,10 +238,8 @@ def run(exe, out):
                             if not user32.SetWindowPos(ctypes.c_void_p(view.handle),0,rect.left+20,rect.top+16,580,450,0x04):
                                 raise ctypes.WinError()
                             time.sleep(.45)
-                            click(view,'Filters',('Button',),False,8)
                             click(view,'Select all visible',('CheckBox',),True,8)
-                            click(view,'Filters',('Button',),False,8)
-                            pick(view,'Start selected now',('Button',),True,8)
+                            pick(view,f'Start {len(chosen)} downloads',('Button',),True,8)
                             shot('04-native-browser-import-compact',window=view)
                             click(view,'Import settings',('Button',),False,8)
                             click(view,'Add to queue',('CheckBox',),True,8)

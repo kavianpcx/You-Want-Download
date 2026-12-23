@@ -76,7 +76,7 @@ def run(page, base):
         .map(name=>css.getPropertyValue(name).trim());
     }""")
     surface, text, muted, action, on_action, track, thumb = pink
-    assert surface == '#381b31' and colors['cute'] == '#2b1425'
+    assert surface == '#302632' and colors['cute'] == '#211b22'
     assert colors['black'] == colors['cinema'] == '#000'
     expect(page.locator('.nav-btn[data-view=settings] svg use')).to_have_attribute('href','#i-settings')
     assert page.locator('.nav-btn[data-view=settings] svg').evaluate("el=>getComputedStyle(el).display") != 'none'

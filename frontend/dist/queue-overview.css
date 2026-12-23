@@ -81,3 +81,77 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-week
 html[data-interface-design=original] #queue-jobs tr[draggable=true]{cursor:grab;}
 html[data-interface-design=original] #queue-jobs tr[data-original-drop=before]>:is(th,td){box-shadow:inset 0 2px var(--accent);}
 html[data-interface-design=original] #queue-jobs tr[data-original-drop=after]>:is(th,td){box-shadow:inset 0 -2px var(--accent);}
+
+/* Stable card rhythm, while retaining the existing native-like workspace. */
+.queue-overview-list{align-items:stretch;grid-template-columns:repeat(auto-fill,minmax(min(100%,246px),min(100%,340px)));justify-content:start;}
+.queue-overview-card-open{align-content:start;min-block-size:132px;}
+.queue-card-status{font-weight:500;}
+#queues-dialog.queue-original-page .queue-split-heading{margin:0 0 10px;font-size:13px;font-weight:600;}
+#queues-dialog .queue-split-heading[hidden],#queues-dialog #queue-tabs[hidden],#queues-dialog.v2-queues-page #queue-new[hidden]{display:none!important;}
+@media(min-width:1280px){
+ #queues-dialog.queue-original-page .scheduler-work:not([hidden]){grid-template-areas:"heading heading" "files schedule";gap:12px;}
+}
+#queues-dialog .queue-file-table.queue-no-eta :is(th,td):nth-child(4):not(.queue-file-empty){display:none!important;}
+#queues-dialog .queue-file-table.queue-no-eta{min-width:0;}
+#queues-dialog .queue-member-actions .queue-member-remove{margin-inline-start:5px;}
+#queues-dialog .queue-timeline-marker::after{content:"";position:absolute;height:8px;width:1px;background:var(--text);opacity:.7;left:50%;transform:translateX(-50%);pointer-events:none}
+#queues-dialog .queue-timeline-marker[data-event=start]::after{bottom:0}
+#queues-dialog .queue-timeline-marker[data-event=stop]::after{top:0}
+#queues-dialog .queue-timeline-marker:not([aria-disabled=true]):hover::before{outline:2px solid var(--accent);outline-offset:2px}
+#queues-dialog .queue-draft-state{color:var(--text);font-weight:500;margin-block:6px;}
+#queues-dialog .queue-draft-state[data-invalid=true]{border-inline-start:2px solid var(--theme-error,#e4777a);padding-inline-start:8px}
+#queues-dialog .queue-schedule-policy{font-size:12px;color:var(--muted);}
+#queues-dialog .queue-schedule-policy summary{cursor:pointer;min-block-size:24px;padding-block:4px;}
+
+/* Light mode: use semantic foregrounds for actual enabled queue operations.
+   Legacy navy glyph colors were too pale on the light selected row. */
+html[data-theme=light] #queues-dialog.queue-original-page #queue-list-title{color:var(--muted);}
+html[data-theme=light] #queues-dialog.queue-original-page .scheduler-queue-row .scheduler-row-action:not(:disabled){color:var(--text);}
+html[data-theme=light] #queues-dialog.queue-original-page .scheduler-queue-row .scheduler-row-delete:not(:disabled){color:var(--bad);}
+html[data-theme=light] #queues-dialog .queue-member-actions .queue-member-remove:not(:disabled) svg{color:var(--v2-error,var(--bad));}
+html[data-theme=light] #queues-dialog.queue-original-page .queue-member-actions .queue-member-remove:not(:disabled) svg{color:var(--bad);}
+
+/* Original's overview is a compact conventional queue list. Premium V2 retains
+   its card grid, with exactly the same queue identity and action handlers. */
+html:not([data-interface-design="v2"]) .queue-overview-list{
+ display:flex;flex-direction:column;align-items:stretch;gap:0;max-inline-size:none;
+ background:var(--panel);border:1px solid var(--line);border-radius:6px
+}
+html:not([data-interface-design="v2"]) .queue-overview-card{
+ border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent
+}
+html:not([data-interface-design="v2"]) .queue-overview-card:last-child{border-bottom:0}
+html:not([data-interface-design="v2"]) .queue-overview-card-open{
+ min-block-size:58px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(90px,.8fr) minmax(85px,.75fr) minmax(0,1.1fr);
+ grid-template-rows:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:8px 46px 8px 12px;border-radius:0
+}
+html:not([data-interface-design="v2"]) .queue-overview-card-open:hover{background:var(--panel2)}
+html:not([data-interface-design="v2"]) .queue-card-upper{grid-column:1;grid-row:1/-1;padding-inline-end:0}
+html:not([data-interface-design="v2"]) .queue-card-stats{grid-column:2;grid-row:1/-1;font-size:12px}
+html:not([data-interface-design="v2"]) .queue-card-status{grid-column:3;grid-row:1/-1;font-size:12px}
+html:not([data-interface-design="v2"]) .queue-card-progress:not([hidden]){grid-column:3;grid-row:2;align-self:end}
+html:not([data-interface-design="v2"]) .queue-card-schedule{grid-column:4;grid-row:1/-1;font-size:12px}
+html:not([data-interface-design="v2"]) .queue-card-menu{inset-block-start:13px;inset-inline-end:10px}
+html:not([data-interface-design="v2"]) .queue-card-icon{background:transparent;inline-size:23px;block-size:23px}
+html:not([data-interface-design="v2"]) .queue-card-name{font-size:13px}
+@media (max-width:950px){
+ html:not([data-interface-design="v2"]) .queue-overview-card-open{grid-template-columns:minmax(0,1.4fr) minmax(70px,.8fr) minmax(70px,.7fr);grid-template-rows:auto auto;gap:2px 8px;min-block-size:62px}
+ html:not([data-interface-design="v2"]) .queue-card-upper{grid-column:1;grid-row:1}
+ html:not([data-interface-design="v2"]) .queue-card-stats{grid-column:2;grid-row:1/-1}
+ html:not([data-interface-design="v2"]) .queue-card-schedule{grid-column:1;grid-row:2;min-block-size:0}
+ html:not([data-interface-design="v2"]) .queue-card-schedule:empty{display:none}
+}
+
+/* Explicit saved/draft status in both presentations. */
+#queues-dialog .queue-saved-caption{display:block;color:var(--text);font-size:12px;font-weight:600;margin-block-end:3px;}
+#queues-dialog .queue-saved-value{display:block;font-variant-numeric:tabular-nums;}
+#queues-dialog .queue-draft-state:not([hidden]){margin-block:8px 0;padding-inline-start:8px;border-inline-start:2px solid var(--accent);line-height:1.4;}
+#queues-dialog .queue-draft-state[data-invalid=true]{border-inline-start-color:var(--theme-error,var(--bad,#e4777a));}
+
+/* Keep the legend's valid draft badge footprint reserved while clean. This
+   prevents the first pointer movement from moving the handle vertically. */
+#queues-dialog .queue-timeline-key .queue-draft-state:not([hidden]){
+ margin:0;margin-inline-start:auto;padding-inline-start:6px;line-height:1.45;
+ min-block-size:0;max-inline-size:100%;font-size:11px;
+}
+#queues-dialog .queue-timeline-key .queue-draft-state[data-changed=false]{visibility:hidden;}

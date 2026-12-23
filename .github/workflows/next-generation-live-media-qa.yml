@@ -1,0 +1,57 @@
+name: Next Generation - explicit authorized live media QA
+on:
+  workflow_dispatch:
+  push:
+    branches: ['qa/ywd-v060-next-generation']
+permissions:
+  contents: read
+jobs:
+  live-authorized:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[live-media-qa]')
+    name: Optional official component and licensed media (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Explicit official pinned yt-dlp installation and runtime identity
+        shell: bash
+        env:
+          YWD_QA_LIVE_MANAGED_EXTRACTOR: '1'
+        run: |
+          set -o pipefail
+          mkdir -p live-media-evidence
+          go test -count=1 -timeout 4m -v -run '^TestIndependentLiveManagedExtractor$' ./internal/media | tee live-media-evidence/pinned-extractor.log
+      - name: Actual guarded transfer of known licensed public original
+        if: always()
+        shell: bash
+        env:
+          YWD_QA_LIVE_AUTHORIZED_MEDIA: '1'
+        run: |
+          set -o pipefail
+          mkdir -p live-media-evidence
+          go test -count=1 -timeout 2m -v -run '^TestIndependentLiveAuthorizedWikimediaTransfer$' ./internal/media | tee live-media-evidence/authorized-transfer.log
+      - name: Actual public Commons description-page to guarded media transfer
+        if: always()
+        shell: bash
+        env:
+          YWD_QA_LIVE_AUTHORIZED_MEDIA: '1'
+        run: |
+          set -o pipefail
+          mkdir -p live-media-evidence
+          go test -count=1 -timeout 2m -v -run '^TestIndependentLiveAuthorizedWikimediaPagePlan$' ./internal/media | tee live-media-evidence/authorized-page-plan.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-live-media-${{ matrix.os }}
+          path: live-media-evidence/
+          if-no-files-found: warn
+          retention-days: 7

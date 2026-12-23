@@ -160,7 +160,8 @@ Function NovaWelcome
   !insertmacro NovaText 19% 10% 76% 7% "YWD   /   VERSION ${APP_VERSION}" ${NOVA_BLUE} $NovaLabelFont
   !insertmacro NovaText 19% 17% 76% 13% "Install You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaText 19% 30% 76% 8% "Choose where to install your download manager." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaSurfaceText 8% 46% 84% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
+  !insertmacro NovaSurfaceText 8% 46% 38% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
+  !insertmacro NovaSurfaceText 49% 46% 43% 7% "Home / End to inspect long paths" ${NOVA_DIM} $NovaBodyFont
   ${NSD_CreateText} 8% 54% 66% 9% "$INSTDIR"
   Pop $NovaPath
   !insertmacro NovaColorField $NovaPath
@@ -170,14 +171,11 @@ Function NovaWelcome
   ${NSD_OnClick} $0 NovaBrowse
   !insertmacro NovaSurfaceText 8% 65% 84% 7% "" ${NOVA_DIM} $NovaBodyFont
   StrCpy $NovaDisk $R0
-  ${NSD_CreateCheckbox} 8% 74% 44% 8% "Create a &desktop shortcut"
+  ${NSD_CreateCheckbox} 8% 74% 84% 8% "Create a &desktop shortcut"
   Pop $NovaDesktop
   !insertmacro NovaCheckbox $NovaDesktop
   ${NSD_SetState} $NovaDesktop $DesktopChoice
-  ${NSD_CreateCheckbox} 54% 74% 39% 8% "&Launch after installation"
-  Pop $NovaLaunch
-  !insertmacro NovaCheckbox $NovaLaunch
-  ${NSD_SetState} $NovaLaunch $NovaLaunchChoice
+  ; Launch is offered once, on successful completion, not before installation.
   !insertmacro NovaText 5% 88% 90% 9% "Start Menu shortcut included. Downloads, history, queues and settings are kept." ${NOVA_DIM} $NovaBodyFont
   ${NSD_OnChange} $NovaPath NovaPathChanged
   Call NovaDiskSpace
@@ -191,7 +189,6 @@ FunctionEnd
 Function NovaWelcomeLeave
   ${NSD_GetText} $NovaPath $INSTDIR
   ${NSD_GetState} $NovaDesktop $DesktopChoice
-  ${NSD_GetState} $NovaLaunch $NovaLaunchChoice
   Call NovaValidatePath
   ${If} $NovaFailure != ""
     MessageBox MB_OK|MB_ICONEXCLAMATION "$NovaFailure"
@@ -220,7 +217,8 @@ Function ${Prefix}NovaOutcome
     !if "${Prefix}" == ""
       !insertmacro NovaSurfaceText 8% 48% 53% 7% "Installation location" ${NOVA_FG} $NovaLabelFont
       !insertmacro NovaSurfaceText 68% 48% 24% 7% "Version ${APP_VERSION}" ${NOVA_DIM} $NovaBodyFont
-      ${NSD_CreateText} 8% 57% 84% 10% "$INSTDIR"
+      ; Wrap long paths; retain native selection and keyboard copying.
+      ${NSD_CreateMLText} 8% 57% 84% 14% "$INSTDIR"
       Pop $R0
       !insertmacro NovaColorField $R0
       SendMessage $R0 ${EM_SETREADONLY} 1 0
@@ -235,29 +233,53 @@ Function ${Prefix}NovaOutcome
       !insertmacro NovaSurface 5% 44% 90% 30% ${NOVA_CARD} 22
     !else
       !insertmacro NovaSurfaceText 8% 49% 84% 7% "Preserved on this computer" ${NOVA_FG} $NovaLabelFont
-      !insertmacro NovaSurfaceText 8% 58% 84% 7% "Downloads, history, queues, settings and resumable data." ${NOVA_DIM} $NovaBodyFont
-      !insertmacro NovaSurface 5% 45% 90% 24% ${NOVA_CARD} 22
+      !insertmacro NovaSurfaceText 8% 58% 84% 7% "Downloads, history, queues, settings and partial/temporary data." ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurfaceText 8% 67% 84% 7% "Optional external media tools are untouched." ${NOVA_DIM} $NovaBodyFont
+      !insertmacro NovaSurface 5% 45% 90% 33% ${NOVA_CARD} 22
     !endif
   ${Else}
     ${NSD_SetText} $0 "&Close"
     !insertmacro NovaOutcomeMark 7
     !insertmacro NovaText 18% 9% 77% 7% "ACTION REQUIRED" ${NOVA_RED} $NovaLabelFont
     !insertmacro NovaText 18% 17% 77% 14% "${FailureTitle}" ${NOVA_FG} $NovaHeadingFont
-    !insertmacro NovaSurfaceText 8% 46% 84% 15% "$NovaFailure" ${NOVA_FG} $NovaBodyFont
-    ${NSD_CreateButton} 8% 64% 34% 10% "Show technical details"
+    ; Readable distinct summary and recovery instruction. Longer actual
+    ; errors (including rollback backup paths) remain available in the
+    ; scrollable diagnostics, never in an overflowing static label.
+    StrLen $R1 $NovaFailure
+    StrCpy $R2 $NovaFailure
+    ${If} $R1 > 130
+      StrCpy $R2 $NovaFailure 118
+      StrCpy $R2 "$R2... (see details)"
+    ${EndIf}
+    !insertmacro NovaSurfaceText 8% 44% 84% 12% "$R2" ${NOVA_FG} $NovaBodyFont
+    !if "${Prefix}" == ""
+      ${If} $NovaFailure == "This folder contains application files not owned by this installation."
+        !insertmacro NovaSurfaceText 8% 56% 84% 10% "Close Setup and restart it to choose another folder." ${NOVA_DIM} $NovaBodyFont
+      ${Else}
+        !insertmacro NovaSurfaceText 8% 56% 84% 10% "Close Setup, resolve the issue, then run Setup again." ${NOVA_DIM} $NovaBodyFont
+      ${EndIf}
+    !else
+      !insertmacro NovaSurfaceText 8% 56% 84% 10% "Close this window before trying another removal." ${NOVA_DIM} $NovaBodyFont
+    !endif
+    ${NSD_CreateButton} 8% 67% 34% 9% "Show technical details"
     Pop $R0
     !insertmacro NovaButton $R0 0
     ${NSD_OnClick} $R0 ${Prefix}NovaToggleError
+    ${NSD_CreateButton} 45% 67% 29% 9% "Copy diagnostic details"
+    Pop $NovaCopyDetails
+    !insertmacro NovaButton $NovaCopyDetails 0
+    ${NSD_OnClick} $NovaCopyDetails ${Prefix}NovaCopyError
+    ShowWindow $NovaCopyDetails ${SW_HIDE}
     ; Read-only, selectable native edit: the actual failure, not a generic
     ; placeholder. Ctrl+A/Ctrl+C work without changing the user clipboard
     ; unless they explicitly copy.
-    ${NSD_CreateMLText} 8% 77% 84% 16% "$NovaFailure$\r$\nPackage ${APP_VERSION}$\r$\nInstallation folder: $INSTDIR"
+    ${NSD_CreateMLText} 8% 79% 84% 14% "$NovaFailure$\r$\nPackage ${APP_VERSION}$\r$\nInstallation folder: $INSTDIR"
     Pop $NovaErrorDetails
     !insertmacro NovaColorField $NovaErrorDetails
     SendMessage $NovaErrorDetails ${EM_SETREADONLY} 1 0
     StrCpy $NovaErrorExpanded 0
     ShowWindow $NovaErrorDetails ${SW_HIDE}
-    !insertmacro NovaSurface 5% 42% 90% 51% ${NOVA_CARD} 22
+    !insertmacro NovaSurface 5% 40% 90% 55% ${NOVA_CARD} 22
   ${EndIf}
   GetDlgItem $0 $HWNDPARENT 1
   ShowWindow $0 ${SW_SHOW}
@@ -268,13 +290,22 @@ Function ${Prefix}NovaToggleError
   Pop $0
   ${If} $NovaErrorExpanded == 0
     ShowWindow $NovaErrorDetails ${SW_SHOW}
+    ShowWindow $NovaCopyDetails ${SW_SHOW}
     ${NSD_SetText} $0 "Hide technical details"
     StrCpy $NovaErrorExpanded 1
   ${Else}
     ShowWindow $NovaErrorDetails ${SW_HIDE}
+    ShowWindow $NovaCopyDetails ${SW_HIDE}
     ${NSD_SetText} $0 "Show technical details"
     StrCpy $NovaErrorExpanded 0
   ${EndIf}
+FunctionEnd
+
+Function ${Prefix}NovaCopyError
+  Pop $0
+  ; An explicit user action selects and copies the real read-only text.
+  SendMessage $NovaErrorDetails ${EM_SETSEL} 0 -1
+  SendMessage $NovaErrorDetails ${WM_COPY} 0 0
 FunctionEnd
 !macroend
 
@@ -296,13 +327,14 @@ Function un.NovaConfirm
   !insertmacro NovaText 19% 9% 76% 7% "REMOVE APPLICATION" ${NOVA_BLUE} $NovaBodyFont
   !insertmacro NovaText 19% 18% 76% 14% "Uninstall You Want Download" ${NOVA_FG} $NovaHeadingFont
   !insertmacro NovaSurfaceText 8% 47% 84% 7% "Installation location  /  Version $NovaUninstallVersion" ${NOVA_FG} $NovaLabelFont
-  ${NSD_CreateText} 8% 55% 84% 9% "$INSTDIR"
+  ${NSD_CreateMLText} 8% 55% 84% 13% "$INSTDIR"
   Pop $R0
   !insertmacro NovaColorField $R0
   SendMessage $R0 ${EM_SETREADONLY} 1 0
-  !insertmacro NovaSurfaceText 8% 69% 84% 7% "Remove: application, shortcuts and owned browser registration." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaSurfaceText 8% 78% 84% 8% "Keep: downloads, history, queues, settings and resumable data." ${NOVA_DIM} $NovaBodyFont
-  !insertmacro NovaSurface 5% 43% 90% 46% ${NOVA_CARD} 22
+  !insertmacro NovaSurfaceText 8% 69% 84% 7% "Remove: installed app, shortcuts and owned browser registration." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurfaceText 8% 77% 84% 7% "Keep: downloads, history, queues, settings and partial/temporary data." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurfaceText 8% 85% 84% 7% "Optional external media tools are untouched." ${NOVA_DIM} $NovaBodyFont
+  !insertmacro NovaSurface 5% 43% 90% 50% ${NOVA_CARD} 22
   GetDlgItem $0 $HWNDPARENT 1
   ${NSD_SetText} $0 "&Uninstall"
   !insertmacro NovaButton $0 2
@@ -343,6 +375,7 @@ Section "Install" YWD_INSTALL_SECTION
   IfFileExists "$INSTDIR\Uninstall.exe" DirectoryAlreadyOwned
   InstallOwnerAccepted:
   DetailPrint "Preparing the selected installation folder..."
+  SetDetailsPrint listonly
   ClearErrors
   CreateDirectory "$INSTDIR"
   ${If} ${Errors}
@@ -380,13 +413,13 @@ Section "Install" YWD_INSTALL_SECTION
     Goto Failed
   ${EndIf}
   SetOutPath "$StageDir"
+  SetDetailsPrint both
   DetailPrint "Installing application files..."
   ; Keep the native extraction filenames in Show details. The visible
   ; status describes the real phase; NSIS still owns the live progress.
   SetDetailsPrint listonly
   ClearErrors
   File "..\bin\You-Want-Download.exe"
-  SetDetailsPrint both
   ${If} ${Errors}
     StrCpy $NovaFailure "Setup could not extract the application. Check the drive and available space."
     Goto Rollback
@@ -441,7 +474,9 @@ Section "Install" YWD_INSTALL_SECTION
 
   RegisterInstall:
 
+  SetDetailsPrint both
   DetailPrint "Registering the installation and creating shortcuts..."
+  SetDetailsPrint listonly
   ReadRegStr $OldDisplayName HKCU "${YWD_UNINSTALL}" "DisplayName"
   ReadRegStr $OldDisplayVersion HKCU "${YWD_UNINSTALL}" "DisplayVersion"
   ReadRegStr $OldDisplayIcon HKCU "${YWD_UNINSTALL}" "DisplayIcon"
@@ -483,7 +518,9 @@ Section "Install" YWD_INSTALL_SECTION
   CreateDirectory "$SMPROGRAMS\You Want Download"
   CreateShortCut "$SMPROGRAMS\You Want Download\You Want Download.lnk" "$INSTDIR\You-Want-Download.exe"
   CreateShortCut "$SMPROGRAMS\You Want Download\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
+  SetDetailsPrint both
   DetailPrint "Finishing installation..."
+  SetDetailsPrint listonly
   Delete "$StageDir\previous-app.exe"
   Delete "$StageDir\previous-uninstaller.exe"
   RMDir "$StageDir"
@@ -515,12 +552,14 @@ Section "Install" YWD_INSTALL_SECTION
     RMDir "$StageDir"
     Goto Failed
   DirectoryAlreadyOwned:
-    StrCpy $NovaFailure "Choose another folder. This destination already contains application files not owned by this installation."
+    StrCpy $NovaFailure "This folder contains application files not owned by this installation."
   Failed:
+    SetDetailsPrint both
     DetailPrint "$NovaFailure"
     SetErrorLevel 1
     ${IfThen} ${Silent} ${|} Abort ${|}
   InstallDone:
+    SetDetailsPrint both
 SectionEnd
 
 Function NovaDiskSpace
@@ -541,11 +580,11 @@ Function NovaDiskSpace
   IntOp $3 $3 + 1023
   IntOp $3 $3 / 1024
   ${If} $1 == 0
-    ${NSD_SetText} $NovaDisk "Required: $3 MiB   |   Available: Could not check this path."
+    ${NSD_SetText} $NovaDisk "Required: $3 MiB (estimate)   |   Available: Could not check this path."
   ${Else}
     System::Int64Op $2 / 1048576
     Pop $2
-    ${NSD_SetText} $NovaDisk "Required: $3 MiB   |   Available: $2 MiB"
+    ${NSD_SetText} $NovaDisk "Required: $3 MiB (estimate)   |   Available: $2 MiB"
   ${EndIf}
 FunctionEnd
 
@@ -595,6 +634,7 @@ Section "Uninstall"
   ${EndIf}
   UninstallOwnerAccepted:
   DetailPrint "Removing the installed application..."
+  SetDetailsPrint listonly
   ClearErrors
   IfFileExists "$INSTDIR\You-Want-Download.exe" 0 UninstallRemoveSelf
   Delete "$INSTDIR\You-Want-Download.exe"
@@ -609,7 +649,9 @@ Section "Uninstall"
     StrCpy $NovaFailure "Windows could not remove all installation files."
     Goto UninstallFailed
   ${EndIf}
+  SetDetailsPrint both
   DetailPrint "Removing application shortcuts..."
+  SetDetailsPrint listonly
   ; Only remove the sign-in entry if it belongs to this exact installed copy.
   ReadRegStr $0 HKCU "${YWD_RUN}" "KavianPCX.YouWantDownload"
   ${If} $0 == '"$INSTDIR\You-Want-Download.exe" --windows-sign-in'
@@ -631,6 +673,7 @@ Section "Uninstall"
   ; User download files, settings, resumable downloads and browser preferences are preserved.
   Goto UninstallFinish
   UninstallFailed:
+    SetDetailsPrint both
     DetailPrint "$NovaFailure"
     SetErrorLevel 1
     ${IfThen} ${Silent} ${|} Abort ${|}
@@ -640,4 +683,5 @@ Section "Uninstall"
   ; the directory first: that would make GetLongPathNameW fail after deletion.
   RMDir "$INSTDIR"
   UninstallDone:
+    SetDetailsPrint both
 SectionEnd

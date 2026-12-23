@@ -69,8 +69,10 @@ def run(base):
         ]
         page.evaluate("window.calls=[]")
         assert page.evaluate("url=>window.openYwdSingleLink(url)", URL)
+        expect(dialog.locator('#paste-queue-fields')).to_be_hidden()
         dialog.get_by_role("radio", name="Add to queue").check()
-        dialog.get_by_role("button", name="Add selected to queue").click()
+        expect(dialog.locator('#paste-queue-fields')).to_be_visible()
+        dialog.get_by_role("button", name="Add download to queue").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("calls") == [["queue", {"urls":[URL],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
         page.evaluate("window.calls=[]")
@@ -87,7 +89,7 @@ def run(base):
         expect(dialog.get_by_role("button", name="Start selected now")).to_be_disabled()
         expect(dialog.get_by_role("checkbox", name="Select link 3")).to_be_disabled()
         dialog.get_by_role("checkbox", name="Select link 2").check()
-        dialog.get_by_role("button", name="Start selected now").click()
+        dialog.get_by_role("button", name="Start download").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("calls") == [["start", {"urls":[other],"directory":""}]]
         page.evaluate("window.calls=[]")
@@ -113,29 +115,33 @@ def run(base):
         assert dialog.locator("#paste-rows li").first.locator("input").is_checked()
         expect(dialog.locator("#paste-summary")).to_contain_text("1 hidden selected")
         dialog.get_by_role("checkbox", name="Select all visible").check()
+        expect(dialog.locator('#paste-queue-fields')).to_be_hidden()
         dialog.get_by_role("radio", name="Add to queue").check()
+        expect(dialog.locator('#paste-queue-fields')).to_be_visible()
         dialog.get_by_role("combobox", name="Queue",exact=True).click()
         expect(dialog.get_by_role("option", name="Weekly (scheduled)")).to_have_attribute("aria-disabled", "true")
         dialog.get_by_role("option", name="Work").click()
         assert page.evaluate("calls") == []
-        confirm = dialog.get_by_role("button", name="Add selected to queue")
+        confirm = dialog.get_by_role("button", name="Add 3 downloads to queue")
         for height in [500,650]:
             page.set_viewport_size({"width":790,"height":height})
             bounds = confirm.bounding_box()
             assert bounds and 0 <= bounds["y"] and bounds["y"]+bounds["height"] <= height, bounds
         page.set_viewport_size({"width":790,"height":500})
-        dialog.get_by_role("button", name="Add selected to queue").click()
+        dialog.get_by_role("button", name="Add 3 downloads to queue").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("calls") == [["queue", {"urls":[html,rar,other],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
         page.evaluate("window.calls=[]")
         assert page.evaluate("urls=>window.reviewDownloadLinks(urls)", [rar,other])
         dialog.get_by_role("checkbox", name="Select link 1").check()
+        expect(dialog.locator('#paste-queue-fields')).to_be_hidden()
         dialog.get_by_role("radio", name="Add to queue").check()
+        expect(dialog.locator('#paste-queue-fields')).to_be_visible()
         dialog.get_by_role("combobox", name="Queue",exact=True).click()
         expect(dialog.get_by_role("option", name="New queue…")).to_have_count(0)
         expect(dialog.get_by_role("textbox", name="Queue name")).to_have_count(0)
         dialog.get_by_role("option", name="Work").click()
-        dialog.get_by_role("button", name="Add selected to queue").click()
+        dialog.get_by_role("button", name="Add download to queue").click()
         expect(dialog).not_to_be_visible()
         assert page.evaluate("calls") == [["queue", {"urls":[rar],"directory":"","queueId":"named","queueName":"","manualOnly":True}]]
         assert page.locator("#batch-dialog").count() == 0

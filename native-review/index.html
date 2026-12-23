@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; frame-src 'none'; base-uri 'none'">
 <title>You Want Download - Review browser downloads</title>
-<link rel="stylesheet" href="review.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="design-v2.css"><link rel="stylesheet" href="design-v2-system.css"><link rel="stylesheet" href="review-v2.css"><link rel="stylesheet" href="application-brand.css"><link rel="stylesheet" href="design-v2-scrollbars.css"><script defer src="locale-copy.js"></script><script defer src="design-v2-locales.js"></script><script defer src="localization.js"></script><script defer src="review-v2.js"></script><script defer src="file-icons.js"></script><script defer src="review.js"></script>
+<link rel="stylesheet" href="review.css"><link rel="stylesheet" href="theme-tokens.css"><link rel="stylesheet" href="design-v2.css"><link rel="stylesheet" href="design-v2-system.css"><link rel="stylesheet" href="review-v2.css"><link rel="stylesheet" href="application-brand.css"><link rel="stylesheet" href="design-v2-scrollbars.css"><script defer src="locale-copy.js"></script><script defer src="design-v2-locales.js"></script><script defer src="next-locales.js"></script><script defer src="localization.js"></script><script defer src="review-v2.js"></script><script defer src="file-icons.js"></script><script defer src="folder-organization.js"></script><script defer src="review.js"></script>
 </head>
 <body>
 <main>
@@ -24,18 +24,17 @@
 <div class="review-options">
  <div class="review-destination">
   <div class="field destination"><div><strong>Save to</strong><output id="directory"></output></div><button id="folder" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h7l2 3h9v10H3z"/></svg><span>Choose folder</span></button></div>
-  <div class="field queue-field"><label class="inline"><input id="queue" type="checkbox" disabled> Add to queue</label>
-   <label id="queue-options"><span>Queue</span><span class="queue-select"><select id="queue-picker" aria-label="Queue" disabled><button type="button"><selectedcontent></selectedcontent></button></select></span></label>
-   <small id="queue-hint">Queued files wait until you start the queue.</small>
+  <div class="field" id="capture-priority-field" hidden><label>Priority<select id="capture-priority" aria-label="Download priority"><option value="normal">Normal</option><option value="high">High</option><option value="low">Low</option></select></label><small id="capture-folder-policy">Use the saved download folders unless you choose another folder.</small><button type="button" class="secondary" id="capture-folder-reset" hidden>Use saved folders</button><button type="button" class="secondary" id="capture-browser-fallback">Use browser download manager</button><details id="capture-advanced"><summary>Advanced download options</summary><label>File name <input id="capture-filename" type="text" maxlength="240" placeholder="Use the source filename"></label><label>Expected SHA-256 <input id="capture-checksum" type="text" maxlength="64" pattern="[A-Fa-f0-9]{64}" placeholder="Optional"></label><label>Per-file ceiling (KiB/s)<input id="capture-speed-limit" type="number" min="0" max="1048576" step="1" value="0"></label></details></div><div class="field queue-field"><label class="inline"><input id="queue" type="checkbox" disabled> Add to queue</label>
+   <label id="queue-options" hidden><span>Queue</span><span class="queue-select"><select id="queue-picker" aria-label="Queue" disabled><button type="button"><selectedcontent></selectedcontent></button></select></span></label>
+   <small id="queue-hint" hidden>Queued files wait until you start the queue.</small>
   </div>
  </div>
  <fieldset class="review-filters">
-  <legend>Show and select</legend>
-  <label class="inline"><input id="select-visible" type="checkbox" disabled> Select all visible</label>
+  <legend>Filters</legend>
   <label class="inline"><input id="hide-pages" type="checkbox" checked disabled> Hide HTML and web pages</label>
   <label class="inline"><input id="hide-nav" type="checkbox" checked disabled> Hide folder and navigation links</label>
   <label class="inline"><input id="hide-images" type="checkbox" disabled> Hide images</label>
-  <div class="review-counts"><span id="detected-count" aria-live="polite"></span><span id="visible-count" aria-live="polite"></span><span id="hidden-count" aria-live="polite"></span><span id="selection-count" aria-live="polite"></span></div>
+  <div class="review-counts"><span id="detected-count" aria-live="polite"></span><span id="visible-count" aria-live="polite"></span><span id="hidden-count" aria-live="polite"></span></div>
  </fieldset>
 </div>
 <p id="feedback" aria-live="polite">Loading download links…</p>
@@ -44,6 +43,7 @@
  <button type="button" class="secondary" id="duplicate-keep">Keep a copy</button>
 </div>
 <footer>
+ <div class="review-selection"><label class="inline"><input id="select-visible" type="checkbox" disabled> Select all visible</label><span id="selection-count" aria-live="polite"></span></div>
  <button id="cancel" type="button" aria-label="Cancel" title="Cancel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg><span class="review-action-caption">Cancel</span></button>
  <button id="primary" type="button" aria-label="Start download" title="Start download" disabled>
   <svg id="start-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>

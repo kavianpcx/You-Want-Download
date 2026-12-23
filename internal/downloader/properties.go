@@ -54,6 +54,12 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 		if j.BrowserPin != nil {
 			return errBrowserHandoff
 		}
+		if j.BrowserCapture != nil && link != j.URL {
+			return errCaptureRelink
+		}
+		if j.PublicMedia && link != j.URL {
+			return errMediaRelink
+		}
 		switch j.Status {
 		case "held", "paused", "error":
 		default:
@@ -115,6 +121,8 @@ func (e *Engine) EditDownload(id string, arg DownloadEdit) (string, error) {
 			j.QueueRetryAt, j.QueueRetryCount = "", 0
 			j.Parts, j.Routes, j.Total = nil, nil, nil
 			j.Downloaded, j.Speed, j.Validator, j.Verified = 0, 0, "", false
+			j.ActualSHA256, j.VerificationState, j.CompletedAt, j.FailedAt = "", "", "", ""
+			normalizeVerification(j)
 		}
 		if err := e.saveLocked(); err != nil {
 			*j = old

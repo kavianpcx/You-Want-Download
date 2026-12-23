@@ -158,8 +158,12 @@ def report_benchmark(args):
         """Read ordinary accessibility output before—not during—measurement."""
         deadline = time.monotonic() + 40
         last = []
+        window_observations = []
         number = rf"{args.dataset:,}|{args.dataset}"
-        complete = re.compile(rf"^(?:{number}) downloads?(?:\s*[·•]\s*0 active\b|$)")
+        # v0.6.0 calls the same all-history rows "files" in V2. Retain the
+        # exact requested numeric count and still require an actual visible
+        # fixture row, nonloading state, and the correct interface below.
+        complete = re.compile(rf"^(?:{number}) (?:downloads?|files?)(?:\s*[·•]\s*0 active\b|$)")
         all_count = re.compile(rf"^(?:{number})$")
         filter_count = re.compile(rf"^(?:All|All downloads)\s*(?:{number})$")
         positioned = False
@@ -168,6 +172,10 @@ def report_benchmark(args):
                 raise InvalidSample("Application exited during startup.")
             windows = [window for window in desktop.windows(title="You Want Download")
                        if window.element_info.process_id == proc.pid and window.is_visible()]
+            if len(windows) != 1:
+                # Record only process-matched public/candidate benchmark windows.
+                # Never weaken the readiness condition or inspect unrelated apps.
+                window_observations.append(len(windows))
             if len(windows) == 1:
                 window = windows[0]
                 if not positioned:
@@ -204,7 +212,7 @@ def report_benchmark(args):
                 if visible_content and (summary or count_text) and not hydration_text and design_label:
                     return window, dict(visible_summary=summary, ui_a_total=count_text, design_label=design_label)
             time.sleep(.25)
-        raise InvalidSample(f"Native full-history count, nonloading state and visible content not verified: {last[:100]}")
+        raise InvalidSample(f"Native full-history count, nonloading state and visible content not verified; non-single-window observations={window_observations[-12:]}; positioned={positioned}; labels={last[:100]}")
 
     def runtime_version():
         # Process file metadata is Windows-managed; this registry entry
@@ -237,11 +245,11 @@ def report_benchmark(args):
         },
         "limits": [
             "The public app's normal launch-time update check is not modified; settling begins only after UI readiness and exceeds the updater manifest timeouts.",
-            "Only V2 warm process-tree CPU and memory on this hosted runner; not cold startup, energy, graphics, whole-system usage, or a physical PC.",
+            f"Only {args.design} warm process-tree CPU and memory on this hosted runner; not cold startup, energy, graphics, whole-system usage, or a physical PC.",
             "CPU sampling uses cumulative counters for stable observed process identities. A process entirely between snapshots is unobservable.",
-            "Confidence estimates with six pairs are coarse and do not establish equivalence or causal attribution.",
+            "Confidence estimates from this workload’s limited paired samples are coarse and do not establish equivalence or causal attribution.",
         ],
-        "priming": {}, "attempts": [],
+        "priming": {}, "priming_attempts": {}, "attempts": [],
     }
     output = args.out / "windows-settled-idle.json"
 
@@ -316,15 +324,31 @@ def report_benchmark(args):
     pairs = []
     with tempfile.TemporaryDirectory(prefix="ywd-settled-pair-", ignore_cleanup_errors=True) as scratch:
         root = Path(scratch)
-        data = {who: isolated_environment(root / who, args.dataset, args.design) for who in executable}
+        data = {}
         for who, exe in executable.items():
-            try:
-                result["priming"][who] = run(exe, *data[who], prime=True)
-            except (InvalidSample, OSError, psutil.Error) as exc:
-                result["priming"][who] = {"error": str(exc)}
-                result["conclusion"] = "inconclusive: could not independently prime both clean variants"
+            # Priming itself is not a measurement. A cold UIA launch may fail
+            # before any timed comparison (P13 public baseline). Allow one
+            # independent clean-profile retry for either binary, and retain
+            # every attempt. Do not retry unboundedly, reuse a failed profile,
+            # relax readiness, discard a measured pair, or change the timing.
+            result["priming_attempts"][who] = []
+            for attempt in (1, 2):
+                data[who] = isolated_environment(root / f"{who}-prime-{attempt}", args.dataset, args.design)
+                try:
+                    receipt = run(exe, *data[who], prime=True)
+                except (InvalidSample, OSError, psutil.Error) as exc:
+                    result["priming_attempts"][who].append({"attempt": attempt, "error": str(exc)})
+                    result["priming"][who] = {"error": str(exc)}
+                    save()
+                    if attempt == 2:
+                        result["conclusion"] = "inconclusive: could not independently prime both clean variants"
+                        save()
+                        raise SystemExit(f'{result["conclusion"]} ({who}): {exc}') from exc
+                    continue
+                result["priming_attempts"][who].append({"attempt": attempt, **receipt})
+                result["priming"][who] = receipt
                 save()
-                raise SystemExit(f'{result["conclusion"]} ({who}): {exc}') from exc
+                break
         for i in range(args.pairs + args.extra_attempts):
             order = ["public", "candidate"] if len(pairs) % 2 == 0 else ["candidate", "public"]
             pair = dict(attempt=i + 1, order=order)

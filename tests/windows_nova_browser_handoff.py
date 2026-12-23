@@ -24,6 +24,7 @@ import win32api
 import win32con
 from windows_design_v2_qa import click, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
+from next_browser_capture_fixture import CAPTURE_HOST, CAPTURE_ORIGIN, start_fixture, exercise_capture
 
 LEGACY_PIN=('01fadbc7255514f2aad809b5f0268269c77c8b85',
             'c1ed73f5b21ffb68f015ec48417dd5cfc0b615956fe9940f39dd3af234806e72')
@@ -149,7 +150,7 @@ def run(exe,helper,source,out,extension):
         'The verification is for one live Chromium process, not a claim about all profiles, stock Chrome channels, or Firefox.'])
     orig=screen_mode()
     app=None
-    with tempfile.TemporaryDirectory(prefix='ywd-clean-true-handoff-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
+    with tempfile.TemporaryDirectory(prefix='ywd-clean-true-handoff-',ignore_cleanup_errors=True) as tmp, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server, start_fixture() as capture_server:
         Thread(target=server.serve_forever,daemon=True).start()
         profile=Path(tmp)
         local=profile/'Local'
@@ -160,6 +161,9 @@ def run(exe,helper,source,out,extension):
         dst=profile/'Downloads';dst.mkdir()
         (config/'interface-design').write_text('v2\n')
         (config/'startup-choice-v1').write_text('dismissed\n')
+        # Deliberately retain a legacy minimal settings snapshot with no
+        # networkMode. The positive capture must prove safe default migration
+        # when this actual package persists its original download admission.
         write_json(config/'downloads.json',dict(items=[],settings=dict(concurrency=2,segments=1,downloadDirectory=str(dst),autoPaste=False)))
         # Every participant gets identical APPDATA/USERPROFILE. No startup or
         # empty-profile switching, no diagnostic browser args in WebView2.
@@ -241,7 +245,7 @@ def run(exe,helper,source,out,extension):
                     return pw.chromium.launch_persistent_context(str(chrome_profile),headless=False,no_viewport=True,env=env,
                   executable_path=str(browser_exe),ignore_default_args=['--disable-extensions'],
                   args=['--start-maximized','--no-default-browser-check','--no-first-run',
-                    f'--load-extension={extension}',f'--disable-extensions-except={extension}'])
+                    f'--load-extension={extension}',f'--disable-extensions-except={extension}',f'--host-resolver-rules=MAP {CAPTURE_HOST} 127.0.0.1:{capture_server.server_port}'])
                 context=open_existing_browser_profile()
                 try:
                     page=context.pages[0]
@@ -467,6 +471,18 @@ def run(exe,helper,source,out,extension):
                     page=context.pages[0]
                     native_single_link('first-native-import-after-browser-and-desktop-restart')
                     report['checks']['first-browser-import-after-browser-and-desktop-restart-without-reload']='pass'
+                    # No public test-origin DNS override; only this explicit disposable fixture in Chromium.
+                    def restart_original():
+                        nonlocal app,main
+                        app.terminate();app.wait(timeout=10)
+                        # Only the disposable QA profile, while the app is closed.
+                        # Preserve completed history and existing browser profile.
+                        (config/'interface-design').write_text('original\n',encoding='utf-8')
+                        app=subprocess.Popen([str(exe)],cwd=profile,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+                        main=wait(lambda:next((w for w in desktop.windows(title=TITLE) if w.is_visible() and w.element_info.process_id==app.pid),None),'Exact Original app did not restart',35)
+                        pick(main,'Tasks',('Button','MenuItem','Group','Text'),True,25)
+                        return app,main
+                    exercise_capture(context=context,page=page,desktop=desktop,app=app,main=main,profile=profile,config=config,source=source,commit=commit,out=out,manifest=manifest,extension=extension,server=capture_server,report=report,wait=wait,pick=pick,mouse=mouse,COMError=COMError,psutil=psutil,extension_icon_point=extension_icon_point,restart_original=restart_original)
                 finally:
                     context.close()
 

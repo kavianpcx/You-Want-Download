@@ -61,6 +61,26 @@ func TestPastedLinksBoundariesAndDuplicateReview(t *testing.T) {
 	}
 }
 
+func TestPastedLinksKeepExplicitSignedURLs(t *testing.T) {
+	want := []string{
+		"https://example.net/A%2Fb?sig=Case,a%2Cb;",
+		"https://example.net/file?next=https://other.net/x,https://third.net/Path",
+		"https://example.net/object!",
+	}
+	rows, err := ReviewPastedLinks("  " + strings.Join(want, "\r\n") + "  \nfile:///bad")
+	if err != nil || len(rows) != len(want)+1 {
+		t.Fatalf("rows=%+v err=%v", rows, err)
+	}
+	for i, row := range rows[:len(want)] {
+		if row.URL != want[i] || row.Status != "valid" {
+			t.Errorf("row %d: %+v", i, row)
+		}
+	}
+	if rows[len(want)].Status != "invalid" {
+		t.Errorf("invalid row not retained: %+v", rows[len(want)])
+	}
+}
+
 func TestPastedLinksAcceptTwoHundredDirectURLsWithoutFileTypeFilter(t *testing.T) {
 	var input strings.Builder
 	for i := range maxBatchLinks {

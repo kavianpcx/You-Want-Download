@@ -495,11 +495,95 @@ fail:
     return 0;
 }
 
+/* There is no legitimate Back action on any of YWD's three wizard states.
+   NSIS retains the legacy HWND and can call ShowWindow during its automatic
+   transition into the terminal custom page. Block visibility before it is
+   applied rather than racing the next page callback or delaying the engine. */
+static LRESULT CALLBACK unusedBack(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
+    (void)data;
+    switch(msg) {
+    case WM_WINDOWPOSCHANGING: {
+        WINDOWPOS *pos=(WINDOWPOS *)lp;
+        LRESULT r=DefSubclassProc(w,msg,wp,lp);
+        if(pos && (pos->flags&SWP_SHOWWINDOW)) {
+            pos->flags=(pos->flags&~SWP_SHOWWINDOW)|SWP_HIDEWINDOW;
+        }
+        return r;
+    }
+    case WM_STYLECHANGING:
+        if(wp==(WPARAM)GWL_STYLE && lp) {
+            LRESULT r=DefSubclassProc(w,msg,wp,lp);
+            ((STYLESTRUCT *)lp)->styleNew&=~WS_VISIBLE;
+            return r;
+        }
+        break;
+    case WM_NCDESTROY:RemoveWindowSubclass(w,unusedBack,token);break;
+    }
+    return DefSubclassProc(w,msg,wp,lp);
+}
+
+/* The stock NSIS instfiles page writes "Completed" when script instructions
+   finish, even if YWD's recorded outcome is a failure. Only the terminal
+   outcome page communicates success/failure. Keep the authentic engine
+   progress value and log unchanged; neutralize that intermediate caption. */
+static LRESULT CALLBACK progressStatus(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
+    (void)data;
+    if(msg==WM_SETTEXT && lp && lstrcmpiW((LPCWSTR)lp,L"Completed")==0)
+        return DefSubclassProc(w,msg,wp,(LPARAM)L"Showing result...");
+    if(msg==WM_NCDESTROY)RemoveWindowSubclass(w,progressStatus,token);
+    return DefSubclassProc(w,msg,wp,lp);
+}
+
+/* NSIS's original Show details command is one-way: it hides its own
+   button. Retain the real engine-owned list view and logs, but intercept
+   only the explicit user disclosure command to permit both directions.
+   No timer, synthetic progress, added extraction or installation delay. */
+static LRESULT CALLBACK detailsToggleParent(HWND page,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR token,DWORD_PTR data) {
+    HWND button=(HWND)data;
+    if(msg==WM_COMMAND && LOWORD(wp)==1027 && HIWORD(wp)==BN_CLICKED && (HWND)lp==button) {
+        HWND log=GetDlgItem(page,1016);
+        if(IsWindow(button)&&IsWindow(log)) {
+            BOOL expanded=(GetWindowLongPtrW(log,GWL_STYLE)&WS_VISIBLE)!=0;
+            ShowWindow(log,expanded?SW_HIDE:SW_SHOW);
+            SetWindowTextW(button,expanded?L"Show details":L"Hide details");
+            // Focus remains on the same live HWND; stock TAB and Space work.
+            if(!expanded) {
+                LRESULT count=SendMessageW(log,LVM_GETITEMCOUNT,0,0);
+                if(count>0)SendMessageW(log,LVM_ENSUREVISIBLE,count-1,FALSE);
+            }
+            InvalidateRect(page,NULL,TRUE);
+            InvalidateRect(button,NULL,TRUE);
+            return 0;
+        }
+    }
+    if(msg==WM_NCDESTROY)RemoveWindowSubclass(page,detailsToggleParent,token);
+    return DefSubclassProc(page,msg,wp,lp);
+}
+static int prepareDetailsToggle(HWND button) {
+    HWND page=GetParent(button),log=GetDlgItem(page,1016);
+    if(GetDlgCtrlID(button)!=1027||!IsWindow(log))return 0;
+    if(!SetWindowSubclass(page,detailsToggleParent,3,(DWORD_PTR)button))return 0;
+    SetWindowTextW(button,(GetWindowLongPtrW(log,GWL_STYLE)&WS_VISIBLE)?L"Hide details":L"Show details");
+    return 1;
+}
+
 int WINAPI NovaStyle(HWND w, int kind) {
     HMODULE module;
-    if(!IsWindow(w) || kind<SECONDARY || kind>9)return 0;
+    if(!IsWindow(w) || kind<SECONDARY || kind>12)return 0;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,
                          (LPCWSTR)(ULONG_PTR)NovaStyle,&module))return 0;
+    if(kind==12)return prepareDetailsToggle(w);
+    if(kind==11) {
+        WCHAR current[32];
+        if(!SetWindowSubclass(w,progressStatus,1,0))return 0;
+        if(GetWindowTextW(w,current,32)>0 && lstrcmpiW(current,L"Completed")==0)
+            SetWindowTextW(w,L"Showing result...");
+        return 1;
+    }
+    if(kind==10) {
+        ShowWindow(w,SW_HIDE);
+        return SetWindowSubclass(w,unusedBack,1,0);
+    }
     if(kind==9)return prepareCard(w);
     if(kind==8)return prepareCaption(w);
     if(kind==5)return prepareEdit(w);

@@ -268,6 +268,9 @@ func (e *Engine) AssignQueue(arg QueueAssignment) (string, error) {
 			if err != nil {
 				return err
 			}
+			if j.PublicMedia {
+				return errors.New("resolved media URLs may expire; deferred media jobs must be resolved again when ready to start")
+			}
 			if j.QueueID == queueID && queueID != "" {
 				continue
 			}

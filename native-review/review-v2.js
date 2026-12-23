@@ -13,6 +13,10 @@
    ['Queued files wait until you start the queue.','فایل‌های صف تا زمان راه‌اندازی صف منتظر می‌مانند.','Los archivos esperan hasta que inicies la cola.','Dosyalar, kuyruğu başlatana kadar bekler.','تنتظر الملفات حتى تبدأ قائمة الانتظار.','Les fichiers attendent que vous démarriez la file.','Dateien warten, bis Sie die Warteschlange starten.','ファイルはキューを開始するまで待機します。','파일은 대기열을 시작할 때까지 기다립니다.','文件会等待您启动队列。'],
    ['{n} parts','{n} بخش','{n} partes','{n} parça','{n} أجزاء','{n} parties','{n} Teile','{n} パーツ','{n}개 파트','{n} 个分卷'],
    ['Type','نوع','Tipo','Tür','النوع','Type','Typ','種類','유형','类型'],
+   ['Use saved folders','استفاده از پوشه‌های ذخیره‌شده','Usar carpetas guardadas','Kayıtlı klasörleri kullan','استخدام المجلدات المحفوظة','Utiliser les dossiers enregistrés','Gespeicherte Ordner verwenden','保存済みフォルダーを使用','저장된 폴더 사용','使用已保存的文件夹'],
+   ['Custom folder for this download only.','پوشه سفارشی فقط برای این دانلود.','Carpeta personalizada solo para esta descarga.','Yalnız bu indirme için özel klasör.','مجلد مخصص لهذا التنزيل فقط.','Dossier personnalisé pour ce téléchargement uniquement.','Eigener Ordner nur für diesen Download.','このダウンロードのみのカスタムフォルダー。','이 다운로드에만 사용할 사용자 지정 폴더입니다.','仅为此次下载使用自定义文件夹。'],
+   ['{n} link detected','{n} پیوند شناسایی‌شده','{n} enlace detectado','{n} bağlantı algılandı','{n} رابط مكتشف','{n} lien détecté','{n} Link erkannt','{n} 件のリンクを検出','감지된 링크 {n}개','检测到 {n} 个链接'],
+   ['{n} link visible','{n} پیوند قابل مشاهده','{n} enlace visible','{n} bağlantı görünür','{n} رابط ظاهر','{n} lien visible','{n} sichtbarer Link','{n} 件のリンクを表示','표시된 링크 {n}개','显示 {n} 个链接'],
    ['{n} links detected','{n} پیوند شناسایی‌شده','{n} enlaces detectados','{n} bağlantı algılandı','{n} روابط مكتشفة','{n} liens détectés','{n} Links erkannt','{n} 件のリンクを検出','감지된 링크 {n}개','检测到 {n} 个链接'],
    ['{n} links visible','{n} پیوند قابل مشاهده','{n} enlaces visibles','{n} bağlantı görünür','{n} روابط ظاهرة','{n} liens visibles','{n} sichtbare Links','{n} 件のリンクを表示','표시된 링크 {n}개','显示 {n} 个链接'],
    ['{n} link hidden','{n} پیوند پنهان','{n} enlace oculto','{n} bağlantı gizli','{n} رابط مخفي','{n} lien masqué','{n} ausgeblendeter Link','{n} 件のリンクを非表示','숨겨진 링크 {n}개','隐藏 {n} 个链接'],
@@ -85,6 +89,7 @@
    filterToggle.setAttribute('aria-controls',filters.id);
    filterToggle.setAttribute('aria-expanded','false');
    const compact=matchMedia('(max-width:760px)');
+   const single=root.dataset.reviewMode==='single';
    dock.id='v2-review-dock';
    const dockToggle=document.createElement('button');dockToggle.type='button';dockToggle.className='v2-review-settings-toggle';
    const dockText=document.createElement('span');dockText.textContent='Import settings';
@@ -106,6 +111,7 @@
    filterToggle.onclick=()=>toggle('filters',filters);
    dockToggle.onclick=()=>toggle('settings',dock);
    compact.addEventListener('change',()=>{
+     if(single)return;
      const focusLost=compact.matches&&(dock.contains(document.activeElement)||filters.contains(document.activeElement));
      if(focusLost){
        const trigger=dock.contains(document.activeElement)?dockToggle:filterToggle;
@@ -118,12 +124,12 @@
      }
    });
    document.addEventListener('pointerdown',event=>{
-     if(!compact.matches||!toolbar.dataset.panel)return;
+     if(single||!compact.matches||!toolbar.dataset.panel)return;
      // Pointer events originating in a customizable select picker are retargeted to its select.
      if(!toolbar.contains(event.target)&&!dock.contains(event.target))setPanel('');
    },true);
    document.addEventListener('focusin',event=>{
-     if(!compact.matches||!toolbar.dataset.panel)return;
+     if(single||!compact.matches||!toolbar.dataset.panel)return;
      const panel=toolbar.dataset.panel==='settings'?dock:filters;
      const trigger=panel===dock?dockToggle:filterToggle;
      if(!panel.contains(event.target)&&event.target!==trigger)setPanel('');
@@ -147,8 +153,8 @@
    state.textContent='No matching links';list.querySelector('section').append(state);
    const summary=document.createElement('div');summary.className='v2-review-summary';
    const subtotal=document.createElement('span');subtotal.className='v2-review-subtotal';subtotal.setAttribute('aria-live','polite');
-   summary.append(svgPath('M8 12l2.5 2.5L16 9M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20Z'),subtotal);
-   footer.prepend(summary);
+   summary.append(subtotal);
+   footer.querySelector('.review-selection').append(summary);
    const windowControls=document.createElement('button');windowControls.type='button';
    windowControls.className='v2-review-close';windowControls.title='Close';
    windowControls.setAttribute('aria-label','Close');
@@ -162,7 +168,7 @@
  }
  function primary(text,busy){if(label) label.textContent=busy?'Adding…':text}
  function localize(model){
-   if(model.design==='v2'&&model.language)window.ywdSetLanguage?.(model.language);
+   if(model.language)window.ywdSetLanguage?.(model.language);
  }
  window.ywdNativeReviewV2={setup,primary,localize,count};
 })();

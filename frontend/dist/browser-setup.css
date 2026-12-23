@@ -90,3 +90,62 @@ html:not([data-interface-design=v2]):is(:not([data-theme]),[data-theme=classic])
  background:#2f69bb;color:#fff;border-color:#5488d1;
 }
 html:not([data-interface-design=v2]):is(:not([data-theme]),[data-theme=classic]) .browser-setup-dialog .browser-setup-footer .primary-btn:hover:not(:disabled){background:#3877d0}
+
+.browser-setup-sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.browser-setup-dialog #browser-setup-feedback{margin:0;color:var(--muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere;min-block-size:1.4em}
+.browser-setup-dialog #browser-setup-feedback:empty{margin-block-start:-14px}
+.browser-setup-dialog #browser-setup-feedback[data-setup-tone=warning]{color:var(--warning,var(--text))}
+[data-interface-design=v2] .browser-setup-dialog #browser-setup-feedback:empty{margin-block-start:-16px}
+
+/* Explicit refresh and independent state facts: no 'Installed' claim based on
+   catalog recognition or native-host registration. */
+.browser-setup-picker-row{display:grid;grid-template-columns:minmax(0,1fr) 37px;align-items:end;gap:8px;min-width:0}
+.browser-setup-picker-row .browser-setup-picker{min-width:0}
+.browser-setup-picker-row #browser-setup-refresh{display:grid;place-items:center;min-height:37px;width:37px;padding:0}
+.browser-setup-picker-row #browser-setup-refresh svg{width:17px;height:17px}
+.browser-setup-stage-list{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:6px;line-height:1.35;font-size:12px}
+.browser-setup-stage-list dt{color:var(--muted)}
+.browser-setup-stage-list dd{margin:0;color:var(--text);font-weight:500;overflow-wrap:anywhere;min-width:0}
+[data-interface-design=v2] .browser-setup-picker-row{grid-template-columns:minmax(0,1fr) 42px}
+[data-interface-design=v2] .browser-setup-picker-row #browser-setup-refresh{min-height:42px;width:42px}
+[data-interface-design=v2] .browser-setup-stage-list{border-color:var(--v2-border);border-radius:8px}
+[data-interface-design=v2] .browser-setup-stage-list dt{color:var(--v2-subtle,var(--muted))}
+[data-interface-design=v2] .browser-setup-stage-list dd{color:var(--v2-text,var(--text))}
+.browser-setup-picker-row .browser-setup-picker{min-width:0;margin:0}
+
+/* Keep the browser selector and primary action in view. Expanded manual
+   instructions are the one scrollable region, not an oversized wizard. */
+.browser-setup-dialog[data-manual-visible=true] .browser-setup-content{
+ display:flex;flex-direction:column;max-block-size:calc(100dvh - 32px);overflow:hidden;
+ gap:10px;
+}
+.browser-setup-dialog[data-manual-visible=true] .browser-setup-content>*{flex-shrink:0}
+.browser-setup-dialog[data-manual-visible=true] #browser-setup-instructions{
+ flex:1 1 auto;min-block-size:80px;overflow:auto;overscroll-behavior:contain;
+ padding:8px 2px 3px 0;scrollbar-width:thin;
+}
+.browser-setup-dialog #browser-setup-guide::after{
+ content:"";display:inline-block;width:6px;height:6px;margin-inline-start:8px;
+ border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);vertical-align:3px;
+}
+.browser-setup-dialog #browser-setup-guide[aria-expanded=true]::after{transform:rotate(225deg);vertical-align:0}
+.browser-setup-dialog #browser-setup-instructions ol{margin-block:5px 8px;padding-inline-start:18px}
+.browser-setup-dialog #browser-setup-instructions .browser-setup-row{gap:6px;margin-block:6px}
+.browser-setup-dialog #browser-setup-instructions .browser-setup-row input{min-block-size:28px;font-size:12px}
+.browser-setup-dialog #browser-setup-instructions :is(#browser-setup-address-copy,#browser-setup-copy,#browser-setup-help,#browser-setup-reveal){
+ background:transparent;border-color:transparent;text-decoration:underline;text-underline-offset:2px;
+ font-size:12px;min-height:28px;padding:4px 5px;
+}
+.browser-setup-dialog #browser-setup-instructions :is(#browser-setup-address-copy,#browser-setup-copy,#browser-setup-help,#browser-setup-reveal):hover{
+ background:var(--theme-hover,var(--v2-hover));border-color:var(--line);
+}
+.browser-setup-dialog #browser-setup-instructions .browser-setup-manual-actions{align-items:center}
+.browser-setup-dialog #browser-setup-instructions .browser-setup-manual-main{font-weight:550;min-height:32px}
+.browser-setup-dialog .browser-setup-stage-list{padding:7px 10px;gap:3px 10px}
+.browser-setup-dialog .browser-setup-row label{flex-basis:135px}
+[data-interface-design=v2] .browser-setup-dialog[data-manual-visible=true] .browser-setup-content{gap:10px}
+@media(max-height:560px){
+ .browser-setup-dialog[data-manual-visible=true] .browser-setup-content{padding:12px 16px;gap:8px}
+ .browser-setup-dialog[data-manual-visible=true] .browser-setup-head{margin:0}
+ .browser-setup-dialog[data-manual-visible=true] .browser-setup-stage-list{font-size:11px;gap:2px 10px}
+}

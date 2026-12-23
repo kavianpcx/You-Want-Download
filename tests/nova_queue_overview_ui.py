@@ -75,7 +75,7 @@ def queue_actions(browser, url):
             const q={{id:"q",name:"Scheduled transfers",concurrency:1,scheduledAt:"2099-01-01T10:00:00Z"}};
             const job={{id:"file-a",fileName:"File.zip",queueId:"q",queueHeld:true,status:"held",total:100}};
             const data={{queues:[q],items:[job],version:"0.5.39",settings:{{concurrency:3,segments:4,interfaces:[],networkMode:"system"}}}};
-            window.queueCalls=[];
+            window.queueCalls=[];window.queueFixture={{q,job}};
             window.go={{main:{{App:{{
                 InterfaceDesign:async()=>"{mode}",State:async()=>data,
                 ScheduleQueueWindow:async(id,start,end)=>{{window.queueCalls.push(["clear",id,start,end]);q.scheduledAt=start;q.stopAt=end;}},
@@ -110,6 +110,12 @@ def queue_actions(browser, url):
         expect(start).to_be_enabled()
         expect(stop).to_be_disabled()
         assert page.evaluate("window.queueCalls") == [["clear","q","",""],["start","q"],["stop","q"]]
+        page.evaluate("""() => {const {q,job}=window.queueFixture;q.scheduledAt="2099-01-01T10:00:00Z";job.queueHeld=false;job.status="queued";window.syncNamedQueueState({queues:[q],items:[job]});}""")
+        expect(stop).to_have_text("Stop and clear schedule")
+        expect(stop).to_be_enabled()
+        stop.click()
+        expect(stop).to_be_disabled()
+        assert page.evaluate("window.queueCalls.at(-1)")==["stop","q"]
         page.close()
         print(f"PASS: {mode}, held/scheduled versus released start/stop/clear semantics", flush=True)
 
@@ -179,8 +185,77 @@ def original_table_height(browser,url):
     print("PASS: Original six queue file rows visible without unnecessary nested scroll at 1440x900",flush=True)
 
 
+def queue_refinement(browser, url):
+    """Check actual queue workspace navigation and draft isolation."""
+    for mode in ("original", "v2"):
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page.add_init_script(f"""(() => {{
+            const q={{id:"q",name:"Night",concurrency:1,weeklySchedule:{{localTime:"22:00",endLocalTime:"06:00",weekdays:[1],timeZone:"UTC"}}}};
+            window.calls=[];
+            window.go={{main:{{App:{{
+                InterfaceDesign:async()=>"{mode}",
+                State:async()=>({{queues:[q],items:[{{id:"f",fileName:"Held.zip",queueId:"q",queueHeld:true,status:"queued",total:100}}],version:"0.5.39",settings:{{concurrency:3,segments:4,interfaces:[],networkMode:"system"}}}}),
+                ScheduleQueueWeekly:async(id,schedule)=>{{calls.push([id,schedule]);q.weeklySchedule=schedule;}},
+                ScheduleQueueWindow:async()=>0, CreateQueue:async()=>0
+            }}}}}};
+        }})();""")
+        page.goto(url)
+        page.evaluate("window.ywdStartupReady")
+        page.locator("#open-named-queues").click()
+        page.locator(".queue-overview-card-open").click()
+        expect(page.locator("#queue-timeline-next")).to_be_visible()
+        expect(page.locator("#queue-draft-status")).not_to_be_visible()
+        expect(page.locator("#queue-current .queue-saved-caption")).to_have_text("Saved schedule")
+        expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:00 – 06:00 (next day)")
+        if mode=="original":
+            expect(page.locator("#queue-tabs")).not_to_be_visible()
+            expect(page.locator("#queue-schedule-panel-heading")).to_be_visible()
+            expect(page.locator("#queue-files-panel-heading")).to_be_visible()
+        else:
+            expect(page.locator("#queue-new")).not_to_be_visible()
+        page.locator(".queue-timeline-marker[data-event=start]").press("ArrowRight")
+        expect(page.locator("#queue-draft-status")).to_have_text("Unsaved schedule changes")
+        expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:00")
+        expect(page.locator('.queue-timeline-key [data-queue-event=start] bdi')).to_have_text("22:01")
+        assert page.evaluate("window.calls")==[]
+        if os.getenv("YWD_QUEUE_REFINEMENT_SCREENSHOTS"):
+            dest=Path(os.environ["YWD_QUEUE_REFINEMENT_SCREENSHOTS"]);dest.mkdir(parents=True,exist_ok=True)
+            page.locator("#queue-draft-status").scroll_into_view_if_needed()
+            page.screenshot(path=dest/f"{mode}-draft.png")
+        page.locator("#queue-set").click()
+        expect(page.locator("#queue-draft-status")).not_to_be_visible()
+        assert page.evaluate("calls[0][1].localTime")=="22:01"
+        expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:01 – 06:00 (next day)")
+        assert page.locator("#queue-draft-status").evaluate("e => e.closest('#queue-timeline') !== null")
+        # Invalid drafts must leave the saved schedule untouched.
+        start=page.locator(".queue-timeline-marker[data-event=start]")
+        stop=page.locator(".queue-timeline-marker[data-event=stop]")
+        start.press("Home")
+        [start.press("PageUp") for _ in range(6)]
+        expect(page.locator("#queue-draft-status")).to_have_text("Choose a different stop time.")
+        expect(page.locator("#queue-set")).to_be_disabled()
+        expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:01 – 06:00 (next day)")
+        start.press("ArrowRight")
+        for day in page.locator(".scheduler-weekdays input:checked").all():
+            day.uncheck()
+        expect(page.locator("#queue-draft-status")).to_have_text("Choose at least one weekday.")
+        expect(page.locator("#queue-set")).to_be_disabled()
+        assert page.evaluate("calls.length")==1
+        page.set_viewport_size({"width":800,"height":560})
+        expect(page.locator("#queue-tabs")).to_be_visible()
+        page.locator("#queue-tab-schedule").click()
+        expect(page.locator("#queue-schedule-panel")).to_be_visible()
+        expect(page.locator("#queue-files-panel")).not_to_be_visible()
+        page.locator("#queue-tab-files").click()
+        expect(page.locator("#queue-files-panel")).to_be_visible()
+        expect(page.locator("#queue-schedule-panel")).not_to_be_visible()
+        page.close()
+        print(f"PASS: {mode}, wide/compact queue navigation and overnight draft isolation", flush=True)
+
+
 def run(browser, url):
     queue_schedule_contrast(browser, url)
+    queue_refinement(browser,url)
     queue_actions(browser,url)
     original_pointer_reorder(browser,url)
     original_table_height(browser,url)
@@ -215,9 +290,13 @@ def run(browser, url):
             if count:
                 card = cards.first
                 if count == 1:
-                    # At a normal desktop width a single queue keeps the same
-                    # column width as a full grid instead of becoming a banner.
-                    assert card.evaluate("el=>el.getBoundingClientRect().width") < 420
+                    if mode == 'v2':
+                        # Premium retains one modest card in a responsive grid.
+                        assert card.evaluate("el=>el.getBoundingClientRect().width") < 420
+                    else:
+                        # Original is intentionally a compact full-width list,
+                        # not a copy of the premium queue-card design.
+                        assert card.evaluate("el=>Math.abs(el.getBoundingClientRect().width-el.parentElement.clientWidth)<=1 && el.getBoundingClientRect().height<=85")
                 expect(card.locator(".queue-card-stats")).to_have_text("1 file · 2.00 KB")
                 expect(card.locator(".queue-card-progress")).not_to_be_visible()
                 card.locator("summary").click()

@@ -49,20 +49,63 @@ def verify(exe, out, mode):
                 return round(slider(name).iface_range_value.CurrentValue)
             start, end, band = "Start time", "Stop time", "Move scheduled interval"
             # Scroll the existing schedule pane into view, using actual visible geometry.
-            marker = pick(w,"Start hour",("ComboBox","Button"),timeout=12)
-            pt = marker.rectangle().mid_point()
-            for _ in range(6):
-                a, b = slider(start).rectangle(), slider(end).rectangle()
-                area = w.rectangle()
-                if all(area.left+3<r.left<r.right<area.right-3 and
-                       area.top+45<r.top<r.bottom<area.bottom-35 for r in (a,b)):
-                    break
-                mouse.scroll(coords=(pt.x,pt.y),wheel_dist=-1)
-                time.sleep(.15)
+            pick(w,"Start hour",("ComboBox","Button"),timeout=12)
+            def raw_slider(name):
+                # The native AX tree retains clipped controls with a genuine
+                # rectangle but IsOffscreen=true. Inspect that geometry before
+                # attempting to scroll, instead of pick() requiring visibility.
+                return next((x for x in w.descendants(control_type="Slider")
+                             if x.window_text()==name),None)
+            def timeline_geometry():
+                controls=[raw_slider(name) for name in (start,end,band)]
+                if any(c is None for c in controls):
+                    return None
+                area=w.rectangle()
+                rects=[control.rectangle() for control in controls]
+                footer=next((x.rectangle() for x in w.descendants(control_type='Button')
+                             if x.window_text()=='Save schedule' and x.is_visible()),None)
+                bottom=min(area.bottom-35,footer.top-9) if footer else area.bottom-35
+                # The selected Schedule tab is outside the scrolling form.
+                # If tabs are visible, their lower edge is a better top
+                # boundary than the top of the enclosing native window.
+                tab=next((x.rectangle() for x in w.descendants()
+                          if x.window_text()=="Schedule" and x.element_info.control_type in ("TabItem","Button")
+                          and x.is_visible()),None)
+                top=max(area.top+45,tab.bottom+1) if tab else area.top+45
+                return controls,rects,area,top,bottom
+            def reveal_timeline():
+                # Do not request only visible sliders until after the actual
+                # scroll. P6's Stop time was in the UIA tree but below the new
+                # fixed footer; pick() timed out before wheel input could run.
+                for _ in range(12):
+                    geometry=timeline_geometry()
+                    if geometry is None:
+                        # If controls are truly absent from UIA, report a
+                        # failure rather than pretending a successful drag.
+                        time.sleep(.25)
+                        continue
+                    controls,rects,area,top,bottom=geometry
+                    if all(c.is_visible() and area.left+3<r.left<r.right<area.right-3
+                           and top<r.top<r.bottom<bottom for c,r in zip(controls,rects)):
+                        return
+                    # Keep pointer in the same schedule pane, away from the
+                    # time dropdown and the movable rail. Use the actual band
+                    # center x and a point within the scrolling region.
+                    scroll_x=min(area.right-25,max(area.left+25,rects[2].mid_point().x))
+                    scroll_y=max(top+8,min(bottom-12,top+45))
+                    if scroll_y>=bottom:
+                        break
+                    direction=1 if min(r.top for r in rects)<top else -1
+                    mouse.scroll(coords=(scroll_x,scroll_y),wheel_dist=direction)
+                    time.sleep(.20)
+                w.capture_as_image().save(out/(mode+'-timeline-visibility-failure.png'))
+                raise AssertionError('Start/stop/interval rectangles are not jointly visible above schedule action footer')
+            reveal_timeline()
             assert (value(start),value(end))==(510,840)
             outer = w.rectangle()
             clip = out/(mode+"-timeline-pointer.mp4")
             def drag(name, dx):
+                reveal_timeline()
                 pt = slider(name).rectangle().mid_point()
                 assert outer.left+3 < pt.x < outer.right-3 and outer.top+45 < pt.y < outer.bottom-35, name
                 mouse.move(coords=(pt.x,pt.y))
@@ -132,6 +175,13 @@ def verify(exe, out, mode):
             return dict(interface=mode, start_drag_minutes=first-510, stop_drag_minutes=last-840,
                         interval_drag_minutes=moved-first, saved=saved(), native_recording=clip.name,
                         recording_sha256=sha256(clip.read_bytes()).hexdigest())
+        except Exception:
+            if 'w' in locals():
+                try:
+                    w.capture_as_image().save(out/(mode+'-timeline-failed-state.png'))
+                    (out/(mode+'-timeline-failure-uia.json')).write_text(json.dumps([{'name':x.window_text(),'type':x.element_info.control_type,'rectangle':str(x.rectangle()),'visible':x.is_visible()} for x in w.descendants() if x.window_text() in ('Start time','Stop time','Move scheduled interval','Save schedule')],indent=2),encoding='utf-8')
+                except Exception:pass
+            raise
         finally:
             subprocess.run(["taskkill","/pid",str(proc.pid),"/t","/f"],capture_output=True,check=False)
 

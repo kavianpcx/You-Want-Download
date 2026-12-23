@@ -17,14 +17,16 @@ import winreg
 from pywinauto import Desktop
 import pywintypes
 import win32api
+import win32clipboard
 import win32gui
 import win32con
 import win32file
 import win32com.client
+import psutil
 
 from windows_nova_installer_upgrade import (
     BASELINE_EXE_SHA, BASELINE_SETUP_BYTES, BASELINE_SETUP_SHA, BASELINE_VERSION,
-    EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall,
+    EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall, shutdown, profile, window_for,
 )
 from windows_portable_capture import record_region, write_json
 
@@ -44,15 +46,32 @@ def until(predicate, description, seconds=30, interval=0.10):
     raise AssertionError(description)
 
 
-def nsis(setup, target):
+def nsis(setup, target, env=None):
     suffix = f" /D={target}" if target is not None else ""
-    return subprocess.Popen(f'"{setup}"{suffix}', executable=str(setup))
+    return subprocess.Popen(f'"{setup}"{suffix}', executable=str(setup), env=env)
 
 
 def button(window, caption):
     control = window.child_window(title_re="^" + "".join("&?" + re.escape(c) for c in caption) + "$", class_name="Button")
     control.wait("visible enabled", timeout=30)
     return control
+
+
+def assert_diagnostic_copy(window, diagnostic):
+    expected = diagnostic.window_text().replace("\r\n", "\n")
+    button(window, "Copy diagnostic details").click_input()
+
+    def copied():
+        try:
+            win32clipboard.OpenClipboard()
+            try:
+                return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT).replace("\r\n", "\n") == expected
+            finally:
+                win32clipboard.CloseClipboard()
+        except (pywintypes.error, TypeError):
+            return False
+
+    until(copied, "Explicit Copy diagnostic details did not copy complete actual diagnostics", seconds=5)
 
 
 def label(window, caption):
@@ -230,29 +249,100 @@ def progress_evidence(out, report, dialog, scenario):
             with Image.open(out / receipt["screenshot"]) as frame:
                 receipt["premium_pixels"] = rounded_progress_pixels(
                     frame, outer, bar, USER32.GetDpiForWindow(dialog.handle))
-            # Exercise the actual NSIS log button while the page is alive.
-            # Do not delay installation or create artificial progress to
-            # obtain a capture; rapid completion is an explicit limitation.
-            if scenario == "candidate-fresh" and win32gui.IsWindow(hwnd):
+            # Real native button and live NSIS list-view only; no fabricated
+            # progress, no delayed extraction. If the page transitions during
+            # either click, explicitly mark that operation unobserved.
+            if win32gui.IsWindow(hwnd):
                 page = win32gui.GetParent(hwnd)
                 details = win32gui.GetDlgItem(page, 1027)
                 log = win32gui.GetDlgItem(page, 1016)
-                if details and log and win32gui.IsWindowVisible(details):
-                    win32gui.SendMessage(details, 0x00F5, 0, 0)  # BM_CLICK
-                    if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(log):
+                if details and log and win32gui.IsWindowVisible(details) and not win32gui.IsWindowVisible(log):
+                    caption = win32gui.GetWindowText(details)
+                    receipt["details_initial_caption"] = caption
+                    win32gui.SendMessage(details, 0x00F5, 0, 0)
+                    if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(hwnd):
+                        assert win32gui.IsWindowVisible(log), "Show details did not reveal the genuine NSIS log"
+                        assert win32gui.IsWindowVisible(details) and "Hide details" in win32gui.GetWindowText(details), "Show details did not leave a usable Hide details button"
+                        receipt["details_show"] = True
+                        receipt["details_native_items"] = win32gui.SendMessage(log, 0x1004, 0, 0)  # LVM_GETITEMCOUNT
                         capture(out, report, dialog, scenario+"-progress-expanded-details")
                         if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(log):
                             receipt["expanded_details_screenshot"] = scenario+"-progress-expanded-details.png"
+                            win32gui.SendMessage(details, 0x00F5, 0, 0)
+                            if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(hwnd):
+                                assert not win32gui.IsWindowVisible(log), "Hide details did not collapse the live log"
+                                assert win32gui.IsWindowVisible(details) and "Show details" in win32gui.GetWindowText(details), "Hide details did not restore the Show details button"
+                                receipt["details_hide"] = True
+                                capture(out, report, dialog, scenario+"-progress-collapsed-details")
+                                if win32gui.IsWindow(hwnd) and win32gui.IsWindowVisible(hwnd):
+                                    receipt["collapsed_details_screenshot"] = scenario+"-progress-collapsed-details.png"
+                                else:
+                                    report["screenshots"].pop()
+                                    (out/(scenario+"-progress-collapsed-details.png")).unlink(missing_ok=True)
                         else:
                             report["screenshots"].pop()
                             (out/(scenario+"-progress-expanded-details.png")).unlink(missing_ok=True)
-                if "expanded_details_screenshot" not in receipt:
-                    receipt["expanded_details_screenshot_unavailable"] = "Live progress page completed before repeatable capture"
-    except (pywintypes.error, RuntimeError, AssertionError) as error:
+                if not receipt.get("details_hide"):
+                    receipt["details_hide_unavailable"] = "Live progress page completed before repeatable Show/Hide observation"
+    except (pywintypes.error, RuntimeError) as error:
         # A disappearing child is not proof of progress unless already read.
         receipt = report["progress"].get(scenario)
         if receipt is not None:
             receipt["screenshot_unavailable"] = type(error).__name__
+
+
+def observe_progress_status(dialog, report, scenario):
+    """Record actual native progress captions on all transition polls.
+
+    This is deliberately separate from the first screenshot capture, which
+    returns after observing progress once. Fast removal may still finish
+    between polls; recordings are the independent visual check.
+    """
+    controls = []
+    def visit(hwnd, items):
+        if win32gui.IsWindowVisible(hwnd) and win32gui.GetDlgCtrlID(hwnd) == 1006 and win32gui.GetClassName(hwnd) == "Static":
+            if win32gui.GetDlgItem(win32gui.GetParent(hwnd), 1004):
+                items.append(hwnd)
+        return True
+    try:
+        win32gui.EnumChildWindows(dialog.handle, visit, controls)
+        captions = [win32gui.GetWindowText(hwnd).strip() for hwnd in controls if win32gui.IsWindow(hwnd)]
+    except (pywintypes.error, RuntimeError):
+        return  # Native progress window can disappear during enumeration.
+    for caption in captions:
+        if not caption:
+            continue
+        observations = report.setdefault("progress_status_observations", {}).setdefault(scenario, [])
+        if caption not in observations:
+            observations.append(caption)
+        assert caption.casefold() != "completed", "Native progress page prematurely claims success before final outcome"
+
+
+def assert_no_legacy_back(dialog):
+    # Native NSIS IDC_BACK remains allocated, but has no valid navigation
+    # target in the single-configuration / progress / outcome flow.
+    hwnd = win32gui.GetDlgItem(dialog.handle, 3)
+    if hwnd:
+        left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+        assert not win32gui.IsWindowVisible(hwnd), (
+            "Unexpected visible legacy Back HWND", (left, top, right, bottom))
+
+
+def inspect_completion_launch_choice(out, report, dialog, scenario, final_checked=False):
+    from pywinauto.keyboard import send_keys
+    box = button(dialog, "Launch You Want Download").wrapper_object()
+    assert box.get_check_state() == 0, "Launch should default to unchecked"
+    box.set_focus()
+    send_keys("{SPACE}")
+    until(lambda: box.get_check_state() == 1, "Space did not select launch preference", 3)
+    capture(out, report, dialog, scenario+"-launch-keyboard-focus")
+    send_keys("{SPACE}")
+    until(lambda: box.get_check_state() == 0, "Space did not clear launch preference", 3)
+    report["checks"]["completion_only_launch_keyboard_activation"] = True
+    if final_checked:
+        send_keys("{SPACE}")
+        until(lambda: box.get_check_state() == 1, "Space did not select launch preference before Finish", 3)
+        capture(out, report, dialog, scenario+"-launch-checked")
 
 
 def inspect_welcome_controls(out, report, dialog, destination, target, scenario):
@@ -313,9 +403,13 @@ def explorer_windows(target):
 
 
 def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, open_folder=False,
-                   registered_default=False):
+                   registered_default=False, launch_after_finish=False):
     started = time.monotonic()
-    proc = nsis(setup, None if registered_default else target)
+    launch_env = None
+    if launch_after_finish:
+        profile_root = target.parent / "Finish launch profile"
+        _, launch_env = profile(profile_root)
+    proc = nsis(setup, None if registered_default else target, launch_env)
     try:
         desktop = Desktop(backend="win32")
 
@@ -334,6 +428,24 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
         assert Path(destination.window_text()).resolve() == target.resolve(), "Unexpected destination in actual welcome"
         rendered_label(window, "Installation location")
         rendered_label(window, r"^Required:.*Available:", regex=True)
+        disk_label = window.child_window(title_re=r"^Required:.*Available:", class_name="Static").window_text()
+        disk_match = re.search(r"Required: (\d+) MiB \(estimate\).*Available: (\d+) MiB", disk_label)
+        assert disk_match, disk_label
+        existing_parent = target
+        while not existing_parent.exists():
+            assert existing_parent.parent != existing_parent
+            existing_parent = existing_parent.parent
+        free = ctypes.c_ulonglong()
+        disk_api = ctypes.WinDLL("kernel32", use_last_error=True).GetDiskFreeSpaceExW
+        disk_api.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(ctypes.c_ulonglong), ctypes.c_void_p, ctypes.c_void_p]
+        disk_api.restype = wintypes.BOOL
+        assert disk_api(str(existing_parent), ctypes.byref(free), None, None)
+        available = free.value // (1024*1024)
+        required, shown_available = map(int, disk_match.groups())
+        assert required >= 1 and abs(available-shown_available)<64, (disk_label, available)
+        report["checks"][scenario+"-disk-space"] = {"required_estimate_mib": required, "displayed_available_mib": shown_available, "measured_free_mib": available}
+        assert_no_legacy_back(window)
+        assert not any(c.is_visible() and "Launch after installation" in c.window_text().replace("&", "") for c in window.descendants(class_name="Button")), "Launch must only appear on completion"
         capture(out, report, window, scenario+"-welcome")
         visible_time = time.monotonic() - started
         with record(out, window, scenario):
@@ -346,6 +458,8 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             outcomes = ("Installation failed", "Installation completed")
 
             def visible_outcome():
+                assert_no_legacy_back(window)
+                observe_progress_status(window, report, scenario)
                 for text in outcomes:
                     marker = window.child_window(title=text, class_name="Static")
                     if marker.exists(timeout=0) and marker.is_visible():
@@ -365,17 +479,29 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             assert actual == expected, (actual, expected)
             if not absent_error:
                 rendered_label(window, "Installation location")
-                rendered_label(window, "Version 0.5.39")
+                rendered_label(window, f"Version {VERSION}")
+                result_path = window.child_window(class_name="Edit")
+                result_path.wait("visible", timeout=8)
+                assert Path(result_path.window_text()).resolve() == target.resolve(), "Completion path is inexact"
+                assert USER32.GetWindowLongW(result_path.handle, -16) & 0x804 == 0x804, "Completion path should wrap and remain read only"
+                report["checks"][scenario+"-completion-path-readable"] = True
+                if scenario == "candidate-fresh":
+                    inspect_completion_launch_choice(out, report, window, scenario, launch_after_finish)
             if absent_error:
                 rendered_label(window, absent_error)
+                rendered_label(window, "Close Setup and restart it to choose another folder."
+                               if scenario == "candidate-foreign-destination" else
+                               "Close Setup, resolve the issue, then run Setup again.")
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
                 diagnostic = window.child_window(class_name="Edit")
                 diagnostic.wait("visible",timeout=8)
                 assert "Installation folder:" in diagnostic.window_text()
-                assert "Package 0.5.39" in diagnostic.window_text()
+                assert f"Package {VERSION}" in diagnostic.window_text()
                 assert absent_error in diagnostic.window_text()
                 assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
+                assert_diagnostic_copy(window, diagnostic)
+                report["checks"][scenario+"-diagnostic-copy"] = True
                 capture(out, report, window, scenario+"-technical-details")
         if open_folder:
             # Evidence of the actual Shell dispatch, not just of the button.
@@ -391,6 +517,30 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
         button(window, "Close" if absent_error else "Finish").click_input()
         rc = proc.wait(timeout=25)
         assert (rc != 0) == bool(absent_error), f"{scenario} unexpected exit: {rc}"
+        if not absent_error:
+            payload_mib = ((target/EXE).stat().st_size+(target/"Uninstall.exe").stat().st_size+1048575)//1048576
+            assert required >= payload_mib, (required, payload_mib, "Disk estimate is smaller than the installed payload")
+            report["checks"][scenario+"-disk-space"]["actual_payload_mib_rounded_up"] = payload_mib
+        if launch_after_finish:
+            # The installer, not the test, must start the exact installed app.
+            app = window_for(Desktop(backend="uia"), target / EXE)
+            pid = app.element_info.process_id
+            assert Path(psutil.Process(pid).exe()).samefile(target / EXE)
+            app.capture_as_image().save(out/(scenario+"-launched-app.png"))
+            report["checks"]["checked_finish_launched_exact_installed_app"] = {
+                "pid": pid, "sha256": digest(target/EXE), "screenshot": scenario+"-launched-app.png"
+            }
+            shutdown(target / EXE)
+        elif not absent_error:
+            # Unchecked Finish must not start this exact installed executable.
+            time.sleep(.8)
+            for app in psutil.process_iter(["exe"]):
+                try:
+                    path = app.info.get("exe")
+                    assert not path or Path(path).resolve() != (target/EXE).resolve(), "Unchecked Finish launched the application"
+                except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+                    pass
+            report["checks"]["unchecked_finish_did_not_launch"] = True
         video_receipt(out, report, scenario)
         report["checks"][scenario] = dict(exit=rc, startup_to_welcome_seconds=round(visible_time, 3),
             install_to_outcome_seconds=round(outcome_time, 3))
@@ -418,12 +568,19 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 if control.exists(timeout=0) and control.is_visible():
                     return dialog
         window = until(find, "Actual NSIS uninstaller confirmation not found")
-        rendered_label(window, "Keep: downloads, history, queues, settings and resumable data.")
+        # Save the genuine confirmation before assertions so a missing or
+        # clipped policy caption still leaves actionable failure evidence.
         capture(out, report, window, scenario+"-confirmation")
+        rendered_label(window, "Remove: installed app, shortcuts and owned browser registration.")
+        rendered_label(window, "Keep: downloads, history, queues, settings and partial/temporary data.")
+        rendered_label(window, "Optional external media tools are untouched.")
+        assert_no_legacy_back(window)
         with record(out, window, scenario):
             start = time.monotonic()
             button(window, "Uninstall").click_input()
             def complete():
+                assert_no_legacy_back(window)
+                observe_progress_status(window, report, scenario)
                 progress_evidence(out, report, window, scenario)
                 marker = window.child_window(title=heading, class_name="Static")
                 return marker.exists(timeout=0) and marker.is_visible()
@@ -432,16 +589,21 @@ def ui_uninstall(target, out, report, *, locked_app=False):
             capture(out, report, window, scenario+("-error" if locked_app else "-success"))
             if not locked_app:
                 rendered_label(window, "Preserved on this computer")
+                rendered_label(window, "Downloads, history, queues, settings and partial/temporary data.")
+                rendered_label(window, "Optional external media tools are untouched.")
             if locked_app:
                 rendered_label(window, "Close You Want Download and run Uninstall again.")
+                rendered_label(window, "Close this window before trying another removal.")
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
                 diagnostic = window.child_window(class_name="Edit")
                 diagnostic.wait("visible",timeout=8)
                 assert "Installation folder:" in diagnostic.window_text()
-                assert "Package 0.5.39" in diagnostic.window_text()
+                assert f"Package {VERSION}" in diagnostic.window_text()
                 assert "Close You Want Download and run Uninstall again." in diagnostic.window_text()
                 assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
+                assert_diagnostic_copy(window, diagnostic)
+                report["checks"][scenario+"-diagnostic-copy"] = True
                 capture(out, report, window, scenario+"-technical-details")
         button(window, "Close" if locked_app else "Finish").click_input()
         until(lambda: not window.exists(timeout=0), "Uninstaller stayed open after final action")
@@ -459,6 +621,77 @@ def ui_uninstall(target, out, report, *, locked_app=False):
         if proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=10)
+
+
+def diagnose_silent_uninstall(target, root, report, *, cwd=None):
+    """Reproduce stock public update QA's /S invocation and parent CWD.
+
+    NSIS's ordinary initial launcher returns before its temporary copy runs.
+    Exit 0 alone does not establish removal. If the stock invocation fails,
+    use an exact temporary copy with NSIS's documented `_?=` argument to
+    obtain the actual uninstall section's exit status. Never convert that
+    diagnostic retry into a passing ordinary-uninstall receipt.
+    """
+    exe = target / EXE
+    uninstaller = target / "Uninstall.exe"
+    assert root.resolve() == target.parent.resolve()
+    assert exe.is_file() and uninstaller.is_file()
+    assert Path(readreg(UNINSTALL, "InstallLocation") or "").resolve() == target.resolve()
+    working_dir = root if cwd is None else cwd
+    receipt = {"ordinary_launcher_exit": None, "ordinary_removal": None,
+               "diagnostic_copy_exit": None, "installed_uninstaller_sha256": digest(uninstaller),
+               "cwd": "disposable installation parent" if cwd is None else "unchanged inherited QA checkout directory, matching the prior in-app upgrade test"}
+    report["checks"]["stock_silent_uninstall"] = receipt
+
+    def state():
+        return {"app_exists": exe.exists(), "uninstaller_exists": uninstaller.exists(),
+                "registration_exists": readreg(UNINSTALL, "InstallLocation") is not None}
+
+    # Keep an exact copy before removal, not a rebuilt or fixture executable.
+    diagnostic = root / "uninstall-diagnostic-copy.exe"
+    shutil.copyfile(uninstaller, diagnostic)
+    assert digest(diagnostic) == receipt["installed_uninstaller_sha256"]
+    launcher = subprocess.run([str(uninstaller), "/S"], cwd=working_dir, timeout=90, check=False)
+    receipt["ordinary_launcher_exit"] = launcher.returncode
+    def removed():
+        receipt["ordinary_removal"] = state()
+        return not any(receipt["ordinary_removal"].values())
+    try:
+        until(removed, "Stock silent uninstall left application, uninstaller or registration", 45)
+        assert launcher.returncode == 0
+        receipt["passed"] = True
+    except AssertionError:
+        # Only reproduce the section with all three originals intact and the
+        # registry still owned by this disposable install. Avoid running two
+        # removals on a partially removed install or a foreign registration.
+        receipt["passed"] = False
+        current = state()
+        if all(current.values()) and Path(readreg(UNINSTALL, "InstallLocation") or "").resolve() == target.resolve():
+            # The normal launcher had 45 seconds. If its child still runs,
+            # do not race a second removal. Detect the NSIS temporary copy
+            # specifically by its standard path/name and command line.
+            import psutil
+            child_running = False
+            for proc in psutil.process_iter(["cmdline"]):
+                try:
+                    command = " ".join(proc.info.get("cmdline") or ())
+                    if "_?=" in command:
+                        candidate = command.split("_?=", 1)[1].strip().strip(chr(34))
+                        if candidate and Path(candidate).resolve() == target.resolve():
+                            child_running = True
+                            break
+                except (psutil.NoSuchProcess, psutil.AccessDenied, OSError):
+                    continue
+            receipt["ordinary_child_still_running"] = child_running
+            if not child_running:
+                # _?= must be the final raw, unquoted value, including spaces.
+                worker = subprocess.run(f'"{diagnostic}" /S _?={target}', executable=str(diagnostic),
+                                        cwd=working_dir, timeout=90, check=False)
+                receipt["diagnostic_copy_exit"] = worker.returncode
+                receipt["diagnostic_copy_removal"] = state()
+        raise
+    finally:
+        diagnostic.unlink(missing_ok=True)
 
 
 @contextmanager
@@ -523,7 +756,8 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="nova lifecycle ", ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            fresh = root / "Fresh نصب in another folder"
+            fresh = root / ("Fresh نصب in another folder " + "Long destination " * 4 + "end")
+            foreign = root / "Foreign installation fixture"
             install = root / "Existing مسیر with spaces"
             candidate = root / "Nova-Setup-Isolated.exe"
             shutil.copyfile(setup, candidate)
@@ -536,7 +770,7 @@ def main():
             try:
                 with network_denied_for_installer(candidate) as isolated:
                     report["checks"]["fresh-egress"] = isolated
-                    setup_scenario(candidate, fresh, args.out, report, "candidate-fresh", open_folder=True)
+                    setup_scenario(candidate, fresh, args.out, report, "candidate-fresh", open_folder=True, launch_after_finish=True)
                 installed(fresh, VERSION)
                 assert digest(fresh/EXE) == image(portable)["sha256"]
                 fresh_receipt = owned_files(fresh)
@@ -545,6 +779,17 @@ def main():
                 assert owned_files(fresh) == fresh_receipt, "Failed uninstall modified owned files"
                 assert digest(downloaded) == preserve[downloaded], "Failed uninstall altered the existing download"
                 ui_uninstall(fresh, args.out, report)
+                # A non-owned executable is a real collision, not a simulated error.
+                # Preserve it byte-for-byte, explain restarting Setup, and verify
+                # that the failed setup does not create an uninstaller.
+                foreign.mkdir()
+                foreign_exe = foreign / EXE
+                foreign_exe.write_bytes(b"Unrelated fixture - no permission to overwrite")
+                foreign_hash = digest(foreign_exe)
+                setup_scenario(candidate, foreign, args.out, report, "candidate-foreign-destination",
+                               absent_error="This folder contains application files not owned by this installation.")
+                assert digest(foreign_exe) == foreign_hash and not (foreign/"Uninstall.exe").exists()
+                report["checks"]["foreign-destination-preserved"] = True
                 baseline_start = time.monotonic()
                 run_setup(baseline, install, BASELINE_VERSION)
                 report["checks"]["public-baseline-silent-fixture"] = dict(elapsed_seconds=round(time.monotonic()-baseline_start,3))
@@ -568,7 +813,7 @@ def main():
                 # Exercise real uninstall with owned and foreign registration
                 # in both registry views, and with a pre-existing user file.
                 with browser_registration_fixture(root):
-                    uninstall(install)
+                    diagnose_silent_uninstall(install, root, report)
                 report["checks"]["uninstall-owned-browser-registration-only"] = True
                 for path, before in preserve.items():
                     assert path.is_file() and digest(path) == before, f"Uninstall altered a non-owned document: {path.name}"
@@ -578,6 +823,11 @@ def main():
                 active = readreg(UNINSTALL, "InstallLocation")
                 if active and Path(active).resolve() in (fresh, install):
                     uninstall(Path(active))
+            observed = [item for item in report["progress"].values() if item.get("details_show")]
+            report["checks"]["native_progress_show_hide"] = {
+                "show_observed": len(observed), "hide_observed": sum(bool(item.get("details_hide")) for item in observed),
+                "limitations": "A fast successful install or removal may transition before a screenshot; no delay was injected."
+            }
             measured = {case: item.get("premium_pixels", {})
                         for case, item in report["progress"].items()}
             failures = {case: result for case, result in measured.items()

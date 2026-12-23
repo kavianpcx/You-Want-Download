@@ -409,3 +409,109 @@ html:not([data-interface-design="v2"]) #download-list [data-original-progress=re
 html:not([data-interface-design="v2"]) #download-list [data-original-progress=indeterminate] .bar-fill{
  width:100%;background:repeating-linear-gradient(120deg,var(--accent) 0 6px,transparent 6px 12px);
 }
+
+/* Next Generation Original: compact table utility, independent from premium
+   card spacing. The 42px row height is mirrored by app.js virtualization. */
+html:not([data-interface-design="v2"]){
+ --original-row-height:42px;--original-control-height:30px;
+ --original-label-font:"Segoe UI Variable Text","Segoe UI",Arial,system-ui,sans-serif;
+ font-family:var(--original-label-font)
+}
+html:not([data-interface-design="v2"]):is([lang="fa"],[lang="ar"]){--original-label-font:"Segoe UI",Tahoma,Arial,system-ui,sans-serif}
+html:not([data-interface-design="v2"]) :is(.app-menu,.window-title,.rail,.toolbar,.action-strip,.table-wrap,.bottom-row){font-family:var(--original-label-font)}
+html:not([data-interface-design="v2"]) .app-menu .menu>summary{
+ min-height:28px;font-size:12px;padding-inline:10px;border-radius:4px
+}
+html:not([data-interface-design="v2"]) .app-menu .menu svg{width:16px;height:16px;stroke-width:1.7}
+html:not([data-interface-design="v2"]) .app-menu .menu-pop button{font-size:12px;min-height:30px;padding:6px 8px}
+html:not([data-interface-design="v2"]) .toolbar{height:54px;flex-basis:54px;padding-inline:18px}
+html:not([data-interface-design="v2"]) .page-name{font-size:19px;font-weight:600;line-height:1.25;color:var(--text)}
+html:not([data-interface-design="v2"]) .action-strip{height:40px;flex-basis:40px;padding-inline:18px}
+html:not([data-interface-design="v2"]) .action-strip :is(.tool-btn,.primary-btn){
+ height:var(--original-control-height);min-height:var(--original-control-height);border-radius:5px;gap:6px
+}
+html:not([data-interface-design="v2"]) .action-strip .tool-btn{font-size:12px;font-weight:400}
+html:not([data-interface-design="v2"]) .action-strip .primary-btn{font-weight:600}
+html:not([data-interface-design="v2"]) :is(.toolbar .searchbox,#file-type-control .select-trigger){height:32px;min-height:32px;border-radius:5px}
+html:not([data-interface-design="v2"]) .table-wrap{margin:10px 18px 0;border-radius:6px;background:var(--panel)}
+html:not([data-interface-design="v2"]) .table-header{height:34px;flex-basis:34px;font-size:11px;letter-spacing:.025em;font-weight:600;color:var(--muted)}
+html:not([data-interface-design="v2"]) #download-list > .download-row,
+html:not([data-interface-design="v2"]) #download-list.is-windowed > .download-row{height:var(--original-row-height);min-height:var(--original-row-height);font-size:12px}
+html:not([data-interface-design="v2"]) #download-list .download-row .file-text strong{font-size:12.5px;font-weight:500;line-height:1.25}
+html:not([data-interface-design="v2"]) #download-list .download-row .file-text small{font-size:11px;line-height:1.25;margin-block-start:1px}
+html:not([data-interface-design="v2"]) #download-list .row-action{height:27px;width:28px;border-radius:5px}
+html:not([data-interface-design="v2"]) #download-list .status-chip{font-size:12px}
+html:not([data-interface-design="v2"]) .bottom-row{min-height:30px;padding-inline:18px;font-size:11.5px;font-variant-numeric:tabular-nums}
+html:not([data-interface-design="v2"]) .rail .nav-btn{font:400 12.5px/1.35 var(--original-label-font);min-height:31px;height:33px;border-radius:5px}
+html:not([data-interface-design="v2"]) .rail .nav-btn.selected{font-weight:600}
+html:not([data-interface-design="v2"]) .rail .nav-btn>svg{width:16px;height:16px}
+html:not([data-interface-design="v2"]) .rail #navigation .nav-number{font-weight:400}
+html:not([data-interface-design="v2"]) .rail .next-nav-section{display:grid;gap:3px;min-inline-size:0}
+html:not([data-interface-design="v2"]) .rail .next-nav-section>:is(h2,h3,.next-nav-caption){margin:0;padding:4px 10px;color:var(--muted);font:600 10.5px/1.4 var(--original-label-font);letter-spacing:.06em}
+@media(max-width:755px){
+ html:not([data-interface-design="v2"]) .table-wrap{margin-inline:10px}
+ html:not([data-interface-design="v2"]) :is(.toolbar,.action-strip,.bottom-row){padding-inline:10px}
+}
+
+/* Original's customizable table retains the default responsive grid until a
+   user opts into preferences. Column geometry is identical across header and
+   rows; actual DOM order is updated for keyboard and assistive navigation. */
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] :is(.table-header,.download-row){
+ grid-template-columns:var(--ywd-column-layout);column-gap:9px;padding-inline:12px;
+}
+html:not([data-interface-design="v2"]) #downloads-screen :is(.table-header,.download-row)>[data-next-column-hidden]{display:none!important}
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] :is(.col-speed,.speed-cell,.col-size,.size-cell):not([data-next-column-hidden]){display:block}
+html:not([data-interface-design="v2"]) #downloads-screen .table-header>[role="columnheader"]{position:relative;padding-inline-end:5px}
+.next-column-grip{position:absolute;inset-block:0;inset-inline-end:-5px;inline-size:10px;display:grid;place-items:center;cursor:col-resize;touch-action:none;z-index:1}
+.next-column-grip::before{content:"";background:var(--line);block-size:16px;inline-size:1px}
+.next-column-grip:is(:focus-visible,:hover)::before{background:var(--accent);inline-size:2px;block-size:22px}
+.next-column-grip:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.next-columns-open{flex:none}
+#next-columns-dialog{width:min(440px,calc(100vw - 28px));border-radius:8px;background:var(--panel);color:var(--text);border-color:var(--line)}
+#next-columns-dialog .next-columns-content{padding:18px}
+#next-columns-dialog h2{font-size:18px;font-weight:600;margin:0 0 6px}
+#next-columns-dialog p{font-size:12px;line-height:1.45;color:var(--muted);margin:0 0 12px}
+#next-columns-dialog .next-column-settings{display:grid;gap:4px}
+#next-columns-dialog .next-column-option{display:grid;grid-template-columns:minmax(0,1fr) 76px 34px 34px;gap:6px;align-items:center;padding:5px 0;border-block-start:1px solid var(--line);min-block-size:40px}
+#next-columns-dialog .next-column-option label{display:flex;gap:8px;align-items:center}
+#next-columns-dialog .next-column-option input[type=number]{width:100%;height:30px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding-inline:5px}
+#next-columns-dialog .next-column-option input[type=checkbox]{accent-color:var(--accent)}
+#next-columns-dialog .next-column-option button{min-width:32px;height:30px;padding:0;border-radius:4px}
+#next-columns-dialog .next-columns-footer{display:flex;justify-content:space-between;margin-block-start:12px;gap:8px}
+#next-columns-dialog .next-column-summary:empty{display:none}
+@media (max-width:755px){html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] :is(.table-header,.download-row){padding-inline:7px;column-gap:7px}}
+html:not([data-interface-design="v2"]) #downloads-screen .next-extra-column{
+ overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-inline-size:0;color:var(--text);font-variant-numeric:tabular-nums;
+}
+html:not([data-interface-design="v2"]) #downloads-screen :is(.column-downloaded,.column-eta){text-align:end}
+html:not([data-interface-design="v2"]) #downloads-screen :is(.col-downloaded,.col-eta){text-align:end}
+#next-columns-dialog .next-columns-content{display:flex;flex-direction:column;max-block-size:calc(100dvh - 40px);min-block-size:0}
+#next-columns-dialog .next-column-settings{min-block-size:0;overflow:auto;scrollbar-gutter:stable;padding-inline-end:3px}
+#next-columns-dialog .next-columns-footer{flex:none}
+
+#next-clear-selection[hidden]{display:none!important}
+html:not([data-interface-design="v2"]) #downloads-screen .table-header .sort-head{text-transform:uppercase}
+#next-columns-dialog .next-columns-labels{flex:none;color:var(--muted);font-size:11px;min-block-size:24px;padding-block:2px;border-block-start:0}
+#next-columns-dialog .next-columns-labels span:last-child{grid-column:3/5;text-align:center}
+
+/* Optional custom widths can temporarily compress before the resize observer
+   hides columns. Preserve the controls and actual text size; truncate overflow
+   inside each optional track rather than allowing a stale header/value to
+   occupy neighbouring columns. Existing sort/resize focus rings remain visible. */
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] .table-header .sort-head{min-inline-size:0;overflow:hidden;text-overflow:ellipsis}
+html:not([data-interface-design="v2"]) #downloads-screen .table-wrap[data-next-customized="true"] .download-row>:is(.size-cell,.speed-cell,.status-cell,.progress-wrapper){min-inline-size:0;overflow:hidden;text-overflow:ellipsis}
+
+/* Persisted media collections use their own one-file-per-child presentation. */
+.media-group-toggle{min-width:0;display:flex;align-items:center;gap:6px;border:0;background:transparent;color:inherit;padding:0;text-align:start;font:inherit;cursor:pointer}
+.media-group-toggle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.media-group-toggle svg{width:14px;height:14px;flex:none}
+.media-group-toggle[aria-expanded=true] svg{transform:rotate(90deg)}
+.media-group-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.media-group-meta{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.15}
+.media-group-picked{display:inline}
+.media-group-progress{width:100%;height:5px;accent-color:var(--accent)}
+.media-group-progress[hidden]{display:none}
+.media-group-row .media-group-state{font-size:11px;white-space:nowrap}
+.media-group-child .file-text{padding-inline-start:5px}
+html[data-interface-design="v2"] .media-group-row .v2-package-title{padding-inline:6px}
+html[data-interface-design="v2"] #downloads-screen .media-group-row .v2-card-transfer{visibility:visible}

@@ -1,0 +1,5 @@
+0663d5e0cdaad2ca260e19c41998bbdb6465529d797b5a26a2c3438a81c07e71  assets/ywd-0.6.0-candidate/original-downloads.png
+4a90d77f956955f307691bbd6408be7398573a6cc092d70971da3c85106482eb  assets/ywd-0.6.0-candidate/v2-appearance.png
+8d0e88217c8927a2b322ff5b02fcb8bdd55667ae655dc4fa566e1f8a7ea3ccd1  assets/ywd-0.6.0-candidate/v2-downloads.png
+198468b8bfcabfd8b139156cc0da8505f338459f0dc075342e4d437bfb0035ec  assets/ywd-0.6.0-candidate/v2-licensed-media-completed.png
+9b0c23e3095aab08cc129007dcd347718e4cbddcd1e9b4d4bca139c7d1592da0  assets/ywd-0.6.0-candidate/v2-queues.png

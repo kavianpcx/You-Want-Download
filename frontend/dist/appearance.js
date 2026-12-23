@@ -35,10 +35,23 @@
   window.ywdAppearance = {
     syncNative: (api) => Promise.all([api?.SetCompanionTheme?.(saved.theme),api?.SetDownloadNoticeLanguage?.(saved.language),api?.SetCompanionLanguage?.(saved.language)]),
     dirty: () => prefs.theme !== saved.theme || prefs.language !== saved.language,
-    commit: () => {
-      if (!window.ywdAppearance.dirty()) return;
-      localStorage.setItem(prefKey, JSON.stringify(prefs));
-      saved = {...prefs};
+    themeDirty: () => prefs.theme !== saved.theme,
+    languageDirty: () => prefs.language !== saved.language,
+    committedTheme: () => saved.theme,
+    commit: (scope='all') => {
+      const next = {...saved};
+      if(scope==='all'||scope==='theme')next.theme=prefs.theme;
+      if(scope==='all'||scope==='language')next.language=prefs.language;
+      if(next.theme===saved.theme&&next.language===saved.language)return;
+      localStorage.setItem(prefKey, JSON.stringify(next));
+      saved = next;
+      window.dispatchEvent(new Event('ywd-appearance-state'));
+    },
+    discardTheme: () => {
+      prefs.theme=saved.theme;
+      setFields(document.getElementById('appearance-settings'));
+      showTheme();
+      window.dispatchEvent(new Event('ywd-appearance-state'));
     },
     discard: () => {
       if (!window.ywdAppearance.dirty()) return;
@@ -46,6 +59,7 @@
       setFields(document.getElementById('appearance-settings'));
       showTheme();
       showLanguage();
+      window.dispatchEvent(new Event('ywd-appearance-state'));
     }
   };
 
@@ -67,6 +81,7 @@
         showLanguage();
       } else return;
       window.dispatchEvent(new Event('ywd-settings-draft'));
+      window.dispatchEvent(new Event('ywd-appearance-state'));
     });
   }, { once: true });
 })();

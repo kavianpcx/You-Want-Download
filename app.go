@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-var Version = "0.5.39"
+var Version = "0.6.0"
 
 const ReleasesURL = "https://github.com/kavianpcx/You-Want-Download/releases"
 
@@ -48,6 +48,12 @@ type App struct {
 	failureNotices    downloadFailureNotices
 	noticeLanguage    atomic.Pointer[string]
 	interfaceDesign   interfaceDesignState
+	media             mediaDraft
+	mini              miniModeState
+	presetMu          sync.Mutex
+	captureRecovered  atomic.Bool
+	mediaJobs         mediaJobState
+	mediaBatch        mediaBatchState
 }
 type AppState struct {
 	downloader.Snapshot
@@ -99,6 +105,12 @@ func (a *App) Startup(ctx context.Context) {
 	a.engine.SetOnChange(a.publishDownloads)
 	a.startupErr = a.engine.Init()
 	close(a.startupReady)
+	if a.startupErr == nil {
+		if a.recoverBrowserCaptures() == nil {
+			a.captureRecovered.Store(true)
+		}
+		a.startMediaJobs()
+	}
 	// History failures are reported through State/OpenHistory. Do not block
 	// the native window or replace the history file on failed initialization.
 }
@@ -139,6 +151,10 @@ func shouldHideForWindowClose(tray, enabled, exiting, updating bool) bool {
 	return tray && enabled && !exiting && !updating
 }
 func (a *App) Shutdown(_ context.Context) {
+	a.CancelMediaResolution()
+	a.CancelMediaComponentInstall()
+	a.cancelMediaBatchOnShutdown()
+	a.stopMediaJobs()
 	a.stopBootstrapHistory()
 	a.failureNotices.stop()
 	if a.stopTray != nil {

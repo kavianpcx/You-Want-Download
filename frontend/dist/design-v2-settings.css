@@ -704,13 +704,15 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-timel
 }
 
 /* Network clusters carry the icons; their controls have no second icon rail. */
-html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] :is(.v2-network-proxy-row,.setting-card:has(#settings-segments-auto),.setting-card:has(#settings-network-mode)){
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .setting-card.v2-network-proxy-row,
+html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .setting-card:is(:has(#settings-segments-auto),:has(#settings-network-mode)){
  grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto;column-gap:12px
 }
 html[data-interface-design=v2] #settings-screen .v2-network-proxy-row>.setting-info,
 html[data-interface-design=v2] #settings-screen .v2-network-proxy-row>:is(.setting-path,.v2-proxy-configured,.v2-proxy-feedback){grid-column:1 / -1}
 html[data-interface-design=v2] #settings-screen .setting-card.v2-network-proxy-row{row-gap:8px}
 html[data-interface-design=v2] #settings-screen .v2-network-proxy-row .v2-proxy-configured{margin-block:0}
+html[data-interface-design=v2] #settings-screen #v2-proxy-draft::placeholder{color:var(--v2-muted);opacity:1}
 html[data-interface-design=v2] #settings-screen .v2-proxy-feedback{margin-block:0;color:var(--v2-error,var(--v2-text));overflow-wrap:anywhere}
 html[data-interface-design=v2] #settings-screen .v2-proxy-feedback:empty{display:none}
 html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .network-controls{border:0;margin:0;padding-inline:0}
@@ -718,5 +720,85 @@ html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .netw
 @container settings-content (min-width:640px){
  html[data-interface-design=v2] #settings-screen .setting-card.v2-network-proxy-row>.setting-info{grid-column:1}
  html[data-interface-design=v2] #settings-screen .setting-card.v2-network-proxy-row>.setting-path{grid-column:2}
- html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .setting-card.v2-network-proxy-row{grid-template-columns:minmax(0,1fr) minmax(0,1.02fr)}
+ html[data-interface-design=v2] #settings-screen [data-setting-group=proxy] .setting-card.v2-network-proxy-row{grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr)}
+}
+
+/* Search results have explicit category context rather than an unrelated selected tab. */
+html[data-interface-design=v2] #settings-screen .v2-setting-result-label{font:600 15px/1.35 var(--v2-font);color:var(--v2-text);margin:12px 0 8px}
+html[data-interface-design=v2] #settings-screen .v2-settings-search-neutral.selected{background:transparent;color:var(--v2-secondary);box-shadow:none;border-color:transparent}
+html[data-interface-design=v2] #settings-screen .v2-settings-no-results{display:grid;justify-items:center;gap:12px}
+html[data-interface-design=v2] #settings-screen .v2-settings-no-results[hidden],.v2-switch-actions[hidden]{display:none}
+html[data-interface-design=v2] #settings-form .v2-setting-savebar-retry .save-settings{display:inline-flex}
+.appearance-choice .theme-committed-marker{color:var(--text);font-weight:550}
+.appearance-choice .theme-committed-marker[hidden]{display:none}
+.appearance-choice:has(input:checked){box-shadow:none}
+.v2-mini-window{background:var(--swatch-bg)}
+.v2-mini-rail{background:var(--swatch-rail,var(--swatch-bg))}
+.v2-mini-content{background:var(--swatch-surface,var(--swatch-bg))}
+html:not([data-interface-design=v2]) .appearance-swatch{inline-size:min(100%,104px);block-size:38px;background:var(--swatch-bg)}
+html:not([data-interface-design=v2]) .appearance-swatch::before{display:none}
+html:not([data-interface-design=v2]) .v2-mini-window{grid-template-rows:6px minmax(0,1fr)}
+html:not([data-interface-design=v2]) .v2-mini-content{gap:2px;padding:3px}
+html:not([data-interface-design=v2]) .v2-mini-rail{gap:2px;padding:3px}
+html:not([data-interface-design=v2]) .v2-mini-row{padding-block-end:0}
+html:not([data-interface-design=v2]) .v2-mini-control,.v2-mini-row i{block-size:3px}
+.appearance-choice .theme-preview-marker{font-weight:550;color:var(--accent)}
+.appearance-choice .theme-preview-marker[hidden]{display:none}
+
+/* The schedule is a scrollable form above a separate, non-overlapping
+   action footer. Reserve the actual footer height instead of painting a
+   sticky button bar over timeline or advanced controls. */
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel:not([hidden]){
+ display:flex;flex-direction:column;overflow:hidden;padding-block-end:8px;
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-schedule-scroll{
+ flex:1 1 auto;min-block-size:0;min-inline-size:0;overflow:auto;overscroll-behavior:contain;
+ scroll-padding-block:6px;scrollbar-gutter:stable;
+}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel #queue-schedule-actions:not([hidden]){
+ position:static;flex:0 0 auto;background:var(--v2-bg);padding:8px 0;margin-block:8px 0;
+ border-block-start:1px solid var(--v2-border);
+}
+
+/* Original: fit both compact design choices and the two theme rows in one
+   desktop viewport. Text retains its normal size; narrow windows scroll. */
+html:not([data-interface-design=v2]) #appearance-settings{
+ margin-block-start:4px;padding:12px;
+}
+html:not([data-interface-design=v2]) #v2-design-picker .v2-interface-options{
+ max-inline-size:780px;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:12px;margin-block-end:0
+}
+html:not([data-interface-design=v2]) #v2-design-picker .v2-design-option{
+ grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto;
+ gap:12px;align-items:center;padding:10px;border-radius:6px;
+}
+html:not([data-interface-design=v2]) #v2-design-picker .v2-design-art{block-size:64px}
+html:not([data-interface-design=v2]) #v2-design-picker .v2-design-info{gap:4px;padding:0}
+html:not([data-interface-design=v2]) #v2-design-picker .v2-design-option-heading strong{font-size:14px}
+html:not([data-interface-design=v2]) #v2-design-picker .v2-design-badges{margin-block-start:0}
+html:not([data-interface-design=v2]) #appearance-settings .appearance-choices{
+ grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));gap:12px;
+ max-inline-size:780px;
+}
+html:not([data-interface-design=v2]) #appearance-settings .appearance-choice{
+ grid-template-columns:104px minmax(0,1fr) auto;grid-template-areas:"swatch caption check";
+ align-items:center;gap:8px;padding:8px;border-radius:6px;min-block-size:66px
+}
+html:not([data-interface-design=v2]) #appearance-settings .appearance-choice>input{align-self:start;margin:0}
+html:not([data-interface-design=v2]) #appearance-settings .appearance-choice-caption{gap:2px}
+html:not([data-interface-design=v2]) #appearance-settings .appearance-choice-caption small{font-size:11px}
+html[data-interface-design=v2] #settings-screen .appearance-choices{gap:16px}
+@media(max-width:850px){
+ html:not([data-interface-design=v2]) #appearance-settings .appearance-choice{
+  grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"swatch check" "caption caption";
+ }
+}
+@media(max-width:1050px){
+ html:not([data-interface-design=v2]) #v2-design-picker .v2-interface-options{
+  grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr))
+ }
+ html:not([data-interface-design=v2]) #v2-design-picker .v2-design-option{
+  grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:8px;align-items:start
+ }
+ html:not([data-interface-design=v2]) #v2-design-picker .v2-design-art{block-size:52px}
 }

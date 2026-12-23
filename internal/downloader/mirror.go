@@ -101,10 +101,7 @@ func (e *Engine) downloadFromMirror(ctx context.Context, j *Job, s Settings) err
 		return err
 	}
 	defer clean()
-	var limiter *transferLimiter
-	if s.SpeedLimitKiB > 0 {
-		limiter = &transferLimiter{bytesPerSecond: int64(s.SpeedLimitKiB) * 1024}
-	}
+	limiter := newTransferLimiter(ctx, s.SpeedLimitKiB)
 	hash := sha256.New()
 	writer := io.MultiWriter(out, hash)
 	for i, p := range j.Parts {
@@ -184,7 +181,9 @@ func (e *Engine) downloadFromMirror(ctx context.Context, j *Job, s Settings) err
 	j.URL, j.Validator = j.MirrorURL, j.MirrorValidator
 	j.MirrorURL, j.MirrorValidator = "", ""
 	j.Downloaded, j.Speed = *total, 0
-	j.Verified, j.Status = true, "completed"
+	markVerifiedResult(j, hex.EncodeToString(hash.Sum(nil)))
+	j.Status = "completed"
+	markCompletedAt(j, time.Now())
 	e.recordTemporaryCleanupLocked(j)
 	if err = e.saveLocked(); err != nil {
 		delete(e.pendingCleanup, j.ID)

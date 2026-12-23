@@ -303,7 +303,7 @@ def main(exe, out, native_helper):
                 click(modal,'Select all visible',('CheckBox','Button'))
                 if queued:
                     click(modal,'Add to queue',('CheckBox','Button'))
-                press(modal,'Add selected to queue' if queued else 'Start selected now',20)
+                press(modal,('Add download to queue' if len(names)==1 else f'Add {len(names)} downloads to queue') if queued else ('Start download' if len(names)==1 else f'Start {len(names)} downloads'),20)
                 wait(lambda: not win32gui.IsWindow(modal.handle),'Native review stayed open after accepting the batch',25)
                 return wait(lambda: rows(names),'Batch rows did not persist',25)
             started=time.monotonic(); deadline=started+7200

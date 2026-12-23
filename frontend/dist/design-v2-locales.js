@@ -81,6 +81,21 @@
   "Resume all|ادامهٔ همه|Reanudar todo|Tümünü sürdür|استئناف الكل|Tout reprendre|Alle fortsetzen|すべて再開|모두 다시 시작|全部继续",
   "Ascending|صعودی|Ascendente|Artan|تصاعدي|Croissant|Aufsteigend|昇順|오름차순|升序",
   "Descending|نزولی|Descendente|Azalan|تنازلي|Décroissant|Absteigend|降順|내림차순|降序",
+  "{total} file|{total} فایل|{total} archivo|{total} dosya|ملف واحد|{total} fichier|{total} Datei|{total} ファイル|파일 {total}개|{total} 个文件",
+  "{total} matching file|{total} فایل مطابق|{total} archivo coincidente|{total} eşleşen dosya|ملف واحد مطابق|{total} fichier correspondant|{total} passende Datei|一致するファイル {total} 件|일치하는 파일 {total}개|{total} 个匹配文件",
+  "{total} files|{total} فایل|Archivos: {total}|{total} dosya|{total} ملفات|{total} fichiers|{total} Dateien|{total} ファイル|파일 {total}개|{total} 个文件",
+  "{total} matching files|{total} فایل مطابق|Archivos coincidentes: {total}|{total} eşleşen dosya|{total} ملفات مطابقة|{total} fichiers correspondants|{total} passende Dateien|一致するファイル {total} 件|일치하는 파일 {total}개|{total} 个匹配文件",
+  "{total} file transfer|{total} انتقال فایل|{total} transferencia|{total} dosya aktarımı|{total} عملية نقل ملف|{total} transfert de fichier|{total} Dateiübertragung|ファイル転送 {total} 件|파일 전송 {total}건|{total} 个文件传输",
+  "{total} file transfers|{total} انتقال فایل|{total} transferencias|{total} dosya aktarımı|{total} عمليات نقل ملفات|{total} transferts de fichiers|{total} Dateiübertragungen|ファイル転送 {total} 件|파일 전송 {total}건|{total} 个文件传输",
+  "{total} media output|{total} خروجی رسانه|{total} resultado multimedia|{total} medya çıktısı|{total} ناتج وسائط|{total} sortie média|{total} Medienausgabe|メディア出力 {total} 件|미디어 출력 {total}개|{total} 个媒体输出",
+  "{total} media outputs|{total} خروجی رسانه|{total} resultados multimedia|{total} medya çıktısı|{total} نواتج وسائط|{total} sorties média|{total} Medienausgaben|メディア出力 {total} 件|미디어 출력 {total}개|{total} 个媒体输出",
+  "{shown} of {total} parts shown|{shown} از {total} بخش نمایش داده شده|Se muestran {shown} de {total} partes|{total} parçadan {shown} gösteriliyor|عرض {shown} من {total} أجزاء|{shown} parties sur {total} affichées|{shown} von {total} Teilen angezeigt|{total} パート中 {shown} 件表示|{total}개 중 {shown}개 표시|显示 {total} 个分卷中的 {shown} 个",
+  "{total} completed overall|در مجموع {total} تکمیل‌شده|{total} completados en total|Toplam {total} tamamlandı|{total} مكتملة إجمالاً|{total} terminés au total|Insgesamt {total} abgeschlossen|合計 {total} 件完了|총 {total}개 완료|共 {total} 个已完成",
+  "{total} completed|{total} تکمیل‌شده|Completados: {total}|{total} tamamlandı|{total} مكتملة|{total} terminés|{total} abgeschlossen|完了 {total} 件|완료 {total}개|{total} 个已完成",
+  "{total} selected|{total} انتخاب‌شده|Seleccionados: {total}|{total} seçili|{total} محددة|{total} sélectionnés|{total} ausgewählt|{total} 件選択|{total}개 선택|已选择 {total} 项",
+  "Clear selection|پاک کردن انتخاب|Borrar selección|Seçimi temizle|مسح التحديد|Effacer la sélection|Auswahl aufheben|選択を解除|선택 해제|清除选择",
+  "Archive package|بستهٔ فشرده|Paquete de archivos|Arşiv paketi|حزمة الأرشيف|Paquet d’archives|Archivpaket|アーカイブパッケージ|압축 패키지|压缩包",
+  "Waiting to start|در انتظار شروع|Esperando inicio|Başlamayı bekliyor|بانتظار البدء|En attente de démarrage|Wartet auf Start|開始待ち|시작 대기|等待开始",
   "{total} downloads|{total} دانلود|Descargas: {total}|{total} indirme|التنزيلات: {total}|Téléchargements : {total}|Downloads: {total}|ダウンロード {total} 件|다운로드 {total}개|下载 {total} 项",
   "Time left|زمان باقی‌مانده|Tiempo restante|Kalan süre|الوقت المتبقي|Temps restant|Verbleibend|残り時間|남은 시간|剩余时间",
   "{total} downloads · {active} active · {queued} queued|{total} دانلود · {active} فعال · {queued} در صف|Descargas: {total} · Activas: {active} · En cola: {queued}|{total} indirme · {active} etkin · {queued} kuyrukta|التنزيلات: {total} · النشطة: {active} · في الانتظار: {queued}|Téléchargements : {total} · Actifs : {active} · En attente : {queued}|Downloads: {total} · Aktiv: {active} · Wartend: {queued}|ダウンロード {total} 件 · 実行中 {active} 件 · 待機中 {queued} 件|다운로드 {total}개 · 진행 중 {active}개 · 대기 중 {queued}개|下载 {total} 项 · 进行中 {active} 项 · 排队中 {queued} 项",
@@ -374,5 +389,17 @@
   ['Advanced','پیشرفته','Avanzado','Gelişmiş','متقدم','Avancé','Erweitert','詳細設定','고급','高级']
  ];
  for(const row of inspectorCopy)row.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(row[0],value));
+ const nextColumnsCopy=[
+  ['hidden by filters','پنهان با فیلترها','ocultos por filtros','filtrelerle gizli','مخفية بالفلاتر','masqués par les filtres','durch Filter verborgen','フィルターで非表示','필터로 숨겨짐','被筛选隐藏'],
+  ['Table columns','ستون‌های جدول','Columnas de tabla','Tablo sütunları','أعمدة الجدول','Colonnes du tableau','Tabellenspalten','表の列','표 열','表格列'],
+  ['Customize table columns','تنظیم ستون‌های جدول','Personalizar columnas de tabla','Tablo sütunlarını özelleştir','تخصيص أعمدة الجدول','Personnaliser les colonnes','Tabellenspalten anpassen','表の列をカスタマイズ','표 열 사용자 지정','自定义表格列'],
+  ['Date added','تاریخ افزودن','Fecha de añadido','Eklenme tarihi','تاريخ الإضافة','Date d’ajout','Hinzugefügt am','追加日','추가 날짜','添加日期'],
+  ['Date completed','تاریخ تکمیل','Fecha de finalización','Tamamlanma tarihi','تاريخ الاكتمال','Date de fin','Abgeschlossen am','完了日','완료 날짜','完成日期'],
+  ['Expected SHA-256 matched','SHA-256 مورد انتظار مطابقت داشت','SHA-256 esperado coincide','Beklenen SHA-256 eşleşti','تطابقت SHA-256 المتوقعة','SHA-256 attendu correspondant','Erwartete SHA-256 stimmt überein','期待される SHA-256 と一致','예상 SHA-256 일치','预期 SHA-256 匹配'],
+  ['Expected SHA-256 did not match','SHA-256 مورد انتظار مطابقت نداشت','SHA-256 esperado no coincide','Beklenen SHA-256 eşleşmedi','لم تتطابق SHA-256 المتوقعة','SHA-256 attendu non correspondant','Erwartete SHA-256 stimmt nicht überein','期待される SHA-256 と不一致','예상 SHA-256 불일치','预期 SHA-256 不匹配'],
+  ['Calculated SHA-256','SHA-256 محاسبه‌شده','SHA-256 calculado','Hesaplanan SHA-256','SHA-256 المحسوبة','SHA-256 calculé','Berechnete SHA-256','計算済み SHA-256','계산된 SHA-256','计算的 SHA-256'],
+  ['Expected SHA-256','SHA-256 مورد انتظار','SHA-256 esperado','Beklenen SHA-256','SHA-256 المتوقعة','SHA-256 attendu','Erwartete SHA-256','期待される SHA-256','예상 SHA-256','预期 SHA-256']
+ ];
+ for(const row of nextColumnsCopy)row.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(row[0],value));
  window.ywdDesignV2LocaleCopy=Object.freeze(catalogs);
 })();

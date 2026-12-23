@@ -106,7 +106,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=BASE/'fr
         pack.get_by_role('button',name='Ubuntu Offline Image',exact=True).click()
         expect(page.locator('[data-id="linux-1"]')).to_be_visible()
         assert page.locator('[data-id="linux-1"]').evaluate('el => el.offsetHeight')==40
-        assert page.locator('[data-id="older"]').evaluate('el => el.offsetHeight')==64
+        assert page.locator('[data-id="older"]').evaluate('el => el.offsetHeight')==58
         assert page.locator('#download-list .download-row').count()<90
         page.locator('[data-id="linux-1"]').click()
         expect(page.locator('#details')).to_be_visible()

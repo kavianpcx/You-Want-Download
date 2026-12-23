@@ -172,7 +172,7 @@ def themed_notice_stack(page, base):
     assert card.bounding_box()['y']+card.bounding_box()['height'] < toast.bounding_box()['y']
     expect(page.locator('#search')).to_be_focused()
     assert card.evaluate("e=>getComputedStyle(e).borderInlineStartColor") == 'rgb(255, 146, 197)'
-    assert toast.evaluate("e=>getComputedStyle(e).backgroundColor") == 'rgb(56, 27, 49)'
+    assert toast.evaluate("e=>getComputedStyle(e).backgroundColor") == 'rgb(48, 38, 50)'
     assert toast.evaluate("e=>getComputedStyle(e).pointerEvents") == 'none'
     assert card.evaluate("e=>getComputedStyle(e).pointerEvents") == 'auto'
     expect(toast).not_to_be_visible(timeout=3400)

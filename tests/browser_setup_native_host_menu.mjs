@@ -13,15 +13,16 @@ let onClick, onInstall, respond, currentBadge='';
 globalThis.chrome = {
   runtime: {
     onInstalled:{addListener:fn=>{onInstall=fn}},
+    onStartup:{addListener:()=>{}},
     onMessage:{addListener:()=>{}},
     sendNativeMessage:async (...args)=>{native.push(args);return respond()},
   },
   contextMenus:{
     removeAll:fn=>fn(),
-    create:item=>{menus.push(item)},
+    create:(item,done)=>{menus.push(item);done()},
     onClicked:{addListener:fn=>{onClick=fn}},
   },
-  storage:{local:{get:async()=>({})}},
+  storage:{local:{get:async()=>({}),set:async()=>{}}},
   action:{
     onClicked:{addListener:()=>{}},
     getBadgeText:async()=>currentBadge,

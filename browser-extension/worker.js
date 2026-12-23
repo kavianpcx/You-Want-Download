@@ -1,7 +1,12 @@
-import { collectLinks, isInlineLink, isInlineDirectFile, isInterceptableDirectClick, MAX_LINKS, MAX_SELECTION } from './links.js';
+import { collectLinks, isInlineLink, isInlineDirectFile, isInterceptableDirectClick, isCaptureCandidate, MAX_LINKS, MAX_SELECTION } from './links.js';
 
 const popupMenu = 'toggle-ywd-selection-popup';
 const bubbleKey = 'ywd-selection-popup';
+const captureKey = 'ywd-capture-mode';
+const captureModes={'capture-mode-ask':'ask','capture-mode-automatic':'automatic','capture-mode-browser':'browser'};
+const captureLabels={'ask':'Ask before downloading','automatic':'Download automatically','browser':'Use browser download manager'};
+const modeOf=value=>Object.values(captureModes).includes(value)?value:'ask';
+const selectedMode=settings=>settings[captureKey]===undefined&&settings[bubbleKey]===false?'browser':modeOf(settings[captureKey]);
 const directMenu = 'download-direct-ywd';
 const testHostMenu = 'test-ywd-native-host';
 const artifactReviewMenu = 'review-ywd-known-artifact';
@@ -14,6 +19,7 @@ async function supportsArtifactReview() {
 
 const selectionMenu = 'send-to-you-want-download';
 const pageMenu = 'review-ywd-page-files';
+const mediaPageMenu = 'review-ywd-media-page';
 const webPages = ['http://*/*', 'https://*/*'];
 const nativeHost = 'com.you_want_download.browser';
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -46,12 +52,21 @@ function registerBrowserMenus() {
       targetUrlPatterns: webPages}),
     ensureMenu({id: pageMenu, title: 'Review file links on this page', contexts: ['page'],
       documentUrlPatterns: webPages}),
+    ensureMenu({id: mediaPageMenu, title: 'Review media from this page in You Want Download…',
+      contexts: ['page', 'video', 'audio'], documentUrlPatterns: webPages}),
     ensureMenu({id: testHostMenu, title: 'Test desktop connection', contexts: ['action']}),
     chrome.storage.local.get(bubbleKey).catch(() => ({})).then(settings => ensureMenu({
       id: popupMenu, title: 'Show logo when selecting links', contexts: ['action'],
       type: 'checkbox', checked: settings[bubbleKey] !== false
     }))
   ];
+  checks.push(chrome.storage.local.get([captureKey,bubbleKey]).catch(()=>({})).then(async settings=>{
+    // Prior releases coupled the popup opt-out to direct click interception.
+    // Preserve that explicit user's opt-out across upgrade, while a new
+    // profile defaults to Ask. After migration the two controls are independent.
+    if(settings[captureKey]===undefined)await chrome.storage.local.set({[captureKey]:selectedMode(settings)});
+    return Promise.all(Object.entries(captureModes).map(([id,mode])=>ensureMenu({id,title:captureLabels[mode],contexts:['action'],type:'radio',checked:selectedMode(settings)===mode}))).then(results=>results.every(Boolean));
+  }));
   checks.push(supportsArtifactReview().then(supported => !supported || ensureMenu({
     id: artifactReviewMenu,title:'Review one published file…',contexts:['action']
   })));
@@ -123,6 +138,7 @@ const outcomeHint={
   'no-links':'No supported download links found. Select HTTP(S) links or right-click a direct file link.',
   'frame-restricted':'The browser blocked access to links in this frame. Right-click a direct link to send it, or copy its URL into the desktop app.',
   'rejected':'The desktop helper could not accept these links. Try one direct link or paste the links into the desktop app.',
+  'unconfirmed':'Desktop review could not be confirmed. Check You Want Download before sending again.',
   'unavailable':'Desktop review unavailable. Open You Want Download and try again. If needed, check Browser integration in Settings.',
 };
 
@@ -191,11 +207,15 @@ async function testNativeHost(tab) {
   } catch { /* Missing registration, disabled policy, or unavailable helper. */ }
   // Don't mask an existing per-tab direct-file review indicator.
   const current=await chrome.action.getBadgeText(scope).catch(()=>'');
-  if(current!=='ON') await chrome.action.setBadgeText({...scope,text:ok?'OK':'!'}).catch(()=>{});
+  if(current!=='ON'&&current!=='OFF') await chrome.action.setBadgeText({...scope,text:ok?'OK':'!'}).catch(()=>{});
   await chrome.action.setTitle({...scope,title:ok?'You Want Download: native host responded. Send a link to verify desktop review.':'You Want Download: connection test failed. Use Repair connection in Browser integration, then test again.'}).catch(()=>{});
 }
 
 chrome.contextMenus.onClicked.addListener(async (info,tab) => {
+  if (Object.hasOwn(captureModes,info.menuItemId)) {
+    if(info.checked===true)await chrome.storage.local.set({[captureKey]:captureModes[info.menuItemId]});
+    return;
+  }
   if (info.menuItemId === artifactReviewMenu) {
     if(await supportsArtifactReview()) await chrome.tabs.create({url:chrome.runtime.getURL('handoff-pair.html')}).catch(()=>{});
     return;
@@ -213,6 +233,20 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
     if (isDirectLink(info.linkUrl)) {
       await notifyContext(info,tab,await forwardLinks({links:[info.linkUrl]}));
     }
+    return;
+  }
+  if (info.menuItemId === mediaPageMenu) {
+    // Explicit user action only. Send the actual page URL, not a guessed
+    // stream URL (which could contain credentials or be protected). The
+    // desktop's common classifier resolves support and asks for confirmation.
+    // No browser request, player inspection, or automatic download occurs.
+    const url = info.pageUrl;
+    if (!isDirectLink(url)) {
+      await notifyContext(info,tab,{ok:false,reason:'no-links'});
+      return;
+    }
+    const requestId = crypto.randomUUID();
+    await notifyContext(info,tab,await forwardLinks({links:[url]},requestId));
     return;
   }
   if (info.menuItemId !== selectionMenu && info.menuItemId !== pageMenu) return;
@@ -253,105 +287,118 @@ chrome.contextMenus.onClicked.addListener(async (info,tab) => {
 });
 
 // The opt-in is scoped to one tab and origin, and never outlives the browser session.
-const tabKey = tabId => 'ywd-file-review-tab-' + tabId;
-const enableTitle = 'You Want Download: enable direct-file review on this tab';
+const tabKey = tabId => 'ywd-capture-paused-tab-' + tabId;
+const enableTitle = 'You Want Download: automatic direct-file capture (click to pause on this tab)';
 function tabOrigin(url) {
   try {
     const site = new URL(url);
     return /^https?:$/.test(site.protocol) && !site.username && !site.password ? site.origin : '';
   } catch { return ''; }
 }
-async function setInlineBadge(tabId, enabled, title = enableTitle) {
-  await chrome.action.setBadgeText({ tabId, text:enabled ? 'ON' : '' }).catch(() => {});
-  await chrome.action.setTitle({ tabId, title:enabled ? 'You Want Download: reviewing direct file clicks on this tab (click to turn off)' : title }).catch(() => {});
+async function setInlineBadge(tabId, paused, title = enableTitle) {
+  await chrome.action.setBadgeText({ tabId, text:paused ? 'OFF' : '' }).catch(() => {});
+  await chrome.action.setTitle({ tabId, title:paused ? 'You Want Download: capture paused on this tab (click to restore profile mode)' : title }).catch(() => {});
 }
-async function enableInline(tabId) {
-  await chrome.scripting.executeScript({ target:{tabId}, files:['selection-button.js'] });
-  const [result] = await chrome.scripting.executeScript({target:{tabId},func:startDirect});
-  return result?.result === true;
-}
-function startDirect() {
+function setDirectPaused(paused) {
   if (!globalThis.__ywdSelectionBubble) return false;
-  globalThis.__ywdDirectClicks=true;
+  globalThis.__ywdDirectClicks=!paused;
   return true;
 }
-function stopInline() {
-  const was=globalThis.__ywdDirectClicks===true;
-  globalThis.__ywdDirectClicks=false;
-  return was;
+async function applyTabPause(tabId,paused){
+  await chrome.scripting.executeScript({target:{tabId},files:['selection-button.js']});
+  const [result]=await chrome.scripting.executeScript({target:{tabId},func:setDirectPaused,args:[paused]});
+  return result?.result===true;
 }
-chrome.action.onClicked.addListener(async tab => {
-  const tabId=tab?.id, origin=tabOrigin(tab?.url);
-  if (!Number.isInteger(tabId) || !origin) return;
-  const key=tabKey(tabId);
-  try {
-    const [result] = await chrome.scripting.executeScript({ target:{tabId}, func:stopInline });
-    if (result?.result === true) {
-      await chrome.storage.session.remove(key);
-      await setInlineBadge(tabId,false);
+chrome.action.onClicked.addListener(async tab=>{
+  const id=tab?.id,origin=tabOrigin(tab?.url);
+  if(!Number.isInteger(id)||!origin)return;
+  const key=tabKey(id);
+  try{
+    const previous=(await chrome.storage.session.get(key))[key]===origin;
+    if(previous)await chrome.storage.session.remove(key);
+    else await chrome.storage.session.set({[key]:origin});
+    if(!await applyTabPause(id,!previous)){
+      // Preserve browser ownership if the page did not accept the setting.
+      await chrome.storage.session.set({[key]:origin});
+      await setInlineBadge(id,true);
       return;
     }
-    // Commit the user-authorized binding before activating the listener so
-    // the very first click cannot race a still-unwritten session preference.
-    await chrome.storage.session.set({[key]:origin});
-    const on=await enableInline(tabId);
-    if(!on) await chrome.storage.session.remove(key);
-    await setInlineBadge(tabId,on);
-  } catch {
-    await chrome.storage.session.remove(key).catch(() => {});
-    await setInlineBadge(tabId,false,'You Want Download: direct-file review is unavailable on this page');
-  }
+    await setInlineBadge(id,!previous);
+  }catch{await setInlineBadge(id,true,'You Want Download: automatic capture unavailable on this page');}
 });
-chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
-  const key=tabKey(tabId);
-  if (change.status === 'loading' || change.url) {
-    await setInlineBadge(tabId,false);
-    const active=(await chrome.storage.session.get(key).catch(() => ({})))[key];
-    if (active && active !== tabOrigin(change.url || tab?.url)) {
-      // Clear early on a cross-origin load, even if it is redirected again
-      // before reaching "complete". A missing URL is a conservative reset.
-      await chrome.storage.session.remove(key).catch(() => {});
-    }
-  }
-  if (change.status !== 'complete') return;
-  try {
-    const active=(await chrome.storage.session.get(key))[key];
-    if (!active) return;
-    if (active !== tabOrigin(tab?.url)) {
-      // Chrome revokes activeTab access on cross-origin navigation. A missing
-      // URL is also treated as a loss of authorization, never as approval.
-      await chrome.storage.session.remove(key);
-      return;
-    }
-    const on=await enableInline(tabId);
-    if (!on) await chrome.storage.session.remove(key);
-    await setInlineBadge(tabId,on);
-  } catch {
-    await chrome.storage.session.remove(key).catch(() => {});
-    await setInlineBadge(tabId,false);
-  }
+chrome.tabs.onUpdated.addListener(async (id,change,tab)=>{
+  const key=tabKey(id);
+  try{
+    const paused=(await chrome.storage.session.get(key))[key];
+    if(paused&&paused!==tabOrigin(change.url||tab?.url)){await chrome.storage.session.remove(key);await setInlineBadge(id,false);return;}
+    if(change.status==='complete'&&paused){await applyTabPause(id,true);await setInlineBadge(id,true);}
+  }catch{/* No access to browser-restricted page. */}
 });
-chrome.tabs.onRemoved.addListener(tabId => {
-  chrome.storage.session.remove(tabKey(tabId)).catch(() => {});
-});
+chrome.tabs.onRemoved.addListener(id=>{chrome.storage.session.remove(tabKey(id)).catch(()=>{});});
+
+// A submitted request may have been accepted even when its native reply is
+// lost. Retry exactly once with the same durable identity, then query state.
+// Only an authoritative browser terminal state or absent helper before any
+// submission permits the explicit browser fallback button.
+async function captureMessage(id,mode,url,length,etag,mime,attachment){
+ const packet={capture:{id,mode,url,length,etag,mime,attachment}};
+ const decode=reply=>{
+  if(reply?.captureId&&reply.captureId!==id){
+    // Native store can safely coalesce a new gesture with the exact same
+    // actively pending URL. Only a valid canonical active ID may replace
+    // this ID; a mismatched terminal response grants no fallback authority.
+    if(uuidV4.test(reply.captureId)&&['pending','accepting'].includes(reply.captureState))return {ok:true,state:reply.captureState,id:reply.captureId};
+    return {ok:false,state:'unconfirmed'};
+  }
+  if(['pending','accepting','desktop','browser','cancelled'].includes(reply?.captureState))
+    return {ok:reply.captureState!=='browser'&&reply.captureState!=='cancelled',state:reply.captureState};
+  return {ok:false,state:'unconfirmed'};
+ };
+ try{
+  const first=decode(await nativeMessage(packet));
+  if(first.state!=='unconfirmed')return first;
+ }catch(error){
+  if(/^(?:Specified native messaging host not found|Access to the specified native messaging host is forbidden)\.?$/i.test(error?.message||''))return {ok:false,state:'browser'};
+ }
+ try{const retry=decode(await nativeMessage(packet));if(retry.state!=='unconfirmed')return retry;}catch{}
+ try{return decode(await nativeMessage({capture:{id,action:'status'}}));}catch{return {ok:false,state:'unconfirmed'};}
+}
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
-  if (!['ywd-inline-review','ywd-inline-click'].includes(message?.type) || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
+  if(['ywd-capture-status','ywd-capture-release'].includes(message?.type)){
+    if(sender.id!==chrome.runtime.id||sender.frameId!==0||!Number.isInteger(sender.tab?.id)||
+       !uuidV4.test(message.id||'')||!isCaptureCandidate(message.url,sender.url))return false;
+    nativeMessage({capture:{id:message.id,action:message.type==='ywd-capture-release'?'release':'status'}}).then(result=>{
+      const state=result?.captureId&&result.captureId!==message.id?'unconfirmed':result?.captureState;
+      reply({state:['pending','accepting','desktop','browser','cancelled'].includes(state)?state:'unconfirmed'});
+    },()=>reply({state:'unconfirmed'}));
+    return true;
+  }
+  if(message?.type==='ywd-capture'){
+    if(sender.id!==chrome.runtime.id||sender.frameId!==0||!Number.isInteger(sender.tab?.id)||
+       !uuidV4.test(message.id||'')||!isCaptureCandidate(message.url,sender.url)||!isInterceptableDirectClick(message.url)||
+       !Number.isSafeInteger(message.length)||message.length<=0||
+       typeof message.attachment!=='boolean'||typeof message.mime!=='string'||(message.mime===''?!message.attachment:!/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i.test(message.mime))||
+       message.etag!==''&&(typeof message.etag!=='string'||!/^"[!#-~]{1,253}"$/.test(message.etag)))return false;
+    (async()=>{
+      const mode=selectedMode(await chrome.storage.local.get([captureKey,bubbleKey]));
+      const paused=(await chrome.storage.session.get(tabKey(sender.tab.id)))[tabKey(sender.tab.id)]===tabOrigin(sender.url);
+      if(mode==='browser'||paused||mode!==message.mode)return {ok:false,state:'browser'};
+      return captureMessage(message.id,mode,message.url,message.length,message.etag,message.mime,message.attachment);
+    })().then(reply,()=>reply({ok:false,state:'unconfirmed'}));
+    return true;
+  }
+  if (!['ywd-inline-review'].includes(message?.type) || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
       !Number.isInteger(sender.tab?.id) || !/^https?:\/\//i.test(sender.url || '') ||
       !Array.isArray(message.links) || !message.links.length || message.links.length > MAX_LINKS ||
       !message.links.every(isInlineLink)) return false;
-  const direct=message.type==='ywd-inline-click';
-  if(direct && (message.links.length!==1 || !isInterceptableDirectClick(message.links[0]) ||
-      typeof message.requestId!=='string' || !uuidV4.test(message.requestId))) return false;
+
   const links = [...new Set(message.links)];
   const send = async () => {
     if ((await chrome.storage.local.get(bubbleKey))[bubbleKey] === false) {
       return {ok:false, reason:'disabled'};
     }
-    if(direct && (await chrome.storage.session.get(tabKey(sender.tab.id)))[tabKey(sender.tab.id)]!==tabOrigin(sender.url)) {
-      return {ok:false,reason:'disabled'};
-    }
-    return forwardLinks(collectLinks(links),direct?message.requestId:undefined);
+    return forwardLinks(collectLinks(links));
   };
-  send().then(reply, () => reply({ok:false,reason:direct?'unconfirmed':'unavailable'}));
+  send().then(reply, () => reply({ok:false,reason:'unavailable'}));
   return true;
 });

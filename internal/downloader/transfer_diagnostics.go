@@ -4,21 +4,25 @@ import (
 	"io"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // TransferDiagnostics describes only the current engine attempt. It does not
 // include bytes buffered or discarded by the transport, TLS overhead, TCP
 // retransmissions, or previous attempts persisted before restart.
 type TransferDiagnostics struct {
-	ConfiguredMax      int   `json:"configuredMax"`
-	ActiveHTTPRequests int64 `json:"activeHttpRequests"`
-	PeakHTTPRequests   int64 `json:"peakHttpRequests"`
-	BodyBytesRead      int64 `json:"bodyBytesRead"`
-	RetryBodyBytesRead int64 `json:"retryBodyBytesRead"`
+	AppliedSpeedLimitKiB int   `json:"appliedSpeedLimitKiB"`
+	ConfiguredMax        int   `json:"configuredMax"`
+	ActiveHTTPRequests   int64 `json:"activeHttpRequests"`
+	PeakHTTPRequests     int64 `json:"peakHttpRequests"`
+	BodyBytesRead        int64 `json:"bodyBytesRead"`
+	RetryBodyBytesRead   int64 `json:"retryBodyBytesRead"`
 }
 
 type transferMeter struct {
+	schedule                            TrafficSchedule
 	configuredMax                       int
+	appliedSpeedLimitKiB                int
 	active, peak, payload, retryPayload atomic.Int64
 }
 type transferMeterKey struct{}
@@ -28,7 +32,7 @@ func (m *transferMeter) snapshot() *TransferDiagnostics {
 	if m == nil {
 		return nil
 	}
-	return &TransferDiagnostics{m.configuredMax, m.active.Load(), m.peak.Load(), m.payload.Load(), m.retryPayload.Load()}
+	return &TransferDiagnostics{ConfiguredMax: m.configuredMax, ActiveHTTPRequests: m.active.Load(), PeakHTTPRequests: m.peak.Load(), BodyBytesRead: m.payload.Load(), RetryBodyBytesRead: m.retryPayload.Load(), AppliedSpeedLimitKiB: stricterSpeed(m.appliedSpeedLimitKiB, m.schedule.speedAt(time.Now()))}
 }
 func (m *transferMeter) begin() {
 	n := m.active.Add(1)

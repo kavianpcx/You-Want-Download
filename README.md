@@ -12,32 +12,69 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
+> **v0.6.0 verified build:** Exact candidate `0e85d596` passed all 15 package/functional/UI checks and both authorized-source checks. Public availability is shown on the [release page](https://github.com/kavianpcx/You-Want-Download/releases/latest). [Release notes and limitations](docs/release-0.6.0.md).
+
 ## Two interfaces, one download manager
 
 **Original remains the default for new installations.** Your current interface choice is preserved. To try Version 2, open **Settings > Appearance > Version 2 > Apply and restart**. To switch back, choose **Original** in the same selector and apply the change. Both interfaces use the same download history, queues, and settings.
 
 Version 2 has a compact Downloads toolbar, an adaptive Details panel, and a queue workspace that keeps files and scheduling accessible at small window sizes. The optional browser extension opens the independent native **Import from browser** window directly.
 
-## Windows screenshots (v0.5.39)
+## Windows screenshots — v0.6.0 verified build
+
+Genuine native Windows captures from exact verified build [`0e85d59`](https://github.com/kavianpcx/You-Want-Download/actions/runs/51225725214), using a disposable QA library. All named CI jobs passed; screenshots do not prove every workflow, environment, or source.
+
+| Original: Downloads | Premium Version 2: Downloads |
+| --- | --- |
+| ![Original compact download table](assets/ywd-0.6.0/original-downloads.png) | ![Premium Version 2 download list](assets/ywd-0.6.0/v2-downloads.png) |
+
+| Queue timeline and settings | Interface and six-theme gallery |
+| --- | --- |
+| ![Queue scheduling](assets/ywd-0.6.0/v2-queues.png) | ![Theme and interface selector](assets/ywd-0.6.0/v2-appearance.png) |
+
+A genuine authorized media transfer completed from the [Wikimedia Commons Big Buck Bunny clip](https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv), © Blender Foundation, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The candidate verified the publisher SHA-1 and independently computed SHA-256. This is proof of one verified source, not a universal media-provider claim.
+
+![Completed licensed media file in Premium Version 2](assets/ywd-0.6.0/v2-licensed-media-completed.png)
+
+| Inline Smart Add URL (Original) | Inline Smart Add URL (Premium V2) |
+| --- | --- |
+| ![Original media review](assets/ywd-0.6.0/original-media-inline.png) | ![Premium V2 media review](assets/ywd-0.6.0/v2-media-inline.png) |
+
+![Processed output history](assets/ywd-0.6.0/v2-media-history.png)
+
+### v0.6.0 features and scope
+
+- Optional Media workspace and Smart Add URL use a common link classification and explicit review path. Supported source formats are verified before admission; optional trusted tools are separate from base installation. Protected media, universal service support, arbitrary subtitles and live recording are not advertised. Spotify is recognized without protected audio extraction; provider playlists and scheduled media jobs are not universally supported. Actual original-byte download from the authorized Commons fixture and local generated audio/merge processing were verified; other providers remain source-specific.
+- Virtual collections, tags and supported direct-download rules organize records without moving or deleting user files. Batch media review shows inspected items, selected items and source limits explicitly.
+- Four traffic modes, real priority scheduling, per-file limits, weekly scheduling, configurable Original columns/toolbar, and optional Mini Mode. A traffic profile is not a system-wide bandwidth quota or gaming latency optimizer.
+- Eligible browser link clicks can open one native desktop confirmation by default. Explicit Automatic or Browser-only interception preferences are available; opaque or unsupported requests retain a safe fallback. Browser-specific installation restrictions still apply.
+
+## Historical Windows screenshots (v0.5.39)
+
+| Original appearance | Premium V2 downloads |
+| --- | --- |
+| ![Original appearance](assets/ywd-0.5.39/original-appearance.webp) | ![Premium V2 downloads](assets/ywd-0.5.39/v2-downloads.webp) |
+
+## Historical Windows screenshots (v0.5.38)
 
 | Original: Appearance | Version 2: Downloads |
 | --- | --- |
-| ![Original: Appearance](assets/ywd-0.5.39/original-appearance.webp) | ![Version 2: Downloads](assets/ywd-0.5.39/v2-downloads.webp) |
+| ![Original: Appearance](assets/nova-0.5.38/original-appearance.webp) | ![Version 2: Downloads](assets/nova-0.5.38/v2-downloads.webp) |
 
 <details>
 <summary>More captures from the published Windows build</summary>
 
 | Expanded archive and Details | Queues and scheduling |
 | --- | --- |
-| ![Expanded archive and Details](assets/ywd-0.5.39/v2-details.webp) | ![Queues and scheduling](assets/ywd-0.5.39/v2-queues.webp) |
+| ![Expanded archive and Details](assets/nova-0.5.38/v2-details.webp) | ![Queues and scheduling](assets/nova-0.5.38/v2-queues.webp) |
 
 | Native browser import | Compact Downloads at 800×560 |
 | --- | --- |
-| ![Native browser import](assets/ywd-0.5.39/v2-import.webp) | ![Compact Downloads at 800×560](assets/ywd-0.5.39/v2-compact.webp) |
+| ![Native browser import](assets/nova-0.5.38/v2-import.webp) | ![Compact Downloads at 800×560](assets/nova-0.5.38/v2-compact.webp) |
 
 | Version 2: six themes and interface selector | Updates |
 | --- | --- |
-| ![Version 2: six themes and interface selector](assets/ywd-0.5.39/v2-settings.webp) | ![Updates](assets/ywd-0.5.39/v2-updates.webp) |
+| ![Version 2: six themes and interface selector](assets/nova-0.5.38/v2-settings.webp) | ![Updates](assets/nova-0.5.38/v2-updates.webp) |
 
 </details>
 

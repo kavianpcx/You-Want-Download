@@ -167,19 +167,19 @@ def run(base):
         mode.evaluate("(select)=>{select.value='combine';select.dispatchEvent(new Event('change',{bubbles:true}))}")
         page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.networkMode==='combine')")
         proxy.fill('https://localhost:1151')
-        page.get_by_role('button',name='Apply',exact=True).click()
+        page.get_by_role('button',name='Apply proxy',exact=True).click()
         expect(page.get_by_text('Select System default routing before applying a proxy.')).to_be_visible()
         assert mode.input_value() == 'combine'
         assert page.locator('#settings-proxy').input_value() == ''
         mode.evaluate("(select)=>{select.value='system';select.dispatchEvent(new Event('change',{bubbles:true}))}")
         expect(page.locator('#network-controls')).to_be_hidden()
         proxy.fill('http://placeholder-user:placeholder-secret@localhost:1151')
-        page.get_by_role('button',name='Apply',exact=True).click()
+        page.get_by_role('button',name='Apply proxy',exact=True).click()
         expect(page.get_by_text('Enter an HTTP, HTTPS or SOCKS5 URL without credentials.')).to_be_visible()
         assert not page.evaluate("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.proxyUrl?.includes('@'))")
         proxy.fill('https://localhost:1151')
         assert page.locator('#settings-proxy').input_value() == ''
-        page.get_by_role('button',name='Apply',exact=True).click()
+        page.get_by_role('button',name='Apply proxy',exact=True).click()
         page.wait_for_function("()=>fixture.calls.some(([op,s])=>op==='save-settings'&&s.proxyUrl==='https://localhost:1151')")
         page.get_by_role('searchbox',name='Search settings').fill('zz genuine no results zz')
         expect(page.get_by_text('No settings found')).to_be_visible()

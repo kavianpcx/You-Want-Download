@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/kavianpcx/You-Want-Download/internal/browsersetup"
+	"github.com/kavianpcx/You-Want-Download/internal/startup"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -51,6 +52,9 @@ func refreshPreparedBrowserExtension() {
 	}
 	helper, _ := browserSetupAssets.ReadFile("browser-setup-payload/ywd-browser-host.exe")
 	_, _ = browsersetup.RefreshPrepared(root, source, helper)
+	if _, err := browsersetup.VerifyChromiumHost(root); err == nil {
+		_ = startup.RecordBrowserLaunch(Version)
+	}
 }
 
 func (a *App) BrowserSetupChoices() []browsersetup.Browser {
@@ -97,6 +101,9 @@ func (a *App) PrepareBrowserExtension(browser string) (browsersetup.Prepared, er
 	result.Directory, result.Page, result.Version = directory, page, version
 	if manifest != "" {
 		result.NativeHandoff = browsersetup.Register(browser, manifest) == nil
+		if result.NativeHandoff {
+			_ = startup.RecordBrowserLaunch(Version)
+		}
 	}
 	return result, nil
 }

@@ -1,0 +1,41 @@
+/* A compact presentation of the existing main Wails window, not a second app. */
+#mini-mode-panel[hidden]{display:none!important}
+html[data-mini-mode],html[data-mini-mode] body{min-width:0!important;min-height:0!important;height:100%;overflow:hidden!important}
+html[data-mini-mode] body>:not(.symbols):not(#mini-mode-panel){display:none!important}
+html[data-mini-mode] #mini-mode-panel{height:100%;display:flex;flex-direction:column;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:12px;line-height:1.35}
+#mini-mode-panel .mini-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px;border-bottom:1px solid var(--line);padding:4px 9px;background:var(--panel);--wails-draggable:drag;-webkit-app-region:drag}
+#mini-mode-panel .mini-title{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mini-mode-panel .mini-title strong{font-size:12px;font-weight:600;white-space:nowrap}
+#mini-mode-panel .mini-brand{width:24px;height:24px;flex-shrink:0;display:grid;place-items:center}
+#mini-mode-panel .mini-header-actions{display:flex;align-items:center;gap:5px;flex:none;--wails-draggable:no-drag;-webkit-app-region:no-drag}
+#mini-mode-panel .mini-header-actions button{height:30px;border:1px solid var(--line);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;gap:5px;background:var(--panel2);color:var(--text);padding:0 8px;white-space:nowrap;--wails-draggable:no-drag}
+#mini-mode-panel .mini-header-actions button svg{width:15px;height:15px}
+#mini-mode-panel .mini-header-actions .mini-icon{width:30px;padding:0}
+#mini-mode-panel .mini-icon[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+#mini-mode-panel .mini-content{display:flex;flex:1;min-height:0;flex-direction:column;gap:8px;padding:10px 12px;overflow:auto}
+#mini-mode-panel .mini-summary{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#mini-mode-panel .mini-summary>div{display:grid;gap:1px;min-width:0}
+#mini-mode-panel .mini-summary small,#mini-active,#mini-job-status,#mini-percent{font-size:11px;color:var(--muted)}
+#mini-speed{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+#mini-active{white-space:nowrap;font-variant-numeric:tabular-nums}
+#mini-mode-panel .mini-transfer{padding:9px 10px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
+#mini-mode-panel .mini-transfer[hidden]{display:none}
+#mini-mode-panel .mini-transfer-title{display:flex;align-items:baseline;gap:7px;justify-content:space-between}
+#mini-filename{font-weight:550;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mini-job-status{white-space:nowrap}
+#mini-mode-panel .mini-progress{display:flex;align-items:center;gap:7px;margin-top:8px}
+#mini-progress{height:5px;flex:1;min-width:0;border:0;border-radius:4px;background:var(--panel2);overflow:hidden;accent-color:var(--accent)}
+#mini-progress::-webkit-progress-bar{background:var(--panel2)}
+#mini-progress::-webkit-progress-value{background:var(--accent);border-radius:4px}
+#mini-progress[hidden]{display:none!important}
+#mini-percent{font-variant-numeric:tabular-nums}
+#mini-mode-panel .mini-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;min-height:28px}
+#mini-message{color:var(--muted);font-size:11px;min-width:0;overflow-wrap:anywhere}
+#mini-action{height:30px;padding-inline:9px;white-space:nowrap}
+#mini-action[hidden]{display:none!important}
+html[data-interface-design="v2"] #mini-mode-panel .mini-heading{background:var(--v2-bg);padding:5px 12px;min-height:40px}
+html[data-interface-design="v2"] #mini-mode-panel .mini-header-actions button{border-radius:7px}
+html[data-interface-design="v2"] #mini-mode-panel .mini-content{padding:10px 14px;gap:9px}
+html[data-interface-design="v2"] #mini-mode-panel .mini-transfer{border-radius:9px;background:var(--v2-surface);padding:10px 12px}
+html[data-interface-design="v2"] #mini-speed{font-size:24px;line-height:1.2}
+html[data-interface-design="v2"] #mini-mode-panel .mini-title strong{font-size:13px}

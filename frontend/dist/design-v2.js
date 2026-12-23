@@ -90,8 +90,12 @@
   const primaryNav=rail.querySelector('#navigation'), utilities=rail.querySelector('nav[aria-label="Preferences"]')||rail.querySelector('nav:last-of-type');
   const footer=rail.querySelector('.rail-bottom');
   queue.querySelector('svg use')?.setAttribute('href','#i-layers');
-  const workspaceNav=ui('div','v2-rail-workspace');workspaceNav.append(primaryNav,queueRegion);
-  const appNav=ui('div','v2-rail-utilities');appNav.append(utilities,footer);
+  const workspaceNav=ui('div','v2-rail-workspace');
+  const group=(caption,content)=>{const section=ui('section','next-nav-section');section.append(ui('h2','next-nav-caption',caption),content);return section};
+  const collectionButton=primaryNav.querySelector('[data-view="collections"]');
+  const collectionNav=ui('nav');collectionNav.setAttribute('aria-label','Collections');if(collectionButton)collectionNav.append(collectionButton);
+  workspaceNav.append(group('Downloads',primaryNav),group('Collections',collectionNav),group('Queues',queueRegion));
+  const appNav=ui('div','v2-rail-utilities');appNav.append(group('Tools',utilities),footer);
   rail.classList.add('v2-rail-shell');rail.append(workspaceNav,appNav);
   for(const [key,name] of [['all','v2-grid'],['downloading','download'],['completed','v2-done'],['updates','refresh']]){
    const symbol=rail.querySelector(`button[data-view="${key}"] svg use`);
@@ -175,6 +179,7 @@
   function searchFiles(value){switchView('all',()=>{
    // A global content match searches the entire library, not the last
    // file-type/filter scope used by the local download-list field.
+   window.ywdNextClearCollection?.();
    const filter=$('file-type-filter');filter.value='all';syncCustomSelect(filter);
    const field=$('search');field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));field.focus();
   })}
@@ -186,14 +191,15 @@
    const actions=legacy.filter(b=>!b.disabled).map(b=>{const label=b.querySelector('span')?.textContent||b.textContent.trim();return {label,group:b.closest('details')?.querySelector('summary span')?.textContent||'',available:()=>!b.disabled,run:()=>command(b.dataset.command)}});
    const extra=[['Open queues',()=>switchView('queue-overview')],['Create queue',()=>window.ywdDesignV2Queues?.create()]];
    for(const [label,run] of extra)actions.push({label,run});
-   result=actions.filter(a=>!key||match(a.label)||match(strings(a.label))||match(a.group));
+   actions.push(...(window.ywdNextCommands?.()||[]));
+   result=actions.filter(a=>!key||match(a.label)||match(strings(a.label))||(!a.userData&&match(window.ywdNextLocaleCopy?.[root.lang]?.get(a.label)))||match(a.group));
    if(key){const href=findURL(value.trim());if(href)result.unshift({label:'Open this link',detail:href,run:()=>openLink(href)});else result.push({label:'Match downloads',detail:value.trim(),run:()=>searchFiles(value.trim())});}
    at=0;list.replaceChildren();
    if(!result.length){list.append(ui('div','v2-no-commands','No matching commands'));return}
    result.forEach((entry,index)=>{
     const {label,detail,group}=entry;
     const item=ui('div','v2-command-row');item.id='v2-command-'+index;item.setAttribute('role','option');
-    item.append(ui('span','',label));
+    const caption=ui('span','',label);if(entry.userData)caption.setAttribute('data-no-translate','');item.append(caption);
     if(detail||group){const label2=ui('small','',detail||group);if(detail)label2.dir='auto';item.append(label2)}
     item.addEventListener('pointerdown',e=>e.preventDefault());
     item.addEventListener('click',()=>finish(entry));list.append(item);

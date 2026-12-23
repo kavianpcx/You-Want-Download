@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Send to You Want Download",
-  "description": "Review selected download links in You Want Download. Downloads start only after desktop confirmation.",
-  "version": "0.5.38",
+  "description": "Review eligible direct-file clicks and selected links in You Want Download. Choose ask, automatic, or browser-only capture.",
+  "version": "0.6.0",
   "icons": {
     "16": "appicon-16.png",
     "32": "appicon-32.png",
@@ -17,8 +17,13 @@
     "activeTab",
     "scripting"
   ],
-  "optional_permissions": ["downloads", "webRequest"],
-  "optional_host_permissions": ["https://*/*"],
+  "optional_permissions": [
+    "downloads",
+    "webRequest"
+  ],
+  "optional_host_permissions": [
+    "https://*/*"
+  ],
   "background": {
     "service_worker": "worker.js",
     "type": "module"
@@ -29,7 +34,7 @@
       "16": "appicon-16.png",
       "32": "appicon-32.png"
     },
-    "default_title": "You Want Download: click to enable direct-file review on this tab"
+    "default_title": "You Want Download: capture mode (click to pause on this tab, right-click for modes)"
   },
   "content_scripts": [
     {

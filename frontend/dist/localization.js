@@ -2,6 +2,115 @@
 (() => {
  'use strict';
  const fa = new Map(Object.entries({
+  "Media":"رسانه",
+  "Collections":"مجموعه‌ها",
+  "Waiting":"در انتظار",
+  "Media URL":"پیوند رسانه",
+  "Inspect link":"بررسی پیوند",
+  "Identifying link…":"در حال شناسایی پیوند…",
+  "Retrieving media information…":"در حال دریافت اطلاعات رسانه…",
+  "Source compatibility":"سازگاری منابع",
+  "Media source setup":"راه‌اندازی منبع رسانه",
+  "Choose installed extractor":"انتخاب ابزار استخراج نصب‌شده",
+  "Video + Audio":"ویدیو و صدا",
+  "Audio only":"فقط صدا",
+  "Video only":"فقط ویدیو",
+  "Media type":"نوع رسانه",
+  "Quality and format":"کیفیت و قالب",
+  "Download media":"دانلود رسانه",
+  "Open original source":"بازکردن منبع اصلی",
+  "Open in Spotify":"بازکردن در اسپاتیفای",
+  "Inspect collection instead":"بررسی کل مجموعه",
+  "Inspect item":"بررسی مورد",
+  "New collection":"مجموعهٔ جدید",
+  "Edit collection":"ویرایش مجموعه",
+  "Manual collection":"مجموعهٔ دستی",
+  "Smart collection":"مجموعهٔ هوشمند",
+  "View downloads":"نمایش دانلودها",
+  "Save collection":"ذخیرهٔ مجموعه",
+  "Delete collection":"حذف مجموعه",
+  "Add to collection":"افزودن به مجموعه",
+  "Add to collection…":"افزودن به مجموعه…",
+  "Remove from collection":"حذف از مجموعه",
+  "Show all downloads":"نمایش همهٔ دانلودها",
+  "Traffic mode":"حالت ترافیک",
+  "Balanced":"متعادل",
+  "Background":"پس‌زمینه",
+  "Focus one file":"تمرکز بر یک فایل",
+  "Download priority":"اولویت دانلود",
+  "Set priority…":"تنظیم اولویت…",
+  "High":"بالا",
+  "Normal":"عادی",
+  "Low":"پایین",
+  "Apply priority":"اعمال اولویت",
+  "Search commands or paste link":"جستجوی فرمان یا جای‌گذاری پیوند",
+  "Any status":"هر وضعیت",
+  "Filename or URL contains":"نام فایل یا پیوند شامل",
+  "Direct file found. Open regular Add URL to download without media inspection.":"فایل مستقیم یافت شد. برای دانلود معمولی، افزودن پیوند را باز کنید.",
+  "Inspection canceled.":"بررسی لغو شد.",
+  "Ready to inspect this link.":"آمادهٔ بررسی این پیوند.",
+  "Paste a media link to inspect its available formats.":"پیوند رسانه را وارد کنید تا قالب‌های موجود بررسی شوند.",
+  "Inspect a supported link and choose the media you are authorized to download.":"پیوند پشتیبانی‌شده را بررسی و رسانه‌ای را که مجاز به دانلود آن هستید انتخاب کنید.",
+  "Organize your library with manual or smart collections.":"کتابخانه را با مجموعه‌های دستی یا هوشمند سازمان‌دهی کنید.",
+  "Only the collection is removed. Downloads and their files remain.":"فقط مجموعه حذف می‌شود. دانلودها و فایل‌هایشان باقی می‌مانند.",
+  "Mini Mode":"حالت کوچک",
+  "Always on top":"همیشه روی پنجره‌ها",
+  "Restore main window":"بازگرداندن پنجرهٔ اصلی",
+  "Total download speed":"سرعت کل دانلود",
+  "Loading transfer summary…":"در حال دریافت خلاصهٔ انتقال…",
+  "No active or paused transfer.":"انتقال فعال یا متوقف‌شده‌ای نیست.",
+  "Size unknown":"حجم نامشخص",
+  "Selected paused download":"دانلود متوقف‌شدهٔ انتخابی",
+  "Recognition":"شناسایی",
+  "Installation":"نصب",
+  "Extension":"افزونه",
+  "Connection":"اتصال",
+  "Refresh browser status":"تازه‌سازی وضعیت مرورگر",
+  "Recognized":"شناخته‌شده",
+  "Detected":"شناسایی‌شده",
+  "Not detected":"شناسایی نشد",
+  "Detection unavailable":"شناسایی در دسترس نیست",
+  "Observed active":"فعال مشاهده شد",
+  "Recently verified":"اخیراً تأییدشده",
+  "Guided setup available":"راه‌اندازی راهنمایی‌شده در دسترس",
+  "Browser approval must be verified":"تأیید مرورگر باید بررسی شود",
+  "Connector registered; unverified":"اتصال‌دهنده ثبت شده؛ تأیید نشده",
+  "Signed package unavailable":"بستهٔ امضاشده در دسترس نیست",
+  "Setup unavailable":"راه‌اندازی در دسترس نیست",
+  "Manual route":"روش دستی",
+  "Manual preparation":"آماده‌سازی دستی",
+  "Optional media components":"اجزای اختیاری رسانه",
+  "Media presets":"تنظیمات آمادهٔ رسانه",
+  "New preset":"تنظیم آمادهٔ جدید",
+  "Save preset":"ذخیرهٔ تنظیم آماده",
+  "Use preset":"استفاده از تنظیم آماده",
+  "Set default":"تنظیم پیش‌فرض",
+  "Clear default":"پاک کردن پیش‌فرض",
+  "Smart rules":"قوانین هوشمند",
+  "New rule":"قانون جدید",
+  "Test rules":"آزمایش قوانین",
+  "Save rule":"ذخیرهٔ قانون",
+  "Confirm add to queue":"تأیید افزودن به صف",
+  "Confirm download with rules":"تأیید دانلود با قوانین",
+  "Maximum":"حداکثر",
+  "Custom":"سفارشی",
+  "Bandwidth and traffic modes":"پهنای باند و حالت‌های ترافیک",
+  "Background limits":"محدودیت‌های پس‌زمینه",
+  "Custom limits":"محدودیت‌های سفارشی",
+  "Download first":"دانلود در اولویت",
+  "Quality preference":"ترجیح کیفیت",
+  "Naming template (optional)":"قالب نام‌گذاری (اختیاری)",
+  "Per-file speed ceiling":"سقف سرعت هر فایل",
+  "Add tags…":"افزودن برچسب…",
+  "Import download":"وارد کردن دانلود",
+  "Download priority":"اولویت دانلود",
+  "Advanced download options":"تنظیمات پیشرفتهٔ دانلود",
+  "Choose destination, queue and priority, then confirm the download.":"مسیر، صف و اولویت را انتخاب و دانلود را تأیید کنید.",
+  "Confirm destination, queue and priority. Cancel leaves this download unstarted.":"مسیر، صف و اولویت را تأیید کنید. لغو کردن، دانلود را شروع نمی‌کند.",
+  "Use the saved download folders unless you choose another folder.":"از پوشه‌های ذخیره‌شده استفاده می‌شود، مگر اینکه پوشهٔ دیگری انتخاب کنید.",
+  "Use the source filename":"استفاده از نام فایل منبع",
+  "Expected SHA-256":"SHA-256 مورد انتظار",
+  "Per-file ceiling (KiB/s)":"سقف هر فایل (KiB/s)",
   "Retry pending":"در انتظار تلاش مجدد",
   'Duplicate download':'دانلود تکراری',
   'A selected link or filename already exists. Nothing was added.':'پیوند یا نام فایل از قبل وجود دارد. چیزی اضافه نشد.',
@@ -29,6 +138,9 @@
   'Active downloads pause; progress stays.':'دانلودهای فعال متوقف می‌شوند و پیشرفتشان حفظ می‌شود.',
   'Add downloads':'افزودن دانلودها',
   'Add from clipboard':'افزودن از کلیپ‌بورد',
+  'Add download to queue':'افزودن دانلود به صف',
+  'Start {n} downloads':'شروع {n} دانلود',
+  'Add {n} downloads to queue':'افزودن {n} دانلود به صف',
   'Add selected to queue':'افزودن موارد انتخابی به صف',
   'Add to queue':'افزودن به صف',
   'Add to queue…':'افزودن به صف…',
@@ -104,6 +216,16 @@
   'Classic':'کلاسیک',
   'Clear completed list':'پاک کردن فهرست دانلودهای کامل',
   'Clear schedule':'پاک کردن زمان‌بندی',
+  'Actions':'عملیات',
+  'Scheduling help':'راهنمای زمان‌بندی',
+  'Scheduled starts require the app to be open and awake.':'برای شروع زمان‌بندی‌شده، برنامه باید باز و دستگاه روشن باشد.',
+  'Saved schedule':'زمان‌بندی ذخیره شده',
+  'Unsaved schedule changes':'تغییرات ذخیره نشده زمان‌بندی',
+  'Choose a different stop time.':'زمان توقف دیگری انتخاب کنید.',
+  'Choose at least one weekday.':'حداقل یک روز هفته را انتخاب کنید.',
+  'Stop and clear schedule':'توقف و پاک کردن زمان‌بندی',
+  'Move download up':'انتقال دانلود به بالا',
+  'Move download down':'انتقال دانلود به پایین',
   'Clear selection':'لغو انتخاب‌ها',
   'Close':'بستن',
   'Close Add URLs':'بستن پنجرهٔ افزودن لینک‌ها',
@@ -526,9 +648,9 @@
   '#queue-selected-name','#queue-list','#assignment-queues','.queue-import-name',
   '.queue-import-reason','#queue-existing-list input','#network-adapters',
   '#details-title','#detail-name','#detail-path','#detail-url','#detail-error','#detail-routes',
-  '.paste-filename','.paste-url','.preview-tag',
+  '.paste-filename','.paste-url','.preview-tag','.file-name','.source-cell .link','.v2-review-identity .link','.column-queue','.column-source','.column-created','.column-completed',
  ].join(',');
- const uiAttrs=['aria-label','title','placeholder'];
+ const uiAttrs=['aria-label','title','placeholder','alt'];
  const textMemory=new WeakMap(), attrMemory=new WeakMap();
  const isolate = value => '\u2068'+value+'\u2069';
  const translatedNumbers = new Intl.NumberFormat('fa-IR', {useGrouping:false});
@@ -559,11 +681,26 @@
   if(attr==='title'&&node.matches('.download-row'))return true;
   if(attr==='title'&&node.matches('.status-chip'))return true;
   if(node.closest('.select-option,.select-value')&&!chooseLabels(node))return true;
-  if(node.closest('option')&&(!node.closest('select[data-native-select]')||!node.closest('option[value]')))return true;
+  if(node.closest('option')&&!node.closest('#capture-priority')&&(!node.closest('select[data-native-select]')||!node.closest('option[value]')))return true;
+  if(node.matches('option')&&node.closest('.next-dialog,#next-screen,#next-traffic-mode')){
+   const select=node.closest('select');
+   // Queue, collection, preset and extracted format names are identifiers,
+   // not fixed UI strings. Preserve their original spelling and option value.
+   if(select?.matches('#next-media-format'))return true;
+   if(!select?.id&&!['','manual','smart','all','any','downloading','queued','paused','completed','error','failed','held','normal','high','low','audio','video','archive','document','image','installer','other','video-audio','audio-only','video-only','recommended','best-quality','compatible','original','mp4','webm','mkv','mp3','m4a','opus','flac','wav','0','720','1080','1440','2160'].includes(node.value))return true;
+  }
   if(node.matches('input:not([type="checkbox"]):not([type="radio"]),textarea')&&!attr)return true;
   return false;
  }
  function languageCopy(raw,node,attr) {
+  const next=window.ywdNextCopy?.(language,raw,node,attr);
+  if(next)return next;
+  const action=raw.match(/^(Start (\d+) downloads|Add (\d+) downloads to queue)$/);
+  if(action){
+   const key=action[2]?'Start {n} downloads':'Add {n} downloads to queue';
+   const template=language==='fa'?fa.get(key):window.ywdLocaleCopy?.[language]?.get(key);
+   if(template)return template.replace('{n}',new Intl.NumberFormat(language).format(Number(action[2]||action[3])));
+  }
   const designCatalog=window.ywdDesignV2LocaleCopy?.[language];
   if(designCatalog&&(document.documentElement.dataset.interfaceDesign==='v2'||node.id==='queue-global-limit'||node.closest('.v2-switch-dialog,.v2-update-design,#v2-design-picker'))){
    const asciiDigits=raw.replace(/[٠-٩۰-۹]/g,c=>String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(c)%10));
