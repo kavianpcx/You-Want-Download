@@ -506,6 +506,10 @@ func SelectBatchFormat(r Result, p Preset) (Format, bool) {
 		filtered.Formats = append(filtered.Formats, f)
 	}
 	if p.Preference == "original" {
+		if r.Source == "wikimedia" {
+			// Do not accept stale or missing original recommendation aliases.
+			return SelectPresetFormat(filtered, p)
+		}
 		// The resolver's original recommendation may be a publisher-specific
 		// representation, not the highest-resolution derivative. Respect its
 		// identity even if a derivative survives the guarded direct filter.

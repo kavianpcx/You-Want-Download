@@ -109,13 +109,20 @@ func computeRecommendations(r *Result) {
 		// Other sources expose original streams without a distinct publisher
 		// original; retaining the best eligible stream avoids transcoding.
 		original := best
+		if r.Source == "wikimedia" {
+			// A derivative is not the publisher original, even if it is native.
+			original = Format{}
+		}
 		for _, f := range all {
 			if f.ID == "original" {
 				original = f
 				break
 			}
 		}
-		r.Recommendations = append(r.Recommendations, Recommendation{Mode: mode, Kind: "recommended", FormatID: rec.ID}, Recommendation{Mode: mode, Kind: "original", FormatID: original.ID})
+		r.Recommendations = append(r.Recommendations, Recommendation{Mode: mode, Kind: "recommended", FormatID: rec.ID})
+		if original.ID != "" {
+			r.Recommendations = append(r.Recommendations, Recommendation{Mode: mode, Kind: "original", FormatID: original.ID})
+		}
 		if r.RecommendedFormatID == "" {
 			r.RecommendedFormatID = rec.ID
 		}

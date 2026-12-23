@@ -181,33 +181,44 @@ def run(exe,out):
                         send_keys('{ESC}',pause=.12)
                         wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste links',('Edit',)),'Cancel did not close Add URL',8)
                         assert_no_admission(db,download,server);case['cancellation']='pass'
-                        review();choose_destination();choose_keep_names()
-                        box=focus_native(w,'Select '+origin+'/archive.zip',('CheckBox',));assert box.get_toggle_state()==1;send_keys('{SPACE}',pause=.12)
-                        assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==0
-                        activate('Select all reviewed available')
-                        assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==1
-                        # The V2 review has a sticky footer: a UIA rectangle can
-                        # belong to a clipped select while its centre is covered
-                        # by that footer. Use the existing verified native focus
-                        # helper, not an unverified pointer coordinate. Alt+Down
-                        # opens the focused HTML select; Original is the last
-                        # common-quality option. The actual preview below proves
-                        # that keyboard selection took effect before admission.
-                        focus_native(w,'Common quality',('ComboBox','Button'))
-                        send_keys('%{DOWN}{END}{ENTER}',pause=.15)
-                        activate('Preview selected formats')
-                        focus_native(w,'Start 5 downloads',timeout=40)
-                        assert_no_admission(db,download,server);assert not list(other.iterdir())
-                        # Read the real rendered plan, not just its start count.
-                        # The preview lives below the scrollable settings. Wheel
-                        # only inside the modal until the actual output line is
-                        # exposed; no guessed control click, no DOM injection.
-                        deadline=time.monotonic()+12;planned=None
-                        while time.monotonic()<deadline:
-                            planned=element_visible(w,'Big buck bunny ecu.ogv · ',('Text','DataItem','Group'),True)
-                            if planned is not None:break
-                            frame=w.rectangle();mouse.scroll(coords=(frame.left+frame.width()//2,frame.top+frame.height()*2//3),wheel_dist=-4);time.sleep(.25)
-                        assert planned is not None,'Explicit Original selection not proven: the native preview does not expose the publisher OGV output; refusing admission'
+                        case['original_review_attempts']=[]
+                        planned=None
+                        # The public publisher can temporarily withhold the
+                        # bounded original-codec or representation probe. Retry
+                        # only an explicitly unavailable original, from a fresh
+                        # unconfirmed review, never a submitted transfer.
+                        for attempt in range(1,4):
+                            review();choose_destination();choose_keep_names()
+                            box=focus_native(w,'Select '+origin+'/archive.zip',('CheckBox',));assert box.get_toggle_state()==1;send_keys('{SPACE}',pause=.12)
+                            assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==0
+                            activate('Select all reviewed available')
+                            assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==1
+                            # Native focus avoids clicking a clipped select
+                            # through the V2 sticky footer.
+                            focus_native(w,'Common quality',('ComboBox','Button'))
+                            send_keys('%{DOWN}{END}{ENTER}',pause=.15)
+                            activate('Preview selected formats')
+                            assert_no_admission(db,download,server);assert not list(other.iterdir())
+                            deadline=time.monotonic()+40;unavailable=None
+                            while time.monotonic()<deadline:
+                                planned=element_visible(w,'Big buck bunny ecu.ogv · ',('Text','DataItem','Group'),True)
+                                if planned is not None:break
+                                derivative=element_visible(w,'Big buck bunny ecu.webm · ',('Text','DataItem','Group'),True)
+                                assert derivative is None,'Original preference silently planned a derivative; refusing admission'
+                                unavailable=element_visible(w,'original representation is unavailable',('Text','DataItem','Group'),True)
+                                if unavailable is not None:break
+                                frame=w.rectangle();mouse.scroll(coords=(frame.left+frame.width()//2,frame.top+frame.height()*2//3),wheel_dist=-4);time.sleep(.25)
+                            assert_no_admission(db,download,server);assert not list(other.iterdir())
+                            if planned is not None:
+                                case['original_review_attempts'].append({'attempt':attempt,'status':'exact publisher original planned','detail':planned.window_text()})
+                                break
+                            assert unavailable is not None,'Explicit Original selection not proven: no exact publisher plan or honest unavailable state; refusing admission'
+                            case['original_review_attempts'].append({'attempt':attempt,'status':'publisher original unavailable','detail':unavailable.window_text()})
+                            shot('02a-original-unavailable-attempt-'+str(attempt))
+                            activate('Back to links');send_keys('{ESC}',pause=.12)
+                            wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste links',('Edit',)),'Unavailable preview did not cancel cleanly',8)
+                            assert_no_admission(db,download,server);assert not list(other.iterdir())
+                        assert planned is not None,'External publisher original unavailable after three pre-admission reviews; mixed actual media confirmation not verified'
                         case['planned_media_output']=planned.window_text()
                         shot('02a-original-output-preview')
                         focus_native(w,'Start 5 downloads',timeout=40)

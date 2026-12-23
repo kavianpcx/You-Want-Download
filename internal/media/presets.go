@@ -274,6 +274,9 @@ func SelectPresetFormat(r Result, p Preset) (Format, bool) {
 		if !f.Downloadable || f.Mode != p.Mode || p.OutputFormat != "" && p.OutputFormat != "original" && f.Extension != p.OutputFormat || p.MaxHeight > 0 && (f.Height <= 0 || f.Height > p.MaxHeight) {
 			continue
 		}
+		if r.Source == "wikimedia" && p.Preference == "original" && f.ID != "original" {
+			continue
+		}
 		if p.Preference == "compatible" && !compatible(f) {
 			continue
 		}

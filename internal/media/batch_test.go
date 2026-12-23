@@ -523,7 +523,71 @@ func TestBatchOriginalPreferenceHonorsPublisherRepresentation(t *testing.T) {
 		t.Fatal(rows, e)
 	}
 	p.Mode = "audio-only"
+	if f, ok := SelectBatchFormat(fixture, p); ok {
+		t.Fatal("publisher original unavailable for audio mode", f)
+	}
+	fixture.Source = "other"
 	if f, ok := SelectBatchFormat(fixture, p); !ok || f.ID != "audio" {
 		t.Fatal("native audio original unavailable despite verified plan", f)
+	}
+}
+
+func TestCommonsDerivedOnlyNeverAliasesPublisherOriginal(t *testing.T) {
+	derivative := Format{ID: "1080p.vp9.webm", Mode: "video-audio", Extension: "webm", Height: 1080, Width: 1920, Downloadable: true}
+	original := Format{ID: "original", Mode: "video-audio", Extension: "ogv", Height: 480, Width: 854, Downloadable: true}
+	fixture := Result{Title: "Publisher source", MediaID: "fixture", Source: "wikimedia", Kind: KindVideo, Status: StatusVerified, expiresAt: time.Now().Add(time.Hour), plans: map[string]Plan{}, Formats: []Format{derivative}}
+	fixture.plans[derivative.ID] = Plan{URL: "https://cdn.example/" + derivative.ID, Source: fixture.Source, MediaID: fixture.MediaID, FormatID: derivative.ID, FileName: "fixture.webm"}
+	computeRecommendations(&fixture)
+	for _, rec := range fixture.Recommendations {
+		if rec.Kind == "original" {
+			t.Fatal("derived-only recommendation falsely aliases original", rec)
+		}
+	}
+	p := Preset{Mode: "video-audio", Preference: "original", OutputFormat: "original"}
+	for _, selector := range []func(Result, Preset) (Format, bool){SelectPresetFormat, SelectBatchFormat} {
+		if f, ok := selector(fixture, p); ok {
+			t.Fatal("missing original silently substituted", f)
+		}
+	}
+	// Previously generated/stale alias must not override publisher identity.
+	fixture.Recommendations = append(fixture.Recommendations, Recommendation{Mode: "video-audio", Kind: "original", FormatID: derivative.ID})
+	if f, ok := SelectBatchFormat(fixture, p); ok {
+		t.Fatal("stale alias accepted", f)
+	}
+	p.Preference = "best-quality"
+	if f, ok := SelectBatchFormat(fixture, p); !ok || f.ID != derivative.ID {
+		t.Fatal("actual derivative no longer selectable", f, ok)
+	}
+	p.Preference = "original"
+	batch, err := NewBatch([]string{"https://commons.wikimedia.org/wiki/File:fixture.ogv"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch.Start(context.Background(), func(context.Context, string) (Result, error) { return fixture, nil }, nil)
+	batch.Wait()
+	rows, err := batch.PreviewRequest(BatchRequest{Preset: p, Choices: []BatchChoice{{ID: "item-1", FormatID: derivative.ID}}})
+	if err != nil || len(rows) != 1 || !rows[0].Eligible {
+		t.Fatal("explicit derivative should remain selectable", rows, err)
+	}
+	fixture.Formats = append(fixture.Formats, original)
+	fixture.plans[original.ID] = Plan{URL: "https://cdn.example/original", Source: fixture.Source, MediaID: fixture.MediaID, FormatID: original.ID, FileName: "fixture.ogv"}
+	fixture.Recommendations = nil
+	computeRecommendations(&fixture)
+	found := false
+	for _, rec := range fixture.Recommendations {
+		if rec.Kind == "original" {
+			found = true
+			if rec.FormatID != original.ID {
+				t.Fatal(rec)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("verified original not recommended")
+	}
+	for _, selector := range []func(Result, Preset) (Format, bool){SelectPresetFormat, SelectBatchFormat} {
+		if f, ok := selector(fixture, p); !ok || f.ID != original.ID {
+			t.Fatal("verified original not selected", f, ok)
+		}
 	}
 }

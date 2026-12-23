@@ -19,6 +19,8 @@ import urllib.request
 from pywinauto import Desktop,mouse
 from pywinauto.keyboard import send_keys
 import win32api
+import win32clipboard
+import win32con
 import pywintypes
 from windows_design_v2_qa import click,clipboard,pick,screen_mode,wait
 from windows_portable_capture import NativeManifest,require_expected_receipt,record_region,write_json
@@ -112,24 +114,89 @@ def focus_native(w,label,kinds=('Button',),timeout=12):
         return c if c is not None and c.is_enabled() and c.element_info.element.CurrentHasKeyboardFocus and ctypes.windll.user32.GetForegroundWindow()==w.handle else None
     return wait(focused,'Exact native keyboard focus missing: '+label,8)
 
-def select_original(w):
-    # Open the actual accessible native select, then choose the explicit OGV
-    # representation, not the "Original stream" recommendation (which may
-    # represent an alternate quality in older builds).
+def paste_media_link(w,db,download,case):
+    """Paste using the real focused Edit; one retry only for a proven empty field.
+
+    UIA may replace the Edit immediately on classification. The actual
+    transition is accepted as evidence too; never repaste once text is
+    present, classification begins, admission occurs, or readback is unknown.
+    """
+    attempts=case.setdefault('paste_attempts',[])
+    def inspect():
+        transition=element_visible(w,'Back to links',('Button',))
+        if transition is not None:
+            return {'state':'inline-review'}
+        edit=element_visible(w,'Paste links',('Edit',))
+        if edit is None:
+            return {'state':'edit-unavailable'}
+        try:
+            value=edit.iface_value.CurrentValue
+            return {'state':'edit','value':value}
+        except Exception as exc:
+            return {'state':'readback-unavailable','error':str(exc)}
+    def no_admission():
+        assert read_shared_json(db)['items']==[] and not list(download.iterdir()),'Analysis created an unconfirmed download'
+    for attempt in range(2):
+        no_admission()
+        if attempt:
+            before=inspect()
+            assert before=={'state':'edit','value':''},'Retry forbidden: input no longer proven empty'
+        receipt={'attempt':attempt+1}
+        attempts.append(receipt)
+        # Reacquire actual focus after setting the clipboard; the native
+        # clipboard owner must not be confused with the focused WebView Edit.
+        clipboard(w,PAGE)
+        def copied_value():
+            win32clipboard.OpenClipboard(w.handle)
+            try:return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT)==PAGE
+            finally:win32clipboard.CloseClipboard()
+        assert wait(copied_value,'Clipboard did not retain the exact licensed page URL',5)
+        receipt['clipboard_exact']=True
+        field=focus_native(w,'Paste links',('Edit',))
+        if attempt:
+            assert field.iface_value.CurrentValue=='','Retry forbidden: focused input no longer empty'
+        receipt['actual_keyboard_focus']=True
+        send_keys('^v',pause=.12)
+        deadline=time.monotonic()+4
+        state=inspect()
+        while state.get('state')!='inline-review' and state.get('value')!=PAGE and time.monotonic()<deadline:
+            time.sleep(.20)
+            state=inspect()
+        receipt['readback']=state
+        no_admission()
+        if state.get('state')=='inline-review' or state.get('value')==PAGE:
+            return
+        assert state=={'state':'edit','value':''},'Pasted URL not verified; refusing repeat with nonempty or unknown input: '+repr(state)
+    raise AssertionError('Native Paste links remained demonstrably empty after two focused clipboard attempts')
+
+def select_original(w,case):
+    # Select the actual publisher OGV representation, not a generic Original
+    # preference alias. Its explicit label and codec detail are known from
+    # the licensed source. The durable URL, size, hash and codec gates below
+    # independently establish that this option was the publisher original.
     combo=native_control(w,'Quality and format',('ComboBox','Button'),15)
     combo.click_input();time.sleep(.20)
-    visible=element_visible(w,'OGV 480p',('ListItem','MenuItem','Text'),True)
+    kinds=('ListItem','MenuItem','Text')
+    visible=element_visible(w,'OGV 480p',kinds) or element_visible(w,'Recommended · OGV 480p',kinds)
+    receipt=case.setdefault('original_format_selection',{})
     if visible is not None:
+        receipt.update(method='explicit accessible OGV option',label=visible.window_text())
         visible.click_input()
     else:
-        # Standard keyboard traversal of a visible select. A selection does
-        # not start the download. Try the first three actual options only.
-        send_keys('{HOME}{ENTER}',pause=.12)
-        for i in range(3):
-            if element_visible(w,CODEC_DETAIL,fragment=True):break
-            combo=native_control(w,'Quality and format',('ComboBox','Button'),5)
-            combo.click_input();send_keys('{HOME}'+'{DOWN}'*(i+1)+'{ENTER}',pause=.12);time.sleep(.20)
-    return wait(lambda:element_visible(w,CODEC_DETAIL,fragment=True),'Original OGV representation with actual Theora/Vorbis detail not selected',8)
+        # Some native select popups expose no UIA ListItems. Traverse only
+        # actual options with keyboard, never choose by ordinal alone.
+        receipt['method']='native select keyboard traversal with exact representation detail'
+        for i in range(4):
+            if i:
+                combo=native_control(w,'Quality and format',('ComboBox','Button'),5)
+                combo.click_input()
+            send_keys('{HOME}'+'{DOWN}'*i+'{ENTER}',pause=.12);time.sleep(.20)
+            if element_visible(w,CODEC_DETAIL,fragment=True):
+                receipt['keyboard_option_index']=i
+                break
+    detail=wait(lambda:element_visible(w,CODEC_DETAIL,fragment=True),'Original OGV representation with exact Theora/Vorbis detail not selected',8)
+    receipt['visible_representation_detail']=detail.window_text()
+    return detail
 
 def run(exe,out):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':
@@ -174,14 +241,12 @@ def run(exe,out):
                     assert read_shared_json(db)['items']==[]
                     r=w.rectangle();movie=evidence/'02-inspect-select-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
-                        field=focus_native(w,'Paste links',('Edit',))
-                        clipboard(w,PAGE)
-                        send_keys('^v',pause=.12)
+                        paste_media_link(w,db,download,case)
                         wait(lambda:element_visible(w,'Back to links',('Button',)),
                              'Pasted media link did not transition within the Add URL dialog',30)
                         case['inline_media_review']='pass'
                         wait(lambda:next((c for c in w.descendants() if c.element_info.control_type in ('ComboBox','Button') and c.window_text()=='Quality and format'),None),'Actual source did not expose accessible format controls',45)
-                        select_original(w)
+                        select_original(w,case)
                         persisted=read_shared_json(db)
                         assert persisted['items']==[] and not list(download.iterdir()),'Analysis/format selection created unconfirmed transfer'
                         # This disposable profile explicitly selects the
