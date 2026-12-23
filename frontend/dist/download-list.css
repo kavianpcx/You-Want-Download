@@ -520,3 +520,16 @@ html[data-interface-design="v2"] #downloads-screen .media-group-row .v2-card-tra
 .media-output-detail h2{margin:0 0 12px;font-size:17px}
 .media-output-detail-body{overflow-wrap:anywhere;line-height:1.55}
 .media-output-detail-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+
+
+/* A status column in Original can be narrow even at a wide viewport if the
+   user resized it. Query the actual grid cell, not the outer window; the
+   ordinary held label remains complete in both wide and compact layouts. */
+html:not([data-interface-design="v2"]) #download-list .status-cell{
+ container-name:original-status-cell;container-type:inline-size;min-inline-size:0;
+}
+html:not([data-interface-design="v2"]) #download-list .original-queue-waiting>.original-status-short{display:none}
+@container original-status-cell (max-width:120px){
+ html:not([data-interface-design="v2"]) #download-list .original-queue-waiting>.original-status-full{display:none}
+ html:not([data-interface-design="v2"]) #download-list .original-queue-waiting>.original-status-short{display:inline}
+}

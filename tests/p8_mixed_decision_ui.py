@@ -113,7 +113,10 @@ def run(page,url,design,out):
  panel.get_by_role('button',name='Clear all selections').click();expect(confirm).not_to_be_visible();assert not state()['intent']
  row('zip-01').focus();row('zip-01').press('Space');row('zip-01').press('End');expect(row('signed-06')).to_be_focused();row('signed-06').press('Shift+Space');expect(confirm).to_be_enabled();assert state()['intent']==vm['intent']
  # Confirmation is one exact ordered ID payload, including lost ack recovery.
- record('final-selected-before-confirm');confirm.evaluate('(e)=>{e.click();e.click()}');expect(panel.locator('#next-media-batch-receipts')).to_contain_text('Added')
+ record('final-selected-before-confirm')
+ # A real DOM keyboard event (not HTMLElement.click) must activate exactly
+ # once. The second Enter during/after the acknowledgement is harmless.
+ confirm.focus();expect(confirm).to_be_focused();page.keyboard.press('Enter');page.keyboard.press('Enter');expect(panel.locator('#next-media-batch-receipts')).to_contain_text('Added')
  assert page.evaluate('fixture.confirmed.length')==1;assert page.evaluate("fixture.confirmed[0].choices.map(x=>x.id)")==vm['intent']
  (out/f'{design}-decision-receipts.json').write_text(json.dumps({'scope':'renderer bridge fixture only','cases':receipts,'confirmation':page.evaluate('fixture.confirmed')},indent=2))
  print('PASS',design,'six stable IDs, actual collision vs never-selectable discovery, focus/check separation, directory override, filter hidden count, retry intent preservation, stale revision, compact/keyboard, cancel and one exact receipt')

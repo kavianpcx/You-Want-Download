@@ -20,6 +20,7 @@ from windows_design_v2_qa import click, clipboard, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest,require_expected_receipt,write_json
 from windows_premium_compact_queue import install_fixture
 from native_uia_retry import descendants,read_uia
+from windows_timed_traffic_controls import find_timed_traffic_field
 
 
 def run(exe,out):
@@ -70,12 +71,14 @@ def run(exe,out):
                             raise AssertionError('Native desktop does not contain requested frame')
                         assert user32.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,width,height,0x04)
                         time.sleep(.25)
-                    def control(label,kinds=('Button',),scope=None,prefix=False):
+                    def control(label,kinds=('Button',),scope=None,prefix=False,timed_field=None):
                         # Accessible controls below a scroll viewport legitimately report
                         # IsOffscreen. Find the real UIA node first, scroll its own container,
                         # then require visibility before acting. Never use DOM injection.
                         surface=scope or w
                         def find_any():
+                            if timed_field:
+                                return read_uia(lambda:find_timed_traffic_field(surface,timed_field))
                             def scan():
                                 matches=[c for c in surface.descendants() if c.element_info.control_type in kinds and
                                         (c.window_text()==label or prefix and c.window_text().startswith(label))]
@@ -105,17 +108,31 @@ def run(exe,out):
                             if rect.top<frame.top:direction=3
                             else:direction=-3
                             mouse.scroll(coords=(frame.left+frame.width()*3//4,frame.top+frame.height()*2//3),wheel_dist=direction);time.sleep(.2)
+                        if timed_field:
+                            # Generic pick() matches only wrapper window_text;
+                            # WebView2 clock edits expose their current value
+                            # there. Reacquire the exact semantic control.
+                            final=wait(lambda:(candidate if (candidate:=find_any()) is not None
+                                                and candidate.is_visible() and candidate.is_enabled() else None),
+                                       'Exact timed field not visible: '+label,6)
+                            rect=final.rectangle();frame=w.rectangle()
+                            assert rect.width()>10 and rect.height()>10 and frame.top<=rect.top<rect.bottom<=frame.bottom
+                            return final
                         return pick(surface,label,kinds,prefix,5)
                     def act(label,kinds=('Button',),scope=None,prefix=False):
                         target=control(label,kinds,scope,prefix);target.click_input();return target
-                    def enter(label,value,kinds=('Edit',),scope=None):
+                    def enter(label,value,kinds=('Edit',),scope=None,timed_field=None):
                         # P8 failed in the Windows clipboard helper, before the
                         # application received "128". Use genuine native
                         # keyboard entry for ordinary fixture text and numbers;
                         # retain clipboard for complex/Unicode input.
                         w.set_focus()
-                        target=control(label,kinds,scope)
-                        target.set_focus()
+                        target=control(label,kinds,scope,timed_field=timed_field)
+                        if timed_field:
+                            # Use pointer input on the resolved, visible field;
+                            # native keyboard focus must then be observed below.
+                            target.click_input()
+                        else:target.set_focus()
                         def focused_edit():
                             # HTML numeric inputs and editable comboboxes may
                             # expose a Spinner/ComboBox parent and an Edit child.
@@ -305,11 +322,23 @@ def run(exe,out):
                     # not a mocked engine status and not a midnight-only schedule.
                     minute=time.localtime().tm_hour*60+time.localtime().tm_min
                     def clock(value):return f'{(value%1440)//60:02d}:{value%60:02d}'
-                    enter('Start time',clock(minute-30))
-                    enter('End time',clock(minute+30))
-                    enter('Per-file ceiling (KiB/s)','64',('Edit','Spinner'))
-                    act('Apply timed ceiling')
-                    wait(lambda:json.loads(db.read_text()).get('trafficSchedule',{}).get('speedLimitKiB')==64,'Overlapping timed cap not saved',10)
+                    try:
+                        enter('Start time',clock(minute-30),timed_field='start')
+                        enter('End time',clock(minute+30),timed_field='end')
+                        enter('Per-file ceiling (KiB/s)','64',('Edit','Spinner'),timed_field='limit')
+                        act('Apply timed ceiling')
+                        def overlap_saved():
+                            schedule=json.loads(db.read_text()).get('trafficSchedule',{})
+                            return (schedule.get('enabled') and schedule.get('startMinute')==(minute-30)%1440
+                                    and schedule.get('endMinute')==(minute+30)%1440
+                                    and schedule.get('speedLimitKiB')==64 and schedule.get('weekdays')==list(range(7)))
+                        wait(overlap_saved,'Exact overlapping timed ceiling not saved',10)
+                    except Exception:
+                        shot('network-timed-ceiling-diagnostic')
+                        case['timed_field_failure_uia']=[(c.element_info.control_type,c.window_text(),
+                            c.element_info.name,getattr(c.element_info,'automation_id',''),c.is_visible(),str(c.rectangle()))
+                            for c in descendants(w) if c.element_info.control_type in ('Edit','Spinner','Text')]
+                        raise
                     text_found('64 KiB/s')
                     reason=text_found('Limited by:',prefix=True);reason_scope=reason.parent()
                     names=' '.join(c.window_text() for c in [reason,reason_scope]+descendants(reason_scope))
@@ -492,10 +521,25 @@ def run(exe,out):
                     wait(lambda:abs(w.rectangle().width()-normal_size[0])<=4 and abs(w.rectangle().height()-normal_size[1])<=4,'Native main geometry not restored',8)
                     assert not (user32.GetWindowLongW(w.handle,-20)&8),'Main window remained always on top'
                     case['mini_restore']='pass'
-                    # Restart actual package and check collection & traffic configuration survives.
+                    # Restart the exact package and check the *last* committed
+                    # traffic schedule. The later 64 KiB/s overlapping window
+                    # intentionally replaced the initial 22:00–06:00,512 fixture.
+                    # Never require a stale earlier schedule or accept an
+                    # arbitrary nonempty replacement.
+                    assert overlap_saved(), 'Exact overlapping schedule changed before restart'
+                    case['timed_ceiling_before_restart']=json.loads(db.read_text())['trafficSchedule']
                     stop();w=launch();nav('Collections');pick(w,'View downloads: Fixture documents',('Button',),False,12)
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode reset on app restart',8)
-                    wait(timed_saved,'Timed ceiling reset on application restart',8)
+                    try:
+                        wait(overlap_saved,'Last committed overlapping timed ceiling reset on application restart',8)
+                        after=json.loads(db.read_text()).get('trafficSchedule',{})
+                        assert after==case['timed_ceiling_before_restart'],(after,case['timed_ceiling_before_restart'])
+                        case['timed_ceiling_after_restart']=after
+                        case['timed_ceiling_restart']='pass'
+                    except Exception:
+                        case['timed_ceiling_after_restart']=json.loads(db.read_text()).get('trafficSchedule',{})
+                        shot('timed-ceiling-restart-diagnostic')
+                        raise
                     # Only the exact created manual card has this title; locate its action,
                     # not a generic Delete control that could target another collection.
                     title=pick(w,'View downloads: Fixture documents',('Button',),False,8);card=title.parent()

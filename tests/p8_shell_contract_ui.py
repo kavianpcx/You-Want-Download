@@ -27,32 +27,43 @@ def run(p,url,mode):
  p.add_init_script(BRIDGE+NEXT_BRIDGE+PHASE2+SEED+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{mode}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{}};")
  p.goto(url+'?existing')
  expect(p.locator('[data-id=waiting-0]')).to_be_visible()
- # P7 reproduction: six queue-held jobs, compact 800x560.
- if mode=='v2':
+ # P8 native reproduction: six queue-held jobs, compact 800x560.
+ # Measure the child inside the actual clipped chip and column in both designs;
+ # a child can have a non-clipped intrinsic scrollWidth but still be cut by its
+ # parent's overflow. Check the real DOM geometry, not only textContent.
+ prefix='v2' if mode=='v2' else 'original'
+ def assert_compact(lang='en'):
   for n in range(6):
    pill=p.locator(f'[data-id=waiting-{n}] .status-chip')
-   short=pill.locator('.v2-status-short');full=pill.locator('.v2-status-full')
-   expect(short).to_be_visible();expect(short).to_have_text('Waiting');expect(full).to_be_hidden()
-   expect(pill).to_have_attribute('aria-label','Waiting to start')
-   geom=short.evaluate("e=>({h:e.getBoundingClientRect().height,line:parseFloat(getComputedStyle(e).lineHeight),w:e.getBoundingClientRect().width,scroll:e.scrollWidth})")
-   assert geom['h']<=geom['line']+1 and geom['w']>=geom['scroll']-1,geom
-   button=p.locator(f'[data-id=waiting-{n}] .row-more')
-   assert button.bounding_box()['width']>=32
+   short=pill.locator('.'+prefix+'-status-short');full=pill.locator('.'+prefix+'-status-full')
+   expect(short).to_be_visible();expect(full).to_be_hidden()
+   actual=short.text_content()
+   if lang=='en':
+    expect(short).to_have_text('Waiting')
+    expect(pill).to_have_attribute('aria-label','Waiting to start')
+   else:assert actual and actual!='Waiting',(lang,actual)
+   geom=short.evaluate("""e=>{const r=e.getBoundingClientRect(),pill=e.parentElement.getBoundingClientRect(),cell=e.closest('.status-cell').getBoundingClientRect();return {h:r.height,line:parseFloat(getComputedStyle(e).lineHeight),w:r.width,scroll:e.scrollWidth,left:r.left,right:r.right,pillLeft:pill.left,pillRight:pill.right,cellLeft:cell.left,cellRight:cell.right}}""")
+   # Original uses an inline child whose browser-computed line-height may be
+   # 'normal'; actual bounding height and containing chip/cell prove no clipping.
+   assert (geom['line'] is None or geom['h']<=geom['line']+2) and geom['w']>=geom['scroll']-1,geom
+   assert geom['left']>=max(geom['pillLeft'],geom['cellLeft'])-1 and geom['right']<=min(geom['pillRight'],geom['cellRight'])+1,geom
+   if mode=='v2':
+    button=p.locator(f'[data-id=waiting-{n}] .row-more')
+    assert button.bounding_box()['width']>=32
+ if mode=='v2':
   measured=p.locator('#downloads-screen').evaluate("e=>e.style.getPropertyValue('--v2-compact-status-width')")
   assert measured.endswith('px') and float(measured[:-2])>30,measured
- shot(p,mode,'compact-waiting')
- if mode=='v2':
-  for lang in ['de','fa']:
-   p.evaluate('lang=>window.ywdSetLanguage(lang)',lang)
-   short=p.locator('[data-id=waiting-0] .v2-status-short');expect(short).to_be_visible()
-   assert short.text_content()!='Waiting',(lang,short.text_content())
-   assert short.evaluate('e=>e.getBoundingClientRect().height<=parseFloat(getComputedStyle(e).lineHeight)+1')
-   if lang=='fa':assert p.locator('html').get_attribute('dir')=='rtl'
-   shot(p,mode,'compact-waiting-'+lang)
-  p.evaluate("window.ywdSetLanguage('en')")
-  p.set_viewport_size({'width':1440,'height':900})
-  expect(p.locator('[data-id=waiting-0] .v2-status-full')).to_be_visible();expect(p.locator('[data-id=waiting-0] .v2-status-short')).to_be_hidden()
-  p.set_viewport_size({'width':800,'height':560})
+ assert_compact();shot(p,mode,'compact-waiting')
+ for lang in ['de','fa']:
+  p.evaluate('lang=>window.ywdSetLanguage(lang)',lang)
+  assert_compact(lang)
+  if lang=='fa':assert p.locator('html').get_attribute('dir')==('rtl' if mode=='v2' else 'ltr')
+  shot(p,mode,'compact-waiting-'+lang)
+ p.evaluate("window.ywdSetLanguage('en')")
+ p.set_viewport_size({'width':1440,'height':900})
+ expect(p.locator('[data-id=waiting-0] .'+prefix+'-status-full')).to_be_visible()
+ expect(p.locator('[data-id=waiting-0] .'+prefix+'-status-short')).to_be_hidden()
+ p.set_viewport_size({'width':800,'height':560})
  row=p.locator('[data-id=waiting-0]')
  row.click(position={'x':120,'y':20});expect(p.locator('#details')).to_be_visible()
  if mode=='v2':

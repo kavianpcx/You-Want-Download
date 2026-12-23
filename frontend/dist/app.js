@@ -876,7 +876,17 @@ function row(i){
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
  track.append(fill);const detail=el('div','progress-description');
  detail.append(el('span'),el('span'));progress.append(track,detail);
- const status=el('div','status-cell');const mirrorActive=i.status==='downloading'&&!!i.mirrorUrl;const pill=el('span','status-chip '+i.status,i.mediaPhase|| (i.deferredMedia&&i.error?.startsWith('Needs review')?'Needs review':i.queueHeld?(i.queueId?'Waiting to start':'Ready to start'):i.status==='queued'&&i.queueRetryAt?'Retry pending':mirrorActive?'Checking file':(statuses[i.status]||i.status)));if(i.error||mirrorActive)pill.title=i.error||'Downloading missing bytes from the alternate server and verifying the complete file.';status.append(pill);
+ const status=el('div','status-cell');const mirrorActive=i.status==='downloading'&&!!i.mirrorUrl;const pill=el('span','status-chip '+i.status,i.mediaPhase|| (i.deferredMedia&&i.error?.startsWith('Needs review')?'Needs review':i.queueHeld?(i.queueId?'Waiting to start':'Ready to start'):i.status==='queued'&&i.queueRetryAt?'Retry pending':mirrorActive?'Checking file':(statuses[i.status]||i.status)));if(i.error||mirrorActive)pill.title=i.error||'Downloading missing bytes from the alternate server and verifying the complete file.';
+ // Original status columns may be narrow because of the viewport or a saved
+ // column width. Use the same short waiting caption as V2 when the actual
+ // status cell cannot fit the full phrase; keep the exact full reason for
+ // assistive technology and Details. Only queued-and-held rows qualify.
+ if(document.documentElement.dataset.interfaceDesign!=='v2'&&i.queueHeld&&i.queueId&&!i.mediaPhase&&!(i.deferredMedia&&i.error?.startsWith('Needs review'))){
+   pill.classList.add('original-queue-waiting');
+   pill.setAttribute('aria-label','Waiting to start');pill.title=i.error||'Waiting to start';
+   pill.replaceChildren(el('span','original-status-full','Waiting to start'),el('span','original-status-short','Waiting'));
+ }
+ status.append(pill);
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');
  for(const cell of [size,speed])cell.title=cell.textContent;
  const controls=el('div','row-controls');

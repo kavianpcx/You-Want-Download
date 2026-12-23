@@ -6,6 +6,8 @@ check the real final output. Further source/playlist/browser coverage is separat
 """
 import argparse
 from contextlib import contextmanager
+from collections import Counter
+from PIL import Image
 import ctypes
 from hashlib import sha256, sha1
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -121,6 +123,42 @@ def verify_outputs(rows,origin,destination):
     assert {q['identity'] for q in receipt}==set(PAYLOADS)|{'licensed-video'},receipt
     return receipt
 
+
+def native_checkbox_pixels(image_path,frame,rect,state):
+    """Analyze the actual window PNG inside its UIA checkbox rectangle.
+    Full PNG stays unmodified; no synthetic marker or post-render touch-up.
+    Require interior marks with distinct check/dash geometry, excluding
+    antialiased rounded edges; retain measured bounding box as evidence."""
+    im=Image.open(image_path).convert('RGB')
+    sx=im.width/frame.width();sy=im.height/frame.height()
+    coords=(round((rect.left-frame.left)*sx),round((rect.top-frame.top)*sy),
+            round((rect.right-frame.left)*sx),round((rect.bottom-frame.top)*sy))
+    assert 0<=coords[0]<coords[2]<=im.width and 0<=coords[1]<coords[3]<=im.height
+    crop=im.crop(coords);cw,ch=crop.size
+    assert 12<=cw<=40 and 12<=ch<=40,(cw,ch,coords)
+    mx=max(2,round(cw*3/16));my=max(2,round(ch*3/16))
+    samples=[(x,y,crop.getpixel((x,y))) for y in range(my,ch-my) for x in range(mx,cw-mx)]
+    fill=Counter(p for _,_,p in samples).most_common(1)[0][0]
+    def brightness(c):
+        return sum(k*v for k,v in zip((.2126,.7152,.0722),[(x/255/12.92 if x/255<=.04045 else ((x/255+.055)/1.055)**2.4) for x in c]))
+    def contrast(a,b):
+        x,y=sorted((brightness(a),brightness(b)));return (y+.05)/(x+.05)
+    # Distinguish deliberately dark Original / light V2 marks from fill.
+    ink=[(x,y,p) for x,y,p in samples if contrast(fill,p)>=2.0 and sum((a-b)**2 for a,b in zip(fill,p))>=35**2]
+    box=[min(x for x,y,p in ink),min(y for x,y,p in ink),
+         max(x for x,y,p in ink),max(y for x,y,p in ink)] if ink else None
+    if state==0:
+        assert not box,('Unchecked master has visible interior mark',coords,box,fill)
+    else:
+        assert box,('Selected master missing visible mark',state,coords,fill)
+        bw=box[2]-box[0]+1;bh=box[3]-box[1]+1
+        assert bw>=round(cw*4/16) and bh>=max(1,round(ch*1/16)),('Mark clipped/narrow',state,box)
+        assert abs((box[0]+box[2])/2-(cw-1)/2)<=cw*.19 and abs((box[1]+box[3])/2-(ch-1)/2)<=ch*.19,('Mark off center',state,box)
+        if state==2:assert bw>=2*bh,('Mixed mark must be horizontal dash',box)
+        else:assert bh>=max(3,round(ch*3/16)) and bw<3*bh,('Checked mark must not be a dash',box)
+    return {'native_window_png':image_path.name,'uia_rect_in_png':coords,'control_pixels':[cw,ch],
+            'dominant_fill':fill,'interior_mark_bbox':box,'interior_mark_pixels':len(ink),
+            'peak_mark_fill_contrast':max((contrast(fill,p) for _,_,p in ink),default=None)}
 
 def run(exe,out):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise RuntimeError('Exact-package UIA QA requires disposable hosted Windows')
@@ -284,8 +322,8 @@ def run(exe,out):
                         wait(lambda:element_visible(w,'Keep both filenames',('Button',)),'Selected collision inspector did not expose keep-both action',12)
                         activate('Keep both filenames')
                         counts=wait(lambda:element_visible(w,'5 selected · 1 unavailable',('Text','Group','StatusBar'),True),'Unrelated unavailable item blocked valid selections',15)
+                        decision_text=counts.window_text();case.setdefault('decision_resolved',[]).append(decision_text)
                         focus_native(w,'Download 5 now',timeout=25)
-                        case.setdefault('decision_resolved',[]).append(counts.window_text())
                         assert_no_admission(db,download,server)
                     def inspect_video():
                         # Click the visible row body, not the independent checkbox.
@@ -298,6 +336,18 @@ def run(exe,out):
                     r=w.rectangle();movie=evidence/'mixed-review-cancel-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
                         review();assert_no_admission(db,download,server);shot('01-reviewed-no-jobs')
+                        # Retry unavailable discovery with no admission. The known
+                        # missing Commons item must stay unselected and distinct
+                        # from the two selected filename-conflict identities.
+                        activate('Retry unavailable items')
+                        def retry_settled():
+                            action=element_visible(w,'Retry unavailable items',('Button',))
+                            return element_visible(w,'4 ready · 1 needs a decision · 1 unavailable',('Text','Group','StatusBar'),True) if action is not None and action.is_enabled() else None
+                        counts=wait(retry_settled,'Retry did not retain the five selected intentions and one failed discovery',65)
+                        failed=next(c for c in w.descendants(control_type='CheckBox') if 'nonexistent' in c.window_text().lower())
+                        assert not failed.is_enabled() and failed.get_toggle_state()==0
+                        assert not native_control(w,'Download 5 now',('Button',)).is_enabled()
+                        assert_no_admission(db,download,server);case['failed_discovery_retry']=counts.window_text();shot('01b-failed-discovery-retried')
                         choose_destination();assert not list(other.iterdir())
                         activate('Back to links');assert_no_admission(db,download,server);assert not list(other.iterdir())
                         send_keys('{ESC}',pause=.12)
@@ -330,11 +380,37 @@ def run(exe,out):
                                     current=element_visible(w,label,('CheckBox',))
                                     return current is not None and current.get_toggle_state()==after
                                 wait(toggled,'Exact checkbox did not toggle: '+label,8)
+                            def capture_master(name,expected):
+                                # Exact UIA state, geometry and pixels from the same
+                                # normal packaged window before any admission.
+                                master=native_control(w,'Select all available',('CheckBox',))
+                                assert master.is_enabled() and master.get_toggle_state()==expected
+                                rect=master.rectangle();frame=w.rectangle()
+                                shot(name)
+                                after=native_control(w,'Select all available',('CheckBox',))
+                                assert after.get_toggle_state()==expected and after.rectangle()==rect
+                                receipt=native_checkbox_pixels(evidence/(name+'.png'),frame,rect,expected)
+                                receipt.update({'uia_toggle_state':expected,'semantic':['unchecked','checked','mixed'][expected],
+                                                'window_dpi':user32.GetDpiForWindow(w.handle)})
+                                case.setdefault('master_state_receipts',[]).append(receipt)
+                                assert_no_admission(db,download,server);assert not list(other.iterdir())
+                            # Reuse the initial five valid intentions; collect all
+                            # three physical states on the first attempt only.
+                            capture_states=not case.get('master_state_receipts')
+                            if capture_states:capture_master('01c-master-checked',1)
                             click_selection('Select archive.zip',1,0)
                             master=native_control(w,'Select all available',('CheckBox',));assert master.get_toggle_state()==2
+                            if capture_states:capture_master('01d-master-mixed',2)
                             click_selection('Select all available',2,1)
                             assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==1
                             assert native_control(w,'Select all available',('CheckBox',)).get_toggle_state()==1
+                            if capture_states:
+                                click_selection('Select all available',1,0)
+                                assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==0
+                                capture_master('01e-master-unchecked',0)
+                                click_selection('Select all available',0,1)
+                                assert native_control(w,'Select archive.zip',('CheckBox',)).get_toggle_state()==1
+                                assert native_control(w,'Select all available',('CheckBox',)).get_toggle_state()==1
                             assert_no_admission(db,download,server)
                             # Native focus avoids clicking a clipped select
                             # through the V2 sticky footer.
@@ -374,20 +450,52 @@ def run(exe,out):
                             wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Links',('Edit',)),'Unavailable preview did not cancel cleanly',8)
                             assert_no_admission(db,download,server);assert not list(other.iterdir())
                         assert planned is not None,'External publisher original unavailable after three pre-admission reviews; mixed actual media confirmation not verified'
+                        assert {r['uia_toggle_state'] for r in case.get('master_state_receipts',[])}=={0,1,2},'Missing real packaged master checkbox state evidence'
                         case['planned_media_output']=planned.window_text()
                         assert_destination()
                         shot('02a-original-output-preview')
-                        focus_native(w,'Download 5 now',timeout=40)
+                        native_control(w,'Download 5 now',('Button',),40)
                         assert_no_admission(db,download,server);assert not list(other.iterdir());shot('02-final-confirmation')
-                        focus_native(w,'Download 5 now');assert_destination();send_keys('{ENTER}',pause=.12)
-                        trace=[]
+                        assert_destination()
+                        # The prior exact binary's before/timeout screenshots both
+                        # show the unchanged enabled confirmation with zero history
+                        # after UIA SetFocus + injected Enter. Do not retry an
+                        # ambiguous admission. In this focused native mouse test,
+                        # reacquire the visible exact enabled button, verify its
+                        # rectangle and foreground window, then click once.
+                        button=native_control(w,'Download 5 now',('Button',),25)
+                        rect=button.rectangle();frame=w.rectangle()
+                        assert button.is_enabled() and button.is_visible()
+                        assert frame.left<=rect.left<rect.right<=frame.right and frame.top<=rect.top<rect.bottom<=frame.bottom
+                        center=((rect.left+rect.right)//2,(rect.top+rect.bottom)//2)
+                        w.set_focus();assert user32.GetForegroundWindow()==w.handle
+                        # UIA center hit check is recorded, not silently trusted
+                        # as a click acknowledgement.
+                        try:
+                            over=desk.from_point(*center)
+                            hit={'name':over.window_text(),'type':over.element_info.control_type}
+                        except Exception as exc:hit={'uia_hit_unavailable':str(exc)}
+                        case['confirmation_activation']={'method':'single native pointer click','label':button.window_text(),'point':center,'rect':[rect.left,rect.top,rect.right,rect.bottom],'uia_hit':hit}
+                        assert_no_admission(db,download,server);assert not list(other.iterdir())
+                        mouse.click(coords=center)
+                        trace=[];case['transitions']=trace
                         def complete():
                             rows=read_shared_json(db)['items']
                             observed=[(row.get('id'),row.get('status'),row.get('downloaded')) for row in rows]
-                            if not trace or trace[-1]!=observed:trace.append(observed)
+                            if not trace or trace[-1]!=observed:
+                                trace.append(observed)
+                                case['latest_rows']=[{'id':row.get('id'),'status':row.get('status'),'downloaded':row.get('downloaded'),'url':row.get('url'),'error':row.get('error')} for row in rows]
                             if len(rows)>5:raise AssertionError('Multiple jobs from one confirmation')
                             if len(rows)==5 and all(row['status']=='completed' for row in rows):return rows
                             return None
+                        # First prove actual acceptance; if it is absent, capture current
+                        # button/status/UI and DB state rather than a blind second click.
+                        def acknowledged():
+                            rows=read_shared_json(db)['items']
+                            complete()
+                            return len(rows)>0 or element_visible(w,'downloads accepted',('Text','Group','StatusBar'),True)
+                        wait(acknowledged,'Single confirmation showed no UI or history acknowledgement',20)
+                        shot('02b-confirmation-acknowledged')
                         rows=wait(complete,'Five independently selected jobs did not finish',100)
                         assert all(len(sample)<=5 for sample in trace),'Transient duplicate history rows'
                         case['transitions']=trace
@@ -412,7 +520,12 @@ def run(exe,out):
                     case['restart_exact_ids_and_hashes']=True
                     shot('04-restart-completed-history')
                 except Exception as exc:
-                    case.update(status='failed',error=str(exc));write_json(out/'run-notes.json',report)
+                    case.update(status='failed',error=str(exc),server_events=list(server.events))
+                    try:
+                        case['failure_history']=read_shared_json(db).get('items',[])
+                        case['failure_destination_files']=[p.name for p in other.iterdir()]
+                    except Exception as diagnostic:case['failure_diagnostic_error']=str(diagnostic)
+                    write_json(out/'run-notes.json',report)
                     if 'w' in locals():
                         try:shot('failure')
                         except Exception:pass

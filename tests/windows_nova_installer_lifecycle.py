@@ -27,7 +27,7 @@ import psutil
 
 from windows_nova_installer_upgrade import (
     BASELINE_EXE_SHA, BASELINE_SETUP_BYTES, BASELINE_SETUP_SHA, BASELINE_VERSION,
-    EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall, shutdown, profile, window_for,
+    EXE, UNINSTALL, VERSION, digest, installed, readreg, run_setup, uninstall, shutdown, window_for,
 )
 from windows_portable_capture import record_region, write_json
 from installer_icon_frames import check_icon_identity, save_icon_sheet
@@ -165,19 +165,119 @@ def shortcut_paths():
     group=Path(shell.SpecialFolders("Programs"))/"You Want Download"
     return shell,{"desktop":desktop,"start":group/"You Want Download.lnk","uninstall":group/"Uninstall.lnk"}
 
-def verify_shortcut_targets(target):
-    shell,paths=shortcut_paths();receipt={}
+def exact_link_target(path, expected):
+    # resolve(strict=True) normalizes 8.3 path aliases to the real Unicode path.
+    if not path:
+        return False
+    try:
+        actual=Path(path).resolve(strict=True)
+        return actual==expected.resolve(strict=True) and actual.samefile(expected)
+    except OSError:
+        return False
+
+
+def verify_shortcut_targets(target, out, report):
+    import pythoncom
+    from win32com.shell import shell
+    # Guard the actual COM interface GUID. IShellLinkA (000214EE...) cannot
+    # represent Persian paths on an English ANSI code page. The old WScript
+    # automation TargetPath may also be lossy. Use the genuine Unicode API.
+    iid=str(shell.IID_IShellLink).lower()
+    assert iid=="{000214f9-0000-0000-c000-000000000046}", f"Expected IShellLinkW, got {iid}"
+    wscript,paths=shortcut_paths();receipt={}
+    report["checks"]["shortcut_targets"]=receipt
+    assert readreg(UNINSTALL,"DesktopShortcut")==1, "Checked desktop shortcut not recorded as installer-owned"
     for label,link in paths.items():
         assert link.is_file(), f"Actual {label} shortcut not created: {link}"
-        shortcut=shell.CreateShortcut(str(link))
         expected=target/("Uninstall.exe" if label=="uninstall" else EXE)
-        assert Path(shortcut.TargetPath).resolve()==expected.resolve(), (label,shortcut.TargetPath,expected)
-        icon=shortcut.IconLocation or ""
-        if icon not in ("",",0"):
-            icon_path,separator,index=icon.rpartition(",")
-            assert separator and index.strip()=="0" and Path(icon_path.strip('"')).resolve()==expected.resolve(), (label,icon)
-        receipt[label]={"link":str(link),"target":shortcut.TargetPath,"icon_location":icon or "target default"}
+        # Capture original native link bytes before any shell resolution/launch.
+        # .lnk.bin prevents accidental shell activation from evidence archives.
+        raw=out/("installed-shortcut-"+label+".lnk.bin")
+        shutil.copyfile(link,raw)
+        entry={"link":str(link),"expected_target":str(expected.resolve(strict=True)),
+               "raw_evidence":raw.name,"bytes":raw.stat().st_size,"sha256":digest(raw),
+               "native_interface":iid,
+               "raw_contains_unicode_install_directory_component":target.name.encode("utf-16le") in raw.read_bytes()}
+        receipt[label]=entry
+        native=pythoncom.CoCreateInstance(shell.CLSID_ShellLink,None,pythoncom.CLSCTX_INPROC_SERVER,shell.IID_IShellLink)
+        persisted=native.QueryInterface(pythoncom.IID_IPersistFile)
+        persisted.Load(str(link),0)  # load only; never Save or modify the original link
+        native_path=""
+        try:
+            native_path,_=native.GetPath(0)
+        except pywintypes.com_error as error:
+            entry["native_getpath_error"]=str(error)
+        entry["native_target"]=native_path
+        # The link may encode a namespace PIDL in addition to the LinkInfo
+        # path. Record this read-only native representation independently.
+        native_pidl=""
+        try:
+            native_pidl=shell.SHGetPathFromIDList(native.GetIDList())
+        except (pywintypes.com_error,ValueError,TypeError):
+            pass
+        entry["native_pidl_target"]=native_pidl
+        entry["native_path_matches"]=exact_link_target(native_path,expected)
+        entry["native_pidl_matches"]=exact_link_target(native_pidl,expected)
+        assert entry["native_path_matches"] or entry["native_pidl_matches"], (label,native_path,native_pidl,expected)
+        # No shell link can pass merely because its display string resembles
+        # the filename. One native target must resolve to the actual exact file.
+        icon,index=native.GetIconLocation()
+        entry["native_icon_path"]=icon;entry["native_icon_index"]=index
+        assert index==0 and (not icon or exact_link_target(icon,expected)), (label,icon,index,expected)
+        # Keep the older automation reading as a diagnostic, not as the
+        # authoritative Unicode reader; don't hide any disagreement.
+        try:
+            legacy=wscript.CreateShortcut(str(link))
+            entry["wscript_target"]=legacy.TargetPath
+            entry["wscript_matches"]=exact_link_target(legacy.TargetPath,expected)
+            entry["wscript_icon"]=legacy.IconLocation
+        except pywintypes.com_error as error:
+            entry["wscript_error"]=str(error)
+        assert digest(link)==entry["sha256"], "Read-only shortcut inspection changed the link"
     return receipt
+
+
+def verify_shortcut_launches(target,out,report):
+    # This is actual .lnk activation through Windows ShellExecute, NOT a direct
+    # subprocess of the expected exe. Verify that exact Unicode installed
+    # application starts from each native user shortcut independently.
+    config=Path(os.environ["APPDATA"])/"YouWantDownload"
+    assert not config.exists(), f"Refusing to overwrite preexisting configuration: {config}"
+    config.mkdir(parents=False,exist_ok=False)
+    results={}
+    report["checks"]["actual_shortcut_launches"]=results
+    exe=target/EXE
+    try:
+        (config/"startup-choice-v1").write_text("dismissed\n",encoding="ascii")
+        _,paths=shortcut_paths()
+        desktop=Desktop(backend="uia")
+        for label in ("desktop","start"):
+            link=paths[label]
+            assert not exact_running_pids(exe),"Expected installed application to be stopped before shortcut activation"
+            os.startfile(str(link), "open")
+            app=window_for(desktop,exe)
+            pid=app.element_info.process_id
+            actual=Path(psutil.Process(pid).exe())
+            assert actual.samefile(exe) and actual.resolve(strict=True)==exe.resolve(strict=True), (label,actual,exe)
+            observed=set()
+            until(lambda:exact_running_pids(exe)=={pid},"Expected one exact installed application PID after shortcut activation",5)
+            stop=time.monotonic()+1.0
+            while time.monotonic()<stop:
+                observed.update(exact_running_pids(exe))
+                time.sleep(.05)
+            assert observed=={pid}, (label,observed,pid)
+            image=out/("actual-"+label+"-shortcut-launch.png")
+            app.capture_as_image().save(image)
+            results[label]={"link":str(link),"activated_by":"Windows ShellExecute of .lnk",
+                            "launched_path":str(actual.resolve(strict=True)),"observed_exact_pids":sorted(observed),
+                            "sha256":digest(actual),"screenshot":image.name}
+            shutdown(exe)
+            assert not exact_running_pids(exe)
+    finally:
+        shutdown(exe)
+        assert not exact_running_pids(exe)
+        shutil.rmtree(config)
+
 
 def assert_completion_path_copy(window, edit, expected):
     value=edit.window_text()
@@ -571,11 +671,31 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                    registered_default=False, launch_after_finish=False):
     started = time.monotonic()
     launch_env = None
-    if launch_after_finish:
-        profile_root = target.parent / "Finish launch profile"
-        _, launch_env = profile(profile_root)
-    proc = nsis(setup, None if registered_default else target, launch_env)
+    owned_config = None
+    proc = None
     try:
+        if launch_after_finish:
+            # The installer uses native $DESKTOP/$SMPROGRAMS shell folders.
+            # Do NOT change APPDATA/USERPROFILE/LOCALAPPDATA in its environment:
+            # that creates a different, incomplete shell profile from the parent
+            # WScript shortcut verifier and the subsequent native uninstaller.
+            # We only run on a disposable hosted runner. Refuse existing YWD
+            # configuration, and create/delete only this explicitly owned fixture.
+            config = Path(os.environ["APPDATA"])/"YouWantDownload"
+            assert not config.exists(), f"Refusing to overwrite preexisting configuration: {config}"
+            config.mkdir(parents=False,exist_ok=False)
+            owned_config = config
+            (config/"startup-choice-v1").write_text("dismissed\n",encoding="ascii")
+            launch_env = dict(os.environ,WEBVIEW2_USER_DATA_FOLDER=str(target.parent/"Finish launch WebView2"))
+            _,links=shortcut_paths()
+            assert links["desktop"].parent.is_dir(), "Hosted shell desktop is missing"
+            assert links["start"].parent.parent.is_dir(), "Hosted shell Programs is missing"
+            report["checks"]["fresh_shell_identity"]={
+                "actual_profile":os.environ["USERPROFILE"],"actual_appdata":os.environ["APPDATA"],
+                "actual_localappdata":os.environ["LOCALAPPDATA"],
+                "shortcuts":{key:str(value) for key,value in links.items()},
+                "test_owned_config":str(owned_config),"isolated_webview":launch_env["WEBVIEW2_USER_DATA_FOLDER"]}
+        proc = nsis(setup, None if registered_default else target, launch_env)
         desktop = Desktop(backend="win32")
 
         def welcome():
@@ -616,6 +736,10 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
         with record(out, window, scenario):
             if scenario == "candidate-fresh":
                 inspect_welcome_controls(out, report, window, destination, target, scenario)
+                box=button(window,"Create a desktop shortcut").wrapper_object()
+                assert box.get_check_state()==1, "Desktop shortcut option not checked before Install"
+                report["checks"]["fresh_desktop_checked_before_install"]=True
+                capture(out,report,window,"candidate-fresh-desktop-checked-before-install")
             install = button(window, "Install")
             clicked = time.monotonic()
             install.click_input()
@@ -652,6 +776,10 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 if scenario=="candidate-fresh":assert elided,"Long Unicode completion path was not middle-elided"
                 report["checks"][scenario+"-completion-path-readable"] = {"copy_exact":True,"elided":elided,"alignment":baseline}
                 if scenario == "candidate-fresh":
+                    _,links=shortcut_paths()
+                    report["checks"]["fresh_shortcut_observation_before_finish"]={
+                        "desktop_registered":readreg(UNINSTALL,"DesktopShortcut"),
+                        "links":{key:{"path":str(value),"exists":value.is_file()} for key,value in links.items()}}
                     inspect_completion_launch_choice(out, report, window, scenario, launch_after_finish)
             if absent_error:
                 rendered_label(window, absent_error)
@@ -728,9 +856,15 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
         report["checks"][scenario] = dict(exit=rc, startup_to_welcome_seconds=round(visible_time, 3),
             install_to_outcome_seconds=round(outcome_time, 3))
     finally:
-        if proc.poll() is None:
+        if proc is not None and proc.poll() is None:
             proc.terminate()
             proc.wait(timeout=10)
+        if owned_config is not None:
+            shutdown(target/EXE)
+            assert not exact_running_pids(target/EXE), "Unable to stop isolated app before cleanup"
+            # Exact directory this function created only, never a preexisting
+            # profile, and never shell links or user Downloads.
+            shutil.rmtree(owned_config)
 
 
 def ui_uninstall(target, out, report, *, locked_app=False):
@@ -974,7 +1108,8 @@ def main():
                     receipt,frames=check_icon_identity(exe,ico_dir/expected)
                     report["exact_icon_frames"][label]=receipt;sheet.append((label,frames))
                 save_icon_sheet(args.out/"packaged-icon-frames.png",sheet)
-                report["checks"]["shortcut_targets"]=verify_shortcut_targets(fresh)
+                verify_shortcut_targets(fresh,args.out,report)
+                verify_shortcut_launches(fresh,args.out,report)
                 fresh_receipt = owned_files(fresh)
                 with held_without_delete(fresh/EXE):
                     ui_uninstall(fresh, args.out, report, locked_app=True)
