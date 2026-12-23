@@ -273,7 +273,18 @@ def run(exe,out):
                     traffic=pick(w,'Traffic mode',('ComboBox','Button'),False,8);traffic.click_input();send_keys('{HOME}{DOWN}{DOWN}{ENTER}',pause=.12) # Balanced → Maximum → Background
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode was not persisted',8)
                     case['traffic_mode_persistence']='pass';shot('background-mode-collections')
-                    resize(800,560);shot('collections-compact-800x560');nav('Media');pick(w,'Media URL',('Edit',),False,8);shot('media-compact-800x560');case['compact']='pass'
+                    resize(800,560);shot('collections-compact-800x560');nav('Media')
+                    # No wheel/focus recovery here: a newly selected workspace must
+                    # reveal its primary input immediately. Capture actual native
+                    # pixels/UIA if it does not, rather than losing the failed state.
+                    try:
+                        pick(w,'Media URL',('Edit',),False,8)
+                        shot('media-compact-800x560')
+                    except Exception:
+                        shot('media-compact-800x560-diagnostic')
+                        case['compact_media_failure_uia']=[(c.element_info.control_type,c.window_text(),c.is_visible(),str(c.rectangle())) for c in descendants(w) if c.window_text()][:180]
+                        raise
+                    case['compact']='pass'
                     if interface=='original':
                         resize(1440,900);nav('All downloads');act('Customize table columns')
                         text_found('Table columns');act('Priority',('CheckBox',));shot('original-custom-columns-dialog');act('Done')

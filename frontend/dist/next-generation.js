@@ -391,6 +391,10 @@
   media.hidden=next!=='media';cols.hidden=next!=='collections';
   if(next==='media'){heading.textContent='Media';desc.textContent='Inspect a supported link and choose the media you are authorized to download.'}
   if(next==='collections'){heading.textContent='Collections';desc.textContent='Organize your library with manual or smart collections.';void loadCollections()}
+  // Media and Collections share a scroll viewport. The previous workspace's
+  // offset must not conceal the next workspace's heading and primary field.
+  // Reset only on actual view transitions, never on refresh within a view.
+  if(prior!==next&&!panel.hidden)panel.scrollTop=0;
  };
  document.querySelectorAll('.nav-btn[data-view]').forEach(b=>b.addEventListener('click',()=>window.ywdNextClearCollection(),true));
  // The interface-ready event may fire before these scripts load, or
