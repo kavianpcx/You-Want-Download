@@ -474,9 +474,23 @@ def run(exe,helper,source,out,extension):
                         manifest.add_window(image,main,f'native-mixed-handoff-review-{interface}','classic','en');manifest.flush()
                         focus_native(main,'Back to links',('Button',),20);send_keys('{ENTER}',pause=.12)
                         wait(rows_checked,'Returning to links did not preserve the two browser selections',10)
-                        focus_native(main,'Close Add URLs',('Button',),15);send_keys('{ENTER}',pause=.12)
-                        wait(lambda:not element_visible(main,'Close Add URLs',('Button',)),'Cancelled mixed browser review did not dismiss',10)
+                        native_control(main,'Review browser downloads',('Heading','Text','Group'),15)
+                        # paste.js names the header close action by intake type. A browser
+                        # batch retains its browser-review identity after Back to links.
+                        close_label='Close browser download review'
+                        focus_native(main,close_label,('Button',),15)
+                        image=out/f'native-mixed-handoff-restored-draft-{interface}.png';main.capture_as_image().save(image)
+                        manifest.add_window(image,main,f'native-mixed-handoff-restored-draft-{interface}','classic','en');manifest.flush()
+                        send_keys('{ENTER}',pause=.12)
+                        def browser_review_dismissed():
+                            return (not element_visible(main,close_label,('Button',)) and
+                                not element_visible(main,'Review browser downloads',('Heading','Text','Group')) and
+                                not element_visible(main,'Review files and media',('Button',)) and
+                                all(not element_visible(main,label,('CheckBox',)) for label in row_labels))
+                        wait(browser_review_dismissed,'Cancelled mixed browser review did not dismiss',10)
                         assert [r['id'] for r in read_shared_json(config/'downloads.json')['items']]==before_ids,'Cancelled mixed browser review admitted a transfer'
+                        image=out/f'native-mixed-handoff-cancelled-{interface}.png';main.capture_as_image().save(image)
+                        manifest.add_window(image,main,f'native-mixed-handoff-cancelled-{interface}','classic','en');manifest.flush()
                         assert len(context.pages)==1,'Browser mixed review opened an intermediate tab'
                         assert not observed_mixed_downloads,'Unconfirmed mixed review produced a browser-owned download'
                         report['checks']['installed-extension-mixed-native-review-cancel-'+interface]='pass'

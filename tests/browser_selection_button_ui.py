@@ -131,11 +131,19 @@ def exercise_mixed_selection(page, port):
     page.keyboard.press('Control+a')
     marker=page.locator('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm="selection"]')
     expect(marker).to_be_visible()
-    name=page.evaluate("window.mixedShadow.querySelector('button.action').getAttribute('aria-label')")
-    assert name=='Review 2 selected download links in You Want Download',name
     assert page.evaluate('mixedMessages')==[]
-    button=page.evaluate("window.mixedShadow.querySelector('button.action').getBoundingClientRect().toJSON()")
-    page.mouse.click(button['x']+button['width']/2,button['y']+button['height']/2)
+    # Visibility alone can precede requestAnimationFrame's selection scan:
+    # the existing marker may be in the disabled "Checking selected links"
+    # state after Ctrl+A. Wait for the exact ready action, then use its live
+    # dimensions for one real pointer click (as in exercise_plain_links).
+    button=page.wait_for_function("""() => {
+      const button=window.mixedShadow?.querySelector('button.action');
+      if(!button || button.disabled || button.getAttribute('aria-label')!=='Review 2 selected download links in You Want Download')return null;
+      const r=button.getBoundingClientRect();
+      return r.width && r.height ? {x:r.x+r.width/2,y:r.y+r.height/2} : null;
+    }""").json_value()
+    assert page.evaluate('mixedMessages')==[]
+    page.mouse.click(button['x'],button['y'])
     expect(marker).to_be_hidden()
     assert page.evaluate('mixedMessages')==[{'type':'ywd-inline-review','links':MIXED_LINKS}]
     assert len(page.context.pages)==1

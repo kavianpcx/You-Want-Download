@@ -31,7 +31,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=dist)) a
    expect(sel).to_be_visible()
    for theme in ['classic','cinema','light','cute','matrix','black']:
     for lang in ['en','fa']:
-     p.evaluate("(theme)=>{document.documentElement.dataset.theme=theme}",theme)
+     p.evaluate("(theme)=>{if(theme==='classic')delete document.documentElement.dataset.theme;else document.documentElement.dataset.theme=theme}",theme)
+     assert (p.locator('html').get_attribute('data-theme') is None)==(theme=='classic')
      p.evaluate("(lang)=>window.ywdSetLanguage(lang)",lang)
      p.wait_for_timeout(200)
      sel.select_option('direct')

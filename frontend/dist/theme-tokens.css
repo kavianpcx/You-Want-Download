@@ -62,8 +62,10 @@ html[data-theme="matrix"]{
 
 /* Folder organization is a real native select shared by Add URL, media and
    the browser companion. WebKitGTK otherwise paints its closed button with
-   the system GTK fill, ignoring the surrounding themed input surface. */
-html[data-theme] .next-folder-organization select[data-native-select] {
+   the system GTK fill, ignoring the surrounding themed input surface.
+   Classic intentionally has no data-theme attribute (see appearance.js),
+   so target the HTML root, including the default theme. */
+html:root .next-folder-organization select[data-native-select] {
  -webkit-appearance:none;appearance:none;
  color:var(--text);color-scheme:inherit;
  background-color:var(--theme-control-surface);
@@ -75,20 +77,20 @@ html[data-theme] .next-folder-organization select[data-native-select] {
  border-radius:6px;padding-block:5px;padding-inline:9px 28px;
  font:inherit;min-inline-size:0;
 }
-html[data-theme][data-interface-design=v2] .next-folder-organization select[data-native-select]{
+html:root[data-interface-design=v2] .next-folder-organization select[data-native-select]{
  background-color:var(--theme-input,var(--v2-bg));color:var(--v2-text);border-radius:8px;
 }
-html[data-theme][dir=rtl] .next-folder-organization select[data-native-select]{
+html:root[dir=rtl] .next-folder-organization select[data-native-select]{
  background-position:10px center,15px center;
 }
-html[data-theme] .next-folder-organization select[data-native-select]:focus-visible{
+html:root .next-folder-organization select[data-native-select]:focus-visible{
  outline:2px solid var(--accent);outline-offset:2px;
 }
-html[data-theme] .next-folder-organization select[data-native-select]:disabled{
+html:root .next-folder-organization select[data-native-select]:disabled{
  opacity:.65;cursor:not-allowed;
 }
 @media(forced-colors:active){
- html[data-theme] .next-folder-organization select[data-native-select]{
+ html:root .next-folder-organization select[data-native-select]{
   -webkit-appearance:auto;appearance:auto;background-image:none;
   background-color:Canvas;color:CanvasText;border-color:ButtonText;padding-inline:9px;
  }

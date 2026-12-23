@@ -133,9 +133,19 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             expect(page.locator('#paste-start')).to_contain_text('Review files and media')
             page.locator('#paste-start').click()
             expect(mixed.get_by_role('status')).to_contain_text('2 selected')
-            page.keyboard.press('Escape')
+            mixed.get_by_role('button',name='Back to links').click()
+            expect(dialog.get_by_role('heading',name='Review browser downloads')).to_be_visible()
+            expect(page.locator('#paste-select-all')).to_be_checked()
+            expect(dialog.get_by_role('button',name='Review files and media')).to_be_enabled()
+            # Native automation must use the exact browser-specific accessible
+            # label, not the ordinary pasted-URL dialog's Close Add URLs label.
+            close=dialog.get_by_role('button',name='Close browser download review',exact=True)
+            expect(close).to_be_visible()
+            expect(dialog.get_by_role('button',name='Close Add URLs',exact=True)).to_have_count(0)
+            close.focus();expect(close).to_be_focused();page.keyboard.press('Enter')
             expect(dialog).not_to_be_visible()
             assert page.evaluate('() => fixture.mixedConfirmations.length')==1
+            assert page.evaluate('() => directCalls.length')==1
             # Cancel before asynchronous batch start returns. The obsolete
             # response must be cancelled, not repaint the reopened Add dialog.
             page.wait_for_function('() => fixture.mixedCancels.length>=2')
