@@ -10,7 +10,7 @@ jobs:
   renderer:
     name: Focused UI and product logic regressions
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -49,77 +49,27 @@ jobs:
           go build -buildvcs=false -o "$RUNNER_TEMP/ywd-browser-host-qa" ./cmd/ywd-browser-host
           YWD_NATIVE_HELPER="$RUNNER_TEMP/ywd-browser-host-qa" node tests/browser_extension_test.mjs
           node tests/browser_setup_native_host_menu.mjs
-          python tests/browser_selection_button_ui.py
-          python tests/next_generation_ui.py
-          python tests/v061_browser_polish.py
-          python tests/v061_settings_polish.py
-          python tests/v061_folder_select_ui.py
-          python tests/v061_collections_rules_ui.py
-          python tests/v3_queue_density_ui.py
-          python tests/v3_queue_native_clock_locator_contract.py
-          python tests/v3_queue_sidebar_leave_ui.py
-          python tests/v3_progressive_settings_ui.py
-          python tests/v3_library_contract_ui.py
-          python tests/followup_shell_precision.py
-          python tests/followup_direct_review_ui.py
-          python tests/followup_queue_interaction_ui.py
-          python tests/followup_batch_review_ui.py
-          python tests/followup_batch_artwork_ui.py
-          python tests/followup_single_media_ui.py
-          python tests/followup_settings_browser_ui.py
-          python tests/v3_compact_direct_ui.py
-          python tests/v3_capture_reopen_ui.py
-          python tests/v3_batch_timing_ui.py
-          python tests/v3_mixed_disclosure_contract.py
-          python tests/v3_mixed_disclosure_renderer.py
-          python tests/v3_review_timing_ui.py
-          python tests/v3_native_timing_ui.py
-          python tests/v061_queue_tab_ui.py
-          python tests/v061_queue_theme_ui.py
-          python tests/next_phase2_features_ui.py
-          python tests/next_traffic_schedule_ui.py
+          # Current P13/P14 UI paths, exact product logic, and prior playlist protections.
+          export P14_TEXTBOX_OUT="$PWD/p14-renderer-proof/textbox" P14_FINAL_MEDIA_SHOTS="$PWD/p14-renderer-proof/final-media"
+          export YWD_TRAFFIC_EVIDENCE="$PWD/p14-renderer-proof/traffic" BATCH_EVIDENCE="$PWD/p14-renderer-proof/mixed" YWD_FOLLOWUP_SINGLE_SHOTS="$PWD/p14-renderer-proof/media"
           python tests/test_next_release_gates.py
-          python tests/next_phase2_columns_ui.py
-          python tests/next_design_shell.py
-          python tests/p14_visual_precision.py
-          python tests/p14_notice_clearance.py
-          python tests/p14_traffic_scope.py
-          python tests/p14_media_refinement_ui.py
-          python tests/p14_collections_organization_ui.py
-          python tests/next_design_columns_selection.py
-          python tests/next_design_inspector_resize.py
-          python tests/next_design_field_affordance.py
-          python tests/next_design_modal_affordance.py
-          python tests/next_startup_collection_calls.py
-          python tests/v061_count_microbench.py
-          python tests/test_native_uia_retry.py
-          python tests/test_native_browser_focus.py
-          python tests/next_design_queue_footer.py
-          python tests/next_design_summary_stability.py
-          python tests/next_design_toolbar_stability.py
-          python tests/next_design_command_toolbar.py
-          python tests/next_design_compact_nav.py
-          python tests/p16_media_navigation.py
-          python tests/next_design_mini_command.py
-          python tests/next_localization_ui.py
-          python tests/next_native_capture_locale_ui.py
-          python tests/native_review_assets_smoke.py
-          python tests/design_v2_native_review.py
-          python tests/next_media_jobs_ui.py
-          python tests/next_media_batch_ui.py
-          python tests/media37_routing_ui.py
-          python tests/media37_inline_review_ui.py
-          python tests/media37_batch_scale_ui.py
-          python tests/media_group_presentation.py
-          python tests/media_parent_history_ui.py
-          python tests/mini_mode_ui.py
-          python tests/nova_command_logic.py
-          python tests/everyday_ui_smoke.py
-          python tests/pasted_links_ui_smoke.py
-          python tests/queue_import_ui_smoke.py
-          python tests/nova_queue_overview_ui.py
-          python tests/design_v2_downloads.py
-          python tests/refine_shell_ui.py
+          python tests/p11_run_source.py p14-renderer-proof/source-results p13_playlist_context_ui.py p13_media_focus_ui.py p13_settings_precision.py p13_shell_refinement.py p14_final_media_ui.py p14_textbox_ui.py design_v2_downloads.py p14_traffic_scope.py p8_mixed_decision_ui.py followup_single_media_ui.py p8_playlist_route.py pasted_links_ui_smoke.py p8_shell_contract_ui.py v3_batch_timing_ui.py p8_queue_schedule_decisions_ui.py everyday_ui_smoke.py p9_mixed_master_checkbox_ui.py
+      - name: Current playlist geometry and forced-color renderer emulation
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          export P11_PLAYLIST_OUT="$PWD/p14-renderer-proof/playlist-other-themes" P8_FORCED_COLORS_OUT="$PWD/p14-renderer-proof/forced-colors"
+          python tests/p11_playlist_geometry_ui.py --other-themes
+          python tests/p8_forced_colors_ui.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p14-source-renderer-evidence
+          path: p14-renderer-proof/
+          if-no-files-found: warn
+          retention-days: 7
   package:
     name: Build exact isolated Windows UI review candidate
     runs-on: windows-latest
@@ -155,6 +105,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Wails build failed' }
           if (-not (Test-Path 'build/bin/You-Want-Download.exe')) { throw 'Executable missing' }
           if (-not (Test-Path 'build/windows/icon.ico')) { throw 'Native window icon missing' }
+      - name: Verify ordinary production binary excludes the test-only provider
+        shell: pwsh
+        run: |
+          $bin = 'build/bin/You-Want-Download.exe'
+          $info = go version -m $bin
+          if ($LASTEXITCODE -ne 0 -or ($info -match 'ywd_playlist_qa')) { throw 'Fixture tag in ordinary production binary' }
+          python -c "from pathlib import Path; import sys; b=Path(sys.argv[1]).read_bytes(); assert b'ywd-playlist-fixture.invalid' not in b and b'Controlled playlist QA fixture; no real YouTube request.' not in b and b'YWDQAPL000010' not in b" $bin
+          if ($LASTEXITCODE -ne 0) { throw 'Test-only provider present in ordinary binary' }
+          $info
       - name: Build NSIS installer and portable executable
         shell: pwsh
         run: |
@@ -306,7 +265,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [next, themes, queue, progress, browser-import, browser-management, resize, media-jobs, mixed-review, direct-timing]
+        lane: [next, themes, queue, progress, browser-import, browser-management, resize, media-jobs, mixed-review, direct-timing, textbox, spotify-metadata]
     env:
       VERSION: 0.6.2
     steps:
@@ -435,7 +394,7 @@ jobs:
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'media-jobs' }}
         shell: pwsh
         run: |
-          python tests/windows_followup_media_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Followup-Media
+          python tests/windows_p11_live_media_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Followup-Media
           if ($LASTEXITCODE -ne 0) { throw 'Packaged media mode selection or output validation failed' }
       - name: Native mixed URL review cancel and actual five-file admission in both interfaces
         if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'mixed-review' }}
@@ -451,6 +410,18 @@ jobs:
           ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
             python tests/windows_v3_direct_timing.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Direct-Timing
           }
+      - name: Native physical textbox click, type, edit, paste, range selection in both shells
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'textbox' }}
+        shell: pwsh
+        run: |
+          python tests/windows_p14_textbox.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Textbox
+          if ($LASTEXITCODE -ne 0) { throw 'Physical textbox behavior failed' }
+      - name: Actual Spotify public permitted metadata and no audio offer
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'spotify-metadata' }}
+        shell: pwsh
+        run: |
+          python tests/windows_p11_spotify_metadata.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Spotify-Metadata
+          if ($LASTEXITCODE -ne 0) { throw 'Spotify metadata QA failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

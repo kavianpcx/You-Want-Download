@@ -281,7 +281,10 @@ Function ${P}NovaPage
   ${IfThen} $NovaDlg == error ${|} Abort ${|}
   System::Call 'user32::SetWindowPos(p $NovaDlg,p 0,i 0,i $NovaBodyTop,i $NovaWidth,i $NovaBodyHeight,i 0x14)'
   ${If} $NovaContrast == 0
+    ; Restore the action footer for interactive welcome and terminal pages.
+    SetCtlColors $HWNDPARENT ${NOVA_FG} ${NOVA_CARD}
     SetCtlColors $NovaDlg ${NOVA_FG} ${NOVA_BG}
+    System::Call 'user32::InvalidateRect(p $HWNDPARENT,p 0,i 1)'
   ${EndIf}
 FunctionEnd
 
@@ -310,6 +313,13 @@ Function ${P}NovaProgress
   ShowWindow $R0 ${SW_HIDE}
   GetDlgItem $R0 $HWNDPARENT 2
   ShowWindow $R0 ${SW_HIDE}
+  ; No available footer action while the engine owns progress. The fixed
+  ; size and disclosure viewport remain; a continuous canvas removes the
+  ; otherwise empty, visually competing footer band.
+  ${If} $NovaContrast == 0
+    SetCtlColors $HWNDPARENT ${NOVA_FG} ${NOVA_BG}
+    System::Call 'user32::InvalidateRect(p $HWNDPARENT,p 0,i 1)'
+  ${EndIf}
   FindWindow $NovaDlg "#32770" "" $HWNDPARENT
   ${If} $NovaDlg == 0
     Return

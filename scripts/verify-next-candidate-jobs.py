@@ -27,6 +27,8 @@ def verify(data, version="0.6.0"):
         required = {name.replace("v0.5.39", "v0.6.1") for name in REQUIRED} | {
             "Exact packaged native UI evidence (mixed-review)",
             "Exact packaged native UI evidence (direct-timing)",
+            "Exact packaged native UI evidence (textbox)",
+            "Exact packaged native UI evidence (spotify-metadata)",
             "Exact installed Linux candidate — real direct transfer in both interfaces",
         }
     elif version != "0.6.0":

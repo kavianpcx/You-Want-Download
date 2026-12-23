@@ -1238,6 +1238,30 @@ def main():
                 with Image.open(args.out/filename) as frame:
                     caption_results[filename]=caption_pixel_receipt(frame,ico_dir,screenshot["dpi"])
             report["checks"]["native_plain_caption"]=caption_results
+            # Verify the actual actionless progress canvas and restored action
+            # footer on native Windows. Sample clear space at the left of the
+            # action strip, not a styled control or an altered screenshot.
+            footer_receipts={}
+            for screenshot in report["screenshots"]:
+                filename=screenshot["name"]
+                if not filename.startswith("candidate-") or caption_results[filename]["result"]!="pass":
+                    continue
+                is_progress=("-progress" in filename)
+                # All custom welcome, confirmation and outcome pages have a
+                # native action strip; only the real progress phase has none.
+                expected=(13,20,32) if is_progress else (19,30,45)
+                with Image.open(args.out/filename) as opened:
+                    frame=opened.convert("RGB")
+                    x=frame.width//4
+                    y=frame.height-round(24*screenshot["dpi"]/96)
+                    sample=Counter(frame.crop((x-2,y-2,x+3,y+3)).getdata())
+                    actual=sample.most_common(1)[0][0]
+                footer_receipts[filename]={"expected_rgb":expected,"actual_rgb":actual,
+                    "progress":is_progress,"result":"pass" if actual==expected else "fail"}
+            report["checks"]["native_progress_footer_surface"]=footer_receipts
+            assert any(r["progress"] for r in footer_receipts.values()), "No real progress footer captured"
+            assert any(not r["progress"] for r in footer_receipts.values()), "No real interactive footer captured"
+            assert all(r["result"]=="pass" for r in footer_receipts.values()), footer_receipts
             assert not any(v["result"]=="fail" for v in caption_results.values()), caption_results
             assert any(n.startswith("candidate-fresh") and v["result"]=="pass" for n,v in caption_results.items())
             assert any(n.startswith("candidate-interactive-uninstall") and v["result"]=="pass" for n,v in caption_results.items())

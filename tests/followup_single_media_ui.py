@@ -75,7 +75,7 @@ def run(page,url,design,shots):
         assert page.evaluate("""()=>{const r=document.querySelector('#next-media-review-body'),f=document.querySelector('.next-media-confirm');return r.getBoundingClientRect().bottom<=f.getBoundingClientRect().top+1&&r.scrollWidth<=r.clientWidth+2}""")
         assert result.locator('select:visible').count()==0
         expect(result.locator('.next-thumbnail')).to_be_visible()
-        assert result.locator('.next-thumbnail').bounding_box()['width']<= ((192 if design=='v2' else 136) if height>620 and width>850 else 128)+1
+        assert abs(result.locator('.next-thumbnail').bounding_box()['width']-((224 if design=='v2' else 168) if height>700 and width>850 else 144))<=1
         if shots:page.screenshot(path=shots/f'{design}-real-art-fixture-{width}x{height}.png')
     # Multiple pages provide complete chips, not clipped neighbors.
     focused_choice(quality);page.keyboard.press('Home')

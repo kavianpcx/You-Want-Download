@@ -1,7 +1,7 @@
-name: P13 focused packaged playlist fixture (not public or live provider)
+name: Final focused packaged playlist fixture (not public or live provider)
 on:
   push:
-    branches: ['qa/ywd-v062-p13-review']
+    branches: ['qa/ywd-v062-p13-review', 'qa/ywd-product-logic-v3']
   workflow_dispatch:
 permissions:
   contents: read

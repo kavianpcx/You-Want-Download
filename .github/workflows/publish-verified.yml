@@ -15,6 +15,10 @@ on:
         description: Successful exact v0.6.x authorized media run ID (required for v0.6.0, v0.6.1 or v0.6.2)
         required: false
         type: string
+      playlist_run:
+        description: Exact successful native playlist fixture run ID (required for v0.6.2)
+        required: false
+        type: string
       delivered_visual_zip_sha256:
         description: SHA-256 of exact-build visual ZIP already delivered to the owner
         required: false
@@ -39,6 +43,7 @@ jobs:
       CANDIDATE_RUN: ${{ inputs.candidate_run }}
       CANDIDATE_SHA: ${{ inputs.candidate_sha }}
       LIVE_MEDIA_RUN: ${{ inputs.live_media_run }}
+      PLAYLIST_RUN: ${{ inputs.playlist_run }}
       DELIVERED_VISUAL_ZIP_SHA256: ${{ inputs.delivered_visual_zip_sha256 }}
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -81,6 +86,23 @@ jobs:
                 and .path == ".github/workflows/next-generation-live-media-qa.yml" and .conclusion == "success"' >/dev/null
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LIVE_MEDIA_RUN/jobs?per_page=100" |
               jq -e '.total_count == 2 and ([.jobs[].name] | sort) == ["Optional official component and licensed media (ubuntu-24.04)", "Optional official component and licensed media (windows-latest)"] and all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
+          fi
+          if [[ "$version" == '0.6.2' ]]; then
+            [[ "$PLAYLIST_RUN" =~ ^[0-9]{1,20}$ ]] || { echo 'Missing exact native playlist acceptance' >&2; exit 1; }
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLAYLIST_RUN" |
+              jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg branch "$branch_regex" '
+                .head_sha == $sha and (.head_branch | test($branch))
+                and .head_repository.full_name == $repo and .event == "push"
+                and .path == ".github/workflows/p13-native-playlist-fixture.yml" and .conclusion == "success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PLAYLIST_RUN/jobs?per_page=100" |
+              jq -e '.total_count == 6 and ([.jobs[].name] | sort) == ([
+                "Actual packaged playlist geometry and exact fixture outputs (original / ten)",
+                "Actual packaged playlist geometry and exact fixture outputs (original / 100)",
+                "Actual packaged playlist geometry and exact fixture outputs (original / 1000)",
+                "Actual packaged playlist geometry and exact fixture outputs (v2 / ten)",
+                "Actual packaged playlist geometry and exact fixture outputs (v2 / 100)",
+                "Actual packaged playlist geometry and exact fixture outputs (v2 / 1000)"] | sort)
+                and all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
           fi
           printf 'WINDOWS_ARTIFACT=%s\nLINUX_ARTIFACT=%s\n' "$windows_artifact" "$linux_artifact" >> "$GITHUB_ENV"
           git show "$CANDIDATE_SHA:docs/release-$version.md" > release-notes.md

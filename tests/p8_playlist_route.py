@@ -53,6 +53,7 @@ def run(page,design):
         rows.first.get_by_label('Item actions').click();rows.first.get_by_role('button',name='Review this item').click();expect(panel.locator('.next-batch-row')).to_have_count(1);expect(panel.locator('.next-batch-row')).to_contain_text(f'QA track {count:04}')
         page.locator('#next-mixed-back').click();expect(search).to_have_value(f'QA track {count:04}');expect(summary).to_contain_text('1 off this page')
         search.fill('QA track 0002');expect(rows.first.get_by_role('checkbox')).to_be_checked()
+        page.keyboard.press('Escape');expect(search).to_have_value('');expect(page.locator('#add-dialog')).to_be_visible()
         page.keyboard.press('Escape');expect(page.locator('#add-dialog')).not_to_be_visible()
     print('PASS',design,'10 entries straight to the shared review; ambiguous watch no bulk inspection; 100+1000 bounded paged render, End/range, duplicate/private, hidden selection and preserved Back from item review')
 if __name__=='__main__':

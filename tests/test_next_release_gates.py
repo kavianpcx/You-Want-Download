@@ -69,10 +69,12 @@ class ReleaseGateTests(unittest.TestCase):
         names = {name.replace("v0.5.39", "v0.6.1") for name in jobs.REQUIRED} | {
             "Exact packaged native UI evidence (mixed-review)",
             "Exact packaged native UI evidence (direct-timing)",
+            "Exact packaged native UI evidence (textbox)",
+            "Exact packaged native UI evidence (spotify-metadata)",
             "Exact installed Linux candidate — real direct transfer in both interfaces",
         }
         rows = [{"name":name,"status":"completed","conclusion":"success"} for name in sorted(names)]
-        self.assertEqual(len(rows),18)
+        self.assertEqual(len(rows),20)
         jobs.verify({"total_count":len(rows),"jobs":rows},"0.6.2")
         for missing in names:
             partial = [row for row in rows if row["name"] != missing]

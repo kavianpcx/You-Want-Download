@@ -39,6 +39,7 @@ def run(page,website,design,out,before):
  page.screenshot(path=str(out/f'{design}-collection-back.png'))
  back.click();expect(search).to_have_value('QA track 0100');expect(rows).to_have_count(1)
  search.fill('QA track 0002');expect(rows.first.get_by_role('checkbox')).to_be_checked()
+ page.keyboard.press('Escape');expect(search).to_have_value('');expect(dialog).to_be_visible()
  page.keyboard.press('Escape');expect(dialog).not_to_be_visible()
  record={'shell':design,'ordinary_return_label':ordinary,'ordinary_callback_invocations':1,'actual_collection_return_label':'Back to collection','collection_search_restored':True,'collection_hidden_selection_preserved':True,'admissions':0,'renderer_fixture_only':True}
  (out/f'{design}-scope.json').write_text(json.dumps(record,indent=2));print('REPRODUCED' if before else 'PASS',record)

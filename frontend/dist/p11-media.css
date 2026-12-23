@@ -371,3 +371,95 @@ html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next
     outline-color:Highlight;border-color:ButtonText;
   }
 }
+
+/* Final P14 precision pass: the single-media review should visually size
+   the selector to its actual options. The radio group retains its full
+   measurement width, and paged/measurement states retain flexible tracks
+   so the existing overflow, pinned selection and keyboard logic are intact. */
+#next-inline-media-region .p11-single-media #next-media-review-body
+  .next-choice-rail:not(.next-choice-paged):not(.next-choice-measuring) .next-choice-options {
+  flex:0 1 auto;max-inline-size:100%;
+}
+html[data-interface-design=v2] #next-inline-media-region .p11-single-media
+  #next-media-contents-choices:not(.next-choice-paged):not(.next-choice-measuring) .next-choice-options>button {
+  flex:0 0 auto;
+}
+#next-inline-media-region .p11-single-media #next-media-review-body
+  :is(#next-media-quality-choices,#next-media-container-choices) .next-choice-options {
+  padding:4px;gap:4px;
+}
+/* Real artwork is the anchor; neutral missing-art tiles remain deliberately
+   small. The creator and source are separate typographic levels. */
+#next-inline-media-region .p11-single-media #next-media-review-body
+  .next-media-meta:not(.next-media-fallback) {
+  grid-template-columns:168px minmax(0,1fr);gap:14px;
+}
+html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body
+  .next-media-meta:not(.next-media-fallback) {
+  grid-template-columns:224px minmax(0,1fr);gap:20px;
+}
+#next-inline-media-region .p11-single-media #next-media-review-body
+  .next-media-meta.next-audio-meta:not(.next-media-fallback) {
+  grid-template-columns:88px minmax(0,1fr);
+}
+html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body
+  .next-media-meta.next-audio-meta:not(.next-media-fallback) {
+  grid-template-columns:112px minmax(0,1fr);
+}
+#next-inline-media-region .p11-single-media .next-media-meta .next-media-identity {
+  gap:5px;
+}
+#next-inline-media-region .p11-single-media .next-media-identity h2 {
+  font-size:17px;line-height:23px;font-weight:650;
+}
+html[data-interface-design=v2] #next-inline-media-region .p11-single-media .next-media-identity h2 {
+  font-size:21px;line-height:27px;font-weight:650;
+}
+#next-inline-media-region .p11-single-media .p11-media-creator {
+  font-size:13px;font-weight:500;line-height:19px;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;overflow-wrap:anywhere;unicode-bidi:isolate;
+}
+html[data-interface-design=v2] #next-inline-media-region .p11-single-media .p11-media-creator {
+  font-size:14px;line-height:20px;
+}
+#next-inline-media-region .p11-single-media .p11-media-creator[hidden] {display:none}
+#next-inline-media-region .p11-single-media .p11-media-source {
+  color:var(--ywd-ctl-secondary,var(--muted));font-variant-numeric:tabular-nums;
+  line-height:18px;
+}
+#next-inline-media-region .p11-single-media .p11-media-source bdi {unicode-bidi:isolate}
+@media(max-height:700px), (max-width:850px) {
+  #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta:not(.next-media-fallback),
+  html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta:not(.next-media-fallback) {
+    grid-template-columns:144px minmax(0,1fr);gap:12px;
+  }
+  #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta.next-audio-meta:not(.next-media-fallback),
+  html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta.next-audio-meta:not(.next-media-fallback) {
+    grid-template-columns:80px minmax(0,1fr);
+  }
+  html[data-interface-design=v2] #next-inline-media-region .p11-single-media .next-media-identity h2 {
+    font-size:18px;line-height:24px;
+  }
+  #next-inline-media-region .p11-single-media .next-media-meta .next-media-identity {gap:3px}
+}
+@media(max-width:480px) {
+  #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta:not(.next-media-fallback),
+  html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta:not(.next-media-fallback),
+  #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta.next-audio-meta:not(.next-media-fallback),
+  html[data-interface-design=v2] #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta.next-audio-meta:not(.next-media-fallback) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  #next-inline-media-region .p11-single-media #next-media-review-body
+    .next-media-meta:not(.next-media-fallback) .next-thumbnail {
+    max-width:144px;
+  }
+}
