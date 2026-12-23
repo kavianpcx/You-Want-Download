@@ -485,7 +485,7 @@ const sortColumns={
 const sortCollator=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 let sortKey='',sortDir=1;
 function visibleDownloads(){
- const rows=state.items.filter(matches), value=sortColumns[sortKey];
+ const rows=state.items.filter(matches).filter(i=>!window.ywdMediaParentSuppressChild?.(i)), value=sortColumns[sortKey];
  if(!value)return rows;
  return rows.sort((a,b)=>{
   const left=value(a),right=value(b);
@@ -529,6 +529,7 @@ const canResume=i=>!i.queueHeld&&!busyRows.has(i.id)&&['paused','error'].include
 function syncDownloadRowMark(r){
  const scope=r._packageSelectionIds;
  const picked=scope?scope.reduce((n,id)=>n+Number(selectedIds.has(id)),0):0;
+ const mediaPicked=r.querySelector('.media-group-picked');if(mediaPicked){mediaPicked.textContent=' · '+picked+' selected';r.querySelector('.media-group-meta').title=r.querySelector('.media-group-meta').textContent;}
  const checked=scope?scope.length>0&&picked===scope.length:selectedIds.has(r.dataset.id);
  r.classList.toggle('active',checked);
  r.setAttribute('aria-selected',String(checked));
@@ -635,7 +636,8 @@ function enableCompletedFileActions({windows,open},item,current,onShow){
  }).catch(()=>{});
 }
 function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
- const packageScope=isV2()&&packageIds?new Set(packageIds):null;
+ const packageScope=packageIds?new Set(packageIds):null;
+ const mediaScope=Boolean(i.mediaGroup);
  if(!packageScope&&!selectedIds.has(i.id))selectRow(i.id);
  // A package is a presentation group, not a transfer. Resolve its real parts
  // again when an action is chosen, without replacing the user's selection.
@@ -684,7 +686,7 @@ function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
  if(!packageScope)add('Open folder','folder',jobs=>task('ShowFile',jobs[0].id),group.length===1&&group[0].status==='completed');
  add('Add to queue…','queue',(jobs,anchor,button)=>window.openYwdQueueAssignment?.(
     jobs.map(j=>j.id),button,anchor,()=>closeDownloadMenu(true)),
-   group.every(j=>!busyRows.has(j.id)&&j.status!=='completed'),
+   group.every(j=>!busyRows.has(j.id)&&j.status!=='completed'&&(!mediaScope||!j.publicMedia)),
    'Choose a destination. Running files pause without losing progress.',true);
  if(api?.SetDownloadPriority)add('Set priority…','sliders',jobs=>window.ywdNextPriority?.(jobs),group.every(j=>j.status!=='completed'));
  if(window.ywdNextManualCollection?.())add('Remove from collection','close',jobs=>void window.ywdNextRemoveCollectionItems?.(jobs));
@@ -770,7 +772,7 @@ function filenameLabel(tag, classes, filename){
 }
 function row(i){
  const r=el('div','download-row');
- r.dataset.id=i.id;r.setAttribute('role','row');r.tabIndex=0;
+ r.dataset.id=i.id;r.setAttribute('role','row');r.tabIndex=0;if(i.mediaChild){r.classList.add('media-group-child');r.dataset.mediaPosition=String(i.mediaGroupIndex);}
  const activeURL=i.mirrorUrl||i.url;
  const checked=selectedIds.has(i.id);
  r.setAttribute('aria-selected',String(checked));r.classList.toggle('active',checked);r.title=activeURL;
@@ -779,7 +781,7 @@ function row(i){
  mark.addEventListener('click',e=>{e.stopPropagation();selectRow(i.id,{toggle:true,range:e.shiftKey})});
  const type=fileType(i.fileName);renderFileTypeIcon(fileIcon,i.fileName,type);const name=filenameLabel('strong','',i.fileName);const host=el('small','');
  try{host.textContent=new URL(activeURL).hostname}catch{host.textContent=activeURL}
- fileText.append(name,host);file.append(mark,fileIcon,fileText);
+ if(i.mediaChild){host.prepend('Item '+i.mediaGroupIndex+' · ');}fileText.append(name,host);file.append(mark,fileIcon,fileText);
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
  track.append(fill);const detail=el('div','progress-description');
  detail.append(el('span'),el('span'));progress.append(track,detail);
@@ -815,20 +817,103 @@ function row(i){
    const index=e.key==='Home'?0:e.key==='End'?last:current+(e.key==='ArrowDown'?1:-1);
    if(index>=0&&index<=last){
     e.preventDefault();
-    if(e.shiftKey&&!listRows[index].v2Group&&!listRows[index].v2GroupMore)selectRow(listRows[index].id,{range:true});
+    if(e.shiftKey&&!listRows[index].v2Group&&!listRows[index].v2GroupMore&&!listRows[index].mediaGroup)selectRow(listRows[index].id,{range:true});
     focusDownloadIndex(index);
    }
   }else if(e.key==='ArrowDown'||e.key==='ArrowUp'){
    const next=e.key==='ArrowDown'?r.nextElementSibling:r.previousElementSibling;
-   if(next?.dataset.id){e.preventDefault();if(e.shiftKey&&!next.classList.contains('v2-package-more'))selectRow(next.dataset.id,{range:true});next.focus()}
+   if(next?.dataset.id){e.preventDefault();if(e.shiftKey&&!next.classList.contains('v2-package-more')&&!next.classList.contains('media-group-row'))selectRow(next.dataset.id,{range:true});next.focus()}
   }
  });
  return r;
 }
+// A media collection is presentation metadata, not one concatenated file.
+// Its stable group identity is persisted by the engine; never derive it from
+// file titles or current filtered positions.
+const expandedMediaGroups=new Set();
+function groupMediaItems(shown){
+ const catalog=new Map(), visible=new Set(shown.map(j=>j.id));
+ for(const item of state.items){
+  if(!item.publicMedia||!item.mediaGroupId)continue;
+  const key=item.mediaGroupId;
+  if(!catalog.has(key))catalog.set(key,[]);
+  catalog.get(key).push(item);
+ }
+ const done=new Set(),out=[];
+ for(const item of shown){
+  const key=item.mediaGroupId,all=catalog.get(key);
+  if(!all){out.push(item);continue;}
+  if(done.has(key))continue;
+  done.add(key);
+  all.sort((a,b)=>a.mediaGroupIndex-b.mediaGroupIndex);
+  const items=all.filter(j=>visible.has(j.id));
+  const group={id:'media-group:'+key,mediaGroup:{key,name:item.mediaGroupName,total:item.mediaGroupTotal,items,all}};
+  group.v2Signature=JSON.stringify([expandedMediaGroups.has(key),items.map(j=>j.id),all.map(j=>[j.id,j.status,j.total,j.downloaded,j.speed])]);
+  out.push(group);
+  if(expandedMediaGroups.has(key))out.push(...items.map(j=>({...j,mediaChild:true})));
+ }
+ return out;
+}
+function mediaGroupShape(item){
+ const g=item.mediaGroup;
+ return JSON.stringify([g.key,g.name,g.total,expandedMediaGroups.has(g.key),g.items.map(j=>j.id)]);
+}
+function mediaGroupStats(g){
+ let size=0,bytes=0,speed=0,unknown=false,completed=0,active=0,failed=0;
+ for(const j of g.all){
+  const known=Number(j.total)>0,b=Math.max(0,Number(j.downloaded)||0);
+  unknown||=!known;size+=known?Number(j.total):0;bytes+=known?Math.min(b,Number(j.total)):b;
+  if(j.status==='completed')completed++;
+  if(j.status==='error')failed++;
+  if(j.status==='downloading'&&!j.queueHeld){active++;speed+=Math.max(0,Number(j.speed)||0);}
+ }
+ return {size,bytes,speed,unknown,completed,active,failed,ratio:!unknown&&size>0?Math.min(100,Math.floor(bytes/size*100)):null};
+}
+function patchMediaGroupRow(node,item){
+ const g=item.mediaGroup,a=mediaGroupStats(g);
+ const put=(sel,v)=>{const n=node.querySelector(sel);if(n&&n.textContent!==v)n.textContent=v};
+ put('.media-group-summary',g.items.length+' of '+g.all.length+' shown · '+g.total+' confirmed · '+a.completed+' completed · '+a.active+' active · '+a.failed+' failed');
+ put('.media-group-size',a.unknown?'Unknown':formatSize(a.size));
+ put('.media-group-percent',a.ratio===null?'Unknown':a.ratio+'%');
+ put('.media-group-speed',a.speed?formatSpeed(a.speed):'—');
+ put('.media-group-state',a.active?'Downloading':a.failed?'Failed items':a.completed===g.all.length?'Completed':'Waiting / paused');
+ const track=node.querySelector('.media-group-progress');
+ if(a.ratio===null){track.removeAttribute('value');track.hidden=!a.active;}
+ else{track.value=a.ratio;track.hidden=false;}
+ syncDownloadRowMark(node);
+}
+function mediaGroupRow(item){
+ const g=item.mediaGroup,scope=g.items.map(j=>j.id),v2=isV2();
+ const node=el('div','download-row media-group-row'+(v2?' v2-package-row':''));node.dataset.id=item.id;node.dataset.mediaGroupShape=mediaGroupShape(item);node._packageSelectionIds=scope;
+ node.setAttribute('role','row');node.tabIndex=0;
+ const name=el('div',v2?'v2-package-name':'file-cell');
+ const mark=el('input','row-select');mark.type='checkbox';mark.dataset.part='package-selection';mark.setAttribute('aria-label','Select visible items in '+g.name);
+ mark.addEventListener('click',e=>{e.stopPropagation();if(mark.disabled)return;closeDetails();for(const id of scope)mark.checked?selectedIds.add(id):selectedIds.delete(id);if(mark.checked)selected=selectionAnchor=scope[0];else if(!selectedIds.has(selected))selected=selectionAnchor=selectedItems().at(-1)?.id??null;syncRowSelection();});
+ const toggle=el('button','media-group-toggle');toggle.type='button';toggle.dataset.part='package';toggle.append(icon('chevron'),el('span','',g.name));toggle.title=g.name;toggle.setAttribute('aria-expanded',String(expandedMediaGroups.has(g.key)));toggle.setAttribute('aria-label','Media collection: '+g.name);
+ toggle.addEventListener('click',()=>{if(!expandedMediaGroups.delete(g.key))expandedMediaGroups.add(g.key);renderList();[...$('download-list').children].find(r=>r.dataset.id===item.id)?.querySelector('.media-group-toggle')?.focus({preventScroll:true});});
+ const text=el('div',v2?'v2-package-title':'file-text');
+ const meta=el('small','media-group-meta');meta.append(el('span','media-group-summary'),el('span','media-group-picked'));
+ text.append(toggle,meta);name.append(mark,text);
+ const size=el('div','size-cell media-group-size');
+ const stats=el('div','v2-row-stats');stats.append(el('strong','media-group-percent'),el('small','media-group-speed'));
+ const transfer=el('div','media-group-transfer'+(v2?' v2-card-transfer':' progress-wrapper'));
+ const progress=el('progress','media-group-progress');progress.max=100;progress.setAttribute('aria-label','Media collection aggregate progress');transfer.append(progress);
+ if(!v2){const p=el('div','progress-description');p.append(el('span','media-group-percent'));transfer.append(p);}
+ const status=el('div','status-cell');status.append(el('span','media-group-state'));
+ const speed=el('div','speed-cell media-group-speed');
+ const actions=el('div','row-controls'),more=el('button','row-action row-more');more.type='button';more.dataset.part='more';more.title='More actions for visible collection items';more.setAttribute('aria-label',more.title);more.append(icon('more'));
+ const open=()=>{const r=more.getBoundingClientRect();showDownloadMenu(item,r.right-180,r.bottom+4,more,scope);};
+ more.addEventListener('click',open);actions.append(more);
+ node.addEventListener('contextmenu',e=>{e.preventDefault();open();});
+ node.addEventListener('keydown',e=>{if(e.key==='ContextMenu'||e.shiftKey&&e.key==='F10'){e.preventDefault();open();return;}if(e.target!==node)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle.click();}else if(['ArrowDown','ArrowUp'].includes(e.key)){const n=listRows.findIndex(x=>x.id===item.id)+(e.key==='ArrowDown'?1:-1);if(n>=0&&n<listRows.length){e.preventDefault();focusDownloadIndex(n);}}});
+ const cells=v2?[name,stats,transfer,status,actions]:[name,size,transfer,status,speed,actions];
+ for(const cell of cells){cell.setAttribute('role','gridcell');node.append(cell);}
+ patchMediaGroupRow(node,item);return node;
+}
 // Stable Original progress nodes: only replace a row when its action or
 // content structure changes, not for individual byte/speed samples.
 function originalRowShape(i){
- return JSON.stringify([i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.queueRetryAt,busyRows.has(i.id)]);
+ return JSON.stringify([i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.queueRetryAt,i.mediaChild,i.mediaGroupIndex,busyRows.has(i.id)]);
 }
 function patchOriginalRowSample(r,i){
  r.dataset.originalRowShape=originalRowShape(i);
@@ -874,7 +959,10 @@ function patchOriginalWindow(list,show,first,stop,length,windowed){
  let anchor=tail;
  for(let idx=show.length-1;idx>=0;idx--){
   const item=show[idx];let node=byId.get(item.id);
-  if(!node)node=row(item);
+  if(item.mediaGroup){
+   if(!node||node.dataset.mediaGroupShape!==mediaGroupShape(item)){const next=mediaGroupRow(item);if(node)node.replaceWith(next);node=next;}
+   else patchMediaGroupRow(node,item);
+  }else if(!node)node=row(item);
   else if(node.dataset.originalRowShape!==originalRowShape(item)){
    const next=row(item);node.replaceWith(next);node=next;
   }else patchOriginalRowSample(node,item);
@@ -934,9 +1022,14 @@ function renderList(){
  const nextFilter=JSON.stringify([view,query,fileType,sortKey,sortDir,window.ywdNextCollectionName?.()||'']);
  if(listFilter!==null&&nextFilter!==listFilter)list.scrollTop=0;
  listFilter=nextFilter;
+ window.ywdMediaParentsUpdate?.();
+ for(const item of state.items)if(window.ywdMediaParentSuppressChild?.(item)){
+  selectedIds.delete(item.id);if(selected===item.id)selected=null;if(detailsID===item.id)closeDetails();
+ }
  const shown=visibleDownloads();
  window.ywdNextSyncCollectionView?.(shown);
- listRows=window.ywdV2Downloads?.group(shown)||shown;
+ const grouped=groupMediaItems(shown);
+ listRows=window.ywdV2Downloads?.group(grouped)||grouped;
  if(window.ywdV2Downloads){
   listOffsets=[0];
   for(const item of listRows)listOffsets.push(listOffsets.at(-1)+(item.v2Child?premiumChildRowHeight:windowedRowHeight));
@@ -986,7 +1079,7 @@ function paintDownloadWindow(){
    // A real heading exposes the empty reason separately from the table's
    // grid-cell name. WebView2/UIA may flatten an unlabelled strong element
    // into its enclosing cell, obscuring why a collection has no matches.
-   const emptyHeading=el('strong','',collection?collectionTitle:v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet'));
+   const emptyHeading=el('strong','',collection?collectionTitle:window.ywdMediaParentCount?.()?'No other file transfers':v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet'));
    emptyHeading.setAttribute('role','heading');emptyHeading.setAttribute('aria-level','2');
    empty.append(icon(!v2Empty || v2Empty[0]==='download' ? 'nova-empty' : v2Empty[0]),emptyHeading);
    if(collection&&!filtersOn)empty.append(el('span','',collection==='manual'?'Select existing downloads in the library and add them to this collection.':'Downloads appear here when they match the collection conditions.'));
@@ -1006,7 +1099,7 @@ function paintDownloadWindow(){
    const cells=document.createDocumentFragment(), offset=list.scrollTop;
    if(first)cells.append(spacer(offsetForRow(first)));
    for(const [j,item] of show.entries()){
-    const entry=item.v2Group?window.ywdV2Downloads.groupRow(item):item.v2GroupMore?window.ywdV2Downloads.moreRow(item):row(item);
+    const entry=item.mediaGroup?mediaGroupRow(item):item.v2Group?window.ywdV2Downloads.groupRow(item):item.v2GroupMore?window.ywdV2Downloads.moreRow(item):row(item);
     if(window.ywdV2Downloads?.rowShape)entry.dataset.v2RowShape=window.ywdV2Downloads.rowShape(item);
     if(windowed){
      entry.dataset.listIndex=String(first+j);

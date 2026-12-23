@@ -54,6 +54,11 @@ type RouteUsage struct {
 }
 
 type Job struct {
+	MediaGroupID    string `json:"mediaGroupId,omitempty"`
+	MediaGroupName  string `json:"mediaGroupName,omitempty"`
+	MediaGroupIndex int    `json:"mediaGroupIndex,omitempty"`
+	MediaGroupTotal int    `json:"mediaGroupTotal,omitempty"`
+
 	ExpectedMediaBytes  int64                `json:"expectedMediaBytes,omitempty"`
 	BrowserCapture      *BrowserCapturePin   `json:"browserCapture,omitempty"`
 	MediaIdentity       string               `json:"mediaIdentity,omitempty"`
@@ -111,6 +116,11 @@ type Snapshot struct {
 	Settings        Settings        `json:"settings"`
 }
 type AddRequest struct {
+	MediaGroupID    string `json:"mediaGroupId,omitempty"`
+	MediaGroupName  string `json:"mediaGroupName,omitempty"`
+	MediaGroupIndex int    `json:"mediaGroupIndex,omitempty"`
+	MediaGroupTotal int    `json:"mediaGroupTotal,omitempty"`
+
 	ExpectedMediaBytes int64  `json:"expectedMediaBytes,omitempty"`
 	MediaIdentity      string `json:"mediaIdentity,omitempty"`
 	SpeedLimitKiB      int    `json:"speedLimitKiB,omitempty"`
@@ -254,6 +264,9 @@ func (e *Engine) Init() error {
 			j.Priority = storedPriority(j.Priority)
 			if !j.PublicMedia || !validMediaIdentity(j.MediaIdentity) {
 				j.MediaIdentity = ""
+			}
+			if !validStoredMediaGroup(j, e.jobs) {
+				j.MediaGroupID, j.MediaGroupName, j.MediaGroupIndex, j.MediaGroupTotal = "", "", 0, 0
 			}
 			if !validJobSpeedLimit(j.SpeedLimitKiB) {
 				j.SpeedLimitKiB = 0
@@ -474,6 +487,9 @@ func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error)
 	if arg.MediaIdentity != "" && (!arg.PublicMedia || !validMediaIdentity(arg.MediaIdentity)) {
 		return "", errors.New("media identity requires a guarded resolved media request")
 	}
+	if !validMediaGroup(arg.PublicMedia, arg.MediaGroupID, arg.MediaGroupName, arg.MediaGroupIndex, arg.MediaGroupTotal) {
+		return "", errors.New("invalid media group metadata")
+	}
 	if !validJobSpeedLimit(arg.SpeedLimitKiB) {
 		return "", errJobSpeedLimit
 	}
@@ -551,6 +567,9 @@ func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error)
 				return err
 			}
 		}
+		if arg.MediaGroupID != "" && !mediaGroupCompatible(e.jobs, arg.MediaGroupID, arg.MediaGroupName, arg.MediaGroupIndex, arg.MediaGroupTotal) {
+			return errors.New("media group position or metadata conflicts with an existing member")
+		}
 		position := 0
 		if arg.QueueID != "" {
 			i := e.queueIndexLocked(arg.QueueID)
@@ -572,7 +591,7 @@ func (e *Engine) add(arg AddRequest, capture *BrowserCapturePin) (string, error)
 				return err
 			}
 		}
-		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, ExpectedMediaBytes: arg.ExpectedMediaBytes, MediaIdentity: arg.MediaIdentity, SpeedLimitKiB: arg.SpeedLimitKiB, Priority: storedPriority(arg.Priority), FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
+		j := &Job{ID: id, URL: link, PublicMedia: arg.PublicMedia, MediaGroupID: arg.MediaGroupID, MediaGroupName: arg.MediaGroupName, MediaGroupIndex: arg.MediaGroupIndex, MediaGroupTotal: arg.MediaGroupTotal, ExpectedMediaBytes: arg.ExpectedMediaBytes, MediaIdentity: arg.MediaIdentity, SpeedLimitKiB: arg.SpeedLimitKiB, Priority: storedPriority(arg.Priority), FileName: filepath.Base(target), Directory: dir, Target: target, Status: "queued", CreatedAt: time.Now().UTC().Format(time.RFC3339), ScheduledAt: scheduled, SHA256: digest}
 		if arg.QueueID != "" {
 			j.QueueID, j.QueuePosition, j.QueueHeld, j.Status = arg.QueueID, position, true, "held"
 		}

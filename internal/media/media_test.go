@@ -194,7 +194,7 @@ func TestCollectionMetadataAndCancellation(t *testing.T) {
 		if !collection {
 			t.Fatal("collection not explicit")
 		}
-		return []byte(`{"_type":"playlist","title":"Public collection","playlist_count":52,"entries":[{"id":"123456789ab","title":"One","url":"123456789ab"},{"id":"b","title":"Two","url":"https://127.0.0.1/"},{"id":"c","title":"Three","url":"https://evil.example/"},{"id":"d","title":"Private","url":"https://youtube.com/watch?v=private","availability":"private"}]}`), nil
+		return []byte(`{"_type":"playlist","title":"Public collection","playlist_count":1002,"entries":[{"id":"123456789ab","title":"One","url":"123456789ab"},{"id":"b","title":"Two","url":"https://127.0.0.1/"},{"id":"c","title":"Three","url":"https://evil.example/"},{"id":"d","title":"Private","url":"https://youtube.com/watch?v=private","availability":"private"}]}`), nil
 	}
 	res, e := r.ResolveCollection(context.Background(), "https://youtube.com/watch?v=abc&list=xyz")
 	if e != nil || !res.CollectionTruncated || len(res.Items) != 1 || res.Items[0].URL != "https://www.youtube.com/watch?v=123456789ab" || len(res.Formats) != 0 {

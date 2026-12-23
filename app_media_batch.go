@@ -19,11 +19,13 @@ type mediaBatchState struct {
 // StartMediaBatch accepts explicitly chosen links or selected item URLs from
 // the current inspected collection. It performs metadata requests only.
 func (a *App) StartMediaBatch(links []string, collectionToken string) (media.BatchSnapshot, error) {
+	return a.startMediaBatch(links, collectionToken, "")
+}
+func (a *App) RetryMediaBatch(token string) (media.BatchSnapshot, error) {
+	return a.startMediaBatch(nil, "", token)
+}
+func (a *App) startMediaBatch(links []string, collectionToken, retryToken string) (media.BatchSnapshot, error) {
 	if e := a.mediaNetworkAllowed(); e != nil {
-		return media.BatchSnapshot{}, e
-	}
-	batch, e := media.NewBatch(links)
-	if e != nil {
 		return media.BatchSnapshot{}, e
 	}
 	a.mediaBatch.mu.Lock()
@@ -31,11 +33,25 @@ func (a *App) StartMediaBatch(links []string, collectionToken string) (media.Bat
 	if a.mediaBatch.closing {
 		return media.BatchSnapshot{}, errors.New("application is closing")
 	}
-	if prior := a.mediaBatch.current; prior != nil {
+	prior := a.mediaBatch.current
+	if prior != nil {
 		switch prior.Snapshot().State {
 		case "pending", "resolving", "cancelling", "submitting":
 			return media.BatchSnapshot{}, errors.New("finish or cancel the current batch before starting another")
 		}
+	}
+	var batch *media.Batch
+	var e error
+	if retryToken != "" {
+		if prior == nil || prior.Snapshot().Token != retryToken {
+			return media.BatchSnapshot{}, errors.New("media batch review is no longer available")
+		}
+		batch, e = prior.Retry()
+	} else {
+		batch, e = media.NewBatch(links)
+	}
+	if e != nil {
+		return media.BatchSnapshot{}, e
 	}
 	a.media.mu.Lock()
 	if a.media.installing || a.media.submitting || a.media.resolving > 0 {
@@ -51,6 +67,9 @@ func (a *App) StartMediaBatch(links []string, collectionToken string) (media.Bat
 			a.media.mu.Unlock()
 			return media.BatchSnapshot{}, e
 		}
+	}
+	if collectionToken != "" {
+		batch.AttachCollection(a.media.result)
 	}
 	extractor := a.media.extractor
 	a.media.resolving++
@@ -105,6 +124,19 @@ func (a *App) PreviewMediaBatch(token string, preset media.Preset, choices []med
 	}
 	return b.Preview(preset, choices)
 }
+func (a *App) PreviewMediaBatchRequest(token string, req media.BatchRequest) ([]media.BatchPreview, error) {
+	b, e := a.mediaBatchByToken(token)
+	if e != nil {
+		return nil, e
+	}
+	if e = a.waitForEngine(); e != nil {
+		return nil, e
+	}
+	if req.Directory == "" && req.Preset.Directory == "" && req.FolderMode != "category" {
+		req.Directory = a.engine.Snapshot().Settings.DownloadDirectory
+	}
+	return b.PreviewRequest(req)
+}
 func (a *App) ConfirmMediaBatch(token string, req media.BatchRequest) ([]media.BatchReceipt, error) {
 	// Hold the App batch mutex to ensure a concurrent Start cannot discard the
 	// exact confirmed review or hide an in-progress receipt. Shutdown also waits
@@ -115,8 +147,14 @@ func (a *App) ConfirmMediaBatch(token string, req media.BatchRequest) ([]media.B
 	if a.mediaBatch.closing || token == "" || b == nil || b.Snapshot().Token != token {
 		return nil, errors.New("media batch review is no longer available")
 	}
+	if e := a.waitForEngine(); e != nil {
+		return nil, e
+	}
+	if req.Directory == "" && req.Preset.Directory == "" && req.FolderMode != "category" {
+		req.Directory = a.engine.Snapshot().Settings.DownloadDirectory
+	}
 	return b.Confirm(req, func(adm media.BatchAdmission) (string, error) {
-		return a.Add(downloader.AddRequest{URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, PublicMedia: true, Priority: adm.Priority, MediaIdentity: adm.Identity, ExpectedMediaBytes: adm.Plan.SizeBytes})
+		return a.Add(downloader.AddRequest{URL: adm.Plan.URL, FileName: adm.Plan.FileName, Directory: adm.Directory, PublicMedia: true, Priority: adm.Priority, MediaIdentity: adm.Identity, ExpectedMediaBytes: adm.Plan.SizeBytes, DuplicateAction: adm.DuplicateAction, MediaGroupID: adm.GroupID, MediaGroupName: adm.GroupName, MediaGroupIndex: adm.GroupIndex, MediaGroupTotal: adm.GroupTotal})
 	})
 }
 func (a *App) cancelMediaBatchOnShutdown() {

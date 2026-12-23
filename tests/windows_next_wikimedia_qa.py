@@ -1,4 +1,4 @@
-"""Actual Windows package: licensed Wikimedia File page -> Media -> explicit download.
+"""Actual Windows package: licensed Wikimedia File page -> Add URL -> inline media -> explicit download.
 
 Uses no seeded download records, no browser automation, no helper install, no
 injected renderer code, no protected media, and no proxy override. Public clip:
@@ -135,7 +135,7 @@ def run(exe,out):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':
         raise RuntimeError('Exact-package UIA QA requires disposable hosted Windows')
     commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
-    report={'source_commit':commit,'portable_sha256':sha,'method':'Actual packaged native UIA: inspect licensed Commons File page; select original Theora/Vorbis; explicitly activate the focused Download media button by keyboard; independently verify one durable completed protected history row and actual output bytes. No seeded media jobs or alternate source.','source_page':PAGE,'source_file':SOURCE,'license':ATTRIBUTION,'preflight':preflight(),'cases':{}}
+    report={'source_commit':commit,'portable_sha256':sha,'method':'Actual packaged native UIA: paste licensed Commons File page into ordinary Add URL, verify inline media configuration; select original Theora/Vorbis; explicitly activate the focused Download media button by keyboard; independently verify one durable completed protected history row and actual output bytes. No seeded media jobs or alternate source.','source_page':PAGE,'source_file':SOURCE,'license':ATTRIBUTION,'preflight':preflight(),'cases':{}}
     write_json(out/'run-notes.json',report)
     if report['preflight']['status']!='eligible':
         print('UNVERIFIED:',report['preflight']);return
@@ -160,30 +160,26 @@ def run(exe,out):
                         assert user32.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,1440,900,0x04)
                     # P9 V2 stayed on All downloads after the sidebar
                     # pointer click immediately following a window resize.
-                    # Activate the real Media navigation button by keyboard
-                    # and require the actual destination field to appear.
-                    nav=focus_native(w,'Media')
-                    case['media_navigation_focus']={'name':nav.window_text(),'rectangle':str(nav.rectangle()),'actual_keyboard_focus':True}
+                    # Ordinary Add URL is the primary entry, not a detour via Media.
+                    nav=focus_native(w,'Add URL')
+                    case['add_url_focus']={'name':nav.window_text(),'rectangle':str(nav.rectangle()),'actual_keyboard_focus':True}
                     send_keys('{ENTER}',pause=.12)
-                    pick(w,'Media URL',('Edit',),False,15)
-                    field=focus_native(w,'Media URL',('Edit',))
-                    # The licensed fixture URL is ordinary ASCII. Enter it
-                    # by genuine keyboard input, no clipboard dependency, and
-                    # verify its actual UIA value before Inspect link.
-                    send_keys('^a{BACKSPACE}',pause=.08)
-                    send_keys(PAGE,with_spaces=True,pause=.025)
-                    wait(lambda:field.iface_value.CurrentValue==PAGE,'Licensed source page URL was not entered in the real field',8)
+                    field=focus_native(w,'Paste links',('Edit',))
                     case['media_navigation']='pass'
                     def shot(name):
                         w.set_focus();r=w.rectangle();mouse.move(coords=(max(0,r.left-3),max(0,r.top-3)));time.sleep(.15)
                         p=evidence/(name+'.png');im=w.capture_as_image().convert('RGB');assert im.getbbox() and not all(a==b for a,b in im.getextrema()),'Blank capture';im.save(p)
                         manifest.add_window(p,w,interface+' '+name,'classic','en');manifest.flush()
-                    shot('01-entered-licensed-page')
+                    shot('01-ordinary-add-url')
                     assert read_shared_json(db)['items']==[]
                     r=w.rectangle();movie=evidence/'02-inspect-select-confirm.mp4'
                     with record_region(movie,(r.left,r.top,r.width(),r.height())):
-                        focus_native(w,'Inspect link')
-                        send_keys('{ENTER}',pause=.12)
+                        field=focus_native(w,'Paste links',('Edit',))
+                        clipboard(w,PAGE)
+                        send_keys('^v',pause=.12)
+                        wait(lambda:element_visible(w,'Back to links',('Button',)),
+                             'Pasted media link did not transition within the Add URL dialog',30)
+                        case['inline_media_review']='pass'
                         wait(lambda:next((c for c in w.descendants() if c.element_info.control_type in ('ComboBox','Button') and c.window_text()=='Quality and format'),None),'Actual source did not expose accessible format controls',45)
                         select_original(w)
                         persisted=read_shared_json(db)

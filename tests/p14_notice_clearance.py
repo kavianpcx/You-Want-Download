@@ -36,7 +36,11 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=ROOT/'fronten
    for w,h in ((1440,900),(1024,690),(800,560)):
     page.set_viewport_size({'width':w,'height':h})
     tab=page.locator('#queue-tab-schedule')
-    if tab.is_visible():tab.click()
+    # At split-to-compact breakpoints the matchMedia listener updates
+    # the tabs asynchronously. Wait for the real tab before selecting it.
+    if w < (1280 if design=='original' else 1100):
+     expect(tab).to_be_visible();tab.click()
+    elif tab.is_visible():tab.click()
     expect(page.locator('#queue-schedule-panel')).to_be_visible()
     page.locator('#queue-mode-repeat').check()
     page.locator('#queue-start-enabled').check();page.locator('#queue-end-enabled').check()

@@ -102,9 +102,31 @@
    checking:['Checking…','clock','Waiting for the server’s HEAD response.'],
    available:['Server replied','check','The HEAD request succeeded. The file download has not been tested.'],
    unavailable:['Unavailable','close','The server rejected the HEAD request.'],
-   unknown:['Not confirmed','info','An availability check could not confirm this link.']
+   unknown:['Not confirmed','info','An availability check could not confirm this link.'],
+   submitted:['Added','check','This link has already been accepted.']
  };
- const eligible=row=>row.status!=='invalid'&&row.status!=='duplicate';
+ const eligible=row=>!['invalid','duplicate','submitted'].includes(row.status);
+ const mediaKind=result=>Boolean(result&&result.source!=='direct'&&['video','audio','playlist','album','collection','live','restricted'].includes(result.kind));
+ const selectedRows=()=>rows.filter(r=>r.selected&&eligible(r));
+ const selectedMedia=()=>selectedRows().filter(r=>r.media);
+ const selectedFiles=()=>selectedRows().filter(r=>!r.media);
+ async function classifyRows(token,auto=false){
+   if(captureEnvelope||typeof api?.ClassifyLinks!=='function')return;
+   const candidates=rows.filter(eligible);
+   if(!candidates.length)return;
+   try{
+     const found=await call('ClassifyLinks',candidates.map(r=>r.url));
+     if(!dialog.open||generation!==token)return;
+     if(!Array.isArray(found)||found.length!==candidates.length)throw Error('Link classification was incomplete.');
+     found.forEach((value,i)=>{const row=candidates[i];row.media=mediaKind(value);row.mediaClass=value;});
+     if(auto&&candidates.length===1&&candidates[0].media)void configureMedia(candidates[0],token);
+   }catch(e){if(dialog.open&&generation===token)feedback(e?.message||String(e),true);throw e}
+ }
+ async function configureMedia(row,token=generation){
+   if(!row.media||!eligible(row)||!dialog.open||typeof window.ywdNextInspectAdd!=='function')return false;
+   try{return await window.ywdNextInspectAdd(row.url,()=>dialog.open&&generation===token,rows.length>1?{onAccepted:()=>{if(dialog.open&&generation===token){row.status='submitted';row.selected=false;sync()}}}:{})}
+   catch(e){if(dialog.open&&generation===token)feedback(e?.message||String(e),true);return false}
+ }
  const addable=row=>!row.filtered&&eligible(row);
  const feedback=(message,error=false)=>{
    $('paste-feedback').textContent=message;
@@ -157,23 +179,25 @@
  function lockAll(){return Boolean(currentCheck)||submitting||choosing;}
  function syncRow(row){
    const code=row.checking?'checking':row.status;
-   const [label,symbol,context]=views[code]||views.unknown;
-   if(row.renderedStatus!==code){
+   const [label,symbol,context]=row.media&&code==='valid'?['Media link','link',row.mediaClass?.message||'Inspect this source for available formats.']:(views[code]||views.unknown);
+   if(row.renderedStatus!==code+Boolean(row.media)){
      row.chip.className='paste-status '+code;
      row.chip.replaceChildren(icon(symbol),document.createTextNode(label));
-     row.renderedStatus=code;
+     row.renderedStatus=code+Boolean(row.media);
    }
    const detail=row.checking?context:(row.reason?(row.status==='available'?context:row.reason):context);
    if(row.detail.textContent!==detail)row.detail.textContent=detail;
    row.detail.hidden=!detail;
    row.mark.checked=row.selected;
-   row.mark.disabled=lockAll()||!addable(row);
+   row.mark.disabled=lockAll()||parsing||!addable(row);
    row.check.hidden=!addable(row);
-   row.check.disabled=lockAll()||!addable(row);
+   row.check.disabled=lockAll()||parsing||!addable(row);
+   row.check.textContent=row.media?'Configure media':'Check';
+   row.check.setAttribute('aria-label',(row.media?'Configure media link ':'Check link ')+(row.index+1));
    if(row.sizeNode)row.sizeNode.textContent=row.size==null?'Unknown':formatSize(row.size);
  }
- function advancedEligible(){return !browserBatch&&rows.length===1&&addable(rows[0]);}
- function remainingChecks(){return rows.filter(r=>addable(r)&&!r.checked);}
+ function advancedEligible(){return !browserBatch&&rows.length===1&&addable(rows[0])&&!rows[0].media;}
+ function remainingChecks(){return rows.filter(r=>addable(r)&&!r.media&&!r.checked);}
  function sync(){
    let hiddenCount=0;
    for(const row of rows){
@@ -198,6 +222,7 @@
    const marked=defaultRows.filter(r=>r.selected).length;
    const duplicates=rows.filter(r=>r.status==='duplicate').length,invalid=rows.filter(r=>r.status==='invalid').length;
    const locked=lockAll();
+   const media=selectedRows.filter(r=>r.media),files=selectedRows.filter(r=>!r.media);
    input.readOnly=locked||Boolean(captureEnvelope);
    filters.hidden=!browserBatch;filters.disabled=locked;
    review.hidden=rows.length===0;
@@ -205,7 +230,7 @@
    advanced.hidden=!advancedEligible()||savingQueue;
    if(advanced.hidden)advanced.open=false;
    for(const field of advanced.querySelectorAll('input,select'))field.disabled=locked||advanced.hidden;
-   checkAll.disabled=locked||parsing||!rows.some(addable);
+   checkAll.disabled=locked||parsing||!rows.some(r=>addable(r)&&!r.media);
    const selectLabel=selectAll.parentElement.lastChild;
    const scopeLabel=browserBatch?'Select all visible':'Select all addable';
    if(selectLabel?.nodeType===Node.TEXT_NODE&&selectLabel.__ywdScope!==scopeLabel){selectLabel.nodeValue=scopeLabel;selectLabel.__ywdScope=scopeLabel;}
@@ -219,13 +244,14 @@
    $('paste-now').disabled=locked;
    queueChoice.disabled=locked||!api?.SaveBatch;
    syncCustomSelect(queuePicker);
-   buttonStart.disabled=locked||parsing||selectedRows.length===0||(savingQueue&&noQueue)||!organization.valid();organization.render();organization.row.querySelector('p').hidden=organization.mode.value==='direct'&&!folderOverride&&separateInstallerFolder;organization.setDisabled(locked);
+   buttonStart.disabled=locked||parsing||selectedRows.length===0||(files.length>0&&((savingQueue&&noQueue)||!organization.valid()));organization.render();organization.row.querySelector('p').hidden=organization.mode.value==='direct'&&!folderOverride&&separateInstallerFolder;organization.setDisabled(locked);
    buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
    const scheduled=!captureEnvelope&&!savingQueue&&advancedEligible()&&$('add-schedule').value;
-   const n=selectedRows.length;
+   const n=files.length;
    const action=rulePreview&&ruleChoice.checked?(rulePreview.queueId?'Confirm add to queue':'Confirm download with rules'):savingQueue?(n===1?'Add download to queue':n>1?`Add ${n} downloads to queue`:'Add selected to queue'):scheduled?'Schedule download':n===1?'Start download':n>1?`Start ${n} downloads`:'Start selected now';
-   buttonStart.title=action;
-   buttonStart.lastElementChild.textContent=submitting?'Adding…':action;
+   const explicitAction=media.length?(files.length?action+' (direct files only)':media.length===1?'Configure selected media':'Review selected media'):action;
+   buttonStart.title=explicitAction;
+   buttonStart.lastElementChild.textContent=submitting?'Adding…':explicitAction;
    $('browse-directory').disabled=locked;
    $('paste-reset-folder').hidden=!folderOverride;
    $('paste-reset-folder').disabled=locked;
@@ -242,11 +268,11 @@
      const n=currentCheck.checked.size;
      $('paste-summary').textContent=`Checking ${n} of ${currentCheck.rows.length}…`;
    }else{
-     $('paste-summary').textContent=[`${selectedRows.length} selected` ,browserBatch?rows.length+' detected':null,browserBatch?(rows.length-hiddenCount)+' visible':null,hiddenCount?hiddenCount+' hidden':null,hiddenPicked?hiddenPicked+' hidden selected':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null].filter(Boolean).join(' · ');
+     $('paste-summary').textContent=[`${selectedRows.length} selected` ,browserBatch?rows.length+' detected':null,browserBatch?(rows.length-hiddenCount)+' visible':null,hiddenCount?hiddenCount+' hidden':null,hiddenPicked?hiddenPicked+' hidden selected':null,duplicates?`${duplicates} duplicate`:null,invalid?`${invalid} invalid`:null,media.length?media.length+' media to review':null].filter(Boolean).join(' · ');
    }
  }
  function rowUI(value,index){
-   const row={url:typeof value.url==='string'?value.url:'',reason:value.reason||'',status:Object.hasOwn(views,value.status)&&value.status!=='checking'?value.status:'invalid',checked:false,checking:false};
+   const row={index,url:typeof value.url==='string'?value.url:'',reason:value.reason||'',status:Object.hasOwn(views,value.status)&&value.status!=='checking'?value.status:'invalid',checked:false,checking:false};
    row.selected=addable(row);
    const item=el('li','paste-row');row.element=item;
    row.mark=el('input');row.mark.type='checkbox';row.mark.setAttribute('aria-label',`Select link ${index+1}`);
@@ -285,7 +311,7 @@
    row.chip=el('span','paste-status');
    row.check=el('button','secondary-btn paste-check-row','Check');row.check.type='button';
    row.check.setAttribute('aria-label',`Check link ${index+1}`);
-   row.check.addEventListener('click',()=>void check([row]));
+   row.check.addEventListener('click',()=>row.media?void configureMedia(row):void check([row]));
    item.append(row.mark);if(glyph)item.append(glyph);item.append(info);if(badge)item.append(badge);
    if(browserBatch&&designV2()){
      const source=el('span','v2-paste-source');
@@ -327,7 +353,8 @@
      const found=await call('ReviewPastedLinks',text);
      if(!dialog.open||generation!==token)return;
      rows=Array.isArray(found)?found.map(rowUI):[];
-     if(rows.length===1&&rows[0].status!=='invalid'&&window.ywdNextInspectAdd)void window.ywdNextInspectAdd(rows[0].url,()=>dialog.open&&generation===token);
+     await classifyRows(token,true);
+     if(!dialog.open||generation!==token)return;
      feedback(rows.length?'':'No links found. Paste an HTTP(S) URL to get started.');
    }catch(error){
      if(dialog.open&&generation===token)feedback(error?.message||String(error),true);
@@ -412,7 +439,8 @@
      input.value=browserRows.map(row=>row.url).join('\n');
      rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=false;return row});
      groupMultipart();sync();
-     $('paste-select-all').focus();
+     parsing=true;sync();try{await classifyRows(token)}catch(_){}finally{if(dialog.open&&generation===token){parsing=false;sync()}}
+     if(dialog.open&&generation===token)$('paste-select-all').focus();
      return true;
    }
    if(browserReview){
@@ -422,7 +450,7 @@
      // can change a signed link. Submission still validates on the backend.
      rows=[rowUI({url:browserUrl,status:'valid'},0)];
      sync();
-     if(!captureEnvelope&&window.ywdNextInspectAdd)void window.ywdNextInspectAdd(browserUrl,()=>dialog.open&&generation===token);
+     if(!captureEnvelope){parsing=true;sync();try{await classifyRows(token,true)}catch(_){}finally{if(dialog.open&&generation===token){parsing=false;sync()}}}
      return true;
    }
    if(!forceClipboard&&(state.settings.autoPaste===false||(designV2()&&!preview&&!historyBoot.settingsReady)))return true;
@@ -499,7 +527,7 @@
  filters.addEventListener('change',sync);
  checkAll.addEventListener('click',()=>{
    const fresh=remainingChecks();
-   void check(fresh.length?fresh:rows.filter(addable));
+   void check(fresh.length?fresh:rows.filter(r=>addable(r)&&!r.media));
  });
  selectAll.addEventListener('change',()=>{
    for(const row of rows){if(addable(row))row.selected=selectAll.checked&&row.status!=='unavailable';}
@@ -545,18 +573,27 @@
  };
  form.addEventListener('submit',async e=>{
    e.preventDefault();
-   const picked=rows.filter(r=>r.selected&&eligible(r));
-   if(lockAll()||parsing||!picked.length||(canQueue()&&queueChoice.checked&&!queuePicker.value))return;
-   if(!form.reportValidity())return;
-   if(window.ywdNextCheckBatch&&api?.ClassifyLinks){
-     const token=generation;let check;
+   if(lockAll()||parsing||!selectedRows().length)return;
+   const token=generation;
+   // Classify all selected links again before admission if any previous result
+   // is missing. Never fall through to ordinary download after a failed check.
+   if(!captureEnvelope&&api?.ClassifyLinks&&selectedRows().some(r=>!r.mediaClass)){
      submitting=true;sync();
-     try{check=await window.ywdNextCheckBatch(picked.map(r=>r.url),()=>dialog.open&&generation===token)}
-     catch(e){feedback(e?.message||String(e),true);return}
+     try{await classifyRows(token)}
+     catch(_){return}
      finally{submitting=false;sync()}
-     if(check?.handled){if(check.message)feedback(check.message,true);return;}
      if(!dialog.open||generation!==token)return;
    }
+   const media=selectedMedia(),picked=selectedFiles();
+   if(!picked.length&&media.length===1){void configureMedia(media[0],token);return}
+   if(!picked.length&&media.length>1){
+     if(api?.StartMediaBatch&&window.ywdMediaBatchOpen){dialog.close();window.ywdMediaBatchOpen(media.map(r=>r.url));}
+     else feedback('Configure media links individually in this review.',true);
+     return;
+   }
+   if(!picked.length||(canQueue()&&queueChoice.checked&&!queuePicker.value)||!form.reportValidity())return;
+   const keepMediaDraft=media.length>0;
+   const keepDraft=()=>{for(const r of picked){r.status='submitted';r.selected=false;}sync();feedback('Direct files added. Configure the remaining media links when ready.');};
    const single=advancedEligible()&&!(canQueue()&&queueChoice.checked);
    const schedule=$('add-schedule'), startAt=single&&!captureEnvelope?schedule.value:'';
    let scheduledAt='';
@@ -579,7 +616,7 @@
    const data={...choice,url:picked[0].url,fileName:$('add-filename').value.trim(),directory:effectiveDirectory(),scheduledAt,sha256:$('add-checksum').value.trim()};
    const customized=single&&(data.fileName||data.scheduledAt||data.sha256);
    let smart=null;
-   if(!ruleRegion.hidden&&ruleChoice.checked&&picked.length===1&&api?.PreviewSmartRules&&api?.AddSmartDownload){
+   if(!keepMediaDraft&&!ruleRegion.hidden&&ruleChoice.checked&&picked.length===1&&api?.PreviewSmartRules&&api?.AddSmartDownload){
     const row=picked[0], context={url:row.url,fileName:data.fileName||'',size:Number.isSafeInteger(row.size)&&row.size>=0?row.size:null,status:'queued',explicitDestination:effectiveDirectory(),explicitQueue:canQueue()&&queueChoice.checked,queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',explicitPriority:false,priority:''};
     const request={...data,queueId:context.queueId};const signature=JSON.stringify([request,context,generation]);
     if(!rulePreview||rulePreview.signature!==signature){
@@ -592,7 +629,7 @@
     }else smart={download:request,context,previewFingerprint:rulePreview.fingerprint};
    }
 
-   const background=designV2()&&!preview&&!captureEnvelope, submittedView=view;
+   const background=designV2()&&!preview&&!captureEnvelope&&!keepMediaDraft, submittedView=view;
    submitting=true;feedback('');sync();
    if(background){
      dialog.close('pending');
@@ -612,13 +649,14 @@
        if(!queueId)throw new Error('Create a queue in Queues first.');
        const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:effectiveDirectory(),queueId,queueName:'',manualOnly:true,...choice});
        if(!saved)throw new Error('No downloads were added to the queue.');
-       if(dialog.open)dialog.close();
+       if(keepMediaDraft){keepDraft();}else if(dialog.open)dialog.close();
        clearPendingFeedback();
        report(`${picked.length} download${picked.length===1?'':'s'} saved to queue. Open Queues to start.`);
        return;
      }
      const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:effectiveDirectory(),...choice});
      if(!Array.isArray(ids)||ids.length===0)throw new Error('No downloads were added.');
+     if(keepMediaDraft){keepDraft();return;}
      if(dialog.open)dialog.close();
      clearPendingFeedback();
      if(!background||view===submittedView){

@@ -81,6 +81,11 @@ jobs:
           python tests/design_v2_native_review.py
           python tests/next_media_jobs_ui.py
           python tests/next_media_batch_ui.py
+          python tests/media37_routing_ui.py
+          python tests/media37_inline_review_ui.py
+          python tests/media37_batch_scale_ui.py
+          python tests/media_group_presentation.py
+          python tests/media_parent_history_ui.py
           python tests/mini_mode_ui.py
           python tests/nova_command_logic.py
           python tests/everyday_ui_smoke.py

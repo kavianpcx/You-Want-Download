@@ -34,6 +34,7 @@
  const call=async(method,...args)=>{if(typeof api?.[method]!=='function')throw new Error('Available in the installed application.');return api[method](...args)};
  const friendlyModes={'video-audio':'Video + Audio','audio-only':'Audio only','video-only':'Video only'};
  let serial=0, busy=false, result=null, savedToken='', selectedMode='', selectedFormat='', directories='', collections=[], lastScope='', traffic=null,preferredPreset=null,presetApply=null,playlistDraft=null,playlistReview=[];
+ let inlineReview=null;
  function stop(message=''){
   playlistDraft?.disconnect?.();playlistDraft=null;
   serial++;busy=false;presetApply=null;result=null;savedToken='';output.hidden=true;analyze.disabled=false;cancel.hidden=true;
@@ -45,15 +46,17 @@
  async function inspect(collection=false){
   const raw=urlInput.value.trim();if(!raw||busy)return;
   try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error()}catch{status.textContent='Enter a valid HTTP(S) URL.';urlInput.focus();return}
+  // Keep the previous batch receipts available but collapse its form while reviewing a different URL.
+  const previousBatch=$('next-media-batch');if(previousBatch)previousBatch.open=false;
   const canceled=stop();const current=++serial;busy=true;analyze.disabled=true;cancel.hidden=false;status.textContent='Identifying link…';
   try{
    await canceled;if(current!==serial)return;
    const classification=await call('ClassifyLink',raw);if(current!==serial)return;
-   if(classification.kind==='direct-file'){status.textContent='Direct file found. Open regular Add URL to download without media inspection.';output.replaceChildren(button('next-media-direct','Open Add URL',()=>openDirect(raw),true));output.hidden=false;return}
+   if(classification.kind==='direct-file'){if(inlineReview){restoreInline();return}status.textContent='Direct file found. Open regular Add URL to download without media inspection.';output.replaceChildren(button('next-media-direct','Open Add URL',()=>openDirect(raw),true));output.hidden=false;return}
    status.textContent='Retrieving media information…';
    const requested='media-'+Date.now()+'-'+current;
    const reply=await call(collection?'ResolveMediaCollection':'ResolveMedia',raw,requested);
-   if(current!==serial||lastScope!=='media')return;
+   if(current!==serial||(!inlineReview&&lastScope!=='media'))return;
    result=reply.result;savedToken=reply.token||'';status.textContent=result.message||({
      'verified-downloadable':'Media found. Choose an available format.',
      'metadata-only':'Metadata only. No permitted downloadable media is available.',
@@ -62,7 +65,7 @@
      'requires-authorized-access':'This content requires authorized access.',
      unsupported:'Unsupported source.'
    }[result.status]||'Inspection complete.');
-   if(result.kind==='direct-file'){output.replaceChildren(button('next-media-direct','Open Add URL',()=>openDirect(raw),true));output.hidden=false}else renderMedia();
+   if(result.kind==='direct-file'){if(inlineReview){restoreInline();return}output.replaceChildren(button('next-media-direct','Open Add URL',()=>openDirect(raw),true));output.hidden=false}else renderMedia();
   }catch(e){if(current===serial)status.textContent=error(e)}
   finally{if(current===serial){busy=false;analyze.disabled=false;cancel.hidden=true}}
  }
@@ -72,16 +75,15 @@
   const meta=node('div');meta.className='next-media-meta';const thumb=node('div');thumb.className='next-thumbnail';if(result.kind==='audio'){meta.classList.add('next-audio-meta');thumb.classList.add('next-audio-art')}
   if(/^data:image\/(?:png|jpeg|webp);base64,/.test(result.thumbnail||'')){
    const img=node('img');img.src=result.thumbnail;img.alt='Media thumbnail';thumb.append(img)
-  }else{meta.classList.add('next-media-no-art');thumb.hidden=true;}
-  const info=node('div');info.className='next-media-identity';info.setAttribute('data-no-translate','');info.append(node('h2','',result.title||'Media link'),text('',[result.creator,result.album,result.source,result.kind].filter(Boolean).join(' · ')));
+  }else{thumb.classList.add('next-media-no-art');thumb.setAttribute('aria-label','Artwork unavailable');const glyph=node('span','','♪');glyph.setAttribute('aria-hidden','true');thumb.append(glyph);}
+  const info=node('div');info.className='next-media-identity';info.setAttribute('data-no-translate','');const title=node('h2','',result.title||'Media link');title.title=title.textContent;info.append(title,text('',[result.creator,result.album,result.source,result.kind].filter(Boolean).join(' · ')));
   if(Number.isFinite(result.durationSeconds)&&result.durationSeconds>0)info.append(text('',Math.floor(result.durationSeconds/60)+' min '+Math.floor(result.durationSeconds%60)+' sec'));
   meta.append(thumb,info);output.append(meta);
   if(result.canResolveCollection&&!result.items?.length)output.append(button('next-media-collection','Inspect collection instead',()=>inspect(true)));
   if(result.items?.length){
-   // Enumeration is bounded by the backend (currently 50). Page the actual
-   // returned items and respect the independent 20-item resolution budget;
-   // never silently issue a larger rejected batch or discard hidden choices.
-   const collection=result,collectionToken=savedToken,pageSize=10,reviewLimit=20;
+   // Page only the actual returned items; respect the bounded review budget
+   // and do not silently discard hidden choices.
+   const collection=result,collectionToken=savedToken,pageSize=25,reviewLimit=1000;
    playlistDraft={result:collection,token:collectionToken,selected:new Set(),filter:''};
    const selected=playlistDraft.selected;
    const search=node('input','next-media-items-search');search.placeholder='Search collection';search.setAttribute('aria-label','Search collection');
@@ -95,16 +97,16 @@
    const seen=new Set(),items=collection.items.map((item,index)=>{const repeat=Boolean(item.url&&seen.has(item.url));if(item.url)seen.add(item.url);return {item,index,repeat}});
    const allowed=r=>Boolean(r.item.url&&!r.repeat&&!['private','premium_only','subscriber_only','needs_auth'].includes(r.item.availability));
    const words={
-    en:['Previous page','Next page','Select this page','Clear selection','Showing {a}–{b} of {m} matches · {s}/20 selected · {h} off this page','{e} inspected · {u} unavailable · {t} total reported','Total not reported','Partial enumeration','No matching items','Repeated link','Select up to 20 items for a review. Each download requires explicit confirmation. Total size is unknown until item inspection.'],
-    fa:['صفحه قبل','صفحه بعد','انتخاب این صفحه','پاک کردن انتخاب','نمایش {a} تا {b} از {m} نتیجه · {s}/۲۰ انتخاب‌شده · {h} خارج از صفحه','{e} بررسی‌شده · {u} در دسترس نیست · {t} کل گزارش‌شده','تعداد کل گزارش نشده','فهرست ناقص','نتیجه‌ای یافت نشد','پیوند تکراری','تا ۲۰ مورد برای بازبینی انتخاب کنید. هر دانلود به تأیید صریح نیاز دارد. حجم کل تا بررسی موارد نامشخص است.'],
-    ar:['الصفحة السابقة','الصفحة التالية','تحديد هذه الصفحة','مسح التحديد','عرض {a}–{b} من {m} نتيجة · {s}/٢٠ محددة · {h} خارج الصفحة','{e} مفحوصة · {u} غير متاحة · {t} الإجمالي المبلغ عنه','لم يبلّغ عن الإجمالي','تعداد جزئي','لا نتائج مطابقة','رابط مكرر','حدد حتى ٢٠ عنصراً للمراجعة. يتطلب كل تنزيل تأكيداً صريحاً. الحجم الكلي غير معلوم حتى فحص العناصر.'],
-    es:['Página anterior','Página siguiente','Seleccionar esta página','Borrar selección','Mostrando {a}–{b} de {m} coincidencias · {s}/20 seleccionados · {h} fuera de esta página','{e} inspeccionados · {u} no disponibles · {t} total informado','Total no informado','Enumeración parcial','Sin coincidencias','Enlace repetido','Seleccione hasta 20 elementos para revisar. Cada descarga requiere confirmación explícita. El tamaño total no se conoce hasta inspeccionar los elementos.'],
-    tr:['Önceki sayfa','Sonraki sayfa','Bu sayfayı seç','Seçimi temizle','{m} eşleşmeden {a}–{b} gösteriliyor · {s}/20 seçili · {h} bu sayfa dışında','{e} incelendi · {u} kullanılamıyor · {t} bildirilen toplam','Toplam bildirilmedi','Kısmi liste','Eşleşme yok','Tekrarlanan bağlantı','İnceleme için en çok 20 öğe seçin. Her indirme açık onay gerektirir. Öğeler incelenene kadar toplam boyut bilinmez.'],
-    fr:['Page précédente','Page suivante','Sélectionner cette page','Effacer la sélection','Affichage {a}–{b} sur {m} résultats · {s}/20 sélectionnés · {h} hors page','{e} inspectés · {u} indisponibles · {t} total annoncé','Total non indiqué','Énumération partielle','Aucun résultat','Lien répété','Sélectionnez jusqu’à 20 éléments à examiner. Chaque téléchargement exige une confirmation explicite. La taille totale reste inconnue avant inspection.'],
-    de:['Vorherige Seite','Nächste Seite','Diese Seite auswählen','Auswahl löschen','{a}–{b} von {m} Treffern · {s}/20 ausgewählt · {h} außerhalb der Seite','{e} geprüft · {u} nicht verfügbar · {t} gemeldete Gesamtzahl','Gesamtzahl nicht gemeldet','Teilliste','Keine Treffer','Wiederholter Link','Bis zu 20 Elemente zur Prüfung auswählen. Jeder Download erfordert eine Bestätigung. Die Gesamtgröße ist vor der Prüfung unbekannt.'],
-    ja:['前のページ','次のページ','このページを選択','選択を解除','{m} 件中 {a}–{b} 件 · {s}/20 件選択 · ページ外 {h} 件','{e} 件を確認 · {u} 件利用不可 · 報告総数 {t}','総数未報告','一部のみ取得','一致する項目がありません','重複リンク','一度に最大20件を確認できます。ダウンロードには明示的な確認が必要です。項目確認まで合計サイズは不明です。'],
-    ko:['이전 페이지','다음 페이지','이 페이지 선택','선택 지우기','{m}개 중 {a}–{b} 표시 · {s}/20 선택 · 페이지 밖 {h}개','{e}개 확인 · {u}개 사용 불가 · 보고된 전체 {t}개','전체 수 미보고','부분 목록','일치 항목 없음','중복 링크','한 번에 최대 20개를 검토합니다. 다운로드마다 명시적 확인이 필요합니다. 항목 검토 전 전체 크기는 알 수 없습니다.'],
-    'zh-Hans':['上一页','下一页','选择此页','清除选择','显示 {m} 个匹配项中的 {a}–{b} · 已选 {s}/20 · 页外 {h} 项','已检查 {e} 项 · {u} 项不可用 · 报告总数 {t}','未报告总数','部分枚举','没有匹配项','重复链接','每次最多选择 20 项进行审核。每个下载都需要明确确认。检查项目之前总大小未知。']
+    en:['Previous page','Next page','Select this page','Clear selection','Showing {a}–{b} of {m} matches · {s}/1000 selected · {h} off this page','{e} inspected · {u} unavailable · {t} total reported','Total not reported','Partial enumeration','No matching items','Repeated link','Select up to 1000 items for review and explicit batch confirmation. Total size is unknown until item inspection.'],
+    fa:['صفحه قبل','صفحه بعد','انتخاب این صفحه','پاک کردن انتخاب','نمایش {a} تا {b} از {m} نتیجه · {s}/۱۰۰۰ انتخاب‌شده · {h} خارج از صفحه','{e} بررسی‌شده · {u} در دسترس نیست · {t} کل گزارش‌شده','تعداد کل گزارش نشده','فهرست ناقص','نتیجه‌ای یافت نشد','پیوند تکراری','تا ۱۰۰۰ مورد برای بازبینی انتخاب کنید. هر دانلود به تأیید صریح نیاز دارد. حجم کل تا بررسی موارد نامشخص است.'],
+    ar:['الصفحة السابقة','الصفحة التالية','تحديد هذه الصفحة','مسح التحديد','عرض {a}–{b} من {m} نتيجة · {s}/١٠٠٠ محددة · {h} خارج الصفحة','{e} مفحوصة · {u} غير متاحة · {t} الإجمالي المبلغ عنه','لم يبلّغ عن الإجمالي','تعداد جزئي','لا نتائج مطابقة','رابط مكرر','حدد حتى ١٠٠٠ عنصراً للمراجعة. يتطلب كل تنزيل تأكيداً صريحاً. الحجم الكلي غير معلوم حتى فحص العناصر.'],
+    es:['Página anterior','Página siguiente','Seleccionar esta página','Borrar selección','Mostrando {a}–{b} de {m} coincidencias · {s}/1000 seleccionados · {h} fuera de esta página','{e} inspeccionados · {u} no disponibles · {t} total informado','Total no informado','Enumeración parcial','Sin coincidencias','Enlace repetido','Seleccione hasta 1000 elementos para revisar. Cada descarga requiere confirmación explícita. El tamaño total no se conoce hasta inspeccionar los elementos.'],
+    tr:['Önceki sayfa','Sonraki sayfa','Bu sayfayı seç','Seçimi temizle','{m} eşleşmeden {a}–{b} gösteriliyor · {s}/1000 seçili · {h} bu sayfa dışında','{e} incelendi · {u} kullanılamıyor · {t} bildirilen toplam','Toplam bildirilmedi','Kısmi liste','Eşleşme yok','Tekrarlanan bağlantı','İnceleme için en çok 1000 öğe seçin. Her indirme açık onay gerektirir. Öğeler incelenene kadar toplam boyut bilinmez.'],
+    fr:['Page précédente','Page suivante','Sélectionner cette page','Effacer la sélection','Affichage {a}–{b} sur {m} résultats · {s}/1000 sélectionnés · {h} hors page','{e} inspectés · {u} indisponibles · {t} total annoncé','Total non indiqué','Énumération partielle','Aucun résultat','Lien répété','Sélectionnez jusqu’à 1000 éléments à examiner. Chaque téléchargement exige une confirmation explicite. La taille totale reste inconnue avant inspection.'],
+    de:['Vorherige Seite','Nächste Seite','Diese Seite auswählen','Auswahl löschen','{a}–{b} von {m} Treffern · {s}/1000 ausgewählt · {h} außerhalb der Seite','{e} geprüft · {u} nicht verfügbar · {t} gemeldete Gesamtzahl','Gesamtzahl nicht gemeldet','Teilliste','Keine Treffer','Wiederholter Link','Bis zu 1000 Elemente zur Prüfung auswählen. Jeder Download erfordert eine Bestätigung. Die Gesamtgröße ist vor der Prüfung unbekannt.'],
+    ja:['前のページ','次のページ','このページを選択','選択を解除','{m} 件中 {a}–{b} 件 · {s}/1000 件選択 · ページ外 {h} 件','{e} 件を確認 · {u} 件利用不可 · 報告総数 {t}','総数未報告','一部のみ取得','一致する項目がありません','重複リンク','一度に最大1000件を確認できます。ダウンロードには明示的な確認が必要です。項目確認まで合計サイズは不明です。'],
+    ko:['이전 페이지','다음 페이지','이 페이지 선택','선택 지우기','{m}개 중 {a}–{b} 표시 · {s}/1000 선택 · 페이지 밖 {h}개','{e}개 확인 · {u}개 사용 불가 · 보고된 전체 {t}개','전체 수 미보고','부분 목록','일치 항목 없음','중복 링크','한 번에 최대 1000개를 검토합니다. 다운로드마다 명시적 확인이 필요합니다. 항목 검토 전 전체 크기는 알 수 없습니다.'],
+    'zh-Hans':['上一页','下一页','选择此页','清除选择','显示 {m} 个匹配项中的 {a}–{b} · 已选 {s}/1000 · 页外 {h} 项','已检查 {e} 项 · {u} 项不可用 · 报告总数 {t}','未报告总数','部分枚举','没有匹配项','重复链接','每次最多选择 1000 项进行审核。每个下载都需要明确确认。检查项目之前总大小未知。']
    };
    const lang=()=>words[document.documentElement.lang]||words.en;
    const copy=(i,values={})=>{let v=lang()[i];for(const [k,n] of Object.entries(values))v=v.replace('{'+k+'}',()=>new Intl.NumberFormat(document.documentElement.lang).format(n));return v};
@@ -118,7 +120,7 @@
    const review=button('next-media-review-items','Review selected items',()=>{
     if(result!==collection||savedToken!==collectionToken||!selected.size||selected.size>reviewLimit)return;
     const chosen=items.filter(allowed).filter(r=>selected.has(r.item.url)).map(r=>r.item);
-    if(api?.StartMediaBatch&&window.ywdMediaBatchOpen&&collectionToken){window.ywdMediaBatchOpen(chosen.map(i=>i.url),collectionToken);return}
+    if(api?.StartMediaBatch&&window.ywdMediaBatchOpen&&collectionToken){const links=chosen.map(i=>i.url),metadata={name:collection.title,total:collection.collectionCount};if(inlineReview)finishInline(false);window.ywdMediaBatchOpen(links,collectionToken,metadata);return}
     playlistReview=chosen.map(i=>({url:i.url,title:i.title}));reviewNext()
    },true);
    function syncSelection(){
@@ -171,7 +173,7 @@
   }
   const modes=[...new Set(formats.map(f=>f.mode))];selectedMode=modes.includes('video-audio')?'video-audio':modes[0];
   const mode=select('next-media-mode',modes.map(m=>[m,friendlyModes[m]||m]));mode.value=selectedMode;
-  const fmt=select('next-media-format',[]);const recommendation=select('next-media-quality-preference',[]);const size=text('next-media-size','');const formatDetails=text('next-media-format-details','');const nameTemplate=node('input','next-media-name-template');nameTemplate.placeholder='{title}.{ext}';nameTemplate.value='';const filenamePreview=text('next-media-filename-preview','');const priority=select('next-media-priority',[['normal','Normal'],['high','High'],['low','Low']]);const folder=node('input','next-media-folder');folder.type='text';folder.dir='ltr';folder.value=directories||state.settings.downloadDirectory||'';
+  const fmt=select('next-media-format',[]);const recommendation=select('next-media-quality-preference',[]);const size=text('next-media-size','');const formatDetails=text('next-media-format-details','');const nameTemplate=node('input','next-media-name-template');nameTemplate.placeholder='{title}.{ext}';nameTemplate.value='';const filenamePreview=text('next-media-filename-preview','');const priority=select('next-media-priority',[['normal','Normal'],['high','High'],['low','Low']]);const folder=node('input','next-media-folder');folder.type='text';folder.dir='ltr';folder.value=inlineReview?.directory||directories||state.settings.downloadDirectory||'';
   let exactFilename='',nameValid=true;
   const organization=window.ywdFolderOrganization?.make(()=>folder.value.trim(),()=>exactFilename,()=>{syncDestination()});
   const chosenFolder=()=>organization?.value()??folder.value.trim();
@@ -179,14 +181,14 @@
   // Processing reads the already reviewed destination from the same input instance.
   folder.ywdChosenDirectory=chosenFolder;folder.ywdDirectoryValid=validFolder;
   function syncDestination(){organization?.render();if(pathRow?.ywdDisclosure){const summary=pathRow.ywdDisclosure.querySelector('summary');summary.textContent=organization.mode.value==='direct'?'Folder organization':('Folder organization: '+(validFolder()?chosenFolder():'Invalid subfolder'));summary.title=chosenFolder()}dl.disabled=!selectedFormat||!nameValid||!validFolder();folder.dispatchEvent(new Event('ywd:destination-update'))}
-  const dl=button('next-media-download','Download media',async()=>{
+  const dl=button('next-media-download','Download',async()=>{
    if(!savedToken||!selectedFormat||busy||!nameValid||!validFolder())return;
    busy=true;dl.disabled=true;
-   try{const id=typeof api?.AddResolvedMediaWithOptions==='function'?await call('AddResolvedMediaWithOptions',savedToken,selectedFormat,chosenFolder(),nameTemplate.value.trim(),priority.value):await call('AddResolvedMedia',savedToken,selectedFormat,chosenFolder());if(!id)throw Error('Download was not added.');stop('Media download added.');report('Media download added to your downloads.');if(playlistReview.length){playlistReview.shift();if(playlistReview.length){busy=false;reviewNext()}else status.textContent='Collection review finished.'}else switchView('all')}
+   try{const id=typeof api?.AddResolvedMediaWithOptions==='function'?await call('AddResolvedMediaWithOptions',savedToken,selectedFormat,chosenFolder(),nameTemplate.value.trim(),priority.value):await call('AddResolvedMedia',savedToken,selectedFormat,chosenFolder());if(!id)throw Error('Download was not added.');const context=inlineReview?.context;stop('Media download added.');report('Media download added to your downloads.');if(context?.onAccepted){restoreInline();context.onAccepted(id);return}if(inlineReview)finishInline(false);if(playlistReview.length){playlistReview.shift();if(playlistReview.length){busy=false;reviewNext()}else status.textContent='Collection review finished.'}else switchView('all')}
    catch(e){const message=error(e);const duplicate=/^YWD_DUPLICATE:([0-9a-f]{32}|-)$/.exec(message);status.textContent=duplicate?'A download with this media identity or filename already exists. Choose a different quality, filename, or explicitly keep another copy.':message;dl.disabled=false;
     if(duplicate&&typeof api?.KeepResolvedMediaCopy==='function'){
      document.querySelector('#next-media-duplicate')?.remove();const prompt=node('div','next-media-duplicate');prompt.className='next-rule-confirm';
-     prompt.append(button('','Skip',()=>prompt.remove()),button('','Keep a separate copy',async()=>{if(busy||!nameValid||!validFolder())return;busy=true;try{const id=await call('KeepResolvedMediaCopy',savedToken,selectedFormat,chosenFolder(),nameTemplate.value.trim(),priority.value);if(!id)throw Error('Download was not added.');stop('Media download added.');switchView('all')}catch(e){status.textContent=error(e)}finally{busy=false}},true));
+     prompt.append(button('','Skip',()=>prompt.remove()),button('','Keep a separate copy',async()=>{if(busy||!nameValid||!validFolder())return;busy=true;try{const id=await call('KeepResolvedMediaCopy',savedToken,selectedFormat,chosenFolder(),nameTemplate.value.trim(),priority.value);if(!id)throw Error('Download was not added.');const context=inlineReview?.context;stop('Media download added.');if(context?.onAccepted){restoreInline();context.onAccepted(id);return}if(inlineReview)finishInline(false);switchView('all')}catch(e){status.textContent=error(e)}finally{busy=false}},true));
      if(duplicate[1]!=='-')prompt.append(button('','Open existing download',()=>switchView('all',()=>{selectOnly(duplicate[1]);renderList()})));
      output.append(prompt);
     }
@@ -194,22 +196,22 @@
    finally{busy=false}
   },true);
   const browse=button('next-media-browse','Browse',async()=>{try{const path=await call('ChooseDirectory');if(path){folder.value=path;directories=path;syncDestination()}}catch(e){status.textContent=error(e)}});
-  function pick(){const options=formats.filter(f=>f.mode===selectedMode);fmt.replaceChildren(...options.map(f=>new Option((f.recommended?'Recommended · ':'')+(f.label||[f.height?f.height+'p':'',f.extension].filter(Boolean).join(' ')),f.id)));const recs=(result.recommendations||[]).filter(r=>r.mode===selectedMode&&options.some(f=>f.id===r.formatId));recommendation.replaceChildren(new Option('Manual format',''),...recs.map(r=>new Option(({recommended:'Recommended compatible',compatible:'Compatible original',original:'Original stream','best-quality':'Best available'}[r.kind]||r.kind),r.formatId)));const recommended=recs.find(r=>r.kind==='recommended');if(recommended){fmt.value=recommended.formatId;recommendation.value=recommended.formatId}selectedFormat=fmt.value;updateSize()}
+  function pick(){const options=formats.filter(f=>f.mode===selectedMode);fmt.replaceChildren(...options.map(f=>new Option((f.recommended?'Recommended · ':'')+(f.label||[f.height?f.height+'p':'',f.extension].filter(Boolean).join(' ')),f.id)));const recs=(result.recommendations||[]).filter(r=>r.mode===selectedMode&&options.some(f=>f.id===r.formatId));preferenceField.hidden=recs.length<2;recommendation.replaceChildren(new Option('Manual format',''),...recs.map(r=>new Option(({recommended:'Recommended compatible',compatible:'Compatible original',original:'Original stream','best-quality':'Best available'}[r.kind]||r.kind),r.formatId)));const recommended=recs.find(r=>r.kind==='recommended');if(recommended){fmt.value=recommended.formatId;recommendation.value=recommended.formatId}selectedFormat=fmt.value;updateSize()}
   let namingSequence=0;
   function updateName(){const token=savedToken,current=++namingSequence;if(typeof api?.PreviewMediaFilename!=='function'){filenamePreview.textContent='Filename is determined from the source.';exactFilename='';nameValid=true;syncDestination();return}nameValid=false;exactFilename='';syncDestination();Promise.resolve(call('PreviewMediaFilename',token,selectedFormat,nameTemplate.value.trim())).then(name=>{if(current===namingSequence&&token===savedToken){filenamePreview.textContent=name;filenamePreview.setAttribute('data-no-translate','');exactFilename=name;nameValid=true;syncDestination()}}).catch(e=>{if(current===namingSequence&&token===savedToken){filenamePreview.textContent=error(e);exactFilename='';nameValid=false;syncDestination()}})}
-  function updateSize(){document.querySelector('#next-media-duplicate')?.remove();const f=formats.find(x=>x.id===selectedFormat);size.textContent=f?.sizeBytes?((f.sizeEstimated?'Estimated size: ':'Reported size: ')+formatSize(f.sizeBytes)):'Size unknown until download';formatDetails.textContent=[f?.height?f.height+'p':'',f?.fps?f.fps+' fps':'',f?.extension?.toUpperCase(),f?.videoCodec,f?.audioCodec,f?.audioLanguage,f?.audioBitrateKbps?f.audioBitrateKbps+' kbps':f?.bitrateKbps?f.bitrateKbps+' kbps':''].filter(Boolean).join(' · ');dl.disabled=!selectedFormat||typeof api?.PreviewMediaFilename==='function';updateName();if(savedToken&&selectedFormat)void window.ywdMediaProcessingDraft?.(savedToken,selectedFormat,Boolean(/^data:image\/(?:png|jpeg);base64,/.test(result.thumbnail||'')))}
+  function updateSize(){document.querySelector('#next-media-duplicate')?.remove();const f=formats.find(x=>x.id===selectedFormat);size.textContent=f?.sizeBytes?((f.sizeEstimated?'Approx. ':'Reported size: ')+formatSize(f.sizeBytes)):'Size unknown';formatDetails.textContent=[f?.height?f.height+'p':'',f?.fps?f.fps+' fps':'',f?.extension?.toUpperCase(),f?.videoCodec,f?.audioCodec,f?.audioLanguage,f?.audioBitrateKbps?f.audioBitrateKbps+' kbps':f?.bitrateKbps?f.bitrateKbps+' kbps':''].filter(Boolean).join(' · ');dl.disabled=!selectedFormat||typeof api?.PreviewMediaFilename==='function';updateName();if(savedToken&&selectedFormat)void window.ywdMediaProcessingDraft?.(savedToken,selectedFormat,Boolean(/^data:image\/(?:png|jpeg);base64,/.test(result.thumbnail||'')))}
   mode.addEventListener('change',()=>{selectedMode=mode.value;pick()});fmt.addEventListener('change',()=>{selectedFormat=fmt.value;recommendation.value='';updateSize()});recommendation.addEventListener('change',()=>{if(recommendation.value){fmt.value=recommendation.value;selectedFormat=fmt.value;updateSize()}});
-  const grid=node('div');grid.className='next-form-grid';grid.append(label('Media type',mode),label('Quality and format',fmt),label('Quality preference',recommendation));const pathRow=node('div');pathRow.className='next-path';pathRow.append(label('Save to',folder),browse);folder.addEventListener('input',syncDestination);
-  const advanced=node('details');advanced.className='next-tools';advanced.append(node('summary','','Advanced output'),label('Naming template (optional)',nameTemplate),filenamePreview,label('Priority',priority));
+  const grid=node('div');grid.className='next-form-grid';const preferenceField=label('Format preference',recommendation);grid.append(label('Media type',mode),label('Quality and format',fmt),preferenceField);const pathRow=node('div');pathRow.className='next-path';pathRow.append(label('Save to',folder),browse);folder.addEventListener('input',syncDestination);
+  const advanced=node('details');advanced.className='next-tools';advanced.append(node('summary','','Advanced output'),label('Naming template (optional)',nameTemplate),label('Priority',priority));filenamePreview.classList.add('next-media-output-name');
   if(organization){const disclosure=node('details');disclosure.className='next-tools';disclosure.append(node('summary','','Folder organization'),organization.row);pathRow.ywdDisclosure=disclosure}
   if(result.subtitleLanguages?.length){advanced.append(text('', 'Source subtitle metadata: '+result.subtitleLanguages.map(x=>[x.language||x.code,x.automatic?'automatic':'provided'].filter(Boolean).join(' · ')).join(', ')+'. Subtitle download and embedding are unavailable in this candidate.'))}
-  if(result.chapters?.length){advanced.append(text('',result.chapters.length+' source chapters identified. Chapter-range export is unavailable.'))}nameTemplate.addEventListener('input',()=>{document.querySelector('#next-media-duplicate')?.remove();dl.disabled=true;updateName()});const footer=node('div');footer.className='next-media-confirm';footer.append(size,dl);output.append(grid,formatDetails,pathRow);if(pathRow.ywdDisclosure)output.append(pathRow.ywdDisclosure);output.append(advanced,footer);pick();
+  if(result.chapters?.length){advanced.append(text('',result.chapters.length+' source chapters identified. Chapter-range export is unavailable.'))}nameTemplate.addEventListener('input',()=>{document.querySelector('#next-media-duplicate')?.remove();dl.disabled=true;updateName()});const footer=node('div');footer.className='next-media-confirm';footer.append(size,dl);output.append(grid,formatDetails,pathRow,filenamePreview);if(state.queues?.length)output.append(text('','Scheduled media queues are unavailable for links that can expire.'));if(pathRow.ywdDisclosure)output.append(pathRow.ywdDisclosure);output.append(advanced,footer);pick();
   presetApply=async p=>{
    if(!p||!savedToken)return;const token=savedToken;
    try{const id=await call('MatchMediaPreset',token,p);if(token!==savedToken)return;
     const candidate=formats.find(f=>f.id===id);if(!candidate)throw Error('Preset does not match an available stream.');
     selectedMode=candidate.mode;mode.value=selectedMode;pick();fmt.value=id;selectedFormat=id;
-    nameTemplate.value=p.namingTemplate||'';if(p.directory)folder.value=p.directory;updateSize();status.textContent='Preset '+p.name+' applied to an available source format. Review and confirm.'
+    nameTemplate.value=p.namingTemplate||'';if(p.directory&&!inlineReview?.directory)folder.value=p.directory;updateSize();status.textContent='Preset '+p.name+' applied to an available source format. Review and confirm.'
    }catch(e){if(token===savedToken)status.textContent=error(e)+'. Review the current options.'}
   };
   if(preferredPreset)presetApply(preferredPreset);
@@ -231,14 +233,39 @@
  }
  urlInput.addEventListener('input',()=>{playlistReview=[];stop('Ready to inspect this link.')});
  urlInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();void inspect()}});
- async function route(raw,valid){
+ function restoreInline(){
+  if(!inlineReview)return;const previous=inlineReview;inlineReview=null;
+  stop();previous.dialog.classList.remove('next-inline-media');previous.form.classList.remove('next-inline-media-form');
+  previous.region.remove();media.prepend(sourceRow,status,output);
+  previous.heading.textContent=previous.headingText;previous.description.textContent=previous.descriptionText;
+  if(previous.dialog.open)requestAnimationFrame(()=>document.querySelector('#add-url')?.focus());
+ }
+ function finishInline(returnToLinks=false,acceptedID=''){
+  const dialog=inlineReview?.dialog,context=inlineReview?.context;if(!dialog)return;restoreInline();
+  if(acceptedID&&context?.onAccepted){context.onAccepted(acceptedID);return}
+  if(!returnToLinks&&dialog.open)dialog.close();
+ }
+ window.ywdFinishInlineMedia=finishInline;
+ async function route(raw,valid,context={}){
   if(typeof api?.ClassifyLink!=='function')return false;
   try{const classified=await call('ClassifyLink',raw);if(!valid()||!isMedia(classified))return false;
-   $('add-dialog').close();switchView('media',()=>{urlInput.value=raw;void inspect()});return true
+   const dialog=$('add-dialog'),form=$('add-form');if(!dialog?.open||!form)return false;
+   if(inlineReview&&urlInput.value===raw)return true;
+   if(inlineReview)restoreInline();
+   const heading=$('dialog-heading'),description=$('paste-heading-description');
+   const region=node('section','next-inline-media-region');region.setAttribute('aria-label','Media configuration');
+   const back=button('next-inline-media-back','Back to links',()=>finishInline(true));
+   region.append(back,sourceRow,status,output);form.append(region);
+   inlineReview={dialog,form,region,heading,description,headingText:heading.textContent,descriptionText:description.textContent,directory:$('add-directory')?.value.trim(),context};
+   dialog.classList.add('next-inline-media');form.classList.add('next-inline-media-form');
+   heading.textContent='Review media';description.textContent='Choose an available format and destination.';
+   const mounted=inlineReview;dialog.addEventListener('close',()=>{if(inlineReview===mounted)restoreInline()},{once:true});
+   urlInput.value=raw;back.focus();void inspect();return true
   }catch(_){return false}
  }
  window.ywdApplyMediaPreset=p=>{preferredPreset=p;if(presetApply)presetApply(p)};
  window.ywdNextInspectAdd=route;
+ document.querySelector('#add-form')?.addEventListener('submit',e=>{if(inlineReview){e.preventDefault();e.stopImmediatePropagation()}},true);
  // A browser drag of an actual URL enters exactly the existing Add URL review.
  // Do not steal queue reordering, text editing, local files or ordinary navigation.
  document.addEventListener('dragover',e=>{
@@ -384,7 +411,7 @@
  window.ywdNextCommands=()=>[...(isV2()?[]:[{label:'Open Media',group:'Tools',run:()=>switchView('media')},{label:'Open Collections',group:'Library',run:()=>switchView('collections')}]),{label:'Create collection',group:'Library',run:()=>switchView('collections',()=>editCollection())},...modeChoices.map(([v,t])=>({label:'Traffic: '+t,group:'Traffic mode',run:()=>{mode.value=v;mode.dispatchEvent(new Event('change'))}})),...collections.map(c=>({label:c.name,group:'Collection',userData:true,run:()=>openCollection(c)})),...(state.queues||[]).map(q=>({label:q.name,group:'Queue',userData:true,run:()=>{if(isV2()){window.ywdDesignV2QueueTarget=q.id;switchView('queues')}else switchView('queues',()=>window.ywdOriginalQueuePage?.open(q.id))}}))];
  window.ywdNextNavigate=next=>{
   const prior=lastScope;lastScope=next;
-  if(prior==='media'&&next!=='media')stop();
+  if(prior==='media'&&next!=='media'&&!inlineReview)stop();
   if(next==='settings')void loadTraffic();
   if(next!=='all')window.ywdNextClearCollection();window.ywdMediaJobsView?.(next);
   panel.hidden=!['media','collections'].includes(next);panel.classList.toggle('active-screen',!panel.hidden);

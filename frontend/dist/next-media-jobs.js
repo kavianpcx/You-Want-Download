@@ -25,27 +25,39 @@
  const languages=['en','fa','ar','es','tr','fr','de','ja','ko','zh-Hans'];
  const stateText=state=>(states[state]||[])[Math.max(0,languages.indexOf(document.documentElement.lang))]||states[state]?.[0]||'Unknown state';
  const text=(node,value)=>{const s=String(value??'');if(node.textContent!==s)node.textContent=s};
- let refreshTimer=null,request=0,container=null,jobList=null,jobFeedback=null,historyEntry=null,historyCount=null;
+ let refreshTimer=null,request=0,container=null,jobList=null,jobFeedback=null,historyEntry=null,historyCount=null,historySection=null,historyList=null,historyFeedback=null,historyDisclosure=null,historyCaption=null;
  let epoch=0,refreshSequence=0,inflight=null,knownJobs=[];
- const cards=new Map(),busy=new Set();
- const visible=()=>view==='media'&&jobList?.isConnected;
+ const cards=new Map(),historyCards=new Map(),busy=new Set();
+ let sourceTransfersVisible=false,suppressedChildren=new Set(),historyScopeActive=false;
+ const mediaVisible=()=>view==='media'&&jobList?.isConnected;
+ // Selection/filtering remains owned by the normal engine list. Only hide
+ // verified source rows in the ordinary All view, never in collection/search/
+ // status views whose independently scoped counts cannot contain this parent.
+ const historyVisible=()=>view==='all'&&!query&&document.querySelector('#file-type-filter')?.value==='all'&&!window.ywdNextCollectionName?.()&&historySection?.isConnected;
+ const visible=()=>mediaVisible()||historyVisible();
+ window.ywdMediaParentSuppressChild=item=>Boolean(historyVisible()&&!historySection.hidden&&suppressedChildren.has(item.id));
+ window.ywdMediaParentCount=()=>historyVisible()&&!historySection.hidden?historyCards.size:0;
+
  const current=(e,s)=>visible()&&e===epoch&&s===refreshSequence;
  const syncHistory=jobs=>{if(historyEntry){historyEntry.hidden=!jobs.length;text(historyCount,jobs.length)}};
- function showError(e,origin){if(origin===epoch&&visible())text(jobFeedback,err(e))}
+ function showError(e,origin){if(origin===epoch&&visible()){if(mediaVisible())text(jobFeedback,err(e));if(historyVisible())text(historyFeedback,err(e))}}
  function refreshJobs(){
   if(!visible())return Promise.resolve();
   clearTimeout(refreshTimer);
   // A concurrent action or navigation invalidates the old read. Never let a
   // stale snapshot repopulate the UI after the user leaves this workspace.
   if(inflight?.epoch===epoch&&inflight?.sequence===refreshSequence)return inflight.promise;
+  // Do not launch parallel snapshots on view transition. Reject the old epoch
+  // result and only then acquire a fresh snapshot for the current route.
+  if(inflight)return inflight.promise.then(()=>visible()?refreshJobs():undefined);
   const e=epoch,s=++refreshSequence;
   const promise=(async()=>{
    try{
     const jobs=await call('ListMediaJobs')||[];
     if(!current(e,s))return;
-    knownJobs=jobs;paintJobs(jobs);syncHistory(jobs);
+    knownJobs=jobs;paintJobs(jobs);syncHistory(jobs);if(paintHistory(jobs))renderList();
     if(jobs.some(j=>activeStates.has(j.state)))refreshTimer=setTimeout(refreshJobs,650);
-   }catch(error){if(current(e,s))showError(error,e);if(current(e,s)&&knownJobs.some(j=>activeStates.has(j.state)))refreshTimer=setTimeout(refreshJobs,1200)}
+   }catch(error){if(current(e,s)){showError(error,e);knownJobs=[];if(paintHistory([]))renderList();refreshTimer=setTimeout(refreshJobs,1200)}}
    finally{if(inflight?.sequence===s)inflight=null}
   })();
   inflight={epoch:e,sequence:s,promise};
@@ -72,14 +84,14 @@
   try{await call(method,j.id)}
   catch(e){showError(e,origin)}
   finally{
-   busy.delete(j.id);if(cards.get(j.id)===record)actionState(record);
+   busy.delete(j.id);if(cards.get(j.id)===record||historyCards.get(j.id)===record)actionState(record);
    if(affectsState&&visible()){
     ++refreshSequence;clearTimeout(refreshTimer);await refreshJobs();
    }
   }
  }
- function createCard(j){
-  const card=n('article');card.className='next-component-card next-media-job';card.dataset.mediaJobId=j.id;
+ function createCard(j, compact=false){
+  const card=n('article');card.className='next-component-card next-media-job'+(compact?' next-media-history-row':'');card.dataset.mediaJobId=j.id;
   const title=n('strong');title.dataset.noTranslate='';
   const state=n('p');state.className='next-job-state';state.dataset.noTranslate='';state.tabIndex=-1;
   const track=n('progress'),transfer=n('p'),processing=n('p');transfer.dataset.noTranslate='';processing.dataset.noTranslate='';
@@ -89,15 +101,18 @@
   resultSize.dataset.noTranslate='';result.append(resultSize,n('span','Processed output checked'));
   const actions=n('div');actions.className='next-actions';
   const record={card,title,state,track,transfer,processing,reason,location,result,resultSize,artwork,metadata,buttons:{},job:j};
-  for(const [key,label,method] of [['cancel','Cancel job','CancelMediaJob'],['retry','Retry job','RetryMediaJob'],['sources','Open retained source folder','OpenMediaJobSources'],['output','Open output','OpenMediaJobOutput']]){
+  for(const [key,label,method] of [['cancel','Cancel job','CancelMediaJob'],['retry','Retry job','RetryMediaJob'],['sources',compact?'Source folder':'Open retained source folder','OpenMediaJobSources'],['output','Open output','OpenMediaJobOutput']]){
    const btn=b(label,()=>void invoke(record,key,method));record.buttons[key]=btn;actions.append(btn);
   }
-  const diagnostics=n('details');diagnostics.className='next-media-diagnostics';diagnostics.append(n('summary','Output details'),location);card.append(title,state,track,transfer,processing,reason,result,artwork,metadata,actions,diagnostics);
+  const diagnostics=n('details');diagnostics.className='next-media-diagnostics';diagnostics.append(n('summary','Output details'),location);if(compact){
+   const identity=n('div');identity.className='next-media-history-identity';identity.append(title,state,transfer,processing,track,reason,result);
+   const utilities=n('div');utilities.className='next-media-history-actions';utilities.append(actions,diagnostics);card.append(identity,utilities);
+  }else card.append(title,state,track,transfer,processing,reason,result,artwork,metadata,actions,diagnostics);
   return record
  }
  function updateCard(record,j){
   const focused=document.activeElement,wasFocused=record.card.contains(focused);
-  record.job=j;text(record.title,j.title||'Media job');record.state.dataset.state=j.state;text(record.state,j.state==='completed'&&!j.receipt?'Output verification unavailable':stateText(j.state));
+  record.job=j;text(record.title,j.title||'Media job');record.title.title=j.title||'Media job';record.state.dataset.state=j.state;text(record.state,j.state==='completed'&&!j.receipt?'Output verification unavailable':stateText(j.state));
   const sources=j.totalBytes>0&&['waiting','downloading','paused'].includes(j.state),
         processing=['processing','committing'].includes(j.state);
   record.track.hidden=!sources&&!processing;record.transfer.hidden=!sources;record.processing.hidden=!processing;
@@ -107,7 +122,7 @@
    text(record.transfer,formatSize(j.downloadedBytes||0)+' / '+formatSize(j.totalBytes));
   }else if(processing){
    record.track.removeAttribute('value');record.track.setAttribute('aria-label','Processing media');
-   const p=j.progress||{};text(record.processing,[p.message,p.bytes?formatSize(p.bytes):'',p.durationSeconds?Math.round(p.durationSeconds)+' seconds source duration':''].filter(Boolean).join(' · ')||'Processing verified source data…')
+   const p=j.progress||{},phase={'verifying-input':'Checking sources','merging':'Combining streams','converting':'Converting audio','verifying':'Verifying output','moving':'Moving verified output','completed':'Finalizing receipt'}[p.state];text(record.processing,[p.message||phase,p.bytes?formatSize(p.bytes):'',p.durationSeconds?Math.round(p.durationSeconds)+' seconds source duration':''].filter(Boolean).join(' · ')||'Processing verified source data…')
   }
   record.reason.hidden=!j.error;text(record.reason,j.error||'');text(record.location,j.destination||'');
   const complete=j.state==='completed'&&!!j.receipt;record.result.hidden=!complete;
@@ -134,16 +149,61 @@
    updateCard(record,j);cursor=record.card.nextElementSibling;
   }
  }
- new MutationObserver(()=>{for(const r of cards.values())text(r.state,r.job.state==='completed'&&!r.job.receipt?'Output verification unavailable':stateText(r.job.state))}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+
+ // Source ownership is independently validated by Manager.viewLocked: a child
+ // state is populated only when its engine record matches protected identity,
+ // expected bytes, exact destination and job-owned directory. Verify the raw
+ // snapshot's stable identity as well. Unknown, orphaned and unavailable
+ // children always remain visible.
+ function paintHistory(jobs){
+  if(!historySection)return false;
+  const before=[...suppressedChildren].sort().join('|');suppressedChildren=new Set();
+  const shown=historyVisible()?jobs:[];
+  const ids=new Set(shown.map(j=>j.id));
+  for(const [id,record] of historyCards)if(!ids.has(id)){if(record.card.contains(document.activeElement))historyDisclosure.focus({preventScroll:true});record.card.remove();historyCards.delete(id)}
+  historySection.hidden=!shown.length;
+  if(!shown.length)return !!before;
+  let cursor=historyList.firstElementChild;
+  const rawByID=new Map(state.items.map(i=>[i.id,i]));let verifiedSourceCount=0;
+  for(const j of shown){
+   let record=historyCards.get(j.id);
+   if(!record){record=createCard(j,true);historyCards.set(j.id,record)}
+   if(record.card!==cursor)historyList.insertBefore(record.card,cursor);
+   updateCard(record,j);cursor=record.card.nextElementSibling;
+   for(const c of j.children||[]){
+    const raw=rawByID.get(c.id);
+    // PublicMedia and mediaIdentity are emitted by the engine's Job snapshot.
+    if(!c.id||!c.state||!raw?.publicMedia||raw.mediaIdentity!==c.identity)continue;
+    verifiedSourceCount++;
+    if(!sourceTransfersVisible)suppressedChildren.add(c.id);
+   }
+  }
+  text(historyCaption,shown.length+' media output'+(shown.length===1?'':'s')+' · '+verifiedSourceCount+' verified source transfer'+(verifiedSourceCount===1?'':'s')+' included in engine totals');
+  historyDisclosure.hidden=!verifiedSourceCount;
+  text(historyDisclosure,sourceTransfersVisible?'Hide source transfers':'Show source transfers');
+  historyDisclosure.setAttribute('aria-expanded',String(sourceTransfersVisible));
+  return before!==[...suppressedChildren].sort().join('|');
+ }
+ window.ywdMediaParentsUpdate=()=>{const active=Boolean(historyVisible());const entered=active&&!historyScopeActive;historyScopeActive=active;paintHistory(knownJobs);if(entered&&!inflight)void refreshJobs()};
+ function mountHistory(){
+  const pane=document.querySelector('#downloads-screen'),table=pane?.querySelector('.table-wrap');if(!table)return;
+  historySection=n('section');historySection.id='next-media-parent-history';historySection.hidden=true;historySection.setAttribute('aria-label','Processed media downloads');
+  const head=n('div');head.className='next-media-parent-heading';const title=n('strong','Media outputs');historyCaption=n('span');historyCaption.className='next-muted';
+  historyDisclosure=b('Show source transfers',()=>{sourceTransfersVisible=!sourceTransfersVisible;paintHistory(knownJobs);renderList()});historyDisclosure.setAttribute('aria-controls','download-list');
+  const identity=n('div');identity.append(title,historyCaption);head.append(identity,historyDisclosure);
+  historyFeedback=n('p');historyFeedback.setAttribute('role','status');historyFeedback.className='next-media-parent-feedback';
+  historyList=n('div');historyList.className='next-media-parent-list';historySection.append(head,historyFeedback,historyList);table.before(historySection);
+ }
+ new MutationObserver(()=>{for(const r of [...cards.values(),...historyCards.values()])text(r.state,r.job.state==='completed'&&!r.job.receipt?'Output verification unavailable':stateText(r.job.state))}).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  async function mount(){if(container||!api?.ListMediaJobs)return;const panel=document.querySelector('#next-media-panel');if(!panel)return;
   container=n('details');container.className='next-tools';container.id='next-media-jobs';container.open=true;const head=n('summary','Media jobs');jobList=n('div');jobList.id='next-media-jobs-list';jobFeedback=n('p');jobFeedback.setAttribute('role','status');
   jobFeedback.tabIndex=-1;container.append(head,jobFeedback,b('Refresh jobs',refreshJobs),jobList);panel.append(container);historyEntry=b('',()=>switchView('media'));historyEntry.append(n('span','Media jobs'),n('span',' · '));historyCount=n('span');historyCount.dataset.noTranslate='';historyEntry.append(historyCount);historyEntry.id='next-media-history-entry';historyEntry.hidden=true;document.querySelector('#downloads-screen .action-strip')?.append(historyEntry);
-  const initialEpoch=epoch;void call('ListMediaJobs').then(jobs=>{if(initialEpoch===epoch&&!visible())syncHistory(jobs||[])}).catch(()=>{})
+  mountHistory();if(visible())void refreshJobs();else {const initialEpoch=epoch;void call('ListMediaJobs').then(jobs=>{if(initialEpoch===epoch&&!visible())syncHistory(jobs||[])}).catch(()=>{})}
   const toolPanel=n('details');toolPanel.className='next-tools';toolPanel.id='next-media-processing-tools';const toolInfo=n('div');
   async function tools(){try{const info=await call('MediaProcessingTools')||[];toolInfo.replaceChildren();for(const kind of ['ffmpeg','ffprobe']){const tool=info.find(i=>i.kind===kind);const row=n('div');row.className='next-actions';row.append(n('span',kind+(tool?.version?' '+tool.version:' · Not configured')),b('Choose '+kind,async()=>{try{await call('ChooseMediaProcessingTool',kind);await tools()}catch(e){jobFeedback.textContent=err(e)}}));toolInfo.append(row)}}catch(e){toolInfo.textContent=err(e)}}
   toolPanel.append(n('summary','Media processing tools'),n('p','Choose trusted local FFmpeg and ffprobe executables. They are used only for explicitly selected media processing.'),toolInfo);toolPanel.ontoggle=()=>{if(toolPanel.open)void tools()};panel.append(toolPanel);
  }
- window.ywdMediaJobsView=next=>{++epoch;++refreshSequence;clearTimeout(refreshTimer);if(next==='media'){const e=epoch;void mount().then(()=>{if(epoch===e)void refreshJobs()})}};
+ window.ywdMediaJobsView=next=>{++epoch;++refreshSequence;clearTimeout(refreshTimer);refreshTimer=null;paintHistory(knownJobs);if(next==='media'||next==='all'){const e=epoch;void mount().then(()=>{if(epoch===e)void refreshJobs()})}};
  window.ywdMediaProcessingDraft=async(token,formatID,artworkAvailable=false)=>{
   const seq=++request;const output=document.querySelector('#next-media-results');if(!output||!api?.MediaProcessingChoices||!token||!formatID)return;
   const old=output.querySelector('#next-media-process-options');if(old)old.remove();
@@ -154,11 +214,11 @@
    const enable=n('input');enable.type='checkbox';enable.setAttribute('aria-label','Process downloaded media');const toggle=n('label');toggle.className='next-confirm-row';toggle.append(enable,n('span','Process downloaded media'));
    const select=n('select');select.dataset.nativeSelect='';select.id='next-media-process-choice';for(const [i,c] of choices.entries())select.append(new Option(c.outputFormat.toUpperCase()+' · '+(c.description||c.mode)+(c.audioFormatId?' · Audio '+c.audioFormatId:''),String(i)));
    const config=n('div');config.hidden=true;config.append(field('Processing output',select));
-   const bitrate=n('select');bitrate.dataset.nativeSelect='';for(const [v,t] of [['0','Encoder default'],['128','128 kbps'],['192','192 kbps'],['256','256 kbps'],['320','320 kbps']])bitrate.append(new Option(t,v));const bitrateField=field('Output bitrate (does not improve source quality)',bitrate);config.append(bitrateField);const metadata=n('input');metadata.type='checkbox';metadata.checked=true;const metadataLabel=n('label');metadataLabel.className='next-confirm-row';metadataLabel.append(metadata,n('span','Include available audio or video metadata'));const artwork=n('input');artwork.type='checkbox';const artworkLabel=n('label');artworkLabel.className='next-confirm-row';artworkLabel.append(artwork,n('span','Embed available cover artwork'));config.append(metadataLabel,artworkLabel);const preview=n('p');preview.dataset.noTranslate='';const msg=n('p');msg.setAttribute('role','status');const start=b('Download and process',async()=>{
-    if(start.disabled||document.querySelector('#next-media-folder')?.ywdDirectoryValid?.()===false)return;start.disabled=true;const choice=choices[Number(select.value)],folderControl=document.querySelector('#next-media-folder'),folder=folderControl?.ywdChosenDirectory?.()??folderControl?.value.trim()??'',template=document.querySelector('#next-media-name-template')?.value.trim()||'',priority=document.querySelector('#next-media-priority')?.value||'normal';
-    try{const j=await call('StartMediaProcessing',token,{formatId:formatID,audioFormatId:choice.audioFormatId||'',mode:choice.mode,outputFormat:choice.outputFormat,directory:folder,namingTemplate:template,priority,audioBitrateKbps:Number(bitrate.value)||0,includeMetadata:metadata.checked,embedArtwork:artwork.checked&&!artworkLabel.hidden});if(!j?.id)throw Error('Media job was not created.');msg.textContent='Media job added. Output is completed only after real processing and verification.';enable.disabled=true;select.disabled=true;start.hidden=true;await refreshJobs()}catch(e){msg.textContent=err(e);start.disabled=false}
+   const bitrate=n('select');bitrate.dataset.nativeSelect='';for(const [v,t] of [['0','Encoder default'],['128','128 kbps'],['192','192 kbps'],['256','256 kbps'],['320','320 kbps']])bitrate.append(new Option(t,v));const bitrateField=field('Output bitrate (does not improve source quality)',bitrate);config.append(bitrateField);const metadata=n('input');metadata.type='checkbox';metadata.checked=true;const metadataLabel=n('label');metadataLabel.className='next-confirm-row';metadataLabel.append(metadata,n('span','Include available audio or video metadata'));const artwork=n('input');artwork.type='checkbox';const artworkLabel=n('label');artworkLabel.className='next-confirm-row';artworkLabel.append(artwork,n('span','Embed available cover artwork'));config.append(metadataLabel,artworkLabel);const preview=n('p');preview.dataset.noTranslate='';const msg=n('p');msg.setAttribute('role','status');let submitting=false;const start=b('Download and process',async()=>{
+    if(submitting||start.disabled||document.querySelector('#next-media-folder')?.ywdDirectoryValid?.()===false)return;submitting=true;start.disabled=true;const choice=choices[Number(select.value)],folderControl=document.querySelector('#next-media-folder'),folder=folderControl?.ywdChosenDirectory?.()??folderControl?.value.trim()??'',template=document.querySelector('#next-media-name-template')?.value.trim()||'',priority=document.querySelector('#next-media-priority')?.value||'normal';
+    try{const j=await call('StartMediaProcessing',token,{formatId:formatID,audioFormatId:choice.audioFormatId||'',mode:choice.mode,outputFormat:choice.outputFormat,directory:folder,namingTemplate:template,priority,audioBitrateKbps:Number(bitrate.value)||0,includeMetadata:metadata.checked,embedArtwork:artwork.checked&&!artworkLabel.hidden});if(!j?.id)throw Error('Media job was not created.');msg.textContent='Media job added. Output is completed only after real processing and verification.';enable.disabled=true;select.disabled=true;start.hidden=true;await refreshJobs();window.ywdFinishInlineMedia?.(false,j.id)}catch(e){msg.textContent=err(e);submitting=false;start.disabled=false}
    },true);
-   let previewVersion=0;async function previewName(){const version=++previewVersion;start.disabled=true;const choice=choices[Number(select.value)];bitrateField.hidden=choice.mode!=='audio-only'||['flac','wav'].includes(choice.outputFormat);if(bitrateField.hidden)bitrate.value='0';artworkLabel.hidden=!artworkAvailable||choice.mode!=='audio-only'||!['mp3','m4a'].includes(choice.outputFormat);if(artworkLabel.hidden)artwork.checked=false;try{const name=await call('PreviewMediaProcessingFilename',token,{formatId:formatID,audioFormatId:choice.audioFormatId||'',mode:choice.mode,outputFormat:choice.outputFormat,directory:document.querySelector('#next-media-folder')?.ywdChosenDirectory?.()??document.querySelector('#next-media-folder')?.value.trim()??'',namingTemplate:document.querySelector('#next-media-name-template')?.value.trim()||'',priority:document.querySelector('#next-media-priority')?.value||'normal',audioBitrateKbps:0});if(version!==previewVersion||!box.isConnected)return;preview.textContent=name;start.disabled=document.querySelector('#next-media-folder')?.ywdDirectoryValid?.()===false}catch(e){if(version!==previewVersion||!box.isConnected)return;preview.textContent=err(e);start.disabled=true}}
+   let previewVersion=0;async function previewName(){const version=++previewVersion;start.disabled=true;const choice=choices[Number(select.value)];bitrateField.hidden=choice.mode!=='audio-only'||['flac','wav'].includes(choice.outputFormat);if(bitrateField.hidden)bitrate.value='0';artworkLabel.hidden=!artworkAvailable||choice.mode!=='audio-only'||!['mp3','m4a'].includes(choice.outputFormat);if(artworkLabel.hidden)artwork.checked=false;try{const name=await call('PreviewMediaProcessingFilename',token,{formatId:formatID,audioFormatId:choice.audioFormatId||'',mode:choice.mode,outputFormat:choice.outputFormat,directory:document.querySelector('#next-media-folder')?.ywdChosenDirectory?.()??document.querySelector('#next-media-folder')?.value.trim()??'',namingTemplate:document.querySelector('#next-media-name-template')?.value.trim()||'',priority:document.querySelector('#next-media-priority')?.value||'normal',audioBitrateKbps:0});if(version!==previewVersion||!box.isConnected)return;preview.textContent=name;start.disabled=submitting||document.querySelector('#next-media-folder')?.ywdDirectoryValid?.()===false}catch(e){if(version!==previewVersion||!box.isConnected)return;preview.textContent=err(e);start.disabled=true}}
    enable.onchange=()=>{config.hidden=!enable.checked;direct.hidden=enable.checked;if(enable.checked)void previewName()};
    select.onchange=()=>void previewName();const folderControl=document.querySelector('#next-media-folder');folderControl?.addEventListener('ywd:destination-update',()=>{if(enable.checked&&box.isConnected)void previewName()});
    config.append(preview,msg,start);box.append(toggle,config);output.insertBefore(box,direct.closest('.next-media-confirm')||direct);

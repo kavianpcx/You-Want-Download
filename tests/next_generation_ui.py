@@ -127,9 +127,10 @@ def run(page, url, interface):
     wait_js(page, "document.querySelector('#paste-rows')?.textContent.includes('ordinary.zip')")
     expect(page.locator('#next-screen')).not_to_be_visible()
     fill_value(field,VIDEO)
-    expect(page.locator('#add-dialog')).not_to_be_visible()
-    expect(panel).to_be_visible();expect(result).to_contain_text('Authorized fixture video')
+    expect(page.locator('#add-dialog')).to_be_visible()
+    expect(panel).not_to_be_visible();expect(result).to_contain_text('Authorized fixture video')
     assert page.evaluate("fixture.calls.filter(c=>c[0]==='confirmed-media').length===1"),'Single media handoff auto-started a second download'
+    page.locator('#next-inline-media-back').click();expect(field).to_be_visible();page.keyboard.press('Escape')
     page.locator('[data-view=all]').click()
     # Status bar traffic mode should change on a user choice, not silently on startup.
     mode=page.locator('#next-traffic-mode');expect(mode).to_be_visible()

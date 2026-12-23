@@ -36,26 +36,62 @@ func ReviewPastedLinks(input string) ([]PastedLinkRow, error) {
 	if len(input) > maxPastedBytes {
 		return nil, errors.New("pasted text must be at most 1 MiB")
 	}
-	matches := pastedScheme.FindAllStringSubmatchIndex(input, -1)
-	links := make([]string, 0, min(len(matches), maxBatchLinks))
-	endOfPrevious := 0
-	for _, match := range matches {
-		start := match[2]
-		if start < endOfPrevious {
+	// A URL occupying an entire line is explicit input rather than prose. Keep
+	// its punctuation and case exactly as entered (notably signed query data).
+	// Other lines retain the established prose parsing and validation rules.
+	links := make([]string, 0)
+	for _, line := range strings.Split(input, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
 			continue
 		}
-		previous := rune(0)
-		if start > 0 {
-			previous, _ = utf8.DecodeLastRuneInString(input[:start])
+		if explicitPastedURL(line) {
+			links = append(links, line)
+		} else {
+			endOfPrevious := 0
+			for _, match := range pastedScheme.FindAllStringSubmatchIndex(line, -1) {
+				start := match[2]
+				if start < endOfPrevious {
+					continue
+				}
+				previous := rune(0)
+				if start > 0 {
+					previous, _ = utf8.DecodeLastRuneInString(line[:start])
+				}
+				end := pastedEnd(line, start, previous)
+				links = append(links, line[start:end])
+				endOfPrevious = end
+				if len(links) > maxBatchLinks {
+					return nil, fmt.Errorf("review up to %d links at a time", maxBatchLinks)
+				}
+			}
 		}
-		end := pastedEnd(input, start, previous)
-		links = append(links, input[start:end])
-		endOfPrevious = end
 		if len(links) > maxBatchLinks {
 			return nil, fmt.Errorf("review up to %d links at a time", maxBatchLinks)
 		}
 	}
 	return reviewPastedRows(links), nil
+}
+
+func explicitPastedURL(line string) bool {
+	if strings.IndexFunc(line, unicode.IsSpace) >= 0 || strings.ContainsAny(line, "<>\"") {
+		return false
+	}
+	if _, err := validateURL(line); err != nil {
+		return false
+	}
+	// A comma-separated prose-style list without a query is still handled
+	// by the established parser. Query values may legitimately contain URLs.
+	if !strings.Contains(line, "?") {
+		for _, separator := range []string{",", ";", "，", "；"} {
+			for _, scheme := range []string{"http://", "https://"} {
+				if strings.Contains(strings.ToLower(line), separator+scheme) {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 func pastedEnd(s string, start int, previous rune) int {

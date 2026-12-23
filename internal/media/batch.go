@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -16,35 +17,44 @@ import (
 
 // Batch resolution holds only transient, backend-owned representation URLs.
 // The batch deliberately admits immediate, guarded progressive jobs only.
-const BatchLimit = 20
+const BatchLimit = 1000
 const batchWorkers = 3
-const batchTimeout = 90 * time.Second
+const batchTimeout = 45 * time.Minute
+const batchItemTimeout = 45 * time.Second
 
 type BatchItem struct {
-	ID      string `json:"id"`
-	URL     string `json:"url"`
-	Status  string `json:"status"`
-	Result  Result `json:"result"`
-	Message string `json:"message"`
-	JobID   string `json:"jobId,omitempty"`
+	ID       string `json:"id"`
+	Position int    `json:"position"`
+	URL      string `json:"url"`
+	Status   string `json:"status"`
+	Result   Result `json:"result"`
+	Message  string `json:"message"`
+	JobID    string `json:"jobId,omitempty"`
 }
 type BatchSnapshot struct {
-	Token string      `json:"token"`
-	State string      `json:"state"`
-	Limit int         `json:"limit"`
-	Items []BatchItem `json:"items"`
+	Token           string      `json:"token"`
+	State           string      `json:"state"`
+	Limit           int         `json:"limit"`
+	Items           []BatchItem `json:"items"`
+	CollectionName  string      `json:"collectionName,omitempty"`
+	CollectionCount int         `json:"collectionCount,omitempty"`
 }
 type BatchChoice struct {
 	ID       string `json:"id"`
 	FormatID string `json:"formatId,omitempty"`
 }
 type BatchRequest struct {
-	Choices   []BatchChoice `json:"choices"`
-	Preset    Preset        `json:"preset"`
-	Directory string        `json:"directory"`
-	Priority  string        `json:"priority"`
+	Choices         []BatchChoice `json:"choices"`
+	Preset          Preset        `json:"preset"`
+	Directory       string        `json:"directory"`
+	Priority        string        `json:"priority"`
+	FolderMode      string        `json:"folderMode,omitempty"`
+	FolderName      string        `json:"folderName,omitempty"`
+	NumberItems     bool          `json:"numberItems,omitempty"`
+	DuplicateAction string        `json:"duplicateAction,omitempty"`
 }
 type BatchPreview struct {
+	FinalPath string `json:"finalPath,omitempty"`
 	ID        string `json:"id"`
 	FormatID  string `json:"formatId,omitempty"`
 	FileName  string `json:"fileName,omitempty"`
@@ -59,19 +69,28 @@ type BatchReceipt struct {
 	Message string `json:"message,omitempty"`
 }
 type BatchAdmission struct {
-	Plan      Plan
-	Identity  string
-	Directory string
-	Priority  string
+	GroupID         string
+	GroupName       string
+	GroupIndex      int
+	GroupTotal      int
+	Plan            Plan
+	Identity        string
+	Directory       string
+	Priority        string
+	DuplicateAction string
 }
 type Batch struct {
-	mu           sync.Mutex
-	token, state string
-	items        []BatchItem
-	cancel       context.CancelFunc
-	done         chan struct{}
-	submitDone   chan struct{}
-	receipts     []BatchReceipt
+	mu              sync.Mutex
+	token, state    string
+	items           []BatchItem
+	cancel          context.CancelFunc
+	done            chan struct{}
+	submitDone      chan struct{}
+	receipts        []BatchReceipt
+	collectionName  string
+	collectionCount int
+	groupID         string
+	groupTotal      int
 }
 type BatchResolveFunc func(context.Context, string) (Result, error)
 type BatchAdmitFunc func(BatchAdmission) (string, error)
@@ -84,7 +103,7 @@ func NewBatch(links []string) (*Batch, error) {
 	if _, e := rand.Read(rnd[:]); e != nil {
 		return nil, e
 	}
-	b := &Batch{token: hex.EncodeToString(rnd[:]), state: "pending", done: make(chan struct{}), items: make([]BatchItem, 0, len(links))}
+	b := &Batch{token: hex.EncodeToString(rnd[:]), groupID: hex.EncodeToString(rnd[:]), state: "pending", done: make(chan struct{}), items: make([]BatchItem, 0, len(links))}
 	seen := map[string]bool{}
 	for _, raw := range links {
 		l := Classify(raw)
@@ -97,10 +116,46 @@ func NewBatch(links []string) (*Batch, error) {
 			return nil, errors.New("the batch contains the same link more than once")
 		}
 		seen[l.URL] = true
-		b.items = append(b.items, BatchItem{ID: fmt.Sprintf("item-%d", len(b.items)+1), URL: l.URL, Status: "waiting"})
+		b.items = append(b.items, BatchItem{ID: fmt.Sprintf("item-%d", len(b.items)+1), URL: l.URL, Status: "waiting", Position: len(b.items) + 1})
 	}
 	return b, nil
 }
+
+// Retry creates a fresh review token without ever re-admitting previously accepted
+// siblings. It retains original source positions and the confirmed group identity.
+func (b *Batch) Retry() (*Batch, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.state != "submitted" && b.state != "review" {
+		return nil, errors.New("finish the current review before retrying")
+	}
+	links := []string{}
+	originals := map[string]BatchItem{}
+	for _, it := range b.items {
+		if it.Status == "failed" || it.Status == "duplicate" || (b.state == "review" && it.Status == "unavailable") {
+			links = append(links, it.URL)
+			originals[it.URL] = it
+		}
+	}
+	if len(links) == 0 {
+		return nil, errors.New("no failed or conflicting items to review")
+	}
+	retry, e := NewBatch(links)
+	if e != nil {
+		return nil, e
+	}
+	retry.groupID = b.groupID
+	retry.groupTotal = b.groupTotal
+	retry.collectionName = b.collectionName
+	retry.collectionCount = b.collectionCount
+	for i := range retry.items {
+		old := originals[retry.items[i].URL]
+		retry.items[i].Position = old.Position
+		retry.items[i].ID = old.ID
+	}
+	return retry, nil
+}
+
 func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished func()) {
 	b.mu.Lock()
 	if b.state != "pending" {
@@ -136,7 +191,9 @@ func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished
 					raw := b.items[index].URL
 					b.items[index].Status = "resolving"
 					b.mu.Unlock()
-					result, err := resolve(ctx, raw)
+					itemCtx, itemCancel := context.WithTimeout(ctx, batchItemTimeout)
+					result, err := resolve(itemCtx, raw)
+					itemCancel()
 					b.mu.Lock()
 					item := &b.items[index]
 					if b.state == "cancelling" {
@@ -147,7 +204,7 @@ func (b *Batch) Start(parent context.Context, resolve BatchResolveFunc, finished
 						item.Message = "Media inspection did not complete. Inspect again."
 					} else {
 						item.Result = result
-						// Do not retain large artwork for 20 independently resolved items.
+						// Do not retain large artwork for independently resolved items.
 						item.Result.Thumbnail = ""
 						item.Status = "unavailable"
 						item.Message = result.Message
@@ -209,7 +266,7 @@ func (b *Batch) Snapshot() BatchSnapshot {
 	return b.snapshotLocked()
 }
 func (b *Batch) snapshotLocked() BatchSnapshot {
-	out := BatchSnapshot{Token: b.token, State: b.state, Limit: BatchLimit, Items: append([]BatchItem(nil), b.items...)}
+	out := BatchSnapshot{Token: b.token, State: b.state, Limit: BatchLimit, CollectionName: b.collectionName, CollectionCount: b.collectionCount, Items: append([]BatchItem(nil), b.items...)}
 	for i := range out.Items {
 		// Ensure Go callers cannot get a handle to the backend representation map.
 		out.Items[i].Result.plans = nil
@@ -302,7 +359,7 @@ func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice) ([]BatchPrev
 			formatID := ch.FormatID
 			if formatID == "" {
 				if preset.Mode != "" {
-					f, ok := SelectPresetFormat(it.Result, preset)
+					f, ok := SelectBatchFormat(it.Result, preset)
 					if !ok {
 						p.Message = "No available format matches the common preference; choose an individual format."
 						return
@@ -340,19 +397,172 @@ func (b *Batch) prepareLocked(preset Preset, choices []BatchChoice) ([]BatchPrev
 			p.FileName = plan.FileName
 			p.SizeBytes = plan.SizeBytes
 			p.Eligible = true
-			adm = BatchAdmission{Plan: plan, Identity: identity}
+			adm = BatchAdmission{Plan: plan, Identity: identity, GroupID: b.groupID, GroupName: b.collectionName, GroupIndex: it.Position, GroupTotal: len(choices)}
+			if b.groupTotal > 0 {
+				adm.GroupTotal = b.groupTotal
+			}
+			if adm.GroupName == "" {
+				adm.GroupName = "Media batch"
+			}
 		}()
 		previews = append(previews, p)
 		admissions = append(admissions, adm)
 	}
 	return previews, admissions, nil
 }
+
+// SelectBatchFormat uses only actually offered direct representations. A capped
+// resolution is an upper bound, not a request to upscale or synthesize a format.
+func SelectBatchFormat(r Result, p Preset) (Format, bool) {
+	filtered := r
+	filtered.Formats = nil
+	for _, f := range r.Formats {
+		if f.ProcessingRequired {
+			continue
+		}
+		if _, e := r.Plan(f.ID); e != nil {
+			continue
+		}
+		filtered.Formats = append(filtered.Formats, f)
+	}
+	return SelectPresetFormat(filtered, p)
+}
+
+// AttachCollection binds original source positions and title to the validated
+// selection; omitted/unavailable items keep their original numbering gaps.
+func (b *Batch) AttachCollection(collection Result) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.state != "pending" {
+		return
+	}
+	b.collectionName = collection.Title
+	b.collectionCount = collection.CollectionCount
+	if b.collectionCount < len(collection.Items) {
+		b.collectionCount = len(collection.Items)
+	}
+	positions := map[string]int{}
+	for i, item := range collection.Items {
+		if _, ok := positions[item.URL]; !ok {
+			positions[item.URL] = i + 1
+		}
+	}
+	for i := range b.items {
+		if pos := positions[b.items[i].URL]; pos > 0 {
+			b.items[i].Position = pos
+		}
+	}
+}
+
 func (b *Batch) Preview(preset Preset, choices []BatchChoice) ([]BatchPreview, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	previews, _, e := b.prepareLocked(preset, choices)
 	return previews, e
 }
+func (b *Batch) configureLocked(req BatchRequest, previews []BatchPreview, admissions []BatchAdmission) error {
+	if req.Priority != "" && req.Priority != "low" && req.Priority != "normal" && req.Priority != "high" {
+		return errors.New("invalid download priority")
+	}
+	directory := req.Directory
+	if directory == "" {
+		directory = req.Preset.Directory
+	}
+	if directory != "" && !filepath.IsAbs(directory) {
+		return errors.New("choose an absolute destination folder")
+	}
+	if req.FolderMode != "" && req.FolderMode != "base" && req.FolderMode != "category" && req.FolderMode != "collection" {
+		return errors.New("unknown folder choice")
+	}
+	if req.FolderMode == "category" {
+		if directory == "" {
+			return errors.New("choose an existing category folder")
+		}
+		st, e := os.Stat(directory)
+		if e != nil || !st.IsDir() {
+			return errors.New("choose an existing category folder")
+		}
+	}
+	if req.FolderMode == "collection" {
+		if b.collectionName == "" || directory == "" {
+			return errors.New("choose an absolute base folder for this collection")
+		}
+		name := req.FolderName
+		if strings.TrimSpace(name) == "" {
+			name = b.collectionName
+		}
+		base := directory
+		directory = filepath.Join(base, safeBaseName(name))
+		if _, err := os.Lstat(directory); err == nil {
+			realBase, baseErr := filepath.EvalSymlinks(base)
+			realTarget, targetErr := filepath.EvalSymlinks(directory)
+			if baseErr != nil || targetErr != nil {
+				return errors.New("cannot safely resolve collection folder")
+			}
+			rel, relErr := filepath.Rel(realBase, realTarget)
+			if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+				return errors.New("collection folder resolves outside the selected base folder")
+			}
+			st, e := os.Stat(realTarget)
+			if e != nil || !st.IsDir() {
+				return errors.New("collection folder is not a directory")
+			}
+		} else if !os.IsNotExist(err) {
+			return errors.New("cannot inspect collection folder")
+		}
+
+	}
+	if req.DuplicateAction != "" && req.DuplicateAction != "keep" {
+		return errors.New("invalid duplicate action")
+	}
+	if req.NumberItems {
+		width := len(fmt.Sprint(b.collectionCount))
+		if width < 2 {
+			width = 2
+		}
+		if b.collectionCount == 0 {
+			widths := len(fmt.Sprint(len(b.items)))
+			if widths > width {
+				width = widths
+			}
+		}
+		positions := map[string]int{}
+		for _, it := range b.items {
+			positions[it.ID] = it.Position
+		}
+		for i, p := range previews {
+			if p.Eligible {
+				admissions[i].Plan.FileName = fmt.Sprintf("%0*d - %s", width, positions[p.ID], admissions[i].Plan.FileName)
+			}
+		}
+	}
+	for i := range admissions {
+		admissions[i].Directory = directory
+		admissions[i].Priority = req.Priority
+		admissions[i].DuplicateAction = req.DuplicateAction
+		if previews[i].Eligible {
+			previews[i].FileName = admissions[i].Plan.FileName
+			if directory != "" {
+				previews[i].FinalPath = filepath.Join(directory, previews[i].FileName)
+			}
+		}
+	}
+	return nil
+}
+
+func (b *Batch) PreviewRequest(req BatchRequest) ([]BatchPreview, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	previews, admissions, e := b.prepareLocked(req.Preset, req.Choices)
+	if e != nil {
+		return nil, e
+	}
+	if e = b.configureLocked(req, previews, admissions); e != nil {
+		return nil, e
+	}
+	return previews, nil
+}
+
 func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt, error) {
 	b.mu.Lock()
 	if b.state == "submitted" {
@@ -365,23 +575,18 @@ func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt,
 		b.mu.Unlock()
 		return nil, e
 	}
-	if req.Priority != "" && req.Priority != "low" && req.Priority != "normal" && req.Priority != "high" {
+	if e = b.configureLocked(req, previews, admissions); e != nil {
 		b.mu.Unlock()
-		return nil, errors.New("invalid download priority")
-	}
-	directory := req.Directory
-	if directory == "" {
-		directory = req.Preset.Directory
-	}
-	if directory != "" && !filepath.IsAbs(directory) {
-		b.mu.Unlock()
-		return nil, errors.New("choose an absolute destination folder")
+		return nil, e
 	}
 	for _, p := range previews {
 		if !p.Eligible {
 			b.mu.Unlock()
 			return nil, errors.New("review the incompatible or expired selected items before submitting")
 		}
+	}
+	if b.groupTotal == 0 {
+		b.groupTotal = len(req.Choices)
 	}
 	b.state = "submitting"
 	b.submitDone = make(chan struct{})
@@ -391,8 +596,6 @@ func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt,
 	receipts := make([]BatchReceipt, 0, len(previews))
 	for i, p := range previews {
 		adm := admissions[i]
-		adm.Directory = directory
-		adm.Priority = req.Priority
 		// The download engine may reject a newly conflicting duplicate, policy,
 		// file destination or expired URL. Expose one receipt per item, never retry
 		// silently. An admitted job may subsequently fail during actual transfer.
@@ -415,6 +618,10 @@ func (b *Batch) Confirm(req BatchRequest, admit BatchAdmitFunc) ([]BatchReceipt,
 			rec.Message = "Download was not accepted."
 			if err != nil {
 				rec.Message = err.Error()
+				if strings.HasPrefix(rec.Message, "YWD_DUPLICATE:") {
+					rec.Status = "duplicate"
+					rec.Message = "An existing transfer or filename conflicts. No new download was created."
+				}
 			}
 			rec.JobID = ""
 		}

@@ -35,6 +35,9 @@ type ProcessingRequest struct {
 	// BeforeCommit persists orchestration intent only after actual output has
 	// passed stream/duration/hash verification, and before no-clobber publication.
 	BeforeCommit func(ProcessingResult) error
+	// Durable orchestration receipts bind the staged bytes to the verified source.
+	ExpectedInputSHA256 string
+	ExpectedAudioSHA256 string
 }
 type ProcessingProgress struct {
 	State           string  `json:"state"`
@@ -354,6 +357,27 @@ func ProcessLocal(parent context.Context, req ProcessingRequest, progress func(P
 			return empty, e
 		}
 	}
+	verifyStaged := func() error {
+		for _, source := range []struct {
+			file   inspectedFile
+			digest string
+		}{{pinnedInput, req.ExpectedInputSHA256}, {pinnedAudio, req.ExpectedAudioSHA256}} {
+			if source.digest == "" {
+				continue
+			}
+			if source.file.stat == nil {
+				return errors.New("source receipt does not match the requested stream")
+			}
+			hash, err := HashJobFile(ctx, source.file.path, source.file.stat.Size())
+			if err != nil || hash != source.digest {
+				return errors.New("staged media source does not match verified source receipt")
+			}
+		}
+		return nil
+	}
+	if e := verifyStaged(); e != nil {
+		return empty, e
+	}
 	inDoc, e := probeLocal(ctx, req.FFprobePath, work, pinnedInput)
 	if e != nil {
 		return empty, e
@@ -504,6 +528,9 @@ wait:
 	}
 	if !unchanged(input) || !unchanged(pinnedInput) || req.Mode == "merge" && (!unchanged(audio) || !unchanged(pinnedAudio)) {
 		return empty, errors.New("media input changed during processing")
+	}
+	if e := verifyStaged(); e != nil {
+		return empty, e
 	}
 	processed, e := checkInput(stage)
 	if e != nil || processed.stat.Size() >= limit {

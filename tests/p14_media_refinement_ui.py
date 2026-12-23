@@ -20,7 +20,8 @@ def run(page,url,interface):
     page.locator('#next-media-analyze').click()
     result=page.locator('#next-media-results')
     expect(result).to_contain_text('Authorized fixture video')
-    expect(result.locator('.next-thumbnail')).not_to_be_visible()
+    expect(result.locator('.next-thumbnail')).to_be_visible()
+    expect(result.locator('.next-thumbnail')).to_have_attribute('aria-label','Artwork unavailable')
     expect(page.locator('#next-media-download')).to_be_enabled()
     receipt=page.locator('#next-media-download').bounding_box()
     assert receipt['y']+receipt['height']<850,receipt

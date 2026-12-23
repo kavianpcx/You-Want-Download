@@ -61,7 +61,7 @@ func (r *Resolver) Resolve(ctx context.Context, raw string) (Result, error) {
 	return r.resolve(ctx, raw, false)
 }
 
-// ResolveCollection is an explicit user choice. It lists at most 50 entries for
+// ResolveCollection is an explicit user choice. It lists at most 1000 entries for
 // review and never downloads or starts all entries. Each chosen entry should
 // then be independently resolved by Resolve before accepting a download.
 func (r *Resolver) ResolveCollection(ctx context.Context, raw string) (Result, error) {
@@ -140,6 +140,15 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 			res.Status = StatusRestricted
 			res.Kind = KindRestricted
 			res.Message = "This source requires authorized access."
+		} else if errors.Is(e, errRateLimited) {
+			res.Status = StatusUnavailable
+			res.Message = "The source is rate limiting requests. Wait before retrying."
+		} else if errors.Is(e, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			res.Status = StatusUnavailable
+			res.Message = "Media inspection timed out. Retry when the source responds."
+		} else if errors.Is(e, errUnsupportedSource) {
+			res.Status = StatusUnsupported
+			res.Message = "This source is not supported by the configured resolver. Open the source instead."
 		} else {
 			res.Status = StatusUnavailable
 			res.Message = "Media information is unavailable. Check the trusted resolver or retry later."
@@ -160,6 +169,8 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 }
 
 var errAccess = errors.New("media access restricted")
+var errRateLimited = errors.New("media source rate limited")
+var errUnsupportedSource = errors.New("media source unsupported")
 
 // Use a limited buffer and fail the command if it emits excessive metadata.
 type outputBuffer struct {
@@ -214,6 +225,12 @@ func (r *Resolver) extract(ctx context.Context, raw string, collection bool) ([]
 		if strings.Contains(d, "login required") || strings.Contains(d, "sign in") || strings.Contains(d, "private video") || strings.Contains(d, "paywall") || strings.Contains(d, "drm protected") {
 			return nil, errAccess
 		}
+		if strings.Contains(d, "http error 429") || strings.Contains(d, "too many requests") {
+			return nil, errRateLimited
+		}
+		if strings.Contains(d, "unsupported url") {
+			return nil, errUnsupportedSource
+		}
 		return nil, errors.New("trusted media resolver failed")
 	}
 	return out.Bytes(), nil
@@ -221,7 +238,7 @@ func (r *Resolver) extract(ctx context.Context, raw string, collection bool) ([]
 func extractorArgs(raw, proxy string, collection bool) []string {
 	args := []string{"--ignore-config", "--no-config-locations", "--no-plugin-dirs", "--no-cookies", "--no-cookies-from-browser", "--no-cache-dir", "--no-js-runtimes", "--no-remote-components", "--no-mark-watched", "--default-search", "error", "--simulate", "--skip-download", "--dump-single-json", "--socket-timeout", "7", "--retries", "0", "--extractor-retries", "0", "--proxy", proxy, "--no-wait-for-video"}
 	if collection {
-		args = append(args, "--flat-playlist", "--playlist-end", "51")
+		args = append(args, "--flat-playlist", "--playlist-end", "1001")
 	} else {
 		args = append(args, "--no-playlist")
 	}
@@ -387,12 +404,12 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 		res.Message = "Collection identified. Resolve each selected item before downloading."
 		res.CanResolveCollection = true
 		res.CollectionCount = max(0, info.PlaylistCount)
-		res.EnumeratedCount = min(50, len(info.Entries))
-		if len(info.Entries) > 50 || info.PlaylistCount > 50 {
+		res.EnumeratedCount = min(1000, len(info.Entries))
+		if len(info.Entries) > 1000 || info.PlaylistCount > 1000 {
 			res.CollectionTruncated = true
 		}
-		if len(info.Entries) > 50 {
-			info.Entries = info.Entries[:50]
+		if len(info.Entries) > 1000 {
+			info.Entries = info.Entries[:1000]
 		}
 		for _, e := range info.Entries {
 			if e.ID == "" || e.Availability == "private" || e.Availability == "premium_only" || e.Availability == "subscriber_only" {
@@ -482,11 +499,9 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 		reason := unusableReason(f)
 		if reason == "" && !r.options.DirectPlanSupported {
 			mf.Reason = "Secure direct media transfer is not available in this build."
-		} else if reason == "" && len(rawCandidates) < 18 {
+		} else if reason == "" {
 			rawCandidates[len(res.Formats)] = f
 			mf.Reason = "Availability not verified."
-		} else if reason == "" {
-			mf.Reason = "Verification limit reached; choose another available format."
 		} else {
 			mf.Reason = reason
 		}
@@ -500,6 +515,17 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 	// Verify a bounded set without any body transfer, in at most three parallel
 	// requests. A GET, merge/transcode, authenticated or manifest transfer is not
 	// approved by this metadata step, and is never falsely presented as ready.
+	// Extractors may order formats from low to high quality. Reserve useful
+	// choices across modes rather than accidentally probing only the first 18.
+	// Keep the total request budget unchanged.
+	rawCandidates = chooseProbeCandidates(res.Formats, rawCandidates, 18)
+	for i := range res.Formats {
+		if res.Formats[i].Reason == "Availability not verified." {
+			if _, selected := rawCandidates[i]; !selected {
+				res.Formats[i].Reason = "Verification limit reached; choose another available format."
+			}
+		}
+	}
 	var wg sync.WaitGroup
 	lim := make(chan struct{}, 3)
 	var mu sync.Mutex
@@ -556,6 +582,65 @@ func (r *Resolver) fromInfo(ctx context.Context, res Result, info extractorInfo,
 	}
 	return res
 }
+
+// chooseProbeCandidates uses deterministic ranks for each mode, reserving
+// both a best-known source choice and a widely compatible one before filling
+// the remaining budget in equally rotating modes. Actual availability is still
+// determined independently by the metadata checks.
+func chooseProbeCandidates(formats []Format, candidates map[int]extractorFormat, budget int) map[int]extractorFormat {
+	if len(candidates) <= budget {
+		return candidates
+	}
+	out := make(map[int]extractorFormat, budget)
+	add := func(i int) {
+		if len(out) < budget {
+			out[i] = candidates[i]
+		}
+	}
+	groups := make([][]int, 3)
+	for i := range candidates {
+		switch formats[i].Mode {
+		case "video-audio":
+			groups[0] = append(groups[0], i)
+		case "audio-only":
+			groups[1] = append(groups[1], i)
+		case "video-only":
+			groups[2] = append(groups[2], i)
+		}
+	}
+	for _, group := range groups {
+		sort.Slice(group, func(a, b int) bool { return better(formats[group[a]], formats[group[b]]) })
+		if len(group) > 0 {
+			add(group[0])
+		}
+		for _, j := range group {
+			if formats[j].ID == "original" {
+				add(j)
+				break
+			}
+		}
+		for _, j := range group {
+			if compatible(formats[j]) {
+				add(j)
+				break
+			}
+		}
+	}
+	for rank := 0; len(out) < budget; rank++ {
+		any := false
+		for _, group := range groups {
+			if rank < len(group) {
+				any = true
+				add(group[rank])
+			}
+		}
+		if !any {
+			break
+		}
+	}
+	return out
+}
+
 func codecMode(f extractorFormat) string {
 	v := f.Vcodec != "" && f.Vcodec != "none"
 	a := f.Acodec != "" && f.Acodec != "none"

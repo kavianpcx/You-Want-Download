@@ -20,6 +20,7 @@ type fakeTransfers struct {
 	items         map[string]Transfer
 	last          map[string]TransferRequest
 	adds, resumes int
+	resumeFails   string
 }
 
 func newTransfers() *fakeTransfers {
@@ -75,6 +76,9 @@ func (f *fakeTransfers) ResumeMedia(id string) error {
 	v, ok := f.items[id]
 	if !ok {
 		return errors.New("missing")
+	}
+	if id == f.resumeFails {
+		return errors.New("fixture resume refused")
 	}
 	f.resumes++
 	v.State = "downloading"
@@ -375,7 +379,7 @@ func TestChildReceiptReconciliationAndUserCancelPreservesPartial(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer m.Close()
-	recovered := awaitState(t, m, j.ID, "downloading")
+	recovered := awaitState(t, m, j.ID, "waiting")
 	if recovered.Children[0].ID != originalID || transfers.adds != 1 {
 		t.Fatal("did not recover existing child", recovered)
 	}
@@ -420,5 +424,63 @@ func TestProcessingToolSelectionPersistence(t *testing.T) {
 	b, e := os.ReadFile(filepath.Join(root, "tools.json"))
 	if e != nil || string(b) != "unknown data" {
 		t.Fatal("corrupt tool store changed", e)
+	}
+}
+
+func TestWaitingParentAndPartialRetryFailure(t *testing.T) {
+	ff, fp := actualTools(t)
+	m, err := Open(t.TempDir(), newTransfers())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	transfers := m.transfers.(*fakeTransfers)
+	p, q := plan("video.mp4", "v", 100), plan("audio.m4a", "a", 100)
+	j, err := m.Start(StartRequest{Title: "Synthetic queued parent", Primary: p, Audio: &q, Mode: "merge", OutputFormat: "mp4", Destination: filepath.Join(t.TempDir(), "output.mp4"), FFmpeg: ff, FFprobe: fp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An engine-queued child is not an active network transfer.
+	time.Sleep(700 * time.Millisecond)
+	if got := m.List()[0]; got.State != "waiting" {
+		t.Fatalf("false activity: %s", got.State)
+	}
+	if err := m.Cancel(j.ID); err != nil {
+		t.Fatal(err)
+	}
+	awaitState(t, m, j.ID, "cancelled")
+	transfers.mu.Lock()
+	transfers.resumeFails = j.Children[1].ID
+	transfers.mu.Unlock()
+	if err := m.Retry(j.ID); err == nil {
+		t.Fatal("partial retry not rejected")
+	}
+	awaitState(t, m, j.ID, "failed")
+	for _, child := range j.Children {
+		tr, err := transfers.GetMedia(child.ID)
+		if err != nil || tr.State != "paused" {
+			t.Fatalf("partial retry left active child: %+v %v", tr, err)
+		}
+	}
+}
+
+func TestActualProcessingRefusesDifferentSourceReceipt(t *testing.T) {
+	ff, fp := actualTools(t)
+	data := inputFixture(t, ff.Path, "combined")
+	dir := t.TempDir()
+	src := filepath.Join(dir, "source.mp4")
+	if err := os.WriteFile(src, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	dest := filepath.Join(dir, "result.flac")
+	req := media.ProcessingRequest{FFmpegPath: ff.Path, FFprobePath: fp.Path, InputPath: src, Destination: dest, Mode: "audio-only", OutputFormat: "flac", ExpectedInputSHA256: strings.Repeat("0", 64)}
+	if _, err := media.ProcessLocal(context.Background(), req, nil); err == nil || !strings.Contains(err.Error(), "source receipt") {
+		t.Fatalf("unverified source admitted: %v", err)
+	}
+	if _, err := os.Stat(dest); !os.IsNotExist(err) {
+		t.Fatalf("unexpected output: %v", err)
+	}
+	if got, err := os.ReadFile(src); err != nil || string(got) != string(data) {
+		t.Fatalf("source not retained: %v", err)
 	}
 }

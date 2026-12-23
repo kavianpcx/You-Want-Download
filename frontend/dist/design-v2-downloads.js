@@ -333,6 +333,7 @@
  windowedRowHeight=premiumRowHeight;
  // Group only clear numbered archive parts sharing the same stem, format and source.
  function part(i){
+  if(i.mediaGroupId||i.mediaGroup)return null;
   const match=/^(.*?)[._ -]part[._ -]?([0-9٠-٩۰-۹]{1,6})\.(rar|zip|7z)$/i.exec(i.fileName||'');
   if(!match)return null;
   try{
@@ -502,9 +503,9 @@
   });
   cell.append(toggle);row.append(cell);return row;
  }
- const rowShape=i=>JSON.stringify(i.v2GroupMore?[i.id,i.v2Signature]:i.v2Group
+ const rowShape=i=>i.mediaGroup?mediaGroupShape(i):JSON.stringify(i.v2GroupMore?[i.id,i.v2Signature]:i.v2Group
   ?[i.id,i.v2Group.key,expanded.has(i.v2Group.key),i.v2Group.entries.map(({item:j})=>[j.id,j.fileName]),i.v2Group.allEntries.map(({item:j})=>[j.id,j.fileName])]
-  :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.queueRetryAt,i.v2Child,i.v2LastChild,busyRows.has(i.id)]);
+  :[i.id,i.fileName,i.url,i.mirrorUrl,i.status,i.error,i.queueHeld,i.queueRetryAt,i.v2Child,i.v2LastChild,i.mediaChild,i.mediaGroupIndex,busyRows.has(i.id)]);
  function updateRowProgress(node,item){
   const kind=progressMode(item), track=node.querySelector('.bar-track'), fill=track.firstElementChild;
   if(node.dataset.v2Progress!==kind)node.dataset.v2Progress=kind;
@@ -564,7 +565,7 @@
    if(node.dataset.v2RowShape!==shape){
     // A neighbor starting, pausing, failing or finishing must not remount
     // the progress rails of downloads that are still active.
-    const next=i.v2Group?groupRow(i):i.v2GroupMore?moreRow(i):row(i);
+    const next=i.mediaGroup?mediaGroupRow(i):i.v2Group?groupRow(i):i.v2GroupMore?moreRow(i):row(i);
     next.dataset.v2RowShape=shape;
     node.replaceWith(next);
     if(node===focusedCard){
@@ -578,6 +579,7 @@
     node.dataset.listIndex=String(first+index);
     node.setAttribute('aria-rowindex',String(first+index+2));
    }else{delete node.dataset.listIndex;node.removeAttribute('aria-rowindex');}
+   if(i.mediaGroup){patchMediaGroupRow(node,i);continue;}
    if(i.v2GroupMore||(!i.v2Group&&!changedRowSample(node,i,currentLocale)))continue;
    const statistics=node.querySelector('.v2-row-stats');
    if(i.v2Group){

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -181,5 +183,140 @@ func TestBatchCollectionMembership(t *testing.T) {
 		if e := ValidateBatchCollection(collection, []string{link}); e == nil {
 			t.Fatal("invalid item allowed")
 		}
+	}
+}
+
+func TestBatchScaleSelectionAndOriginalPositions(t *testing.T) {
+	for _, count := range []int{10, 100, 1000} {
+		t.Run(fmt.Sprint(count), func(t *testing.T) {
+			collection := Result{Kind: KindPlaylist, Title: "Fixture مجموعه", CollectionCount: count}
+			for i := 1; i <= count; i++ {
+				collection.Items = append(collection.Items, Item{ID: fmt.Sprint(i), URL: batchLink(fmt.Sprintf("item%d", i)), Availability: "public"})
+			}
+			links := []string{collection.Items[0].URL, collection.Items[count-1].URL}
+			if e := ValidateBatchCollection(collection, links); e != nil {
+				t.Fatal(e)
+			}
+			selected, e := NewBatch(links)
+			if e != nil {
+				t.Fatal(e)
+			}
+			selected.AttachCollection(collection)
+			resolver := batchFixtureResolver(t)
+			var calls atomic.Int32
+			selected.Start(context.Background(), func(ctx context.Context, raw string) (Result, error) { calls.Add(1); return resolver.Resolve(ctx, raw) }, nil)
+			selected.Wait()
+			if calls.Load() != 2 {
+				t.Fatalf("resolved unselected entries: %d", calls.Load())
+			}
+			s := selected.Snapshot()
+			if s.CollectionCount != count || s.Items[1].Position != count || s.Items[0].Position != 1 {
+				t.Fatal(s)
+			}
+			dir := t.TempDir()
+			req := BatchRequest{Choices: []BatchChoice{{ID: "item-1"}, {ID: "item-2"}}, Preset: Preset{Mode: "video-audio", Preference: "compatible", OutputFormat: "mp4", MaxHeight: 1080}, Directory: dir, FolderMode: "collection", FolderName: "../CON", NumberItems: true}
+			preview, e := selected.PreviewRequest(req)
+			if e != nil {
+				t.Fatal(e)
+			}
+			if len(preview) != 2 || !preview[0].Eligible || !preview[1].Eligible {
+				t.Fatal(preview)
+			}
+			if !strings.HasPrefix(preview[1].FileName, fmt.Sprint(count)+" - ") || !strings.HasPrefix(preview[0].FinalPath, dir+string(filepath.Separator)) {
+				t.Fatal(preview)
+			}
+			if _, e = os.Stat(filepath.Dir(preview[0].FinalPath)); !os.IsNotExist(e) {
+				t.Fatal("preview created a directory", e)
+			}
+			var admitted []BatchAdmission
+			receipts, e := selected.Confirm(req, func(adm BatchAdmission) (string, error) {
+				admitted = append(admitted, adm)
+				return fmt.Sprint(len(admitted)), nil
+			})
+			if e != nil || len(receipts) != 2 {
+				t.Fatal(receipts, e)
+			}
+			for i, adm := range admitted {
+				if adm.Plan.FileName != preview[i].FileName || adm.Directory != filepath.Dir(preview[i].FinalPath) || adm.GroupID != s.Token || adm.GroupName != collection.Title || adm.GroupTotal != 2 {
+					t.Fatal(adm)
+				}
+			}
+			if admitted[1].GroupIndex != count {
+				t.Fatal(admitted[1])
+			}
+			fullLinks := make([]string, count)
+			for i, it := range collection.Items {
+				fullLinks[i] = it.URL
+			}
+			full, e := NewBatch(fullLinks)
+			if e != nil {
+				t.Fatal(e)
+			}
+			full.AttachCollection(collection)
+			full.Start(context.Background(), resolver.Resolve, nil)
+			full.Wait()
+			all := full.Snapshot()
+			if len(all.Items) != count || all.Items[count-1].Position != count || all.Items[count-1].Status != "ready" {
+				t.Fatal("full fixture not enumerated/resolved", count)
+			}
+		})
+	}
+}
+
+func TestBatchQualityCeilingUsesActualCompatibleFormats(t *testing.T) {
+	fixture := Result{Title: "Fixture", MediaID: "item", Source: "youtube", Kind: KindVideo, Status: StatusVerified, expiresAt: time.Now().Add(time.Hour), plans: map[string]Plan{}}
+	for _, height := range []int{720, 1080, 2160} {
+		id := fmt.Sprint(height)
+		fixture.Formats = append(fixture.Formats, Format{ID: id, Mode: "video-audio", Extension: "mp4", Height: height, VideoCodec: "avc1", AudioCodec: "mp4a", Downloadable: true})
+		fixture.plans[id] = Plan{URL: "https://cdn.example/" + id, FormatID: id, FileName: "fixture.mp4", MediaID: "item", Source: "youtube"}
+	}
+	preset := Preset{Mode: "video-audio", Preference: "compatible", OutputFormat: "mp4", MaxHeight: 1080}
+	if f, ok := SelectBatchFormat(fixture, preset); !ok || f.Height != 1080 {
+		t.Fatal(f, ok)
+	}
+	fixture.Formats = append(fixture.Formats[:1], fixture.Formats[2:]...)
+	if f, ok := SelectBatchFormat(fixture, preset); !ok || f.Height != 720 {
+		t.Fatal(f, ok)
+	}
+	fixture.Formats = fixture.Formats[1:]
+	if f, ok := SelectBatchFormat(fixture, preset); ok {
+		t.Fatal("upscaled or exceeded limit", f)
+	}
+}
+
+func TestBatchRetryOnlyFailedKeepsGroupPositionAndNewReviewToken(t *testing.T) {
+	b := resolvedFixtureBatch(t, "completed", "conflict", "unselected")
+	req := BatchRequest{Choices: []BatchChoice{{ID: "item-1", FormatID: "video"}, {ID: "item-2", FormatID: "video"}}}
+	original := b.Snapshot().Token
+	receipts, e := b.Confirm(req, func(adm BatchAdmission) (string, error) {
+		if adm.GroupIndex == 2 {
+			return "", errors.New("YWD_DUPLICATE:existing")
+		}
+		return "completed-job", nil
+	})
+	if e != nil || len(receipts) != 2 || receipts[1].Status != "duplicate" {
+		t.Fatal(receipts, e)
+	}
+	next, e := b.Retry()
+	if e != nil {
+		t.Fatal(e)
+	}
+	s := next.Snapshot()
+	if s.Token == original || len(s.Items) != 1 || s.Items[0].ID != "item-2" || s.Items[0].Position != 2 {
+		t.Fatal(s)
+	}
+	next.Start(context.Background(), batchFixtureResolver(t).Resolve, nil)
+	next.Wait()
+	receipts, e = next.Confirm(BatchRequest{Choices: []BatchChoice{{ID: "item-2", FormatID: "video"}}, DuplicateAction: "keep"}, func(adm BatchAdmission) (string, error) {
+		if adm.GroupID != original || adm.GroupIndex != 2 || adm.GroupTotal != 2 || adm.DuplicateAction != "keep" {
+			t.Fatal(adm)
+		}
+		return "retry-job", nil
+	})
+	if e != nil || len(receipts) != 1 || receipts[0].JobID != "retry-job" {
+		t.Fatal(receipts, e)
+	}
+	if _, e = next.Retry(); e == nil {
+		t.Fatal("accepted jobs were eligible for reinspection")
 	}
 }

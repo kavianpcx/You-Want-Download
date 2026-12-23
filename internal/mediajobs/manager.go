@@ -517,6 +517,11 @@ func (m *Manager) Retry(id string) error {
 		t, _ := m.getChild(*j, c)
 		if t.State == "paused" || t.State == "error" {
 			if e := m.transfers.ResumeMedia(c.ID); e != nil {
+				for _, sibling := range j.Children {
+					if existing, getErr := m.getChild(*j, sibling); getErr == nil && (existing.State == "queued" || existing.State == "downloading") {
+						_ = m.transfers.PauseMedia(sibling.ID)
+					}
+				}
 				m.updateLocked(j, "failed", "Could not retry the protected source. The original source link may have expired; retained data was not discarded.")
 				return e
 			}
@@ -618,6 +623,7 @@ func (m *Manager) tick() bool {
 			}
 			complete := true
 			running := false
+			queued := false
 			paused := false
 			failed := false
 			for _, c := range j.Children {
@@ -635,7 +641,7 @@ func (m *Manager) tick() bool {
 					}
 				case "queued":
 					complete = false
-					running = true
+					queued = true
 				case "downloading":
 					complete = false
 					running = true
@@ -665,10 +671,12 @@ func (m *Manager) tick() bool {
 				}
 				continue
 			}
-			if paused && !running {
+			if paused && !running && !queued {
 				m.updateLocked(j, "paused", "Source transfer paused. Retry resumes the same protected link.")
 			} else if running {
 				m.updateLocked(j, "downloading", "")
+			} else if queued {
+				m.updateLocked(j, "waiting", "")
 			}
 		}
 	}
@@ -799,9 +807,10 @@ func (m *Manager) process(ctx context.Context, j Job) {
 		finishError(e)
 		return
 	}
-	req := media.ProcessingRequest{CoverJPEG: cover, FFmpegPath: j.FFmpeg.Path, FFprobePath: j.FFprobe.Path, InputPath: paths[0], Destination: j.Destination, Mode: j.Mode, OutputFormat: j.OutputFormat, AudioBitrateKbps: j.AudioBitrateKbps, Metadata: j.Metadata, MaxBytes: 16 << 30}
+	req := media.ProcessingRequest{CoverJPEG: cover, FFmpegPath: j.FFmpeg.Path, FFprobePath: j.FFprobe.Path, InputPath: paths[0], Destination: j.Destination, Mode: j.Mode, OutputFormat: j.OutputFormat, AudioBitrateKbps: j.AudioBitrateKbps, Metadata: j.Metadata, MaxBytes: 16 << 30, ExpectedInputSHA256: j.Children[0].SHA256}
 	if len(paths) == 2 {
 		req.AudioPath = paths[1]
+		req.ExpectedAudioSHA256 = j.Children[1].SHA256
 	}
 	req.BeforeCommit = func(receipt media.ProcessingResult) error {
 		m.mu.Lock()

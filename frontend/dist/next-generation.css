@@ -215,3 +215,57 @@ html:not([data-interface-design=v2]) .next-collection-open{min-height:44px;paddi
 .next-folder-organization label{margin:0}
 .next-folder-organization label select,.next-folder-organization>input{margin:0;box-sizing:border-box;min-height:30px}
 html[data-interface-design=v2] .next-folder-organization label select,html[data-interface-design=v2] .next-folder-organization>input{min-height:36px}
+
+/* The Add URL media review shares the workspace's actual form and validation;
+   only the active region is presented, so there is never a nested modal. */
+#add-dialog.next-inline-media[open]{width:min(660px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:hidden}
+html[data-interface-design=v2] #add-dialog.next-inline-media[open]{width:min(720px,calc(100vw - 32px))}
+#add-form.next-inline-media-form{display:flex;flex-direction:column;max-height:calc(100vh - 30px);min-height:0;gap:8px;padding:14px;overflow:hidden}
+html[data-interface-design=v2] #add-form.next-inline-media-form{padding:20px;gap:12px}
+#add-form.next-inline-media-form>:not(.paste-heading):not(#next-inline-media-region){display:none!important}
+#next-inline-media-region{min-height:0;overflow:auto;overscroll-behavior:contain;padding:2px 3px 4px;display:grid;gap:8px}
+#next-inline-media-back{justify-self:start}
+#next-inline-media-region .next-media-entry{grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+#next-inline-media-region .next-actions{margin-top:0}
+#next-inline-media-region #next-media-status{margin:0}
+#next-inline-media-region #next-media-results{margin:0;border:0;padding:0;gap:8px;min-width:0}
+#next-inline-media-region .next-media-confirm{position:sticky;bottom:0;z-index:2;background:var(--panel);padding:10px 0 4px}
+#next-inline-media-region [hidden]{display:none!important}
+#next-inline-media-region .next-field input,#next-inline-media-region .next-field select{margin:0}
+#next-inline-media-region :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#next-media-results .next-media-no-art{max-width:90px;aspect-ratio:1.6;border-style:dashed;font-size:24px}
+#next-media-results .next-audio-meta .next-media-no-art{aspect-ratio:1;max-width:72px}
+#next-media-results .next-media-meta:has(.next-media-no-art){grid-template-columns:90px minmax(0,1fr)}
+#next-media-results .next-audio-meta:has(.next-media-no-art){grid-template-columns:72px minmax(0,1fr)}
+#next-media-results .next-media-output-name{overflow-wrap:anywhere;direction:auto;unicode-bidi:isolate}
+#next-media-results .next-media-identity h2{overflow-wrap:anywhere}
+@media(max-width:550px){#next-inline-media-region .next-media-entry{grid-template-columns:minmax(0,1fr) auto}#next-inline-media-region .next-media-inspect-actions{grid-column:1/-1}}
+
+
+/* Processed media is a separate parent ledger, not a synthetic HTTP row. The
+   ordinary virtualized list keeps its geometry and selection semantics. */
+#next-media-parent-history[hidden],#next-media-parent-history [hidden]{display:none!important}
+#next-media-parent-history{flex:0 0 auto;min-inline-size:0;max-block-size:clamp(100px,24vh,196px);display:flex;flex-direction:column;border:1px solid var(--border,var(--line));border-radius:6px;padding:8px 10px;overflow:hidden}
+#next-media-parent-history .next-media-parent-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0}
+#next-media-parent-history .next-media-parent-heading>div{display:grid;min-inline-size:0;gap:2px}
+#next-media-parent-history .next-media-parent-heading strong{font-size:13px}
+#next-media-parent-history .next-media-parent-heading span{font-size:11px;margin:0}
+#next-media-parent-history .next-media-parent-list{min-block-size:0;overflow:auto;overscroll-behavior:contain}
+#next-media-parent-history .next-media-parent-feedback{margin:0;font-size:12px}
+#next-media-parent-history .next-media-history-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0;padding:6px 0;border:0;border-top:1px solid var(--border,var(--line));border-radius:0;background:transparent;min-inline-size:0}
+#next-media-parent-history .next-media-history-identity{flex:1;min-inline-size:0;display:grid;gap:2px}
+#next-media-parent-history strong,#next-media-parent-history p{overflow-wrap:anywhere;min-inline-size:0}
+#next-media-parent-history .next-media-history-identity>strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#next-media-parent-history .next-media-history-identity>p{margin:0;font-size:12px}
+#next-media-parent-history .next-media-history-actions{flex:0 1 auto;min-inline-size:0;display:grid;gap:2px}
+#next-media-parent-history .next-actions{justify-content:flex-end;gap:4px;margin:0}
+#next-media-parent-history button{min-height:28px;padding-block:4px;font-size:12px}
+#next-media-parent-history details{font-size:11px;max-inline-size:240px}
+#next-media-parent-history details p{margin:2px 0}
+html[data-interface-design="v2"] #downloads-screen:not([hidden]):has(>#next-media-parent-history:not([hidden])){grid-template-rows:auto auto auto minmax(0,1fr);grid-template-areas:"top" "filters" "media-parents" "downloads"}
+html[data-interface-design="v2"] #next-media-parent-history{grid-area:media-parents;border-color:var(--v2-border,var(--border));border-radius:var(--v2-radius,8px);padding:10px 12px}
+html[data-interface-design="v2"] #next-media-parent-history button{min-height:32px}
+@media(min-width:1280px) and (min-height:740px){
+ html[data-interface-design="v2"] #downloads-screen:not([hidden]):has(>#next-media-parent-history:not([hidden])):has(>#details:not([hidden])){grid-template-areas:"top detail" "filters detail" "media-parents detail" "downloads detail"}
+}
+@media(max-width:900px){#next-media-parent-history .next-media-history-row{flex-wrap:wrap}#next-media-parent-history .next-media-history-identity{flex:1 1 200px}#next-media-parent-history .next-media-history-actions{flex:1 1 auto}#next-media-parent-history .next-actions{justify-content:initial}}

@@ -314,6 +314,20 @@ def run(exe,out):
                         assert row['state']=='completed' and digest(record['output'])==row['receipt']['sha256']
                         locate_card_action(w,record['title'],'Open output')
                     shot(w,'restart-completed-media');report['cases'][interface].append(dict(restart='pass'))
+                    # Main-history parents are now visible with independently
+                    # verified source ownership. Exercise the actual disclosure.
+                    click(w,'All downloads',('Button',),True,10)
+                    show=pick(w,'Show source transfers',('Button',),False,15)
+                    for record in records.values():locate_card_action(w,record['title'],'Open output')
+                    shot(w,'main-history-processed-outputs')
+                    show.click_input();pick(w,'Hide source transfers',('Button',),False,10)
+                    for record in records.values():
+                        for source in record['originals']:
+                            pick(w,'Select '+source['path'].name,('CheckBox',),False,10)
+                    shot(w,'main-history-source-transfers')
+                    click(w,'Hide source transfers',('Button',),False,10)
+                    pick(w,'Show source transfers',('Button',),False,10)
+                    report['cases'][interface].append(dict(main_history_parent_and_disclosure='pass'))
                 finally:
                     stop();manifest.flush();write_json(out/'run-notes.json',report)
     finally:
