@@ -27,7 +27,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             page.set_viewport_size({'width':800,'height':560})
             panel=page.locator('#next-screen')
             panel.hover();page.mouse.wheel(0,800)
-            page.wait_for_function("document.querySelector('#next-screen').scrollTop > 100")
+            # Pass an actual function, not an expression string requiring eval.
+            # The packaged renderer deliberately forbids unsafe-eval.
+            page.wait_for_function("() => document.querySelector('#next-screen').scrollTop > 100")
             print('before',design,panel.evaluate('(el)=>el.scrollTop'))
             page.locator('[data-view=media]').click()
             url=page.get_by_role('textbox',name='Media URL',exact=True)
