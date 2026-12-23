@@ -1,0 +1,109 @@
+name: Exact P10 Linux dependency-only recovery (no publication)
+on:
+  push:
+    branches: ['qa/ywd-v062-p10-linux-recheck']
+permissions:
+  contents: read
+jobs:
+  linux-release:
+    name: Build Debian/Ubuntu Linux release asset
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 59cd2cbf85a58d5ca19fa48f3eb3d6571524fd80
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install GTK and WebKit build dependencies
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Build Linux application
+        run: |
+          wails build -platform linux/amd64 -tags webkit2_41 -o You-Want-Download -ldflags "-X main.Version=$VERSION"
+          test -x build/bin/You-Want-Download
+      - name: Package Debian/Ubuntu amd64 release
+        run: |
+          set -euo pipefail
+          package_root="$RUNNER_TEMP/you-want-download-deb"
+          rm -rf "$package_root"
+          mkdir -p "$package_root/DEBIAN" \
+            "$package_root/usr/bin" \
+            "$package_root/usr/share/applications" \
+            "$package_root/usr/share/icons/hicolor/512x512/apps" \
+            "$package_root/usr/share/doc/you-want-download"
+          install -m 0755 build/bin/You-Want-Download "$package_root/usr/bin/you-want-download"
+          install -m 0644 build/appicon.png "$package_root/usr/share/icons/hicolor/512x512/apps/you-want-download.png"
+          install -m 0644 LICENSE "$package_root/usr/share/doc/you-want-download/copyright"
+          cat > "$package_root/DEBIAN/control" <<EOF
+          Package: you-want-download
+          Version: $VERSION
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Depends: libgtk-3-0, libwebkit2gtk-4.1-0, xdg-utils
+          Maintainer: You Want Download contributors <72892849+kavianpcx@users.noreply.github.com>
+          Description: Lightweight desktop download manager
+           Download manager with queueing and resume support.
+          EOF
+          install -m 0644 build/linux/you-want-download.desktop "$package_root/usr/share/applications/you-want-download.desktop"
+          mkdir -p release
+          dpkg-deb --build --root-owner-group "$package_root" "release/You-Want-Download-$VERSION-linux-amd64.deb"
+          dpkg-deb --info "release/You-Want-Download-$VERSION-linux-amd64.deb"
+      - name: Record exact Linux package receipt
+        run: |
+          python3 scripts/verify-next-linux-receipt.py record release "$VERSION" "59cd2cbf85a58d5ca19fa48f3eb3d6571524fd80" "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          path: |
+            release/*.deb
+            release/ywd-linux-receipt.json
+          if-no-files-found: error
+  linux-native-direct:
+    name: Exact installed Linux candidate — real direct transfer in both interfaces
+    needs: linux-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 59cd2cbf85a58d5ca19fa48f3eb3d6571524fd80
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify DEB and install native desktop QA dependencies
+        run: |
+          set -euo pipefail
+          python scripts/verify-next-linux-receipt.py verify candidate-distribution "$VERSION" "59cd2cbf85a58d5ca19fa48f3eb3d6571524fd80" "$GITHUB_RUN_ID"
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=25 -o Acquire::https::Timeout=25 update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick openbox tesseract-ocr "./candidate-distribution/You-Want-Download-$VERSION-linux-amd64.deb"
+          python -m pip install --disable-pip-version-check pillow==11.3.0
+      - name: Native Add URL, explicit confirmation, one GET, exact hash, no residue
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1440x900x24' python tests/linux_v061_direct_confirmation.py --package "candidate-distribution/You-Want-Download-$VERSION-linux-amd64.deb" --version "$VERSION" --commit "59cd2cbf85a58d5ca19fa48f3eb3d6571524fd80" --run "$GITHUB_RUN_ID" --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v061-linux-native-direct
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7
