@@ -124,7 +124,8 @@
   const guides=svg('path');guides.setAttribute('class','v2-chart-guides');guides.setAttribute('d','M0 20H280 M0 40H280 M0 57H280');
   const area=svg('polygon');area.setAttribute('class','v2-hero-graph-fill');area.setAttribute('fill','url(#'+id+')');
   const line=svg('path');line.setAttribute('class','v2-chart-line');
-  chart.append(chartTitle,defs,guides,area,line);
+  const point=svg('circle');point.setAttribute('r','2.6');point.setAttribute('aria-hidden','true');
+  chart.append(chartTitle,defs,guides,area,line,point);
   const stateLabel=el('span','v2-chart-state'),scale=el('span','v2-chart-scale');
   scale.hidden=true;scale.setAttribute('aria-hidden','true');
   let samples=[], last=0, wasActive=false, wasCollecting=false,axisMaximum=0;
@@ -154,7 +155,14 @@
    const interval=seconds.format(duration/1000);
    const rangeLabel=t('Current')+' '+formatSpeed(rate)+' · '+t('Peak')+' '+formatSpeed(peak)+' · '+interval;
    const description=t('Live speed')+' · '+rangeLabel;
-   scale.hidden=samples.length<2;textValue(scale,scale.hidden?'':rangeLabel);
+   scale.hidden=samples.length<2;
+   if(scale.parentElement?.classList.contains('v2-toolbar-rate')){
+    if(scale.dataset.readout!==rangeLabel){
+     scale.dataset.readout=rangeLabel;
+     const current=el('strong');current.textContent=formatSpeed(rate);
+     scale.replaceChildren(current,t('Peak')+' '+formatSpeed(peak)+' · '+interval);
+    }
+   }else textValue(scale,scale.hidden?'':rangeLabel);
    if(chart.getAttribute('aria-label')!==description){
      chart.setAttribute('aria-label',description);chartTitle.textContent=description;
    }
@@ -166,6 +174,12 @@
    area.setAttribute('points',paths.length===1?coord([[paths[0][0][0],57],...paths[0],[paths[0].at(-1)[0],57]]):'');
    chart.toggleAttribute('hidden',!paths.length);
    scale.hidden=!paths.length;
+   const latest=segments.at(-1);
+   point.toggleAttribute('hidden',!latest||latest.length<2);
+   if(latest?.length>1){
+    const [x,y]=latest.at(-1);
+    point.setAttribute('cx',x);point.setAttribute('cy',y.toFixed(1));
+   }
   }
   return {chart,stateLabel,scale,setRate};
  }
@@ -207,8 +221,11 @@
  new MutationObserver(renderWorkspaceSummary).observe(root,{attributes:true,attributeFilter:['lang']});
  heading.append(workspaceTitle,workspaceSummary);
  const heroLane=el('div','v2-download-hero-lane');
- hero.append(speedMark,flux,chartBox,progressMetric);heroLane.append(hero,actions);
- top.append(heading,heroLane);pane.prepend(top);
+ // Keep the legacy hero collapsed. Reuse the measured series without
+ // allocating a second sampler or stretching sparse samples into history.
+ hero.append(speedMark,flux,progressMetric);heroLane.append(hero,actions);
+ chartBox.classList.add('v2-toolbar-rate');chartBox.hidden=true;
+ top.append(heading,chartBox,heroLane);pane.prepend(top);
  const sortChoices=el('div','v2-filter-choices');
  const choiceLabels=[];
  function localChoice(label){
@@ -1058,6 +1075,7 @@
    }else if(bar.value!==0||!bar.hasAttribute('value'))bar.value=0;
    refreshFormatters();
    textValue(progressText,known?percentages.format(bar.value/100):'—');
+   if(chartBox.hidden!==(waiting||!activeCount))chartBox.hidden=waiting||!activeCount;
    overallChart.setRate(waiting?0:active.speed,waiting?'loading':'overall',waiting,activeCount>0);
  };
  }

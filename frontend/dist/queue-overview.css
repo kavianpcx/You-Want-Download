@@ -111,37 +111,6 @@ html[data-theme=light] #queues-dialog.queue-original-page .scheduler-queue-row .
 html[data-theme=light] #queues-dialog .queue-member-actions .queue-member-remove:not(:disabled) svg{color:var(--v2-error,var(--bad));}
 html[data-theme=light] #queues-dialog.queue-original-page .queue-member-actions .queue-member-remove:not(:disabled) svg{color:var(--bad);}
 
-/* Original's overview is a compact conventional queue list. Premium V2 retains
-   its card grid, with exactly the same queue identity and action handlers. */
-html:not([data-interface-design="v2"]) .queue-overview-list{
- display:flex;flex-direction:column;align-items:stretch;gap:0;max-inline-size:none;
- background:var(--panel);border:1px solid var(--line);border-radius:6px
-}
-html:not([data-interface-design="v2"]) .queue-overview-card{
- border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent
-}
-html:not([data-interface-design="v2"]) .queue-overview-card:last-child{border-bottom:0}
-html:not([data-interface-design="v2"]) .queue-overview-card-open{
- min-block-size:58px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(90px,.8fr) minmax(85px,.75fr) minmax(0,1.1fr);
- grid-template-rows:minmax(0,1fr) auto;gap:2px 14px;align-items:center;padding:8px 46px 8px 12px;border-radius:0
-}
-html:not([data-interface-design="v2"]) .queue-overview-card-open:hover{background:var(--panel2)}
-html:not([data-interface-design="v2"]) .queue-card-upper{grid-column:1;grid-row:1/-1;padding-inline-end:0}
-html:not([data-interface-design="v2"]) .queue-card-stats{grid-column:2;grid-row:1/-1;font-size:12px}
-html:not([data-interface-design="v2"]) .queue-card-status{grid-column:3;grid-row:1/-1;font-size:12px}
-html:not([data-interface-design="v2"]) .queue-card-progress:not([hidden]){grid-column:3;grid-row:2;align-self:end}
-html:not([data-interface-design="v2"]) .queue-card-schedule{grid-column:4;grid-row:1/-1;font-size:12px}
-html:not([data-interface-design="v2"]) .queue-card-menu{inset-block-start:13px;inset-inline-end:10px}
-html:not([data-interface-design="v2"]) .queue-card-icon{background:transparent;inline-size:23px;block-size:23px}
-html:not([data-interface-design="v2"]) .queue-card-name{font-size:13px}
-@media (max-width:950px){
- html:not([data-interface-design="v2"]) .queue-overview-card-open{grid-template-columns:minmax(0,1.4fr) minmax(70px,.8fr) minmax(70px,.7fr);grid-template-rows:auto auto;gap:2px 8px;min-block-size:62px}
- html:not([data-interface-design="v2"]) .queue-card-upper{grid-column:1;grid-row:1}
- html:not([data-interface-design="v2"]) .queue-card-stats{grid-column:2;grid-row:1/-1}
- html:not([data-interface-design="v2"]) .queue-card-schedule{grid-column:1;grid-row:2;min-block-size:0}
- html:not([data-interface-design="v2"]) .queue-card-schedule:empty{display:none}
-}
-
 /* Explicit saved/draft status in both presentations. */
 #queues-dialog .queue-saved-caption{display:block;color:var(--text);font-size:12px;font-weight:600;margin-block-end:3px;}
 #queues-dialog .queue-saved-value{display:block;font-variant-numeric:tabular-nums;}
@@ -279,7 +248,7 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace:not(.queue-deta
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays{
  grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;
 }
-@container (min-width:385px){
+@container (min-width:325px){
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays{grid-template-columns:repeat(7,minmax(0,1fr));}
 }
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:checked)::after{
@@ -298,19 +267,9 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-week
 #queues-dialog .queue-timeline-marker[data-event=start] .queue-timeline-bubble{inset-block-end:26px}
 #queues-dialog .queue-timeline-marker[data-event=stop] .queue-timeline-bubble{inset-block-start:26px}
 #queues-dialog .queue-timeline-marker[data-dragging=true] .queue-timeline-bubble{display:block}
-html[data-interface-design=v2] .queue-overview-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));justify-content:start;justify-items:start;gap:12px}
-html[data-interface-design=v2] .queue-overview-card{inline-size:100%;max-inline-size:360px}
-html[data-interface-design=v2] .queue-overview-list:has(>.queue-overview-card:only-child){grid-template-columns:minmax(0,min(100%,640px));}
-html[data-interface-design=v2] .queue-overview-card:only-child{max-inline-size:640px}
-html[data-interface-design=v2] .queue-overview-card:only-child .queue-overview-card-open{min-block-size:96px;grid-template-columns:minmax(0,1fr) minmax(108px,.6fr);align-content:center;gap:6px 12px;padding-inline-end:48px}
-html[data-interface-design=v2] .queue-overview-card:only-child :is(.queue-card-upper,.queue-card-schedule,.queue-card-progress){grid-column:1/-1}
-html[data-interface-design=v2] .queue-overview-card:only-child .queue-card-upper{padding-inline-end:0}
-.queue-card-primary[hidden]{display:none}
+.queue-overview-card .queue-card-primary[hidden]{display:none!important}
 html[data-interface-design=v2] .queue-overview-card:only-child .queue-card-primary{display:inline-flex;justify-self:start;margin:0 18px 12px;min-block-size:32px;}
 html[data-interface-design=v2] .queue-overview-card:not(:only-child) .queue-card-primary,html:not([data-interface-design=v2]) .queue-card-primary{display:none}
-@container (max-width:400px){
- html[data-interface-design=v2] .queue-overview-card:only-child .queue-overview-card-open{grid-template-columns:minmax(0,1fr);padding-inline-end:42px}
-}
 html[data-interface-design=v2] #queues-dialog .queue-member-popover:not([hidden]){
  position:fixed;inset:auto;margin:0;padding:4px;box-sizing:border-box;min-inline-size:156px;max-inline-size:min(260px,calc(100vw - 16px));display:grid;gap:2px;z-index:40;border:1px solid var(--v2-border,var(--line));border-radius:8px;
  background:var(--v2-elevated,var(--panel));color:var(--v2-text,var(--text));box-shadow:0 6px 20px #0005;
@@ -524,7 +483,7 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-week
  #queues-dialog.queue-original-page .scheduler-weekdays label{grid-column:span 2}
  #queues-dialog.queue-original-page .scheduler-weekdays label:nth-child(5){grid-column:2/span 2}
 }
-@container(max-width:339px){
+@container(max-width:324px){
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays{
   grid-template-columns:repeat(8,minmax(0,1fr));column-gap:2px;
  }
@@ -554,3 +513,68 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-week
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:not(:disabled)) .queue-weekday-label{
  color:var(--text);opacity:1;
 }
+
+/* Keep the same schedule editor in the main and native companion windows. */
+#queues-dialog .queue-day-presets{display:flex;flex-wrap:wrap;gap:6px;margin-block-start:6px}
+#queues-dialog .queue-day-presets button{flex:1 0 auto;font:inherit;font-size:12px;padding:4px 7px;min-height:28px}
+#queues-dialog .queue-day-presets button[aria-pressed=true]{border-color:var(--accent);font-weight:600}
+#queues-dialog .queue-duration{font-variant-numeric:tabular-nums;font-weight:600}
+#queues-dialog .queue-timeline-key{column-gap:10px;align-items:center}
+#queues-dialog #queue-repeat-fields .queue-day-presets button{
+ min-block-size:27px;height:auto;padding:3px 5px;font-size:12px;background:transparent;
+}
+#queues-dialog #queue-repeat-fields .queue-day-presets button:hover{background:var(--accent-bg)}
+#queues-dialog #queue-repeat-fields .queue-day-presets button[aria-pressed=true]{background:var(--accent-bg);border-color:var(--accent)}
+#queue-schedule-settings{container-type:inline-size}
+#queues-dialog #queue-schedule-settings .scheduler-event-group{padding-block:5px}
+#queues-dialog #queue-schedule-settings .scheduler-window{margin-block-start:8px}
+@container(min-width:410px){
+ #queues-dialog #queue-schedule-settings:has(#queue-mode-repeat:checked) .scheduler-window{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px;
+ }
+ #queues-dialog #queue-schedule-settings:has(#queue-mode-repeat:checked) .scheduler-event-group{
+  padding-block:5px;border-bottom:0;
+ }
+ #queues-dialog #queue-schedule-settings:has(#queue-mode-repeat:checked) .scheduler-window-row:has(.queue-clock){
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;
+ }
+}
+#queues-dialog .queue-timeline-marker:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+
+/* Auto-fill keeps unoccupied columns even with one queue. Only queue
+   identities are tiles; member rows retain the existing desktop table. */
+#queue-overview-screen .queue-overview-list{
+ display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,248px),1fr));
+ align-items:stretch;gap:12px;
+}
+#queue-overview-screen .queue-overview-card{max-inline-size:336px;align-content:start}
+#queue-overview-screen .queue-overview-card-open{
+ grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto;
+ gap:5px;min-block-size:112px;align-content:start;padding:14px;
+}
+#queue-overview-screen .queue-card-upper{margin-block-end:4px;padding-inline-end:32px}
+#queue-overview-screen .queue-card-icon{background:var(--accent-bg);color:var(--text)}
+#queue-overview-screen .queue-card-icon svg{inline-size:18px;block-size:18px}
+#queue-overview-screen .queue-card-progress:not([hidden]){inline-size:100%;height:5px}
+#queue-overview-screen .queue-card-status{font-weight:600}
+#queue-overview-screen .queue-overview-card:focus-within{border-color:var(--accent)}
+html[data-interface-design=v2] #queue-overview-screen .queue-overview-list{
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,278px),1fr));gap:14px;
+}
+html[data-interface-design=v2] #queue-overview-screen .queue-overview-card-open{
+ padding:16px 18px;min-block-size:125px;gap:6px;
+}
+html[data-interface-design=v2] #queue-overview-screen .queue-card-icon{width:32px;height:32px;border-radius:9px}
+#queues-dialog .queue-clock-field{font-size:15px;font-weight:600;letter-spacing:.35px}
+#queues-dialog .queue-clock-field:disabled{opacity:.55}
+#queues-dialog #queue-end-clock #queue-end-time-editor[hidden]{display:none!important}
+#queues-dialog #queue-no-end:not([hidden]){color:var(--text);font-size:12px;font-weight:500;line-height:30px}
+#queues-dialog #queue-no-end[hidden]{display:none!important}
+#queues-dialog #queue-timeline{padding-block:8px}
+#queues-dialog .queue-timeline-track{margin-block:29px 30px}
+#queues-dialog .queue-timeline-marker::before{border:1px solid var(--text)}
+#queues-dialog .queue-timeline-key bdi{font-weight:600}
+/* The queue name is a read-only navigation anchor. */
+html #queues-dialog #queue-selected-name[tabindex="-1"]:focus{outline:none!important;box-shadow:none}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-schedule-scroll #queue-current{margin:0 0 8px;padding-block:4px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-schedule-scroll:focus-visible{outline-offset:-2px}

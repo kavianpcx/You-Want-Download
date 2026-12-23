@@ -51,7 +51,7 @@
    const item=el('li','queue-overview-card'), button=el('button','queue-overview-card-open');
    button.type='button';button.onclick=()=>detail(id);
    const upper=el('span','queue-card-upper'),glyph=el('span','queue-card-icon');
-   glyph.append(icon('queue'));const title=el('bdi','queue-card-name');title.dataset.noTranslate='true';upper.append(glyph,title);
+   glyph.append(icon('folder'));const title=el('bdi','queue-card-name');title.dataset.noTranslate='true';upper.append(glyph,title);
    const stats=el('span','queue-card-stats'),status=el('span','queue-card-status'),schedule=el('span','queue-card-schedule');
    const track=el('span','queue-card-progress'),bar=el('span');track.append(bar);track.setAttribute('aria-hidden','true');
    button.append(upper,stats,status,schedule,track);
@@ -68,7 +68,19 @@
    // Reuse the established deletion confirmation and its ownership behavior.
    const remove=action('Delete queue',()=>window.ywdConfirmQueueOverviewDelete?.(id,toggle));
    menu.append(actions);toggle.onclick=()=>closeMenus(menu);
-   menu.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();menu.open=false;toggle.focus();}});
+   let menuOrigin=toggle;
+   function openActions(event){
+     event.preventDefault();closeMenus(menu);menuOrigin=button;
+     menu.open=true;actions.querySelector('button:not(:disabled)')?.focus();
+   }
+   button.addEventListener('contextmenu',openActions);
+   button.addEventListener('keydown',e=>{
+     if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10'))openActions(e);
+   });
+   toggle.addEventListener('click',()=>{menuOrigin=toggle});
+   menu.addEventListener('keydown',e=>{
+     if(e.key==='Escape'){e.preventDefault();menu.open=false;menuOrigin.focus();}
+   });
    // The only queue can be managed directly without opening a second
    // tiny menu. Keep the action a sibling of the navigation button.
    const primary=el('button','secondary-btn queue-card-primary');

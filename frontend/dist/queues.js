@@ -55,6 +55,9 @@
  }
  const startControls=setupClock(startClock,scheduleTime,'Start');
  const endControls=setupClock(endClock,endTime,'End');
+ const noEnd=el('span','','No end time');
+ noEnd.id='queue-no-end';
+ endClock.append(noEnd);
  const dayNames=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
  const dayInputs=dayNames.map((day,i)=>{
    const label=document.createElement('label'), input=document.createElement('input'), caption=el('span','queue-weekday-label',day.slice(0,3));
@@ -65,6 +68,22 @@
    byId('queue-repeat-fields').querySelector('.scheduler-weekdays').append(label);
    return input;
  });
+ const presets=el('div','queue-day-presets');
+ presets.id='queue-day-presets';
+ // Explicit ranges avoid assuming a locale's workweek or changing the
+ // engine's Sunday-based indices. Only mutate the existing draft inputs.
+ for(const indices of [[1,2,3,4,5],[6,0],[0,1,2,3,4,5,6]]){
+   const btn=el('button','secondary-btn');
+   btn.type='button';btn.dataset.noTranslate='';
+   btn.addEventListener('click',()=>{
+     if(busy||!scheduleMode.checked||btn.matches(':disabled'))return;
+     dayInputs.forEach((input,i)=>input.checked=indices.includes(i));
+     syncSchedulePreview();
+   });
+   btn.days=indices;presets.append(btn);
+ }
+ byId('queue-repeat-fields').append(presets);
+
  function localizeWeekdays(){
    const locale=document.documentElement.lang||'en';
    const format=style=>new Intl.DateTimeFormat(locale,{weekday:style,timeZone:'UTC'});
@@ -73,6 +92,12 @@
      const date=new Date(Date.UTC(2023,0,1+i)), label=input.parentElement, caption=label.querySelector('.queue-weekday-label');
      const name=full.format(date);
      input.setAttribute('aria-label',name);label.title=name;caption.textContent=short.format(date);
+   }
+   for(const btn of presets.children){
+     const days=btn.days;
+     const name=i=>dayInputs[i].parentElement.querySelector('.queue-weekday-label').textContent;
+     btn.textContent=days.length===7?(window.ywdNextLocaleCopy?.[locale]?.get('Every day')||'Every day'):name(days[0])+' – '+name(days.at(-1));
+     btn.title=days.map(i=>dayInputs[i].parentElement.title).join(', ');
    }
  }
  new MutationObserver(localizeWeekdays).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
@@ -367,6 +392,13 @@
  function scheduleDisplay(q){
    const weekly=q?.weeklySchedule;
    if(weekly?.weekdays?.length){
+     if(document.documentElement.lang==='fa'){
+       const names=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
+       const days=[...weekly.weekdays].sort((a,b)=>a-b).map(i=>names[i]).join('، ');
+       const {localTime:a,endLocalTime:b,nextAt}=weekly;
+       const times=a&&b?a+' تا '+b+(b<a?' (روز بعد)':''):a?'شروع '+a+'، بدون پایان':'توقف '+b;
+       return days+' · '+times+(nextAt?' · '+(a?'شروع':'توقف')+' بعدی (محلی) '+localFormat.format(new Date(nextAt)):'');
+     }
      const days=[...weekly.weekdays].sort((a,b)=>a-b).map(i=>dayNames[i]?.slice(0,3)).filter(Boolean);
      const range=weekly.localTime&&weekly.endLocalTime?weekly.localTime+' – '+weekly.endLocalTime+(weekly.endLocalTime<weekly.localTime?' (next day)':''):[weekly.localTime&&'start '+weekly.localTime,weekly.endLocalTime&&'stop '+weekly.endLocalTime].filter(Boolean).join('');
      return `Repeats ${days.join(', ')} · ${range}`+
@@ -375,6 +407,9 @@
    return [q?.scheduledAt&&'Starts '+localFormat.format(new Date(q.scheduledAt)),q?.stopAt&&'Stops '+localFormat.format(new Date(q.stopAt))].filter(Boolean).join(' · ')||'Manual';
  }
  const schedulePreview=byId('queue-timeline');
+ const duration=el('bdi','queue-duration');
+ duration.dataset.noTranslate='';
+ schedulePreview.querySelector('.queue-timeline-key').append(duration);
  const previewTrack=schedulePreview.querySelector('.queue-timeline-track');
  const previewBands=el('div','queue-timeline-bands');
  const bands=[el('span','queue-timeline-band'),el('span','queue-timeline-band')];
@@ -530,6 +565,9 @@
    const key=JSON.stringify([times,busy,scheduleMode.checked,selectedDays,scheduleDate.value,document.documentElement.lang]);
    if(key===schedulePreviewKey)return;
    schedulePreviewKey=key;
+   for(const btn of presets.children){
+     btn.setAttribute('aria-pressed',String(selectedDays.length===btn.days.length&&btn.days.every(i=>selectedDays.includes(i))));
+   }
    const overnight=a!==null&&b!==null&&b<a;
    const ranges=a===null||b===null||a===b?[]
      :(overnight?[[a,1440],[0,b]]:[[a,b]]).filter(([from,to])=>from<to);
@@ -554,6 +592,13 @@
      handle.style.left=position(offset);bubble.textContent=times[i];
      handle.setAttribute('aria-valuenow',String(offset));
      handle.setAttribute('aria-valuetext',times[i]);
+   }
+   // Wall-clock span of the draft, independent of DST elapsed time.
+   const span=a===null||b===null?0:(b-a+1440)%1440;
+   duration.hidden=!span;
+   if(span){
+     const unit=(n,unit)=>new Intl.NumberFormat(document.documentElement.lang||'en',{style:'unit',unit,unitDisplay:'short'}).format(n);
+     duration.textContent=[span>=60&&unit(Math.floor(span/60),'hour'),span%60&&unit(span%60,'minute')].filter(Boolean).join(' ');
    }
    const overnightLabel=byId('queue-timeline-next');
    overnightLabel.hidden=!overnight;
@@ -674,6 +719,10 @@
    byId('queue-clock-note').hidden=!settingTime;
    startControls.disable(!startEnabled.checked);
    endControls.disable(!endEnabled.checked);
+   noEnd.hidden=endEnabled.checked;
+   byId('queue-end-time-editor').hidden=!endEnabled.checked;
+   if(endEnabled.checked)endEnabled.removeAttribute('aria-describedby');
+   else endEnabled.setAttribute('aria-describedby',noEnd.id);
    if(repeat||!settingTime)toggleCalendar(false);
    syncSchedulePreview();
    byId('queue-schedule-note').textContent = !settingTime
@@ -1457,7 +1506,9 @@
    if(companionHasState)queueCompanion?.syncCompact(empty);
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
    byId('queue-selected-name').title=q?.name||'';
-   byId('queue-summary').textContent=q?`${waiting} waiting · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
+   const persian=document.documentElement.lang==='fa';
+   byId('queue-summary').textContent=q&&persian?
+     `${waiting} در انتظار · ${paused ? paused+" متوقف یا ناموفق · " : ""}${downloads.length} کل`:q?`${waiting} waiting · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    if(manager.classList.contains('v2-queues-page')){
      let indicator=byId('v2-queue-operating-state');
      if(!indicator){
@@ -1467,7 +1518,7 @@
      }
      indicator.hidden=!q||!(active||released||scheduled);
      indicator.dataset.status=active?'active':'scheduled';
-     const label=active?'Downloading':released?'Queued':'Scheduled';
+     const label=active?'Downloading':released?'Queued':persian?'زمان‌بندی‌شده':'Scheduled';
      if(indicator.dataset.label!==label){
        indicator.dataset.label=label;
        indicator.replaceChildren(icon(active?'active':'calendar-clock'),el('span','',label));

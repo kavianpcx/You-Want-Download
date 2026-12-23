@@ -463,3 +463,35 @@ html[data-interface-design=v2] #next-inline-media-region .p11-single-media .p11-
     max-width:144px;
   }
 }
+
+/* One native radio per admitted output. The shell owns scrolling and the fixed action bar. */
+#media-output-options{display:grid;gap:4px;min-width:0}
+#media-output-options>label:not([hidden]){
+ display:grid;grid-template-columns:17px minmax(112px,1fr) minmax(0,1.6fr) minmax(70px,auto);
+ gap:9px;align-items:center;min-width:0;padding:7px 10px;margin:0;
+ border:1px solid var(--theme-control-boundary,var(--line));border-radius:4px;
+ font-size:12px;line-height:1.4;color:var(--text);cursor:pointer;
+}
+#media-output-options input[type=radio]{appearance:auto;accent-color:var(--accent);margin:0;width:16px;height:16px}
+#media-output-options>label:hover{border-color:var(--accent)}
+#media-output-options>label:has(:checked){
+ border-color:var(--theme-control-selected-boundary,var(--accent));
+ background:color-mix(in srgb,var(--accent) 15%,var(--panel));
+}
+#media-output-options>label:has(:focus-visible){outline:2px solid var(--text);outline-offset:1px}
+#media-output-options strong{display:flex;flex-wrap:wrap;gap:1px 7px;align-items:center}
+#media-output-options small{flex-basis:100%;font-size:11px;font-weight:500;color:var(--text)}
+#next-media-results #media-output-options>label>:nth-child(3){color:var(--text);font-weight:400;overflow-wrap:anywhere}
+#next-media-results #media-output-options>label>:last-child{color:var(--text);text-align:end;font-variant-numeric:tabular-nums}
+#media-output-options>label>*{min-width:0;overflow-wrap:anywhere}
+#media-output-options>label[hidden],#media-show-formats[hidden],#next-media-format[hidden]{display:none!important}
+#media-show-formats{align-self:flex-start}
+html[data-interface-design=v2] #media-output-options{gap:6px}
+html[data-interface-design=v2] #media-output-options>label:not([hidden]){padding:9px 12px;font-size:13px;border-radius:8px}
+@media(max-height:650px){
+ html #media-output-options>label:not([hidden]),html[data-interface-design=v2] #media-output-options>label:not([hidden]){padding:5px 8px;font-size:12px}
+}
+@media(max-width:520px){
+ #media-output-options>label:not([hidden]){grid-template-columns:16px 1fr auto}
+ #media-output-options>label>:nth-child(3){grid-column:2/-1;grid-row:2}
+}

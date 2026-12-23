@@ -214,8 +214,8 @@
     if(mountInline(source,context)){result=collection;savedToken=collectionToken;renderMedia({selected:[],filter:''})}return;
    }
    const words={
-    en:['Previous page','Next page','Select this page','Clear selection','{s} selected · {h} off this page · {a}–{b} of {m}','{e} inspected · {u} unavailable · {t} total reported','Total not reported','Partial enumeration','No matching items','Repeated link','Select up to 1000 items for review and explicit batch confirmation. Total size is unknown until item inspection.'],
-    fa:['صفحه قبل','صفحه بعد','انتخاب این صفحه','پاک کردن انتخاب','{s} انتخاب‌شده · {h} خارج از صفحه · {a} تا {b} از {m}','{e} بررسی‌شده · {u} در دسترس نیست · {t} کل گزارش‌شده','تعداد کل گزارش نشده','فهرست ناقص','نتیجه‌ای یافت نشد','پیوند تکراری','تا ۱۰۰۰ مورد برای بازبینی انتخاب کنید. هر دانلود به تأیید صریح نیاز دارد. حجم کل تا بررسی موارد نامشخص است.'],
+    en:['Previous page','Next page','Select this page','Clear selection','{s} selected · {v} here · {h} off this page · {a}–{b} of {m}','{e} inspected · {u} unavailable · {t} total reported','Total not reported','Partial enumeration','No matching items','Repeated link','Select up to 1000 items for review and explicit batch confirmation. Total size is unknown until item inspection.'],
+    fa:['صفحه قبل','صفحه بعد','انتخاب این صفحه','پاک کردن انتخاب','{s} انتخاب‌شده · {v} اینجا · {h} خارج از صفحه · {a} تا {b} از {m}','{e} بررسی‌شده · {u} در دسترس نیست · {t} کل گزارش‌شده','تعداد کل گزارش نشده','فهرست ناقص','نتیجه‌ای یافت نشد','پیوند تکراری','تا ۱۰۰۰ مورد برای بازبینی انتخاب کنید. هر دانلود به تأیید صریح نیاز دارد. حجم کل تا بررسی موارد نامشخص است.'],
     ar:['الصفحة السابقة','الصفحة التالية','تحديد هذه الصفحة','مسح التحديد','{s} محددة · {h} خارج الصفحة · {a}–{b} من {m}','{e} مفحوصة · {u} غير متاحة · {t} الإجمالي المبلغ عنه','لم يبلّغ عن الإجمالي','تعداد جزئي','لا نتائج مطابقة','رابط مكرر','حدد حتى ١٠٠٠ عنصراً للمراجعة. يتطلب كل تنزيل تأكيداً صريحاً. الحجم الكلي غير معلوم حتى فحص العناصر.'],
     es:['Página anterior','Página siguiente','Seleccionar esta página','Borrar selección','{s} seleccionados · {h} fuera de esta página · {a}–{b} de {m}','{e} inspeccionados · {u} no disponibles · {t} total informado','Total no informado','Enumeración parcial','Sin coincidencias','Enlace repetido','Seleccione hasta 1000 elementos para revisar. Cada descarga requiere confirmación explícita. El tamaño total no se conoce hasta inspeccionar los elementos.'],
     tr:['Önceki sayfa','Sonraki sayfa','Bu sayfayı seç','Seçimi temizle','{s} seçili · {h} bu sayfa dışında · {a}–{b}/{m}','{e} incelendi · {u} kullanılamıyor · {t} bildirilen toplam','Toplam bildirilmedi','Kısmi liste','Eşleşme yok','Tekrarlanan bağlantı','İnceleme için en çok 1000 öğe seçin. Her indirme açık onay gerektirir. Öğeler incelenene kadar toplam boyut bilinmez.'],
@@ -323,7 +323,7 @@
     all.checked=visibleAllowed.length>0&&current===visibleAllowed.length;all.indeterminate=current>0&&!all.checked;
     all.disabled=!visibleAllowed.length||(!all.checked&&selected.size+visibleAllowed.length-current>reviewLimit);
     clear.disabled=selected.size===0;review.disabled=selected.size===0||selected.size>reviewLimit;selectLoaded.disabled=items.filter(allowed).every(r=>selected.has(r.item.url));reveal.hidden=hidden===0;const localNumber=new Intl.NumberFormat(document.documentElement.lang).format(hidden);reveal.textContent=document.documentElement.lang==='en'?'Show '+localNumber+' hidden':document.documentElement.lang==='fa'?'نمایش '+localNumber+' پنهان':document.documentElement.lang==='ar'?'إظهار '+localNumber+' مخفية':playlistCopy(6);review.textContent='Review selected items';
-    summary.textContent=copy(4,{a:matches.length?pageIndex*pageSize+1:0,b:pageIndex*pageSize+displayed.length,m:matches.length,s:selected.size,h:hidden});
+    summary.textContent=copy(4,{v:current,a:matches.length?pageIndex*pageSize+1:0,b:pageIndex*pageSize+displayed.length,m:matches.length,s:selected.size,h:hidden});
    }
    function focusPlaylistRow(row,control='identity'){
     const index=matches.findIndex(r=>r.index===row.index);if(index<0)return;
@@ -513,60 +513,82 @@
    optionsRail.addEventListener('click',e=>{if(suppressClick){e.preventDefault();e.stopImmediatePropagation();suppressClick=false}},true);
    requestAnimationFrame(()=>layout(true));return group;
   }
-  const contentsHost=node('div'),qualityHost=node('div'),formatHost=node('div');
-  const fixedOutput=node('p','','');fixedOutput.className='p11-media-fixed-output';fixedOutput.hidden=true;info.append(fixedOutput);
-  const isolatedValue=(value)=>{const span=node('bdi','',value);span.dir='ltr';span.dataset.noTranslate='';return span};
+  const contentsHost=node('div'),outputs=node('div','media-output-options');
+  outputs.setAttribute('role','radiogroup');
+  outputs.setAttribute('aria-label','Quality and format');
+  const expand=button('media-show-formats','All formats',()=>{
+   expanded=!expanded;
+   showFormats();
+   if(expanded)outputs.querySelector('input:checked')?.focus();
+  });
+  expand.setAttribute('aria-controls',outputs.id);
+  const isolatedValue=value=>{const span=node('bdi','',value);span.dir='ltr';span.dataset.noTranslate='';return span};
   const currentChoices=()=>formats.filter(f=>f.mode===selectedMode);
   const qualityKey=f=>f.mode==='audio-only'?(f.audioBitrateKbps?String(Math.round(f.audioBitrateKbps))+' kbps':f.bitrateKbps?String(Math.round(f.bitrateKbps))+' kbps':'Source quality'):(f.height?f.height+'p'+(f.fps>30?' · '+f.fps+' fps':''):'Source quality');
-  let chosenQuality='',choiceRevision=0;const changed=()=>{choiceRevision++};
-  function replaceRail(host,rail){host.firstElementChild?.ywdDisconnect?.();host.replaceChildren(rail);rail.ywdLayout?.()}
-  const refreshRails=()=>{
-   const options=currentChoices(),f=options.find(x=>x.id===selectedFormat);if(!f)return;exactToggle.hidden=options.length<=1;if(exactToggle.hidden){exactField.hidden=true;qualityField.hidden=false;formatField.hidden=false;exactToggle.textContent='Choose exact stream'}
-   const recs=(result.recommendations||[]).filter(r=>r.mode===selectedMode&&options.some(x=>x.id===r.formatId));
-   // The recommendation kinds are aliases to frozen, eligible format IDs,
-   // not extra qualities or a dynamic Auto policy (metadata.go). A selected
-   // saved preset still resolves to its exact ID; derive the corresponding
-   // quality from that ID rather than changing the stream.
-   const qualityOptions=[...new Map(options.map(x=>[qualityKey(x),qualityKey(x)])).entries()].sort(([a],[b])=>(parseFloat(a)||0)-(parseFloat(b)||0));
-   const oneQuality=qualityOptions.length===1;
-   chosenQuality=qualityKey(f);
-   const subset=options.filter(x=>qualityKey(x)===chosenQuality);
-   const publisherOriginal=x=>result.source==='wikimedia'&&x.id==='original'&&!x.process&&recs.some(r=>r.kind==='original'&&r.formatId===x.id);
-   const extKey=x=>String(x.extension||'').toUpperCase()||'Original stream';
-   const operation=x=>x.process?x.process.mode:'original';
-   // Preserve the actual representations even when two choices share a
-   // container name. Show the operation/codec only where needed to disambiguate.
-   const formatKey=x=>extKey(x)+'|'+operation(x)+'|'+(x.process?'':(x.videoCodec||'')+'|'+(x.audioCodec||'')+'|'+(x.audioLanguage||''))+(publisherOriginal(x)?'|publisher-original':'');
-   const labelsFor=new Map();for(const x of subset){if(labelsFor.has(formatKey(x)))continue;const ext=extKey(x),same=subset.filter(y=>extKey(y)===ext&&formatKey(y)!==formatKey(x));let caption=ext;
-    if(same.length){const otherOperation=same.some(y=>operation(y)!==operation(x));if(otherOperation)caption+=' · '+(x.process?(x.process.mode==='merge'?'Combine':x.process.mode==='video-only'?'Video stream':'Convert'):'Original');const sameOperation=same.some(y=>operation(y)===operation(x));if(sameOperation){const codec=[x.videoCodec,x.audioCodec,x.audioLanguage].filter(Boolean).join(' / ');if(codec)caption+=' · '+codec}}
-    if(publisherOriginal(x))caption='Keep original file';
-    labelsFor.set(formatKey(x),caption);
-   }
-   const formatOptions=[...labelsFor];
+  let choiceRevision=0,expanded=false,lastMode='';
+  const changed=()=>{choiceRevision++};
+  function showFormats(){
+   const rows=[...outputs.children];
+   const chosen=rows.find(row=>row.querySelector('input').checked);
+   const shortlist=new Set([chosen,...rows.slice(0,2)]);
+   if(rows.length>=3&&shortlist.size<3)shortlist.add(rows[2]);
+   for(const row of rows)row.hidden=!expanded&&!shortlist.has(row);
+   expand.hidden=rows.length<=3;
+   expand.textContent=expanded?'Show fewer':'All formats';
+   expand.setAttribute('aria-expanded',String(expanded));
+  }
+  function refreshRails(){
+   const options=currentChoices();
+   if(!options.some(f=>f.id===selectedFormat))return;
+   if(lastMode!==selectedMode){expanded=false;lastMode=selectedMode}
    contentsField.hidden=modes.length===1;
-   qualityField.hidden=oneQuality||!exactField.hidden;
-   formatField.hidden=formatOptions.length===1||!exactField.hidden;
-   fixedOutput.replaceChildren();
-   const fixed=[];const concreteRecommendation=recs.find(r=>r.kind==='recommended'&&r.formatId===selectedFormat);
-   if(modes.length===1)fixed.push({label:friendlyModes[selectedMode]||selectedMode});
-   if(oneQuality)fixed.push({label:qualityKey(f),numeric:/^\d/.test(qualityKey(f))});
-   if(formatOptions.length===1){
-    if(publisherOriginal(f)){fixed.push({label:'Keep original file'});fixed.push({label:extKey(f),numeric:true});if(f.sizeBytes>0)fixed.push({label:formatSize(f.sizeBytes),numeric:true})}
-    else fixed.push({label:formatOptions[0][1],numeric:true})
-   }if(concreteRecommendation&&formatOptions.length===1)fixed.push({label:'Recommended'});
-   for(const [i,x] of fixed.entries()){if(i)fixedOutput.append(document.createTextNode(' · '));fixedOutput.append(x.numeric?isolatedValue(x.label):node('span','',x.label))}
-   fixedOutput.hidden=!fixed.length;grid.classList.toggle('p11-static-grid',contentsField.hidden&&qualityField.hidden&&formatField.hidden);
-   replaceRail(contentsHost,choiceRail('next-media-contents-choices','Media type',modes.map(m=>[m,friendlyModes[m]||m]),selectedMode,v=>{changed();previousByMode.set(selectedMode,selectedFormat);selectedMode=v;mode.value=v;chosenQuality='';pick()}));
-   replaceRail(qualityHost,choiceRail('next-media-quality-choices','Quality',qualityOptions,chosenQuality,v=>{changed();chosenQuality=v;const candidate=options.filter(x=>qualityKey(x)===v).find(x=>formatKey(x)===formatKey(f))||options.find(x=>qualityKey(x)===v);if(!candidate)return;selectedFormat=candidate.id;fmt.value=candidate.id;updateSize();refreshRails()}));
-   replaceRail(formatHost,choiceRail('next-media-container-choices','Format',formatOptions,formatKey(f),v=>{changed();const candidate=subset.find(x=>x.id===selectedFormat&&formatKey(x)===v)||subset.find(x=>formatKey(x)===v);if(!candidate)return;selectedFormat=candidate.id;fmt.value=candidate.id;updateSize();refreshRails()}));
-   const originalCandidate=subset.find(publisherOriginal);
-   if(originalCandidate&&formatOptions.length>1){
-    const originalButton=[...formatHost.querySelectorAll('[data-value]')].find(x=>x.dataset.value===formatKey(originalCandidate));
-    if(originalButton){const details=isolatedValue(extKey(originalCandidate)+(originalCandidate.sizeBytes>0?' · '+formatSize(originalCandidate.sizeBytes):''));details.className='p13-original-metric';originalButton.append(details)}
-   }
-   const recommendedCandidate=subset.find(x=>recs.some(r=>r.kind==='recommended'&&r.formatId===x.id));if(recommendedCandidate&&formatOptions.length>1){const recommendedButton=[...formatHost.querySelectorAll('[data-value]')].find(x=>x.dataset.value===formatKey(recommendedCandidate));if(recommendedButton){recommendedButton.title='Recommended';recommendedButton.setAttribute('aria-description','Recommended');const hint=node('span','','Recommended');hint.className='p11-recommendation-hint';hint.setAttribute('aria-hidden','true');recommendedButton.append(hint);recommendedButton.classList.add('p11-choice-recommended')}}
-  };
-  function pick(){const options=currentChoices();fmt.replaceChildren(...options.map(f=>new Option((f.recommended?'Recommended · ':'')+(f.label||[f.height?f.height+'p':'',f.extension].filter(Boolean).join(' ')),f.id)));const recs=(result.recommendations||[]).filter(r=>r.mode===selectedMode&&options.some(f=>f.id===r.formatId));preferenceField.hidden=true;recommendation.replaceChildren(new Option('Manual format',''),...recs.map(r=>new Option(({recommended:'Recommended compatible',compatible:'Compatible original',original:'Original stream','best-quality':'Best available'}[r.kind]||r.kind),r.formatId)));const recommended=recs.find(r=>r.kind==='recommended');const remembered=previousByMode.get(selectedMode);if(remembered&&options.some(f=>f.id===remembered))fmt.value=remembered;else if(recommended){fmt.value=recommended.formatId;recommendation.value=recommended.formatId}else{const native=options.find(f=>!f.process);if(native)fmt.value=native.id}selectedFormat=fmt.value;updateSize();refreshRails()}
+   contentsHost.firstElementChild?.ywdDisconnect?.();
+   const rail=choiceRail('next-media-contents-choices','Media type',modes.map(m=>[m,friendlyModes[m]||m]),selectedMode,v=>{
+    changed();previousByMode.set(selectedMode,selectedFormat);selectedMode=v;mode.value=v;pick();
+   });
+   contentsHost.replaceChildren(rail);rail.ywdLayout?.();
+   // An option always maps to one admitted direct or processing ID. Never
+   // construct an output by crossing independently inferred container/quality sets.
+   const rec=(result.recommendations||[]).find(r=>r.mode===selectedMode&&r.kind==='recommended'&&options.some(f=>f.id===r.formatId));
+   const best=rec?.formatId||options.find(f=>f.recommended)?.id;
+   const ordered=options.slice().sort((a,b)=>Number(b.id===best)-Number(a.id===best));
+   const rows=ordered.map(f=>{
+    const row=node('label'),input=node('input');
+    input.type='radio';input.name='media-output';input.value=f.id;input.checked=f.id===selectedFormat;
+    input.addEventListener('keydown',event=>{
+     if(!['Home','End'].includes(event.key))return;
+     event.preventDefault();
+     const visible=outputs.querySelectorAll('label:not([hidden]) input');
+     const target=visible[event.key==='Home'?0:visible.length-1];
+     target.focus();target.click();
+    });
+    input.addEventListener('change',()=>{
+     if(!input.checked)return;
+     changed();selectedFormat=fmt.value=f.id;recommendation.value='';updateSize();
+    });
+    const title=node('strong'),quality=qualityKey(f);
+    if(f.process?.mode==='audio-only')title.append(isolatedValue(f.extension.toUpperCase()));
+    else title.append(/^\d/.test(quality)?isolatedValue(quality):node('span','',quality),isolatedValue((f.extension||'').toUpperCase()));
+    const description=node('span'),source=[f.mode!=='audio-only'&&f.videoCodec,f.mode!=='video-only'&&f.audioCodec,f.mode!=='video-only'&&f.audioLanguage].filter(v=>v&&v!=='none').join(' / ');
+    const operation=f.process?.mode;
+    const action=operation==='merge'?'Combine':operation==='audio-only'?'Convert':operation==='video-only'?'Copies video stream':result.source==='wikimedia'&&f.id==='original'?'Keep original file':'Direct';
+    description.append(node('span','',action));
+    if(source)description.append(document.createTextNode(' · '),isolatedValue(source));
+    const metric=f.sizeBytes>0?isolatedValue((f.sizeEstimated||f.processingRequired?'≈ ':'')+formatSize(f.sizeBytes)):node('span','','Size unknown');
+    row.append(input,title,description,metric);
+    if(f.id===best)title.append(node('small','','Recommended'));
+    return row;
+   });
+   // Distinguish otherwise identical streams without exposing signed URLs.
+   const descriptions=rows.map(row=>[...row.children].slice(1).map(el=>el.textContent).join('|'));
+   const counts=new Map();
+   for(const key of descriptions)counts.set(key,(counts.get(key)||0)+1);
+   rows.forEach((row,i)=>{if(counts.get(descriptions[i])>1)row.children[2].append(isolatedValue(' #'+(i+1)))});
+   outputs.replaceChildren(...rows);
+   showFormats();
+  }
+
+  function pick(){const options=currentChoices();fmt.replaceChildren(...options.map(f=>new Option((f.recommended?'Recommended · ':'')+(f.label||[f.height?f.height+'p':'',f.extension].filter(Boolean).join(' ')),f.id)));const recs=(result.recommendations||[]).filter(r=>r.mode===selectedMode&&options.some(f=>f.id===r.formatId));preferenceField.hidden=true;recommendation.replaceChildren(new Option('Manual format',''),...recs.map(r=>new Option(({recommended:'Recommended compatible',compatible:'Compatible original',original:'Original stream','best-quality':'Best available'}[r.kind]||r.kind),r.formatId)));const recommended=recs.find(r=>r.kind==='recommended');const remembered=previousByMode.get(selectedMode);if(remembered&&options.some(f=>f.id===remembered))fmt.value=remembered;else if(recommended){fmt.value=recommended.formatId;recommendation.value=recommended.formatId}else{const native=options.find(f=>f.recommended)||options.find(f=>!f.process);if(native)fmt.value=native.id}selectedFormat=fmt.value;updateSize();refreshRails()}
   let namingSequence=0;
   function updateName(){const token=savedToken,current=++namingSequence;if(typeof api?.[selected()?.process?'PreviewMediaProcessingFilename':'PreviewMediaFilename']!=='function'){filenamePreview.textContent='Filename is determined from the source.';exactFilename='';nameValid=true;syncDestination();return}nameValid=false;exactFilename='';filenamePreview.textContent='Checking filename…';filenamePreview.removeAttribute('data-no-translate');filenamePreview.removeAttribute('title');syncDestination();Promise.resolve(selected()?.process?call('PreviewMediaProcessingFilename',token,processRequest()):call('PreviewMediaFilename',token,selectedFormat,nameTemplate.value.trim())).then(name=>{if(current===namingSequence&&token===savedToken&&filenamePreview.isConnected){filenamePreview.textContent=name;filenamePreview.setAttribute('data-no-translate','');exactFilename=name;filenamePreview.title=name;nameValid=true;syncDestination()}}).catch(e=>{if(current===namingSequence&&token===savedToken&&filenamePreview.isConnected){filenamePreview.textContent=error(e);exactFilename='';nameValid=false;syncDestination()}})}
   // Keep the entire numeric/unit or codec run in its own LTR isolation.
@@ -595,9 +617,9 @@
   metricLocale.observe(document.documentElement,{attributes:true,attributeFilter:['lang','dir']});
   output.ywdDisconnectMetric=()=>metricLocale.disconnect();
   function updateSize(){if(inlineReview)inlineReview.heading.textContent=selectedMode==='audio-only'?'Save audio':selectedMode==='video-only'?'Save video only':'Save video';updateTiming();document.querySelector('#next-media-duplicate')?.remove();const f=formats.find(x=>x.id===selectedFormat);renderSizeCaption(f);processFields.hidden=!f?.process;bitrateField.hidden=!f?.process||f.process.mode!=='audio-only'||['flac','wav'].includes(f.extension);if(bitrateField.hidden)outputBitrate.value='0';artField.hidden=!f?.process||f.process.mode!=='audio-only'||!['mp3','m4a'].includes(f.extension)||!safeArtwork(result.thumbnail);if(artField.hidden)embedArt.checked=false;formatDetails.textContent=[f?.height?f.height+'p':'',f?.fps?f.fps+' fps':'',f?.extension?.toUpperCase(),f?.videoCodec,f?.audioCodec,f?.audioLanguage,f?.audioBitrateKbps?f.audioBitrateKbps+' kbps':f?.bitrateKbps?f.bitrateKbps+' kbps':''].filter(Boolean).join(' · ');if(f?.process)formatDetails.textContent='Source codecs: '+[f.videoCodec,f.audioCodec].filter(Boolean).join(' · ')+' · Output: '+f.extension.toUpperCase();dl.disabled=!selectedFormat||typeof api?.[f?.process?'PreviewMediaProcessingFilename':'PreviewMediaFilename']==='function';updateName()}
-  mode.addEventListener('change',()=>{changed();previousByMode.set(selectedMode,selectedFormat);selectedMode=mode.value;chosenQuality='';pick()});fmt.addEventListener('change',()=>{changed();selectedFormat=fmt.value;recommendation.value='';chosenQuality='';updateSize();refreshRails()});recommendation.addEventListener('change',()=>{changed();if(recommendation.value){fmt.value=recommendation.value;selectedFormat=fmt.value;chosenQuality='';updateSize();refreshRails()}});
-  const grid=node('div');grid.className='next-media-choice-grid';const preferenceField=label('Format preference',recommendation);preferenceField.hidden=true;mode.hidden=true;const contentsField=label('Contents',contentsHost),qualityField=label('Quality',qualityHost),formatField=label('Format',formatHost);grid.append(contentsField,qualityField,formatField,mode);const pathRow=node('div');pathRow.className='next-path next-media-destination';const folderWrap=node('div');folderWrap.className='next-media-folder-wrap';const folderDisplay=node('div');folderDisplay.className='next-media-folder-display';folderDisplay.setAttribute('aria-hidden','true');folderDisplay.dir='ltr';folderWrap.append(folder,folderDisplay);const folderLabel=label('Save to',folderWrap);folder.id='next-media-folder';folderLabel.htmlFor=folder.id;pathRow.append(folderLabel,browse);folder.addEventListener('input',event=>{if(event.isTrusted)changed();syncDestination()});
-  const advanced=node('details');advanced.className='next-tools';advanced.id='next-media-advanced';const technical=node('details');technical.className='next-media-technical';technical.append(node('summary','','Technical details'),formatDetails);const exactField=label('Exact stream',fmt);exactField.id='next-media-exact-field';const exactToggle=button('next-media-exact-toggle','Choose exact stream',()=>{const exact=exactField.hidden;exactField.hidden=!exact;qualityField.hidden=exact;formatField.hidden=exact;exactToggle.textContent=exact?'Use automatic selection':'Choose exact stream';if(exact)fmt.focus();else{chosenQuality='';refreshRails()}});exactField.hidden=true;const processFields=node('div','next-media-process-fields');processFields.className='next-media-process-options';const bitrateField=label('Output bitrate (does not improve source quality)',outputBitrate),metaField=label('Include available audio or video metadata',includeMeta),artField=label('Embed available cover artwork',embedArt);metaField.classList.add('next-media-check-field');artField.classList.add('next-media-check-field');processFields.append(bitrateField,metaField,artField);advanced.append(node('summary','','More options'),preferenceField,exactToggle,exactField,label('Naming template (optional)',nameTemplate),label('Priority',priority),processFields,technical);filenamePreview.classList.add('next-media-output-name');filenamePreview.dir='ltr';
+  mode.addEventListener('change',()=>{changed();previousByMode.set(selectedMode,selectedFormat);selectedMode=mode.value;pick()});fmt.addEventListener('change',()=>{changed();selectedFormat=fmt.value;recommendation.value='';updateSize();refreshRails()});recommendation.addEventListener('change',()=>{changed();if(recommendation.value){fmt.value=recommendation.value;selectedFormat=fmt.value;updateSize();refreshRails()}});
+  const grid=node('div');grid.className='next-media-choice-grid';const preferenceField=label('Format preference',recommendation);preferenceField.hidden=true;mode.hidden=true;const contentsField=label('Contents',contentsHost);fmt.hidden=true;grid.append(contentsField,outputs,expand,mode,fmt);const pathRow=node('div');pathRow.className='next-path next-media-destination';const folderWrap=node('div');folderWrap.className='next-media-folder-wrap';const folderDisplay=node('div');folderDisplay.className='next-media-folder-display';folderDisplay.setAttribute('aria-hidden','true');folderDisplay.dir='ltr';folderWrap.append(folder,folderDisplay);const folderLabel=label('Save to',folderWrap);folder.id='next-media-folder';folderLabel.htmlFor=folder.id;pathRow.append(folderLabel,browse);folder.addEventListener('input',event=>{if(event.isTrusted)changed();syncDestination()});
+  const advanced=node('details');advanced.className='next-tools';advanced.id='next-media-advanced';const technical=node('details');technical.className='next-media-technical';technical.append(node('summary','','Technical details'),formatDetails);const processFields=node('div','next-media-process-fields');processFields.className='next-media-process-options';const bitrateField=label('Output bitrate (does not improve source quality)',outputBitrate),metaField=label('Include available audio or video metadata',includeMeta),artField=label('Embed available cover artwork',embedArt);metaField.classList.add('next-media-check-field');artField.classList.add('next-media-check-field');processFields.append(bitrateField,metaField,artField);advanced.append(node('summary','','More options'),preferenceField,label('Naming template (optional)',nameTemplate),label('Priority',priority),processFields,technical);filenamePreview.classList.add('next-media-output-name');filenamePreview.dir='ltr';
   const fileRow=node('div');fileRow.className='p11-media-filename';const rename=button('next-media-rename','Rename',()=>{advanced.open=true;nameTemplate.focus()});fileRow.append(filenamePreview,rename);
   if(organization){const disclosure=node('details');disclosure.className='next-tools';disclosure.append(node('summary','','Folder organization'),organization.row,button('next-media-copy-folder','Copy folder path',()=>void copyPropertyValue(chosenFolder())));pathRow.ywdDisclosure=disclosure}
   if(result.subtitleLanguages?.length){advanced.append(text('', 'Source subtitle metadata: '+result.subtitleLanguages.map(x=>[x.language||x.code,x.automatic?'automatic':'provided'].filter(Boolean).join(' · ')).join(', ')+'. Subtitle download and embedding are unavailable in this candidate.'))}
@@ -606,7 +628,7 @@
    if(!p||!savedToken)return;const token=savedToken,revision=choiceRevision;
    try{const id=await call('MatchMediaPreset',token,p);if(token!==savedToken||revision!==choiceRevision||!fmt.isConnected)return;
     const candidate=formats.find(f=>f.id===id);if(!candidate)throw Error('Preset does not match an available stream.');
-    selectedMode=candidate.mode;mode.value=selectedMode;pick();fmt.value=id;selectedFormat=id;chosenQuality='';refreshRails();
+    selectedMode=candidate.mode;mode.value=selectedMode;pick();fmt.value=id;selectedFormat=id;refreshRails();
     nameTemplate.value=p.namingTemplate||'';if(p.directory&&!inlineReview?.directory)folder.value=p.directory;updateSize();status.textContent='Preset '+p.name+' applied to an available source format. Review and confirm.'
    }catch(e){if(token===savedToken)status.textContent=error(e)+'. Review the current options.'}
   };

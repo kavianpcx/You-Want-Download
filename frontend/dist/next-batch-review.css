@@ -336,3 +336,29 @@ html[data-interface-design=v2] #next-media-batch .next-batch-more>button {min-bl
 }
 
 html[data-interface-design=v2] #next-media-batch .next-batch-playlist-selection .next-batch-master {margin-inline-start:15px;}
+#next-media-batch .batch-choices{display:flex;flex-wrap:wrap;gap:5px;margin:10px 0;padding:0;border:none;min-inline-size:0}
+#next-media-batch .batch-choices legend{color:var(--text);font-size:12px;font-weight:600;margin-bottom:5px}
+#next-media-batch .batch-choices select[hidden]{display:none!important}
+#next-media-batch .batch-choices label{
+ display:flex;align-items:center;gap:6px;margin:0;padding:5px 8px;font-size:12px;
+ min-height:30px;border:1px solid var(--theme-control-boundary,var(--line));border-radius:4px;
+ color:var(--text);cursor:pointer;overflow-wrap:anywhere;
+}
+#next-media-batch .batch-choices input[type=radio]{width:14px;min-width:14px;height:14px;margin:0;accent-color:var(--accent)}
+#next-media-batch .batch-choices label:has(:checked){background:var(--accent-bg);border-color:var(--theme-control-selected-boundary,var(--accent))}
+#next-media-batch .batch-choices label:has(:focus-visible){outline:2px solid var(--text);outline-offset:1px}
+#next-media-batch .batch-choices label:has(:disabled){opacity:.65;cursor:default}
+html[data-interface-design=v2] #next-media-batch .batch-choices label{border-radius:7px;padding-block:7px}
+
+#add-dialog #next-media-batch .batch-choices label span,
+#add-dialog #next-media-batch .next-batch-playlist-selection .next-batch-master span{color:var(--text)}
+#next-media-batch .next-batch-inspector[data-scope=bulk] .next-batch-scope-back{align-self:flex-start}
+@media(min-width:1024px){
+ #add-dialog #next-media-batch .next-batch-inspector[data-scope=bulk]{width:40%;flex-basis:40%}
+}
+@media(max-height:640px){
+ #add-dialog #next-media-batch .next-batch-workspace.show-item-detail:has(.next-batch-inspector[data-scope=bulk]) .next-batch-list-pane{display:none}
+ #add-dialog #next-media-batch .next-batch-workspace.show-item-detail .next-batch-inspector[data-scope=bulk]{width:auto;flex:1 1 auto;min-width:0}
+ #add-dialog #next-media-batch .next-batch-inspector[data-scope=bulk]{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:start}
+ #add-dialog #next-media-batch .next-batch-inspector[data-scope=bulk] section.next-batch-options{grid-column:1/-1}
+}

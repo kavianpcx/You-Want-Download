@@ -1103,3 +1103,23 @@ html[data-interface-design="v2"] #downloads-screen .row-controls{
   display:none;
  }
 }
+
+/* Bounded graph in the existing command row. At compact widths keep the
+   status bar speed and leave the existing command hit targets intact. */
+html[data-interface-design=v2] .v2-download-top>.v2-toolbar-rate{display:none}
+@container downloads-hero (min-width:890px){
+ html[data-interface-design=v2] .v2-download-top>.v2-toolbar-rate:not([hidden]){
+  display:grid;grid-template-columns:minmax(90px,1fr) max-content;align-items:center;gap:12px;
+  flex:0 1 414px;min-inline-size:275px;max-inline-size:414px;block-size:60px;
+  margin-inline-start:auto;margin-inline-end:12px;
+ }
+ html[data-interface-design=v2] .v2-download-top>.v2-download-hero-lane{min-block-size:60px}
+ html[data-interface-design=v2] .v2-toolbar-rate>svg{height:58px;block-size:58px}
+ html[data-interface-design=v2] .v2-toolbar-rate .v2-chart-scale{font-variant-numeric:tabular-nums;line-height:18px;font-weight:550}
+ html[data-interface-design=v2] .v2-toolbar-rate .v2-chart-scale{text-align:start;font-size:12px}
+ html[data-interface-design=v2] .v2-toolbar-rate .v2-chart-scale strong{display:block;color:var(--v2-text);font-size:17px;line-height:24px}
+}
+html[data-interface-design=v2] .v2-chart-line+circle[hidden]{display:none}
+html[data-interface-design=v2] #downloads-screen [data-v2-progress=active] .bar-fill{
+ border-radius:inherit;background:linear-gradient(90deg,color-mix(in srgb,var(--v2-graph) 80%,var(--v2-text)),var(--v2-graph));
+}

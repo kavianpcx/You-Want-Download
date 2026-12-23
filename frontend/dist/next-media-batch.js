@@ -144,6 +144,33 @@
   inspectedId=target.id;focusAnchorId=target.id;inspectorScope='item';page=Math.floor(idx/size);updateItems(target.id,'row');
   [...list.querySelectorAll('.next-batch-row')].find(r=>r.dataset.entryId===target.id)?.scrollIntoView({block:'nearest'});
  }
+ // Keep the original option values and change handlers as the single
+ // source of truth for preview invalidation and cross-field constraints.
+ function batchChoices(title,control,name){
+  const group=n('fieldset');group.className='batch-choices';
+  control.hidden=true;group.append(n('legend',title),control);
+  for(const option of control.options){
+   const label=n('label'),radio=n('input');
+   radio.type='radio';radio.name=name;radio.value=option.value;
+   radio.addEventListener('change',()=>{
+    if(!radio.checked)return;
+    control.value=radio.value;
+    control.dispatchEvent(new Event('change',{bubbles:true}));
+   });
+   label.append(radio,n('span',option.textContent));group.append(label);
+  }
+  return group;
+ }
+ function syncBatchChoices(){
+  for(const group of mediaControls.querySelectorAll('.batch-choices')){
+   const control=group.querySelector('select');
+   group.querySelectorAll('input').forEach((radio,i)=>{
+    radio.checked=radio.value===control.value;
+    radio.disabled=busy()||control.disabled||control.options[i].disabled;
+   });
+  }
+ }
+
  function openScope(scope){if(useInlineInspector()&&!workspace.classList.contains('show-item-detail'))listAnchor={page,filter:search.value,scroll:list.scrollTop};inspectorScope=scope;updateInspector();workspace.classList.add('show-item-detail');inspector.scrollTop=0;inspectorBack.hidden=scope==='item';if(scope!=='item')inspectorBack.focus();}
  function updateInspector(){
   const view=deriveReview(),media=view.eligible.filter(x=>!x.direct),item=currentItem(),individual=inspectorScope==='item'&&item&&!item.direct&&ready(item);
@@ -160,9 +187,8 @@
   inspectorSettings.hidden=!global;detailDirectory.hidden=!item||!item.direct||inspectorScope!=='item'||!ready(item);
   if(!detailDirectory.hidden&&detailDirectory.dataset.id!==item.id){detailDirectory.dataset.id=item.id;detailDirectoryInput.value=directoryOverrides.get(item.id)||''}
   detailDirectoryInput.disabled=busy();scopeLabel.hidden=!focusMedia;scopeLabel.textContent=focusMedia?'Edit output':'';
-  scopeReset.hidden=!bulk||!media.some(x=>overrides.has(x.id));const shared=mediaControls.querySelector('.next-batch-shared-scope');
-  shared.textContent=bulk?'Applies to '+media.length+' selected videos · '+media.filter(x=>overrides.has(x.id)).length+' individual overrides retained':'For '+(focusMedia?safeTitle(focusMedia):'');
-  mediaControls.hidden=!bulk;overrideField.hidden=true;
+  scopeReset.hidden=!bulk||!media.some(x=>overrides.has(x.id));
+  mediaControls.hidden=!bulk;if(bulk)syncBatchChoices();overrideField.hidden=true;
   const chips=inspector.querySelector('.next-batch-format-chips');chips.hidden=!focusMedia;chips.setAttribute('aria-label',focusMedia?'Available outputs for '+safeTitle(focusMedia):'Available outputs');
   const automatic=mode.value==='auto'&&preference.value==='recommended'&&containerFormat.value==='original';
   const actualAuto=focusMedia&&!overrides.has(focusMedia.id)?directFormats(focusMedia).find(f=>f.id===planRows.get(focusMedia.id)?.formatId):null;
@@ -172,7 +198,7 @@
   if(chips.dataset.key!==chipKey){chips.dataset.key=chipKey;chips.replaceChildren(...choices.map(([id,label])=>{const btn=b(label,()=>{if(busy()||inspectorScope!=='item'||currentItem()?.id!==focusMedia.id)return;if(id)overrides.set(focusMedia.id,id);else overrides.delete(focusMedia.id);invalidate();updateItems()});btn.dataset.formatId=id;return btn}));}
   for(const btn of chips.children){btn.setAttribute('aria-pressed',String((overrides.get(focusMedia?.id)||'')===btn.dataset.formatId));btn.disabled=busy()}
   const planned=item&&planRows.get(item.id),fileDetails=inspector.querySelector('.next-batch-item-detail');
-  const detailKey=JSON.stringify([inspectorScope,item?.id,item?.status,item?.message,planned,Boolean(item&&selected.has(item.id)),busy(),media.map(x=>x.id),view.problems.map(x=>x.id)]);
+  const detailKey=JSON.stringify([inspectorScope,item?.id,item?.status,item?.message,planned,Boolean(item&&selected.has(item.id)),busy(),media.map(x=>[x.id,overrides.has(x.id)]),view.problems.map(x=>x.id)]);
   if(fileDetails.dataset.key!==detailKey){
    fileDetails.dataset.key=detailKey;fileDetails.replaceChildren();
    if(bulk||global){const title=n('strong',bulk?'Edit output for '+media.length+' videos':'Review options');fileDetails.append(title);if(bulk)fileDetails.append(n('small',media.filter(x=>overrides.has(x.id)).length+' individual overrides retained. Direct files are not changed.'))}
@@ -258,7 +284,7 @@
   destinationPreview.hidden=!raw;
  }
  function setNaturalRows(count){if(!inline)return;inline.dialog.style.removeProperty('--mixed-initial-height');const capacity=Math.max(1,Math.min(7,count));inline.dialog.style.setProperty('--mixed-initial-rows',String(capacity));inline.dialog.classList.toggle('next-mixed-small',capacity<=2)}
- function mixedSetup(){if(inline){search.value='';mode.value='auto';preference.value='recommended';containerFormat.value='original';panel.querySelectorAll('.next-batch-options').forEach(x=>x.open=false)}}
+ function mixedSetup(){if(inline){search.value='';mode.value='auto';preference.value='recommended';containerFormat.value='original';panel.querySelectorAll('details.next-batch-options').forEach(x=>x.open=false)}}
  async function runPreview(){if(timingIssue()||busy()||!choiceList().length||snapshot?.state!=='review')return;if(validationInFlight?.session===serial){validationRequested=true;return;}validationRequested=false;const token=snapshot.token,revision=validationRevision,session=serial,choices=choiceList(),sig=signature(),work={session};validationInFlight=work;confirm.disabled=true;try{
    const rows=api.PreviewMediaBatchRequest?await call('PreviewMediaBatchRequest',token,request(choices)):await call('PreviewMediaBatch',token,currentPreset(),choices);
    if(revision!==validationRevision||session!==serial||snapshot?.token!==token||sig!==signature())return;
@@ -301,11 +327,11 @@
    // Choosing a shared quality/container must only infer a type all selected
    // media actually offer; otherwise validation asks for an explicit common type.
    if((control===preference||control===containerFormat)&&mode.value==='auto'&&(preference.value!=='recommended'||containerFormat.value!=='original')){const media=selectedItems().filter(x=>!x.direct&&!overrides.has(x.id));const possible=['video-audio','audio-only','video-only'].filter(m=>media.length&&media.every(x=>directFormats(x).some(f=>f.mode===m)));if(possible.length)mode.value=possible[0]}
-   if(mode.value==='audio-only'&&['up1080','strict1080'].includes(preference.value))preference.value='recommended';for(const value of ['up1080','strict1080'])preference.querySelector('[value="'+value+'"]').disabled=mode.value==='audio-only';folderName.disabled=folderMode.value!=='collection';folderName.closest('.next-field').hidden=folderName.disabled;invalidate();updateSummary();});destination.addEventListener('input',()=>{syncDestinationDisplay();destinationCopy.disabled=!destination.value.trim();invalidate()});folderName.disabled=true;
+   if(mode.value==='audio-only'&&['up1080','strict1080'].includes(preference.value))preference.value='recommended';for(const value of ['up1080','strict1080'])preference.querySelector('[value="'+value+'"]').disabled=mode.value==='audio-only';syncBatchChoices();folderName.disabled=folderMode.value!=='collection';folderName.closest('.next-field').hidden=folderName.disabled;invalidate();updateSummary();});destination.addEventListener('input',()=>{syncDestinationDisplay();destinationCopy.disabled=!destination.value.trim();invalidate()});folderName.disabled=true;
   const settings=n('div');settings.className='next-form-grid';const pathRow=n('div');pathRow.className='next-mixed-path';const folderIcon=placeholderIcon('folder');folderIcon.classList.add('next-mixed-folder-icon');const pathValue=n('span');pathValue.className='next-mixed-path-value';destinationPreview=n('bdi');destinationPreview.className='next-mixed-path-preview';destinationPreview.dir='ltr';destinationPreview.dataset.noTranslate='';destinationPreview.setAttribute('aria-hidden','true');destinationPreview.hidden=true;pathValue.append(destination,destinationPreview);pathRow.append(folderIcon,pathValue,b('Change',async()=>{try{const value=await call('ChooseDirectory');if(value){destination.value=value;syncDestinationDisplay();destinationCopy.disabled=false;invalidate()}}catch(e){summary.textContent=err(e)}}));
   destinationCopy=b('Copy destination path',async()=>{try{if(!destination.value.trim())return;if(window.runtime?.ClipboardSetText)await window.runtime.ClipboardSetText(destination.value);else if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(destination.value);else throw Error('Clipboard unavailable');}catch(e){summary.textContent=err(e)}});destinationCopy.disabled=true;
   queueField=field('Queue',queue);queueField.className+=' next-batch-inline-only';queueField.hidden=true;
-  const options=n('details');options.className='next-batch-options';const sharedScope=n('p');sharedScope.className='next-batch-shared-scope';options.append(n('summary','Output options'),sharedScope,field('Common media type',mode),field('Common quality',preference),field('Output format preference',containerFormat));const advanced=n('details');advanced.className='next-batch-options';advanced.append(n('summary','More options'),field('Physical folder organization',folderMode),field('Subfolder name',folderName),field('Prefix original source position',numbering),field('Existing files',duplicates),field('Priority',priority),destinationCopy);settings.append(advanced);inspectorSettings=settings;folderLine=field('Save to',pathRow);folderLine.className+=' next-batch-destination';mediaControls=options;scopeLabel=n('strong');scopeReset=b('Reset overrides',()=>{for(const item of selectedItems().filter(x=>!x.direct))overrides.delete(item.id);invalidate();updateItems()});overrideField=field('Item output',select([['','Use common preference']],''));overrideField.hidden=true;const itemFormats=n('div');itemFormats.className='next-batch-format-chips';itemFormats.setAttribute('role','group');options.append(scopeReset,overrideField);options.open=false;
+  const options=n('section');options.className='next-batch-options';options.append(batchChoices('Common media type',mode,'batch-type'),batchChoices('Common quality',preference,'batch-quality'),field('Output format preference',containerFormat));const advanced=n('details');advanced.className='next-batch-options';advanced.append(n('summary','More options'),field('Physical folder organization',folderMode),field('Subfolder name',folderName),field('Prefix original source position',numbering),field('Existing files',duplicates),field('Priority',priority),destinationCopy);settings.append(advanced);inspectorSettings=settings;folderLine=field('Save to',pathRow);folderLine.className+=' next-batch-destination';mediaControls=options;scopeLabel=n('strong');scopeReset=b('Reset overrides',()=>{for(const item of selectedItems().filter(x=>!x.direct))overrides.delete(item.id);invalidate();updateItems()});overrideField=field('Item output',select([['','Use common preference']],''));overrideField.hidden=true;const itemFormats=n('div');itemFormats.className='next-batch-format-chips';itemFormats.setAttribute('role','group');options.append(scopeReset,overrideField);
   inspector=n('aside');inspector.className='next-batch-inspector';const itemDetail=n('div');itemDetail.className='next-batch-item-detail';
   const restoreFocus=()=>{workspace.classList.remove('show-item-detail');inspectorScope='item';updateInspector();if(listAnchor&&listAnchor.page===page&&listAnchor.filter===search.value)list.scrollTop=listAnchor.scroll;listAnchor=null;[...list.querySelectorAll('.next-batch-row')].find(r=>r.dataset.entryId===inspectedId)?.focus({preventScroll:true})};
   detailBack=b('Back to list',restoreFocus);detailBack.className+=' next-batch-detail-back';inspectorBack=b('Back',restoreFocus);inspectorBack.className+=' next-batch-scope-back';inspectorBack.hidden=true;
