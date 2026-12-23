@@ -1,0 +1,53 @@
+name: Exact P13 native keyboard and pointer focus remainder (private)
+on:
+  push:
+    branches: ['qa/ywd-v062-p13-keyboard-recheck']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  keyboard:
+    name: Exact P13 native keyboard, focus and pointer readback
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: release
+          run-id: 51427847350
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact candidate package and provision native QA
+        shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.2 bbb6146be24fab0414245161d7a22d2a328944a7 51427847350
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect candidate bytes' }
+          New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
+          $exe = 'nova-native/exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item 'release/You-Want-Download-0.6.2-Portable.exe' $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sum -ne 'ca359f8f3e08d0d6cc6aa2852ff8b3e1d763847fc3e341451dcb263caacabf5e') { throw 'P13 portable hash mismatch' }
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii nova-native/exact/SHA256SUMS.txt
+          'bbb6146be24fab0414245161d7a22d2a328944a7' | Set-Content -Encoding ascii nova-native/exact/COMMIT.txt
+          Add-Content -Path $env:GITHUB_ENV -Value 'CANDIDATE=bbb6146be24fab0414245161d7a22d2a328944a7'
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+      - name: Actual native keyboard and pointer focus with exact editable readback
+        shell: pwsh
+        run: |
+          python tests/windows_p11_keyboard_locale.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Keyboard-Locale
+          if ($LASTEXITCODE -ne 0) { throw 'Keyboard focus verification failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p13-recheck-native-keyboard-locale
+          path: nova-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7

@@ -55,7 +55,8 @@ def run(exe,out):
   # descendant as CurrentHasKeyboardFocus. Prefer the actual COM focused
   # element. If it is only a provider ancestor, accept only an independently
   # confirmed unique focused, enabled Button/Edit leaf in the app.
-  if u.GetForegroundWindow()!=w.handle:return None
+  fg=u.GetForegroundWindow()
+  if fg!=w.handle and not (fg and (u.GetAncestor(fg,2)==w.handle or u.GetAncestor(fg,3)==w.handle)):return None
   def scan():
    raw=IUIA().iuia.GetFocusedElement()
    if raw is None:return None
@@ -186,9 +187,29 @@ def run(exe,out):
     send_keys('+{TAB}',pause=.12);wait_modal_focus(w,field_label,close,case,key+'-before-pointer')
     c=element_visible(w,field_label,('Edit',));assert c is not None
     r2=c.rectangle();point=((r2.left+r2.right)//2,(r2.top+r2.bottom)//2)
-    mouse.click(coords=point);target=wait_modal_focus(w,field_label,field_label,case,key+'-actual-pointer-editor')
-    assert target['bounds']==tab_focus['bounds'],('Pointer changed geometry',target,tab_focus)
+    # The hosted run showed the correct one-pixel pointer frame but
+    # foreground-window equality returned None after the physical click.
+    # Prove the physical hit and the exact native editable value after
+    # a real harmless key, without SetFocus or invoking the editor.
+    hit=Desktop(backend='uia').from_point(*point)
+    for _ in range(6):
+     if hit is None or hit.element_info.control_type=='Edit' and hit.window_text()==field_label:break
+     hit=hit.parent()
+    assert hit is not None and hit.element_info.control_type=='Edit' and hit.window_text()==field_label,'Pointer did not hit intended edit'
+    mouse.click(coords=point);time.sleep(.20)
+    live=element_visible(w,field_label,('Edit',));assert live is not None
+    r3=live.rectangle();assert [r3.left,r3.top,r3.right,r3.bottom]==tab_focus['bounds']
+    fg=u.GetForegroundWindow()
     p=evidence/(key+'-pointer-editor-focus.png');w.capture_as_image().convert('RGB').save(p);man.add_window(p,w,design+' '+key+' actual pointer editor focus',theme,language)
+    assert live.iface_value.CurrentValue=='','Pointer unexpectedly changed editor text'
+    send_keys('x',pause=.12)
+    def typed():
+     c=element_visible(w,field_label,('Edit',))
+     return c if c is not None and c.iface_value.CurrentValue=='x' else None
+    wait(typed,'Physical pointer focus did not permit actual key in the exact editor',8)
+    send_keys('^a{BACKSPACE}',pause=.12)
+    wait(lambda:element_visible(w,field_label,('Edit',)) is not None and element_visible(w,field_label,('Edit',)).iface_value.CurrentValue=='','Could not restore empty input after pointer readback',8)
+    case['steps'].append({key+'-actual-pointer-editor':{'hit_name':hit.window_text(),'hit_type':'Edit','point':point,'bounds':tab_focus['bounds'],'foreground_hwnd':int(fg),'app_hwnd':int(w.handle),'actual_key_readback':'x','restored_empty':True}})
    send_keys('{ESC}',pause=.12);wait(lambda:element_visible(w,field_label,('Edit',)) is None,'Escape did not dismiss at '+key,8)
    wait(lambda:focused(w) and focused(w)['name']==toolbar,'Native focus did not return to exact Add links opener after closing '+key,8)
    case['steps'].append({'entry_matrix':key,'actual_window':[r.width(),r.height()],'entry_bounds':[f.left,f.top,f.right,f.bottom],'blank':True,'escaped':True})
