@@ -117,12 +117,73 @@ def checkbox(w,n,enabled=None,checked=None,timeout=25):
         if checked is not None and c.get_toggle_state()!=int(checked):return None
         return c
     return wait(match,'Checkbox '+name+' not in expected state',timeout)
-def toggle(w,n,on=True):
-    box=checkbox(w,n,True)
-    if box.get_toggle_state()!=int(on):
-        target=native_control(w,box.window_text(),('CheckBox',))
-        target.click_input()
-    return checkbox(w,n,True,on)
+def native_selection_count(w):
+    # A row can move offscreen after applying a filter; this summary counts
+    # the complete selection including hidden rows. Never infer from focus.
+    labels=read_uia(lambda:[x.window_text() for x in w.descendants() if x.is_visible() and x.element_info.control_type in TEXT])
+    counts={int(m.group(1).replace(',','')) for text in labels if (m:=re.search(r'(?<![\d,])([\d,]+) selected(?:\s*·|$)',text))}
+    assert len(counts)==1,('Native selection count ambiguous',counts,labels[:70])
+    return counts.pop()
+def checkbox_states(w):
+    return read_uia(lambda:{c.window_text():c.get_toggle_state() for c in w.descendants(control_type='CheckBox') if c.window_text().startswith('Select QA track ')})
+def exact_pointer(w,name,kind,timeout=12,alternate_hit=None):
+    desk=Desktop(backend='uia')
+    deadline=time.monotonic()+timeout
+    diagnostics=[]
+    while time.monotonic()<deadline:
+        # Locate, scroll and reacquire. WebView recreates native AX wrappers
+        # while validating a selection, so never click the pre-scroll object.
+        try:
+            target=native_control(w,name,(kind,),3)
+            target=exists(w,name,(kind,))
+            if target is None:continue
+            w.set_focus()
+            assert ctypes.windll.user32.GetForegroundWindow()==w.handle
+            r=target.rectangle();frame=w.rectangle()
+            if not (frame.left<=r.left<r.right<=frame.right and frame.top<=r.top<r.bottom<=frame.bottom):continue
+            point=((r.left+r.right)//2,(r.top+r.bottom)//2)
+            hit=desk.from_point(*point)
+            hit_name=hit.window_text();hit_type=hit.element_info.control_type
+            diagnostics.append({'name':name,'rectangle':[r.left,r.top,r.right,r.bottom],'point':point,'hit_name':hit_name,'hit_type':hit_type})
+            if (hit_name,hit_type)==(name,kind) or alternate_hit and (hit_name,hit_type)==alternate_hit:return point,diagnostics[-1]
+        except AssertionError:pass
+        except Exception as exc:diagnostics.append({'name':name,'error':str(exc)})
+        time.sleep(.16)
+    raise AssertionError('Could not establish exact native pointer target: '+name+' '+repr(diagnostics[-5:]))
+def toggle(w,n,on=True,trace=None):
+    name=f'Select QA track {n:04}'
+    box=checkbox(w,n,True);initial=box.get_toggle_state()
+    if initial==int(on):return box
+    before_count=native_selection_count(w);before=checkbox_states(w)
+    expected=before_count+(1 if on else -1)
+    for attempt in range(2):
+        assert checkbox(w,n,True).get_toggle_state()==initial
+        assert native_selection_count(w)==before_count
+        point,proof=exact_pointer(w,name,'CheckBox')
+        proof.update({'attempt':attempt+1,'before_count':before_count,'before_toggle':initial,'expected_count':expected})
+        # Hit-test verification happens before a single actual mouse click.
+        # Pointer state is checked afterward independently from UIA focus.
+        mouse.click(coords=point)
+        deadline=time.monotonic()+4
+        after_count=before_count
+        after_state=initial
+        while time.monotonic()<deadline:
+            try:
+                after_state=checkbox(w,n,True,timeout=1).get_toggle_state()
+                after_count=native_selection_count(w)
+            except AssertionError:time.sleep(.15);continue
+            if after_state==int(on) and after_count==expected:break
+            time.sleep(.15)
+        after=checkbox_states(w)
+        wrong={k:(v,after[k]) for k,v in before.items() if k!=name and k in after and after[k]!=v}
+        proof.update({'after_count':after_count,'after_toggle':after_state,'other_observed_changes':wrong})
+        if trace is not None:trace.append({'selection_pointer':proof})
+        assert not wrong,('Another row changed unexpectedly',wrong)
+        if after_state==int(on) and after_count==expected:return checkbox(w,n,True,on)
+        # One retry is permitted ONLY if the intended row, total count and
+        # every other observable checkbox are demonstrably unchanged.
+        assert after_state==initial and after_count==before_count and before==after,('Ambiguous selection; refusing repeat',proof,before,after)
+    raise AssertionError('Two exact verified pointer attempts failed without changing selection: '+name)
 def clear(w):
     control=native_control(w,'Clear all selections',('Button',))
     if control.is_enabled():control.click_input()
@@ -134,16 +195,16 @@ def focus_row(w,n,enumeration=False):
         c=focus_native(w,c.window_text(),('Button',),15)
         assert c.element_info.element.CurrentHasKeyboardFocus
         return c
-    # Verified native checkbox identifies exact row geometry, then click the
-    # title region 84px right of it (the same pointer path as mixed QA).
+    # Click the actual named title, NOT stale checkbox-relative coordinates.
+    # Filtering to the chosen item makes the inspector target unambiguous.
     name=f'Select QA track {n:04}'
-    box=native_control(w,name,('CheckBox',),15)
-    prior=box.get_toggle_state()
-    r=box.rectangle();frame=w.rectangle()
-    assert frame.left<=r.left<r.right<=frame.right and frame.top<=r.top<r.bottom<=frame.bottom
-    mouse.click(coords=(r.right+84,(r.top+r.bottom)//2))
+    prior=checkbox(w,n).get_toggle_state();before=native_selection_count(w)
+    title=f'{n}. QA track {n:04}'
+    point,proof=exact_pointer(w,title,'Text',alternate_hit=(f'QA track {n:04}','Group'))
+    mouse.click(coords=point)
     assert checkbox(w,n).get_toggle_state()==prior
-    return box
+    assert native_selection_count(w)==before
+    return proof
 def focus_matches(w,part):
     return wait(lambda:scan(w,lambda c:part in c.window_text() and c.element_info.element.CurrentHasKeyboardFocus),'Keyboard focus did not reach '+part,15)
 def close_review(w,app):
@@ -271,7 +332,7 @@ def large_routes(w,app,shot):
         reveal_collection_control(w,'0 selected',TEXT,True,True)
         reveal_collection_control(w,'Search collection',('Edit',),True)
         edit(w,'Search collection','QA track 0002')
-        toggle(w,2,True)
+        toggle(w,2,True,app.trace)
         edit(w,'Search collection',f'QA track {count:04}')
         summary(w,'1 off this page')
         activate_summary(w,'Item actions')
@@ -286,19 +347,44 @@ def large_routes(w,app,shot):
 
 def two_selected(w,app,shot,cancel):
     open_links(w,playlist(10),app);wait_batch(w,10,app)
-    clear(w);toggle(w,2);toggle(w,7)
-    focus_row(w,7);checkbox(w,7,True,True)
-    activate(w,'WEBM 90p')
+    clear(w);toggle(w,2,True,app.trace)
+    summary(w,'1 selected')
+    assert native_selection_count(w)==1
+    # Narrow the list first, so the exact second checkbox can be hit even
+    # when V2 would scroll/rebuild wrappers during the preceding preview.
+    # This explicitly tests that the already chosen 2 remains selected out
+    # of the filtered view while adding 7.
     edit(w,'Filter media batch results','QA track 0007')
     summary(w,'1 hidden')
-    shot('07-hidden-selection-'+('cancel' if cancel else 'confirm'))
+    toggle(w,7,True,app.trace)
+    assert native_selection_count(w)==2
     edit(w,'Filter media batch results','')
+    checkbox(w,2,True,True);checkbox(w,7,True,True);summary(w,'2 selected')
+    # Re-filter after both choices are established, as the user scenario
+    # requires. A row-title click must focus that item without toggling it.
+    edit(w,'Filter media batch results','QA track 0007')
+    proof=focus_row(w,7)
+    visible(w,'Available outputs for QA track 0007',('Group',))
+    checkbox(w,7,True,True)
+    app.trace.append({'output_inspector_pointer':proof,'item':7,'remaining_selected':native_selection_count(w)})
+    activate(w,'WEBM 90p')
+    visible(w,'QA track 0007.webm',TEXT,True)
+    summary(w,'1 hidden')
+    shot('07-hidden-selection-'+('cancel' if cancel else 'confirm'))
     # Failed discovery is never an automatically selected item. Focus its
     # title, then use its exact Retry action, not the global reopen flow.
-    focus_row(w,3);activate(w,'Retry')
+    edit(w,'Filter media batch results','QA track 0003')
+    proof=focus_row(w,3)
+    app.trace.append({'retry_inspector_pointer':proof,'item':3,'remaining_selected':native_selection_count(w)})
+    activate(w,'Retry')
     checkbox(w,3,True,False,30)
+    assert native_selection_count(w)==2
+    edit(w,'Filter media batch results','QA track 0002')
+    checkbox(w,2,True,True);visible(w,'QA track 0002.mp4',TEXT,True)
+    edit(w,'Filter media batch results','QA track 0007')
+    checkbox(w,7,True,True);visible(w,'QA track 0007.webm',TEXT,True)
+    edit(w,'Filter media batch results','')
     checkbox(w,2,True,True);checkbox(w,7,True,True);summary(w,'2 selected')
-    visible(w,'QA track 0002.mp4',TEXT,True);visible(w,'QA track 0007.webm',TEXT,True)
     app.no_jobs()
     shot('08-retry-preserved-overrides-'+('cancel' if cancel else 'confirm'))
     confirm=native_control(w,'Download 2 now',('Button',));assert confirm.is_enabled()
@@ -309,7 +395,10 @@ def two_selected(w,app,shot,cancel):
     activate_summary(w,'Download timing')
     if cancel:
         close_review(w,app);return
-    activate(w,'Download 2 now')
+    app.no_jobs()
+    point,proof=exact_pointer(w,'Download 2 now','Button',alternate_hit=('Download 2 now','Text'))
+    app.trace.append({'confirmation_pointer':proof,'method':'single exact pointer click; no repeated admission'})
+    mouse.click(coords=point)
     summary(w,'2 downloads accepted')
     # Read the actual native acceptance list in traversal order; source order
     # is also independently checked by the durable group indices and hashes.
@@ -342,20 +431,20 @@ def verify_outputs(app,ffprobe):
     assert payloads and {s.split('\t')[1] for s in payloads}=={f'https://ywd-playlist-fixture.invalid/track/000002.mp4',f'https://ywd-playlist-fixture.invalid/track/000007.webm'}
     return result
 
-def run(exe,out):
+def run(exe,out,shells=('original','v2')):
     if os.name!='nt' or os.environ.get('RUNNER_ENVIRONMENT')!='github-hosted':raise RuntimeError('Disposable hosted Windows required')
     commit,sha=require_expected_receipt(exe,(None,None));out.mkdir(parents=True,exist_ok=True)
     build_info=subprocess.check_output(['go','version','-m',str(exe)],text=True)
     assert 'ywd_playlist_qa' in build_info,'Ordinary package cannot run a deterministic provider fixture test'
     (out/'fixture-build-info.txt').write_text(build_info)
-    report={'source_commit':commit,'fixture_portable_sha256':sha,'build_tag':'ywd_playlist_qa','fixture_only':True,'live_youtube_verified':False,'method':'Actual native Wails UI Automation pointer/keyboard and Go engine with deterministic metadata and exact-host in-memory synthetic HTTP payloads; not a public binary or live provider claim.', 'cases':{}}
+    report={'source_commit':commit,'fixture_portable_sha256':sha,'build_tag':'ywd_playlist_qa','fixture_only':True,'live_youtube_verified':False,'method':'Actual native Wails UI Automation pointer/keyboard and Go engine with deterministic metadata and exact-host in-memory synthetic HTTP payloads; not a public binary or live provider claim.', 'requested_shells':list(shells),'cases':{}}
     user32=ctypes.windll.user32;prior=screen_mode(prefer_large=True)
     taskbar=user32.FindWindowW('Shell_TrayWnd',None);hide=bool(taskbar and user32.IsWindowVisible(taskbar))
     if hide:user32.ShowWindow(taskbar,0)
     ffprobe,_=actual_tool('ffprobe')
     try:
         with tempfile.TemporaryDirectory(prefix='ywd-p8-playlist-',ignore_cleanup_errors=True) as outer:
-            for shell in ('original','v2'):
+            for shell in shells:
                 evidence=out/shell;evidence.mkdir();manifest=NativeManifest(evidence/'CAPTURE-MANIFEST.json',exe,'Non-distributable playlist-fixture TAGGED build; actual native window and admission, no live YouTube.')
                 profile=Path(outer)/shell;profile.mkdir();cfg,db,download=seed(profile,shell)
                 log=evidence/'provider-events.tsv';app=ActualPackagedApp(exe,profile,cfg,db,download,log.resolve())
@@ -391,5 +480,5 @@ def run(exe,out):
         if prior:win32api.ChangeDisplaySettings(prior,0)
         write_json(out/'run-notes.json',report)
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);a=p.parse_args()
-    run(a.exe.resolve(strict=True),a.out.resolve())
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('exe',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--shell',choices=('original','v2'));a=p.parse_args()
+    run(a.exe.resolve(strict=True),a.out.resolve(),(a.shell,) if a.shell else ('original','v2'))

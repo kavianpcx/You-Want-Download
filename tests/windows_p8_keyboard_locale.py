@@ -163,17 +163,33 @@ def run(exe,out):
      send_keys('{ESC}',pause=.1)
      wait(lambda:element_visible(w,'Links',('Edit',)) is None,'Escape did not close Add links',8)
      assert u.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,1440,900,0x04)
-     click(w,'Settings',('Button',),True,8);click(w,'General',('TabItem','Button'),True,8)
+     click(w,'Settings',('Button',),True,8)
      if design=='v2':
-      click(w,'App language',('ComboBox','Button'),True,8);click(w,'فارسی',('ListItem','Text'),True,8)
+      # Premium V2 exposes an immediately applied language selector in General.
+      click(w,'General',('TabItem','Button'),True,8)
+      combo=click(w,'App language',('ComboBox',),True,12)
+      click(w,'فارسی',('ListItem','Text'),True,12)
+      case['steps'].append({'language-navigation':'Settings > General > App language > فارسی (ComboBox)'})
      else:
-      lang=native_control(w,'فارسی',('RadioButton','Text'),12);lang.click_input()
-     # Observe actual translated navigation and use its accessibility name.
+      # Original keeps language radios in the Appearance category, not
+      # General. This is a genuine preview and requires explicit Save.
+      click(w,'Appearance',('TabItem','Button'),True,8)
+      lang=native_control(w,'فارسی',('RadioButton',),15);lang.click_input()
+      case['steps'].append({'language-navigation':'Settings > Appearance > فارسی (RadioButton)'})
+     # Observe actual translated sidebar labels; wait for the real save
+     # result rather than accepting a localized preview as persisted.
      pick(w,'همهٔ دانلودها',('Button',),True,15)
+     if design=='original':
+      save=pick(w,'ذخیرهٔ تنظیمات',('Button',),False,12)
+      assert save.is_enabled(),'Language preview did not enable explicit Save settings'
+      save.click_input()
+     saved=wait(lambda:element_visible(w,'تنظیمات ذخیره شد.',('Text','Group')) or element_visible(w,'Settings saved.',('Text','Group')),'Language save result not exposed',12)
+     case['steps'].append({'language-save-result':saved.window_text(),'explicit-save':design=='original'})
+     if design=='original':
+      wait(lambda:not pick(w,'ذخیرهٔ تنظیمات',('Button',),False,3).is_enabled(),'Saved language still marked as unsaved',8)
      click(w,'همهٔ دانلودها',('Button',),True,8)
-     time.sleep(.5)
-     possible=element_visible(w,'ذخیره و خروج',('Button',)) or element_visible(w,'Save and leave',('Button',))
-     if possible:possible.click_input();time.sleep(.4)
+     assert element_visible(w,'ذخیره و خروج',('Button',)) is None and element_visible(w,'Save and leave',('Button',)) is None,'Unexpected unsaved settings dialog after confirmed language save'
+     wait(lambda:element_visible(w,'همهٔ دانلودها',('Text','Heading')) or element_visible(w,'افزودن لینک',('Button',)),'Localized downloads page not reached',12)
      resize_compact_and_settle(w,names,case,'fa')
      p=evidence/'fa-compact-held-status.png';im=w.capture_as_image().convert('RGB');assert not all(a==b for a,b in im.getextrema());im.save(p)
      man.add_window(p,w,design+' Persian compact held status prior to keyboard','classic','fa')
