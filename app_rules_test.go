@@ -33,11 +33,13 @@ func TestSmartRuleBridgeCreatesHeldJobWithActualPriorityAndExplicitDestination(t
 	}
 	rulefolder := filepath.Join(t.TempDir(), "rule")
 	chosen := filepath.Join(t.TempDir(), "explicit")
-	rule, err := a.SaveSmartRule(collections.SmartRule{Name: "ZIP", Enabled: true, Match: collections.SmartRuleMatch{Extensions: []string{"zip"}}, Action: collections.SmartRuleAction{Destination: rulefolder, QueueID: queue, Priority: "high", TagNames: []string{"Work"}, Category: "Projects", CollectionIDs: []string{collection}}})
+	minBytes := int64(100*1024*1024 + 1)
+	size := int64(120 * 1024 * 1024)
+	rule, err := a.SaveSmartRule(collections.SmartRule{Name: "ZIP", Enabled: true, Match: collections.SmartRuleMatch{Extensions: []string{"zip"}, MinBytes: &minBytes}, Action: collections.SmartRuleAction{Destination: rulefolder, QueueID: queue, Priority: "high", TagNames: []string{"Work"}, Category: "Projects", CollectionIDs: []string{collection}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := collections.RuleContext{URL: "https://example.test/fixture.zip", FileName: "fixture.zip", ExplicitDestination: chosen, Source: "direct"}
+	c := collections.RuleContext{URL: "https://example.test/fixture.zip", FileName: "fixture.zip", ExplicitDestination: chosen, Source: "direct", Size: &size}
 	d, err := a.PreviewSmartRules(c)
 	if err != nil {
 		t.Fatal(err)
@@ -51,12 +53,18 @@ func TestSmartRuleBridgeCreatesHeldJobWithActualPriorityAndExplicitDestination(t
 	if _, err := os.Stat(chosen); !os.IsNotExist(err) {
 		t.Fatal("preview created folder")
 	}
+	if _, err := os.Stat(rulefolder); !os.IsNotExist(err) {
+		t.Fatal("preview created rule folder")
+	}
 	result, err := a.AddSmartDownload(SmartDownloadRequest{Download: downloader.AddRequest{URL: c.URL, FileName: c.FileName, Directory: chosen}, Context: c, PreviewFingerprint: d.Fingerprint})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(result.Warnings) != 0 {
 		t.Fatalf("unexpected warning %+v", result.Warnings)
+	}
+	if len(a.engine.Snapshot().Items) != 1 {
+		t.Fatal("expected exactly one download record")
 	}
 	j, err := a.engine.Get(result.ID)
 	if err != nil || j.Directory != chosen || j.Priority != "high" || j.QueueID != queue || !j.QueueHeld || j.Status != "held" {

@@ -3,7 +3,7 @@
  if(!document.querySelector('.main')||queueCompanion||propertiesCompanion)return;
  const el=(tag,copy='')=>{const x=document.createElement(tag);if(copy)x.textContent=copy;return x};
  const btn=(copy,fn,primary=false)=>{const x=el('button',copy);x.type='button';x.className=primary?'next-primary':'next-button';x.onclick=fn;return x};
- const field=(title,input)=>{const x=el('label');x.className='next-field';x.append(el('span',title),input);return x};
+ const field=(title,input)=>{const x=el('label');x.className='next-field';if(input.matches('input,select'))input.setAttribute('aria-label',title);x.append(el('span',title),input);return x};
  const input=(v='',type='text')=>{const x=el('input');x.type=type;x.value=v??'';return x};
  const choice=(values,v='')=>{const x=el('select');x.dataset.nativeSelect='';for(const [id,title] of values)x.append(new Option(title,id));x.value=v;return x};
  const call=async(method,...args)=>{if(!api?.[method])throw Error('This feature is unavailable in this build.');return api[method](...args)};
@@ -30,24 +30,43 @@
   const m=existing.match||{},a=existing.action||{},ui=dialog(existing.id?'Edit rule':'New rule'),f=ui.form;
   const name=input(existing.name);name.required=true;name.maxLength=80;
   const ext=input((m.extensions||[]).join(', ')),domain=input((m.domains||[]).join(', ')),filename=input(m.filenameContains),media=input((m.mediaTypes||[]).join(', ')),source=input((m.sources||[]).join(', ')),metadata=input(m.metadataContains),conditions=input((m.statuses||[]).join(', '));
-  const min=input(m.minBytes,'number'),max=input(m.maxBytes,'number');min.min=max.min='0';min.step=max.step='1';
+  // The persisted schema stores inclusive byte bounds. Preserve exact legacy
+  // byte values and choose a human-readable unit only when exactly divisible.
+  function sizeControl(value){
+   const units=[['1','bytes'],['1024','KiB'],['1048576','MiB'],['1073741824','GiB']];
+   const byteValue=value===null||value===undefined?'':Number(value);
+   const scale=byteValue===''?1048576:[1073741824,1048576,1024,1].find(n=>byteValue%n===0)||1;
+   const amount=input(byteValue===''?'':byteValue/scale,'number');amount.min='0';amount.step='any';
+   const unit=choice(units,String(scale));unit.setAttribute('aria-label','File size unit');
+   const group=el('div');group.className='next-rule-size';group.append(amount,unit);
+   return {amount,group,bytes(){return amount.value===''?null:Number(amount.value)*Number(unit.value)}}
+  }
+  const min=sizeControl(m.minBytes),max=sizeControl(m.maxBytes);min.amount.setAttribute('aria-label','Minimum size');max.amount.setAttribute('aria-label','Maximum size');
   const dest=input(a.destination);dest.dir='ltr';const tags=input((a.tagNames||[]).join(', ')),category=input(a.category);
   const priority=choice([['','No change'],['low','Low'],['normal','Normal'],['high','High']],a.priority||'');
-  const queues=choice([['','No change'],...(state.queues||[]).map(q=>[q.id,q.name])],a.queueId||'');
+  const queues=choice([['','No change'],...(state.queues||[]).map(q=>[q.id,q.name])],a.queueId||'');if(a.queueId&&!queues.value){queues.append(new Option('Unavailable queue',a.queueId));queues.value=a.queueId}
   let collections=[];try{collections=await call('ListCollections')||[]}catch(_){}
-  const collection=choice([['','No change'],...collections.filter(c=>c.kind==='manual').map(c=>[c.id,c.name])],a.collectionIds?.[0]||'');
+  const collection=choice([['','No change'],...collections.filter(c=>c.kind==='manual').map(c=>[c.id,c.name])],a.collectionIds?.[0]||'');if(a.collectionIds?.[0]&&!collection.value){collection.append(new Option('Unavailable collection',a.collectionIds?.[0]));collection.value=a.collectionIds?.[0]}
   let presets=[];try{presets=(await call('ListMediaPresets')).presets||[]}catch(_){}
-  const preset=choice([['','No change'],...presets.map(p=>[p.id,p.name])],a.presetId||'');
-  const criteria=el('div');criteria.className='next-form-grid';criteria.append(field('File extensions (comma separated)',ext),field('Domains',domain),field('Filename contains',filename),field('Media types',media),field('Minimum size (bytes)',min),field('Maximum size (bytes)',max),field('Sources',source),field('Statuses',conditions),field('Metadata contains',metadata));
+  const preset=choice([['','No change'],...presets.map(p=>[p.id,p.name])],a.presetId||'');if(a.presetId&&!preset.value){preset.append(new Option('Unavailable preset',a.presetId));preset.value=a.presetId}
+  function condition(property,op,control){const row=el('div');row.className='next-rule-condition';const oper=el('span',op);oper.className='next-rule-operator';row.append(el('strong',property),oper,control);return row}
+  function chips(control,values){const box=el('div');box.className='next-rule-chips';for(const val of values){const b=btn(val,()=>{const set=new Set(split(control.value));set.has(val)?set.delete(val):set.add(val);control.value=[...set].join(', ');sync()});box.append(b)}function sync(){const set=new Set(split(control.value));for(const b of box.children)b.setAttribute('aria-pressed',String(set.has(b.textContent)))}control.addEventListener('input',sync);sync();return box}
+  const extensions=field('File extensions (comma separated)',ext);extensions.append(chips(ext,['zip','rar','7z','pdf','mp4','mp3']));
+  const criteria=el('div');criteria.className='next-rule-conditions';
+  criteria.append(condition('File extension','is one of',extensions),condition('File size','at least',field('Minimum size',min.group)),condition('File size','at most',field('Maximum size',max.group)));
+  const advanced=el('details');advanced.className='next-rule-advanced';advanced.open=Boolean(m.domains?.length||m.filenameContains||m.mediaTypes?.length||m.sources?.length||m.statuses?.length||m.metadataContains);
+  const mediaField=field('Media types',media);mediaField.append(chips(media,['video','audio','playlist','album']));
+  const statuses=field('Statuses',conditions);statuses.append(chips(conditions,['queued','waiting','paused','completed','error']));
+  advanced.append(el('summary','More match conditions'),condition('Source domain','matches',field('Domains',domain)),condition('Filename','contains',field('Filename contains',filename)),condition('Media type','is one of',mediaField),condition('Source','is one of',field('Sources',source)),condition('Download status','is one of',statuses),condition('Metadata','contains',field('Metadata contains',metadata)));
   const targets=el('div');targets.className='next-form-grid';targets.append(field('Destination',dest),field('Category',category),field('Tags',tags),field('Queue',queues),field('Priority',priority),field('Collection',collection),field('Media preset',preset));
-  const save=btn('Save rule',async()=>{if(!f.reportValidity()||save.disabled)return;save.disabled=true;try{
+  const save=btn('Save rule',async()=>{if(!f.reportValidity()||save.disabled)return;const lo=min.bytes(),hi=max.bytes();if([lo,hi].some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0))||(lo!==null&&hi!==null&&lo>hi)){ui.feedback.textContent='Enter a valid file-size interval in whole bytes.';return}save.disabled=true;try{
    await call('SaveSmartRule',{id:existing.id||'',name:name.value,enabled:existing.enabled??true,
-    match:{extensions:split(ext.value),domains:split(domain.value),filenameContains:filename.value,mediaTypes:split(media.value),minBytes:min.value===''?null:Number(min.value),maxBytes:max.value===''?null:Number(max.value),sources:split(source.value),statuses:split(conditions.value),metadataContains:metadata.value},
+    match:{extensions:split(ext.value),domains:split(domain.value),filenameContains:filename.value,mediaTypes:split(media.value),minBytes:lo,maxBytes:hi,sources:split(source.value),statuses:split(conditions.value),metadataContains:metadata.value},
     action:{destination:dest.value,category:category.value,tagNames:split(tags.value),queueId:queues.value,priority:priority.value,collectionIds:collection.value?[collection.value]:[],presetId:preset.value}});
    ui.d.close();await load()}catch(e){ui.feedback.textContent=err(e);save.disabled=false}
   },true);
   const actions=el('div');actions.className='next-actions';actions.append(btn('Cancel',()=>ui.d.close()),save);
-  f.append(field('Name',name),el('h3','Match all specified conditions'),criteria,el('h3','Apply matching actions'),targets,ui.feedback,actions);
+  f.append(field('Name',name),el('h3','Match all specified conditions'),criteria,advanced,el('h3','Apply matching actions'),targets,ui.feedback,actions);
   ui.d.showModal();name.focus()
  }
  function remove(r){const ui=dialog('Delete rule?');ui.form.append(el('p','This removes the automation only, not downloads or files.'),ui.feedback,btn('Cancel',()=>ui.d.close()),btn('Delete rule',async()=>{try{await call('DeleteSmartRule',r.id);ui.d.close();await load()}catch(e){ui.feedback.textContent=err(e)}},true));ui.d.showModal()}

@@ -21,6 +21,7 @@ jobs:
           set -euo pipefail
           test "$(jq -er '.info.productVersion' wails.json)" = '0.6.0'
           go test -race -count=1 ./internal/downloader ./internal/media ./internal/mediajobs ./internal/collections ./internal/browserinbox ./internal/browserhandoff
+          YWD_RUN_NOVA_MATRIX=1 YWD_NOVA_REPETITIONS=1 YWD_NOVA_SIZE=10000000 YWD_NOVA_AUTO=1 go test -count=1 -run '^TestNovaConnectionMatrix$' -v ./internal/downloader
       - name: Verify genuine generated media processing and rule integration
         shell: bash
         run: |
@@ -55,6 +56,11 @@ jobs:
           python tests/test_next_release_gates.py
           python tests/next_phase2_columns_ui.py
           python tests/next_design_shell.py
+          python tests/p14_visual_precision.py
+          python tests/p14_notice_clearance.py
+          python tests/p14_traffic_scope.py
+          python tests/p14_media_refinement_ui.py
+          python tests/p14_collections_organization_ui.py
           python tests/next_design_columns_selection.py
           python tests/next_design_inspector_resize.py
           python tests/next_design_field_affordance.py
@@ -69,6 +75,8 @@ jobs:
           python tests/next_design_mini_command.py
           python tests/next_localization_ui.py
           python tests/next_native_capture_locale_ui.py
+          python tests/native_review_assets_smoke.py
+          python tests/design_v2_native_review.py
           python tests/next_media_jobs_ui.py
           python tests/next_media_batch_ui.py
           python tests/mini_mode_ui.py

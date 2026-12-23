@@ -717,7 +717,7 @@ def main(*, exe_path=None, out_path=None, clean=False, helper_path=None):
                     send_keys('^a{BACKSPACE}')
                     if text:
                         clipboard(w,text);send_keys('^v')
-                    click(w,'Apply')
+                    click(w,'Apply proxy')
                     wait(lambda:value()==text,'the real settings service did not persist the proxy',12)
                 pic(w,'settings-network-unconfigured');sample_layout(w,'settings-network-unconfigured')
                 address=host # never used for download; a local-only display fixture

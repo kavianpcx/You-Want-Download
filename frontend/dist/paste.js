@@ -219,7 +219,7 @@
    $('paste-now').disabled=locked;
    queueChoice.disabled=locked||!api?.SaveBatch;
    syncCustomSelect(queuePicker);
-   buttonStart.disabled=locked||parsing||selectedRows.length===0||(savingQueue&&noQueue);
+   buttonStart.disabled=locked||parsing||selectedRows.length===0||(savingQueue&&noQueue)||!organization.valid();organization.render();organization.row.querySelector('p').hidden=organization.mode.value==='direct'&&!folderOverride&&separateInstallerFolder;organization.setDisabled(locked);
    buttonStart.querySelector('use').setAttribute('href',savingQueue?'#i-queue':'#i-download');
    const scheduled=!captureEnvelope&&!savingQueue&&advancedEligible()&&$('add-schedule').value;
    const n=selectedRows.length;
@@ -391,7 +391,7 @@
    $('paste-heading-description').textContent=captureEnvelope?'Choose destination, queue and priority, then confirm the download.':browserBatch?'Choose the files you want to download or save to a queue.':'Paste links to review them and start the ones you choose.';
    dialog.querySelector('.paste-heading [data-paste-dismiss]').setAttribute('aria-label',browserBatch?'Close browser download review':'Close Add URLs');
    batchMode.hidden=!canQueue();
-   form.reset();folderOverride='';rows=[];groups=[];rowsUI.replaceChildren();
+   form.reset();organization.reset();folderOverride='';rows=[];groups=[];rowsUI.replaceChildren();
    if(canQueue()){
      queuePicker.replaceChildren();
      for(const q of state.queues||[]){
@@ -505,12 +505,19 @@
    for(const row of rows){if(addable(row))row.selected=selectAll.checked&&row.status!=='unavailable';}
    sync();
  });
+ const organization=window.ywdFolderOrganization.make(()=>folderOverride||savedFolder,()=>{
+   const entries=rows.filter(r=>r.selected&&addable(r));if(entries.length!==1)return '';
+   if($('add-filename').value.trim())return $('add-filename').value.trim();
+   try{return decodeURIComponent(new URL(entries[0].url).pathname.split('/').pop())}catch{return ''}
+ },()=>{rulePreview=null;sync()});
+ folder.closest('label').parentElement.after(organization.row);
+ function effectiveDirectory(){return organization.mode.value==='direct'?folderOverride:organization.value()}
  function renderDestination(){
    folder.value=folderOverride||savedFolder;
-   folder.title=folder.value;
+   folder.title=folder.value;organization.render();
    $('paste-defaults').textContent=folderOverride?'Different folder for this operation only.':separateInstallerFolder?'Installers use their saved folder.':'Using saved download folder.';
  }
- $('paste-reset-folder').addEventListener('click',()=>{folderOverride='';renderDestination();sync();$('browse-directory').focus()});
+ $('paste-reset-folder').addEventListener('click',()=>{folderOverride='';organization.reset();renderDestination();sync();$('browse-directory').focus()});
  $('browse-directory').addEventListener('click',async()=>{
    if(lockAll())return;
    choosing=true;sync();
@@ -569,11 +576,11 @@
    const action=duplicateAction||(single&&renameFrom!==null&&newName&&newName!==renameFrom?'rename':'');
    duplicateAction='';renameFrom=null;
    const choice=action?{duplicateAction:action}:{};
-   const data={...choice,url:picked[0].url,fileName:$('add-filename').value.trim(),directory:folderOverride,scheduledAt,sha256:$('add-checksum').value.trim()};
+   const data={...choice,url:picked[0].url,fileName:$('add-filename').value.trim(),directory:effectiveDirectory(),scheduledAt,sha256:$('add-checksum').value.trim()};
    const customized=single&&(data.fileName||data.scheduledAt||data.sha256);
    let smart=null;
    if(!ruleRegion.hidden&&ruleChoice.checked&&picked.length===1&&api?.PreviewSmartRules&&api?.AddSmartDownload){
-    const row=picked[0], context={url:row.url,fileName:data.fileName||'',size:Number.isSafeInteger(row.size)&&row.size>=0?row.size:null,status:'queued',explicitDestination:folderOverride,explicitQueue:canQueue()&&queueChoice.checked,queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',explicitPriority:false,priority:''};
+    const row=picked[0], context={url:row.url,fileName:data.fileName||'',size:Number.isSafeInteger(row.size)&&row.size>=0?row.size:null,status:'queued',explicitDestination:effectiveDirectory(),explicitQueue:canQueue()&&queueChoice.checked,queueId:canQueue()&&queueChoice.checked?queuePicker.value:'',explicitPriority:false,priority:''};
     const request={...data,queueId:context.queueId};const signature=JSON.stringify([request,context,generation]);
     if(!rulePreview||rulePreview.signature!==signature){
      submitting=true;sync();
@@ -603,14 +610,14 @@
      if(canQueue()&&queueChoice.checked){
        const queueId=queuePicker.value;
        if(!queueId)throw new Error('Create a queue in Queues first.');
-       const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:folderOverride,queueId,queueName:'',manualOnly:true,...choice});
+       const saved=await call('SaveBatch',{urls:picked.map(r=>r.url),directory:effectiveDirectory(),queueId,queueName:'',manualOnly:true,...choice});
        if(!saved)throw new Error('No downloads were added to the queue.');
        if(dialog.open)dialog.close();
        clearPendingFeedback();
        report(`${picked.length} download${picked.length===1?'':'s'} saved to queue. Open Queues to start.`);
        return;
      }
-     const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:folderOverride,...choice});
+     const ids=customized?[await call('Add',data)]:await call('AddReviewedDownloads',{urls:picked.map(r=>r.url),directory:effectiveDirectory(),...choice});
      if(!Array.isArray(ids)||ids.length===0)throw new Error('No downloads were added.');
      if(dialog.open)dialog.close();
      clearPendingFeedback();

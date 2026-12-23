@@ -205,7 +205,8 @@ def queue_refinement(browser, url):
         page.locator(".queue-overview-card-open").click()
         expect(page.locator("#queue-timeline-next")).to_be_visible()
         expect(page.locator("#queue-draft-status")).not_to_be_visible()
-        expect(page.locator("#queue-current")).to_contain_text("22:00 – 06:00 (next day)")
+        expect(page.locator("#queue-current .queue-saved-caption")).to_have_text("Saved schedule")
+        expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:00 – 06:00 (next day)")
         if mode=="original":
             expect(page.locator("#queue-tabs")).not_to_be_visible()
             expect(page.locator("#queue-schedule-panel-heading")).to_be_visible()
@@ -214,11 +215,32 @@ def queue_refinement(browser, url):
             expect(page.locator("#queue-new")).not_to_be_visible()
         page.locator(".queue-timeline-marker[data-event=start]").press("ArrowRight")
         expect(page.locator("#queue-draft-status")).to_have_text("Unsaved schedule changes")
-        expect(page.locator("#queue-current")).to_contain_text("22:00")
+        expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:00")
+        expect(page.locator('.queue-timeline-key [data-queue-event=start] bdi')).to_have_text("22:01")
         assert page.evaluate("window.calls")==[]
+        if os.getenv("YWD_QUEUE_REFINEMENT_SCREENSHOTS"):
+            dest=Path(os.environ["YWD_QUEUE_REFINEMENT_SCREENSHOTS"]);dest.mkdir(parents=True,exist_ok=True)
+            page.locator("#queue-draft-status").scroll_into_view_if_needed()
+            page.screenshot(path=dest/f"{mode}-draft.png")
         page.locator("#queue-set").click()
         expect(page.locator("#queue-draft-status")).not_to_be_visible()
         assert page.evaluate("calls[0][1].localTime")=="22:01"
+        expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:01 – 06:00 (next day)")
+        assert page.locator("#queue-draft-status").evaluate("e => e.nextElementSibling.id === 'queue-timeline'")
+        # Invalid drafts must leave the saved schedule untouched.
+        start=page.locator(".queue-timeline-marker[data-event=start]")
+        stop=page.locator(".queue-timeline-marker[data-event=stop]")
+        start.press("Home")
+        [start.press("PageUp") for _ in range(6)]
+        expect(page.locator("#queue-draft-status")).to_have_text("Choose a different stop time.")
+        expect(page.locator("#queue-set")).to_be_disabled()
+        expect(page.locator("#queue-current .queue-saved-value")).to_contain_text("22:01 – 06:00 (next day)")
+        start.press("ArrowRight")
+        for day in page.locator(".scheduler-weekdays input:checked").all():
+            day.uncheck()
+        expect(page.locator("#queue-draft-status")).to_have_text("Choose at least one weekday.")
+        expect(page.locator("#queue-set")).to_be_disabled()
+        assert page.evaluate("calls.length")==1
         page.set_viewport_size({"width":800,"height":560})
         expect(page.locator("#queue-tabs")).to_be_visible()
         page.locator("#queue-tab-schedule").click()

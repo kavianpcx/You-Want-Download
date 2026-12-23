@@ -36,6 +36,7 @@ Var NovaFolderResult
 Var NovaUninstallVersion
 Var NovaErrorExpanded
 Var NovaErrorDetails
+Var NovaCopyDetails
 
 !macro NovaText x y width height text color font
   ${NSD_CreateLabel} "${x}" "${y}" "${width}" "${height}" "${text}"

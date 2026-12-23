@@ -204,10 +204,10 @@ def run(exe,out):
                     # Native collection create, persist, delete only metadata.
                     nav('Collections');click(w,'New collection',('Button',),False,8)
                     enter('Name','Fixture documents');click(w,'Save collection',('Button',),False,8)
-                    pick(w,'Fixture documents',('Text','Heading','Header'),False,8);shot('created-collection');case['collection_create']='pass'
+                    pick(w,'View downloads: Fixture documents',('Button',),False,8);shot('created-collection');case['collection_create']='pass'
                     for title,filename,case_id in [('Fixture tag',names[0],'tag_view'),('Fixture category',names[1],'category_view')]:
-                        scope=container(title,'View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in descendants(scope,control_type='Button')),'Built-in named view offers destructive collection action'
-                        act('View downloads',scope=scope);text_found('Collection: '+title)
+                        entry=control('View downloads: '+title,('Button',));scope=entry.parent();assert not any(c.window_text()=='Manage collection' and c.is_visible() for c in descendants(scope)),'Built-in named view offers collection management'
+                        act('View downloads: '+title);text_found(title);text_found('Collection: '+title,prefix=True)
                         # WebView2 can flatten table-cell static text into the
                         # accessibility row. Every real row exposes an exact
                         # accessible selection checkbox (shared by both layouts).
@@ -225,8 +225,8 @@ def run(exe,out):
                             raise
                         shot(case_id+'-filtered')
                         verify_held();case[case_id]='pass';act('Show all downloads');nav('Collections')
-                    built=container('Large files','View downloads');assert not any(c.window_text()=='Delete' and c.is_visible() for c in descendants(built,control_type='Button')),'Virtual view offers Delete'
-                    act('View downloads',scope=built);text_found('Collection: Large files');shot('virtual-large-files-empty');verify_held();case['virtual_view']='pass';act('Show all downloads');nav('Collections')
+                    built=control('View downloads: Large files',('Button',)).parent();assert not any(c.window_text()=='Manage collection' and c.is_visible() for c in descendants(built)),'Virtual view offers management'
+                    act('View downloads: Large files');text_found('Large files');text_found('Collection: Large files',prefix=True);text_found('No downloads match this collection');shot('virtual-large-files-empty');verify_held();case['virtual_view']='pass';act('Show all downloads');nav('Collections')
                     # Rules are real persisted settings; preview deliberately never creates a job.
                     act('Smart rules');act('New rule');enter('Name','Fixture ZIP rule');enter('File extensions (comma separated)','zip');enter('Tags','Fixture reviewed')
                     shot('smart-rule-draft');act('Save rule')
@@ -402,19 +402,20 @@ def run(exe,out):
                     assert not (user32.GetWindowLongW(w.handle,-20)&8),'Main window remained always on top'
                     case['mini_restore']='pass'
                     # Restart actual package and check collection & traffic configuration survives.
-                    stop();w=launch();nav('Collections');pick(w,'Fixture documents',('Text','Heading','Header'),False,12)
+                    stop();w=launch();nav('Collections');pick(w,'View downloads: Fixture documents',('Button',),False,12)
                     wait(lambda:json.loads(db.read_text()).get('trafficMode')=='background','Traffic mode reset on app restart',8)
                     wait(timed_saved,'Timed ceiling reset on application restart',8)
                     # Only the exact created manual card has this title; locate its action,
                     # not a generic Delete control that could target another collection.
-                    title=pick(w,'Fixture documents',('Text','Heading','Header'),False,8);card=title.parent()
+                    title=pick(w,'View downloads: Fixture documents',('Button',),False,8);card=title.parent()
                     for _ in range(4):
-                        candidates=[c for c in descendants(card,control_type='Button') if c.is_visible() and c.window_text()=='Delete']
-                        if len(candidates)==1:break
+                        managers=[c for c in descendants(card) if c.is_visible() and c.window_text()=='Manage collection']
+                        if len(managers)==1:break
                         card=card.parent()
-                    assert len(candidates)==1,'Created collection Delete action not uniquely scoped'
-                    candidates[0].click_input();click(w,'Delete collection',('Button',),False,8)
-                    wait(lambda:not any(c.window_text()=='Fixture documents' and c.is_visible() for c in descendants(w)),'Deleted collection still present',8)
+                    assert len(managers)==1,'Created collection management action not uniquely scoped'
+                    managers[0].click_input()
+                    act('Delete',scope=card);click(w,'Delete collection',('Button',),False,8)
+                    wait(lambda:not any(c.window_text()=='View downloads: Fixture documents' and c.is_visible() for c in descendants(w)),'Deleted collection still present',8)
                     after=json.loads(db.read_text());assert {i['id'] for i in after['items']}=={i['id'] for i in initial['items']}
                     assert all(i['queueHeld'] for i in after['items']),'Mode or collection action unintentionally released held downloads'
                     case['restart_nondestructive_delete']='pass';shot('deleted-collection')

@@ -89,6 +89,7 @@
    filterToggle.setAttribute('aria-controls',filters.id);
    filterToggle.setAttribute('aria-expanded','false');
    const compact=matchMedia('(max-width:760px)');
+   const single=root.dataset.reviewMode==='single';
    dock.id='v2-review-dock';
    const dockToggle=document.createElement('button');dockToggle.type='button';dockToggle.className='v2-review-settings-toggle';
    const dockText=document.createElement('span');dockText.textContent='Import settings';
@@ -110,6 +111,7 @@
    filterToggle.onclick=()=>toggle('filters',filters);
    dockToggle.onclick=()=>toggle('settings',dock);
    compact.addEventListener('change',()=>{
+     if(single)return;
      const focusLost=compact.matches&&(dock.contains(document.activeElement)||filters.contains(document.activeElement));
      if(focusLost){
        const trigger=dock.contains(document.activeElement)?dockToggle:filterToggle;
@@ -122,12 +124,12 @@
      }
    });
    document.addEventListener('pointerdown',event=>{
-     if(!compact.matches||!toolbar.dataset.panel)return;
+     if(single||!compact.matches||!toolbar.dataset.panel)return;
      // Pointer events originating in a customizable select picker are retargeted to its select.
      if(!toolbar.contains(event.target)&&!dock.contains(event.target))setPanel('');
    },true);
    document.addEventListener('focusin',event=>{
-     if(!compact.matches||!toolbar.dataset.panel)return;
+     if(single||!compact.matches||!toolbar.dataset.panel)return;
      const panel=toolbar.dataset.panel==='settings'?dock:filters;
      const trigger=panel===dock?dockToggle:filterToggle;
      if(!panel.contains(event.target)&&event.target!==trigger)setPanel('');

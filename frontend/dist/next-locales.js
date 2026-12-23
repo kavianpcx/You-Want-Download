@@ -220,6 +220,7 @@ Profiles apply to future transfers and never exceed your configured manual limit
 Concurrent files|فایل‌های هم‌زمان|الملفات المتزامنة
 Use 0 or at least 64 KiB/s.|صفر یا حداقل 64 KiB/s وارد کنید.|استخدم 0 أو 64 KiB/s على الأقل.
 Use adaptive connections within cap|اتصال تطبیقی در محدودهٔ سقف|استخدام اتصالات تكيفية ضمن الحد
+Each Apply saves only its own traffic settings, not general preferences.|هر دکمهٔ اعمال فقط تنظیمات ترافیک مربوط به خودش را ذخیره می‌کند، نه تنظیمات عمومی را.|يحفظ كل زر تطبيق إعدادات حركة البيانات الخاصة به فقط، لا التفضيلات العامة.
 Apply traffic limits|اعمال محدودیت‌های ترافیک|تطبيق حدود حركة البيانات
 Traffic limits saved.|محدودیت‌های ترافیک ذخیره شدند.|حُفظت حدود حركة البيانات.
 Traffic mode applies to future transfers. Active transfers are unchanged.|حالت ترافیک برای انتقال‌های آتی است؛ انتقال‌های فعال تغییر نمی‌کنند.|ينطبق وضع حركة البيانات على عمليات النقل المقبلة دون تغيير الحالية.
@@ -528,6 +529,7 @@ Priority|Prioridad|Öncelik|Priorité|Priorität|優先度|우선순위|优先�
 Download first|Descargar primero|Önce indir|Télécharger en premier|Zuerst herunterladen|先にダウンロード|먼저 다운로드|优先下载
 Background limits|Límites de segundo plano|Arka plan sınırları|Limites en arrière-plan|Hintergrundlimits|バックグラウンド制限|백그라운드 제한|后台限制
 Custom limits|Límites personalizados|Özel sınırlar|Limites personnalisées|Eigene Limits|カスタム制限|사용자 지정 제한|自定义限制
+Each Apply saves only its own traffic settings, not general preferences.|Cada botón Aplicar guarda solo sus propios ajustes de tráfico, no las preferencias generales.|Her Uygula düğmesi yalnızca kendi trafik ayarlarını kaydeder, genel tercihleri değil.|Chaque bouton Appliquer enregistre uniquement ses propres paramètres de trafic, pas les préférences générales.|Jede Schaltfläche Anwenden speichert nur ihre eigenen Verkehrseinstellungen, nicht die allgemeinen Einstellungen.|各適用ボタンは対応する通信設定のみ保存し、一般設定は保存しません。|각 적용 버튼은 해당 트래픽 설정만 저장하며 일반 환경설정은 저장하지 않습니다.|每个应用按钮仅保存自身的流量设置，不保存常规首选项。
 Apply traffic limits|Aplicar límites de tráfico|Trafik sınırlarını uygula|Appliquer les limites de trafic|Verkehrslimits anwenden|通信制限を適用|트래픽 제한 적용|应用流量限制
 Columns|Columnas|Sütunlar|Colonnes|Spalten|列|열|列
 Customize table columns|Personalizar columnas|Tablo sütunlarını özelleştir|Personnaliser les colonnes|Tabellenspalten anpassen|表の列をカスタマイズ|표 열 사용자 지정|自定义表格列

@@ -17,6 +17,7 @@ import winreg
 from pywinauto import Desktop
 import pywintypes
 import win32api
+import win32clipboard
 import win32gui
 import win32con
 import win32file
@@ -54,6 +55,23 @@ def button(window, caption):
     control = window.child_window(title_re="^" + "".join("&?" + re.escape(c) for c in caption) + "$", class_name="Button")
     control.wait("visible enabled", timeout=30)
     return control
+
+
+def assert_diagnostic_copy(window, diagnostic):
+    expected = diagnostic.window_text().replace("\r\n", "\n")
+    button(window, "Copy diagnostic details").click_input()
+
+    def copied():
+        try:
+            win32clipboard.OpenClipboard()
+            try:
+                return win32clipboard.GetClipboardData(win32con.CF_UNICODETEXT).replace("\r\n", "\n") == expected
+            finally:
+                win32clipboard.CloseClipboard()
+        except (pywintypes.error, TypeError):
+            return False
+
+    until(copied, "Explicit Copy diagnostic details did not copy complete actual diagnostics", seconds=5)
 
 
 def label(window, caption):
@@ -462,10 +480,18 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
             if not absent_error:
                 rendered_label(window, "Installation location")
                 rendered_label(window, f"Version {VERSION}")
+                result_path = window.child_window(class_name="Edit")
+                result_path.wait("visible", timeout=8)
+                assert Path(result_path.window_text()).resolve() == target.resolve(), "Completion path is inexact"
+                assert USER32.GetWindowLongW(result_path.handle, -16) & 0x804 == 0x804, "Completion path should wrap and remain read only"
+                report["checks"][scenario+"-completion-path-readable"] = True
                 if scenario == "candidate-fresh":
                     inspect_completion_launch_choice(out, report, window, scenario, launch_after_finish)
             if absent_error:
                 rendered_label(window, absent_error)
+                rendered_label(window, "Close Setup and restart it to choose another folder."
+                               if scenario == "candidate-foreign-destination" else
+                               "Close Setup, resolve the issue, then run Setup again.")
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
                 diagnostic = window.child_window(class_name="Edit")
@@ -474,6 +500,8 @@ def setup_scenario(setup, target, out, report, scenario, *, absent_error=None, o
                 assert f"Package {VERSION}" in diagnostic.window_text()
                 assert absent_error in diagnostic.window_text()
                 assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
+                assert_diagnostic_copy(window, diagnostic)
+                report["checks"][scenario+"-diagnostic-copy"] = True
                 capture(out, report, window, scenario+"-technical-details")
         if open_folder:
             # Evidence of the actual Shell dispatch, not just of the button.
@@ -565,6 +593,7 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 rendered_label(window, "Optional external media tools are untouched.")
             if locked_app:
                 rendered_label(window, "Close You Want Download and run Uninstall again.")
+                rendered_label(window, "Close this window before trying another removal.")
                 button(window, "Show technical details").click_input()
                 button(window, "Hide technical details")
                 diagnostic = window.child_window(class_name="Edit")
@@ -573,6 +602,8 @@ def ui_uninstall(target, out, report, *, locked_app=False):
                 assert f"Package {VERSION}" in diagnostic.window_text()
                 assert "Close You Want Download and run Uninstall again." in diagnostic.window_text()
                 assert USER32.GetWindowLongW(diagnostic.handle, -16) & 0x800, "Diagnostics must be read only"
+                assert_diagnostic_copy(window, diagnostic)
+                report["checks"][scenario+"-diagnostic-copy"] = True
                 capture(out, report, window, scenario+"-technical-details")
         button(window, "Close" if locked_app else "Finish").click_input()
         until(lambda: not window.exists(timeout=0), "Uninstaller stayed open after final action")
@@ -725,7 +756,8 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix="nova lifecycle ", ignore_cleanup_errors=True) as folder:
             root = Path(folder)
-            fresh = root / "Fresh نصب in another folder"
+            fresh = root / ("Fresh نصب in another folder " + "Long destination " * 4 + "end")
+            foreign = root / "Foreign installation fixture"
             install = root / "Existing مسیر with spaces"
             candidate = root / "Nova-Setup-Isolated.exe"
             shutil.copyfile(setup, candidate)
@@ -747,6 +779,17 @@ def main():
                 assert owned_files(fresh) == fresh_receipt, "Failed uninstall modified owned files"
                 assert digest(downloaded) == preserve[downloaded], "Failed uninstall altered the existing download"
                 ui_uninstall(fresh, args.out, report)
+                # A non-owned executable is a real collision, not a simulated error.
+                # Preserve it byte-for-byte, explain restarting Setup, and verify
+                # that the failed setup does not create an uninstaller.
+                foreign.mkdir()
+                foreign_exe = foreign / EXE
+                foreign_exe.write_bytes(b"Unrelated fixture - no permission to overwrite")
+                foreign_hash = digest(foreign_exe)
+                setup_scenario(candidate, foreign, args.out, report, "candidate-foreign-destination",
+                               absent_error="This folder contains application files not owned by this installation.")
+                assert digest(foreign_exe) == foreign_hash and not (foreign/"Uninstall.exe").exists()
+                report["checks"]["foreign-destination-preserved"] = True
                 baseline_start = time.monotonic()
                 run_setup(baseline, install, BASELINE_VERSION)
                 report["checks"]["public-baseline-silent-fixture"] = dict(elapsed_seconds=round(time.monotonic()-baseline_start,3))

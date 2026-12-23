@@ -8,6 +8,7 @@
  const button=(copy,fn,classes='secondary-btn')=>{const b=node('button',copy,classes);b.type='button';b.addEventListener('click',fn);return b};
  const languageOrder=['fa','es','tr','ar','fr','de','ja','ko','zh-Hans'];
  const newCopy={
+ "Apply proxy":["اعمال پراکسی","Aplicar proxy","Proxy uygula","تطبيق الوكيل","Appliquer le proxy","Proxy anwenden","プロキシを適用","프록시 적용","应用代理"],
  "Example: socks5://127.0.0.1:1080":["مثال: socks5://127.0.0.1:1080","Ejemplo: socks5://127.0.0.1:1080","Örnek: socks5://127.0.0.1:1080","مثال: socks5://127.0.0.1:1080","Exemple : socks5://127.0.0.1:1080","Beispiel: socks5://127.0.0.1:1080","例: socks5://127.0.0.1:1080","예: socks5://127.0.0.1:1080","示例：socks5://127.0.0.1:1080"],
  "No custom proxy. System default uses proxy environment variables.":["پروکسی سفارشی تنظیم نشده است. حالت پیش‌فرض سیستم از متغیرهای محیطی پروکسی استفاده می‌کند.","Sin proxy personalizado. La configuración del sistema usa variables de entorno de proxy.","Özel proxy yok. Sistem varsayılanı proxy ortam değişkenlerini kullanır.","لا يوجد وكيل مخصص. يستخدم الوضع الافتراضي متغيرات بيئة الوكيل.","Aucun proxy personnalisé. Le mode système utilise les variables d’environnement du proxy.","Kein eigener Proxy. Die Systemeinstellung verwendet Proxy-Umgebungsvariablen.","カスタムプロキシなし。システム既定はプロキシ環境変数を使用します。","사용자 지정 프록시 없음. 시스템 기본값은 프록시 환경 변수를 사용합니다。","未设置自定义代理。系统默认使用代理环境变量。"],
  "Theme preview not saved.":["پیش‌نمایش پوسته ذخیره نشده است.","Vista previa del tema sin guardar.","Tema önizlemesi kaydedilmedi.","لم يُحفظ مظهر المعاينة.","Aperçu du thème non enregistré.","Designvorschau nicht gespeichert.","テーマのプレビューは未保存です。","테마 미리보기가 저장되지 않았습니다.","主题预览尚未保存。"],
@@ -167,7 +168,7 @@
     const caption=name.querySelector('.appearance-choice-caption');
     let marker=caption.querySelector('.theme-committed-marker');
     if(!marker){marker=own(node('small',null,'theme-committed-marker'),'In use');caption.append(marker);}
-    marker.hidden=!(dirty&&field.value===committed);
+    marker.hidden=field.value!==committed;
     let previewMarker=caption.querySelector('.theme-preview-marker');
     if(!previewMarker){previewMarker=own(node('small',null,'theme-preview-marker'),'Preview');caption.append(previewMarker);}
     previewMarker.hidden=!(dirty&&field.checked);
@@ -209,7 +210,7 @@
   card.before(layout);layout.append(card,release);
   const installedTitle=updateCopy.querySelector('h2'), message=by('update-status');
   const installed=node('section',null,'v2-update-installed');
-  const appMark=node('span',null,'v2-update-app-mark');
+  const appMark=node('span',null,'v2-update-app-mark app-brand');appMark.setAttribute('aria-hidden','true');
   const appLogo=node('img');appLogo.src='application-brand.png';appLogo.alt='';appLogo.width=32;appLogo.height=32;appMark.append(appLogo);
   const project=node('div',null,'v2-update-project');project.append(node('strong','You Want Download'));
   if(installedTitle){const installedText=node('p');installedText.append(own(node('span','Current version:'),'Current version:'));const version=by('update-current');if(version){version.dir='ltr';installedText.append(version);}project.append(installedText);installedTitle.remove();}
@@ -367,7 +368,7 @@
   const savedIndicator=by('settings-saved-hint'), persistSettings=saveSettings;
   const priorDraftNotice=showSettingsDraft;
   const draftStatus=()=>{
-   const themeOnly=window.ywdAppearance?.themeDirty()&&!window.ywdAppearance?.languageDirty()&&!startupDraft()&&!form.matches(':invalid')&&JSON.stringify(settingsValues())===settingsBaseline;
+   const themeOnly=window.ywdAppearance?.themeDirty()&&!window.ywdAppearance?.languageDirty()&&!startupDraft()&&!invalidPreferenceControl()&&JSON.stringify(settingsValues())===settingsBaseline;
    return themeOnly?local('Theme preview not saved.'):local('Unsaved changes.');
   };
   const reflectStatus=()=>{
@@ -394,7 +395,7 @@
    reflectStatus();
    return ok;
   };
-  form.addEventListener('change',()=>{if(!settingsSaving)delete savedIndicator.dataset.saveResult;},true);
+  form.addEventListener('change',e=>{if(!settingsSaving&&!isTrafficDraftControl(e.target))delete savedIndicator.dataset.saveResult;},true);
 
   const proxy=by('settings-proxy'), proxyDraft=proxy.cloneNode();proxyDraft.id='v2-proxy-draft';proxyDraft.dir='ltr';
   proxy.hidden=true;proxy.after(proxyDraft);proxyDraft.value=proxy.value;
@@ -418,7 +419,7 @@
    const opt=mode.querySelector('[value=combine]');if(opt){opt.disabled=Boolean(proxy.value.trim());mode.dispatchEvent(new Event('ywd:select-refresh'));}
   };
   const showProxyFeedback=message=>{proxyFeedback.textContent=local(message);proxyDraft.toggleAttribute('aria-invalid',Boolean(message));};
-  const applyProxy=own(button('Apply',async ()=>{
+  const applyProxy=own(button('Apply proxy',async ()=>{
    if(proxyApplying)return;
    showProxyFeedback('');
    const value=proxyDraft.value.trim();
@@ -439,7 +440,7 @@
     else {proxyDirty=false;showProxyFeedback('');}
     refreshProxy();
    }finally{proxyApplying=false;refreshProxy();}
-  },'primary-btn'),'Apply');
+  },'primary-btn'),'Apply proxy');
   proxyDraft.after(applyProxy);
   proxyDraft.addEventListener('keydown',event=>{
    if(event.key==='Enter'&&!event.isComposing){event.preventDefault();applyProxy.click();}
@@ -523,11 +524,11 @@
     clearTimeout(saveTimer);
     saveTimer=setTimeout(()=>{
      automaticSave=automaticSave.then(()=>{
-      if(!form.matches(':invalid')&&typeof hasSettingsDraft==='function'&&hasSettingsDraft())return saveSettings('preferences');
+      if(!invalidPreferenceControl()&&typeof hasSettingsDraft==='function'&&hasSettingsDraft())return saveSettings('preferences');
      });
     },180);
   };
-  form.addEventListener('change',e=>{if(e.target!==proxyDraft&&!e.target.matches('[name=app-theme], [name=app-language]'))deferSave()});
+  form.addEventListener('change',e=>{if(!isTrafficDraftControl(e.target)&&e.target!==proxyDraft&&!e.target.matches('[name=app-theme], [name=app-language]'))deferSave()});
   for(const id of ['choose-download-dir','choose-programs-dir','auto-adapters'])by(id)?.addEventListener('click',()=>{const watchId=id==='choose-download-dir'?'settings-download-dir':'settings-programs-dir';if(id==='auto-adapters'){deferSave();return;}const before=by(watchId).value;const since=Date.now();const task=setInterval(()=>{if(by(watchId).value!==before){clearInterval(task);deferSave()}else if(Date.now()-since>60000)clearInterval(task)},200)});
   const screen=by('settings-screen');new MutationObserver(()=>{if(!screen.hidden){speedSync();refreshProxy();syncInstaller();choiceSteppers.forEach(sync=>sync());}}).observe(screen,{attributes:true,attributeFilter:['hidden']});
   for(const [id,glyph,fallback] of [

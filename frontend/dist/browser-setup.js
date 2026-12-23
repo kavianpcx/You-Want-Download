@@ -30,7 +30,7 @@
     <p id="browser-setup-next"></p>
     <ol id="browser-setup-local-steps">
      <li>Open your browser’s Extensions page and turn on Developer mode.</li>
-     <li>Choose Load unpacked and select the prepared folder. If already installed, choose Reload.</li>
+     <li>Choose Load unpacked and select the prepared folder. Reload only an already installed extension that needs repair.</li>
      <li>From the extension’s icon menu, choose Test desktop connection.</li>
     </ol>
     <div class="browser-setup-row" id="browser-setup-address-help" hidden>
@@ -42,7 +42,7 @@
      <button type="button" class="secondary-btn" id="browser-setup-copy">Copy folder path</button>
     </div>
     <div class="browser-setup-row browser-setup-manual-actions">
-     <button type="button" class="secondary-btn" id="browser-setup-reopen">Copy address and open browser</button>
+     <button type="button" class="secondary-btn browser-setup-manual-main" id="browser-setup-reopen">Copy address and open browser</button>
      <button type="button" class="secondary-btn" id="browser-setup-reveal">Show prepared folder</button>
      <button type="button" class="secondary-btn" id="browser-setup-prepare-manual">Prepare folder</button>
      <button type="button" class="secondary-btn" id="browser-setup-portable">Identify portable browser</button>
@@ -156,6 +156,7 @@
    choice?.id==='manual'?'Prepare extension folder':'Set up extension';
   manualButton.disabled=loading||busy;
   manualButton.setAttribute('aria-expanded',String(showManual));
+  d.dataset.manualVisible=String(showManual);
   instructions.hidden=!showManual;
   copy.disabled=unsupported||busy||!item?.directory||!api?.CopyBrowserSetupPath;
   reveal.hidden=unsupported||!item?.directory||!api?.RevealBrowserExtensionFolder;
@@ -174,7 +175,7 @@
   prepareManual.disabled=busy;
   next.textContent=choice?.detectionUnavailable===true?'Automatic detection is unavailable here. Choose the manual route.':unavailable(choice)?'Installation not detected in a recognized location.':
     unsupported?unsupportedMessage(choice):
-    item?.directory?'Use the prepared folder below.':
+    item?.directory?(record?.connected===true?'Connection verified. Use these details only if setup needs repair.':choice?.name+' — finish the browser’s local extension setup.'):
     choice?.id==='manual'?'Choose Prepare extension folder first.':'Choose Set up extension first to prepare the bundled extension.';
   help.hidden=!api?.OpenBrowserExtensionGuide;
   artifact.hidden=record?.artifactReview!==true||!api?.ReviewBrowserArtifactOffer;

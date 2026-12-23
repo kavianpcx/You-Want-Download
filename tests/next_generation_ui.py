@@ -147,13 +147,13 @@ def run(page, url, interface):
     fill_value(dialog.get_by_role('textbox',name='Name'),'QA collection')
     dialog.get_by_role('button',name='Save collection').click()
     expect(page.locator('#next-collections-list')).to_contain_text('QA collection')
-    card=page.locator('.next-collection-card').filter(has_text='QA collection');card.get_by_role('button',name='Delete',exact=True).click()
+    card=page.locator('.next-collection-card').filter(has_text='QA collection');card.locator('summary').click();card.get_by_role('button',name='Delete',exact=True).click()
     page.locator('dialog.next-dialog[open]').get_by_role('button',name='Delete collection').click()
     expect(page.locator('#next-collections-list')).not_to_contain_text('QA collection')
     assert page.evaluate("fixture.calls.every(c=>c[0]!=='remove')"),'Deleting collection deleted download history'
     # Real scoped library entry must not expose unrelated rows. Context action sends stable IDs.
     existing=page.locator('.next-collection-card').filter(has_text='Documents')
-    existing.get_by_role('button',name='View downloads').click()
+    existing.get_by_role('button',name='View downloads: Documents').click()
     expect(page.locator('#next-collection-scope')).to_contain_text('Documents')
     expect(page.locator('[data-id=older]')).to_be_visible();expect(page.locator('[data-id=failed]')).to_have_count(0)
     page.locator('[data-id=older]').click(button='right')

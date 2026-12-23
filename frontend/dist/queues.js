@@ -357,6 +357,11 @@
    event.preventDefault();event.stopPropagation();finishTimelineDrag(true);
  },true);
  manager.addEventListener('close',()=>finishTimelineDrag(false));
+ // A window resize changes the pixels-per-minute scale. End the gesture
+ // without changing the last draft value rather than applying a stale scale.
+ if(typeof ResizeObserver==='function')new ResizeObserver(()=>{
+   if(timelineDrag&&Math.abs(previewTrack.getBoundingClientRect().width-timelineDrag.width)>0.5)finishTimelineDrag(false);
+ }).observe(previewTrack);
  function syncSchedulePreview(){
    if(timelineDrag&&(!sameTimelineDraft(timelineDrag)||busy))finishTimelineDrag(false);
    const times=previewEdges.map(edge=>edge.toggle.checked?edge.clock.value:'');
@@ -398,7 +403,13 @@
    scheduleMode.checked?'':scheduleDate.value,scheduleMode.checked?dayInputs.filter(x=>x.checked).map(x=>x.value):[]]);
  const draftStatus=el('p','queue-note queue-draft-state');
  draftStatus.id='queue-draft-status';
- byId('queue-current').after(draftStatus);
+ // The edited interval belongs to the timeline, not to the persisted summary.
+ // Keep this notice before the preview so it remains discoverable at compact sizes.
+ schedulePreview.before(draftStatus);
+ const savedSummary=byId('queue-current');
+ const savedCaption=el('strong','queue-saved-caption','Saved schedule');
+ const savedValue=el('span','queue-saved-value');
+ savedSummary.replaceChildren(savedCaption,savedValue);
  const liveNotice=el('p','queue-note','Scheduled starts require the app to be open and awake.');
  byId('queue-timezone').parentElement.after(liveNotice);
  const policy=el('details','queue-schedule-policy');
@@ -1132,7 +1143,7 @@
    if(companionHasState)queueCompanion?.syncCompact(empty);
    byId('queue-selected-name').textContent=q?.name||'No queue selected';
    byId('queue-selected-name').title=q?.name||'';
-   byId('queue-summary').textContent=q?`${waiting} held · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
+   byId('queue-summary').textContent=q?`${waiting} waiting · ${paused ? paused+" paused or failed · " : ""}${downloads.length} total`:'Choose an existing queue or create a new one.';
    if(manager.classList.contains('v2-queues-page')){
      let indicator=byId('v2-queue-operating-state');
      if(!indicator){
@@ -1152,7 +1163,8 @@
    renderImport(q);
    hydrateSchedule(q);renderRetry(q);
    updateScheduleMode();
-   byId('queue-current').textContent=scheduleDisplay(q);
+   const committedSchedule=scheduleDisplay(q);
+   if(savedValue.dataset.caption!==committedSchedule){savedValue.dataset.caption=committedSchedule;savedValue.textContent=committedSchedule;}
    const clear=byId('queue-clear'), start=byId('queue-start'), stop=byId('queue-stop');
    clear.disabled=busy||!scheduled||!(api?.ScheduleQueueWindow||api?.ScheduleQueue);
    start.disabled=busy||!api?.StartQueue||!(waiting||paused);

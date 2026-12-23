@@ -15,7 +15,7 @@ ROOT = Path(os.environ.get('YWD_NEXT_TEST_ROOT', Path(__file__).resolve().parent
 CAPTURE = os.getenv('YWD_NEXT_SCREENSHOTS')
 BASELINE = os.getenv('YWD_NEXT_BASELINE') == '1'
 THEMES = ('classic', 'cinema', 'light', 'cute', 'matrix', 'black')
-SIZES = ((800,560), (1024,690), (1280,720), (1440,900), (1920,1080))
+SIZES = ((800,560), (1000,660), (1024,690), (1024,768), (1280,720), (1440,900), (1920,1080))
 SEED = '''
 fixture.jobs=[
 {id:'job0',fileName:'Distribution build.zip',url:'https://downloads.example.net/build.zip',status:'downloading',total:24000000,downloaded:12300000,speed:10100000,connections:4},
@@ -61,6 +61,8 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             page.add_init_script(BRIDGE+SEED+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{mode}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{}};")
             page.goto(f'http://127.0.0.1:{server.server_port}/?existing')
             expect(page.locator('#download-list [data-id="job0"]')).to_be_visible()
+            if not BASELINE:
+                expect(page.locator('#download-list [data-id="job3"] .status-cell')).to_contain_text('Waiting to start')
             for theme in THEMES:
                 page.evaluate('(theme)=>document.documentElement.dataset.theme=theme',theme)
                 for lang in ('en','fa'):
@@ -114,4 +116,4 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
             }''',row_height), mode
             page.close()
         browser.close()
-    print('PASS: 120 mode/theme/language/viewport geometry combinations, active progress bounds, 240-row virtual offsets and stable live update for both modes')
+    print('PASS: 168 mode/theme/language/viewport geometry combinations, active progress bounds, 240-row virtual offsets and stable live update for both modes')

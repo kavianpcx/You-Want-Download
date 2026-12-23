@@ -141,3 +141,9 @@ html:not([data-interface-design="v2"]) .queue-card-name{font-size:13px}
  html:not([data-interface-design="v2"]) .queue-card-schedule{grid-column:1;grid-row:2;min-block-size:0}
  html:not([data-interface-design="v2"]) .queue-card-schedule:empty{display:none}
 }
+
+/* Explicit saved/draft status in both presentations. */
+#queues-dialog .queue-saved-caption{display:block;color:var(--text);font-size:12px;font-weight:600;margin-block-end:3px;}
+#queues-dialog .queue-saved-value{display:block;font-variant-numeric:tabular-nums;}
+#queues-dialog .queue-draft-state:not([hidden]){margin-block:8px 0;padding-inline-start:8px;border-inline-start:2px solid var(--accent);line-height:1.4;}
+#queues-dialog .queue-draft-state[data-invalid=true]{border-inline-start-color:var(--theme-error,var(--bad,#e4777a));}

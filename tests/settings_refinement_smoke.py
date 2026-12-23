@@ -50,7 +50,7 @@ def run(base):
         select_native_language_control(page,'en')
         page.get_by_role('tab',name='Network').click()
         proxy=page.locator('#v2-proxy-draft')
-        apply=page.get_by_role('button',name='Apply',exact=True)
+        apply=page.get_by_role('button',name='Apply proxy',exact=True)
         expect(apply).to_be_disabled()
         proxy.fill('https://localhost:1151')
         expect(apply).to_be_enabled()

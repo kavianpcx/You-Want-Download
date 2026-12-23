@@ -198,7 +198,7 @@
  const workspaceTitle=el('h1','','All downloads');
  function renderWorkspaceSummary(){
   const labels={all:'All downloads',downloading:'Downloading',completed:'Completed',error:'Failed',paused:'Paused',queued:'Waiting or paused'};
-  textValue(workspaceTitle,t(labels[view]||'Downloads'));
+  const collection=window.ywdNextCollectionName?.();workspaceTitle.toggleAttribute('data-no-translate',Boolean(collection));textValue(workspaceTitle,collection||t(labels[view]||'Downloads'));
   const message=headlineLoading?t('Loading download history…'):
    t(headlineFiltered?(headlineTotal===1?'{total} matching file':'{total} matching files'):(headlineTotal===1?'{total} file':'{total} files')).replace('{total}',localNumber(headlineTotal));
   textValue(workspaceSummary,message);
@@ -653,7 +653,7 @@
   const pill=node.querySelector('.status-chip');
   pill.classList.add('v2-state-pill');
   pill.prepend(icon(statusGlyph[item.status]||'queue'));
-  if(item.queueHeld){pill.title=t('Waiting to start');}
+  if(item.queueHeld){pill.title=t('Waiting to start');pill.classList.remove(item.status);pill.classList.add('held');pill.replaceChildren(icon('clock'),el('span','','Waiting to start'));}
   else if(item.error){pill.title=item.error;}
   node.replaceChildren(node.querySelector('.file-cell'),stats,progress,node.querySelector('.status-cell'),node.querySelector('.row-controls'));
   if(item.status==='error'){
@@ -840,8 +840,8 @@
    renderV2FileGlyph(detailsGlyph,item.fileName);
    $('details-title').title='';
   }
-  const statusKey=item.queueHeld?'paused':item.status;
-  const statusText=item.queueHeld?'Held':item.status==='downloading'&&item.mirrorUrl?'Checking file':(statuses[statusKey]||statusKey);
+  const statusKey=item.queueHeld?'held':item.status;
+  const statusText=item.queueHeld?'Waiting to start':item.status==='downloading'&&item.mirrorUrl?'Checking file':(statuses[statusKey]||statusKey);
   if(detailsMeta.dataset.status!==statusText){
    detailsMeta.dataset.status=statusText;detailsMeta.replaceChildren(statusBadge(statusKey,statusText));
   }

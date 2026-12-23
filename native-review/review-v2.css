@@ -305,3 +305,26 @@ html[data-interface-design=v2] .review-selection>.inline{color:var(--v2-text);fo
 html[data-interface-design=v2] .review-selection .v2-review-summary{margin:0}
 html[data-interface-design=v2] .review-selection #selection-count{color:var(--v2-secondary);font-size:11px}
 @media(max-width:760px){html[data-interface-design=v2] footer{align-items:center}}
+
+/* Single-file confirmation is a focused dialog, not the batch workspace. */
+html[data-interface-design=v2][data-review-mode=single] main{
+ grid-template-columns:minmax(0,1fr);
+ grid-template-areas:"head" "files" "settings" "feedback" "actions";
+ grid-template-rows:auto auto minmax(0,1fr) auto auto;
+}
+html[data-interface-design=v2][data-review-mode=single] .files-table td.filename-cell{width:auto;padding:12px}
+html[data-interface-design=v2][data-review-mode=single] .files-table tbody tr{background:transparent}
+html[data-interface-design=v2][data-review-mode=single] main .v2-review-dock{
+ display:block;position:static;grid-area:settings;width:100%;max-block-size:100%;
+ padding:14px 16px;box-shadow:none;background:var(--v2-surface);overflow:auto;
+}
+html[data-interface-design=v2][data-review-mode=single] .v2-review-dock-heading{display:none}
+html[data-interface-design=v2][data-review-mode=single] .v2-review-dock .review-options{overflow:visible}
+html[data-interface-design=v2][data-review-mode=single] #capture-priority-field{
+ border:0;border-block-start:1px solid var(--v2-border);border-radius:0;padding:10px 0 0;background:transparent;
+}
+html[data-interface-design=v2][data-review-mode=single] .review-selection{display:none}
+html[data-interface-design=v2][data-review-mode=single] .files-table tbody tr:not(.v2-review-group):has(input:checked){background:transparent}
+html[data-interface-design=v2][data-review-mode=single] .next-folder-organization{
+ border:0;border-block-start:1px solid var(--v2-border);border-radius:0;padding:10px 0 0;background:transparent
+}

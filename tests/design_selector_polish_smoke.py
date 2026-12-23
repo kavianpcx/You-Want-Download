@@ -24,7 +24,13 @@ def verify_geometry(card, width, locale):
     box, preview, label, row, help_box = [metrics[key] for key in ('bounds','preview','label','row','help')]
     assert metrics['horizontalOverflow'] <= 1, (width, locale, metrics)
     assert metrics['width'] >= 155, (width, locale, metrics)
-    assert preview[3] < row[2] <= row[3] < help_box[2], (width, locale, metrics)
+    # Original is intentionally side-by-side at large viewport widths and
+    # either design may be vertically stacked. Preview and all copy must be
+    # disjoint in either arrangement; title must always precede help.
+    assert row[3] <= help_box[2], (width, locale, metrics)
+    assert (preview[3] <= row[2] or
+            preview[1] <= min(row[0],help_box[0]) or
+            preview[0] >= max(row[1],help_box[1])), (width, locale, metrics)
     for left, right, top, bottom in [preview, label, help_box]:
         assert box[0] - 1 <= left < right <= box[1] + 1 and box[2] - 1 <= top < bottom <= box[3] + 1, (width, locale, metrics)
 

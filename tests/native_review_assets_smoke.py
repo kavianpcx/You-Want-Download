@@ -10,7 +10,7 @@ ROOT=Path(__file__).resolve().parents[1]
 class ReviewHandler(SimpleHTTPRequestHandler):
     def translate_path(self,path):
         if path.startswith('/application-brand-') and path.endswith('.svg') or path in ('/theme-tokens.css','/application-brand.css','/application-brand.png','/pink-brand.svg','/pink-pointer.svg','/design-v2.css','/design-v2-system.css','/design-v2-scrollbars.css',
-                    '/locale-copy.js','/design-v2-locales.js','/next-locales.js','/localization.js','/file-icons.js'):
+                    '/locale-copy.js','/design-v2-locales.js','/next-locales.js','/localization.js','/file-icons.js','/folder-organization.js'):
             return str(ROOT/'frontend'/'dist'/path.lstrip('/'))
         return super().translate_path(path)
 
@@ -25,7 +25,7 @@ const mixed=new URLSearchParams(location.search).has('mixed'), mixedNames=[
 const releaseIcons={};
 window.resolvers=releaseIcons;
 window.go={main:{NativeReviewWindow:{
-Review: async()=> mixed ? await new Promise(resolve=>window.releaseReview=()=>resolve({links:mixedNames.map(n=>'https://origin.test/'+n),previewNames:mixedNames,theme:'light',queues:[]})) : ({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png','https://origin.test/installer.exe'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png','installer.exe'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'},...(location.search.includes('choices')?[{id:'later',name:'Later files'}]:[])]}),
+Review: async()=> location.search.includes('group') ? ({links:['https://origin.test/archive.part1.rar','https://origin.test/archive.part2.rar','https://origin.test/file.zip'],previewNames:['archive.part1.rar','archive.part2.rar','file.zip'],theme:'classic',queues:[]}) : mixed ? await new Promise(resolve=>window.releaseReview=()=>resolve({links:mixedNames.map(n=>'https://origin.test/'+n),previewNames:mixedNames,theme:'light',queues:[]})) : ({theme:new URLSearchParams(location.search).get('theme')||'cute',links:location.search.includes('many')?Array.from({length:20},(_,i)=>'https://origin.test/part'+(i+1)+'.rar'):['https://origin.test/path/','https://origin.test/index.html','https://origin.test/view#anchor','https://origin.test/files.rar?token=abc','https://origin.test/fetch/?id=7','https://origin.test/a.png','https://origin.test/installer.exe'],previewNames:location.search.includes('many')?Array.from({length:20},(_,i)=>'part'+(i+1)+'.rar'):['path','index.html','view','files.rar','fetch','a.png','installer.exe'],directory:'C:/Downloads',queues:location.search.includes('empty')?[]:[{id:'work',name:'Work'},...(location.search.includes('choices')?[{id:'later',name:'Later files'}]:[])]}),
 ChooseFolder: async()=> 'C:/Videos',
 FileTypeIcon: async ext=>{
  iconCalls.push(ext);
@@ -94,6 +94,19 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(ReviewHandler,directory=ROOT/'n
         page.get_by_role('button',name='Add 4 downloads to queue').click()
         page.wait_for_function("calls[2] === 'closed'")
         assert all('127.0.0.1' in x for x in requested), requested
+        page.goto(f'http://127.0.0.1:{server.server_port}/?group')
+        group=page.locator('.v2-review-group input')
+        expect(group).to_have_count(1)
+        group.check()
+        expect(page.locator('.v2-review-member input:checked')).to_have_count(2)
+        search=page.get_by_role('searchbox',name='Search in links')
+        search.fill('part2')
+        expect(page.locator('.v2-review-member:visible')).to_have_count(1)
+        page.get_by_role('checkbox', name='Select all visible').uncheck()
+        expect(page.locator('.v2-review-member input:checked')).to_have_count(1)
+        expect(page.locator('#selection-count')).to_have_text('1 selected · 1 hidden selected')
+        search.fill('')
+        assert group.evaluate('el=>el.indeterminate')
         page.goto(f'http://127.0.0.1:{server.server_port}/?duplicates')
         page.get_by_role('checkbox', name='files.rar', exact=False).check()
         page.get_by_role('button', name='Start download').click()

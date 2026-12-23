@@ -49,7 +49,7 @@ def run(page,url,design):
  page.evaluate("window.ywdSetLanguage('en')")
  expect(jobs.locator('.next-job-state')).to_have_text('Waiting')
 
- page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'processing',progress:{message:'Converting actual input samples'},downloadedBytes:2048}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('Processing');expect(jobs).to_contain_text('Converting actual input samples');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0);expect(jobs).not_to_contain_text('Processed output checked',use_inner_text=True)
+ page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'processing',progress:{message:'Converting actual input samples'},downloadedBytes:2048}");expect(jobs).to_contain_text('Processing');expect(jobs).to_contain_text('Converting actual input samples');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0);expect(jobs).not_to_contain_text('Processed output checked',use_inner_text=True)
  page.evaluate("()=>{window.realCancelMediaJob=go.main.App.CancelMediaJob;go.main.App.CancelMediaJob=id=>new Promise(resolve=>{window.finishCancel=()=>resolve(realCancelMediaJob(id))})}")
  cancel=jobs.get_by_role('button',name='Cancel job');cancel.focus()
  page.evaluate("originalCancel.click();originalCancel.click();originalCancel.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}))")
@@ -58,7 +58,7 @@ def run(page,url,design):
  expect(jobs.get_by_role('button',name='Retry job')).to_be_focused()
  jobs.get_by_role('button',name='Retry job').click();expect(jobs).to_contain_text('Waiting');wait_js(page,"fixture.calls.some(c=>c[0]==='retry-media-job'&&c[1]==='job1')")
  # A state marked completed without a receipt must not offer output access.
- page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'completed',canCancel:false}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('Completed');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0)
+ page.evaluate("fixture.mediaJobs[0]={...fixture.mediaJobs[0],state:'completed',canCancel:false}");expect(jobs).to_contain_text('Output verification unavailable');expect(jobs.get_by_role('button',name='Open output')).to_have_count(0)
  page.evaluate("fixture.mediaJobs[0].receipt={sizeBytes:1974,sha256:'f'.repeat(64)}");page.get_by_role('button',name='Refresh jobs').click();expect(jobs).to_contain_text('Processed output checked');jobs.get_by_role('button',name='Open output').click();wait_js(page,"fixture.calls.some(c=>c[0]==='open-media-output'&&c[1]==='job1')")
  # Hold an asynchronous refresh, leave Media, and resolve the stale
  # snapshot. It must not repaint the hidden workspace or overwrite history.

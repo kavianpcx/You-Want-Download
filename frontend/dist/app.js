@@ -365,12 +365,20 @@ function alignNoticeStack(){
  if(!stack)return;
  // Measure actual visible footers rather than guess a pixel offset at
  // different window sizes, language directions or wrapping layouts.
- const reserved=[...document.querySelectorAll('#queue-footer,#settings-screen .setting-savebar')].reduce((space,footer)=>{
+ const reserved=[...document.querySelectorAll('#queue-footer,#queue-schedule-actions,#settings-screen .setting-savebar')].reduce((space,footer)=>{
   const bounds=footer.getBoundingClientRect();
   if(!bounds.width||!bounds.height||bounds.bottom<=0||bounds.top>=innerHeight)return space;
   return Math.max(space,innerHeight-bounds.top+8);
  },0);
  stack.style.insetBlockEnd=reserved?reserved+'px':'';
+ // On wide queue pages keep notifications in the list-side lane, away from
+ // the schedule's timeline, inline validation and saved summary as well.
+ const panel=$('queue-schedule-panel')?.getBoundingClientRect();
+ const main=document.querySelector('.main')?.getBoundingClientRect();
+ const width=stack.getBoundingClientRect().width,rtl=document.documentElement.dir==='rtl';
+ const room=panel&&main&&(rtl?main.right-panel.right:panel.left-main.left);
+ stack.style.insetInlineEnd=panel?.width&&panel?.height&&room>=width+24
+   ?(rtl?panel.right:innerWidth-panel.left)+12+'px':'';
 }
 function report(msg,tone='info'){
  const div=$('toast'),live=$('toast-status'),text=String(msg);
@@ -775,7 +783,7 @@ function row(i){
  const size=el('div','size-cell',formatSize(i.total));const progress=el('div','progress-wrapper'),track=el('div','bar-track'),fill=el('div','bar-fill');
  track.append(fill);const detail=el('div','progress-description');
  detail.append(el('span'),el('span'));progress.append(track,detail);
- const status=el('div','status-cell');const mirrorActive=i.status==='downloading'&&!!i.mirrorUrl;const pill=el('span','status-chip '+i.status,i.queueHeld?'Held':i.status==='queued'&&i.queueRetryAt?'Retry pending':mirrorActive?'Checking file':(statuses[i.status]||i.status));if(i.error||mirrorActive)pill.title=i.error||'Downloading missing bytes from the alternate server and verifying the complete file.';status.append(pill);
+ const status=el('div','status-cell');const mirrorActive=i.status==='downloading'&&!!i.mirrorUrl;const pill=el('span','status-chip '+i.status,i.queueHeld?'Waiting to start':i.status==='queued'&&i.queueRetryAt?'Retry pending':mirrorActive?'Checking file':(statuses[i.status]||i.status));if(i.error||mirrorActive)pill.title=i.error||'Downloading missing bytes from the alternate server and verifying the complete file.';status.append(pill);
  const speed=el('div','speed-cell',i.status==='downloading'?formatSpeed(i.speed):'—');
  for(const cell of [size,speed])cell.title=cell.textContent;
  const controls=el('div','row-controls');
@@ -927,6 +935,7 @@ function renderList(){
  if(listFilter!==null&&nextFilter!==listFilter)list.scrollTop=0;
  listFilter=nextFilter;
  const shown=visibleDownloads();
+ window.ywdNextSyncCollectionView?.(shown);
  listRows=window.ywdV2Downloads?.group(shown)||shown;
  if(window.ywdV2Downloads){
   listOffsets=[0];
@@ -968,15 +977,18 @@ function paintDownloadWindow(){
    const emptyRow=el('div');emptyRow.setAttribute('role','row');
    const empty=el('div','empty');empty.setAttribute('role','gridcell');empty.setAttribute('aria-colspan','7');emptyRow.append(empty);
    const filtersOn=query||$('file-type-filter').value!=='all';
+   const collection=window.ywdNextCollectionKind?.();
    const v2Empty=window.ywdV2Downloads&&state.items.length&&!filtersOn&&{
     downloading:['download','No active downloads'],completed:['v2-done','No completed downloads'],
     error:['alert','No failed downloads'],queued:['clock','No waiting downloads']
    }[view];
+   const collectionTitle=filtersOn?'No matching downloads':collection==='manual'?'This collection is empty':'No downloads match this collection';
    empty.append(icon(!v2Empty || v2Empty[0]==='download' ? 'nova-empty' : v2Empty[0]),
-    el('strong','',v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet')));
-   if(!v2Empty)empty.append(el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
-   const btn=el('button','secondary-btn',v2Empty?'All downloads':filtersOn?'Clear search and file type':'Add download');
-   btn.addEventListener('click',v2Empty?()=>switchView('all'):filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:openAdd);
+    el('strong','',collection?collectionTitle:v2Empty?.[1]||(state.items.length?'No matching downloads':'No downloads yet')));
+   if(collection&&!filtersOn)empty.append(el('span','',collection==='manual'?'Select existing downloads in the library and add them to this collection.':'Downloads appear here when they match the collection conditions.'));
+   else if(!v2Empty)empty.append(el('span','',state.items.length?'Try a different filter or search.':'Paste a link to get started.'));
+   const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':collection||v2Empty?'All downloads':'Add download');
+   btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:collection||v2Empty?()=>{window.ywdNextClearCollection?.();switchView('all')}:openAdd);
    empty.append(btn);list.replaceChildren(emptyRow);
  }else{
    // Reuse mounted cards for streaming history as well as transfer ticks.
@@ -1097,8 +1109,12 @@ function settingsValues(){
  };
 }
 const startupDraft=()=>signInKnown&&!$('start-on-sign-in-card').hidden&&$('start-on-sign-in').checked!==signInEnabled;
+// Traffic profiles and timed ceilings have independent Apply actions. Their
+// draft validation must never block saving, or count as a pending preferences edit.
+const isTrafficDraftControl=element=>Boolean(element?.closest('.next-traffic-profiles'));
+const invalidPreferenceControl=()=>[...settingsForm.querySelectorAll('input:invalid, select:invalid, textarea:invalid')].find(element=>!isTrafficDraftControl(element));
 function hasSettingsDraft(){
- return settingsForm.matches(':invalid')||JSON.stringify(settingsValues())!==settingsBaseline||startupDraft()||Boolean(window.ywdAppearance?.dirty());
+ return Boolean(invalidPreferenceControl())||JSON.stringify(settingsValues())!==settingsBaseline||startupDraft()||Boolean(window.ywdAppearance?.dirty());
 }
 function showSettingsDraft(){
  if(view!=='settings'||settingsSaving)return;
@@ -1148,7 +1164,7 @@ async function saveSettings(scope='all'){
  let savedPart=false;
  try{
   const savePreferences=scope==='all'||scope==='preferences';
-  const invalid=savePreferences&&settingsForm.querySelector('input:invalid, select:invalid, textarea:invalid');
+  const invalid=savePreferences&&invalidPreferenceControl();
   if(invalid)throw new Error(invalid.validationMessage||'Review the highlighted setting.');
   const s=settingsValues(),fingerprint=JSON.stringify(s);
   if(savePreferences&&fingerprint!==settingsBaseline){
@@ -1306,7 +1322,7 @@ function bindClicks(){
  window.addEventListener('resize',scheduleDownloadWindow);
  if(typeof ResizeObserver==='function'){
   const noticeObserver=new ResizeObserver(alignNoticeStack);
-  for(const footer of document.querySelectorAll('#queue-footer,#settings-screen .setting-savebar'))noticeObserver.observe(footer);
+  for(const footer of document.querySelectorAll('#queue-footer,#queue-schedule-actions,#settings-screen .setting-savebar'))noticeObserver.observe(footer);
  }
  window.addEventListener('resize',alignNoticeStack);
  window.addEventListener('resize',()=>{
@@ -1317,9 +1333,15 @@ function bindClicks(){
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openPropertiesSurface(items[0].id)});
  $('close-details').addEventListener('click',()=>{closeDetails();renderSelected()});
  $('settings-separate-programs').addEventListener('change',syncInstallerDirectory);
- settingsForm.addEventListener('input',showSettingsDraft);
- settingsForm.addEventListener('change',showSettingsDraft);
+ settingsForm.addEventListener('input',e=>{if(!isTrafficDraftControl(e.target))showSettingsDraft()});
+ settingsForm.addEventListener('change',e=>{if(!isTrafficDraftControl(e.target))showSettingsDraft()});
  window.addEventListener('ywd-settings-draft',showSettingsDraft);
+ settingsForm.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.isComposing||!isTrafficDraftControl(e.target)||!e.target.matches('input:not([type=checkbox]),select'))return;
+  e.preventDefault();
+  const action=e.target.closest('#next-traffic-schedule')?$('next-traffic-schedule-apply'):$('next-traffic-apply');
+  if(action&&!action.disabled)action.click();
+ });
  settingsForm.addEventListener('submit',e=>{e.preventDefault();void saveSettings();});
  $('settings-stay').addEventListener('click',dismissSettingsLeave);
  $('settings-discard').addEventListener('click',()=>{discardSettings();finishSettingsLeave();});
@@ -1624,7 +1646,7 @@ function propertiesUpdate(){
  const plan=propertyEditPlan(item);
  const restart=editable&&plan.restart;
  const keep=editable&&plan.keepPartial;
- $('properties-status').textContent=item?(item.queueHeld?'Held':(statuses[item.status]||item.status)):'Download no longer exists';
+ $('properties-status').textContent=item?(item.queueHeld?'Waiting to start':(statuses[item.status]||item.status)):'Download no longer exists';
  const lastError=$('properties-last-error');
  lastError.hidden=!item?.error;
  const rawError=$('properties-error-text');

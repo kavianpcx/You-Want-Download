@@ -883,3 +883,20 @@ html[data-interface-design="v2"] #downloads-screen .v2-contextual-list-actions .
   position:absolute;clip-path:inset(50%);inline-size:1px;block-size:1px;overflow:hidden
  }
 }
+
+/* Retain the active-state reserve, but eliminate wasted outer padding and
+   tighten the real plot height. No fixed clipping or idle/active jump. */
+@media(min-height:651px){
+ html[data-interface-design="v2"] .v2-download-hero-lane{padding-block:4px}
+ html[data-interface-design="v2"] .v2-transfer-hero{--v2-summary-plot:36px}
+ html[data-interface-design="v2"] .v2-transfer-progress{gap:4px}
+}
+@media(min-width:1440px) and (min-height:651px){
+ html[data-interface-design="v2"] .v2-transfer-hero:not(.v2-idle-transfer),
+ html[data-interface-design="v2"] .v2-transfer-hero.v2-idle-transfer{
+  --v2-summary-measured:74px;
+ }
+}
+html[data-interface-design="v2"] #downloads-screen .v2-state-pill.held>span{
+ white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}

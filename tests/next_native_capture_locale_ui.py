@@ -19,6 +19,11 @@ def check(page,url,design,lang):
  page.goto(url);expect(page.locator('#capture-priority-field')).to_be_visible();expect(page.locator('header h1')).not_to_have_text('Import download');
  def tx(key):return page.evaluate("([l,k])=>ywdNextLocaleCopy[l].get(k)",[lang,key])
  expect(page.locator('header h1')).to_have_text(tx('Import download'));expect(page.locator('#capture-priority')).to_have_attribute('aria-label',tx('Download priority'));expect(page.locator('#capture-priority option[value="normal"]')).to_have_text(tx('Normal'));expect(page.locator('#capture-browser-fallback')).to_have_text(tx('Use browser download manager'))
+ expect(page.locator('html')).to_have_attribute('data-review-mode','single')
+ for selector in ('#select-visible','.review-filters','.files-table .check-col'):
+  expect(page.locator(selector).first).to_be_hidden()
+ if design=='v2':expect(page.locator('#review-search')).to_be_hidden()
+ expect(page.locator('.file-size')).to_have_text('4.0 KB')
  expect(page.locator('.file-name')).to_have_text('Media');expect(page.locator('#directory')).to_have_text('C:/Collections/Waiting');expect(page.locator('#queue-picker option')).to_have_text('Media')
  expect(page.locator('#capture-folder-reset')).to_be_hidden()
  page.locator('#folder').click();expect(page.locator('#directory')).to_have_text('/new');expect(page.locator('#capture-folder-reset')).to_be_visible()
@@ -28,6 +33,27 @@ def check(page,url,design,lang):
  # Verify explicit fallback causes release, never confirmation; preserve selected value.
  page.locator('#capture-browser-fallback').click();page.wait_for_function("calls.length===2");assert page.evaluate('calls')==['released','closed'];assert page.locator('#capture-priority').input_value()=='high'
  assert page.locator('footer').evaluate('e=>e.getBoundingClientRect().bottom<=innerHeight+1')
+ page.reload();expect(page.locator('#primary')).to_be_enabled();page.locator('#cancel').click()
+ page.wait_for_function("calls.length===1");assert page.evaluate('calls')==['closed']
+ page.reload();expect(page.locator('#primary')).to_be_enabled();page.locator('#primary').click()
+ page.wait_for_function("calls.length===2")
+ assert page.evaluate('calls[0].picked')==[0]
+ assert page.evaluate('calls[0].action')=='start'
+ assert page.evaluate('calls[0].directory')==''
+ assert page.evaluate('calls[1]')=='closed'
+ page.reload();expect(page.locator('#primary')).to_be_enabled()
+ organization=page.locator('.next-folder-organization select')
+ expect(organization).to_be_visible()
+ organization.select_option('custom')
+ page.locator('.next-folder-organization input').fill('../escape')
+ expect(page.locator('#primary')).to_be_disabled()
+ page.locator('.next-folder-organization input').fill('Audio')
+ expect(page.locator('#primary')).to_be_enabled()
+ expect(page.locator('.next-folder-organization p')).to_contain_text('Audio')
+ assert page.evaluate('calls.length')==0
+ page.locator('#primary').click();page.wait_for_function("calls.length===2")
+ assert page.evaluate('calls[0].directory').replace('\\','/')=='C:/Collections/Waiting/Audio'
+ assert page.evaluate('calls[0].picked')==[0]
  print('PASS native companion renderer',design,lang,page.viewport_size)
 
 if __name__=='__main__':
@@ -38,6 +64,6 @@ if __name__=='__main__':
    try:
     for design in ['original','v2']:
      for lang in ['fa','ar','de']:
-      for width,height in [(800,560),(1024,690)]:
+      for width,height in [(500,400),(660,540),(800,560),(1024,690)]:
        p=browser.new_page(viewport={'width':width,'height':height});check(p,url,design,lang);p.close()
    finally:browser.close()

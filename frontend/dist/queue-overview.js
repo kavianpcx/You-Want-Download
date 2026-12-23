@@ -110,7 +110,7 @@
      if(d.active)status='Downloading';
      else if(d.queued)status='Queued';
      else if(tim||weekly)status='Scheduled';
-     else if(d.held)status='Held';
+     else if(d.held)status='Waiting to start';
      else if(d.failed)status='Failed';
      else if(d.paused)status='Paused';
      else if(d.count&&d.count===d.done)status='Completed';

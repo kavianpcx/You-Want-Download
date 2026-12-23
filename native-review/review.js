@@ -7,7 +7,7 @@
  let directory='', busy=false,mounting=true,closed=false;
  window.addEventListener('pagehide',()=>{closed=true;},{once:true});
  const checks=[], entries=[];
- let modernGroups=[],sizeSummary=null,captureSize=0;
+ let modernGroups=[],sizeSummary=null,captureSize=0,singleDirect=false,organization=null;
  const sizeText=n=>n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB';
  const list=files.closest('section'), loading=byId('review-loading');
  const finishLoading=()=>{mounting=false;loading.remove();list.setAttribute('aria-busy','false');};
@@ -26,7 +26,7 @@
    let hidden=0;
    const search=byId('review-search')?.value.trim().toLocaleLowerCase()||'';
    for(const e of entries){
-     e.filtered=(hiding.checked&&e.kind==='page')||(navigation.checked&&e.kind==='nav')||(images.checked&&e.image);
+     e.filtered=!singleDirect&&((hiding.checked&&e.kind==='page')||(navigation.checked&&e.kind==='nav')||(images.checked&&e.image));
      e.filtered ||= Boolean(search&&!e.searchText.includes(search));
      e.row.hidden=e.filtered||Boolean(e.group?.collapsed);
      if(e.filtered)hidden++
@@ -36,7 +36,7 @@
      hidden+' link'+(hidden===1?'':'s')+' hidden'):'';
    sync();
  };
- function groupRows(target){
+ function groupRows(target,modern){
    const buckets=new Map();
    for(const item of entries){
      try {
@@ -50,12 +50,12 @@
    for(const [key,items] of buckets){
      if(items.length<2||new Set(items.map(x=>x.part)).size!==items.length)continue;
      const row=document.createElement('tr');row.className='v2-review-group';
-     const cell=row.insertCell();cell.colSpan=4;
+     const cell=row.insertCell();cell.colSpan=modern?4:5;
      const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';
      const groupTitle=document.createElement('span');groupTitle.textContent=key.slice(key.lastIndexOf('/')+1);groupTitle.title=groupTitle.textContent;
      const packageIcon=document.createElement('span');packageIcon.className='v2-review-package';packageIcon.setAttribute('aria-hidden','true');
      packageIcon.innerHTML='<svg viewBox="0 0 24 24"><path d="m3 7 9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4m-9 4v10M7.5 5l9 4"/></svg>';
-     const details=document.createElement('small');details.textContent=window.ywdNativeReviewV2.count('{n} parts',items.length);
+     const details=document.createElement('small');details.textContent=modern?window.ywdNativeReviewV2.count('{n} parts',items.length):items.length+' parts';
      const groupHead=document.createElement('div');groupHead.className='v2-review-group-head';
      label.append(box,packageIcon,groupTitle,details);
      const expand=document.createElement('button');expand.type='button';expand.className='v2-review-expand';
@@ -81,12 +81,12 @@
    const picked=entries.filter(e=>e.box.checked).length;
    const hiddenPicked=picked-visiblePicked;
    const selection=byId('selection-count');
-   if(selection)selection.textContent=(sizeSummary?'':picked+' selected')+(hiddenPicked?(sizeSummary?'':' · ')+(sizeSummary?window.ywdNativeReviewV2.count('{n} hidden selected',hiddenPicked):hiddenPicked+' hidden selected'):'');
+   if(selection)selection.textContent=(sizeSummary||singleDirect?'':picked+' selected')+(hiddenPicked?(sizeSummary?'':' · ')+(sizeSummary?window.ywdNativeReviewV2.count('{n} hidden selected',hiddenPicked):hiddenPicked+' hidden selected'):'');
    const empty=byId('review-empty');if(empty)empty.hidden=mounting||shown.length>0;
    byId('detected-count').textContent=sizeSummary?window.ywdNativeReviewV2.count(entries.length===1?'{n} link detected':'{n} links detected',entries.length):entries.length+(entries.length===1?' link detected':' links detected');
    byId('visible-count').textContent=sizeSummary?window.ywdNativeReviewV2.count(shown.length===1?'{n} link visible':'{n} links visible',shown.length):shown.length+(shown.length===1?' link visible':' links visible');
    if(sizeSummary){
-     sizeSummary.textContent=picked?(captureSize?picked+' selected · '+sizeText(captureSize):window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked)):'No links selected';
+     sizeSummary.textContent=singleDirect?'':picked?(captureSize?picked+' selected · '+sizeText(captureSize):window.ywdNativeReviewV2.count('{n} selected · {n} unknown size',picked)):'No links selected';
      sizeSummary.parentElement.dataset.selected=String(picked>0);
    }
    for(const {row,box,members} of modernGroups){
@@ -100,7 +100,8 @@
    selectVisible.indeterminate=visiblePicked>0&&visiblePicked<shown.length;
    selectVisible.checked=shown.length>0&&visiblePicked===shown.length;
    selectVisible.disabled=busy||!shown.length;
-   primary.disabled=mounting||busy||!picked||(toQueue&&!picker.value);
+   primary.disabled=mounting||busy||!picked||(toQueue&&!picker.value)||Boolean(organization&&!organization.valid());
+   organization?.setDisabled(busy);
    const actionName=toQueue?(picked===1?'Add download to queue':picked>1?`Add ${picked} downloads to queue`:'Add selected to queue'):picked===1?'Start download':picked>1?`Start ${picked} downloads`:'Start selected now';
    primary.setAttribute('aria-label',actionName);
    primary.title=actionName;
@@ -109,7 +110,7 @@
    window.ywdNativeReviewV2?.primary(actionName,busy);
    byId('start-icon').toggleAttribute('hidden',toQueue);
    byId('queue-icon').toggleAttribute('hidden',!toQueue);
-   for(const c of [folder,hiding,navigation,images,...checks,byId('capture-folder-reset')])c.disabled=busy;
+   for(const c of [folder,hiding,navigation,images,...checks,byId('capture-folder-reset'),byId('capture-browser-fallback'),byId('capture-priority'),...document.querySelectorAll('#capture-advanced input')])c.disabled=busy;
    byId('queue-options').hidden=!toQueue||!picker.value;
    queueHint.hidden=!toQueue;
    picker.disabled=busy||!toQueue||!picker.value;
@@ -122,7 +123,20 @@
    const model=await api.Review();
    const capture=Boolean(model.captureId);if(capture){captureSize=Number(model.captureLength)||0;byId('capture-priority-field').hidden=false;document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Confirm destination, queue and priority. Cancel leaves this download unstarted.'}
    if (['cinema','light','cute','black','matrix'].includes(model.theme)) document.documentElement.dataset.theme=model.theme;
+   singleDirect=model.links.length===1&&(capture||linkKind(model.links[0])==='file');
+   document.documentElement.dataset.reviewMode=singleDirect?'single':'batch';
    const modern=window.ywdNativeReviewV2?.setup(model);
+   if(singleDirect){
+     document.querySelector('.review-filters').hidden=true;
+     selectVisible.closest('label').hidden=true;
+     document.querySelector('.v2-review-toolbar')?.setAttribute('hidden','');
+     document.querySelector('.check-col').hidden=true;
+   } else if(!modern){
+     const label=document.createElement('label'), search=document.createElement('input');
+     search.id='review-search';search.type='search';search.placeholder='Search in links';
+     label.className='review-search-original';search.setAttribute('aria-label','Search in links');label.append(search);
+     document.querySelector('.review-list').prepend(label);
+   }
    if(capture){document.querySelector('header h1').textContent='Import download';document.querySelector('header p').textContent='Confirm destination, queue and priority. Cancel leaves this download unstarted.'}
    if(model.links.length>32)await yieldForPaint();
    const fragment=document.createDocumentFragment();
@@ -131,7 +145,7 @@
      const row=document.createElement('tr'), label=document.createElement('label'), box=document.createElement('input');
      const cell=(cls='')=>{const td=document.createElement('td');td.className=cls;row.append(td);return td;};
      box.type='checkbox';box.id='review-item-'+i;box.checked=model.links.length===1;box.onchange=sync;checks.push(box);
-     cell('check-col').append(box);label.htmlFor=box.id;
+     cell('check-col').append(box);if(singleDirect){box.hidden=true;box.closest('td').hidden=true;}else label.htmlFor=box.id;
      const type=document.createElement('span');type.className='type';type.setAttribute('aria-hidden','true');
      const filename=model.previewNames[i], suffix=/\.[a-z0-9]{1,10}$/i.exec(filename)?.[0]||'';
      const ext=suffix.slice(1).toLowerCase();
@@ -163,21 +177,21 @@
        badge.dataset.kind=archive?'archive':executable?'program':picture?'image':/^(mp4|mkv|mov|avi|webm|mp3|wav|flac)$/.test(ext)?'media':ext==='pdf'?'pdf':'file';
        badge.textContent=ext.toUpperCase()||'FILE';format.append(badge);
      }else format.textContent=ext.toUpperCase()||'FILE';
-     const size=cell('file-size');size.textContent='—';size.title='Size is not requested before you confirm the download.';
+     const size=cell('file-size');size.textContent='Unknown';size.title='Size is not requested before you confirm the download.';
      if(captureSize){size.textContent=sizeText(captureSize);size.title='Reported size from the anonymous download check.';}
      const link=document.createElement('span');link.className='link';link.textContent=url;link.title=url;
      cell('source-cell').append(link);
-     if(modern){
+     if(modern||singleDirect){
        if(!captureSize)size.textContent='Unknown';link.dir='ltr';link.textContent=new URL(url).hostname;file.dir='ltr';
-       const identity=document.createElement('span');identity.className='v2-review-identity';
+       const identity=document.createElement('span');identity.className=modern?'v2-review-identity':'single-review-identity';
        // Keep the source-cell node for Original; V2 displays source metadata with file identity.
        const source=link.cloneNode(true);identity.append(file,source);label.append(identity);
      }
      fragment.append(row);entries.push({row,box,kind:linkKind(url),image:picture,url,searchText:(filename+' '+url).toLocaleLowerCase()});
      if(performance.now()-sliceStart>7&&i+1<model.links.length){await yieldForPaint();if(closed)return;sliceStart=performance.now();}
    }
+   if(!singleDirect)groupRows(fragment,modern);
    if(modern){
-     groupRows(fragment);
      sizeSummary=document.querySelector('.v2-review-subtotal');
    }
    if(modern&&entries.length>40){
@@ -199,8 +213,18 @@
    if(capture)byId('capture-browser-fallback').onclick=async()=>{if(busy)return;busy=true;sync();try{await api.ReleaseCapture();await api.Close()}catch(e){feedback.textContent=String(e?.message||e);busy=false;sync()}};
    const folderLabel=byId('directory');
    const savedFolder=model.directory||'Default download folder';
+   if(singleDirect&&window.ywdFolderOrganization){
+     organization=window.ywdFolderOrganization.make(
+       ()=>directory||model.directory||'',
+       ()=>capture&&byId('capture-filename').value.trim()||model.previewNames[0]||'',
+       sync
+     );
+     document.querySelector('.review-destination .destination').after(organization.row);
+     if(capture)byId('capture-filename').addEventListener('input',()=>{organization.render();sync()});
+   }
    function paintFolder(){
      folderLabel.textContent=directory||savedFolder;
+     organization?.render();
      if(modern)folderLabel.title=directory||model.directory||'';
      if(capture){
        byId('capture-folder-reset').hidden=!directory;
@@ -224,12 +248,13 @@
    primary.onclick=()=>submit('');
    async function submit(action){
      const picked=entries.flatMap((e,i)=>e.box.checked?[i]:[]);
-     if(busy||!picked.length||(withQueue.checked&&!picker.value))return;
+     if(busy||!picked.length||(withQueue.checked&&!picker.value)||Boolean(organization&&!organization.valid()))return;
+     const targetDirectory=organization&&organization.mode.value!=='direct'?organization.value():directory;
      if(capture&&(!byId('capture-checksum').reportValidity()||!byId('capture-speed-limit').reportValidity()))return;
      if(capture&&Number(byId('capture-speed-limit').value)>0&&Number(byId('capture-speed-limit').value)<64){feedback.textContent='Use 0 or at least 64 KiB/s.';return;}
      busy=true;cancel.disabled=true;duplicate.hidden=true;feedback.textContent='';sync();
      try {
-       await api.Confirm({action:withQueue.checked?'queue':'start',picked,directory,queueId:withQueue.checked?picker.value:'',...(capture?{priority:byId('capture-priority').value,fileName:byId('capture-filename').value.trim(),sha256:byId('capture-checksum').value.trim(),speedLimitKiB:Number(byId('capture-speed-limit').value)||0}:{}),...(action?{duplicateAction:action}:{})});
+       await api.Confirm({action:withQueue.checked?'queue':'start',picked,directory:targetDirectory,queueId:withQueue.checked?picker.value:'',...(capture?{priority:byId('capture-priority').value,fileName:byId('capture-filename').value.trim(),sha256:byId('capture-checksum').value.trim(),speedLimitKiB:Number(byId('capture-speed-limit').value)||0}:{}),...(action?{duplicateAction:action}:{})});
        await api.Close();
      } catch(e) {
        const message=String(e?.message||e);
@@ -239,7 +264,7 @@
        if(!duplicate.hidden)byId('duplicate-cancel').focus();
      }
    };
-   if(modern)byId('review-search').addEventListener('input',filter);
+   byId('review-search')?.addEventListener('input',filter);
    hiding.onchange=navigation.onchange=images.onchange=filter;
    selectVisible.onchange=()=>{for(const e of visible())e.box.checked=selectVisible.checked;sync();};
    filter();

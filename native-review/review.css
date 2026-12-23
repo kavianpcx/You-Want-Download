@@ -200,3 +200,48 @@ footer>button{flex:none}
 #capture-advanced summary{cursor:pointer;font-size:12px}
 #capture-advanced label{margin-top:7px}
 #capture-advanced input{max-width:230px;min-width:0;width:54%;height:28px;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:5px;padding-inline:8px}
+
+/* A single direct download is already selected. Do not present bulk controls
+   or leave a nearly empty table. Keep a single file card, scrollable options,
+   and a fixed action footer. The confirmation still submits its exact index. */
+html[data-review-mode=single] main{
+ grid-template-rows:auto auto minmax(0,1fr) auto auto;
+}
+html[data-review-mode=single] .review-list>section{height:auto;overflow:hidden}
+html[data-review-mode=single] .files-table{min-width:0}
+html[data-review-mode=single] .files-table thead{display:none}
+html[data-review-mode=single] .files-table tbody tr{background:transparent}
+html[data-review-mode=single] .files-table td{border-block-end:0;border-inline-end:0}
+html[data-review-mode=single] .files-table td.filename-cell{width:55%;padding:12px}
+html[data-review-mode=single] .files-table td.file-format{width:56px}
+html[data-review-mode=single] .files-table td.file-size{width:85px}
+html[data-review-mode=single] .filename-label{cursor:default}
+html[data-review-mode=single] .review-options{display:block;min-height:0;overflow:auto;align-content:start}
+html[data-review-mode=single] .review-destination{align-content:start}
+html[data-review-mode=single] #capture-priority-field{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+html[data-review-mode=single] .files-table td.source-cell{overflow:hidden}
+.review-search-original{display:grid;gap:4px;padding-block-end:4px}
+.review-search-original input{background:var(--theme-input);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:5px 8px;min-width:0;width:100%;font:inherit}
+html:not([data-interface-design=v2]) .review-list:has(.review-search-original){display:grid;grid-template-rows:auto minmax(0,1fr)}
+html:not([data-interface-design=v2]) .review-search-original{padding:4px 8px;border-block-end:1px solid var(--line);font-size:12px}
+html[data-review-mode=single] .files-table .source-cell{display:none}
+html[data-review-mode=single] .files-table td.filename-cell{width:auto}
+.single-review-identity{display:grid;min-width:0;gap:2px}
+html[data-review-mode=single] #feedback:empty{display:none;min-height:0}
+html[data-review-mode=single] .review-options{scrollbar-width:thin;scrollbar-color:var(--theme-thumb) var(--theme-track)}
+/* Original's multipart group uses the compact classic table instead of V2's cards. */
+html:not([data-interface-design=v2]) .files-table .v2-review-group>td{padding:4px 8px;background:var(--theme-header,var(--panel2))}
+html:not([data-interface-design=v2]) .v2-review-group-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+html:not([data-interface-design=v2]) .v2-review-group-head label{display:flex;align-items:center;min-width:0;gap:7px;cursor:pointer}
+html:not([data-interface-design=v2]) .v2-review-group-head label>span:not(.v2-review-package){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+html:not([data-interface-design=v2]) .v2-review-group-head small{color:var(--muted);white-space:nowrap}
+html:not([data-interface-design=v2]) .v2-review-package svg,html:not([data-interface-design=v2]) .v2-review-expand svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+html:not([data-interface-design=v2]) .v2-review-expand{display:grid;place-items:center;width:27px;height:27px;padding:0}
+html:not([data-interface-design=v2]) .v2-review-expand[aria-expanded=false] svg{rotate:-90deg}
+html:not([data-interface-design=v2])[dir=rtl] .v2-review-expand[aria-expanded=false] svg{rotate:90deg}
+html:not([data-interface-design=v2]) .v2-review-member .filename-cell{padding-inline-start:15px}
+html[data-review-mode=single] .next-folder-organization{padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);display:grid;gap:6px;min-width:0}
+html[data-review-mode=single] .next-folder-organization label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+html[data-review-mode=single] .next-folder-organization label select{max-width:60%;min-width:0;padding:5px 8px}
+html[data-review-mode=single] .next-folder-organization input{width:100%;max-width:none}
+html[data-review-mode=single] .next-folder-organization p{margin:0;font:400 12px/1.35 "Segoe UI",sans-serif;overflow-wrap:anywhere;direction:ltr;unicode-bidi:isolate}

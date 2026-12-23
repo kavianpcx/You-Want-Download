@@ -219,6 +219,7 @@
   'Actions':'عملیات',
   'Scheduling help':'راهنمای زمان‌بندی',
   'Scheduled starts require the app to be open and awake.':'برای شروع زمان‌بندی‌شده، برنامه باید باز و دستگاه روشن باشد.',
+  'Saved schedule':'زمان‌بندی ذخیره شده',
   'Unsaved schedule changes':'تغییرات ذخیره نشده زمان‌بندی',
   'Choose a different stop time.':'زمان توقف دیگری انتخاب کنید.',
   'Choose at least one weekday.':'حداقل یک روز هفته را انتخاب کنید.',
