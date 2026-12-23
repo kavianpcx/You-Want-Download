@@ -1,0 +1,128 @@
+name: Independent v0.6.0 install and Linux file transfer
+on:
+  push:
+    branches: ['qa/independent-v060-release-audit']
+    paths: ['.github/workflows/independent-v060-install-transfer.yml']
+permissions:
+  contents: read
+jobs:
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify published installer, install and uninstall in disposable runner
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') {throw 'Requires disposable hosted runner'}
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          $setup=Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.0-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0/You-Want-Download-0.6.0-x64-Setup.exe' -OutFile $setup
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant() -ne '12f645198c7fef5e62df3a726953b6bd62e6419ea64ab747c189e2792d2640f5') {throw 'Setup hash mismatch'}
+          $target=Join-Path $env:RUNNER_TEMP 'YWD-independent-installer'
+          if (Test-Path $target) {throw 'Expected empty destination'}
+          $p=Start-Process $setup -ArgumentList @('/S',"/D=$target") -PassThru -Wait
+          if ($p.ExitCode -ne 0) {throw "Setup failed $($p.ExitCode)"}
+          $app=Join-Path $target 'You-Want-Download.exe'
+          $un=Join-Path $target 'Uninstall.exe'
+          if (!(Test-Path $app) -or !(Test-Path $un)) {throw 'Installer output missing'}
+          $digest=(Get-FileHash $app -Algorithm SHA256).Hash.ToLowerInvariant()
+          @{install_exit=$p.ExitCode;installed_sha=$digest;expected_portable_sha='5deb891f92897823ece70aaa52565c0c7a80d300f959cedcf8bbd64f833f4fe2';version=(Get-Item $app).VersionInfo.ProductVersion} | ConvertTo-Json | Set-Content evidence/install.json
+          $sentinel=Join-Path $target 'owner-unrelated.txt'
+          'preserve this file' | Set-Content $sentinel
+          $q=Start-Process $un -ArgumentList '/S' -Wait -PassThru
+          if ($q.ExitCode -ne 0) {throw "Uninstaller failed $($q.ExitCode)"}
+          $limit=(Get-Date).AddSeconds(30)
+          while ((Test-Path $app) -and (Get-Date) -lt $limit) {Start-Sleep -Seconds 1}
+          @{uninstall_exit=$q.ExitCode;app_removed=!(Test-Path $app);unrelated_file_preserved=(Test-Path $sentinel)} | ConvertTo-Json | Set-Content evidence/uninstall.json
+          if (Test-Path $app) {throw 'App not removed'}
+          if (!(Test-Path $sentinel)) {throw 'Unrelated file not preserved'}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-v060-installer
+          path: evidence
+          if-no-files-found: warn
+          retention-days: 7
+  linux-transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Install exact published package and input automation
+        run: |
+          set -euxo pipefail
+          mkdir -p evidence
+          curl -fL --retry 2 https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.0/You-Want-Download-0.6.0-linux-amd64.deb -o app.deb
+          echo '1d9b8f4628a6e3b0e0c968abf3741803a9fde53a586eebe738ad31158d504c5e  app.deb' | sha256sum -c
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool imagemagick openbox tesseract-ocr ./app.deb
+      - name: Actual Linux UI direct file transfer with independent digest
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/ywd-fresh-transfer"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+          mkdir -p "$HOME/Downloads" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_CACHE_HOME" fixture
+          python -c "from pathlib import Path; Path('fixture/audit-direct.bin').write_bytes(bytes(range(256))*4096)"
+          sha256sum fixture/audit-direct.bin | tee evidence/reference.txt
+          python -m http.server 18743 --bind 127.0.0.1 --directory fixture > evidence/http.log 2>&1 &
+          server=$!
+          trap "kill $server 2>/dev/null || true" EXIT
+          cat > click-start.py <<'PY'
+          import csv,subprocess
+          from pathlib import Path
+          image='evidence/linux-before-confirm.png'
+          output=subprocess.check_output(['tesseract',image,'stdout','tsv'],stderr=subprocess.DEVNULL,text=True)
+          rows=list(csv.DictReader(output.splitlines(),delimiter='\t'))
+          candidates=[r for r in rows if r.get('text','').strip().lower()=='start']
+          # Identify the visible "Start selected now" button on the same OCR line.
+          for r in candidates:
+              line=[s for s in rows if all(s.get(k)==r.get(k) for k in ('block_num','par_num','line_num'))]
+              words=' '.join(s.get('text','') for s in line).lower()
+              if 'selected' in words and 'now' in words:
+                  x=int(r['left'])+int(r['width'])//2
+                  y=int(r['top'])+int(r['height'])//2
+                  subprocess.check_call(['xdotool','mousemove',str(x),str(y),'click','1'])
+                  print('Clicked visible Start selected now',x,y)
+                  break
+          else:
+              Path('evidence/ocr.txt').write_text(output)
+              raise SystemExit('Automation could not locate Start selected now; not a product failure without screenshot review')
+          PY
+          xvfb-run -a -s '-screen 0 1440x900x24' bash -c '
+            set -eu
+            openbox > evidence/window-manager.log 2>&1 &
+            you-want-download > evidence/app.log 2>&1 &
+            app=$!
+            trap "kill $app 2>/dev/null || true" EXIT
+            for i in $(seq 1 50); do
+              kill -0 "$app"
+              win=$(xdotool search --onlyvisible --name "You Want Download" 2>/dev/null | head -n1 || true)
+              [ -n "$win" ] && break
+              sleep 1
+            done
+            test -n "$win"
+            xdotool windowactivate --sync "$win"
+            sleep 3
+            xdotool key ctrl+n
+            sleep 2
+            xdotool type --clearmodifiers "http://127.0.0.1:18743/audit-direct.bin"
+            sleep 3
+            import -window root evidence/linux-before-confirm.png
+            python click-start.py
+            for i in $(seq 1 45); do
+              [ -f "$HOME/Downloads/audit-direct.bin" ] && cmp -s fixture/audit-direct.bin "$HOME/Downloads/audit-direct.bin" && break
+              sleep 1
+            done
+            import -window root evidence/linux-after-download.png
+            test -f "$HOME/Downloads/audit-direct.bin"
+            cmp fixture/audit-direct.bin "$HOME/Downloads/audit-direct.bin"
+            sha256sum "$HOME/Downloads/audit-direct.bin" | tee evidence/actual.txt
+            find "$HOME/Downloads" -maxdepth 2 -type f -printf "%f %s bytes\n" > evidence/download-directory.txt
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: independent-v060-linux-transfer
+          path: evidence
+          if-no-files-found: warn
+          retention-days: 7
