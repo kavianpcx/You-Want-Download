@@ -37,9 +37,11 @@ def run(exe,out):
             evidence=out/interface;evidence.mkdir(exist_ok=True)
             manifest=NativeManifest(evidence/'CAPTURE-MANIFEST.json',exe,'Exact uninstrumented V0.6.0 Windows portable: real native UIA; isolated fixture')
             with tempfile.TemporaryDirectory(prefix='ywd-next-native-',ignore_cleanup_errors=True) as scratch:
-                profile=Path(scratch);cfg,names=install_fixture(profile)
+                profile=Path(scratch);cfg,created_names=install_fixture(profile)
+                fixture_names=tuple(created_names)
                 (cfg/'interface-design').write_text(interface+'\n',encoding='ascii')
                 db=cfg/'downloads.json';initial=json.loads(db.read_text())
+                assert fixture_names==tuple(item['fileName'] for item in initial['items'])
                 initial['settings']['speedLimitKiB']=512
                 db.write_text(json.dumps(initial),encoding='utf-8')
                 # Genuine sidecar fixture, same production schema. Only references to held
@@ -236,7 +238,7 @@ def run(exe,out):
                     nav('Collections');click(w,'New collection',('Button',),False,8)
                     enter('Name','Fixture documents');click(w,'Save collection',('Button',),False,8)
                     pick(w,'View downloads: Fixture documents',('Button',),False,8);shot('created-collection');case['collection_create']='pass'
-                    for title,filename,case_id in [('Fixture tag',names[0],'tag_view'),('Fixture category',names[1],'category_view')]:
+                    for title,filename,case_id in [('Fixture tag',fixture_names[0],'tag_view'),('Fixture category',fixture_names[1],'category_view')]:
                         entry=control('View downloads: '+title,('Button',));scope=entry.parent();assert not any(c.window_text().startswith('Manage collection: ') and c.is_visible() for c in descendants(scope)),'Built-in named view offers collection management'
                         act('View downloads: '+title);text_found(title);text_found('Collection: '+title,prefix=True)
                         # WebView2 can flatten table-cell static text into the
@@ -246,7 +248,7 @@ def run(exe,out):
                         # fixture rows, rather than only the collection title.
                         try:
                             control('Select '+filename,('CheckBox',))
-                            for other in names:
+                            for other in fixture_names:
                                 if other!=filename:
                                     assert not any(c.window_text()=='Select '+other and c.is_visible()
                                                    for c in descendants(w,control_type='CheckBox')), 'Unexpected file in filtered collection: '+other
@@ -264,7 +266,7 @@ def run(exe,out):
                     shot('virtual-large-files-empty')
                     try:
                         control('No downloads match this collection',('Heading','Text'))
-                        for name in names:
+                        for name in fixture_names:
                             assert not any(c.window_text()=='Select '+name and c.is_visible()
                                            for c in descendants(w,control_type='CheckBox')), 'Unexpected file in empty virtual collection: '+name
                     except Exception:
@@ -304,8 +306,8 @@ def run(exe,out):
                     # children; both must still identify the actual cap source.
                     reason=text_found('Limited by:',prefix=True)
                     reason_scope=reason.parent()
-                    names=' '.join(c.window_text() for c in [reason,reason_scope]+descendants(reason_scope))
-                    assert 'Configured limit' in names,names
+                    reason_text=' '.join(c.window_text() for c in [reason,reason_scope]+descendants(reason_scope))
+                    assert 'Configured limit' in reason_text,reason_text
                     shot('network-traffic-profiles');verify_held();case['traffic_profiles']='pass'
                     # Real timed-ceiling control persists the selected local-clock
                     # interval; held transfers must stay held. Pacing is separately
@@ -341,8 +343,8 @@ def run(exe,out):
                         raise
                     text_found('64 KiB/s')
                     reason=text_found('Limited by:',prefix=True);reason_scope=reason.parent()
-                    names=' '.join(c.window_text() for c in [reason,reason_scope]+descendants(reason_scope))
-                    assert 'Timed ceiling' in names,names
+                    reason_text=' '.join(c.window_text() for c in [reason,reason_scope]+descendants(reason_scope))
+                    assert 'Timed ceiling' in reason_text,reason_text
                     shot('network-balanced-timed-effective')
                     verify_held();case['effective_timed_cap_reason']='pass';nav('Collections')
                     # Change traffic mode through the actual status selector and verify its persisted state later.
@@ -375,7 +377,10 @@ def run(exe,out):
                         # control at compact widths. Activate the actual file
                         # cell, not its checkbox; verify the exact inspector
                         # subject, never an arbitrary visible Close button.
-                        expected_subject='Download details '+names[0]
+                        sample=next(i for i in initial['items'] if i['id']=='compact-proof-1')
+                        assert sample['fileName']==fixture_names[0]
+                        selected_name='Select '+sample['fileName']
+                        expected_subject='Download details '+sample['fileName']
                         def inspector_region():
                             def scan():
                                 for candidate in descendants(w):
@@ -386,9 +391,29 @@ def run(exe,out):
                                 return None
                             return read_uia(scan)
                         try:
-                            row=control('Select '+names[0],('DataItem',),prefix=True)
-                            checkbox=pick(w,'Select '+names[0],('CheckBox',),False,8)
-                            rect=row.rectangle();checkrect=checkbox.rectangle()
+                            checkbox=pick(w,selected_name,('CheckBox',),False,8)
+                            checkrect=checkbox.rectangle()
+                            def exact_cell():
+                                # The failed P9 artifact exposes both an
+                                # outer DataItem row and inner file cell with
+                                # the exact checkbox name prefix. Pick the
+                                # smallest unique real cell containing this
+                                # checkbox, never another download's row.
+                                candidates=[]
+                                for node in descendants(w,control_type='DataItem'):
+                                    if not node.is_visible() or not node.window_text().startswith(selected_name+' '):continue
+                                    r=node.rectangle()
+                                    if r.left<=checkrect.left<checkrect.right<=r.right and r.top<=checkrect.top<checkrect.bottom<=r.bottom:
+                                        # Geometry ties the exact accessible
+                                        # checkbox to the named cell even on
+                                        # WebView versions that flatten the
+                                        # checkbox's nested parent wrapper.
+                                        candidates.append((r.width()*r.height(),node))
+                                candidates.sort(key=lambda item:item[0])
+                                if not candidates or len(candidates)>1 and candidates[0][0]==candidates[1][0]:return None
+                                return candidates[0][1]
+                            row=wait(lambda:read_uia(exact_cell),'Exact native file cell missing: '+selected_name,8)
+                            rect=row.rectangle()
                             assert rect.width()>120 and rect.left<=checkrect.left<checkrect.right<=rect.right, 'Exact file cell does not contain expected checkbox'
                             click_x=110
                             assert rect.left+click_x>checkrect.right and rect.left+click_x<rect.right, 'File activation point overlaps selection checkbox'
@@ -397,12 +422,11 @@ def run(exe,out):
                             row.click_input(coords=(click_x,max(4,rect.height()//2)))
                             details=wait(inspector_region,'Exact compact inspector did not open: '+expected_subject,12)
                             shot('premium-compact-details-inspector')
-                            sample=next(i for i in initial['items'] if i['fileName']==names[0])
                             copies={'Copy filename':sample['fileName'],'Copy folder path':sample['directory'],'Copy source URL':sample.get('mirrorUrl') or sample['url']}
                             for label,value in copies.items():
                                 # Set a different sentinel first, then click the exact named action
                                 # in the inspector and verify actual Unicode clipboard readback.
-                                clipboard(w,'P8 sentinel that differs from every copied target')
+                                clipboard(w,'QA sentinel that differs from every copied target')
                                 act(label,scope=details)
                                 def copied_value():
                                     try:
@@ -411,6 +435,8 @@ def run(exe,out):
                                         finally:win32clipboard.CloseClipboard()
                                     except Exception:return False
                                 wait(copied_value,'Native inspector copy target did not match '+label,6)
+                            case['compact_inspector_target_id']=sample['id']
+                            case['compact_inspector_target_file']=sample['fileName']
                             case['compact_inspector_exact_clipboard_targets']=list(copies)
                             close=pick(details,'Close details',('Button',),False,5);close.click_input()
                             wait(lambda:not inspector_region(),'Exact compact inspector did not dismiss',8)

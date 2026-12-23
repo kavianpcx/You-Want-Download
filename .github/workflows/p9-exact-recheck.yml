@@ -1,0 +1,121 @@
+name: P9 exact-byte focused QA recovery (no publication)
+on:
+  push:
+    branches: ['qa/ywd-v062-p9-exact-recheck']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    name: Exact packaged native UI evidence (${{ matrix.lane }})
+    runs-on: windows-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [next]
+    env:
+      VERSION: 0.6.2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: release
+          run-id: 51400696073
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the exact same-run candidate receipt
+        shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.2 c9df87418de1e0e231c9539b298879ef79497528 51400696073
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect candidate bytes' }
+      - name: Prepare exact portable for native QA
+        id: nova-native-ready
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force nova-native/exact,nova-native/evidence | Out-Null
+          $exe = 'nova-native/exact/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item "release/You-Want-Download-$env:VERSION-Portable.exe" $exe
+          $sum = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sum  YWD-Premium-V2-Portable-QA.exe" | Set-Content -Encoding ascii nova-native/exact/SHA256SUMS.txt
+          if ($sum -ne "a6f6d4bda77c520f95e097ecf36be6c8c78e8c9f4f2fb7bfbedf9d75a6dd9ff9") { throw "P9 portable hash mismatch" }
+          "c9df87418de1e0e231c9539b298879ef79497528" | Set-Content -Encoding ascii nova-native/exact/COMMIT.txt
+          Add-Content -Path $env:GITHUB_ENV -Value "CANDIDATE=c9df87418de1e0e231c9539b298879ef79497528"
+          Add-Content -Path $env:GITHUB_ENV -Value "EXPECTED_PORTABLE=$sum"
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 playwright==1.51.0 websocket-client
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency installation failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Could not provision isolated headed Chromium' }
+          Expand-Archive -Path "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip" -DestinationPath nova-native/extension-dist
+      - name: Verify next-generation native workflows in both interfaces
+        if: ${{ !cancelled() && steps.nova-native-ready.outcome == 'success' && matrix.lane == 'next' }}
+        shell: pwsh
+        run: |
+          ./tests/nova_windows_isolated_native.ps1 -Executable nova-native/exact/YWD-Premium-V2-Portable-QA.exe -Run {
+            python tests/windows_next_generation_qa.py nova-native/exact/YWD-Premium-V2-Portable-QA.exe --out nova-native/evidence/Next-Generation
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p9-recheck-native-${{ matrix.lane }}
+          path: nova-native/evidence/
+          if-no-files-found: warn
+          retention-days: 7
+  interactive-lifecycle:
+    name: Exact candidate installer, rollback, v0.6.1 upgrade, protected cleanup
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: candidate-distribution
+          run-id: 51400696073
+          github-token: ${{ github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Provision installer QA
+        shell: pwsh
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependencies failed' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            Add-Content -Path $env:GITHUB_PATH -Value "$env:ChocolateyInstall\bin"
+          }
+      - name: Verify the public v0.6.1 baseline and run real exact candidate lifecycle
+        shell: pwsh
+        env:
+          YWD_QA_BASELINE: 0.6.1
+          YWD_QA_CANDIDATE_VERSION: 0.6.2
+          PYTHONUTF8: '1'
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.2 c9df87418de1e0e231c9539b298879ef79497528 51400696073
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.1-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.1/You-Want-Download-0.6.1-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '409cec0343f5918d529e86f5d5a28ea7493cdb36da9222d6ce8ad6cf3048f644' -or (Get-Item $baseline).Length -ne 7308644) { throw 'Published .1 baseline changed or unavailable' }
+          python tests/windows_nova_installer_lifecycle.py --baseline $baseline --setup candidate-distribution/You-Want-Download-0.6.2-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.2-Portable.exe --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Native installer lifecycle failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-p9-recheck-installer-lifecycle
+          path: evidence
+          if-no-files-found: warn
