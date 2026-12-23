@@ -441,8 +441,36 @@ def assert_collection_geometry(w,app,label,n,page_count,focused=None,language='e
     for y in (t+2,(t+b)//2,b-3):
         chain=hit_ancestry(x,y)
         matches=[a for a in chain if re.search(r'(?:^|[^0-9])QA track '+str(last['ordinal']).zfill(4)+r'(?:[^0-9]|$)',a['name'])]
-        assert matches,(label,'UIA actual screen hit did not belong to last fully visible row',last,x,y,chain)
-        hits.append({'point':[x,y],'ancestry':chain})
+        if matches:
+            hits.append({'point':[x,y],'ancestry':chain,'method':'exact native AX ancestry'})
+            continue
+        # WebView2 FromPoint sometimes returns the exact list for blank
+        # padding inside the title's visible button. AX alone is insufficient.
+        # Prove actual pointer activation at precisely the same pixel without
+        # changing page, selection, admission, or member geometry.
+        assert chain and chain[0]['name'] in L and chain[0]['type']=='List' and tuple(chain[0]['bounds'])==tuple(raw_list),(label,'Unexpected actual hit',last,x,y,chain)
+        assert not any(a['type'] in ('Button','CheckBox','Edit','RadioButton','Hyperlink','ListItem') or a['name'] in P or a['name'] in F for a in chain),(label,'Hit intercepted by interactive control',chain)
+        def snapshot():
+            return read_uia(lambda:({
+                'checks':sorted((c.window_text(),c.get_toggle_state()) for c in w.descendants(control_type='CheckBox') if 'QA track ' in c.window_text()),
+                'summary':sorted(set(c.window_text() for c in w.descendants() if c.element_info.control_type in TEXT and (' selected ·' in c.window_text() or 'انتخاب‌شده' in c.window_text()) and (' of ' in c.window_text() or ' از ' in c.window_text()))),
+                'pages':sorted(set(c.window_text() for c in w.descendants() if re.search(r'Page [0-9]+ of [0-9]+|صفحه +[۰-۹0-9,٬]+ +از +[۰-۹0-9,٬]+',c.window_text())))
+            }))
+        before=snapshot();assert before['checks'] and before['pages'],(label,before)
+        target_label=last['name']
+        sentinel=find_named_geometry(w,('Previous page','صفحه قبل','قبلی'),('Button',));assert sentinel and sentinel.is_enabled()
+        focus_native(w,sentinel.window_text(),('Button',),12)
+        actual=wait(lambda:scan(w,lambda c:c.element_info.control_type=='Button' and c.window_text()==target_label),'Actual last identity no longer visible after focus move',8)
+        assert not actual.element_info.element.CurrentHasKeyboardFocus
+        assert box(actual)==tuple(last['bounds']),(label,'Pointer target moved',box(actual),last['bounds'])
+        assert box(find_named_geometry(w,P,('Group','Pane','Custom','ToolBar')))==pb
+        assert snapshot()==before
+        mouse.click(coords=(x,y))
+        focused_actual=wait(lambda:scan(w,lambda c:c.element_info.control_type=='Button' and c.window_text()==target_label and c.element_info.element.CurrentHasKeyboardFocus),'Physical click in title padding did not focus exact target',8)
+        assert box(focused_actual)==tuple(last['bounds']),(label,'Clicked row moved unexpectedly',box(focused_actual))
+        assert snapshot()==before,(label,'Physical row-body click changed selection or page',before,snapshot())
+        app.no_jobs()
+        hits.append({'point':[x,y],'ancestry':chain,'method':'actual native pointer click independently proved target focus','focused_target':target_label,'selection_and_page_unchanged':True})
     app.trace.append({'collection_geometry':{'state':label,'language':language,'window':frame,'raw_list_viewport':raw_list,'list_viewport':lb,'pager':pb,'native_shared_boundary_overlap':seam,'verified_noninteractive_seam_hits':seam_hits,
          'footer_review_button':fb,'page_controls':pager_controls,'expected_page_count':page_count,'visible_row_title_targets':rows,'visible_row_planes':row_planes,
          'last_fully_visible_row':last['ordinal'],'three_real_screen_hit_tests':hits,'focused_ordinal':focused,
