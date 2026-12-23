@@ -96,6 +96,10 @@
   const retryHint='Open You Want Download, then click the logo to retry.';
   const filePath = /\.(?:7z|apk|avi|avif|bin|bmp|bz2|deb|dmg|doc|docx|epub|exe|flac|gif|gz|heic|ico|iso|jpe?g|m4a|m4v|mkv|mov|mp3|mp4|msi|msix|odp|ods|odt|ogg|pdf|png|ppt|pptx|rar|rpm|srt|tar|tgz|tiff?|vtt|wav|webm|webp|xls|xlsx|xz|zip|zst)$/i;
   const splitArchive=/\.(?:7z|zip|rar)\.\d{3}$/i;
+  // Ogg video is supported by desktop intake, including Commons File description
+  // pages ending in .ogv. Admit it only to user-selected review; never widen
+  // the direct-click capture gate or guess that the URL is a payload.
+  const selectedReviewMediaPath=/\.ogv$/i;
   // Validate in the worker as well, at the trust boundary before native messaging.
   function candidate(url) {
     try {
@@ -115,7 +119,7 @@
     function add(url, explicit=false, anchor=null) {
       if(!candidate(url))return;
       const parsed=new URL(url);
-      if(!explicit&&!filePath.test(parsed.pathname)&&!splitArchive.test(parsed.pathname))return;
+      if(!explicit&&!filePath.test(parsed.pathname)&&!splitArchive.test(parsed.pathname)&&!selectedReviewMediaPath.test(parsed.pathname))return;
       parsed.hash=''; // fragments are not sent in an HTTP download request
       if(!found.has(parsed.href)){
         found.set(parsed.href,url);

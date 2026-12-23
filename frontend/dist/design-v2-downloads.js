@@ -986,11 +986,11 @@
   showDetailsV2();syncCompactInspector();
  };
  renderCounts=function(){
-   originalRenderCounts();
+   const counts=originalRenderCounts();
    pauseAll.disabled=sourcePause.disabled;
    resumeAll.disabled=sourceResume.disabled;
    const waiting=typeof historyPending==='function'&&historyPending();
-   const counts=Object.fromEntries(['all','downloading','queued','completed','error','paused'].map(s=>[s,count(s)])), active=blankTotals();let activeCount=0;
+   const active=blankTotals();let activeCount=0;
   for(const item of state.items){
    if(activeTransfer(item)){activeCount++;accumulate(active,item);}
   }

@@ -53,6 +53,7 @@ jobs:
           python tests/next_generation_ui.py
           python tests/v061_browser_polish.py
           python tests/v061_settings_polish.py
+          python tests/v061_folder_select_ui.py
           python tests/v061_collections_rules_ui.py
           python tests/v061_queue_tab_ui.py
           python tests/v061_queue_theme_ui.py
@@ -71,6 +72,7 @@ jobs:
           python tests/next_design_field_affordance.py
           python tests/next_design_modal_affordance.py
           python tests/next_startup_collection_calls.py
+          python tests/v061_count_microbench.py
           python tests/test_native_uia_retry.py
           python tests/test_native_browser_focus.py
           python tests/next_design_queue_footer.py

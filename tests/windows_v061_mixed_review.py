@@ -5,6 +5,7 @@ payload GET is allowed before explicit confirmation; independent digest receipts
 check the real final output. Further source/playlist/browser coverage is separate.
 """
 import argparse
+from contextlib import contextmanager
 import ctypes
 from hashlib import sha256, sha1
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -74,6 +75,18 @@ class Fixture(BaseHTTPRequestHandler):
             except OSError:pass
 
 
+@contextmanager
+def running_fixture():
+    with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
+        server.state_lock=Lock();server.events=[]
+        thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+        try:yield server
+        finally:
+            # Stop the serve_forever select loop before context-manager close
+            # releases the listener (Windows otherwise reports WinError 10038).
+            server.shutdown();thread.join(timeout=5)
+
+
 def assert_no_admission(db,download,server):
     assert read_shared_json(db)['items']==[],'Review or cancellation created an unconfirmed download record'
     assert not list(download.iterdir()),'Review or cancellation created an unconfirmed file or folder'
@@ -117,8 +130,7 @@ def run(exe,out):
     taskbar=user32.FindWindowW('Shell_TrayWnd',None);hide=bool(taskbar and user32.IsWindowVisible(taskbar))
     if hide:user32.ShowWindow(taskbar,0)
     try:
-        with tempfile.TemporaryDirectory(prefix='ywd-v061-mixed-',ignore_cleanup_errors=True) as outer, ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
-            server.state_lock=Lock();server.events=[];Thread(target=server.serve_forever,daemon=True).start()
+        with tempfile.TemporaryDirectory(prefix='ywd-v061-mixed-',ignore_cleanup_errors=True) as outer, running_fixture() as server:
             origin=f'http://127.0.0.1:{server.server_port}'
             entries=[origin+'/archive.zip',PAGE,origin+'/tone.wav',UNAVAILABLE,'ftp://invalid.example/not-a-download',origin+'/archive.zip',origin+'/signed.zip?token=qa-fixture-a',origin+'/signed.zip?token=qa-fixture-b']
             for interface in ('original','v2'):
@@ -174,9 +186,30 @@ def run(exe,out):
                         assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==0
                         activate('Select all reviewed available')
                         assert native_control(w,'Select '+origin+'/archive.zip',('CheckBox',)).get_toggle_state()==1
-                        quality=native_control(w,'Common quality',('ComboBox','Button'));quality.click_input();time.sleep(.12)
-                        send_keys('{END}{ENTER}',pause=.12)
+                        # The V2 review has a sticky footer: a UIA rectangle can
+                        # belong to a clipped select while its centre is covered
+                        # by that footer. Use the existing verified native focus
+                        # helper, not an unverified pointer coordinate. Alt+Down
+                        # opens the focused HTML select; Original is the last
+                        # common-quality option. The actual preview below proves
+                        # that keyboard selection took effect before admission.
+                        focus_native(w,'Common quality',('ComboBox','Button'))
+                        send_keys('%{DOWN}{END}{ENTER}',pause=.15)
                         activate('Preview selected formats')
+                        focus_native(w,'Start 5 downloads',timeout=40)
+                        assert_no_admission(db,download,server);assert not list(other.iterdir())
+                        # Read the real rendered plan, not just its start count.
+                        # The preview lives below the scrollable settings. Wheel
+                        # only inside the modal until the actual output line is
+                        # exposed; no guessed control click, no DOM injection.
+                        deadline=time.monotonic()+12;planned=None
+                        while time.monotonic()<deadline:
+                            planned=element_visible(w,'Big buck bunny ecu.ogv · ',('Text','DataItem','Group'),True)
+                            if planned is not None:break
+                            frame=w.rectangle();mouse.scroll(coords=(frame.left+frame.width()//2,frame.top+frame.height()*2//3),wheel_dist=-4);time.sleep(.25)
+                        assert planned is not None,'Explicit Original selection not proven: the native preview does not expose the publisher OGV output; refusing admission'
+                        case['planned_media_output']=planned.window_text()
+                        shot('02a-original-output-preview')
                         focus_native(w,'Start 5 downloads',timeout=40)
                         assert_no_admission(db,download,server);assert not list(other.iterdir());shot('02-final-confirmation')
                         focus_native(w,'Start 5 downloads');send_keys('{ENTER}',pause=.12)
@@ -190,7 +223,9 @@ def run(exe,out):
                             return None
                         rows=wait(complete,'Five independently selected jobs did not finish',100)
                         assert all(len(sample)<=5 for sample in trace),'Transient duplicate history rows'
-                        case['actual_outputs']=verify_outputs(rows,origin,other);case['transitions']=trace
+                        case['transitions']=trace
+                        case['observed_output_rows']=[{'url':row['url'],'filename':Path(row['target']).name,'status':row['status']} for row in rows]
+                        case['actual_outputs']=verify_outputs(rows,origin,other)
                         assert not list(download.iterdir()),'Explicit destination overridden'
                         activate('Back to links');send_keys('{ESC}',pause=.12)
                         wait(lambda:element_visible(w,'Add URL',('Button',)) and not element_visible(w,'Paste links',('Edit',)),'Review did not close after completion',8)

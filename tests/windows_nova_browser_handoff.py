@@ -25,6 +25,8 @@ import win32con
 from windows_design_v2_qa import click, pick, screen_mode, wait
 from windows_portable_capture import NativeManifest, record_region, require_expected_receipt, write_json
 from windows_next_mediajobs_qa import read_shared_json
+from windows_next_wikimedia_qa import element_visible, focus_native, native_control
+from native_uia_retry import read_uia
 from pywinauto.keyboard import send_keys
 from next_browser_capture_fixture import CAPTURE_HOST, CAPTURE_ORIGIN, start_fixture, exercise_capture
 
@@ -419,29 +421,61 @@ def run(exe,helper,source,out,extension):
                         chrome=display('mixed');local_marker=page.locator(f'[{ATTR}="selection"]');page.keyboard.press('Control+a');local_marker.wait_for(state='visible',timeout=8000)
                         observed_mixed_downloads=[]
                         page.on('download',lambda dl:observed_mixed_downloads.append(dl.url))
-                        wait(lambda:any(node.get('name',{}).get('value')=='Review 2 selected download links in You Want Download' and
-                            node.get('role',{}).get('value')=='button' and not node.get('ignored')
-                            for node in accessibility.send('Accessibility.getFullAXTree')['nodes']),
-                            'Mixed selection does not report two eligible links',8)
+                        def toolbar_labels():
+                            return [node.get('name',{}).get('value','') for node in accessibility.send('Accessibility.getFullAXTree')['nodes']
+                                if node.get('role',{}).get('value')=='button' and not node.get('ignored')]
+                        try:
+                            wait(lambda:'Review 2 selected download links in You Want Download' in toolbar_labels(),
+                                'Mixed selection does not report two eligible links',8)
+                        except AssertionError:
+                            report.setdefault('mixed_browser_diagnostics',{})[interface]={'toolbar_review_labels':[x for x in toolbar_labels() if 'download' in x.lower()],'selected_fixture_text':page.evaluate('getSelection().toString()')}
+                            chrome_capture(chrome,f'browser-mixed-selection-failure-{interface}','light')
+                            raise
+                        chrome_capture(chrome,f'browser-mixed-two-link-selection-{interface}','light')
+                        manifest.flush()
                         mixed_box=local_marker.bounding_box();assert mixed_box
                         page.mouse.click(mixed_box['x']+16,mixed_box['y']+min(20,mixed_box['height']/2))
                         wait(lambda:not ctypes.windll.user32.IsIconic(ctypes.c_void_p(main.handle)), 'Mixed browser handoff did not restore the main native review',10)
+                        # Browser imports intentionally start unchecked. Wait for actual
+                        # classification to finish and focus/scroll the real native controls.
                         main.set_focus()
-                        selection=pick(main,'Select all visible',('CheckBox',),False,15)
-                        if selection.get_toggle_state()!=1:selection.click_input()
-                        assert selection.get_toggle_state()==1,'Mixed browser draft did not select both visible links'
-                        mixed=pick(main,'Review files and media',('Button',),False,25)
-                        assert mixed.is_enabled(),'Mixed native draft not actionable'
+                        def enabled_visible(label, kinds=('CheckBox',)):
+                            c=element_visible(main,label,kinds)
+                            return c if c is not None and c.is_enabled() else None
+                        wait(lambda:enabled_visible('Select link 1') and enabled_visible('Select link 2'),
+                            'The two mixed browser draft rows did not become selectable',20)
+                        row_labels=('Select link 1','Select link 2')
+                        assert all(element_visible(main,label,('CheckBox',)).get_toggle_state()==0 for label in row_labels),'Browser review did not begin with both rows unchecked'
+                        selector=focus_native(main,'Select all visible',('CheckBox',),20)
+                        assert selector.get_toggle_state()==0
+                        send_keys('{SPACE}',pause=.12)
+                        def rows_checked():
+                            return all((c:=element_visible(main,label,('CheckBox',))) is not None and c.get_toggle_state()==1 for label in row_labels)
+                        wait(rows_checked,'Mixed browser draft did not select both visible links',8)
+                        wait(lambda:enabled_visible('Review files and media',('Button',)),'Mixed native draft not actionable',20)
                         assert not any(w.is_visible() for w in desktop.windows(title=REVIEW)),'Mixed review opened a separate child workflow'
                         assert [r['id'] for r in read_shared_json(config/'downloads.json')['items']]==before_ids,'Browser mixed link review created a transfer without confirmation'
-                        mixed.click_input()
-                        pick(main,'Back to links',('Button',),False,15)
-                        pick(main,'Files',('Text','Group','Heading'),False,15)
-                        pick(main,'Media',('Text','Group','Heading'),False,15)
+                        # Use actual focused keyboard activation; clicking a stale UIA rectangle
+                        # after scroll/re-layout can hit the wrong button on WebView2.
+                        focus_native(main,'Review files and media',('Button',),20);send_keys('{ENTER}',pause=.12)
+                        native_control(main,'Back to links',('Button',),20)
+                        native_control(main,'Files',('Text','Group','Heading'),20)
+                        native_control(main,'Media',('Text','Group','Heading'),20)
+                        def review_summary():
+                            # Resolution can report unavailable; require two reviewed identities
+                            # and terminal review state, never assert universal source support.
+                            return read_uia(lambda:next((c.window_text() for c in main.descendants()
+                                if c.is_visible() and 'of 2 reviewed' in c.window_text() and c.window_text().strip().endswith(' · review')),None))
+                        summary=wait(review_summary,'Mixed grouped review did not settle with two identities',60)
+                        report.setdefault('mixed_group_review',{})[interface]=summary
+                        assert [r['id'] for r in read_shared_json(config/'downloads.json')['items']]==before_ids,'Mixed preview started a transfer'
+                        focus_native(main,'Back to links',('Button',),20)
                         image=out/f'native-mixed-handoff-review-{interface}.png';main.capture_as_image().save(image)
-                        manifest.add_window(image,main,f'native-mixed-handoff-review-{interface}','classic','en')
-                        click(main,'Back to links');main.set_focus();send_keys('{ESC}',pause=.12)
-                        wait(lambda:not any(c.is_visible() and c.window_text()=='Review files and media' for c in main.descendants(control_type='Button')),'Cancelled mixed browser review did not dismiss',10)
+                        manifest.add_window(image,main,f'native-mixed-handoff-review-{interface}','classic','en');manifest.flush()
+                        focus_native(main,'Back to links',('Button',),20);send_keys('{ENTER}',pause=.12)
+                        wait(rows_checked,'Returning to links did not preserve the two browser selections',10)
+                        focus_native(main,'Close Add URLs',('Button',),15);send_keys('{ENTER}',pause=.12)
+                        wait(lambda:not element_visible(main,'Close Add URLs',('Button',)),'Cancelled mixed browser review did not dismiss',10)
                         assert [r['id'] for r in read_shared_json(config/'downloads.json')['items']]==before_ids,'Cancelled mixed browser review admitted a transfer'
                         assert len(context.pages)==1,'Browser mixed review opened an intermediate tab'
                         assert not observed_mixed_downloads,'Unconfirmed mixed review produced a browser-owned download'

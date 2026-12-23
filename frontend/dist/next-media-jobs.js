@@ -190,15 +190,19 @@
   const before=[...suppressedChildren].sort().join('|'),beforeCount=historyCards.size;
   const beforeStates=historySection.dataset.states||'';
   suppressedChildren=new Set();
-  const rawByID=new Map(state.items.map(i=>[i.id,i]));
+  // Ordinary-only histories need no index; build it only if a verified
+  // media source could actually reference an engine record.
+  let rawByID=null;
   const verifiedByParent=new Map();
   // Manager-provided child state exists only after verifying protected
   // identity, size, target and directory; corroborate identity in raw bridge.
   for(const j of jobs){
    const verified=[];
    for(const c of j.children||[]){
+    if(!c.id||!c.state)continue;
+    if(!rawByID)rawByID=new Map(state.items.map(i=>[i.id,i]));
     const raw=rawByID.get(c.id);
-    if(!c.id||!c.state||!raw?.publicMedia||raw.mediaIdentity!==c.identity)continue;
+    if(!raw?.publicMedia||raw.mediaIdentity!==c.identity)continue;
     suppressedChildren.add(c.id);verified.push({child:c,raw});
    }
    verifiedByParent.set(j.id,verified);

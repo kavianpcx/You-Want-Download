@@ -65,7 +65,9 @@ def blue_buttons(image):
     mask = bytearray(w*h)
     for i in range(w*h):
         r,g,b = pixels[i*3:i*3+3]
-        if b >= 175 and g >= 115 and b-g >= 30 and g-r >= 22:
+        # Original uses RGB(107,159,241), while the exact V2 primary
+        # uses RGB(46,99,209). Recognize both enabled Classic fills.
+        if b >= 175 and g >= 90 and b-g >= 30 and g-r >= 22:
             mask[i] = 1
     boxes = []
     for i in range(w*h):

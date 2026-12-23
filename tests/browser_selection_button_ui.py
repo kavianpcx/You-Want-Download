@@ -18,6 +18,11 @@ HTML = b'''<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fi
 <div><a id="external" target="_blank" href="https://files.example.org/other.zip">Open in new tab</a></div>
 <div><a id="fallback" href="https://files.example.org/unavailable.zip">Browser fallback test</a></div>
 <div><a id="unknown" href="https://files.example.org/uncertain.zip">Unknown delivery</a></div>'''
+MIXED_LINKS = ["https://downloads.example.com/mixed-review.zip", "https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv"]
+MIXED_HTML = ('<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fixture.css">'
+    '<main><h1>Mixed URL fixture</h1><p>No transfer starts.</p>'
+    f'<div><a href="{MIXED_LINKS[0]}">Direct ZIP fixture</a></div><div><a href="{MIXED_LINKS[1]}">Licensed Wikimedia video</a></div>'
+    '<div><a href="https://files.example.org/article">Ordinary page</a></div></main>').encode()
 CSS = b'body{margin:60px;font:18px Arial, sans-serif} div{padding:10px 0}'
 
 PLAIN_LINKS = [f"https://files.example.org/part-{i}.zip?sig=a+b%2B!&size={i}" for i in range(7)]
@@ -32,7 +37,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/css" if self.path == "/fixture.css" else "text/html")
         self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'self'")
         self.end_headers()
-        self.wfile.write(CSS if self.path == "/fixture.css" else PLAIN_HTML if self.path == "/plain-links" else HTML)
+        self.wfile.write(CSS if self.path == "/fixture.css" else PLAIN_HTML if self.path == "/plain-links" else MIXED_HTML if self.path == "/mixed" else HTML)
 
     def log_message(self, *_):
         pass
@@ -108,6 +113,33 @@ def exercise_plain_links(page, port):
     assert page.evaluate("sentLinks") == [{"type":"ywd-inline-review","links":PLAIN_LINKS}]
     assert len(page.context.pages)==1
     print("PASS: seven exact plain URLs via real Ctrl+A and logo, offscreen endpoint, duplicate and private filtering, no extra tab")
+
+
+def exercise_mixed_selection(page, port):
+    page.goto(f"http://127.0.0.1:{port}/mixed")
+    page.evaluate("""() => {
+      window.mixedMessages=[];
+      const attach=Element.prototype.attachShadow;
+      Element.prototype.attachShadow=function(o){
+        const shadow=attach.call(this,o); window.mixedShadow=shadow; return shadow;
+      };
+      window.chrome ||= {};
+      window.chrome.runtime={sendMessage:async msg=>{mixedMessages.push(msg);return {ok:true};}};
+    }""")
+    assert page.evaluate(SCRIPT) is True
+    page.mouse.click(10,10)
+    page.keyboard.press('Control+a')
+    marker=page.locator('[data-ywd-browser-review-bbgoclldighafaailfbnaobahnoagabm="selection"]')
+    expect(marker).to_be_visible()
+    name=page.evaluate("window.mixedShadow.querySelector('button.action').getAttribute('aria-label')")
+    assert name=='Review 2 selected download links in You Want Download',name
+    assert page.evaluate('mixedMessages')==[]
+    button=page.evaluate("window.mixedShadow.querySelector('button.action').getBoundingClientRect().toJSON()")
+    page.mouse.click(button['x']+button['width']/2,button['y']+button['height']/2)
+    expect(marker).to_be_hidden()
+    assert page.evaluate('mixedMessages')==[{'type':'ywd-inline-review','links':MIXED_LINKS}]
+    assert len(page.context.pages)==1
+    print('PASS: selected ZIP and real licensed Commons File .ogv description page route together for explicit native review; ordinary page excluded; no auto-send or browser tab')
 
 
 def exercise_one_popup(page, port):
@@ -495,6 +527,7 @@ def run(port):
         expect(bubble).to_be_hidden()
         assert page.evaluate("sentMessages.length")==count+2
         exercise_plain_links(page, port)
+        exercise_mixed_selection(page, port)
         exercise_one_popup(page, port)
         exercise_capture(page)
         assert not errors, errors
