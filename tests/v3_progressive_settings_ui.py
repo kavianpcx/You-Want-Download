@@ -31,6 +31,23 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'fr
     p.set_viewport_size({'width':width,'height':height})
     r=timing.bounding_box();assert r['width']>=145 and r['x']+r['width']<=width+1,(design,width,r)
     p.screenshot(path=str(OUT/f'{design}-timing-{width}.png'))
+    for theme in ('classic','cinema','light','cute','matrix','black'):
+     # Scope: real renderer CSS per theme, not a native Windows or persisted theme claim.
+     p.evaluate("(theme)=>document.documentElement.dataset.theme=theme",theme)
+     p.wait_for_timeout(350)
+     style=timing.evaluate("""el=>{
+       const s=getComputedStyle(el),lum=rgb=>rgb.match(/[0-9.]+/g).slice(0,3).map(Number)
+        .map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4)
+        .reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+       const colors=[lum(s.color),lum(s.backgroundColor)].sort((a,b)=>a-b);
+       return {color:s.color,background:s.backgroundColor,scheme:s.colorScheme,
+               contrast:(colors[1]+.05)/(colors[0]+.05)}
+     }""")
+     print('TIMING-CONTRAST',design,theme,width,style,flush=True)
+     p.screenshot(path=str(OUT/f'{design}-timing-{theme}-{width}.png'))
+     assert style['contrast']>=4.5,(design,theme,width,style)
+     if theme=='light':assert style['scheme']=='light',(design,theme,width,style)
+    p.evaluate("delete document.documentElement.dataset.theme")
    timing.select_option('list')
    assert p.evaluate("localStorage.getItem('ywd.v3.defaultDownloadTiming')")=='list'
    p.reload();expect(p.locator('[data-id=older]')).to_be_visible()

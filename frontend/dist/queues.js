@@ -153,7 +153,8 @@
  function selectedQueueButton(){
    if(modernWorkspace()){
      if(work.hidden)return newQueue;
-     return byId('v3-queue-strip')?.querySelector('[aria-selected=true]')||byId('queue-selected-name');
+     const strip=byId('v3-queue-strip');
+     return (strip&&!strip.hidden&&strip.querySelector('[aria-selected=true]'))||byId('queue-selected-name');
    }
    return compactOriginal()&&!originalPickerWrap.hidden?originalPicker:(queueRows.get(managerPicker.value)?.button||newQueue);
  }

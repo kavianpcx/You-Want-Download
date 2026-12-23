@@ -63,6 +63,8 @@ jobs:
           python tests/v3_compact_direct_ui.py
           python tests/v3_capture_reopen_ui.py
           python tests/v3_batch_timing_ui.py
+          python tests/v3_mixed_disclosure_contract.py
+          python tests/v3_mixed_disclosure_renderer.py
           python tests/v3_review_timing_ui.py
           python tests/v3_native_timing_ui.py
           python tests/v061_queue_tab_ui.py

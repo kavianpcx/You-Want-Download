@@ -681,7 +681,9 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-timel
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-schedule-panel{grid-column:2;grid-row:2;max-block-size:100%;align-self:stretch}
 }
 @media(max-width:1099px){
- html[data-interface-design=v2] #queues-dialog.v2-queue-workspace #queue-selected-name{
+ /* The visible tab strip already identifies the selected queue when several
+    exist. With one queue, the strip is hidden: retain the real title instead. */
+ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-queue-header:has(#v3-queue-strip:not([hidden])) #queue-selected-name{
   position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap
  }
  html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-switcher-wrap{
@@ -830,4 +832,10 @@ html #settings-screen .setting-card>#v3-default-download-timing{
 }
 @media(max-width:540px){
  html #settings-screen .setting-card>#v3-default-download-timing{inline-size:100%;min-inline-size:0}
+}
+/* Native timing <select> is outside the classic generated-select styling.
+   Use the Original Light form tokens instead of the dark base select colors. */
+html[data-theme=light] #settings-screen .setting-card>#v3-default-download-timing{color-scheme:light}
+html[data-theme=light]:not([data-interface-design=v2]) #settings-screen .setting-card>#v3-default-download-timing{
+ background:var(--theme-input);color:var(--text);border-color:var(--theme-control-boundary)
 }

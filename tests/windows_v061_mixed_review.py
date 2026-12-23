@@ -27,6 +27,7 @@ from windows_design_v2_qa import clipboard, pick, screen_mode, wait
 from windows_next_wikimedia_qa import PAGE, SOURCE, SIZE, PUBLISHER_SHA1, ATTRIBUTION, preflight, seed, element_visible, focus_native, native_control
 from windows_next_mediajobs_qa import read_shared_json,actual_tool,run_tool
 from windows_portable_capture import NativeManifest, require_expected_receipt, record_region, write_json
+from windows_mixed_disclosure import reveal_disclosure
 
 
 def make_zip(content):
@@ -169,14 +170,33 @@ def run(exe,out):
                     def choose_destination():
                         focus_native(w,'Save to (optional)',('Edit',));send_keys('^a',pause=.1);clipboard(w,str(other));send_keys('^v{TAB}',pause=.12)
                     def open_disclosure(label, child):
-                        # Native details remain collapsed until the actual
-                        # keyboard-focused summary is activated. ScrollItem +
-                        # clicking a cached rectangle can land on the sticky
-                        # footer and leave the disclosure closed.
-                        if not element_visible(w,child,('ComboBox','Button')):
-                            focus_native(w,label,('Button','Group','Text','Custom','TreeItem'))
+                        # A fresh review reuses the panel and may preserve its
+                        # disclosure state. P3 Original verified all outputs;
+                        # V2 retry focused an already-open summary, then closed
+                        # it because Existing files was outside the viewport.
+                        # Probe real scrollable child focus, not is_visible().
+                        receipts=case.setdefault('disclosure_receipts',[])
+                        def record(action,state=None):
+                            receipts.append({'label':label,'child':child,'action':action,'uia_expand_collapse':state})
+                        def focus_child(timeout):
+                            try:
+                                return focus_native(w,child,('ComboBox','Button'),timeout)
+                            except AssertionError as exc:
+                                if str(exc)!='Native accessible control not exposed: '+child:
+                                    raise
+                                return None
+                        summary_kinds=('Button','Group','Text','Custom','TreeItem')
+                        def focus_summary():
+                            summary=focus_native(w,label,summary_kinds)
+                            try:
+                                state=int(summary.iface_expand_collapse.CurrentExpandCollapseState)
+                                return state if state in (0,1) else None
+                            except Exception:
+                                return None
+                        def activate_summary():
+                            focus_native(w,label,summary_kinds)
                             send_keys('{ENTER}',pause=.12)
-                        return focus_native(w,child,('ComboBox','Button'))
+                        return reveal_disclosure(focus_child,focus_summary,activate_summary,record)
                     def choose_keep_names():
                         box=open_disclosure('More options','Existing files')
                         send_keys('%{DOWN}{END}{ENTER}',pause=.15)

@@ -132,11 +132,41 @@ def run(page, url, mode, width, height):
         expect(schedule).to_have_attribute('aria-selected','true')
     print(f'PASS {mode} {width}x{height}: pointer+keyboard tab state, refresh, draft isolation/invalid bounds/overnight/no days/disabled schedule',flush=True)
 
+def single_v2_identity(page,url):
+    # Recreate exact native one-queue state: v3 intentionally hides the
+    # switcher tab strip if there is only one available queue.
+    page.add_init_script(fixture+"""
+      app.InterfaceDesign=async()=>'v2';
+      test.queues=test.queues.slice(0,1);
+      test.queues[0].name='Weekly archive';
+      test.queues[0].weeklySchedule={localTime:'08:30',endLocalTime:'14:00',weekdays:[5],timeZone:'UTC'};
+    """)
+    page.goto(url);page.evaluate('window.ywdStartupReady')
+    page.locator('#open-named-queues').click();page.locator('.queue-overview-card-open').first.click()
+    name=page.locator('#queue-selected-name')
+    expect(name).to_be_focused()
+    page.get_by_role('tab',name='Schedule').click()
+    expect(page.locator('#v3-queue-strip')).to_be_hidden()
+    for width,height in ((800,560),(1000,660),(1440,900)):
+        page.set_viewport_size({'width':width,'height':height})
+        expect(name).to_have_text('Weekly archive')
+        if EVIDENCE:
+            out=Path(EVIDENCE);out.mkdir(parents=True,exist_ok=True)
+            page.screenshot(path=out/f'v2-single-{width}x{height}-schedule.png')
+        assert name.evaluate("el=>{const r=el.getBoundingClientRect();return r.width>=120&&r.height>=16&&r.right<=innerWidth&&r.bottom<=innerHeight&&getComputedStyle(el).clipPath==='none'}")
+        expect(page.get_by_role('textbox',name='Start time',exact=True)).to_have_value('08:30')
+        expect(page.get_by_role('textbox',name='End time',exact=True)).to_have_value('14:00')
+        assert page.locator('#queue-overview-back').evaluate("el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))}")
+    print('PASS V2 single-queue visible identity, unchanged schedule and hittable back at 800/1000/1440',flush=True)
+
 if __name__=='__main__':
     with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=root/'frontend'/'dist')) as server:
         Thread(target=server.serve_forever,daemon=True).start()
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=os.getenv('CHROMIUM_EXECUTABLE'),args=['--no-sandbox'])
+            single=browser.new_page(viewport={'width':1000,'height':660},reduced_motion='reduce')
+            single_v2_identity(single,f'http://127.0.0.1:{server.server_port}/')
+            single.close()
             for mode in ('original','v2'):
                 for width,height in ((800,560),(1000,660)):
                     page=browser.new_page(viewport={'width':width,'height':height},reduced_motion='reduce')
