@@ -460,7 +460,7 @@ def verify(args, out, report, temp):
         # Settle the one real background lookup before the manual check. In
         # stock v0.5.38 it can otherwise arrive *after* the active-transfer
         # block and restore the offer, replacing Retry with Download/install.
-        verified_offer="A verified update is available to install."
+        verified_offer=("Package integrity will be checked before installation." if BASELINE_VERSION == "0.6.2" else "A verified update is available to install.")
         offer_title="Update v"+VERSION+" is available"
         wait(lambda:text_match(old,verified_offer),"No background Setup offer",12)
         wait(lambda:text_match(old,offer_title),"No real background offer prompt",8)

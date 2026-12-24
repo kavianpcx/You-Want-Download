@@ -264,7 +264,7 @@ def upgrade(args, root, report):
             # Stock v0.5.38 checks on startup. When its offer arrives, the
             # newly visible Install control moves the Check button. Do not
             # click stale coordinates while that presentation is changing.
-            verified_offer = "A verified update is available to install."
+            verified_offer = ("Package integrity will be checked before installation." if BASELINE_VERSION == "0.6.2" else "A verified update is available to install.")
             wait(lambda: text_match(old, verified_offer), "No background Portable offer", 12)
             wait(lambda: text_match(old, "Update v" + VERSION + " is available"),
                  "No real background offer prompt", 8)
