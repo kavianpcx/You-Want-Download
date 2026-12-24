@@ -421,7 +421,7 @@
   mark.addEventListener('click',e=>{
    e.stopPropagation();if(mark.disabled)return;
    closeDetails();
-   const on=mark.checked;
+   startChecks();const on=mark.checked;
    for(const id of scope)on?selectedIds.add(id):selectedIds.delete(id);
    if(on)selected=selectionAnchor=scope[0];
    else if(!selectedIds.has(selected))selected=selectionAnchor=selectedItems().at(-1)?.id??null;
@@ -985,14 +985,7 @@
    if(!next&&compactOpen&&panel.hidden&&!pane.hidden){const row=[...list.querySelectorAll('.download-row')].find(r=>r.dataset.id===compactRowID);(row||list).focus({preventScroll:true});}
    compactOpen=next;
  };
- compactInspector.addEventListener('change',()=>{
-   if(compactInspector.matches&&detailsID){
-     const restore=panel.contains(document.activeElement);
-     if(restore)closeDetailsAndRestore();
-     else{closeDetails();renderSelected()}
-   }
-   syncCompactInspector();
- });
+ compactInspector.addEventListener('change',()=>{syncDock();syncCompactInspector()});
  pane.addEventListener('keydown',e=>{if(compactOpen&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDetailsAndRestore();}},true);
  pane.addEventListener('pointerover',e=>{
    const target=e.target.closest('[data-v2-tip]');

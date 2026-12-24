@@ -2,7 +2,8 @@
 from pathlib import Path
 import ctypes,hashlib,json,os,subprocess,tempfile,time,traceback
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
-from threading import Thread
+from threading import Thread,Event
+from PIL import ImageGrab
 from contextlib import contextmanager
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
@@ -64,14 +65,31 @@ def run(mode,kind,tmp,srv):
     def resize(x,y):
         assert ctypes.windll.user32.SetWindowPos(ctypes.c_void_p(w.handle),0,0,0,x,y,4)
         time.sleep(.6)
+    @contextmanager
+    def record(label):
+        done=Event()
+        def frames():
+            i=0
+            while not done.is_set() and i<50:
+                image=ImageGrab.grab((0,0,1440,900))
+                image.resize((960,600)).save(out/(key+'-'+label+'-%03d.jpg'%i),quality=77)
+                i+=1
+                done.wait(.2)
+        t=Thread(target=frames);t.start()
+        try:yield
+        finally:done.set();t.join()
     try:
         desk=Desktop(backend='uia')
         w=wait(lambda:next((c for c in desk.windows(title='You Want Download') if c.is_visible() and c.element_info.process_id==proc.pid),None),'No window',35)
         pick(w,'All downloads',prefix=True,timeout=25);w.set_focus();resize(1440,900)
+        (out/'dpi.txt').write_text(str(ctypes.windll.user32.GetDpiForWindow(ctypes.c_void_p(w.handle))))
         if fa:
             pick(w,'Settings',prefix=True).click_input()
             if mode=='v2':
                 pick(w,'General',('TabItem','Button'),True).click_input()
+                with record('popup'):
+                    pick(w,'App language',('ComboBox',),True).click_input();shot('popup')
+                    send_keys('{DOWN}{ESC}');time.sleep(.4)
                 pick(w,'App language',('ComboBox',),True).click_input()
                 pick(w,'فارسی',('ListItem','Text'),True).click_input()
             else:
@@ -82,9 +100,26 @@ def run(mode,kind,tmp,srv):
             pick(w,'همهٔ دانلودها',prefix=True).click_input()
             time.sleep(.7)
         if kind=='rules':
-            shot('idle');pick(w,'Collections',prefix=True).click_input()
+            shot('idle')
+            if mode=='original':
+                with record('properties'):
+                    target=pick(w,'Distribution build.zip',('Text','DataItem'),True)
+                    target.click_input();shot('wide-selection')
+                    resize(800,560);shot('compact-selection')
+                    resize(1440,900)
+                    pick(w,'Distribution build.zip',('Text','DataItem'),True).click_input()
+                    send_keys('%{ENTER}')
+                    dialog=wait(lambda:next((c for c in desk.windows(title='You Want Download - Download properties') if c.is_visible()),None),'properties',15)
+                    pick(dialog,'Close',timeout=12);time.sleep(.6)
+                    ImageGrab.grab((0,0,1440,900)).save(out/'original-properties.png')
+                    pick(dialog,'Close').click_input();time.sleep(.7)
+                    w.set_focus();shot('returned')
+            pick(w,'Collections',prefix=True).click_input()
             pick(w,'Smart rules').click_input()
-            pick(w,'New rule').click_input();shot('new');send_keys('{ESC}')
+            pick(w,'New rule').click_input();shot('new')
+            with record('discard'):
+                send_keys('AuditDraft',pause=.07);send_keys('{ESC}');time.sleep(.5);shot('discard')
+                pick(w,'Discard changes').click_input();time.sleep(.4)
             pick(w,'Edit').click_input();resize(800,560);shot('edit')
             pick(w,'Cancel').click_input()
             resize(1440,900);assert json.loads(rules.read_text())['smartRules']
@@ -114,17 +149,11 @@ def run(mode,kind,tmp,srv):
             def toggle():
                 pick(w,'Stop downloads at',('CheckBox',)).set_focus();send_keys('{SPACE}');time.sleep(.5)
             def save(end):
-                button=pick(w,'Save schedule');button.set_focus();time.sleep(.55);send_keys('{ENTER}')
+                pick(w,'Save schedule').set_focus();time.sleep(.55);send_keys('{ENTER}')
                 def persisted():
                     q=json.loads(db.read_text())['queues'][0]['weeklySchedule']
                     return q['localTime']=='22:07' and q.get('endLocalTime','')==end
-                try:wait(persisted,'schedule mismatch',5)
-                except AssertionError:
-                    shot('keyboard-miss')
-                    (out/'fallback.txt').write_text('Enter missed. Retried via pointer.')
-                    pick(w,'Save schedule').click_input()
-                    wait(persisted,'pointer save mismatch',6)
-                shot('saved-'+('overnight' if end else 'unlimited'))
+                wait(persisted,'schedule mismatch',10)
             edit('start','22:07');toggle();shot('unlimited');save('')
             toggle();edit('stop','06:04');shot('overnight');save('06:04')
             pick(w,'Once',('RadioButton',)).click_input();time.sleep(.5)
@@ -133,10 +162,11 @@ def run(mode,kind,tmp,srv):
             import re
             days=[c for c in w.descendants(control_type='Button') if re.search(r'20[2-9]\d',c.window_text()) and c.is_visible()]
             assert len(days)>=20, [c.window_text() for c in days]
-            days[3].click_input();time.sleep(.3);send_keys('{RIGHT 3}{ENTER}');time.sleep(.4);shot('dates')
+            with record('calendar'):
+                days[3].click_input();time.sleep(.45);send_keys('{RIGHT 3}{ENTER}',pause=.14);time.sleep(.4);shot('dates')
             send_keys('{ENTER}');time.sleep(.4);shot('range');send_keys('{ESC}');time.sleep(.4)
             assert json.loads(db.read_text())['queues'][0].get('weeklySchedule')
-            button=pick(w,'Save schedule');button.set_focus();time.sleep(.55);send_keys('{ENTER}');time.sleep(1)
+            pick(w,'Save schedule').set_focus();time.sleep(.55);send_keys('{ENTER}');time.sleep(1)
             q=json.loads(db.read_text())['queues'][0]
             assert q['scheduledAt'][:10]!=q['stopAt'][:10],q
             pick(w,'Clear date').click_input();shot('cleared')
@@ -152,7 +182,8 @@ def run(mode,kind,tmp,srv):
             assert srv.sent>a;shot('active')
             def row():
                 return wait(lambda:next((c for c in w.descendants() if 'sample.bin'==c.window_text() and c.is_visible() and c.rectangle().width()>0),None),'row',6)
-            row().click_input();shot('selected');resize(800,560);shot('shrink')
+            with record('selection'):
+                row().click_input();shot('selected');resize(800,560);shot('shrink')
             row().click_input();shot('compact')
             row().right_click_input();shot('menu')
             pick(w,'افزودن به صف' if fa else 'Add to queue',('MenuItem','Button'),True).click_input();shot('assignment')
@@ -164,7 +195,7 @@ def run(mode,kind,tmp,srv):
         if 'w' in locals():shot('failure')
         raise
     finally:
-        proc.terminate();proc.wait(timeout=8);time.sleep(1)
+        subprocess.run(['taskkill','/pid',str(proc.pid),'/t','/f'],capture_output=True);proc.wait(timeout=8);time.sleep(1)
 
 @contextmanager
 def fixture_server():
@@ -180,12 +211,12 @@ def fixture_server():
             worker.join()
 
 with fixture_server() as srv:
-    for kind in ['queue']:
-        for mode in ['original']:
+    for kind in ['queue','speed','queue-fa','speed-fa','rules']:
+        for mode in (['v2'] if kind in ('speed','speed-fa','queue-fa') else ['v2','original']):
             key=mode+'-'+kind
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 srv.sent=0
                 try:run(mode,kind,Path(tmp),srv);report[key]='pass'
                 except Exception:report[key]=traceback.format_exc();traceback.print_exc()
                 (out/'results.json').write_text(json.dumps(report,indent=2))
-assert list(report.values()).count('pass')==1
+assert list(report.values()).count('pass')==7

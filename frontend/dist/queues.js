@@ -715,7 +715,7 @@
    const legend=schedulePreview.querySelector('.queue-timeline-key');
    if(hasTimeline){if(draftStatus.parentElement!==legend)legend.append(draftStatus);}
    else if(draftStatus.nextElementSibling!==schedulePreview)schedulePreview.before(draftStatus);
-   draftStatus.hidden=!hasTimeline&&!changed;
+   draftStatus.hidden=!changed||Boolean(occurrenceError);
    draftStatus.dataset.changed=String(changed);
    draftStatus.setAttribute('aria-hidden',String(!changed));
    const caption=invalidClock?'Enter a valid HH:mm time.':sameTime?'Choose a different stop time.':noDays?'Choose at least one weekday.':occurrenceError||'Unsaved schedule changes';
@@ -731,7 +731,7 @@
    stop.classList.toggle('secondary-btn',changed||stop.hidden);
    const label=changed?'Start now':start.dataset.cleanCaption||'Start selected queue';
    if(start.dataset.caption!==label){start.dataset.caption=label;byId('queue-start-label').textContent=label;}
-   start.title=changed?'Start now without saving changes. A saved one-time start is consumed; saved stops and weekly rules remain.':'Start the selected queue now';
+   start.title=start.disabled&&!jobs.some(item=>item.queueId===managerPicker.value)?(document.documentElement.lang==='fa'?'ابتدا دانلودی به صف اضافه کنید':'Add downloads to this queue first'):changed?'Start now without saving changes. A saved one-time start is consumed; saved stops and weekly rules remain.':'Start the selected queue now';
    startPolicy.hidden=!changed||start.hidden||start.disabled;
    if(!startPolicy.hidden)start.setAttribute('aria-describedby',startPolicy.id);else start.removeAttribute('aria-describedby');
    if(button){
@@ -1656,7 +1656,9 @@
    }
    assignChoices.replaceChildren(...available.map(q=>{
      const destination=el('button','secondary-btn');destination.type='button';
-     destination.append(icon('folder'),document.createTextNode(q.name));
+     const n=jobs.filter(item=>item.queueId===q.id).length;
+     const count=el('small','',String(n));count.setAttribute('aria-hidden','true');
+     destination.append(icon('folder'),document.createTextNode(q.name),count);
      destination.disabled=!!q.scheduledAt;
      if(destination.disabled)destination.title='Clear its one-time start before moving downloads here.';
      destination.onclick=()=>void assign(q.id);
