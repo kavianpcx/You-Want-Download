@@ -398,7 +398,7 @@ html[data-interface-design=v2] #queues-dialog.empty-queues #queue-new{justify-se
 .queue-timeline-band::before{content:"";position:absolute;inset:4px 0;background:var(--accent);border-radius:4px}
 .queue-timeline-band:active{cursor:grabbing}
 .queue-timeline-band:focus-visible{outline:2px solid var(--text);outline-offset:1px}
-html body dialog.queue-context-assignment::backdrop{background:rgb(0 0 0 / 9%);backdrop-filter:none}
+html body dialog.queue-context-assignment[aria-labelledby=assignment-heading]:has(#assignment-queues)::backdrop{background:rgb(0 0 0 / 9%);backdrop-filter:none}
 html body dialog.queue-context-assignment{max-inline-size:calc(100vw - 16px);box-shadow:0 8px 28px #0004}
 html body dialog.queue-context-assignment #assignment-queues{max-height:min(255px,44vh)}
 html body dialog.queue-context-assignment #assignment-queues button{font-size:13px;min-height:32px;padding:5px 9px}

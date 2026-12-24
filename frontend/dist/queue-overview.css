@@ -289,7 +289,7 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-week
 #queues-dialog .queue-next-occurrence{flex-basis:100%;margin:2px 0 0;font-variant-numeric:tabular-nums;line-height:1.45}
 #queues-dialog .queue-next-occurrence[data-invalid=true]{color:var(--bad)}
 /* Preserve footer geometry while omitting a redundant, inactive Save button. */
-#queues-dialog #queue-set[data-draft-ready=false]{visibility:hidden;}
+#queues-dialog #queue-set[data-draft-ready=false]{visibility:visible;}
 #queues-dialog .queue-timeline-marker,#queues-dialog .queue-timeline-marker[data-event=stop]{width:32px;height:32px}
 #queues-dialog .queue-timeline-marker[data-event=start]{top:-31px}
 #queues-dialog .queue-timeline-marker[data-event=stop]{top:6px}
@@ -626,7 +626,7 @@ html body #queues-dialog #queue-schedule-panel #queue-once-fields>:is(.time-capt
 #queue-calendar-days button[data-range=stop]{background:var(--panel);color:var(--text);box-shadow:inset 0 0 0 2px var(--accent)}
 #queue-calendar-days button[data-range=both]{outline:2px solid var(--text);outline-offset:-4px}
 #queue-calendar-days button:focus-visible{outline:2px solid var(--text);outline-offset:-2px}
-#queues-dialog #queue-timeline.multi-day .queue-timeline-track{display:none}
+#queues-dialog #queue-timeline.multi-day .queue-timeline-scale{display:none}
 html body #queues-dialog #queue-schedule-actions:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
 html body #queues-dialog #queue-schedule-actions #queue-clear{width:auto;flex:0 1 auto;min-width:0;padding:4px 7px;background:transparent;border-color:transparent;font-size:12px}
 html body #queues-dialog #queue-schedule-actions #queue-set{width:auto;flex:0 1 auto;min-width:0}

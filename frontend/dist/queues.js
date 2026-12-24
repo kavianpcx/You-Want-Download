@@ -8,8 +8,6 @@
  const scheduleZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
  let stopDay='',choosingStop=false;
  const autoDate=el('button','secondary-btn','×');
- autoDate.title=document.documentElement.lang==='fa'?'پاک کردن تاریخ':'Clear date';
- autoDate.setAttribute('aria-label',autoDate.title);
  autoDate.type='button';
  autoDate.id='queue-date-auto';
  autoDate.hidden=true;
@@ -125,7 +123,7 @@
  const pad=n=>String(n).padStart(2,'0');
  const dateText=d=>[String(d.getFullYear()).padStart(4,'0'),pad(d.getMonth()+1),pad(d.getDate())].join('-');
  const timeText=d=>pad(d.getHours())+':'+pad(d.getMinutes());
- const dateLong=new Intl.DateTimeFormat(undefined,{dateStyle:'full'});
+ const longDay=date=>new Intl.DateTimeFormat(document.documentElement.lang||'en',{calendar:'gregory',dateStyle:'full'}).format(date);
  const monthLong=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'long'});
  function showTab(index,focus=false){
    currentTab=index;
@@ -408,6 +406,8 @@
    if(!requestLeave(navigate,()=>selectedQueueButton(),id))navigate();
  }
  function updateDateLabel(){
+   autoDate.title=document.documentElement.lang==='fa'?'پاک کردن تاریخ':'Clear date';
+   autoDate.setAttribute('aria-label',autoDate.title);
    const date=scheduleDate.value?new Date(scheduleDate.value+'T12:00'):null;
    const pair=startEnabled.checked&&endEnabled.checked;
    const labels=new Intl.DateTimeFormat(document.documentElement.lang||'en',{month:'short',day:'numeric',year:'numeric',calendar:'gregory'});
@@ -676,7 +676,8 @@
      const [a,b]=onceWindow(scheduleDate.value,start,end);
      const now=new Date();
      if((a&&a<=now)||(b&&b<=now))throw new Error('Choose a future schedule time.');
-     const value=[a&&'Starts '+localFormat.format(a),b&&'Stops '+localFormat.format(b)].filter(Boolean).join(' · ');
+     const fa=document.documentElement.lang==='fa';
+     const value=[a&&(fa?'شروع ':'Starts ')+localFormat.format(a),b&&(fa?'پایان ':'Stops ')+localFormat.format(b)].filter(Boolean).join(' · ');
      if(nextOccurrence.textContent!==value)nextOccurrence.textContent=value;
      nextOccurrence.dataset.invalid='false';
    }catch(error){nextOccurrence.textContent=error?.message||String(error);nextOccurrence.dataset.invalid='true';return nextOccurrence.textContent;}
@@ -800,7 +801,7 @@
    const nextKey=JSON.stringify([q?.id,q?.scheduledAt,weekly?.localTime,weekly?.endLocalTime,weekly?.weekdays,weekly?.timeZone,weekly?null:q?.stopAt]);
    if(nextKey===scheduleKey)return;
    scheduleKey=nextKey;
-   const start=q?.scheduledAt?new Date(q.scheduledAt):null, end=q?.stopAt&&!weekly?new Date(q.stopAt):null;
+   const start=q?.scheduledAt&&!weekly?new Date(q.scheduledAt):null, end=q?.stopAt&&!weekly?new Date(q.stopAt):null;
    const date=start||end;
    scheduleMode.checked=!!weekly;byId('queue-mode-once').checked=!weekly;
    startEnabled.checked=!!(weekly?.localTime||start);
@@ -828,8 +829,9 @@
  }
  byId('queue-mode-once').onchange=scheduleMode.onchange=endEnabled.onchange=()=>renderManager();
  startEnabled.onchange=()=>{
-   if(!startEnabled.checked&&endEnabled.checked&&stopDay){
-     scheduleDate.value=stopDay;stopDay='';
+   if(stopDay){
+     const previous=scheduleDate.value;
+     scheduleDate.value=stopDay;stopDay=previous;
    }
    renderManager();
  };
@@ -894,7 +896,7 @@
    for(let day=1;day<=days;day++){
      const date=new Date(y,m,day,12), value=dateText(date), button=document.createElement('button');
      button.type='button';button.textContent=String(day);
-     button.setAttribute('aria-label',dateLong.format(date));
+     button.setAttribute('aria-label',longDay(date));
      if(value===today)button.setAttribute('aria-current','date');
      const start=value===scheduleDate.value;
      const stop=range&&value===stopDay;
@@ -904,7 +906,7 @@
      const endpoint=button.dataset.range;
      if(endpoint&&endpoint!=='inside'){
        const names=fa?{start:'شروع',stop:'پایان',both:'شروع و پایان'}:{start:'Start',stop:'Stop',both:'Start and stop'};
-       button.setAttribute('aria-label',names[endpoint]+' '+dateLong.format(date));
+       button.setAttribute('aria-label',names[endpoint]+' '+longDay(date));
      }
      button.tabIndex=day===calendarDate.getDate()?0:-1;
      if(button.tabIndex===0)lead=button;
@@ -1836,7 +1838,7 @@
    ];
    if(day){
      const [start,end]=windowFor(day);
-     if(start&&end&&end<=start)throw new Error('Stop must follow start.');
+     if(start&&end&&end<=start)throw new Error(document.documentElement.lang==='fa'?'زمان پایان باید بعد از شروع باشد.':'Stop must follow start.');
      return [start,end];
    }
    const now=new Date();

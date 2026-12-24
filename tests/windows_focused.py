@@ -41,6 +41,9 @@ def run(mode,kind,tmp,srv):
         rules=cfg/'collections.json'
         rules.write_text(json.dumps(dict(version=1,collections=[],smartRules=[dict(id='rule-test',name='Fixture archive',enabled=False,match=dict(extensions=['zip']),action=dict(category='Archive'))])))
         data=json.loads(db.read_text())
+        for i,j in enumerate(data['items']):
+            j['url']=f'http://127.0.0.1:{srv.server_port}/fixture-{i}.bin'
+            j['total']=size
         data['queues'] += [dict(id=f'demo-{i}',name=f'Archive {i:02}',concurrency=1) for i in range(1,13)]
         db.write_text(json.dumps(data))
     else:
@@ -79,12 +82,12 @@ def run(mode,kind,tmp,srv):
             pick(w,'همهٔ دانلودها',prefix=True).click_input()
             time.sleep(.7)
         if kind=='rules':
-            pick(w,'Collections',prefix=True).click_input()
+            shot('idle');pick(w,'Collections',prefix=True).click_input()
             pick(w,'Smart rules').click_input()
             pick(w,'New rule').click_input();shot('new');send_keys('{ESC}')
             pick(w,'Edit').click_input();resize(800,560);shot('edit')
             pick(w,'Cancel').click_input()
-            assert json.loads(rules.read_text())['smartRules']
+            resize(1440,900);assert json.loads(rules.read_text())['smartRules']
             pick(w,'Edit').click_input();pick(w,'Delete rule').click_input();shot('confirm')
             pick(w,'Delete rule').click_input()
             wait(lambda:not json.loads(rules.read_text()).get('smartRules'),'delete',5)
@@ -99,7 +102,10 @@ def run(mode,kind,tmp,srv):
             resize(800,560)
             pick(w,'تنظیمات' if fa else 'Settings',('TabItem',)).click_input();shot('compact')
             send_keys('{ESC}');time.sleep(.5);shot('compact-files')
-            if fa:return
+            if fa:
+                pick(w,'تنظیمات',('TabItem',)).click_input()
+                pick(w,'یک‌بار',('RadioButton',)).click_input();time.sleep(.5);shot('once')
+                return
             resize(1440,900)
             def edit(kind,text):
                 field=wait(lambda:find_clock(w,kind),'clock',8)
@@ -121,13 +127,20 @@ def run(mode,kind,tmp,srv):
             import re
             days=[c for c in w.descendants(control_type='Button') if re.search(r'20[2-9]\d',c.window_text()) and c.is_visible()]
             assert len(days)>=20, [c.window_text() for c in days]
-            days[3].click_input();time.sleep(.3);send_keys('{RIGHT 3}{ENTER}');shot('dates')
+            days[3].click_input();time.sleep(.3);send_keys('{RIGHT 3}{ENTER}');time.sleep(.4);shot('dates')
+            send_keys('{ENTER}');time.sleep(.4);shot('range');send_keys('{ESC}');time.sleep(.4)
             assert json.loads(db.read_text())['queues'][0].get('weeklySchedule')
             pick(w,'Save schedule').set_focus();send_keys('{ENTER}');time.sleep(1)
             q=json.loads(db.read_text())['queues'][0]
             assert q['scheduledAt'][:10]!=q['stopAt'][:10],q
             pick(w,'Clear date').click_input();shot('cleared')
             assert json.loads(db.read_text())['queues'][0]['stopAt']==q['stopAt']
+            if mode=='v2':
+                pick(w,'Start now').click_input()
+                wait(lambda:srv.sent>0,'queue did not transfer',10);shot('running')
+                wait(lambda:next((c for c in w.descendants(control_type='Button') if c.is_visible() and c.window_text() in ('Stop queue','Stop and clear schedule')),None),'stop queue',6).click_input();time.sleep(1);shot('stopped')
+                saved=json.loads(db.read_text())
+                assert len(saved['items'])==6 and not saved['queues'][0].get('stopAt')
         elif kind=='speed':
             wait(lambda:srv.sent>0,'loopback did not start',14);a=srv.sent;time.sleep(5)
             assert srv.sent>a;shot('active')
