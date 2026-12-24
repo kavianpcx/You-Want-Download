@@ -60,7 +60,7 @@ A genuine authorized media transfer completed from the [Wikimedia Commons Big Bu
 
 ![Completed licensed media file in Premium Version 2](assets/ywd-0.6.0/v2-licensed-media-completed.png)
 
-| Inline Smart Add URL (Original) | Inline Smart Add URL (Premium V2) |
+| Automatic Add URL (Original) | Automatic Add URL (Premium V2) |
 | --- | --- |
 | ![Original media review](assets/ywd-0.6.0/original-media-inline.png) | ![Premium V2 media review](assets/ywd-0.6.0/v2-media-inline.png) |
 
@@ -68,7 +68,7 @@ A genuine authorized media transfer completed from the [Wikimedia Commons Big Bu
 
 ### v0.6.0 features and scope
 
-- Optional Media workspace and Smart Add URL use a common link classification and explicit review path. Supported source formats are verified before admission; optional trusted tools are separate from base installation. Protected media, universal service support, arbitrary subtitles and live recording are not advertised. Spotify is recognized without protected audio extraction; provider playlists and scheduled media jobs are not universally supported. Actual original-byte download from the authorized Commons fixture and local generated audio/merge processing were verified; other providers remain source-specific.
+- Paste a file, media or playlist link into **Add URL**. The app detects the link type and shows the appropriate review. Ordinary files use the direct download flow. Supported media shows compatible output choices, and supported playlists let you select the items to add before confirming. Supported source formats are verified before admission; optional trusted tools are separate from base installation. Protected media, universal service support, arbitrary subtitles and live recording are not advertised. Spotify is recognized without protected audio extraction; provider playlists and scheduled media jobs are not universally supported. Actual original-byte download from the authorized Commons fixture and local generated audio/merge processing were verified; other providers remain source-specific.
 - Virtual collections, tags and supported direct-download rules organize records without moving or deleting user files. Batch media review shows inspected items, selected items and source limits explicitly.
 - Four traffic modes, real priority scheduling, per-file limits, weekly scheduling, configurable Original columns/toolbar, and optional Mini Mode. A traffic profile is not a system-wide bandwidth quota or gaming latency optimizer.
 - Eligible browser link clicks can open one native desktop confirmation by default. Explicit Automatic or Browser-only interception preferences are available; opaque or unsupported requests retain a safe fallback. Browser-specific installation restrictions still apply.
