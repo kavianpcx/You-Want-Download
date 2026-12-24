@@ -50,6 +50,14 @@ if os.environ.get("YWD_QA_BASELINE") == "0.6.1":
     BASELINE_SETUP_SHA = "409cec0343f5918d529e86f5d5a28ea7493cdb36da9222d6ce8ad6cf3048f644"
     BASELINE_EXE_SHA = "add2fdf8f4f4f74d420e48172fa1fe4372e3d404e1e8d264a78a5fefa18787cd"
     BASELINE_SETUP_BYTES = 7308644
+if os.environ.get("YWD_QA_BASELINE") == "0.6.2":
+    if os.environ.get("YWD_QA_CANDIDATE_VERSION") != "0.6.3":
+        raise ValueError("Unrecognized quality refinement candidate/version pair")
+    VERSION = "0.6.3"
+    BASELINE_VERSION = "0.6.2"
+    BASELINE_SETUP_SHA = "1a9b4d28a4004ea990de50916e06716308b54430685eb7936c41a553041d9235"
+    BASELINE_EXE_SHA = "7ab12a5f9e64c43646fcc1b00d5960124f1a702ba8511fcc01d798174bb100c6"
+    BASELINE_SETUP_BYTES = 7445586
 MAXIMUM_SETUP_BYTES = 7500000
 FILE_NAME = "Nova interrupted update transfer.bin"
 FILE_ID = "nova-stageb-update-active"
@@ -85,7 +93,7 @@ def installed(path, expected_version):
     assert location and Path(location).resolve() == path.resolve(), f'Unexpected install location: {location}'
     assert (path / EXE).is_file() and (path / 'Uninstall.exe').is_file(), 'Distribution payload missing'
     version_info = {}
-    if expected_version in ("0.6.1", "0.6.2"):
+    if expected_version in ("0.6.1", "0.6.2", "0.6.3"):
         # ProductVersion in the prior public binary was blank through the
         # Windows managed VersionInfo API, although registry version matched.
         # Verify the actual installed executable AND generated uninstaller.
@@ -562,7 +570,7 @@ def verify(args, out, report, temp):
         wait(lambda:not any((entry/"handoff.json").is_file() or (entry/"ready").is_file()
                             for entry in cache.glob("update-*")),
              "Update helper did not release staging artifacts",35)
-        if BASELINE_VERSION in ("0.5.39", "0.6.0", "0.6.1"):
+        if BASELINE_VERSION in ("0.5.39", "0.6.0", "0.6.1", "0.6.2"):
             # This is the actual installation just returned by the existing
             # application's in-app updater, not a manual Setup substitution.
             # Capture ordinary /S launcher and exact three-part removal.
@@ -620,7 +628,7 @@ def verify_recovery(args, out, report, temp):
             # P14 separates the reason from the action. Assert both actual
             # captions instead of the obsolete single caption, without
             # weakening the existing foreign-file protection assertions.
-            if VERSION in ("0.6.0", "0.6.1", "0.6.2"):
+            if VERSION in ("0.6.0", "0.6.1", "0.6.2", "0.6.3"):
                 reason="This folder contains application files not owned by this installation."
                 recovery="Close Setup and restart it to choose another folder."
                 window.child_window(title=recovery,class_name="Static").wait("visible",timeout=9)
@@ -636,7 +644,7 @@ def verify_recovery(args, out, report, temp):
             assert reason in diagnostic.window_text()
             assert f"Package {VERSION}" in diagnostic.window_text()
             assert "Installation folder:" in diagnostic.window_text()
-            if VERSION in ("0.6.0", "0.6.1", "0.6.2"):
+            if VERSION in ("0.6.0", "0.6.1", "0.6.2", "0.6.3"):
                 # The lifecycle suite independently checks actual clipboard
                 # bytes; confirm this action is reachable in the real outcome.
                 window.child_window(title="Copy diagnostic details",class_name="Button").wait("visible enabled",timeout=8)

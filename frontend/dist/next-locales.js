@@ -474,6 +474,18 @@ File name|نام فایل|اسم الملف
 `;
  function put(rows,langs){for(const line of rows.trim().split('\n')){if(!line.trim())continue;const [key,...values]=line.split('|');if(values.length!==langs.length)throw Error('Next locale row: '+key);langs.forEach((l,i)=>maps[l].set(key,values[i]));}}
  put(primary,['fa','ar']);
+ put(`
+No end time|بدون زمان پایان|بلا وقت انتهاء|Sin hora de fin|Bitiş saati yok|Sans heure de fin|Keine Endzeit|終了時刻なし|종료 시간 없음|无结束时间
+Start at|شروع در|البدء عند|Iniciar a las|Başlangıç|Démarrer à|Start um|開始時刻|시작 시간|开始时间
+Stop at|توقف در|التوقف عند|Detener a las|Bitiş|Arrêter à|Stopp um|停止時刻|중지 시간|停止时间
+Stop|توقف|إيقاف|Detener|Durdur|Arrêter|Stopp|停止|중지|停止
+Stop time|زمان توقف|وقت التوقف|Hora de parada|Durdurma saati|Heure d’arrêt|Stoppzeit|停止時刻|중지 시간|停止时间
+Back|بازگشت|رجوع|Volver|Geri|Retour|Zurück|戻る|뒤로|返回
+Every day|هر روز|كل يوم|Todos los días|Her gün|Tous les jours|Jeden Tag|毎日|매일|每天
+All formats|همهٔ قالب‌ها|كل التنسيقات|Todos los formatos|Tüm biçimler|Tous les formats|Alle Formate|すべての形式|모든 형식|所有格式
+Show fewer|نمایش کمتر|عرض أقل|Mostrar menos|Daha az göster|Afficher moins|Weniger anzeigen|表示を減らす|간략히 보기|收起
+Direct|مستقیم|مباشر|Directo|Doğrudan|Direct|Direkt|直接|직접|直接
+`,locales);
  const essential=`
 Media|Multimedia|Medya|Médias|Medien|メディア|미디어|媒体
 Collections|Colecciones|Koleksiyonlar|Collections|Sammlungen|コレクション|컬렉션|收藏集
@@ -958,6 +970,8 @@ Combines video and audio|Combina vídeo y audio|Video ve sesi birleştirir|Combi
 Previous options|Opciones anteriores|Önceki seçenekler|Options précédentes|Vorherige Optionen|前の選択肢|이전 옵션|上一个选项
 Next options|Opciones siguientes|Sonraki seçenekler|Options suivantes|Weitere Optionen|次の選択肢|다음 옵션|下一个选项
 This format cannot be started later. Choose Download now explicitly or select a format that supports Add to list.|Este formato no puede iniciarse más tarde. Elige descargar ahora o un formato que permita añadir a la lista.|Bu biçim daha sonra başlatılamaz. Şimdi indir’i veya listeye eklenebilen bir biçimi seçin.|Ce format ne peut pas être lancé plus tard. Choisissez explicitement Télécharger maintenant ou un format permettant l’ajout à la liste.|Dieses Format kann nicht später gestartet werden. Wähle ausdrücklich Jetzt herunterladen oder ein Format, das Zur Liste hinzufügen unterstützt.|この形式は後で開始できません。今すぐダウンロードするか、リストに追加できる形式を選択してください。|이 형식은 나중에 시작할 수 없습니다. 지금 다운로드를 명시적으로 선택하거나 목록에 추가할 수 있는 형식을 선택하세요.|此格式无法稍后启动。请明确选择立即下载，或选择支持添加到列表的格式。`,locales.slice(2));
+ put(`More qualities|Más calidades|Daha fazla kalite|Plus de qualités|Weitere Qualitätsstufen|その他の画質|더 많은 품질|更多画质
+Fewer qualities|Menos calidades|Daha az kalite|Moins de qualités|Weniger Qualitätsstufen|画質を減らす|품질 줄이기|收起画质`,locales.slice(2));
  // P11 control and status language. Templates are translated as complete phrases.
  put(`Paste a link|پیوند را جای‌گذاری کنید|ألصق رابطًا
 One link per line|هر خط یک لینک|رابط واحد في كل سطر
@@ -985,6 +999,8 @@ Playlist ({n})|فهرست پخش ({n})|قائمة التشغيل ({n})
 Recommended|پیشنهادی|موصى به
 Contents|محتوا|المحتويات
 Quality|کیفیت|الجودة
+More qualities|کیفیت‌های بیشتر|مزيد من الجودات
+Fewer qualities|کیفیت‌های کمتر|جودات أقل
 Format|قالب فایل|تنسيق الملف
 Folder organization|پوشه‌بندی|تنظيم المجلدات
 More options|گزینه‌های بیشتر|خيارات أخرى

@@ -70,6 +70,12 @@ jobs:
             windows_artifact="ywd-next-windows-x64"
             linux_artifact="ywd-next-linux-amd64"
           fi
+          if [[ "$version" == '0.6.3' ]]; then
+            workflow_path=".github/workflows/v063-release-candidate.yml"
+            branch_regex="^qa/ywd-v063-release-candidate$"
+            windows_artifact="ywd-next-windows-x64"
+            linux_artifact="ywd-next-linux-amd64"
+          fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
             jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg path "$workflow_path" --arg branch "$branch_regex" '
               .head_sha == $sha and (.head_branch | test($branch))
@@ -104,9 +110,20 @@ jobs:
                 "Actual packaged playlist geometry and exact fixture outputs (v2 / 1000)"] | sort)
                 and all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
           fi
+          if [[ "$version" == '0.6.3' ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100" |
+              jq -e '.total_count == 6 and ([.jobs[].name] | sort) == ([
+                "Focused media and queue renderer verification",
+                "Build exact isolated Windows UI review candidate",
+                "Build Debian/Ubuntu Linux release asset",
+                "Actual v0.6.2 in-app update, partial resume and stock silent removal",
+                "Exact packaged Windows media verification",
+                "Exact installed Linux candidate — real direct transfer in both interfaces"] | sort)
+                and all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
+          fi
           printf 'WINDOWS_ARTIFACT=%s\nLINUX_ARTIFACT=%s\n' "$windows_artifact" "$linux_artifact" >> "$GITHUB_ENV"
           git show "$CANDIDATE_SHA:docs/release-$version.md" > release-notes.md
-          if [[ "$version" == '0.5.39' || "$version" == '0.6.0' || "$version" == '0.6.1' || "$version" == '0.6.2' ]]; then
+          if [[ "$version" == '0.5.39' || "$version" == '0.6.0' || "$version" == '0.6.1' || "$version" == '0.6.2' || "$version" == '0.6.3' ]]; then
             [[ "$DELIVERED_VISUAL_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
               { echo 'Deliver exact-build visual evidence before invoking publication' >&2; exit 1; }
             printf '\nPre-release visual evidence ZIP SHA-256: `%s`.\n' "$DELIVERED_VISUAL_ZIP_SHA256" >> release-notes.md
@@ -127,11 +144,11 @@ jobs:
       - name: Verify the exact file list and stage a draft release
         run: |
           set -euo pipefail
-          if [[ "$VERSION" == '0.5.39' || "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
+          if [[ "$VERSION" == '0.5.39' || "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' || "$VERSION" == '0.6.3' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
             python3 scripts/verify-candidate-receipt.py release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
             rm -- release/nova-windows-receipt.json
           fi
-          if [[ "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' ]]; then
+          if [[ "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' || "$VERSION" == '0.6.3' ]]; then
             python3 scripts/verify-next-linux-receipt.py verify release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
             rm -- release/ywd-linux-receipt.json
           fi

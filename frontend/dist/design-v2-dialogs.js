@@ -28,6 +28,9 @@
    // inside the same scroller can cover the stop marker's hit target.
    const scheduleScroll=document.createElement('div');scheduleScroll.className='v2-queue-schedule-scroll';
    scheduleScroll.append(...schedulePane.children);schedulePane.append(scheduleScroll);
+   scheduleScroll.tabIndex=0;
+   scheduleScroll.setAttribute('aria-labelledby','queue-tab-schedule');
+   scheduleScroll.prepend(by('queue-current'));
    selectHeading('v2-queue-files-heading','Files in the queue',filesPane);
    if(!filesPane.closest('.v2-queue-files-group'))schedulePane.before(filesPane);
    const splitLayout=matchMedia('(min-width:1100px)'), compactLayout=matchMedia('(max-width:1099px) and (max-height:690px)');

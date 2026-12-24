@@ -32,7 +32,7 @@ def run(page,url,shell):
     page.goto(url+'?existing');expect(page.locator('[data-id=older]')).to_be_visible()
     open_review(page,VIDEO);result=page.locator('#next-media-results');action=result.locator('#next-media-download');quality=result.locator('#next-media-quality-choices')
     expect(action).to_be_enabled();wait_js(page,"typeof fixture.pendingDefault==='function'")
-    quality.locator('[aria-checked=true]').focus();page.keyboard.press('End')
+    quality.locator('input[value="4320p"]').check()
     expect(result.locator('#next-media-format')).to_have_value('v4320');expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.webm')
     page.evaluate("""()=>{fixture.deferDefault=false;fixture.pendingDefault({defaultId:'late',presets:[{id:'late',name:'Older preset',mode:'audio-only',directory:'/old'}]})}""")
     page.wait_for_timeout(200)
@@ -41,10 +41,10 @@ def run(page,url,shell):
     # A previous output's async preview must not enable the later choice or
     # overwrite its final name. Complete the newer promise first, then old.
     page.evaluate("fixture.deferFilename=true")
-    quality.locator('[aria-checked=true]').focus();page.keyboard.press('ArrowLeft')
+    quality.locator('input:checked').focus();page.keyboard.press('ArrowDown')
     expect(result.locator('#next-media-format')).to_have_value('v2160')
     expect(action).to_be_disabled();expect(result.locator('#next-media-filename-preview')).to_have_text('Checking filename…')
-    page.keyboard.press('ArrowLeft');expect(result.locator('#next-media-format')).to_have_value('v1440')
+    page.keyboard.press('ArrowDown');expect(result.locator('#next-media-format')).to_have_value('v1440')
     wait_js(page,"fixture.pendingNames.length>=2")
     expect(action).to_be_disabled()
     page.evaluate("fixture.pendingNames.at(-1).resolve('Current.webm')")
