@@ -3,6 +3,7 @@ from pathlib import Path
 import ctypes,hashlib,json,os,subprocess,tempfile,time,traceback
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
+from contextlib import contextmanager
 from pywinauto import Desktop
 from pywinauto.keyboard import send_keys
 from windows_design_v2_qa import pick,wait,screen_mode
@@ -95,8 +96,20 @@ def run(mode,kind,tmp,srv):
     finally:
         proc.terminate();proc.wait(timeout=8);time.sleep(1)
 
-with ThreadingHTTPServer(('127.0.0.1',0),File) as srv:
-    Thread(target=srv.serve_forever,daemon=True).start()
+@contextmanager
+def fixture_server():
+    class Server(ThreadingHTTPServer):
+        daemon_threads=False
+    with Server(('127.0.0.1',0),File) as server:
+        worker=Thread(target=server.serve_forever)
+        worker.start()
+        try:
+            yield server
+        finally:
+            server.shutdown()
+            worker.join()
+
+with fixture_server() as srv:
     for kind in ['queue','speed','media']:
         for mode in ['v2','original']:
             key=mode+'-'+kind

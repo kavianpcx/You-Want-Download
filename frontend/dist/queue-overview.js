@@ -51,7 +51,7 @@
    const item=el('li','queue-overview-card'), button=el('button','queue-overview-card-open');
    button.type='button';button.onclick=()=>detail(id);
    const upper=el('span','queue-card-upper'),glyph=el('span','queue-card-icon');
-   glyph.append(icon('folder'));const title=el('bdi','queue-card-name');title.dataset.noTranslate='true';upper.append(glyph,title);
+   glyph.append(icon('queue'));const title=el('bdi','queue-card-name');title.dataset.noTranslate='true';upper.append(glyph,title);
    const stats=el('span','queue-card-stats'),status=el('span','queue-card-status'),schedule=el('span','queue-card-schedule');
    const track=el('span','queue-card-progress'),bar=el('span');track.append(bar);track.setAttribute('aria-hidden','true');
    button.append(upper,stats,status,schedule,track);
