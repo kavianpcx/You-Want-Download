@@ -6,12 +6,13 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("baseline", type=Path)
-parser.add_argument("--version", choices=("0.5.38", "0.5.39", "0.6.0", "0.6.1", "0.6.2"), default="0.5.38")
+parser.add_argument("--version", choices=("0.5.38", "0.5.39", "0.6.0", "0.6.1", "0.6.2", "0.6.3"), default="0.5.38")
 parser.add_argument("--portable-too", action="store_true", help="For a joint isolated Setup/Portable test, permit the pinned Portable route too.")
 args = parser.parse_args()
 here = Path(__file__).resolve().parents[1]
 baseline = args.baseline.resolve(strict=True)
 versions = {
+    "0.6.3": ("baseline-v0603", "7636a0962eae8b156ea5f71afe007d487644e412", "0.6.4"),
     "0.5.38": ("baseline-v0538", "eb8c3aac401c8ded91a359368723e00c83376916", "0.5.39"),
     "0.5.39": ("baseline-v0539", "422fd2a076e204f836ab6eabafbd08e0b33a446c", "0.6.0"),
     "0.6.0": ("baseline-v0600", "0e85d5968081468ac5999aeb90ee93e4a2c08cba", "0.6.1"),
