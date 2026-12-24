@@ -35,7 +35,7 @@ def run(page,url,design):
  contents=page.locator('#next-media-contents-choices');contents.get_by_role('radio',name='Video only').click()
  expect(page.locator('#next-media-filename-preview')).to_have_text('Fixture.mp4')
  contents.get_by_role('radio',name='Video + Audio').click();expect(page.locator('#next-media-format')).to_have_value('video1')
- contents.get_by_role('radio',name='Audio only').click();quality=page.locator('#next-media-quality-choices');quality.get_by_role('radio',name='Source quality').click()
+ contents.get_by_role('radio',name='Audio only').click();quality=page.locator('#next-media-quality-choices');quality.locator('input[value=Convert]').check()
  expect(page.locator('#next-media-filename-preview')).to_have_text('Fixture.mp3');expect(page.locator('#next-media-size')).to_contain_text('Converts to MP3');assert page.locator('#next-media-results button.next-primary:visible').count()==1
  direct.click()
  wait_js(page,"fixture.calls.filter(c=>c[0]==='start-processing').length===1 && fixture.calls.find(c=>c[0]==='start-processing')[2].outputFormat==='mp3'")

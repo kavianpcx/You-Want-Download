@@ -394,7 +394,7 @@
      <p id="queue-summary"></p>
     </div>
     <div id="queue-tabs" class="scheduler-tabs" role="tablist" aria-label="Queue settings">
-     <button type="button" id="queue-tab-schedule" role="tab" aria-selected="true" aria-controls="queue-schedule-panel"><svg aria-hidden="true"><use href="#i-clock"/></svg><span>Schedule</span></button>
+     <button type="button" id="queue-tab-schedule" role="tab" aria-selected="true" aria-controls="queue-schedule-panel"><svg aria-hidden="true"><use href="#i-clock"/></svg><span>Settings</span></button>
      <button type="button" id="queue-tab-files" role="tab" aria-selected="false" aria-controls="queue-files-panel" tabindex="-1"><svg aria-hidden="true"><use href="#i-file"/></svg><span>Files in the queue</span></button>
     </div>
     <div id="queue-schedule-panel" class="scheduler-panel" role="tabpanel" aria-labelledby="queue-tab-schedule">
@@ -411,7 +411,7 @@
       <div class="scheduler-window">
        <div id="queue-start-fields" class="scheduler-event-group">
         <div class="scheduler-window-row">
-         <label class="queue-toggle"><input type="checkbox" id="queue-start-enabled" aria-controls="queue-start-clock queue-start-detail"> Start downloads at</label>
+         <label class="queue-toggle"><input type="checkbox" id="queue-start-enabled" aria-label="Start downloads at" aria-controls="queue-start-clock queue-start-detail"> Start at</label>
          <div id="queue-start-clock" class="queue-clock"><input id="queue-time" type="hidden"></div>
         </div>
         <div id="queue-start-detail" class="scheduler-event-detail">
@@ -424,7 +424,7 @@
        </div>
        <div id="queue-end-fields" class="scheduler-event-group">
         <div class="scheduler-window-row">
-         <label class="queue-toggle"><input type="checkbox" id="queue-end-enabled" aria-controls="queue-end-clock queue-end-detail"> Stop downloads at</label>
+         <label class="queue-toggle"><input type="checkbox" id="queue-end-enabled" aria-label="Stop downloads at" aria-controls="queue-end-clock queue-end-detail"> Stop at</label>
          <div id="queue-end-clock" class="queue-clock"><input id="queue-end-time" type="hidden"></div>
         </div>
         <div id="queue-end-detail" class="scheduler-event-detail"></div>
