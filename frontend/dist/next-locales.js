@@ -474,6 +474,18 @@ File name|نام فایل|اسم الملف
 `;
  function put(rows,langs){for(const line of rows.trim().split('\n')){if(!line.trim())continue;const [key,...values]=line.split('|');if(values.length!==langs.length)throw Error('Next locale row: '+key);langs.forEach((l,i)=>maps[l].set(key,values[i]));}}
  put(primary,['fa','ar']);
+ put(`
+No end time|بدون زمان پایان|بلا وقت انتهاء|Sin hora de fin|Bitiş saati yok|Sans heure de fin|Keine Endzeit|終了時刻なし|종료 시간 없음|无结束时间
+Start at|شروع در|البدء عند|Iniciar a las|Başlangıç|Démarrer à|Start um|開始時刻|시작 시간|开始时间
+Stop at|توقف در|التوقف عند|Detener a las|Bitiş|Arrêter à|Stopp um|停止時刻|중지 시간|停止时间
+Stop|توقف|إيقاف|Detener|Durdur|Arrêter|Stopp|停止|중지|停止
+Stop time|زمان توقف|وقت التوقف|Hora de parada|Durdurma saati|Heure d’arrêt|Stoppzeit|停止時刻|중지 시간|停止时间
+Back|بازگشت|رجوع|Volver|Geri|Retour|Zurück|戻る|뒤로|返回
+Every day|هر روز|كل يوم|Todos los días|Her gün|Tous les jours|Jeden Tag|毎日|매일|每天
+All formats|همهٔ قالب‌ها|كل التنسيقات|Todos los formatos|Tüm biçimler|Tous les formats|Alle Formate|すべての形式|모든 형식|所有格式
+Show fewer|نمایش کمتر|عرض أقل|Mostrar menos|Daha az göster|Afficher moins|Weniger anzeigen|表示を減らす|간략히 보기|收起
+Direct|مستقیم|مباشر|Directo|Doğrudan|Direct|Direkt|直接|직접|直接
+`,locales);
  const essential=`
 Media|Multimedia|Medya|Médias|Medien|メディア|미디어|媒体
 Collections|Colecciones|Koleksiyonlar|Collections|Sammlungen|コレクション|컬렉션|收藏集

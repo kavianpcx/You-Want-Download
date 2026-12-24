@@ -554,3 +554,53 @@ html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-week
 html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .scheduler-weekdays label:has(input:not(:disabled)) .queue-weekday-label{
  color:var(--text);opacity:1;
 }
+/* Keep the same schedule editor in the main and native companion windows. */
+#queues-dialog .queue-day-presets{display:flex;flex-wrap:wrap;gap:6px;margin-block-start:6px}
+#queues-dialog .queue-day-presets button{flex:1 0 auto;font:inherit;font-size:12px;padding:4px 7px;min-height:28px}
+#queues-dialog .queue-day-presets button[aria-pressed=true]{border-color:var(--accent);font-weight:600}
+#queues-dialog .queue-duration{font-variant-numeric:tabular-nums;font-weight:600}
+#queues-dialog .queue-timeline-key{column-gap:10px;align-items:center}
+#queues-dialog #queue-repeat-fields .queue-day-presets button{
+ min-block-size:27px;height:auto;padding:3px 5px;font-size:12px;background:transparent;
+}
+#queues-dialog #queue-repeat-fields .queue-day-presets button:hover{background:var(--accent-bg)}
+#queues-dialog #queue-repeat-fields .queue-day-presets button[aria-pressed=true]{background:var(--accent-bg);border-color:var(--accent)}
+#queue-schedule-settings{container-type:inline-size}
+#queues-dialog #queue-schedule-settings .scheduler-event-group{padding-block:5px}
+#queues-dialog #queue-schedule-settings .scheduler-window{margin-block-start:8px}
+@container(min-width:410px){
+ #queues-dialog #queue-schedule-settings:has(#queue-mode-repeat:checked) .scheduler-window{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px;
+ }
+ #queues-dialog #queue-schedule-settings:has(#queue-mode-repeat:checked) .scheduler-event-group{
+  padding-block:5px;border-bottom:0;
+ }
+ #queues-dialog #queue-schedule-settings:has(#queue-mode-repeat:checked) .scheduler-window-row:has(.queue-clock){
+  display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px;
+ }
+}
+#queues-dialog .queue-timeline-marker:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+
+#queues-dialog .queue-clock-field{font-size:15px;font-weight:600;letter-spacing:.35px}
+#queues-dialog .queue-clock-field:disabled{opacity:.55}
+#queues-dialog #queue-end-clock #queue-end-time-editor[hidden]{display:none!important}
+#queues-dialog #queue-no-end:not([hidden]){color:var(--text);font-size:12px;font-weight:500;line-height:30px}
+#queues-dialog #queue-no-end[hidden]{display:none!important}
+#queues-dialog #queue-timeline{padding-block:8px}
+#queues-dialog .queue-timeline-track{margin-block:29px 30px}
+#queues-dialog .queue-timeline-marker::before{border:1px solid var(--text)}
+#queues-dialog .queue-timeline-key bdi{font-weight:600}
+/* The queue name is a read-only navigation anchor. */
+html #queues-dialog #queue-selected-name[tabindex="-1"]:focus{outline:none!important;box-shadow:none}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-schedule-scroll #queue-current{margin:0 0 8px;padding-block:4px}
+html[data-interface-design=v2] #queues-dialog.v2-queue-workspace .v2-queue-schedule-scroll:focus-visible{outline-offset:-2px}
+html[lang=en] #queues-dialog.v2-queue-workspace #queue-repeat-fields .scheduler-weekdays{
+ display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px
+}
+html[lang=en] #queues-dialog.v2-queue-workspace #queue-repeat-fields .scheduler-weekdays label{
+ grid-column:auto;min-width:0;padding-inline:0;min-height:31px;font-size:12px
+}
+#queues-dialog #queue-tabs:not([hidden]) #queue-tab-schedule[aria-selected=false]{border:1px solid var(--line);background:var(--panel);color:var(--text)}
+#queues-dialog #queue-schedule-settings .scheduler-window-row{margin-block:2px}
+#queues-dialog #queue-current .queue-saved-caption{display:inline;margin-inline-end:6px}
+#queues-dialog #queue-current .queue-saved-value{display:inline}

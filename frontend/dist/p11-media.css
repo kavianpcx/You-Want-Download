@@ -463,3 +463,19 @@ html[data-interface-design=v2] #next-inline-media-region .p11-single-media .p11-
     max-width:144px;
   }
 }
+#next-media-results .next-media-identity h2{font-size:19px;line-height:1.25;font-weight:650}
+#next-media-results .review-metric{font-weight:600;font-size:13px;margin-top:6px}
+#next-media-results #next-media-quality-choices{display:grid;gap:4px;max-height:156px;overflow:auto;scroll-padding:4px}
+#next-media-results #next-media-quality-choices>label{display:grid;align-items:center;grid-template-columns:18px minmax(70px,1fr) minmax(80px,2fr) auto;gap:8px;cursor:pointer;padding:7px 10px;border:1px solid var(--line);border-radius:6px;font-weight:500;min-width:0}
+#next-media-results #next-media-quality-choices>label:has(:checked){background:var(--accent-bg);border-color:var(--accent)}
+#next-media-results #next-media-quality-choices>label:has(:focus-visible){outline:2px solid var(--text);outline-offset:-3px}
+#next-media-results #next-media-quality-choices input{appearance:auto;accent-color:var(--accent);height:15px;width:15px;margin:0}
+#next-media-results #next-media-container-choices{width:100%;max-width:100%;height:34px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;padding-inline:8px}
+@media(max-height:640px){#next-media-results #next-media-quality-choices{max-height:108px}}
+#next-media-results .next-media-identity .review-metric{display:inline;font-size:inherit;margin:0}
+#next-media-results .review-metric::before{content:' · ';font-weight:400}
+#next-media-results #next-media-quality-choices>label{grid-template-columns:18px minmax(72px,1fr) minmax(92px,2fr) auto;margin:0;padding:5px 9px;line-height:20px}
+#next-media-results #next-media-quality-choices>label>:nth-child(3){font-weight:400;color:var(--muted);overflow-wrap:anywhere}
+#next-media-results #next-media-quality-choices>label>:last-child{font-variant-numeric:tabular-nums}
+#next-media-results #next-media-quality-choices>label:hover{border-color:var(--accent)}
+#next-media-results #next-media-quality-choices>label:has(:checked){background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
