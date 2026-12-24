@@ -175,9 +175,15 @@ def test_design(installed, design, out):
                 receipt['screen_dimensions']=Image.open(before).size
                 x0,y0,x1,y1=box
                 run('xdotool','mousemove',str((x0+x1)//2),str((y0+y1)//2),'click','1')
+                def row_text(image):
+                    # Fixed 1440x900 Xvfb, both designs. Exclude the desktop and
+                    # raise text contrast before OCR. Preserve original images.
+                    crop=out/'readback.png'
+                    run('convert',str(image),'-crop','920x400+280+190','-resize','300%','-colorspace','Gray','-negate','-threshold','65%',str(crop))
+                    return output('tesseract',str(crop),'stdout','--psm','6')
                 transition=out/'linux-transition.png'
                 screenshot(transition)
-                transitional_text=output('tesseract',str(transition),'stdout')
+                transitional_text=row_text(transition)
                 (out/'transition.txt').write_text(transitional_text)
                 pending=bool(re.search('Waiting for confirmation|Adding',transitional_text,re.I))
                 receipt['pending_observed']=pending
@@ -202,7 +208,7 @@ def test_design(installed, design, out):
                 def settled():
                     after=out/'linux-after-download.png'
                     screenshot(after)
-                    visible=output('tesseract',str(after),'stdout')
+                    visible=row_text(after)
                     (out/'settled.txt').write_text(visible)
                     return re.search('audit.direct',visible,re.I) and not re.search('Waiting for confirmation|No downloads yet|Adding…',visible,re.I)
                 eventually(settled,20,'Completed file did not replace the pending or empty state')

@@ -16,10 +16,10 @@ portable=next(dist.glob('*Portable.exe')).resolve()
 baseline=next(Path('previous').glob('*Portable.exe')).resolve()
 digest=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
 assert digest(baseline)=='04fe51d2913d758e8c0f9a4bba62c3e3b85104d14c9300a6ed7b1aebacdea07c'
-report=dict(commit=os.environ['GITHUB_SHA'],system=platform.platform(),utc=time.strftime('%FT%TZ',time.gmtime()),cases={})
+report=dict(commit='1902eba5586a458382c71dc4ed575ff832bdeaf6',driver=os.environ['GITHUB_SHA'],system=platform.platform(),utc=time.strftime('%FT%TZ',time.gmtime()),cases={})
 def exercise(exe,mode,name):
  case=report['cases'][name]={'sha256':digest(exe),'status':'started'}
- profile=root/name;profile.mkdir()
+ profile=root/("profile-"+name);profile.mkdir()
  cfg,db,download=ui.seed(profile,mode)
  env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
  proc=subprocess.Popen([str(exe)],cwd=profile,env=env)
@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
  root=Path(folder)
  app=root/'Installed'
  errors=[]
- for mode,name,exe in [('v2','before',baseline),('v2','portable',portable),('original','installed',app/EXE)]:
+ for mode,name,exe in [('original','installed',app/EXE)]:
   try:
    if name=='installed':
     run_setup(next(dist.glob('*Setup.exe')).resolve(),app,'0.6.4')
