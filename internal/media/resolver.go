@@ -130,7 +130,8 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 	}
 	if r.options.ExtractorPath == "" {
 		res.Status = StatusPartial
-		res.Message = "Media metadata requires a trusted local resolver. No download has started."
+		res.Diagnostic = "missing"
+		res.Message = "No verified yt-dlp is active. Review setup, then retry inspection. No download has started."
 		return res, nil
 	}
 	if u.Scheme != "https" {
@@ -144,31 +145,15 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		if parent.Err() != nil {
 			return res, parent.Err()
 		}
-		if errors.Is(e, errAccess) {
-			res.Status = StatusRestricted
-			res.Kind = KindRestricted
-			res.Message = "This source requires authorized access."
-		} else if errors.Is(e, errRateLimited) {
-			res.Status = StatusUnavailable
-			res.Message = "The source is rate limiting requests. Wait before retrying."
-		} else if errors.Is(e, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			res.Status = StatusUnavailable
-			res.Message = "Media inspection timed out. Retry when the source responds."
-		} else if errors.Is(e, errUnsupportedSource) {
-			res.Status = StatusUnsupported
-			res.Message = "This source is not supported by the configured resolver. Open the source instead."
-		} else {
-			res.Status = StatusUnavailable
-			res.Message = "Media information is unavailable. Check the trusted resolver or retry later."
-			if res.Source == "youtube" || res.Source == "youtube-music" {
-				res.Message = "YouTube media is unavailable with this restricted resolver. Full YouTube support requires a reviewed local JavaScript runtime and challenge solver; neither is enabled. Open the source instead."
-			}
+		if ctx.Err() != nil {
+			e = ctx.Err()
 		}
-		return res, nil
+		return inspectionError(res, e), nil
 	}
 	var info extractorInfo
 	if e = json.Unmarshal(rawData, &info); e != nil {
 		res.Status = StatusUnavailable
+		res.Diagnostic = "invalid"
 		res.Message = "The resolver returned invalid media information."
 		return res, nil
 	}
@@ -203,7 +188,7 @@ func (r *Resolver) extract(ctx context.Context, raw string, collection bool) ([]
 	}
 	info, e := os.Stat(bin)
 	if e != nil || !info.Mode().IsRegular() {
-		return nil, errors.New("resolver is unavailable")
+		return nil, inspectionFailure{"launch", -1}
 	}
 	proxy, closeProxy, e := extractorProxy(ctx)
 	if e != nil {
@@ -232,17 +217,7 @@ func (r *Resolver) extract(ctx context.Context, raw string, collection bool) ([]
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		d := strings.ToLower(diag.String())
-		if strings.Contains(d, "login required") || strings.Contains(d, "sign in") || strings.Contains(d, "private video") || strings.Contains(d, "paywall") || strings.Contains(d, "drm protected") {
-			return nil, errAccess
-		}
-		if strings.Contains(d, "http error 429") || strings.Contains(d, "too many requests") {
-			return nil, errRateLimited
-		}
-		if strings.Contains(d, "unsupported url") {
-			return nil, errUnsupportedSource
-		}
-		return nil, errors.New("trusted media resolver failed")
+		return nil, classifyFailure(e, diag.String())
 	}
 	return out.Bytes(), nil
 }

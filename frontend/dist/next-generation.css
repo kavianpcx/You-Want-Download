@@ -546,3 +546,9 @@ html body .next-rule-editor .next-rule-discard span{margin-inline-end:auto}
 html body #settings-screen .v2-network-proxy-row .setting-info p{line-height:1.4}
 html body #settings-screen #v2-proxy-state{font-weight:550;margin-block:4px}
 html body #settings-screen #next-traffic-save-scope{font-size:12px;margin-block:4px;line-height:1.4}
+
+#next-media-recovery {display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 14px}
+#next-media-recovery :is(p,details) {flex-basis:100%;margin:0;overflow-wrap:anywhere}
+#next-media-recovery summary {cursor:pointer}
+#next-source-setup {width:min(540px,92vw);max-height:85vh;overflow:auto;overflow-wrap:anywhere}
+#next-source-setup .next-tools {display:block;margin-top:10px}

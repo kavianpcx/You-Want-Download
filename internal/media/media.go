@@ -41,6 +41,8 @@ const (
 // so a frontend cannot replace them during confirmation. A backend should keep
 // its Result in a bounded request cache and accept only a selected format ID.
 type Result struct {
+	Diagnostic           string             `json:"diagnostic,omitempty"`
+	ExitCode             int                `json:"exitCode,omitempty"`
 	Version              int                `json:"version"`
 	URL                  string             `json:"url"`
 	Kind                 string             `json:"kind"`

@@ -145,6 +145,8 @@
  // The draft lives outside state.items and outside the virtualized viewport.
  // Only the backend may create a download or update counts/queue membership.
  let pendingPanel=null, pendingSlot=null, pendingRequest=null, pendingSerial=0;
+ // A pending request is visible feedback, never a history item or queue member.
+ window.ywdInlineRequestVisible=()=>Boolean(pendingPanel&&!pendingPanel.hidden&&!pendingSlot.parentElement.hidden);
  function positionPendingFeedback(){
    if(!pendingPanel||pendingPanel.hidden)return;
    const inline=view==='all'&&!query&&$('file-type-filter').value==='all';
@@ -191,6 +193,7 @@
      pendingPanel.append(retry,dismiss);
    }
    positionPendingFeedback();
+   paintDownloadWindow();
  }
  function clearPendingFeedback(){
    pendingRequest=null;
@@ -198,6 +201,7 @@
    pendingPanel.hidden=true;
    pendingPanel.removeAttribute('data-request-id');
    pendingSlot.parentElement.hidden=true;
+   paintDownloadWindow();
  }
  function pendingName(picked,customName){
    if(picked.length!==1)return '';

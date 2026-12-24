@@ -71,6 +71,56 @@
   return Promise.resolve();
  }
  function isMedia(info){return Boolean(info&&(['video','audio','playlist','album','collection','live','restricted'].includes(info.kind)||(info.kind==='webpage'&&info.source==='wikimedia'))&&info.source!=='direct')}
+ function recovery(info,collection){
+  const fa=document.documentElement.lang==='fa',tr=(en,ir)=>fa?ir:en;
+  const messages={
+   missing:'ابزار تأییدشدهٔ yt-dlp فعال نیست. پس از راه‌اندازی دوباره بررسی کنید. دانلودی آغاز نشده است.',
+   access:'دسترسی محدود است. وضعیت را در منبع اصلی بررسی کنید.',
+   rate:'تعداد درخواست‌ها بیش از حد است. کمی بعد دوباره تلاش کنید.',
+   unsupported:'این پیوند پشتیبانی نمی‌شود. منبع اصلی را باز کنید.',
+   timeout:'زمان بررسی تمام شد. اتصال را بررسی و دوباره تلاش کنید.',
+   dns:'نام میزبان پیدا نشد. تنظیمات DNS را بررسی کنید.',
+   tls:'اتصال امن برقرار نشد. ساعت و گواهی‌های سیستم را بررسی کنید.',
+   proxy:'اتصال به پراکسی ناموفق بود. تنظیمات شبکه را بررسی کنید.',
+   incompatible:'ابزار فعلی سازگار نیست. نسخهٔ تأییدشده را بررسی کنید.',
+   'no-formats':'قالب مناسبی پیدا نشد. منبع اصلی را بررسی کنید.',
+   runtime:'ابزار خطای محیط اجرا یا چالش سایت را گزارش داد. اجرای جاوااسکریپت و اجزای راه دور غیرفعال است.',
+   launch:'اجرای yt-dlp ممکن نشد. مجوز و معماری فایل را بررسی کنید.',
+   invalid:'اطلاعات کامل نیست. ابزار را بررسی کنید.',
+   'resolver-failed':'بررسی پیوند ممکن نشد. منبع را بررسی کنید یا بعداً دوباره تلاش کنید.'
+  };
+  if(!Object.hasOwn(messages,info.diagnostic))return;
+  const code=info.diagnostic;
+  status.textContent=fa?messages[code]:info.message;
+  const block=node('div','next-media-recovery');
+  if(['youtube','youtube-music'].includes(info.source)){
+   block.append(text('',tr('YouTube support is limited. Setup does not guarantee available formats.','پشتیبانی از یوتیوب محدود است. راه‌اندازی ابزار وجود قالب قابل دانلود را تضمین نمی‌کند.')));
+  }
+  if(['missing','launch','incompatible','invalid'].includes(code)){
+   const setup=button('next-review-setup',tr('Review setup','بررسی راه‌اندازی'),()=>{
+    const components=$('next-media-components');
+    if(!components)return;
+    const marker=document.createComment('media settings'),opened=components.open;
+    const d=node('dialog','next-source-setup');d.className='next-dialog';
+    d.setAttribute('aria-label',setup.textContent);
+    const close=button('',tr('Back to link','بازگشت به پیوند'),()=>d.close());
+    components.before(marker);d.append(close,components);document.body.append(d);
+    components.open=true;
+    d.addEventListener('close',()=>{marker.replaceWith(components);components.open=opened;d.remove();setup.focus()},{once:true});
+    d.showModal();
+   },true);
+   setup.disabled=!$('next-media-components');
+   block.append(setup,button('next-use-local',tr('Choose installed extractor','انتخاب ابزار نصب‌شده'),async()=>{
+    const sequence=serial;
+    try{if(await call('ChooseMediaExtractor')&&sequence===serial)inspect(collection)}
+    catch{if(sequence===serial)status.textContent=tr('Could not select yt-dlp. Review setup.','انتخاب ابزار ممکن نشد. راه‌اندازی را بررسی کنید.')}
+   }));
+  }
+  const details=node('details'),safe=node('code','','YWD / '+code+(Number.isInteger(info.exitCode)?' / exit '+info.exitCode:''));
+  safe.dir='ltr';safe.tabIndex=0;safe.style.userSelect='text';
+  details.append(node('summary','',tr('Diagnostic details','جزئیات عیب‌یابی')),safe);
+  block.append(details);output.append(block);
+ }
  async function inspect(collection=false){
   const raw=urlInput.value.trim();if(!raw||busy)return;
   try{const u=new URL(raw);if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error()}catch{status.textContent='Enter a valid HTTP(S) URL.';urlInput.focus();return}
@@ -85,7 +135,7 @@
    const requested='media-'+Date.now()+'-'+current;
    const reply=await call(collection?'ResolveMediaCollection':'ResolveMedia',raw,requested);
    if(current!==serial||(!inlineReview&&lastScope!=='media'))return;
-   result=reply.result;savedToken=reply.token||'';status.textContent=result.message||({
+   result=reply.result;result.reviewCollection=collection;savedToken=reply.token||'';status.textContent=result.message||({
      'verified-downloadable':'Media found. Choose an available format.',
      'metadata-only':'Metadata only. No permitted downloadable media is available.',
      'partial-support':'Some actions are unavailable for this source.',
@@ -124,7 +174,7 @@
   disposeMediaRails();if(output.contains(status))output.before(status);
   output.classList.remove('next-media-reviewed');output.replaceChildren();output.hidden=false;
   // Inspection is the primary action only before a result. Editing/pasting a new URL restores it.
-  analyze.className='next-button';analyze.hidden=true;if(inlineReview){sourceRow.hidden=true;inlineReview.heading.textContent=capabilityHeading(result);inlineReview.description.textContent='';}
+  analyze.className='next-button';analyze.hidden=true;if(inlineReview){sourceRow.hidden=true;inlineReview.heading.textContent=result.diagnostic==='missing'?(document.documentElement.lang==='fa'?'راه‌اندازی ابزار رسانه':'Set up media inspection'):capabilityHeading(result);inlineReview.description.textContent='';}
   const meta=node('div');meta.className='next-media-meta';const thumb=node('div');thumb.className='next-thumbnail';
   const mediaRevision=serial,mediaIdentity=result,mediaToken=savedToken;const currentArt=()=>mediaRevision===serial&&mediaIdentity===result&&mediaToken===savedToken&&thumb.isConnected;
   const collectionKind=['playlist','album','collection'].includes(result.kind),audioKind=result.kind==='audio'||result.source==='spotify',videoKind=['video','live'].includes(result.kind)||result.formats?.some(f=>f.mode==='video-audio'||f.mode==='video-only');
@@ -164,7 +214,7 @@
    img.addEventListener('error',()=>{if(currentArt())missingArt('decode-error')});img.src=imageData;
   }
 
-  const info=node('div');info.className='next-media-identity';const title=node('h2','',result.title||(result.source==='spotify'?({audio:'Track details unavailable',episode:'Episode details unavailable',playlist:'Playlist details unavailable',album:'Album details unavailable'}[result.kind]||'Media details unavailable'):capabilityHeading(result)));if(result.title)title.dataset.noTranslate='';title.title=title.textContent;title.setAttribute('dir','auto');title.tabIndex=0;
+  const info=node('div');info.className='next-media-identity';const title=node('h2','',result.title||(result.diagnostic==='missing'?'yt-dlp':result.source==='spotify'?({audio:'Track details unavailable',episode:'Episode details unavailable',playlist:'Playlist details unavailable',album:'Album details unavailable'}[result.kind]||'Media details unavailable'):capabilityHeading(result)));if(result.title)title.dataset.noTranslate='';title.title=title.textContent;title.setAttribute('dir','auto');title.tabIndex=0;
   const services={youtube:'YouTube','youtube-music':'YouTube Music',spotify:'Spotify',soundcloud:'SoundCloud',vimeo:'Vimeo',dailymotion:'Dailymotion',twitch:'Twitch',bandcamp:'Bandcamp','internet-archive':'Internet Archive',wikimedia:'Wikimedia Commons',web:'Web',direct:'Direct file'};
   const creatorParts=[result.creator,result.album].filter(Boolean);
   const bylineParts=[services[result.source]||result.source].filter(Boolean);
@@ -396,9 +446,10 @@
    else if(result.kind==='webpage'&&result.status!=='requires-authorized-access'&&result.status!=='temporarily-unavailable')status.textContent='No downloadable file found.';
    const footer=node('div');footer.className='next-media-confirm';
    if(result.source==='spotify'){footer.classList.add('p13-spotify-actions');output.append(status)}
-   if(result.status==='temporarily-unavailable')footer.append(button('next-media-retry','Retry inspection',()=>inspect(),true));
+   recovery(result,Boolean(result.reviewCollection));
+   if(result.status==='temporarily-unavailable'||result.diagnostic==='missing')footer.append(button('next-media-retry',document.documentElement.lang==='fa'?'بررسی دوباره':'Retry inspection',()=>inspect(Boolean(result.reviewCollection)),!$('next-review-setup')));
    if(result.source==='spotify')footer.append(button('next-media-review-close','Close',()=>inlineReview?finishInline(false):switchView('all')));
-   if(savedToken)footer.append(button('next-media-source',result.source==='spotify'?'Open in Spotify':result.kind==='webpage'?'Open page':'Open original source',async()=>{try{await call('OpenMediaSource',savedToken)}catch(e){status.textContent=error(e)}},result.status!=='temporarily-unavailable'));
+   if(savedToken)footer.append(button('next-media-source',result.source==='spotify'?'Open in Spotify':result.kind==='webpage'?'Open page':'Open original source',async()=>{try{await call('OpenMediaSource',savedToken)}catch(e){status.textContent=error(e)}},result.status!=='temporarily-unavailable'&&!$('next-review-setup')));
    output.append(footer);arrangeMediaReview(footer);return;
   }
   if(['verified-downloadable','partial-support'].includes(result.status))status.textContent='';

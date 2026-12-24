@@ -1256,7 +1256,8 @@ function paintDownloadWindow(){
  const stop=windowed?Math.min(length,rowAtOffset(list.scrollTop+(list.clientHeight||720))+overscan+2):length;
  const show=listRows.slice(first,stop);
  // Progress ticks outside the mounted window do not replace the visible DOM.
- const signature=JSON.stringify([listFilter,isV2()?historyBoot.phase:'original',Boolean(state.items.length),window.ywdMediaParentCount?.()||0,length,first,stop,state.settings.segments,
+ const pendingOnly=length===0&&Boolean(window.ywdInlineRequestVisible?.());
+ const signature=JSON.stringify([pendingOnly,listFilter,isV2()?historyBoot.phase:'original',Boolean(state.items.length),window.ywdMediaParentCount?.()||0,length,first,stop,state.settings.segments,
   show.map(j=>[j.id,j.fileName,j.url,j.mirrorUrl,j.status,j.mediaPhase,j.mediaCanRetry,j.mediaCanCancel,j.total,j.downloaded,j.speed,j.error,j.queueHeld,j.queueRetryAt,j.priority,j.queueId,j.createdAt,j.completedAt,busyRows.has(j.id),j.v2Signature,j.v2Child]),
   window.ywdOriginalColumns?.hasCustomColumns?.()?state.queues?.map(q=>[q.id,q.name]):null]);
  if(signature===listSignature){syncRowSelection(false);return}
@@ -1265,6 +1266,8 @@ function paintDownloadWindow(){
    list.replaceChildren(historyPlaceholder(list));
  }else if(length===0&&isV2()&&historyBoot.phase==='error'){
    list.replaceChildren(historyErrorCard());
+ }else if(pendingOnly){
+   list.replaceChildren();
  }else if(length===0){
    const emptyRow=el('div');emptyRow.setAttribute('role','row');
    const empty=el('div','empty');empty.setAttribute('role','gridcell');empty.setAttribute('aria-colspan','7');emptyRow.append(empty);

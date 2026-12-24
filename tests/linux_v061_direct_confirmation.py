@@ -175,6 +175,13 @@ def test_design(installed, design, out):
                 receipt['screen_dimensions']=Image.open(before).size
                 x0,y0,x1,y1=box
                 run('xdotool','mousemove',str((x0+x1)//2),str((y0+y1)//2),'click','1')
+                transition=out/'linux-transition.png'
+                screenshot(transition)
+                transitional_text=output('tesseract',str(transition),'stdout')
+                (out/'transition.txt').write_text(transitional_text)
+                pending=bool(re.search('Waiting for confirmation|Adding',transitional_text,re.I))
+                receipt['pending_observed']=pending
+                assert not (pending and re.search('No downloads yet',transitional_text,re.I)), 'Contradictory pending and empty state'
                 result=downloads/'audit-direct.bin'
                 def completed_file(): return result.is_file() and result.stat().st_size==len(PAYLOAD) and digest(result)==EXPECTED
                 eventually(completed_file,45,'Confirmed native download did not produce expected 1 MiB bytes')
@@ -192,7 +199,14 @@ def test_design(installed, design, out):
                 files=eventually(final_only,5,'Unexpected residual downloaded/temporary files in tested folder')
                 assert requests==[{'method':'GET','path':'/audit-direct.bin','status':200,'body_bytes':len(PAYLOAD)}], f'Unexpected transfer traffic: {requests}'
                 receipt.update(actual_sha256=digest(result),actual_bytes=result.stat().st_size,files=files,history_completed=len(items),status='pass')
-                screenshot(out/'linux-after-download.png')
+                def settled():
+                    after=out/'linux-after-download.png'
+                    screenshot(after)
+                    visible=output('tesseract',str(after),'stdout')
+                    (out/'settled.txt').write_text(visible)
+                    return re.search('audit.direct',visible,re.I) and not re.search('Waiting for confirmation|No downloads yet|Adding…',visible,re.I)
+                eventually(settled,20,'Completed file did not replace the pending or empty state')
+                receipt['settled_row']=True
             finally:
                 if app.poll() is None:
                     os.killpg(app.pid,signal.SIGTERM)
