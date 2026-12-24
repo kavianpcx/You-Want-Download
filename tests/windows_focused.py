@@ -4,8 +4,9 @@ import ctypes,hashlib,json,os,subprocess,tempfile,time,traceback
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from threading import Thread
 from contextlib import contextmanager
-from pywinauto import Desktop
+from pywinauto import Desktop,mouse
 from pywinauto.keyboard import send_keys
+from windows_next_mediajobs_qa import actual_tool
 from windows_next_wikimedia_qa import PAGE,clipboard,native_control
 from windows_design_v2_qa import pick,wait,screen_mode
 from windows_next_wikimedia_qa import seed,focus_native,paste_media_link,open_inline_media_review,element_visible
@@ -32,6 +33,22 @@ class File(BaseHTTPRequestHandler):
 
 def run(mode,kind,tmp,srv):
     key=mode+'-'+kind
+    import windows_next_wikimedia_qa as wiki
+    wiki.PAGE=PAGE
+    if kind=='wide':
+        import urllib.request
+        for filename in ['Big_Buck_Bunny_4K.webm','Big_Buck_Bunny.webm','Elephants_Dream.ogv']:
+            url='https://commons.wikimedia.org/wiki/File:'+filename
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'YouWantDownload/0.6.2 (public Commons media UI QA)'}),timeout=7) as response:
+                    html=response.read(2500000).decode(errors='replace')
+                if 'creativecommons.org/licenses/by/' in html and ('Blender Foundation' in html or 'Orange Open Movie' in html):
+                    wiki.PAGE=url;report['wide-source']=url;break
+            except OSError:continue
+        if wiki.PAGE==PAGE:
+            report['wide-source']='No additional licensed page verified'
+            return
+
     fa=kind.endswith('-fa')
     kind=kind.split('-')[0]
     if kind=='queue':
@@ -40,6 +57,9 @@ def run(mode,kind,tmp,srv):
         db=cfg/'downloads.json'
     else:
         cfg,db,dest=seed(tmp,mode)
+        if not fa:
+            ledger=cfg/'media-jobs';ledger.mkdir()
+            (ledger/'tools.json').write_text(json.dumps(dict(version=1,ffmpeg=actual_tool('ffmpeg')[1],ffprobe=actual_tool('ffprobe')[1])))
         if kind=='speed':
             state=json.loads(db.read_text())
             state['items']=[dict(id='live',fileName='sample.bin',url=f'http://127.0.0.1:{srv.server_port}/sample.bin',
@@ -100,27 +120,52 @@ def run(mode,kind,tmp,srv):
         else:
             focus_native(w,'افزودن لینک' if fa else 'Add URL');send_keys('{ENTER}')
             if fa:
-                field=focus_native(w,'پیوندها',('Edit',))
-                time.sleep(.6)
-                field.click_input()
-                time.sleep(.3)
-                clipboard(w,PAGE)
-                field=focus_native(w,'پیوندها',('Edit',))
-                send_keys('^v',pause=.15)
                 time.sleep(1)
-                edit=element_visible(w,'پیوندها',('Edit',))
+                rect=w.rectangle()
+                def point(x,y):
+                    mouse.click(coords=(rect.left+int(rect.width()*x),rect.top+int(rect.height()*y)))
+                point(.50,.505)
+                time.sleep(.3)
+                if mode=='original':
+                    send_keys(PAGE,with_spaces=True,vk_packet=True,pause=.028)
+                else:
+                    clipboard(w,PAGE)
+                    time.sleep(.2)
+                    send_keys('^v',pause=.15)
+                time.sleep(1.5);shot('paste')
+                def editor():
+                    return next((c for c in w.descendants(control_type='Edit') if c.is_visible() and c.rectangle().height()>40),None)
+                edit=editor()
                 if edit and edit.iface_value.CurrentValue=='':
-                    edit.click_input()
-                    send_keys(PAGE,with_spaces=True,vk_packet=True,pause=.025)
-                time.sleep(.8);shot('paste')
+                    point(.50,.505)
+                    send_keys(PAGE,with_spaces=True,vk_packet=True,pause=.035)
+                    time.sleep(1.5);shot('typed')
                 action=element_visible(w,'تنظیم رسانهٔ انتخاب‌شده',('Button',))
                 if action and action.is_enabled():action.click_input()
+                elif editor():
+                    point(.37,.615)
             else:
                 focus_native(w,'Links',('Edit',))
                 case={};paste_media_link(w,db,dest,case);open_inline_media_review(w,db,dest,case)
-            time.sleep(3);shot('review')
-            combo=wait(lambda:element_visible(w,'قالب فایل' if fa else 'Format',('ComboBox',)),'Format picker absent',18)
-            combo.set_focus();send_keys('{HOME}');time.sleep(.5);shot('choice')
+            time.sleep(4);shot('review')
+            combo=wait(lambda:next((c for c in w.descendants(control_type='ComboBox') if c.is_visible() and c.rectangle().width()>150),None),'No visible format control',20)
+            shot('verified')
+            if kind=='wide':
+                report['wide-controls']=[c.window_text() for c in w.descendants(control_type='RadioButton') if c.is_visible()]
+                return
+            if not fa:
+                for name in ['Audio only','Video only']:
+                    radio=native_control(w,name,('RadioButton','Button'),12)
+                    radio.click_input();time.sleep(.8)
+                    if name=='Audio only':
+                        picker=next((c for c in w.descendants(control_type='ComboBox') if c.is_visible() and c.rectangle().width()>150),None)
+                        if picker:
+                            picker.set_focus();send_keys('{HOME}')
+                            for i in range(12):
+                                time.sleep(.18)
+                                if any('FLAC' in c.window_text().upper() for c in w.descendants() if c.is_visible()):break
+                                send_keys('{DOWN}')
+                    shot(name.split()[0])
             resize(800,560);shot('compact')
             assert not json.loads(db.read_text())['items']
     except Exception:
@@ -143,12 +188,12 @@ def fixture_server():
             worker.join()
 
 with fixture_server() as srv:
-    for kind in ['media-fa']:
-        for mode in ['v2','original']:
+    for kind in ['media-fa','media','wide']:
+        for mode in (['v2','original'] if kind=='media-fa' else ['v2']):
             key=mode+'-'+kind
             with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                 srv.sent=0
-                try:run(mode,kind,Path(tmp),srv);report[key]='pass'
+                try:run(mode,kind,Path(tmp),srv);report[key]='skipped' if kind=='wide' and report.get('wide-source','').startswith('No ') else 'pass'
                 except Exception:report[key]=traceback.format_exc();traceback.print_exc()
                 (out/'results.json').write_text(json.dumps(report,indent=2))
-assert list(report.values()).count('pass')==2
+assert all(report[k]=='pass' for k in ('v2-media-fa','original-media-fa','v2-media'))

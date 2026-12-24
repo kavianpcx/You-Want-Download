@@ -24,7 +24,10 @@ jobs:
       - run: go build -mod=readonly -trimpath -ldflags '-s -w' -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
       - run: wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe
       - run: python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
-      - run: python tests/windows_focused.py
+      - run: |
+        if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress }
+      continue-on-error: true
+    - run: python tests/windows_focused.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:

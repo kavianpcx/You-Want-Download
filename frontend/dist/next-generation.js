@@ -581,9 +581,13 @@
    picker.id='next-media-container-choices';picker.dataset.nativeSelect='';
    picker.setAttribute('aria-label',document.documentElement.lang==='fa'?'قالب فایل':'Format');
    for(const stream of subset){
-    const codecs=[stream.videoCodec,stream.audioCodec].filter(x=>x&&x!=='none').join(' / ');
-    const caption=[extKey(stream),publisherOriginal(stream)?(document.documentElement.lang==='fa'?'فایل اصلی':'Keep original file'):'',codecs,stream.audioLanguage,
-      stream.process?.mode==='audio-only'?'Convert':'',stream.sizeBytes>0?(stream.sizeEstimated?'≈ ':'')+formatSize(stream.sizeBytes):''].filter(Boolean).join(' · ');
+    const sourceCodecs=[selectedMode!=='audio-only'&&stream.videoCodec,selectedMode!=='video-only'&&stream.audioCodec]
+     .filter(codec=>codec&&codec!=='none').join(' / ');
+    const fa=document.documentElement.lang==='fa';
+    const codecs=sourceCodecs&&stream.process?(fa?'منبع ':'Source ')+sourceCodecs:sourceCodecs;
+    const output=stream.process?.mode==='audio-only'?(fa?'تبدیل به ':'Convert to ')+extKey(stream):extKey(stream);
+    const caption=[output,publisherOriginal(stream)?(document.documentElement.lang==='fa'?'فایل اصلی':'Keep original file'):'',codecs,selectedMode!=='video-only'&&stream.audioLanguage,
+      stream.sizeBytes>0?(stream.sizeEstimated?'≈ ':'')+formatSize(stream.sizeBytes):''].filter(Boolean).join(' · ');
     const duplicate=Array.from(picker.options).some(o=>o.text===caption);
     picker.add(new Option(duplicate?caption+' · #'+(picker.length+1):caption,stream.id));
    }
