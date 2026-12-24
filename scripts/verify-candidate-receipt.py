@@ -21,7 +21,7 @@ def verify(folder, version, commit, run):
     if set(names) != expected or len(names) != len(expected):
         raise ValueError("Receipt package list does not match the candidate version")
     for entry in data["assets"]:
-        if version in ("0.6.1", "0.6.2", "0.6.3") and entry["name"].endswith(".exe"):
+        if version in ("0.6.1", "0.6.2", "0.6.3", "0.6.4") and entry["name"].endswith(".exe"):
             info = entry.get("versionInfo") or {}
             allowed = {version, version + ".0"}
             if (info.get("productName") != "You Want Download" or

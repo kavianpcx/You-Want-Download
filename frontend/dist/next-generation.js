@@ -27,7 +27,7 @@
  const list=node('div','next-collections-list');list.className='next-collection-grid';
  const smartViews=node('section','next-smart-views');smartViews.className='next-smart-views';
  const smartHeading=node('h2','','Smart views');const builtins=node('div','next-built-in-views');builtins.className='next-built-in-views';
- smartViews.append(smartHeading,builtins);smartViews.hidden=true;
+ smartViews.append(smartHeading,text('',document.documentElement.lang==='fa'?'نماها دانلودهای موجود را فیلتر می‌کنند. قوانین برای دانلودهای جدید هستند.':'Views filter existing downloads. Smart rules set options for new downloads.'),builtins);smartViews.hidden=true;
  const create=button('next-collection-create','New collection',()=>editCollection(),true);
  const collectionInfo=text('next-collection-summary','');collectionInfo.setAttribute('role','status');
  const collectionActions=node('div');collectionActions.className='next-actions';collectionActions.append(create);
@@ -879,6 +879,12 @@
   const dialog=node('dialog');dialog.className='next-dialog';const form=node('form');form.method='dialog';
   const name=node('input');name.required=true;name.maxLength=80;name.value=existing?.name||'';
   const type=select('',[['manual','Manual collection'],['smart','Smart collection']]);type.value=existing?.kind||'manual';type.disabled=Boolean(existing);
+  const kinds=node('fieldset');kinds.className='collection-kinds';kinds.append(node('legend','','Type'));
+  for(const opt of type.options){
+   const radio=node('input');radio.type='radio';radio.name='collection-kind';radio.checked=opt.selected;radio.disabled=type.disabled;
+   radio.onchange=()=>{type.value=opt.value;sync()};
+   const choice=node('label');choice.append(radio,node('span','',opt.textContent),node('small','',opt.value==='manual'?'Choose entries yourself':'Filter existing downloads automatically'));kinds.append(choice);
+  }
   const rule=select('',[['','Any status'],['downloading','Downloading'],['completed','Completed'],['error','Failed'],['waiting','Waiting or paused']]);rule.value=existing?.rule?.statuses?.[0]||'';
   const file=select('',[['','All types'],['archives','Archives'],['documents','Documents'],['images','Images'],['music','Music'],['programs','Programs'],['video','Video'],['other','Other']]);file.value=existing?.rule?.fileTypes?.[0]||'';
   const fileField=label('File type',file);
@@ -891,7 +897,7 @@
    catch(e){msg.textContent=error(e);save.disabled=false}
   },true);
   const row=node('div');row.className='next-actions';row.append(button('','Cancel',()=>dialog.close()),save);
-  form.append(node('h2','',existing?'Edit collection':'New collection'),label('Name',name),label('Type',type),statusField,fileField,queryField,msg,row);
+  form.append(node('h2','',existing?'Edit collection':'New collection'),label('Name',name),kinds,statusField,fileField,queryField,msg,row);
   dialog.append(form);document.body.append(dialog);dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();name.focus()
  }
  function deleteCollection(c){

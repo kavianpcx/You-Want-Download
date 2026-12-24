@@ -6,7 +6,8 @@
  const queueList=byId('queue-list'), queueTabs=[byId('queue-tab-schedule'),byId('queue-tab-files')];
  const scheduleMode=byId('queue-mode-repeat'), calendar=byId('queue-calendar'), calendarToggle=byId('queue-calendar-toggle');
  const scheduleZone=Intl.DateTimeFormat().resolvedOptions().timeZone||'UTC';
- const autoDate=el('button','secondary-btn','Use next occurrence');
+ let stopDay='',choosingStop=false;
+ const autoDate=el('button','secondary-btn','×');
  autoDate.type='button';
  autoDate.id='queue-date-auto';
  autoDate.hidden=true;
@@ -15,7 +16,7 @@
  autoDateNote.id='queue-once-default-note';
  calendarToggle.after(autoDate,autoDateNote);
  autoDate.onclick=()=>{
-   scheduleDate.value='';
+   stopDay='';choosingStop=false;scheduleDate.value='';
    updateDateLabel();
    toggleCalendar(false);
    calendarToggle.focus();
@@ -122,7 +123,7 @@
  const pad=n=>String(n).padStart(2,'0');
  const dateText=d=>[String(d.getFullYear()).padStart(4,'0'),pad(d.getMonth()+1),pad(d.getDate())].join('-');
  const timeText=d=>pad(d.getHours())+':'+pad(d.getMinutes());
- const dateLong=new Intl.DateTimeFormat(undefined,{dateStyle:'full'});
+ const longDay=date=>new Intl.DateTimeFormat(document.documentElement.lang||'en',{calendar:'gregory',dateStyle:'full'}).format(date);
  const monthLong=new Intl.DateTimeFormat(undefined,{year:'numeric',month:'long'});
  function showTab(index,focus=false){
    currentTab=index;
@@ -251,6 +252,28 @@
        if(!strip){
          strip=el('div','v3-queue-strip');strip.id='v3-queue-strip';strip.setAttribute('role','tablist');strip.setAttribute('aria-label','Switch queue');
          holder.after(strip);
+         let drag=null;
+         strip.addEventListener('pointerdown',event=>{
+           if(event.button===0&&event.pointerType==='mouse')drag={x:event.clientX,left:strip.scrollLeft,id:event.pointerId};
+         });
+         strip.addEventListener('pointermove',event=>{
+           if(!drag||drag.id!==event.pointerId||!(event.buttons&1))return;
+           const dx=event.clientX-drag.x;
+           if(!drag.moved&&Math.abs(dx)<6)return;
+           strip.setPointerCapture(event.pointerId);drag.moved=true;
+           strip.scrollLeft=drag.left-dx;
+         });
+         strip.addEventListener('click',event=>{
+           if(drag?.moved&&event.detail){event.preventDefault();event.stopPropagation()}
+           drag=null;
+         },true);
+         strip.addEventListener('pointercancel',()=>{drag=null});
+         strip.addEventListener('wheel',event=>{
+           if(event.ctrlKey||event.deltaX||strip.scrollWidth<=strip.clientWidth)return;
+           const old=strip.scrollLeft;
+           strip.scrollLeft+=event.deltaY*(getComputedStyle(strip).direction==='rtl'?-1:1);
+           if(old!==strip.scrollLeft)event.preventDefault();
+         },{passive:false});
          if(typeof ResizeObserver==='function')new ResizeObserver(()=>revealSelectedQueue(strip)).observe(strip);
        }
        if(strip.parentElement!==holder.parentElement)holder.after(strip);
@@ -383,8 +406,14 @@
    if(!requestLeave(navigate,()=>selectedQueueButton(),id))navigate();
  }
  function updateDateLabel(){
+   autoDate.title=document.documentElement.lang==='fa'?'پاک کردن تاریخ':'Clear date';
+   autoDate.setAttribute('aria-label',autoDate.title);
    const date=scheduleDate.value?new Date(scheduleDate.value+'T12:00'):null;
-   calendarToggle.querySelector('span').textContent=date?dateLong.format(date):'Choose date';
+   const pair=startEnabled.checked&&endEnabled.checked;
+   const labels=new Intl.DateTimeFormat(document.documentElement.lang||'en',{month:'short',day:'numeric',year:'numeric',calendar:'gregory'});
+   const stop=pair&&stopDay?new Date(stopDay+'T12:00'):null;
+   calendarToggle.querySelector('span').textContent=!date?'Choose date':stop?labels.format(date)+' → '+labels.format(stop):labels.format(date);
+   calendarToggle.title=calendarToggle.querySelector('span').textContent;
    autoDate.hidden=!date;
    autoDate.style.display=date?'':'none';
    updateOnceNote();
@@ -567,14 +596,16 @@
    const [a,b]=times.map(time=>time?minutes(time):null);
    updateScheduleDraft();
    const selectedDays=dayInputs.filter(x=>x.checked).map(x=>Number(x.value));
-   const key=JSON.stringify([times,busy,scheduleMode.checked,selectedDays,scheduleDate.value,document.documentElement.lang]);
+   const key=JSON.stringify([times,busy,scheduleMode.checked,selectedDays,scheduleDate.value,stopDay,document.documentElement.lang]);
    if(key===schedulePreviewKey)return;
    schedulePreviewKey=key;
    for(const btn of presets.children){
      btn.setAttribute('aria-pressed',String(selectedDays.length===btn.days.length&&btn.days.every(i=>selectedDays.includes(i))));
    }
-   const overnight=a!==null&&b!==null&&b<a;
-   const ranges=a===null||b===null||a===b?[]
+   const dayCount=explicitStopDay()?(Date.parse(stopDay)-Date.parse(scheduleDate.value))/86400000:0;
+   const extended=dayCount>1||dayCount===1&&b>=a;
+   const overnight=a!==null&&b!==null&&b<a&&!extended;
+   const ranges=extended||a===null||b===null||a===b?[]
      :(overnight?[[a,1440],[0,b]]:[[a,b]]).filter(([from,to])=>from<to);
    for(const [index,band] of bands.entries()){
      const range=ranges[index];
@@ -599,7 +630,7 @@
      handle.setAttribute('aria-valuetext',times[i]);
    }
    // Wall-clock span of the draft, independent of DST elapsed time.
-   const span=a===null||b===null?0:(b-a+1440)%1440;
+   const span=a===null||b===null?0:dayCount>0?dayCount*1440+b-a:(b-a+1440)%1440;
    duration.hidden=!span;
    if(span){
      const unit=(n,unit)=>new Intl.NumberFormat(document.documentElement.lang||'en',{style:'unit',unit,unitDisplay:'short'}).format(n);
@@ -621,12 +652,13 @@
      label.hidden=!value;label.textContent=value;
    }
    schedulePreview.hidden=a===null&&b===null;
+   schedulePreview.classList.toggle('multi-day',extended);
  }
  let savedScheduleDraft='';
  const scheduleDraftKey=()=>!startEnabled.checked&&!endEnabled.checked?'manual':JSON.stringify([scheduleMode.checked,startEnabled.checked?scheduleTime.value:'',endEnabled.checked?endTime.value:'',
-   scheduleMode.checked?'':scheduleDate.value,scheduleMode.checked?dayInputs.filter(x=>x.checked).map(x=>x.value):[]]);
+   scheduleMode.checked?'':scheduleDate.value,explicitStopDay(),scheduleMode.checked?dayInputs.filter(x=>x.checked).map(x=>x.value):[]]);
  function readScheduleDraft(){
-   return {base:savedScheduleDraft,repeat:scheduleMode.checked,start:startEnabled.checked,stop:endEnabled.checked,clock:scheduleTime.value,end:endTime.value,date:scheduleDate.value,days:dayInputs.map(x=>x.checked)};
+   return {base:savedScheduleDraft,repeat:scheduleMode.checked,start:startEnabled.checked,stop:endEnabled.checked,clock:scheduleTime.value,end:endTime.value,date:scheduleDate.value,stopDay,days:dayInputs.map(x=>x.checked)};
  }
  let manualOperationDraft=null;
  const nextOccurrence=el('p','queue-note queue-next-occurrence');
@@ -637,14 +669,15 @@
    nextOccurrence.hidden=!enabled||scheduleMode.checked;
    if(nextOccurrence.hidden)return;
    const start=startEnabled.checked?scheduleTime.value:'',end=endEnabled.checked?endTime.value:'';
-   if((startEnabled.checked&&!start)||(endEnabled.checked&&!end)||(start&&start===end)){
+   if((startEnabled.checked&&!start)||(endEnabled.checked&&!end)||(start&&start===end&&!distinctDays())){
      nextOccurrence.textContent='';return;
    }
    try{
      const [a,b]=onceWindow(scheduleDate.value,start,end);
      const now=new Date();
      if((a&&a<=now)||(b&&b<=now))throw new Error('Choose a future schedule time.');
-     const value=[a&&'Starts '+localFormat.format(a),b&&'Stops '+localFormat.format(b)].filter(Boolean).join(' · ');
+     const fa=document.documentElement.lang==='fa';
+     const value=[a&&(fa?'شروع ':'Starts ')+localFormat.format(a),b&&(fa?'پایان ':'Stops ')+localFormat.format(b)].filter(Boolean).join(' · ');
      if(nextOccurrence.textContent!==value)nextOccurrence.textContent=value;
      nextOccurrence.dataset.invalid='false';
    }catch(error){nextOccurrence.textContent=error?.message||String(error);nextOccurrence.dataset.invalid='true';return nextOccurrence.textContent;}
@@ -673,7 +706,7 @@
  byId('queue-schedule-note').before(policy);policy.append(byId('queue-schedule-note'),byId('queue-clock-note'));
  function updateScheduleDraft(){
    const changed=savedScheduleDraft!==scheduleDraftKey();
-   const sameTime=startEnabled.checked&&endEnabled.checked&&scheduleTime.value===endTime.value;
+   const sameTime=startEnabled.checked&&endEnabled.checked&&scheduleTime.value===endTime.value&&!distinctDays();
    const enabled=startEnabled.checked||endEnabled.checked;
    const noDays=enabled&&scheduleMode.checked&&!dayInputs.some(input=>input.checked);
    const invalidClock=(startEnabled.checked&&!scheduleTime.value)||(endEnabled.checked&&!endTime.value);
@@ -682,7 +715,7 @@
    const legend=schedulePreview.querySelector('.queue-timeline-key');
    if(hasTimeline){if(draftStatus.parentElement!==legend)legend.append(draftStatus);}
    else if(draftStatus.nextElementSibling!==schedulePreview)schedulePreview.before(draftStatus);
-   draftStatus.hidden=!hasTimeline&&!changed;
+   draftStatus.hidden=!changed||Boolean(occurrenceError);
    draftStatus.dataset.changed=String(changed);
    draftStatus.setAttribute('aria-hidden',String(!changed));
    const caption=invalidClock?'Enter a valid HH:mm time.':sameTime?'Choose a different stop time.':noDays?'Choose at least one weekday.':occurrenceError||'Unsaved schedule changes';
@@ -698,7 +731,7 @@
    stop.classList.toggle('secondary-btn',changed||stop.hidden);
    const label=changed?'Start now':start.dataset.cleanCaption||'Start selected queue';
    if(start.dataset.caption!==label){start.dataset.caption=label;byId('queue-start-label').textContent=label;}
-   start.title=changed?'Start now without saving changes. A saved one-time start is consumed; saved stops and weekly rules remain.':'Start the selected queue now';
+   start.title=start.disabled&&!jobs.some(item=>item.queueId===managerPicker.value)?(document.documentElement.lang==='fa'?'ابتدا دانلودی به صف اضافه کنید':'Add downloads to this queue first'):changed?'Start now without saving changes. A saved one-time start is consumed; saved stops and weekly rules remain.':'Start the selected queue now';
    startPolicy.hidden=!changed||start.hidden||start.disabled;
    if(!startPolicy.hidden)start.setAttribute('aria-describedby',startPolicy.id);else start.removeAttribute('aria-describedby');
    if(button){
@@ -720,7 +753,8 @@
    if(date.parentElement!==detail)detail.append(date);
    date.hidden=repeat||!settingTime;
    days.hidden=!repeat||!settingTime;
-   byId('queue-date-caption').textContent=startEnabled.checked?'Start date':'Stop date';
+   byId('queue-date-caption').textContent=startEnabled.checked&&endEnabled.checked?(document.documentElement.lang==='fa'?'بازهٔ تاریخ':'Date range'):startEnabled.checked?'Start date':'Stop date';
+   updateDateLabel();
    byId('queue-clock-note').hidden=!settingTime;
    startControls.disable(!startEnabled.checked);
    endControls.disable(!endEnabled.checked);
@@ -737,7 +771,7 @@
          'Stops on selected days. A missed stop is applied when the app next opens.')
        : (startEnabled.checked && !endEnabled.checked ?
          'Runs once. A start without a cutoff can run when the app next opens.' : 'Runs once using your system time.');
-   if(startEnabled.checked&&endEnabled.checked){
+   if(startEnabled.checked&&endEnabled.checked&&!explicitStopDay()){
      byId('queue-schedule-note').textContent += ' A stop time earlier than the start falls on the next day.';
    }else if(!startEnabled.checked&&endEnabled.checked){
      byId('queue-schedule-note').textContent += ' A stop holds the queue without starting it or deleting partial downloads.';
@@ -767,11 +801,12 @@
    const nextKey=JSON.stringify([q?.id,q?.scheduledAt,weekly?.localTime,weekly?.endLocalTime,weekly?.weekdays,weekly?.timeZone,weekly?null:q?.stopAt]);
    if(nextKey===scheduleKey)return;
    scheduleKey=nextKey;
-   const start=q?.scheduledAt?new Date(q.scheduledAt):null, end=q?.stopAt&&!weekly?new Date(q.stopAt):null;
+   const start=q?.scheduledAt&&!weekly?new Date(q.scheduledAt):null, end=q?.stopAt&&!weekly?new Date(q.stopAt):null;
    const date=start||end;
    scheduleMode.checked=!!weekly;byId('queue-mode-once').checked=!weekly;
    startEnabled.checked=!!(weekly?.localTime||start);
    endEnabled.checked=!!(weekly?.endLocalTime||end);
+   stopDay=start&&end?dateText(end):'';
    scheduleDate.value=date?dateText(date):'';updateDateLabel();
    startControls.set(weekly?.localTime||(start?timeText(start):'09:00'));
    endControls.set(weekly?.endLocalTime||(end?timeText(end):'18:00'));
@@ -786,13 +821,20 @@
      if(inFlight)draftByQueue.set(q.id,{...draft,base:savedScheduleDraft});
      scheduleMode.checked=draft.repeat;byId('queue-mode-once').checked=!draft.repeat;
      startEnabled.checked=draft.start;endEnabled.checked=draft.stop;
-     scheduleDate.value=draft.date;updateDateLabel();
+     stopDay=draft.stopDay||'';scheduleDate.value=draft.date;updateDateLabel();
      startControls.set(draft.clock);endControls.set(draft.end);
      dayInputs.forEach((x,i)=>x.checked=draft.days[i]);
    }else if(draft)draftByQueue.delete(q.id);
    updateScheduleMode();
  }
- byId('queue-mode-once').onchange=scheduleMode.onchange=startEnabled.onchange=endEnabled.onchange=()=>renderManager();
+ byId('queue-mode-once').onchange=scheduleMode.onchange=endEnabled.onchange=()=>renderManager();
+ startEnabled.onchange=()=>{
+   if(stopDay){
+     const previous=scheduleDate.value;
+     scheduleDate.value=stopDay;stopDay=previous;
+   }
+   renderManager();
+ };
  function positionCalendar(){
    if(calendar.hidden)return;
    const anchor=calendarToggle.getBoundingClientRect();
@@ -824,6 +866,7 @@
      if(focus)calendarToggle.focus({preventScroll:true});
      return;
    }
+   choosingStop=false;
    const inputDate=/^\d{4}-\d{2}-\d{2}$/.test(scheduleDate.value)?new Date(scheduleDate.value+'T12:00'):null;
    calendarDate=inputDate&&!Number.isNaN(inputDate.getTime())?inputDate:new Date();
    calendar.hidden=false;
@@ -838,20 +881,48 @@
    const y=calendarDate.getFullYear(),m=calendarDate.getMonth(), first=new Date(y,m,1,12), days=new Date(y,m+1,0,12).getDate();
    byId('queue-calendar-month').textContent=monthLong.format(first);
    const fields=document.createDocumentFragment(), today=dateText(new Date());
-   dayNames.forEach(day=>{const label=document.createElement('span');label.textContent=day.slice(0,2);label.title=day;fields.append(label)});
+   const fa=document.documentElement.lang==='fa';
+   const range=startEnabled.checked&&endEnabled.checked;
+   let hint=byId('queue-date-hint');
+   if(!hint){
+     hint=el('div','queue-note');hint.id='queue-date-hint';hint.setAttribute('role','status');
+     byId('queue-calendar-days').before(hint);
+   }
+   hint.textContent=choosingStop?(fa?'تاریخ پایان را انتخاب کنید':'Choose stop date'):startEnabled.checked?(fa?'تاریخ شروع را انتخاب کنید':'Choose start date'):(fa?'تاریخ پایان را انتخاب کنید':'Choose stop date');
+   const weekday=new Intl.DateTimeFormat(document.documentElement.lang||'en',{weekday:'short'});
+   dayNames.forEach((day,i)=>{const label=document.createElement('span');label.textContent=weekday.format(new Date(2023,0,1+i));label.title=day;fields.append(label)});
    for(let i=0;i<first.getDay();i++)fields.append(document.createElement('span'));
    let lead;
    for(let day=1;day<=days;day++){
      const date=new Date(y,m,day,12), value=dateText(date), button=document.createElement('button');
      button.type='button';button.textContent=String(day);
-     button.setAttribute('aria-label',dateLong.format(date));
+     button.setAttribute('aria-label',longDay(date));
      if(value===today)button.setAttribute('aria-current','date');
-     button.setAttribute('aria-pressed',String(value===scheduleDate.value));
+     const start=value===scheduleDate.value;
+     const stop=range&&value===stopDay;
+     const inside=range&&scheduleDate.value&&value>scheduleDate.value&&value<stopDay;
+     button.dataset.range=start&&stop?'both':start?(startEnabled.checked?'start':'stop'):stop?'stop':inside?'inside':'';
+     button.setAttribute('aria-pressed',String(start||stop));
+     const endpoint=button.dataset.range;
+     if(endpoint&&endpoint!=='inside'){
+       const names=fa?{start:'شروع',stop:'پایان',both:'شروع و پایان'}:{start:'Start',stop:'Stop',both:'Start and stop'};
+       button.setAttribute('aria-label',names[endpoint]+' '+longDay(date));
+     }
      button.tabIndex=day===calendarDate.getDate()?0:-1;
      if(button.tabIndex===0)lead=button;
-     button.onclick=()=>{scheduleDate.value=value;updateDateLabel();toggleCalendar(false,true)};
+     button.onclick=()=>{
+       if(range&&choosingStop&&value>=scheduleDate.value){
+         stopDay=value;choosingStop=false;
+       }else{
+         scheduleDate.value=value;stopDay='';choosingStop=range;
+       }
+       updateDateLabel();
+       if(choosingStop){calendarDate=date;renderCalendar(true)}
+       else toggleCalendar(false,true);
+     };
      button.onkeydown=event=>{
-       const days={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7};
+       const sign=getComputedStyle(calendar).direction==='rtl'?-1:1;
+       const days={ArrowLeft:-sign,ArrowRight:sign,ArrowUp:-7,ArrowDown:7};
        if(Object.hasOwn(days,event.key)){
          event.preventDefault();calendarDate=new Date(y,m,day+days[event.key],12);renderCalendar(true);
        }
@@ -1585,7 +1656,9 @@
    }
    assignChoices.replaceChildren(...available.map(q=>{
      const destination=el('button','secondary-btn');destination.type='button';
-     destination.append(icon('folder'),document.createTextNode(q.name));
+     const n=jobs.filter(item=>item.queueId===q.id).length;
+     const count=el('small','',String(n));count.setAttribute('aria-hidden','true');
+     destination.append(icon('folder'),document.createTextNode(q.name),count);
      destination.disabled=!!q.scheduledAt;
      if(destination.disabled)destination.title='Clear its one-time start before moving downloads here.';
      destination.onclick=()=>void assign(q.id);
@@ -1598,7 +1671,7 @@
    const gap=6, margin=6;
    const parentWidth=parent?.getBoundingClientRect().width||assignAnchor.width;
    const space=innerWidth-parentWidth-gap-2*margin;
-   assignment.style.width=space>=146?Math.min(214,space)+'px':'';
+   assignment.style.width=space>=146?Math.min(282,space)+'px':'';
    const rect=assignment.getBoundingClientRect();
    const sideBySide=space>=146;
    let bounds=assignAnchor;
@@ -1642,6 +1715,8 @@
    byId('assignment-feedback').textContent='';
    renderAssignment(true);
    assignment.style.left=assignment.style.top='';
+   const scope=byId('assignment-heading').querySelector('span');
+   scope.textContent=(document.documentElement.lang==='fa'?'افزودن به صف':'Add to queue')+' ('+assignIDs.length+')';
    assignment.showModal();positionAssignment();
    (assignChoices.querySelector('button:not(:disabled)')||(!available.length?byId('assignment-create'):byId('assignment-close')))?.focus();
    void refreshFromBackend().catch(error=>{if(assignment.open)byId('assignment-feedback').textContent=error?.message||String(error)});
@@ -1752,14 +1827,22 @@
    next.setDate(next.getDate()+1);
    return dateText(next);
  }
+ function explicitStopDay(){
+   return !scheduleMode.checked&&startEnabled.checked&&endEnabled.checked&&scheduleDate.value?stopDay:'';
+ }
+ function distinctDays(){return !!explicitStopDay()&&stopDay>scheduleDate.value}
  function onceWindow(day,clock,stop) {
    // Explicit dates are policy, not suggestions: reject DST gaps instead of
    // silently advancing a user-selected date. Overnight windows share a start day.
    const windowFor=day=>[
      clock?localInstant(day,clock):null,
-     stop?localInstant(clock&&stop<clock?nextLocalDay(day):day,stop):null
+     stop?localInstant(explicitStopDay()||(clock&&stop<clock?nextLocalDay(day):day),stop):null
    ];
-   if(day)return windowFor(day);
+   if(day){
+     const [start,end]=windowFor(day);
+     if(start&&end&&end<=start)throw new Error(document.documentElement.lang==='fa'?'زمان پایان باید بعد از شروع باشد.':'Stop must follow start.');
+     return [start,end];
+   }
    const now=new Date();
    let candidate=dateText(now);
    // The unambiguous next valid window may be a day later at a DST gap.
@@ -1930,7 +2013,7 @@
      draftByQueue.delete(savedQueue);scheduleKey='';await refreshFromBackend();setFeedback(manager,'Schedule cleared. Held downloads will not start automatically.');return;
    }
    if((startEnabled.checked&&!clock)||(endEnabled.checked&&!stop))throw new Error('Enter a valid HH:mm time.');
-   if(clock&&stop&&clock===stop)throw new Error('Choose a different stop time.');
+   if(clock&&stop&&clock===stop&&!distinctDays())throw new Error('Choose a different stop time.');
    if(scheduleMode.checked){
      const weekdays=dayInputs.filter(x=>x.checked).map(x=>Number(x.value));
      if(!weekdays.length)throw new Error('Choose at least one weekday.');

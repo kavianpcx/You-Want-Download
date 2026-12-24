@@ -43,13 +43,14 @@ def check(page, base):
     stop = dialog.get_by_role("checkbox", name="Stop downloads at")
     choose = dialog.locator("#queue-calendar-toggle")
     calendar = dialog.get_by_role("group", name="Calendar")
+    dialog.get_by_role("tab", name="Settings").click()
     expect(once).to_be_checked()
     expect(repeat).to_be_visible()
     expect(choose).to_be_hidden()
     expect(start).not_to_be_checked()
     expect(stop).not_to_be_checked()
     expect(dialog.get_by_role("textbox", name="Start time")).to_be_disabled()
-    expect(dialog.get_by_role("textbox", name="End time")).to_be_disabled()
+    expect(dialog.locator("#queue-end-time-editor")).to_be_hidden()
     assert once.bounding_box()["y"] < start.bounding_box()["y"]
     repeat.check()
     expect(repeat).to_be_checked()
@@ -58,7 +59,7 @@ def check(page, base):
     monday = dialog.get_by_role("checkbox", name="Monday")
     expect(monday).to_be_hidden()
     assert dialog.locator("#queue-repeat-fields input").count() == 7
-    expect(dialog.get_by_role("button", name="Save schedule")).to_be_disabled()
+    expect(dialog.locator("#queue-set")).to_be_disabled()
     assert page.evaluate("fixture.calls.length") == 0
     stop.check()
     expect(dialog.get_by_role("textbox", name="End time")).to_be_enabled()
@@ -73,7 +74,7 @@ def check(page, base):
     once.check()
     expect(dialog.locator("#queue-end-detail").get_by_text("Stop date")).to_be_visible()
     start.check()
-    expect(dialog.locator("#queue-start-detail").get_by_text("Start date")).to_be_visible()
+    expect(dialog.locator("#queue-start-detail").get_by_text("Date range")).to_be_visible()
     expect(dialog.get_by_role("textbox",name="Start time")).to_be_enabled()
     start.uncheck()
     expect(dialog.locator("#queue-end-detail").get_by_text("Stop date")).to_be_visible()
@@ -114,7 +115,7 @@ def check(page, base):
     assert tabs and floating and floating["y"] >= tabs["y"] + tabs["height"], (tabs, floating)
     files_tab.click()
     expect(calendar).to_be_hidden()
-    dialog.get_by_role("tab", name="Schedule").click()
+    dialog.get_by_role("tab", name="Settings").click()
     choose.click()
     dialog.get_by_role("button", name="Next month").click()
     calendar.locator("#queue-calendar-days button").first.press("Enter")
@@ -129,7 +130,7 @@ def check(page, base):
     # Clear the chosen date without changing persisted state until Save.
     page.clock.set_fixed_time(datetime.fromisoformat('2031-02-05T05:30:00+00:00'))
     date_input = dialog.locator("#queue-date")
-    auto = dialog.get_by_role("button", name="Use next occurrence")
+    auto = dialog.get_by_role("button", name="Clear date")
     assert date_input.input_value()
     count = page.evaluate('fixture.calls.length')
     auto.click()
@@ -161,6 +162,28 @@ def check(page, base):
     if not monday.is_checked():
         monday.check()
     assert save_call() == ["weekly", "test", {"localTime":"09:00","endLocalTime":"","weekdays":[1],"timeZone":"Asia/Tehran"}]
+    once.check()
+    stop.check()
+    set_clock("End",1,0)
+    if auto.is_visible(): auto.click()
+    count=page.evaluate('fixture.calls.length')
+    choose.click()
+    dialog.get_by_role("button", name="Next month").click()
+    calendar.locator("#queue-calendar-days button").nth(3).click()
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("ArrowRight")
+    page.keyboard.press("Enter")
+    expect(calendar).to_be_hidden()
+    assert page.evaluate('fixture.calls.length') == count
+    actual=save_call()
+    assert actual == ["once","test","2031-03-04T05:30:00.000Z","2031-03-05T21:30:00.000Z"], actual
+    expect(date_input).to_have_value("2031-03-04")
+    start.uncheck()
+    expect(date_input).to_have_value("2031-03-06")
+    start.check()
+    expect(date_input).to_have_value("2031-03-04")
+    auto.click()
+    assert page.evaluate('fixture.calls.length') == count+1
     assert not errors, errors
 
 

@@ -154,7 +154,9 @@
    const interval=seconds.format(duration/1000);
    const rangeLabel=t('Current')+' '+formatSpeed(rate)+' · '+t('Peak')+' '+formatSpeed(peak)+' · '+interval;
    const description=t('Live speed')+' · '+rangeLabel;
-   scale.hidden=samples.length<2;textValue(scale,scale.hidden?'':rangeLabel);
+   const aggregate=key==='overall';
+   scale.hidden=samples.length<2;
+   textValue(scale,aggregate?t('Peak')+' '+formatSpeed(peak)+' · '+interval:rangeLabel);
    if(chart.getAttribute('aria-label')!==description){
      chart.setAttribute('aria-label',description);chartTitle.textContent=description;
    }
@@ -164,7 +166,11 @@
    const coord=list=>list.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' ');
    line.setAttribute('d',paths.map(points=>'M'+coord(points)).join(' '));
    area.setAttribute('points',paths.length===1?coord([[paths[0][0][0],57],...paths[0],[paths[0].at(-1)[0],57]]):'');
-   chart.toggleAttribute('hidden',!paths.length);
+   chart.toggleAttribute('hidden',!paths.length&&!aggregate);
+   if(aggregate){
+     chart.parentElement.dataset.idle=String(!paths.length);
+     stateLabel.hidden=true;
+   }
    scale.hidden=!paths.length;
   }
   return {chart,stateLabel,scale,setRate};
@@ -207,8 +213,12 @@
  new MutationObserver(renderWorkspaceSummary).observe(root,{attributes:true,attributeFilter:['lang']});
  heading.append(workspaceTitle,workspaceSummary);
  const heroLane=el('div','v2-download-hero-lane');
- hero.append(speedMark,flux,chartBox,progressMetric);heroLane.append(hero,actions);
- top.append(heading,heroLane);pane.prepend(top);
+ hero.append(speedMark,flux,progressMetric);heroLane.append(hero,actions);
+ chartBox.classList.add('daily-rate');
+ const rateText=el('div','daily-rate-values');
+ rateText.append(speed,overallChart.scale);
+ chartBox.append(rateText);
+ top.append(heading,chartBox,heroLane);pane.prepend(top);
  const sortChoices=el('div','v2-filter-choices');
  const choiceLabels=[];
  function localChoice(label){
@@ -411,7 +421,7 @@
   mark.addEventListener('click',e=>{
    e.stopPropagation();if(mark.disabled)return;
    closeDetails();
-   const on=mark.checked;
+   startChecks();const on=mark.checked;
    for(const id of scope)on?selectedIds.add(id):selectedIds.delete(id);
    if(on)selected=selectionAnchor=scope[0];
    else if(!selectedIds.has(selected))selected=selectionAnchor=selectedItems().at(-1)?.id??null;
@@ -975,7 +985,7 @@
    if(!next&&compactOpen&&panel.hidden&&!pane.hidden){const row=[...list.querySelectorAll('.download-row')].find(r=>r.dataset.id===compactRowID);(row||list).focus({preventScroll:true});}
    compactOpen=next;
  };
- compactInspector.addEventListener('change',syncCompactInspector);
+ compactInspector.addEventListener('change',()=>{syncDock();syncCompactInspector()});
  pane.addEventListener('keydown',e=>{if(compactOpen&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDetailsAndRestore();}},true);
  pane.addEventListener('pointerover',e=>{
    const target=e.target.closest('[data-v2-tip]');
@@ -1002,7 +1012,7 @@
   toolbar.querySelector('.transfer-actions').hidden=!showActions;
   const hiddenSelected=Math.max(0,selectedIds.size-items.length);
   contextual.hidden=!selectedIds.size;
-  const selectedLabel=t('{total} selected').replace('{total}',localNumber(items.length));
+  const selectedLabel=singleCurrent!==null&&items.length===1?currentScopeLabel():t('{total} selected').replace('{total}',localNumber(items.length));
   const hiddenLabel=' · '+localNumber(hiddenSelected)+' '+t('hidden by filters');
   textValue($('selection-count'),selectedIds.size?selectedLabel+(hiddenSelected?hiddenLabel:''):'');
   headlineTotal=visible.length;

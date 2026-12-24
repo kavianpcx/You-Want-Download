@@ -12,6 +12,8 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
+> [v0.6.4 candidate notes](docs/release-0.6.4.md) · Under review.
+
 > **v0.6.3 focused design update:** Refined Smart Download quality and format controls, source-dependent audio/video modes, and file-first queue settings. The v0.6.2 main interface and existing download capabilities are preserved. [Release notes and verification scope](docs/release-0.6.3.md).
 
 > **v0.6.2 verified release:** Exact candidate [`3eaf8967`](https://github.com/kavianpcx/You-Want-Download/commit/3eaf8967d0d3d2784e953257373af91c6c6c97d9) was [published](https://github.com/kavianpcx/You-Want-Download/releases/tag/v0.6.2) with verified checksums. [20 required production outcomes](https://github.com/kavianpcx/You-Want-Download/actions/runs/51450432917) succeeded (16 original jobs plus exact-package [installer](https://github.com/kavianpcx/You-Want-Download/actions/runs/51451182259), [media and mixed review](https://github.com/kavianpcx/You-Want-Download/actions/runs/51451887838), and [textbox](https://github.com/kavianpcx/You-Want-Download/actions/runs/51452319922) recoveries). [Six controlled native playlist cases](https://github.com/kavianpcx/You-Want-Download/actions/runs/51450432961) and [two authorized-source jobs](https://github.com/kavianpcx/You-Want-Download/actions/runs/51450433041) passed. [Release notes and limitations](docs/release-0.6.2.md).

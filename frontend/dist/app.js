@@ -6,9 +6,21 @@ const queueCompanion = window.ywdQueueCompanion;
 const propertiesCompanion = window.ywdPropertiesCompanion;
 const backend = propertiesCompanion?.api || queueCompanion?.api || window.go?.main?.App || null;
 const statuses = { downloading:'Downloading', queued:'Queued', paused:'Paused', completed:'Completed', error:'Failed' };
-let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.6.3' };
+let state = { items: [], settings:{ concurrency:3,segments:4,downloadDirectory:'C:\\Downloads',programsDirectory:'C:\\Downloads\\Installers',separatePrograms:false,networkMode:'system',interfaces:[],proxyUrl:'',retries:2,autoPaste:true,speedLimitKiB:0 }, version:'0.6.4' };
 let view = 'all', query = '', selected = null;
 const selectedIds = new Set(), busyRows = new Set();
+// selectedIds remains the single action scope. An ordinary row is current
+// without checking it. The first checkbox starts a separate bulk scope.
+let singleCurrent=null;
+function startChecks(){
+ if(singleCurrent!==null)selectedIds.delete(singleCurrent);
+ singleCurrent=null;
+}
+function currentScopeLabel(){
+ const lang=document.documentElement.lang;
+ return ({en:'Current file',fa:'فایل جاری',ar:'الملف الحالي',de:'Aktuelle Datei',fr:'Fichier actif',es:'Archivo actual',tr:'Geçerli dosya',ja:'現在のファイル',ko:'현재 파일',zh:'当前文件'})[lang.split('-')[0]]||'Current file';
+}
+function isChecked(id){return id!==singleCurrent&&selectedIds.has(id)}
 let selectionAnchor = null, contextRow = null, contextInvoker = null, contextScrollTop = 0;
 let detailsID = null, deferredDetailsFor = null, detailsTimer = 0;
 let adapters = [], selectedAdapters = new Set(), settingsTab = 'general';
@@ -30,7 +42,7 @@ const mock = {
  PauseAll:async()=>{state.items.filter(i=>['queued','downloading'].includes(i.status)).forEach(i=>i.status='paused');refresh()},
  ResumeAll:async()=>{state.items.filter(i=>i.status==='paused').forEach(i=>i.status='queued');refresh()},
  ClearCompleted:async()=>{state.items=state.items.filter(i=>i.status!=='completed');refresh()}, OpenDownloadDirectory:async()=>{},
- CheckUpdate:async()=>({status:'error',message:'Preview only. Update checks require the installed application.',version:'0.6.3'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
+ CheckUpdate:async()=>({status:'error',message:'Preview only. Update checks require the installed application.',version:'0.6.4'}),WindowMinimise:async()=>{},WindowToggleMaximise:async()=>{mock.maximized=!mock.maximized},WindowIsMaximised:async()=>!!mock.maximized,WindowClose:async()=>{},OpenReleases:async()=>{},OpenRepository:async()=>{}
 };
 const api = preview ? mock : backend;
 let updateController = null;
@@ -495,13 +507,40 @@ function renderCounts(){
  summary.textContent=shellPhrase('{total} downloads · {active} active · {waiting} waiting · {paused} paused',{total:counts.all,active:counts.downloading,waiting:counts.queued,paused:counts.paused});
  return counts;
 }
+// An explicit inspection is transient. A single click is only eligible to
+// dock when both the user's preference and the available space allow it.
+let dockCandidate=null, dockAllowed=false, explicitInspection=false;
+const dockKey=()=>isV2()?'auto-details-v2':'auto-details-original';
+function autoDetails(){try{return localStorage.getItem(dockKey())!=='off'}catch{return true}}
+function preferDetails(on){try{localStorage.setItem(dockKey(),on?'on':'off')}catch{}}
+function roomForDock(){
+ const panel=$('downloads-screen'), margin=dockAllowed?0:16;
+ return isV2()?innerWidth>=1280+margin&&innerHeight>=740+margin&&panel.clientWidth>=940+margin&&panel.clientHeight>=600+margin:
+   panel.clientWidth>=675+margin&&panel.clientHeight>=625+margin;
+}
+function syncDock(){
+ if($('downloads-screen').hidden)return;
+ const previous=dockAllowed;dockAllowed=roomForDock();
+ if(previous===dockAllowed)return;
+ if(!dockAllowed&&detailsID){
+   const restore=$('details').contains(document.activeElement);
+   const candidate=dockCandidate;
+   if(restore)closeDetailsAndRestore();else{closeDetails();renderSelected()}
+   dockCandidate=candidate;
+ }else if(dockAllowed&&dockCandidate&&autoDetails()&&selectedIds.size===1&&selectedIds.has(dockCandidate)&&!$('download-properties').open){
+   detailsID=dockCandidate;renderSelected();
+ }
+}
+new ResizeObserver(syncDock).observe($('downloads-screen'));
 function closeDetails(){
+ dockCandidate=null;explicitInspection=false;
  clearTimeout(detailsTimer);
  detailsID=deferredDetailsFor=null;
 }
 // Explicit inspector closure restores the exact download identity, not a row
 // index which may have changed during sorting or transfer updates.
-function closeDetailsAndRestore(){
+function closeDetailsAndRestore(manual=false){
+ if(manual&&dockAllowed&&!explicitInspection)preferDetails(false);
  const id=detailsID;
  closeDetails();renderSelected();
  if(!id||$('downloads-screen').hidden)return;
@@ -529,7 +568,7 @@ function detailFolder(item){
  return target.slice(0,end);
 }
 function selectOnly(id){
- closeDetails();
+ closeDetails();singleCurrent=id??null;
  selectedIds.clear();
  if(id)selectedIds.add(id);
  selected=selectionAnchor=id;
@@ -605,14 +644,14 @@ async function startHeldItems(items){
 
 function syncDownloadRowMark(r){
  const scope=r._packageSelectionIds;
- const picked=scope?scope.reduce((n,id)=>n+Number(selectedIds.has(id)),0):0;
+ const picked=scope?scope.reduce((n,id)=>n+Number(isChecked(id)),0):0;
  const mediaPicked=r.querySelector('.media-group-picked');if(mediaPicked){mediaPicked.textContent=picked?' · '+shellPhrase('{n} selected',{n:picked}):'';r.querySelector('.media-group-meta').title=r.querySelector('.media-group-meta').textContent;}
  const checked=scope?scope.length>0&&picked===scope.length:selectedIds.has(r.dataset.id);
- r.classList.toggle('active',checked);
+ r.classList.toggle('active',checked);r.classList.toggle('current-download',r.dataset.id===selected);
  r.setAttribute('aria-selected',String(checked));
  const mark=r.querySelector('.row-select');
  if(mark){
-  mark.checked=checked;
+  mark.checked=checked&&singleCurrent===null;
   mark.indeterminate=Boolean(scope&&picked>0&&!checked);
   if(scope)mark.disabled=historyTotalsUnknown();
  }
@@ -622,10 +661,11 @@ function syncRowSelection(updateDetails=true){
  for(const r of list.querySelectorAll('.download-row'))syncDownloadRowMark(r);
  if(updateDetails)renderSelected();
 }
-function selectRow(id,{toggle=false,range=false,openDetails=false,detailsNow=true}={}){
+function selectRow(id,{toggle=false,range=false,openDetails=false,detailsNow=true,passive=false}={}){
  closeDetails();
  const visible=visibleDownloads().map(i=>i.id);
  const start=visible.indexOf(selectionAnchor),end=visible.indexOf(id);
+ if(toggle||range)singleCurrent=null;
  if(range&&start>=0&&end>=0){
   if(!toggle)selectedIds.clear();
   visible.slice(Math.min(start,end),Math.max(start,end)+1).forEach(item=>selectedIds.add(item));
@@ -636,7 +676,12 @@ function selectRow(id,{toggle=false,range=false,openDetails=false,detailsNow=tru
   selectionAnchor=id;
  }else selectOnly(id);
  // Do not move the click target before a second click on a completed row.
- if(openDetails&&!toggle&&!range)detailsID=id;
+ if(openDetails&&!toggle&&!range&&!$('download-properties').open){
+  dockAllowed=roomForDock();
+  if(passive)dockCandidate=id;
+  explicitInspection=!passive;
+  if(!passive||dockAllowed&&autoDetails())detailsID=id;
+ }
  if(detailsID===id&&!detailsNow){
    deferredDetailsFor=id;
    detailsTimer=setTimeout(()=>{deferredDetailsFor=null;renderSelected()},500);
@@ -645,6 +690,7 @@ function selectRow(id,{toggle=false,range=false,openDetails=false,detailsNow=tru
 }
 function selectVisible(on){
  if(historyPending())return;
+ startChecks();
  closeDetails();
  const ids=visibleDownloads().map(i=>i.id);
  ids.forEach(id=>on?selectedIds.add(id):selectedIds.delete(id));
@@ -782,6 +828,15 @@ function showDownloadMenu(i,x,y,invoker=null,packageIds=null){
   if(count)add(mediaScope&&caption==='Retry'?'Retry failed':count===group.length&&group.length>1?caption+' selected':actionCaption(caption,count,group.length),glyph,jobs=>execute(jobs.filter(eligibility)));
  }
  if(!packageScope&&group.length===1&&group[0].status!=='completed')add('Show details','info',jobs=>selectRow(jobs[0].id,{openDetails:true}));
+ if(!packageScope&&group.length===1){
+  const fa=document.documentElement.lang==='fa';
+  const toggle=add(fa?'جزئیات خودکار در پنجرهٔ بزرگ':'Automatic details in wide windows','info',jobs=>{
+    const on=!autoDetails();preferDetails(on);
+    selectRow(jobs[0].id,{openDetails:on,passive:true});
+  });
+  toggle.setAttribute('aria-pressed',String(autoDetails()));
+  toggle.append(el('kbd','',autoDetails()?(fa?'روشن':'On'):(fa?'خاموش':'Off')));
+ }
  if(!packageScope&&group.length===1&&group[0].queueHeld&&group[0].queueId){
   add('Open containing queue','queue',jobs=>{const id=jobs[0].queueId;if(isV2())window.ywdDesignV2Queues?.open(id);else switchView('queues',()=>window.ywdOriginalQueuePage?.open(id));});
  }
@@ -886,10 +941,10 @@ function row(i){
  r.dataset.id=i.id;r.setAttribute('role','row');r.tabIndex=0;if(i.mediaChild){r.classList.add('media-group-child');r.dataset.mediaPosition=String(i.mediaGroupIndex);}
  const activeURL=i.mirrorUrl||i.url;
  const checked=selectedIds.has(i.id);
- r.setAttribute('aria-selected',String(checked));r.classList.toggle('active',checked);r.title=i.fileName;
+ r.setAttribute('aria-selected',String(checked));r.classList.toggle('active',checked);r.classList.toggle('current-download',r.dataset.id===selected);r.title=i.fileName;
  const file=el('div','file-cell'),fileIcon=el('div','file-icon'),fileText=el('div','file-text');
- const mark=el('input','row-select');mark.type='checkbox';mark.checked=checked;mark.dataset.part='select';mark.setAttribute('aria-label','Select '+i.fileName);
- mark.addEventListener('click',e=>{e.stopPropagation();selectRow(i.id,{toggle:true,range:e.shiftKey})});
+ const mark=el('input','row-select');mark.type='checkbox';mark.checked=checked&&singleCurrent===null;mark.dataset.part='select';mark.setAttribute('aria-label','Select '+i.fileName);
+ mark.addEventListener('click',e=>{e.stopPropagation();if(!e.shiftKey)startChecks();selectRow(i.id,{toggle:true,range:e.shiftKey})});
  const type=fileType(i.fileName);renderFileTypeIcon(fileIcon,i.fileName,type);const name=filenameLabel('strong','',i.fileName);const host=el('small','');host.dir='ltr';
  try{host.textContent=new URL(activeURL).hostname}catch{host.textContent='—'}
  if(i.mediaChild){host.prepend('Item '+i.mediaGroupIndex+' · ');}fileText.append(name,host);file.append(mark,fileIcon,fileText);
@@ -925,7 +980,7 @@ function row(i){
  controls.append(toggle,more);
  for(const cell of [file,size,progress,status,speed,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
  patchOriginalRowSample(r,i);
- r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:!i.mediaOutput,detailsNow:i.status!=='completed'}));
+ r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:!i.mediaOutput,passive:true,detailsNow:i.status!=='completed'}));
  r.addEventListener('dblclick',e=>{if(!e.target.closest('button,input')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&i.status==='completed'){clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();if(i.mediaOutput)window.ywdMediaJobAction?.(i,'OpenMediaJobOutput');else task('ShowFile',i.id)}});
  r.addEventListener('contextmenu',e=>{e.preventDefault();if(e.clientX||e.clientY)showDownloadMenu(i,e.clientX,e.clientY);else openFromButton(more)});
  r.addEventListener('keydown',e=>{
@@ -934,7 +989,7 @@ function row(i){
   if(e.target!==r)return;
   if(e.altKey&&e.key==='Enter'){e.preventDefault();e.stopPropagation();if(i.mediaOutput)window.ywdMediaJobDetails?.(i);else openPropertiesSurface(i.id);return}
   if(e.key==='Enter'&&i.mediaOutput){e.preventDefault();window.ywdMediaJobDetails?.(i);return}
-  if(e.key==='Enter'||e.key===' '){e.preventDefault();selectRow(i.id,{toggle:e.key===' '||e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:e.key==='Enter'});return}
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();if(e.key===' '&&!e.shiftKey)startChecks();selectRow(i.id,{toggle:e.key===' '||e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:e.key==='Enter'});return}
   if(r.dataset.listIndex!==undefined&&['ArrowDown','ArrowUp','Home','End'].includes(e.key)){
    const current=Number(r.dataset.listIndex), last=listRows.length-1;
    const index=e.key==='Home'?0:e.key==='End'?last:current+(e.key==='ArrowDown'?1:-1);
@@ -1027,7 +1082,7 @@ function mediaGroupRow(item){
  node.setAttribute('role','row');node.tabIndex=0;
  const name=el('div',v2?'v2-package-name':'file-cell');
  const mark=el('input','row-select');mark.type='checkbox';mark.dataset.part='package-selection';mark.setAttribute('aria-label','Select visible items in '+g.name);
- mark.addEventListener('click',e=>{e.stopPropagation();if(mark.disabled)return;closeDetails();for(const id of scope)mark.checked?selectedIds.add(id):selectedIds.delete(id);if(mark.checked)selected=selectionAnchor=scope[0];else if(!selectedIds.has(selected))selected=selectionAnchor=selectedItems().at(-1)?.id??null;syncRowSelection();});
+ mark.addEventListener('click',e=>{e.stopPropagation();if(mark.disabled)return;startChecks();closeDetails();for(const id of scope)mark.checked?selectedIds.add(id):selectedIds.delete(id);if(mark.checked)selected=selectionAnchor=scope[0];else if(!selectedIds.has(selected))selected=selectionAnchor=selectedItems().at(-1)?.id??null;syncRowSelection();});
  const toggle=el('button','media-group-toggle');toggle.type='button';toggle.dataset.part='package';toggle.append(icon('chevron'),el('span','',g.name));toggle.title=g.name;toggle.setAttribute('aria-expanded',String(expandedMediaGroups.has(g.key)));toggle.setAttribute('aria-label','Media collection: '+g.name);
  toggle.addEventListener('click',()=>{if(!expandedMediaGroups.delete(g.key))expandedMediaGroups.add(g.key);renderList();[...$('download-list').children].find(r=>r.dataset.id===item.id)?.querySelector('.media-group-toggle')?.focus({preventScroll:true});});
  const text=el('div',v2?'v2-package-title':'file-text');
@@ -1273,7 +1328,7 @@ function renderSelected(visible=visibleDownloads()){
  $('details').hidden=!showDetails;
  const hiddenSelected=Math.max(0,selectedIds.size-jobs.length);
  const labels=window.ywdDesignV2LocaleCopy?.[document.documentElement.lang], number=new Intl.NumberFormat(document.documentElement.lang);
- const selectionText=selectedIds.size?(labels?.get('{total} selected')||'{total} selected').replace('{total}',number.format(jobs.length))+(hiddenSelected?' · '+number.format(hiddenSelected)+' '+(labels?.get('hidden by filters')||'hidden by filters'):''):'';
+ const selectionText=singleCurrent!==null&&jobs.length===1?currentScopeLabel():selectedIds.size?(labels?.get('{total} selected')||'{total} selected').replace('{total}',number.format(jobs.length))+(hiddenSelected?' · '+number.format(hiddenSelected)+' '+(labels?.get('hidden by filters')||'hidden by filters'):''):'';
  const clear=$('next-clear-selection');if(clear)clear.hidden=!selectedIds.size;
  const resume=$('action-resume'),pause=$('action-pause');
  function extraAction(id,which,fn){
@@ -1299,8 +1354,8 @@ function renderSelected(visible=visibleDownloads()){
  setAction(start,'Start',held);
  if($('selection-count').textContent!==selectionText)$('selection-count').textContent=selectionText;
  const all=$('select-visible');
- all.disabled=!visible.length;all.checked=!!visible.length&&jobs.length===visible.length;
- all.indeterminate=jobs.length>0&&jobs.length<visible.length;
+ all.disabled=!visible.length;all.checked=singleCurrent===null&&!!visible.length&&jobs.length===visible.length;
+ all.indeterminate=singleCurrent===null&&jobs.length>0&&jobs.length<visible.length;
  if(isV2()){
   const source=all.checked?'Deselect all visible downloads':'Select all visible downloads';
   const label=window.ywdDesignV2LocaleCopy?.[document.documentElement.lang]?.get(source)||source;
@@ -1595,8 +1650,8 @@ function bindClicks(){
   if(!menu.querySelector('[aria-expanded=true]'))closeDownloadMenu();
  });
  $('detail-properties').addEventListener('click',()=>{const items=selectedItems();if(items.length===1)openPropertiesSurface(items[0].id)});
- $('close-details').addEventListener('click',closeDetailsAndRestore);
- $('details').addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();e.stopPropagation();closeDetailsAndRestore()}});
+ $('close-details').addEventListener('click',()=>closeDetailsAndRestore(true));
+ $('details').addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();e.stopPropagation();closeDetailsAndRestore(true)}});
  $('settings-separate-programs').addEventListener('change',syncInstallerDirectory);
  settingsForm.addEventListener('input',e=>{if(!isTrafficDraftControl(e.target))showSettingsDraft()});
  settingsForm.addEventListener('change',e=>{if(!isTrafficDraftControl(e.target))showSettingsDraft()});
@@ -2009,6 +2064,9 @@ function propertiesUpdate(){
 let propertiesOpening=false;
 async function openPropertiesSurface(id, url=''){
  if(propertiesOpening||props.open)return;
+ closeDetails();renderSelected();
+ const anchor=[...$('download-list').children].find(r=>r.dataset.id===id);
+ anchor?.focus({preventScroll:true});
  propertiesOpening=true;
  try{
   if(api?.OpenPropertiesWindow && !propertiesCompanion){
@@ -2079,8 +2137,23 @@ function openDownloadProperties(id,replacementURL){
  props.show();propertiesUpdate();(propFields[0].readOnly?$('properties-cancel'):propFields[0]).focus();
 }
 const closePropertyView=()=>{props.close();if(propertiesCompanion)propertiesCompanion.close()};
-const propsClose=()=>{if(!propBusy)closePropertyView()};
-props.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();propsClose()}});
+const propsClose=()=>{
+ if(propBusy)return;
+ if(propFields.some((field,i)=>field.value.trim()!==propInitial[i])){
+  const fa=document.documentElement.lang==='fa';
+  const prompt=el('dialog','queue-dialog property-discard'),box=el('div','dialog-content');
+  const heading=fa?'تغییرات ذخیره‌نشده کنار گذاشته شود؟':'Discard unsaved download changes?';
+  prompt.setAttribute('aria-label',heading);
+  const actions=el('div','dialog-buttons');
+  const keep=el('button','secondary-btn',fa?'ادامهٔ ویرایش':'Continue editing');
+  const discard=el('button','primary-btn',fa?'حذف تغییرات':'Discard changes');
+  keep.onclick=()=>prompt.close();discard.onclick=()=>{prompt.close();closePropertyView()};
+  actions.append(keep,discard);box.append(el('strong','',heading),actions);
+  prompt.append(box);props.append(prompt);prompt.onclose=()=>prompt.remove();prompt.showModal();keep.focus();return;
+ }
+ closePropertyView();
+};
+props.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.target.closest('.property-discard')){e.preventDefault();e.stopPropagation();propsClose()}});
  $('properties-close').onclick=propsClose;
  $('properties-cancel').onclick=propsClose;
  propCopyPath.onclick=()=>void copyPropertyValue(propJob()?.target);
@@ -2088,7 +2161,7 @@ props.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.s
  propCopyLink.onclick=()=>void copyPropertyValue(propJob()?.mirrorUrl||propJob()?.url);
  propWindows.onclick=()=>void propsRun(async()=>{await api.ShowWindowsProperties(propID)});
  props.addEventListener('cancel',e=>{if(propBusy)e.preventDefault()});
- props.addEventListener('close',()=>document.querySelector('#download-list .download-row[aria-selected="true"]')?.focus({preventScroll:true}));
+ props.addEventListener('close',()=>[...$('download-list').children].find(r=>r.dataset.id===propID)?.focus({preventScroll:true}));
  $('properties-form').addEventListener('input',()=>{
   propFields[0].removeAttribute('aria-invalid');
   $('properties-feedback').textContent='';
@@ -2137,7 +2210,7 @@ props.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.s
     throw error;
    }
    const wasSelected=selectedIds.delete(propID);
-   if(wasSelected)selectedIds.add(id);
+   if(wasSelected)selectedIds.add(id);if(singleCurrent===propID)singleCurrent=id;
    if(selected===propID)selected=id;
    if(selectionAnchor===propID)selectionAnchor=id;
    if(plan.resume){

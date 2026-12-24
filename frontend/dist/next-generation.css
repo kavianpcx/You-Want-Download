@@ -511,3 +511,38 @@ html[data-interface-design=v2] #next-inline-media-region #next-media-review-body
 .next-rule-sample-details:not([open])>summary{margin-bottom:0}
 
 #next-collections-list{margin-block-start:12px}
+html body .next-rule-editor form>h2{display:flex;align-items:center;justify-content:space-between;gap:8px}
+html body .next-rule-editor .rule-close{font-size:20px;line-height:1;min-width:30px;min-height:30px}
+html body .next-rule-editor .next-rule-body>p:first-child{font-size:12px;color:var(--muted);line-height:1.45;margin:0}
+html body .next-rule-editor .next-rule-footer{flex-wrap:wrap;gap:6px;flex:none}
+html body .next-rule-editor .next-rule-discard:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:8px 12px}
+html body :is(#settings-screen,#queues-dialog,.next-rule-dialog,#next-rules-panel,.queue-dialog) select:not([hidden]),
+html body :is(#settings-screen,#queues-dialog,.next-rule-dialog,#next-rules-panel,.queue-dialog) .select-trigger{
+ background-color:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;max-inline-size:100%;min-inline-size:0
+}
+html body :is(#settings-screen,#queues-dialog,.next-rule-dialog,#next-rules-panel,.queue-dialog) :is(select,.select-trigger):hover{border-color:var(--accent)}
+html body :is(#settings-screen,#queues-dialog,.next-rule-dialog,#next-rules-panel,.queue-dialog) :is(select,.select-trigger):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+html body :is(#settings-screen,#queues-dialog,.next-rule-dialog,#next-rules-panel,.queue-dialog) option{background:var(--panel);color:var(--text)}
+html body .next-rule-editor .next-rule-footer[hidden]{display:none}
+#next-rules-panel .rule-close{margin-inline-start:auto;font-size:20px}
+#next-rules-panel .next-rule-row small,.rule-summary{display:block;color:var(--muted);overflow-wrap:anywhere;font-size:12px}
+.next-rule-editor .next-rule-body[inert]{opacity:.64}
+.collection-kinds{display:flex;gap:8px;flex-wrap:wrap;border:0;padding:0;margin:0;min-width:0}
+.collection-kinds label{display:grid;grid-template-columns:auto 1fr;gap:5px 8px;flex:1 1 185px;padding:9px;border:1px solid var(--line);border-radius:6px}
+.collection-kinds label:has(:checked){border-color:var(--accent);background:var(--accent-bg)}
+.collection-kinds small{grid-column:2;color:var(--muted)}
+.collection-kinds input[type=radio]{width:16px;height:16px;min-height:0;margin:0;accent-color:var(--accent)}
+html body #downloads-screen #download-list .download-row.active{background:color-mix(in srgb,var(--accent) 9%,var(--panel));border-color:transparent}
+html body #downloads-screen #download-list .download-row.active.current-download{border-inline-start-color:var(--accent)}
+html body #downloads-screen #download-list .download-row.active:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+html body #v2-command-palette .v2-command-row[aria-selected=true]{background:color-mix(in srgb,var(--accent) 12%,var(--panel));box-shadow:inset 0 -1px var(--accent)}
+html body #v2-command-palette .v2-command-row small{color:var(--muted);font-weight:400}
+html body .select-options[role=listbox]:not(#add-dialog *){background:linear-gradient(var(--panel2,var(--panel)),var(--panel2,var(--panel))),var(--bg);opacity:1;backdrop-filter:none}
+html body #assignment-queues small{margin-inline-start:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+
+html body #downloads-screen #download-list .download-row:not(.current-download).active{background:color-mix(in srgb,var(--accent) 5%,var(--panel))}
+html body .next-rule-editor .next-rule-discard{column-gap:10px}
+html body .next-rule-editor .next-rule-discard span{margin-inline-end:auto}
+html body #settings-screen .v2-network-proxy-row .setting-info p{line-height:1.4}
+html body #settings-screen #v2-proxy-state{font-weight:550;margin-block:4px}
+html body #settings-screen #next-traffic-save-scope{font-size:12px;margin-block:4px;line-height:1.4}

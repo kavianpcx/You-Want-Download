@@ -13,3 +13,14 @@
 }
 .properties-companion-window #properties-close svg{pointer-events:none}
 #download-properties[open]:not(:modal){position:fixed;z-index:20;overflow-x:hidden}
+
+/* A separate native window needs a discernible edge over the Original table. */
+html.properties-companion-window:not([data-properties-design=v2]) #download-properties[open],
+html:not([data-interface-design=v2]):not(.properties-companion-window) #download-properties[open]{
+ border:1px solid color-mix(in srgb,var(--text) 42%,var(--panel));
+ box-shadow:inset 0 1px 0 color-mix(in srgb,var(--text) 10%,transparent),0 10px 32px #0005;
+}
+html.properties-companion-window:not([data-properties-design=v2]) #properties-form>.dialog-head{
+ background:color-mix(in srgb,var(--accent) 7%,var(--panel));
+ border-bottom:1px solid var(--line);
+}
