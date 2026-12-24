@@ -128,14 +128,25 @@
     await call('SaveSmartRule',request);ui.d.close();await load()}catch(e){fail(err(e));save.disabled=false;cancel.disabled=false}
   },true);
   const actions=el('div');actions.className='next-actions next-rule-footer';const guard=el('div');guard.className='next-rule-discard';guard.hidden=true;
-  const cancel=btn('Cancel',requestClose);actions.append(cancel,save);guard.append(el('span','Discard unsaved rule changes?'),btn('Continue editing',()=>{guard.hidden=true;cancel.focus()}),btn('Discard changes',()=>ui.d.close()));
+  const cancel=btn('Cancel',requestClose);
+  const close=btn('×',requestClose);
+  close.className='icon-btn rule-close';
+  close.setAttribute('aria-label',document.documentElement.lang==='fa'?'بستن':'Close');
+  f.querySelector('h2').append(close);
+  f.addEventListener('submit',e=>e.preventDefault());
+  if(existing.id){
+   const revert=btn('Revert',()=>{if(!save.disabled){ui.d.close();edit(existing)}});
+   const del=btn('Delete rule',()=>{if(!save.disabled)remove(existing,ui.d)});
+   actions.append(del,revert);
+  }
+  actions.append(cancel,save);guard.append(el('span','Discard unsaved rule changes?'),btn('Continue editing',()=>{guard.hidden=true;cancel.focus()}),btn('Discard changes',()=>ui.d.close()));
   function requestClose(){if(save.disabled)return;if(JSON.stringify(payload())===original){ui.d.close();return}guard.hidden=false;guard.querySelector('button').focus()}
   ui.d.addEventListener('cancel',e=>{e.preventDefault();requestClose()});
   const body=el('div');body.className='next-rule-body';
-  body.append(field('Name',name),el('h3','If all conditions match'),criteria,el('h3','Then apply'),targets,ui.feedback);
+  body.append(el('p',document.documentElement.lang==='fa'?'قانون روی دانلودهای مطابق اعمال می‌شود. مجموعه فقط گروه‌بندی است. پوشه محل ذخیرهٔ واقعی فایل است.':'Rules apply actions to matching downloads. Collections group entries. The destination folder stores the files.'),field('Name',name),el('h3','If all conditions match'),criteria,el('h3','Then apply'),targets,ui.feedback);
   f.append(body,guard,actions);ui.d.classList.add('next-rule-editor');ui.d.showModal();name.focus()
  }
- function remove(r){const ui=dialog('Delete rule?');ui.form.append(el('p','This removes the automation only, not downloads or files.'),ui.feedback,btn('Cancel',()=>ui.d.close()),btn('Delete rule',async()=>{try{await call('DeleteSmartRule',r.id);ui.d.close();await load()}catch(e){ui.feedback.textContent=err(e)}},true));ui.d.showModal()}
+ function remove(r,editor){if(!r.id)return;const ui=dialog('Delete rule?');ui.form.append(el('p','This removes the automation only, not downloads or files.'),ui.feedback,btn('Cancel',()=>ui.d.close()),btn('Delete rule',async()=>{try{await call('DeleteSmartRule',r.id);ui.d.close();editor?.close();await load()}catch(e){ui.feedback.textContent=err(e)}},true));ui.d.showModal()}
  function preview(){
   const ui=dialog('Test smart rules'),url=input('','url'),filename=input(),size=input('','number'),dest=input(),source=input(),media=input(),metadata=input();
   url.required=true;url.dir='ltr';size.min='0';dest.dir='ltr';

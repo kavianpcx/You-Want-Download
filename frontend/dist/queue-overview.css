@@ -604,3 +604,29 @@ html[lang=en] #queues-dialog.v2-queue-workspace #queue-repeat-fields .scheduler-
 #queues-dialog #queue-schedule-settings .scheduler-window-row{margin-block:2px}
 #queues-dialog #queue-current .queue-saved-caption{display:inline;margin-inline-end:6px}
 #queues-dialog #queue-current .queue-saved-value{display:inline}
+html[data-interface-design=v2] #queue-overview-screen .queue-overview-heading{padding-block-start:12px;align-items:center;margin-block-end:16px}
+html[data-interface-design=v2] #queue-overview-screen .queue-overview-list{
+ grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),min(100%,324px)));justify-content:start;gap:12px
+}
+html[data-interface-design=v2] #queue-overview-screen .queue-overview-card{max-inline-size:324px}
+html[data-interface-design=v2] #queue-overview-screen .queue-overview-card:only-child .queue-overview-card-open{grid-template-columns:minmax(0,1fr);padding-inline-end:42px}
+#queues-dialog #v3-queue-strip{gap:3px;user-select:none;overscroll-behavior-inline:contain;scrollbar-width:thin}
+#queues-dialog #v3-queue-strip .v3-queue-tab{min-block-size:28px;max-inline-size:155px;padding:3px 9px;font-size:12px;border-radius:5px 5px 0 0}
+#queues-dialog #v3-queue-strip .v3-queue-tab:is(:hover,[aria-selected=true]){background:var(--accent-bg)}
+html body #queues-dialog #queue-schedule-panel #queue-once-fields:not([hidden]){
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 6px;
+ width:100%;min-width:0;max-width:100%;margin:6px 0;padding:0
+}
+html body #queues-dialog #queue-schedule-panel #queue-once-fields>:is(.time-caption,.queue-note){grid-column:1/-1;max-width:100%;width:auto;margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+#queues-dialog #queue-calendar-toggle{grid-column:1;justify-self:start;min-width:0}
+#queues-dialog #queue-date-auto{grid-column:2;grid-row:2;width:30px;height:30px;min-width:30px;padding:0;font-size:18px}
+#queues-dialog #queue-once-fields:has(#queue-date-auto[hidden]) #queue-calendar-toggle{grid-column:1/-1}
+#queues-dialog #queue-date-hint{margin:4px 0;text-align:center;color:var(--text)}
+#queue-calendar-days button[data-range=inside]{background:var(--accent-bg);border-radius:2px}
+#queue-calendar-days button[data-range=stop]{background:var(--panel);color:var(--text);box-shadow:inset 0 0 0 2px var(--accent)}
+#queue-calendar-days button[data-range=both]{outline:2px solid var(--text);outline-offset:-4px}
+#queue-calendar-days button:focus-visible{outline:2px solid var(--text);outline-offset:-2px}
+#queues-dialog #queue-timeline.multi-day .queue-timeline-track{display:none}
+html body #queues-dialog #queue-schedule-actions:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px}
+html body #queues-dialog #queue-schedule-actions #queue-clear{width:auto;flex:0 1 auto;min-width:0;padding:4px 7px;background:transparent;border-color:transparent;font-size:12px}
+html body #queues-dialog #queue-schedule-actions #queue-set{width:auto;flex:0 1 auto;min-width:0}

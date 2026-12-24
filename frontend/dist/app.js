@@ -925,7 +925,7 @@ function row(i){
  controls.append(toggle,more);
  for(const cell of [file,size,progress,status,speed,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
  patchOriginalRowSample(r,i);
- r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:!i.mediaOutput,detailsNow:i.status!=='completed'}));
+ r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:!i.mediaOutput&&(!isV2()||!matchMedia("(max-width:1279px), (max-height:739px)").matches),detailsNow:i.status!=='completed'}));
  r.addEventListener('dblclick',e=>{if(!e.target.closest('button,input')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&i.status==='completed'){clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();if(i.mediaOutput)window.ywdMediaJobAction?.(i,'OpenMediaJobOutput');else task('ShowFile',i.id)}});
  r.addEventListener('contextmenu',e=>{e.preventDefault();if(e.clientX||e.clientY)showDownloadMenu(i,e.clientX,e.clientY);else openFromButton(more)});
  r.addEventListener('keydown',e=>{
