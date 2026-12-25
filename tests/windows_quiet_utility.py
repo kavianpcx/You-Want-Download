@@ -17,7 +17,7 @@ out=Path('evidence');out.mkdir(exist_ok=True)
 dist=Path('candidate-distribution')
 portable=next(dist.glob('*Portable.exe')).resolve()
 digest=lambda f:hashlib.sha256(f.read_bytes()).hexdigest()
-report=dict(commit=os.environ['GITHUB_SHA'],driver=os.environ['GITHUB_SHA'],system=platform.platform(),utc=time.strftime('%FT%TZ',time.gmtime()),cases={})
+report=dict(commit=os.environ.get('YWD_PACKAGE_COMMIT',os.environ['GITHUB_SHA']),driver=os.environ['GITHUB_SHA'],system=platform.platform(),utc=time.strftime('%FT%TZ',time.gmtime()),cases={})
 def exercise(exe,mode,name):
  case=report['cases'][name]={'sha256':digest(exe),'status':'started'}
  profile=root/("profile-"+name);profile.mkdir()
@@ -162,7 +162,7 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, Threadin
  errors=[]
  server.active={'original':0,'v2':0}
  thread=Thread(target=server.serve_forever);thread.start()
- installer_report={'checks':{},'screenshots':[]}
+ installer_report={'checks':{},'screenshots':[],'progress':{},'videos':[]}
  lifecycle.VERSION='0.6.4'
  try:
   for mode,name,exe in [('original','installed',app/EXE),('v2','portable',portable)]:
