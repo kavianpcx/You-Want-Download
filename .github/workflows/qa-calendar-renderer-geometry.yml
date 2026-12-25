@@ -37,7 +37,8 @@ jobs:
                       choose=page.locator('#queue-calendar-toggle')
                       for w,h in ((1440,900),(1180,760),(1024,690),(900,620),(800,560),(1440,900)):
                           page.set_viewport_size({'width':w,'height':h})
-                          if page.locator('#queue-tab-schedule').is_visible():page.locator('#queue-tab-schedule').click()
+                          page.wait_for_timeout(180)
+                          if not page.locator('#queue-schedule-panel').is_visible():page.locator('#queue-tab-schedule').click()
                           page.locator('#queue-mode-once').check()
                           for id in ('queue-start-enabled','queue-end-enabled'):page.locator('#'+id).check()
                           choose.click()
