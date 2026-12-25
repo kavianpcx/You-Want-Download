@@ -417,8 +417,6 @@ def run(exe,helper,source,out,extension):
                     modal.capture_as_image().save(out/'approved-https-native-review.png')
                     assert not seen and {r['id'] for r in rows()}==prior
                     modal.set_focus()
-                    from pywinauto import mouse
-                    import ctypes
                     fg=ctypes.windll.user32.GetForegroundWindow
                     assert fg()==modal.handle,(fg(),modal.handle)
                     button=native_control(modal,'Download now',('Button',),10)
