@@ -877,8 +877,17 @@
      // At desktop width, use the adjacent space before shrinking the calendar.
      const side=direction==='rtl'?[anchor.right+gap,anchor.left-width-gap]:[anchor.left-width-gap,anchor.right+gap];
      const adjacent=side.find(x=>x>=margin&&x+width<=innerWidth-margin);
-     if(adjacent!==undefined&&available>=height&&innerWidth>=1000){
+     const stopToggle=endEnabled.closest('label')?.getBoundingClientRect();
+     const compactSide=side.find(x=>{
+       if(!stopToggle?.width||!stop.width)return x>=leftLimit&&x+width<=rightLimit;
+       const [first,last]=[stopToggle,stop].sort((a,b)=>a.left-b.left);
+       return x>=Math.max(leftLimit,first.right+gap)&&x+width<=Math.min(rightLimit,last.left-gap);
+     });
+     if(innerWidth>=1000&&adjacent!==undefined){
        left=adjacent;
+       top=Math.max(upper,Math.min(anchor.top,lower-height));
+     }else if(compactSide!==undefined&&available>=height){
+       left=compactSide;
        top=Math.max(upper,Math.min(anchor.top,lower-height));
      }else{
        // In a short window the calendar itself scrolls. Keep the window's
