@@ -1,0 +1,37 @@
+name: Exact Quiet Utility native acceptance
+on:
+  push:
+    branches: ['qa/ywd-native-youtube-link-recognition']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  accept:
+    runs-on: windows-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51726202469
+          github-token: ${{ github.token }}
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 4c8e970e5aa9f903afd0468a2fc9ea1c6f1634ac 51726202469
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate receipt mismatch' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          $env:YWD_PACKAGE_COMMIT = '4c8e970e5aa9f903afd0468a2fc9ea1c6f1634ac'
+          python tests/windows_quiet_youtube_recognition.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-native-youtube-recognition
+          path: acceptance/
+          retention-days: 7
