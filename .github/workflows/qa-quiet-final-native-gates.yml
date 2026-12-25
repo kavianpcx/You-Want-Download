@@ -70,11 +70,34 @@ jobs:
           $source = $source.Replace("ui.clipboard(dialog,str(explicit));send_keys('%d^v{ENTER}',pause=.18)", "ui.clipboard(w,str(explicit));send_keys('^a^v',pause=.18);shot('folder-entered')")
           $source = $source.Replace("pick(dialog,'Select Folder',('Button',),True,10).click_input()", "mouse.click(coords=(bounds.left+780,bounds.top+502))")
           $source = $source.Replace("wait(lambda:not dialog.is_visible(),'Folder picker remained open',10)", "time.sleep(.7)")
+          $source = $source.Replace("shot('zip-explicit-confirmation');click('Download now')", @'
+          shot('zip-explicit-confirmation')
+               from PIL import ImageGrab
+               w.set_focus()
+               fg=ctypes.windll.user32.GetForegroundWindow
+               assert fg()==w.handle,(fg(),w.handle)
+               button=ui.native_control(w,'Download now',('Button',),12)
+               br=button.rectangle()
+               point=(br.left+br.width()//2,br.top+br.height()//2)
+               hit=desk.from_point(*point)
+               case['confirm_pointer']={'point':point,'foreground':fg(),'app_handle':w.handle,'hit':hit.window_text(),'type':hit.element_info.control_type,'before_jobs':len(ui.read_shared_json(db)['items'])}
+               assert 'download now' in hit.window_text().lower() or 'download now' in hit.parent().window_text().lower()
+               mouse.click(coords=point);time.sleep(.35)
+               ImageGrab.grab().save(out/'zip-after-confirm-click.png')
+          '@)
+          $source = $source.Replace("row=wait(completed,'Expected one completed ZIP',35)", @'
+          try:
+                row=wait(completed,'Expected one completed ZIP',35)
+               finally:
+                ImageGrab.grab().save(out/'zip-final-desktop.png')
+                case['post_confirm_jobs']=[{k:r.get(k) for k in ('id','status','error','downloaded','total')} for r in ui.read_shared_json(db)['items']]
+                case['post_confirm_text']=[c.window_text() for c in w.descendants(control_type='Text') if c.is_visible()][-36:]
+          '@)
           Set-Content -Encoding utf8 $driver $source
           python $driver
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exact-zip-final-disk-receipt
+          name: exact-zip-verified-primary-pointer
           path: acceptance/
           retention-days: 7
