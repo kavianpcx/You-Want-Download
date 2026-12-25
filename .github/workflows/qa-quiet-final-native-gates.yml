@@ -31,7 +31,7 @@ jobs:
           $env:YWD_ACCEPT_CASES = 'v2:rules'
           $driver = 'tests/windows_quiet_final_gates.py'
           $source = Get-Content -Raw $driver
-          $source = $source.Replace("click('Change destination')", "w.set_focus(); box=w.rectangle(); assert (box.width(),box.height())==(1440,900); mouse.click(coords=(box.left+936,box.top+(455 if ui.element_visible(w,'Edit link',('Button',)) else 502)))")
+          $source = $source.Replace("click('Change destination')", "click('Change folder',('Button',))")
           $source = $source.Replace("send_keys('{ENTER}',pause=.18)", "pick(dialog,'Select Folder',('Button',),True,10).click_input()")
           $source = $source.Replace("import ctypes", "import ctypes`nimport re")
           $source = $source.Replace("item=ui.focus_native(w,name,('Edit',));ui.clipboard(w,value);send_keys('^a^v',pause=.12)", @'
@@ -66,6 +66,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exact-zip-collapsed-review
+          name: exact-zip-change-folder
           path: acceptance/
           retention-days: 7
