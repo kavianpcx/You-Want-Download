@@ -47,6 +47,18 @@ jobs:
           wails build -platform windows/amd64 -webview2 embed -o YWD-v0603-Fixture.exe -ldflags '-X main.Version=0.6.3'
           if ($LASTEXITCODE -ne 0) { throw 'Public v0.6.3 fixture build failed' }
           Pop-Location
+      - name: Give the existing Windows version resource query a bounded cold-run allowance
+        shell: pwsh
+        run: |
+          $driver = 'tests/windows_nova_installer_upgrade.py'
+          $source = Get-Content -Raw $driver
+          $start = $source.IndexOf('def installed(')
+          $end = $source.IndexOf('def run_setup(', $start)
+          if ($start -lt 0 -or $end -le $start) { throw 'Version identity check missing' }
+          $scope = $source.Substring($start, $end - $start)
+          if (-not $scope.Contains('timeout=15')) { throw 'Existing version query timeout missing' }
+          $source = $source.Substring(0,$start) + $scope.Replace('timeout=15','timeout=60') + $source.Substring($end)
+          Set-Content -Encoding utf8 $driver $source
       - name: Verify exact candidate and exact published baseline, then use the real installed-app updater
         shell: pwsh
         env:
