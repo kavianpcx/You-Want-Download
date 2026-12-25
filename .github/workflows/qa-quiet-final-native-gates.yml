@@ -31,7 +31,7 @@ jobs:
           $env:YWD_ACCEPT_CASES = 'v2:rules'
           $driver = 'tests/windows_quiet_final_gates.py'
           $source = Get-Content -Raw $driver
-          $source = $source.Replace("click('Change destination')", "click('Choose another folder')")
+          $source = $source.Replace("click('Change destination')", "click('Change')")
           $source = $source.Replace("send_keys('{ENTER}',pause=.18)", "pick(dialog,'Select Folder',('Button',),True,10).click_input()")
           $source = $source.Replace("import ctypes", "import ctypes`nimport re")
           $source = $source.Replace("item=ui.focus_native(w,name,('Edit',));ui.clipboard(w,value);send_keys('^a^v',pause=.12)", @'
@@ -53,7 +53,10 @@ jobs:
                if field.iface_value.CurrentValue.strip()!=expected_url:
                 field.click_input();send_keys('^a'+expected_url,pause=.06)
                wait(lambda:field.iface_value.CurrentValue.strip()==expected_url,'ZIP link did not read back',10)
-               shot('zip-link');click('Continue');shot('zip-review')
+               shot('zip-link')
+               if ui.element_visible(w,'Continue',('Button',)):click('Continue')
+               ui.native_control(w,'Download now',('Button',),12)
+               shot('zip-review')
           '@)
           $source = $source.Replace("click('Download now')", "shot('zip-explicit-confirmation');click('Download now')")
           Set-Content -Encoding utf8 $driver $source
@@ -61,6 +64,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exact-zip-precedence-final
+          name: exact-zip-auto-advanced
           path: acceptance/
           retention-days: 7
