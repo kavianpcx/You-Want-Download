@@ -1697,6 +1697,10 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 	}
 	dest := e.partPath(j, i)
 	attempts := max(retries+1, len(routes))
+	var tried []bool
+	if len(routes) > 1 {
+		tried = make([]bool, len(routes))
+	}
 	for attempt := 0; attempt < attempts; attempt++ {
 		if err := ctx.Err(); err != nil {
 			return preferred, err
@@ -1704,7 +1708,6 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 		if !ranges && existing != 0 {
 			return preferred, errors.New("server cannot safely resume; downloaded bytes were kept")
 		}
-		route := (preferred + attempt) % len(routes)
 		for {
 			if err := coordinator.wait(ctx); err != nil {
 				return preferred, err
@@ -1717,6 +1720,14 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 			}
 			// A sibling received backoff after we began waiting for a slot.
 			pacing.release(true, false)
+		}
+		route := 0
+		if len(tried) > 0 {
+			if attempt%len(routes) == 0 {
+				clear(tried)
+			}
+			route = coordinator.chooseRoute((preferred+attempt)%len(routes), tried, time.Now())
+			tried[route] = true
 		}
 		attemptCtx := ctx
 		if attempt > 0 {
@@ -1740,6 +1751,9 @@ func (e *Engine) fetchPart(ctx context.Context, j *Job, i int, p Part, existing 
 		}
 		if ctx.Err() != nil {
 			return preferred, ctx.Err()
+		}
+		if len(tried) > 0 {
+			coordinator.noteDialFailure(route, err, time.Now())
 		}
 		// Deterministic mismatches must not trigger identical range requests.
 		// The coordinator cancels sibling requests before any full-stream fallback.

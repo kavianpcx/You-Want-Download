@@ -74,3 +74,86 @@ func TestMultiRouteAvoidsRepeatedUnreachableDial(t *testing.T) {
 		t.Fatalf("known unreachable route was redialed by another worker: %d attempts", raw.calls.Load())
 	}
 }
+
+func TestMultiRouteCooldownDoesNotSkipAllRoutesOrServerDeadlines(t *testing.T) {
+	gate := &rangeRetryGate{}
+	now := time.Now()
+	broken := &net.OpError{Op: "dial", Net: "tcp4", Err: syscall.ENETUNREACH}
+	gate.noteDialFailure(0, broken, now)
+	tried := []bool{false, false}
+	if got := gate.chooseRoute(0, tried, now); got != 1 {
+		t.Fatalf("healthy route not preferred: %d", got)
+	}
+	gate.noteDialFailure(1, broken, now)
+	if got := gate.chooseRoute(0, tried, now); got != 0 {
+		t.Fatalf("all cooling: expected bounded retry of original route, got %d", got)
+	}
+	tried[0] = true
+	if got := gate.chooseRoute(0, tried, now); got != 1 {
+		t.Fatalf("untried path was lost: %d", got)
+	}
+	tried[0] = false
+	if got := gate.chooseRoute(0, tried, now.Add(routeDialCooldown)); got != 0 {
+		t.Fatalf("cooldown did not expire: %d", got)
+	}
+	gate = &rangeRetryGate{}
+	for _, err := range []error{
+		transferHTTPError{status: http.StatusTooManyRequests, retryAfter: "5"},
+		transferHTTPError{status: http.StatusServiceUnavailable},
+		context.Canceled,
+		&net.OpError{Op: "dial", Net: "tcp4", Err: &net.DNSError{Err: "failed lookup"}},
+	} {
+		gate.noteDialFailure(0, err, now)
+		if got := gate.chooseRoute(0, tried, now); got != 0 {
+			t.Fatalf("non-route error caused route cooldown: %v", err)
+		}
+	}
+}
+
+func TestMultiRouteNativeAdapterSocketBinding(t *testing.T) {
+	links := AvailableLinks()
+	if len(links) == 0 {
+		t.Skip("runner does not expose an eligible non-loopback IPv4 adapter")
+	}
+	// The hosting runner may expose only one NIC. Verify the actual OS
+	// socket path without claiming separate physical links or throughput.
+	link := links[0]
+	listener, err := net.Listen("tcp4", net.JoinHostPort(link.Address, "0"))
+	if err != nil {
+		t.Fatalf("local adapter listener: %v", err)
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		address, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil || address != link.Address {
+			t.Error("socket did not use the explicitly bound source address")
+		}
+		w.Header().Set("ETag", `"native-binding"`)
+		http.ServeContent(w, r, "file.bin", time.Time{}, bytes.NewReader(blob))
+	}))
+	srv.Listener.Close()
+	srv.Listener = listener
+	srv.Start()
+	defer srv.Close()
+	dir := t.TempDir()
+	e := New(filepath.Join(dir, "state.json"), dir)
+	settings := Settings{NetworkMode: "combine", Interfaces: []string{link.ID}, Segments: 4, Retries: 0}
+	routes, clean, err := e.clientsForLinks(settings, selectedLinks(settings, links))
+	if err != nil || len(routes) != 1 {
+		t.Fatalf("expected one explicitly selected actual adapter, got %d: %v", len(routes), err)
+	}
+	defer clean()
+	expected := fmt.Sprintf("%x", sha256.Sum256(blob))
+	j := &Job{ID: "native-nic", URL: srv.URL, Directory: dir, FileName: "out.bin", Target: filepath.Join(dir, "out.bin"),
+		SHA256: expected, Status: "downloading"}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := e.downloadWithRoutes(ctx, j, settings, routes); err != nil {
+		t.Fatal(err)
+	}
+	output, err := os.ReadFile(j.Target)
+	if err != nil || fmt.Sprintf("%x", sha256.Sum256(output)) != expected || !j.Verified ||
+		len(j.Routes) != 1 || j.Routes[0].Bytes != int64(len(blob)) {
+		t.Fatalf("native socket result corrupt or unaccounted: %v", err)
+	}
+	t.Logf("native adapter-bound transfer verified: eligible adapters=%d, payload=%d SHA256=%s (local endpoint, not dual-ISP)", len(links), len(output), expected)
+}
