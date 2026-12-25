@@ -1,4 +1,4 @@
-"""Targeted exact Windows package acceptance. No actual provider requests."""
+"""Exact Windows acceptance of public metadata and publisher-authorized Commons speech."""
 import ctypes
 import urllib.request
 import urllib.parse
@@ -99,9 +99,27 @@ def run(profile,mode,feature):
     case['jobs']=[{k:r.get(k) for k in ('status','error','downloaded','total')} for r in ui.read_shared_json(db)['items']]
     case['post_confirmation']=messages()
    payload=Path(row['target']);data=payload.read_bytes()
-   assert row['url']==publisher['url'] and len(data)==publisher['size'] and hashlib.sha1(data).hexdigest()==publisher['sha1']
-   assert len(list(download.iterdir()))==1
-   case['output']={'sha256':hashlib.sha256(data).hexdigest(),'bytes':len(data),'records':1}
+   case['output']={'sha256':hashlib.sha256(data).hexdigest(),'sha1':hashlib.sha1(data).hexdigest(),'bytes':len(data),'records':1,'filename':payload.name}
+   assert payload.parent.resolve()==download.resolve() and payload.is_file(), 'Output not in explicit test destination'
+   assert row['url']==publisher['url'], 'Persisted representation differs from publisher URL'
+   assert len(data)==publisher['size'] and case['output']['sha1']==publisher['sha1'], 'Publisher bytes or digest mismatch'
+   # The transfer engine deliberately leaves the shared .ywd-cache directory
+   # (not the job's owned temporary files) and runs bounded asynchronous cleanup.
+   # Wait for the durable cleanup receipt to clear and inspect the actual tree.
+   def cleaned():
+    persisted=ui.read_shared_json(db)
+    rows=persisted['items']
+    if len(rows)!=1 or rows[0]['status']!='completed':return False
+    entries=list(download.iterdir())
+    cache=download/'.ywd-cache'
+    case['destination_entries']=[str(p.relative_to(download)) for p in entries]
+    case['cache_entries']=[p.name for p in cache.iterdir()] if cache.is_dir() else []
+    case['pending_receipts']=len(persisted.get('temporaryCleanup',[]))
+    return (set(entries)<= {payload,cache} and payload in entries and
+            (not cache.exists() or (cache.is_dir() and not case['cache_entries'])) and
+            not case['pending_receipts'])
+   wait(cleaned,'Unexpected file or owned temporary data remained after completion',20)
+   case['cleanup']='verified; shared empty cache directory permitted'
    ff=shutil.which('ffprobe')
    if ff:
     probe=json.loads(subprocess.check_output([ff,'-v','error','-protocol_whitelist','file','-show_entries','stream=codec_name,codec_type:format=duration','-of','json',str(payload)],timeout=20))
