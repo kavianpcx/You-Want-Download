@@ -417,12 +417,32 @@ def run(exe,helper,source,out,extension):
                     modal.capture_as_image().save(out/'approved-https-native-review.png')
                     assert not seen and {r['id'] for r in rows()}==prior
                     modal.set_focus()
-                    focus_native(modal,'Download now',('Button',),10)
-                    send_keys('{ENTER}',pause=.15)
+                    from pywinauto import mouse
+                    import ctypes
+                    fg=ctypes.windll.user32.GetForegroundWindow
+                    assert fg()==modal.handle,(fg(),modal.handle)
+                    button=native_control(modal,'Download now',('Button',),10)
+                    rect=button.rectangle()
+                    point=(rect.left+rect.width()//2,rect.top+rect.height()//2)
+                    hit=desktop.from_point(*point)
+                    report['confirm_pointer']={'point':point,'foreground':fg(),'review_handle':modal.handle,'hit':hit.window_text(),'type':hit.element_info.control_type,'before_jobs':len(rows())}
+                    assert 'download now' in hit.window_text().lower() or 'download now' in hit.parent().window_text().lower()
+                    mouse.click(coords=point)
+                    page.wait_for_timeout(350)
+                    from PIL import ImageGrab
+                    ImageGrab.grab().save(out/'approved-https-after-click.png')
                     def done():
                         new=[r for r in rows() if r['id'] not in prior]
                         return new[0] if len(new)==1 and new[0]['status']=='completed' else None
-                    row=wait(done,'One completed desktop job not observed',40)
+                    try:
+                        row=wait(done,'One completed desktop job not observed',40)
+                    finally:
+                        from PIL import ImageGrab
+                        ImageGrab.grab().save(out/'approved-https-post-confirmation.png')
+                        report['post_confirm']={'jobs':[ {k:r.get(k) for k in ('id','status','error','downloaded','total')} for r in rows() if r['id'] not in prior],'browser_events':list(seen),'capture_state_files':[p.name for p in record.parent.glob(event['id']+'*')],'review_windows':[n.window_text() for n in desktop.windows(title=REVIEW) if n.is_visible()]}
+                        review=review_window()
+                        if review:
+                            report['post_confirm']['review_text']=[c.window_text() for c in review.descendants(control_type='Text') if c.is_visible()][:50]
                     data=Path(row['target']).read_bytes()
                     assert row['url']==url and len(data)==262268 and sha256(data).hexdigest()==digest_expected
                     with ZipFile(BytesIO(data)) as archive:assert archive.testzip() is None
