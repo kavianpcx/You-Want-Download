@@ -1287,8 +1287,9 @@ function paintDownloadWindow(){
    emptyHeading.setAttribute('role','heading');emptyHeading.setAttribute('aria-level','2');
    empty.append(icon(!v2Empty || v2Empty[0]==='download' ? 'nova-empty' : v2Empty[0]),emptyHeading);
    if(collection&&!filtersOn)empty.append(el('span','',collection==='manual'?'Select existing downloads in the library and add them to this collection.':'Downloads appear here when they match the collection conditions.'));
+   else if(filtersOn)empty.append(el('span','','Try a different filter or search.'));
    else if(!pageTitle)empty.append(el('span','',libraryCount?'Try a different filter or search.':'Paste a link to get started.'));
-   const btn=el('button','secondary-btn',filtersOn?'Clear search and file type':collection||pageTitle?'All downloads':'Add URL');
+   const btn=el('button','secondary-btn',filtersOn?($('file-type-filter').value==='all'?'Clear search':'Clear search and file type'):collection||pageTitle?'All downloads':'Add URL');
    btn.addEventListener('click',filtersOn?()=>{query='';$('search').value='';$('file-type-filter').value='all';syncCustomSelect($('file-type-filter'));renderList();$('search').focus()}:collection||pageTitle?()=>{window.ywdNextClearCollection?.();switchView('all')}:openAdd);
    empty.append(btn);list.replaceChildren(emptyRow);
  }else{

@@ -45,3 +45,19 @@ html:not([data-interface-design=v2]) #next-inline-media-region .next-media-ident
 html[data-theme=light] .next-rule-editor[open]{box-shadow:0 9px 28px #20365729,0 1px 3px #1d34451f}
 html[data-theme=light] .next-rule-editor::backdrop{background:#24375128}
 .next-rule-editor .rule-summary{padding-block:8px;border-block:1px solid var(--line);font-weight:600}
+
+/* Companion surfaces share the active theme's existing tokens. */
+.settings-screen .setting-info{min-inline-size:0}
+.settings-screen .setting-info p{max-inline-size:62ch;text-wrap:pretty}
+.settings-screen .settings-tab:not(.selected):hover{background:var(--accent-bg);color:var(--text)}
+.settings-screen .settings-tab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+html[data-interface-design=v2] .browser-setup-dialog .browser-setup-content{gap:12px;padding:18px}
+html[data-interface-design=v2] .browser-setup-dialog .browser-setup-head{margin-block-end:2px}
+.browser-setup-dialog #browser-setup-instructions{overflow-wrap:anywhere}
+html[data-interface-design=v2] .v2-command-list{gap:2px}
+html[data-interface-design=v2] .v2-command-row{border-color:transparent;min-inline-size:0}
+html[data-interface-design=v2] .v2-command-row[aria-selected=true]{box-shadow:inset 0 0 0 1px var(--v2-border)}
+html[data-interface-design=v2] .v2-command-row:focus-visible{outline:2px solid var(--v2-accent);outline-offset:-2px}
+html[data-interface-design=v2] #mini-mode-panel .mini-transfer{border:0;border-block-start:1px solid var(--line);border-radius:0;background:transparent;padding-inline:0}
+#mini-mode-panel button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#mini-mode-panel .mini-header-actions button:hover{background:var(--accent-bg)}

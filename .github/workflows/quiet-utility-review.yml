@@ -1,7 +1,7 @@
 name: Quiet Utility package verification (no publication)
 on:
   push:
-    branches: ['qa/ywd-quiet-utility']
+    branches: ['qa/ywd-quiet-utility-finish']
 permissions:
   contents: read
   actions: read
@@ -218,7 +218,25 @@ jobs:
           New-Item -ItemType Directory -Force build/bin | Out-Null
           Copy-Item candidate-distribution/You-Want-Download-0.6.4-Portable.exe build/bin/You-Want-Download.exe
           python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed' }
+            $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + $env:Path
+          }
           python tests/windows_quiet_utility.py
+      - name: Licensed Commons media review and transfer
+        if: always()
+        shell: pwsh
+        run: |
+          if (-not (Test-Path build/bin/You-Want-Download.exe)) { throw 'Candidate missing' }
+          $bin = 'build/bin/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item build/bin/You-Want-Download.exe $bin
+          $receipt = Get-Content candidate-distribution/nova-windows-receipt.json -Raw | ConvertFrom-Json
+          $env:CANDIDATE = $receipt.commit
+          $env:EXPECTED_PORTABLE = ($receipt.assets | Where-Object { $_.name -like '*Portable.exe' }).sha256
+          Set-Content build/bin/COMMIT.txt $env:CANDIDATE -Encoding ascii
+          Set-Content build/bin/SHA256SUMS.txt "$env:EXPECTED_PORTABLE  YWD-Premium-V2-Portable-QA.exe" -Encoding ascii
+          python tests/windows_next_wikimedia_qa.py $bin --out evidence/commons
       - uses: actions/upload-artifact@v4
         if: always()
         with:

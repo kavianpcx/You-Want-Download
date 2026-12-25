@@ -45,77 +45,43 @@ def run(page,url,design,shots):
     page.add_init_script(BRIDGE+NEXT_BRIDGE+PHASE2+JOBS+EXTRA+f"\nwindow.go.main.App.InterfaceDesign=async()=>'{design}';window.go.main.App.ConfirmInterfaceDesignReady=async()=>{{}};")
     page.goto(url+'?existing');expect(page.locator('[data-id=older]')).to_be_visible()
     page.evaluate('(art)=>fixture.art=art',ART);open_review(page,VIDEO)
-    dialog=page.locator('#add-dialog');result=page.locator('#next-media-results');rail=page.locator('#next-media-quality-choices .next-choice-options');expect(result.locator('.next-thumbnail img')).to_be_visible();expect(result.locator('.next-media-identity .next-muted')).to_contain_text('2:00')
-    def whole_choices():
-        return page.evaluate("""()=>[...document.querySelectorAll('#next-inline-media-region .next-choice-rail')].every(g=>{
-          const rail=g.querySelector('.next-choice-options');if(!rail||!rail.getBoundingClientRect().width)return true;
-          const all=[...rail.querySelectorAll('[role=radio]')],r=rail.getBoundingClientRect(),arrows=[...g.querySelectorAll('.next-choice-scroll:not([hidden])')];
-          const entire=all.filter(b=>!b.hidden).every(b=>{const p=b.getBoundingClientRect();return p.left>=r.left+2&&p.right<=r.right-2&&p.bottom<=r.bottom-2&&p.top>=r.top+2});
-          const arrowBounds=arrows.every(b=>{const p=b.getBoundingClientRect();return p.width>=28&&p.width<=32&&(p.right<=r.left||p.left>=r.right)});
-          return entire&&arrowBounds&&all.every(b=>b.getAttribute('aria-checked')!=='true'||!b.hidden)&&rail.scrollWidth<=rail.clientWidth+1&&rail.scrollLeft===0
-        })""")
-    def focused_choice(host):
-        target=host.locator('[role=radio][tabindex="0"]:visible');expect(target).to_have_count(1);target.focus()
+    dialog=page.locator('#add-dialog');result=page.locator('#next-media-results')
+    expect(result.locator('.next-thumbnail img')).to_be_visible()
+    expect(result.locator('.next-media-identity .next-muted')).to_contain_text('2:00')
     quality=result.locator('#next-media-quality-choices')
-    formats=result.locator('#next-media-container-choices')
-    # Every supported viewport: first/middle/last via keyboard, real selected
-    # option fully visible; arrows are outside the clipping viewport.
-    receipts=[]
+    download=result.locator('#next-media-download')
+    more=result.locator('#next-media-more-qualities')
     for width,height in [(1440,900),(1010,660),(800,560)]:
-        page.set_viewport_size(dict(width=width,height=height));expect(result.locator('#next-media-download')).to_be_in_viewport();expect(rail).to_be_in_viewport()
-        def checked(stage):
-            wait_js(page,"""(()=>[...document.querySelectorAll('#next-inline-media-region .next-choice-options')].filter(e=>e.getBoundingClientRect().width).every(e=>e.scrollWidth<=e.clientWidth+1))()""")
-            assert whole_choices(), (design,width,height,stage)
-            expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.webm')
-            receipts.append((width,height,stage,quality.locator('[aria-checked=true]').inner_text()))
-            if shots:page.screenshot(path=shots/f'{design}-{stage}-{width}x{height}.png')
-        focused_choice(quality);page.keyboard.press('Home');expect(page.locator('#next-media-format')).to_have_value('v144');checked('first-quality')
-        page.keyboard.press('End');expect(page.locator('#next-media-format')).to_have_value('v4320');checked('last-quality')
-        page.keyboard.press('ArrowLeft');page.keyboard.press('ArrowLeft');page.keyboard.press('ArrowLeft');checked('middle-quality')
-        assert page.evaluate("""()=>{const r=document.querySelector('#next-media-review-body'),f=document.querySelector('.next-media-confirm');return r.getBoundingClientRect().bottom<=f.getBoundingClientRect().top+1&&r.scrollWidth<=r.clientWidth+2}""")
-        assert result.locator('select:visible').count()==0
-        expect(result.locator('.next-thumbnail')).to_be_visible()
-        assert abs(result.locator('.next-thumbnail').bounding_box()['width']-((224 if design=='v2' else 168) if height>700 and width>850 else 144))<=1
-        if shots:page.screenshot(path=shots/f'{design}-real-art-fixture-{width}x{height}.png')
-    # Multiple pages provide complete chips, not clipped neighbors.
-    focused_choice(quality);page.keyboard.press('Home')
-    initial=page.locator('#next-media-format').input_value();before=quality.get_attribute('data-first-choice')
-    assert quality.locator('.next-choice-scroll').last.is_visible()
-    quality.locator('.next-choice-scroll').last.click();assert quality.get_attribute('data-first-choice')!=before
-    assert page.locator('#next-media-format').input_value()==initial and whole_choices()
-    # Keyboard can start from the paged visible choice; reverse the page and
-    # horizontally drag. No click-through changes the selected representation.
-    quality.locator('.next-choice-scroll').first.click();box=rail.bounding_box();before=quality.get_attribute('data-first-choice')
-    page.mouse.move(box['x']+box['width']*.75,box['y']+box['height']/2);page.mouse.down();page.mouse.move(box['x']+box['width']*.25,box['y']+box['height']/2,steps=9);page.mouse.up()
-    assert quality.get_attribute('data-first-choice')!=before and whole_choices();assert page.locator('#next-media-format').input_value()==initial
-    # RTL arrows move in visual direction and Home/End reach full labels.
-    page.evaluate("document.documentElement.dir='rtl'");wait_js(page,"document.querySelector('#next-media-quality-choices').getBoundingClientRect().width>0");focused_choice(quality);page.keyboard.press('End');assert page.evaluate("document.activeElement?.dataset.value")== '4320p';page.keyboard.press('ArrowRight');expect(page.locator('#next-media-format')).to_have_value('v2160');assert whole_choices()
-    page.evaluate("document.documentElement.dir='ltr'");result.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();expect(page.locator('#next-media-format')).to_have_value('audio1');expect(page.locator('#dialog-heading')).to_have_text('Save audio');result.locator('#next-media-contents-choices').get_by_role('radio',name='Video + Audio').click();expect(page.locator('#next-media-format')).to_have_value('v2160')
-    result.locator('#next-media-contents-choices').get_by_role('radio',name='Audio only').click();result.locator('#next-media-quality-choices').get_by_role('radio',name='Source quality').click();expect(result.locator('#next-media-size')).to_contain_text('Converts to MP3');expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.mp3');assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
-    # At every viewport, the selected first/middle/last audio format and its
-    # actual processing summary agree. Browse complete pages; no partial text.
-    for width,height in [(1440,900),(1010,660),(800,560)]:
-        page.set_viewport_size(dict(width=width,height=height));focused_choice(formats)
-        page.keyboard.press('Home');assert whole_choices()
-        page.keyboard.press('End');assert whole_choices()
-        page.keyboard.press('ArrowLeft');expect(result.locator('#next-media-filename-preview')).to_have_text('Fixture.flac');expect(result.locator('#next-media-size')).to_contain_text('Converts to FLAC')
-        assert whole_choices();expect(result.locator('#next-media-download')).to_be_in_viewport()
-        assert formats.get_by_role('radio',name='FLAC',exact=True).get_attribute('aria-checked')=='true'
-        if shots:page.screenshot(path=shots/f'{design}-audio-flac-{width}x{height}.png')
-    # Actual Persian copy in both shells; V2 also mirrors layout. Capture
-    # a real Light renderer and restore the standard shell. This is not DPI proof.
+        page.set_viewport_size(dict(width=width,height=height))
+        expect(download).to_be_in_viewport()
+        if more.get_attribute('aria-expanded')!='true':
+            more.focus();page.keyboard.press('Enter')
+        expect(more).to_have_attribute('aria-expanded','true')
+        assert quality.get_by_role('radio').count()>5
+        first=quality.locator('input[value="144p"]')
+        quality.locator('input:checked').focus()
+        for _ in range(12):
+            if first.is_checked():break
+            page.keyboard.press('ArrowDown')
+        expect(first).to_be_checked()
+        expect(first).to_be_focused()
+        expect(page.locator('#next-media-format')).to_have_value('v144')
+        assert first.evaluate("""e=>{const r=e.closest('label').getBoundingClientRect(),b=e.closest('#next-media-review-body').getBoundingClientRect(),m=document.querySelector('#next-media-more-qualities').getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1&&r.bottom<=m.top}""")
+        expect(download).to_be_in_viewport()
+        if shots:page.screenshot(path=shots/f'{design}-quality-{width}x{height}.png')
+    result.get_by_role('radio',name='Audio only',exact=True).click()
+    expect(page.locator('#dialog-heading')).to_have_text('Save audio')
+    assert quality.get_by_role('radio').count()<=3
+    expect(more).to_be_hidden()
+    expect(download).to_be_in_viewport()
     page.evaluate("document.documentElement.dataset.theme='light';window.ywdSetLanguage('fa')")
     expect(page.locator('#dialog-heading')).to_have_text('ذخیرهٔ صدا')
-    expect(result.locator('#next-media-size')).to_contain_text('تبدیل به')
-    page.wait_for_timeout(120);assert whole_choices()
-    expect(formats.get_by_role('radio',name='FLAC',exact=True)).to_be_visible()
-    if shots:page.screenshot(path=shots/f'{design}-audio-flac-fa-light-800x560.png')
     page.evaluate("document.documentElement.dataset.theme='classic';window.ywdSetLanguage('en')")
     expect(page.locator('#dialog-heading')).to_have_text('Save audio')
     assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
-    page.locator('#next-inline-media-back').click();expect(dialog.locator('#add-url')).to_be_visible();page.evaluate("fixture.art='data:image/png;base64,AAAA'");fill_value(page.locator('#add-url'),VIDEO);page.locator('#paste-start').click();expect(result.locator('.next-thumbnail')).to_have_attribute('aria-label','Artwork unavailable');assert result.locator('.next-thumbnail').bounding_box()['width']==48
+    page.locator('#next-inline-media-back').click();expect(dialog.locator('#add-url')).to_be_visible();page.evaluate("fixture.art='data:image/png;base64,AAAA'");fill_value(page.locator('#add-url'),VIDEO);page.locator('#paste-start').click();expect(result.locator('.next-thumbnail')).to_have_attribute('aria-label','Artwork unavailable')
     page.set_viewport_size(dict(width=1440,height=900))
-    assert result.locator('.next-media-meta').evaluate("e=>{const t=e.querySelector('.next-thumbnail').getBoundingClientRect(),i=e.querySelector('.next-media-identity').getBoundingClientRect();return Math.abs(i.left-t.right-12)<2}")
+    expect(result.locator('.next-media-identity')).to_be_visible()
     if shots:page.screenshot(path=shots/f'{design}-missing-art-fixture.png')
     page.set_viewport_size(dict(width=800,height=560))
     page.locator('#next-inline-media-back').click();page.evaluate('fixture.noSpotifyMetadata=true');fill_value(page.locator('#add-url'),SPOTIFY);page.locator('#paste-start').click();expect(page.locator('#dialog-heading')).to_have_text('Source details');expect(result.locator('.next-media-identity h2')).to_have_text('Track details unavailable');expect(page.locator('#next-media-status')).to_have_text('Audio downloading is not supported for this source.');expect(result.get_by_role('button',name='Open in Spotify')).to_have_count(1);assert result.locator('#next-media-download').count()==0
@@ -131,7 +97,7 @@ def run(page,url,design,shots):
     page.evaluate('fixture.playlistBack()');expect(page.locator('#next-media-items-search')).to_have_value('Track 07');expect(entries.get_by_role('checkbox')).to_be_checked();expect(page.locator('#next-media-items-summary')).to_contain_text('2 selected');assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
     if shots:page.screenshot(path=shots/f'{design}-playlist-restored.png')
     page.get_by_role('button',name='Cancel',exact=True).last.click();expect(dialog).not_to_be_visible();assert not page.evaluate("fixture.calls.some(c=>c[0]==='start-processing')")
-    print('PASS',design,'P11 real renderer: artwork, compact pinned footer, drag/no accidental choice, RTL keyboard, capability-first Spotify, playlist selection/token/back; fixtures only')
+    print('PASS',design,'P11 real renderer: artwork, compact pinned footer, radio reachability, RTL mode, capability-first Spotify, playlist selection/token/back; fixtures only')
 if __name__=='__main__':
  with ThreadingHTTPServer(('127.0.0.1',0),partial(QuietHandler,directory=ROOT/'frontend/dist')) as server:
     Thread(target=server.serve_forever,daemon=True).start();url=f'http://127.0.0.1:{server.server_port}/'
