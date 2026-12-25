@@ -1,0 +1,58 @@
+name: Exact package native browser handoff
+on:
+  push:
+    branches: ['qa/ywd-quiet-commons-ownership']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c8e970e5aa9f903afd0468a2fc9ea1c6f1634ac
+          path: exact-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51726202469
+          github-token: ${{ github.token }}
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 4c8e970e5aa9f903afd0468a2fc9ea1c6f1634ac 51726202469
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate receipt mismatch' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311 playwright==1.51.0
+          if ($LASTEXITCODE -ne 0) { throw 'QA requirements unavailable' }
+          python -m playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated Chromium unavailable' }
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg -y --no-progress
+            $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + $env:Path
+          }
+          $receipt = Get-Content candidate-distribution/nova-windows-receipt.json -Raw | ConvertFrom-Json
+          $env:CANDIDATE = $receipt.commit
+          $env:EXPECTED_PORTABLE = ($receipt.assets | Where-Object { $_.name -like '*Portable.exe' }).sha256
+          $bin = 'candidate-distribution/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item candidate-distribution/You-Want-Download-0.6.4-Portable.exe $bin
+          Set-Content candidate-distribution/COMMIT.txt $env:CANDIDATE -Encoding ascii
+          Set-Content candidate-distribution/SHA256SUMS.txt "$env:EXPECTED_PORTABLE  YWD-Premium-V2-Portable-QA.exe" -Encoding ascii
+          Expand-Archive candidate-distribution/You-Want-Download-0.6.4-browser-windows-x64.zip -DestinationPath browser-bundle
+          ./tests/nova_windows_isolated_native.ps1 -Executable $bin -Run {
+            python tests/windows_quiet_commons_gif.py --exe $bin --source exact-source --native-helper browser-bundle/ywd-browser-host.exe --extension browser-bundle/browser-extension --out acceptance-browser
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-browser-handoff
+          path: acceptance-browser/
+          retention-days: 7
