@@ -877,7 +877,10 @@
      // At desktop width, use the adjacent space before shrinking the calendar.
      const side=direction==='rtl'?[anchor.right+gap,anchor.left-width-gap]:[anchor.left-width-gap,anchor.right+gap];
      const adjacent=side.find(x=>x>=margin&&x+width<=innerWidth-margin);
-     const stopToggle=endEnabled.closest('label')?.getBoundingClientRect();
+     const stopLabel=endEnabled.closest('label');
+     const stopLabelContents=document.createRange();
+     if(stopLabel)stopLabelContents.selectNodeContents(stopLabel);
+     const stopToggle=stopLabel?stopLabelContents.getBoundingClientRect():null;
      const compactSide=side.find(x=>{
        if(!stopToggle?.width||!stop.width)return x>=leftLimit&&x+width<=rightLimit;
        const [first,last]=[stopToggle,stop].sort((a,b)=>a.left-b.left);
