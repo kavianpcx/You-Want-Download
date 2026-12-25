@@ -1,0 +1,81 @@
+name: Focused queue renderer geometry
+on:
+  push:
+    branches: ['qa/ywd-calendar-renderer-geometry']
+permissions:
+  contents: read
+jobs:
+  geometry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install playwright==1.51.0
+          python -m playwright install chromium
+          cat > tests/calendar_footer_geometry_qa.py <<'PY'
+          from functools import partial
+          from http.server import ThreadingHTTPServer
+          from pathlib import Path
+          from threading import Thread
+          from playwright.sync_api import sync_playwright,expect
+          from design_v2_dialogs import fixture, Handler
+          
+          evidence=Path('evidence');evidence.mkdir()
+          with ThreadingHTTPServer(('127.0.0.1',0),partial(Handler,directory=Path('frontend/dist').resolve())) as srv:
+              Thread(target=srv.serve_forever,daemon=True).start()
+              with sync_playwright() as pw:
+                  browser=pw.chromium.launch()
+                  url=f'http://127.0.0.1:{srv.server_port}/'
+                  for mode in ('original','v2'):
+                      page=browser.new_page(viewport={'width':1440,'height':900},reduced_motion='reduce')
+                      page.add_init_script(fixture+f"\napp.InterfaceDesign=async()=>'{mode}';\n")
+                      page.goto(url);page.locator('#open-named-queues').click();page.locator('.queue-overview-card-open').first.click()
+                      choose=page.locator('#queue-calendar-toggle')
+                      for w,h in ((1440,900),(1180,760),(1024,690),(900,620),(800,560),(1440,900)):
+                          page.set_viewport_size({'width':w,'height':h})
+                          if page.locator('#queue-tab-schedule').is_visible():page.locator('#queue-tab-schedule').click()
+                          page.locator('#queue-mode-once').check()
+                          for id in ('queue-start-enabled','queue-end-enabled'):page.locator('#'+id).check()
+                          choose.click()
+                          cal=page.locator('#queue-calendar')
+                          expect(cal).to_be_visible()
+                          save=page.locator('#queue-set')
+                          assert save.evaluate("""e=>{const r=e.getBoundingClientRect(), c=document.querySelector('#queue-calendar').getBoundingClientRect(), hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2); return c.height>35 && c.bottom<=r.top && (hit===e||e.contains(hit))}"""),(mode,w,h,cal.bounding_box(),save.bounding_box())
+                          if w in (1440,800): page.screenshot(path=evidence/f'{mode}-{w}-calendar.png')
+                          page.keyboard.press('Escape');expect(choose).to_be_focused()
+                      if mode=='v2':
+                          page.set_viewport_size({'width':800,'height':560})
+                          strip=page.locator('#v3-queue-strip')
+                          strip.evaluate("e=>e.scrollLeft=0")
+                          box=strip.bounding_box();x=box['x']+box['width']*.65;y=box['y']+14
+                          page.mouse.move(x,y);page.mouse.down();page.mouse.move(x-140,y,steps=12);page.mouse.up()
+                          assert strip.evaluate('e=>e.scrollLeft')>50
+                          assert strip.locator('[aria-selected=true]').inner_text()=='Night transfers'
+                          page.screenshot(path=evidence/'v2-overflow-after-drag.png')
+                      page.close()
+                      for count in (1,2):
+                          page=browser.new_page(viewport={'width':1440,'height':900})
+                          page.add_init_script(fixture+f"\napp.InterfaceDesign=async()=>'{mode}';test.queues.splice({count});\n")
+                          page.goto(url);page.locator('#open-named-queues').click()
+                          cards=page.locator('.queue-overview-card');expect(cards).to_have_count(count)
+                          for w,h in ((1440,900),(800,560)):
+                              page.set_viewport_size({'width':w,'height':h})
+                              boxes=[c.bounding_box() for c in cards.all()]
+                              assert all(0<=b['x'] and b['x']+b['width']<=w for b in boxes)
+                              if mode=='v2' and count==2 and w==1440: assert abs(boxes[0]['y']-boxes[1]['y'])<=2
+                              page.screenshot(path=evidence/f'{mode}-{count}-queues-{w}.png')
+                          page.close()
+                      print(f'PASS {mode}: calendar footer hit targets across resize and one/two-card layout',flush=True)
+                  browser.close()
+              srv.shutdown()
+          PY
+          python tests/calendar_footer_geometry_qa.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: queue-renderer-geometry
+          path: evidence/
