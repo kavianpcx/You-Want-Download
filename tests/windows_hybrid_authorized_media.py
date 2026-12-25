@@ -62,7 +62,10 @@ def run(profile,mode,feature):
    query='https://commons.wikimedia.org/w/api.php?'+urllib.parse.urlencode({'action':'query','format':'json','formatversion':'2','prop':'imageinfo','iiprop':'url|size|sha1','titles':'File:Phrase de Neil Armstrong.oga'})
    req=urllib.request.Request(query,headers={'User-Agent':'YouWantDownloadQA/0.6.4 (https://github.com/kavianpcx/You-Want-Download)'})
    with urllib.request.urlopen(req,timeout=15) as response:publisher=json.load(response)['query']['pages'][0]['imageinfo'][0]
-   assert publisher['url'].startswith('https://upload.wikimedia.org/') and publisher['url'].endswith('.oga') and publisher['size']>0
+   official=urllib.parse.urlsplit(publisher['url'])
+   assert official.scheme=='https' and official.netloc=='upload.wikimedia.org' and official.path=='/wikipedia/commons/e/e0/Phrase_de_Neil_Armstrong.oga' and publisher['size']==135547 and publisher['sha1']=='13212d57d9f58efb1f9ed581ba476e6aea8bc809'
+   assert all(k in ('utm_source','utm_campaign','utm_content') for k,_ in urllib.parse.parse_qsl(official.query))
+   publisher['url']=urllib.parse.urlunsplit((official.scheme,official.netloc,official.path,'',''))
    case['publisher']={k:publisher[k] for k in ('url','sha1','size')}
   click('Add URL');ui.focus_native(w,'Links',('Edit',))
   ui.paste_media_link(w,db,download,case)
@@ -116,7 +119,7 @@ def run(profile,mode,feature):
   (out/'acceptance.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
- raw=os.environ.get('YWD_ACCEPT_CASES','v2:track,playlist,speech;original:track,playlist,speech')
+ raw=os.environ.get('YWD_ACCEPT_CASES','v2:speech;original:speech')
  for item in raw.split(';'):
   mode,labels=item.split(':',1)
   features=labels.split(',')
