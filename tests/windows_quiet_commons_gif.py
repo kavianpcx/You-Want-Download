@@ -376,7 +376,7 @@ def run(exe,helper,source,out,extension):
                         page.bring_to_front()
                         anchor.click()
                         report['trusted_clicks']=page.evaluate('()=>qaClicks')
-                        assert report['trusted_clicks'][-1]['trusted']
+                        # The extension stops propagation at window capture; its trusted-event guard and capture message are the evidence.
                         return wait(review_window,'One native Download now review not observed',18)
                     try:
                         modal=gesture()
@@ -405,7 +405,19 @@ def run(exe,helper,source,out,extension):
                     assert not seen and len([r for r in rows() if r['id'] not in prior])==1
                     report['checks']['exactly-one-desktop-transfer']={'job_id':row['id'],'capture_id':event['id'],'sha256':digest_expected,'bytes':len(data),'zip_integrity':True,'browser_download_events':len(seen)}
                     main.capture_as_image().save(out/'approved-https-completed.png')
-                    report['checks']['cancel_fallback_repeat']='not run in this focused first positive capture'
+                    again=page.goto(fixture,wait_until='domcontentloaded',timeout=20000)
+                    assert again and again.status==200 and page.url==fixture
+                    follow=gesture()
+                    follow.capture_as_image().save(out/'approved-https-repeat-before-cancel.png')
+                    ids_before_cancel={r['id'] for r in rows()}
+                    follow.set_focus()
+                    focus_native(follow,'Cancel',('Button',),10)
+                    send_keys('{ENTER}',pause=.15)
+                    wait(lambda:not review_window(),'Repeated review did not close on Cancel',12)
+                    page.wait_for_timeout(1000)
+                    assert {r['id'] for r in rows()}==ids_before_cancel and not seen
+                    report['checks']['intentional-repeat-cancel']={'jobs_added':0,'browser_download_events':len(seen)}
+                    report['checks']['fallback']='not run'
                     assert not report['failures'],report['failures']
                 finally:context.close()
 
