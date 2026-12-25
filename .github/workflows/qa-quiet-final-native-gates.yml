@@ -35,26 +35,26 @@ jobs:
           $source = $source.Replace("send_keys('{ENTER}',pause=.18)", "pick(dialog,'Select Folder',('Button',),True,10).click_input()")
           $source = $source.Replace("import ctypes", "import ctypes`nimport re")
           $source = $source.Replace("item=ui.focus_native(w,name,('Edit',));ui.clipboard(w,value);send_keys('^a^v',pause=.12)", @'
-item=ui.focus_native(w,name,('Edit',));item.click_input();time.sleep(.25)
-    ui.clipboard(w,value);send_keys('^a^v',pause=.2)
-    for _ in range(10):
-     if item.iface_value.CurrentValue==value:break
-     time.sleep(.2)
-    if item.iface_value.CurrentValue!=value:
-     item.click_input();send_keys('^a{BACKSPACE}',pause=.15)
-     send_keys(re.sub(r'([+^%~(){}])',r'{\1}',value),with_spaces=True,pause=.05)
-    case['field_'+name]=item.iface_value.CurrentValue==value
-    shot('rule-'+str(len(case)))
-'@)
+          item=ui.focus_native(w,name,('Edit',));item.click_input();time.sleep(.25)
+              ui.clipboard(w,value);send_keys('^a^v',pause=.2)
+              for _ in range(10):
+               if item.iface_value.CurrentValue==value:break
+               time.sleep(.2)
+              if item.iface_value.CurrentValue!=value:
+               item.click_input();send_keys('^a{BACKSPACE}',pause=.15)
+               send_keys(re.sub(r'([+^%~(){}])',r'{\1}',value),with_spaces=True,pause=.05)
+              case['field_'+name]=item.iface_value.CurrentValue==value
+              shot('rule-'+str(len(case)))
+          '@)
           $source = $source.Replace("send_keys('^v');click('Continue')", @'
-send_keys('^v',pause=.2)
-     field=ui.native_control(w,'Links',('Edit',))
-     expected_url=f'http://127.0.0.1:{server.server_port}/precedence.zip'
-     if field.iface_value.CurrentValue.strip()!=expected_url:
-      field.click_input();send_keys('^a'+expected_url,pause=.06)
-     wait(lambda:field.iface_value.CurrentValue.strip()==expected_url,'ZIP link did not read back',10)
-     shot('zip-link');click('Continue');shot('zip-review')
-'@)
+          send_keys('^v',pause=.2)
+               field=ui.native_control(w,'Links',('Edit',))
+               expected_url=f'http://127.0.0.1:{server.server_port}/precedence.zip'
+               if field.iface_value.CurrentValue.strip()!=expected_url:
+                field.click_input();send_keys('^a'+expected_url,pause=.06)
+               wait(lambda:field.iface_value.CurrentValue.strip()==expected_url,'ZIP link did not read back',10)
+               shot('zip-link');click('Continue');shot('zip-review')
+          '@)
           $source = $source.Replace("click('Download now')", "shot('zip-explicit-confirmation');click('Download now')")
           Set-Content -Encoding utf8 $driver $source
           python $driver
