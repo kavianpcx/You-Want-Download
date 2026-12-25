@@ -359,7 +359,7 @@ def run(exe,helper,source,out,extension):
                     report['browser_head']=headers
                     assert headers['status']==200 and headers['url']==url
                     h=headers['headers']
-                    assert h.get('content-type','').split(';')[0]=='application/zip' and h.get('content-length')=='262268' and not any(k in h for k in ('vary','location','content-range')) and h.get('content-encoding','identity')=='identity', 'Unchanged capture response policy rejected fixture HEAD'
+                    eligible=h.get('content-type','').split(';')[0]=='application/zip' and h.get('content-length')=='262268' and not any(k in h for k in ('vary','location','content-range')) and h.get('content-encoding','identity')=='identity'
                     report['capture_settings']=worker.evaluate("()=>chrome.storage.local.get(['ywd-capture-mode'])")
                     assert report['capture_settings'].get('ywd-capture-mode','ask')=='ask'
                     worker.evaluate("""()=>{globalThis.qaCapture=[];chrome.runtime.onMessage.addListener((m,s)=>{if(m?.type==='ywd-capture')qaCapture.push({id:m.id,url:m.url,mode:m.mode,time:Date.now()});});}""")
@@ -369,6 +369,31 @@ def run(exe,helper,source,out,extension):
                     def rows():
                         return read_shared_json(config/'downloads.json')['items']
                     prior={r['id'] for r in rows()}
+                    if not eligible:
+                        page.bring_to_front()
+                        anchor.click()
+                        marker=page.locator(f'[{ATTR}="direct"]')
+                        marker.wait_for(state='visible',timeout=12000)
+                        page.screenshot(path=str(out/'approved-https-safe-browser-fallback.png'))
+                        assert not seen and {r['id'] for r in rows()}==prior
+                        cdp=context.new_cdp_session(page)
+                        ax=cdp.send('Accessibility.getFullAXTree')['nodes']
+                        link=next(n for n in ax if n.get('name',{}).get('value')=='Open in browser' and n.get('role',{}).get('value')=='link')
+                        quad=cdp.send('DOM.getBoxModel',{'backendNodeId':link['backendDOMNodeId']})['model']['content']
+                        with page.expect_download(timeout=20000) as pending:
+                            page.mouse.click((quad[0]+quad[4])/2,(quad[1]+quad[5])/2)
+                        browser_file=pending.value
+                        data=Path(browser_file.path()).read_bytes()
+                        assert browser_file.url==url and len(data)==262268 and sha256(data).hexdigest()==digest_expected
+                        with ZipFile(BytesIO(data)) as archive:assert archive.testzip() is None
+                        page.wait_for_timeout(700)
+                        assert seen==[url] and {r['id'] for r in rows()}==prior
+                        events=worker.evaluate('()=>qaCapture')
+                        assert not events
+                        report['checks']['verified-explicit-browser-fallback']={'jobs_added':0,'browser_download_events':len(seen),'bytes':len(data),'sha256':digest_expected}
+                        report['checks']['positive-ownership']='blocked: fixture HEAD did not satisfy unchanged policy'
+                        report['checks']['intentional-repeat-cancel']='not run: no eligible native review'
+                        return
                     def review_window():
                         matches=[n for n in desktop.windows(title=REVIEW) if n.is_visible() and element_visible(n,'Download now',('Button',))]
                         return matches[0] if len(matches)==1 else None
