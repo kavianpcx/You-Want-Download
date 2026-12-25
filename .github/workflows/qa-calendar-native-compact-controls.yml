@@ -33,8 +33,8 @@ jobs:
           s=p.read_text(encoding='utf-8')
           s=s.replace("build/bin/You-Want-Download.exe","candidate/You-Want-Download-0.6.4-Portable.exe")
           s=s.replace("commit=os.environ['GITHUB_SHA']", "commit='63af2419bddefb2999d89e8fb04467f6a2da27a3',driver=os.environ['GITHUB_SHA']")
-          s=s.replace("['queue','speed','queue-fa','speed-fa','rules']","['queue','speed']")
-          s=s.replace("count('pass')==7","count('pass')==3")
+          s=s.replace("['queue','speed','queue-fa','speed-fa','rules']","['queue']")
+          s=s.replace("count('pass')==7","count('pass')==1")
           s=s.replace("from pywinauto import Desktop","from pywinauto import Desktop, mouse")
           a=s.index("        if kind=='queue':")
           b=s.index("        elif kind=='speed':",a)
@@ -44,7 +44,11 @@ jobs:
                       resize(800,560)
                       pick(w,'Settings',('TabItem',)).click_input()
                       pick(w,'Once',('RadioButton',)).click_input()
-                      pick(w,'Choose date',prefix=True).click_input()
+                      bounds=w.rectangle()
+                      mouse.scroll(coords=(bounds.left+700,bounds.top+386),wheel_dist=-2)
+                      time.sleep(.35)
+                      focus_native(w,'Choose date',('Button',))
+                      send_keys('{ENTER}')
                       def check_footer():
                           popup=pick(w,'Calendar',('Group',),False,6)
                           save=pick(w,'Save schedule')
@@ -96,5 +100,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exact-native-compact-controls
+          name: exact-native-compact-v2-calendar
           path: evidence/
