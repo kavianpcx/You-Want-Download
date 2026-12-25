@@ -839,7 +839,8 @@
    if(calendar.hidden)return;
    const anchor=calendarToggle.getBoundingClientRect();
    const dialog=manager.getBoundingClientRect();
-   const grid=manager.querySelector('.scheduler-grid').getBoundingClientRect();
+   const scroller=calendarToggle.closest('.v2-queue-schedule-scroll')||manager.querySelector('.scheduler-grid');
+   const grid=scroller.getBoundingClientRect();
    if(anchor.bottom<=grid.top||anchor.top>=grid.bottom||!anchor.width){
      toggleCalendar(false);
      return;
@@ -847,9 +848,11 @@
    const margin=8,gap=5;
    const direction=getComputedStyle(calendar).direction;
    const tabBottom=Math.max(0,...queueTabs.map(tab=>tab.getBoundingClientRect().bottom));
-   const footer=byId('queue-footer');
-   const upper=Math.max(margin,dialog.top+margin,tabBottom+gap);
-   const footerTop=footer.hidden?Infinity:footer.getBoundingClientRect().top;
+   const upper=Math.max(margin,dialog.top+margin,grid.top+gap,tabBottom+gap);
+   const footerTop=Math.min(...['queue-footer','queue-schedule-actions'].map(id=>{
+     const bounds=byId(id).getBoundingClientRect();
+     return bounds.height?bounds.top:Infinity;
+   }));
    const lower=Math.min(innerHeight-margin,dialog.bottom-margin,grid.bottom,footerTop-gap);
    const available=lower-upper;
    if(available<=0){
