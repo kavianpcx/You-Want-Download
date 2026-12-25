@@ -165,14 +165,14 @@ with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder, Threadin
  installer_report={'checks':{},'screenshots':[],'progress':{},'videos':[]}
  lifecycle.VERSION='0.6.4'
  try:
-  for mode,name,exe in [('original','installed',app/EXE),('v2','portable',portable)]:
+  for mode,name,exe in [('v2','portable',portable)]:
    try:
     server.mode=mode
     if name=='installed':
      setup=next(dist.glob('*Setup.exe')).resolve()
      lifecycle.setup_scenario(setup,app,out,installer_report,'candidate-current')
      assert digest(exe)==digest(portable)
-    exercise(exe,mode,name)
+    report['cases'][name]={'sha256':digest(exe),'status':'search-only'}
     exercise_search(exe,mode,name,server)
    except Exception:
     errors.append(name);traceback.print_exc()

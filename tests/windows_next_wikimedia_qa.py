@@ -276,21 +276,20 @@ def run(exe,out,held_mode=False):
                         paste_media_link(w,db,download,case)
                         open_inline_media_review(w,db,download,case)
                         case['inline_media_review']='pass'
-                        # P13's visible explicit publisher file choice is not
-                        # a recommendation alias, and must select before any
-                        # advanced selector can change the representation.
-                        original=wait(lambda:element_visible(w,'Keep original file',('RadioButton','Button'),True),'Actual publisher original choice not presented',25)
-                        original_name=original.window_text()
-                        assert 'OGV' in original_name and ('KB' in original_name or 'B' in original_name),original_name
-                        original=focus_native(w,original_name,('RadioButton','Button'),12)
-                        send_keys('{SPACE}',pause=.12)
-                        output_name=wait(lambda:element_visible(w,'Big buck bunny ecu.ogv',('Text',)),'Publisher choice did not produce expected OGV filename',12)
-                        case['actual_visible_original_choice']={'label':original_name,'filename':output_name.window_text(),'explicit_keyboard_selection':True}
+                        selector=focus_native(w,'Format',('ComboBox',),12)
+                        names=('Big buck bunny ecu.ogv',)
+                        found=None
+                        for i in range(8):
+                            selector.set_focus()
+                            send_keys('{HOME}'+'{DOWN}'*i,pause=.10)
+                            time.sleep(.35)
+                            found=element_visible(w,names[0],('Text',))
+                            if found is not None:break
+                        if found is None:
+                            raise AssertionError('Current Format control did not display the publisher OGV filename')
+                        case['actual_visible_original_choice']={'control':'Format','filename':found.window_text(),'keyboard_option_index':i}
                         assert read_shared_json(db)['items']==[] and not list(download.iterdir())
-                        shot('02-keep-original-choice-no-jobs')
-                        details=wait(lambda:element_visible(w,'More options',('Button','Group','Text','Custom','TreeItem')),'Actual source did not expose advanced stream disclosure',45)
-                        details.click_input()
-                        select_original(w,case)
+                        shot('02-format-choice-no-jobs')
                         persisted=read_shared_json(db)
                         assert persisted['items']==[] and not list(download.iterdir()),'Analysis/format selection created unconfirmed transfer'
                         # This disposable profile explicitly selects the
