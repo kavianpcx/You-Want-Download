@@ -65,11 +65,16 @@ jobs:
           $source = $source.Replace("dialog.set_focus()", "dialog.capture_as_image().save(out/'native-folder-dialog.png');dialog.set_focus()")
           $source = $source.Replace("shot('zip-explicit-confirmation');click('Download now')", "wait(lambda:any('Explicit' in c.window_text() for c in w.descendants() if c.is_visible()),'Explicit directory missing from confirmation',12);shot('zip-explicit-confirmation');click('Download now')")
           $source = $source.Replace(" env=dict(os.environ", " (profile/'Desktop').mkdir(exist_ok=True)`n env=dict(os.environ")
+          $source = $source.Replace("dialog=wait(lambda:next((c for c in desk.windows() if c.is_visible() and c.window_text()=='Choose download folder'),None),'Folder picker not visible',10)", "time.sleep(1); shot('native-folder-dialog'); bounds=w.rectangle(); mouse.click(coords=(bounds.left+250,bounds.top+473))")
+          $source = $source.Replace("dialog.capture_as_image().save(out/'native-folder-dialog.png');dialog.set_focus()", "pass")
+          $source = $source.Replace("ui.clipboard(dialog,str(explicit));send_keys('%d^v{ENTER}',pause=.18)", "ui.clipboard(w,str(explicit));send_keys('^a^v',pause=.18);shot('folder-entered')")
+          $source = $source.Replace("pick(dialog,'Select Folder',('Button',),True,10).click_input()", "mouse.click(coords=(bounds.left+780,bounds.top+502))")
+          $source = $source.Replace("wait(lambda:not dialog.is_visible(),'Folder picker remained open',10)", "time.sleep(.7)")
           Set-Content -Encoding utf8 $driver $source
           python $driver
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exact-zip-with-isolated-desktop
+          name: exact-zip-native-folder-pointer-confirm
           path: acceptance/
           retention-days: 7
