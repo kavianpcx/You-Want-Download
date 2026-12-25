@@ -61,11 +61,14 @@ jobs:
           '@)
           $source = $source.Replace("assert target.parent.resolve()", "assert row['url']==expected_url; assert target.parent.resolve()")
           $source = $source.Replace("click('Download now')", "shot('zip-explicit-confirmation');click('Download now')")
+          $source = $source.Replace("c.class_name()=='#32770'", "c.window_text()=='Choose download folder'")
+          $source = $source.Replace("dialog.set_focus()", "dialog.capture_as_image().save(out/'native-folder-dialog.png');dialog.set_focus()")
+          $source = $source.Replace("shot('zip-explicit-confirmation');click('Download now')", "wait(lambda:any('Explicit' in c.window_text() for c in w.descendants() if c.is_visible()),'Explicit directory missing from confirmation',12);shot('zip-explicit-confirmation');click('Download now')")
           Set-Content -Encoding utf8 $driver $source
           python $driver
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exact-zip-change-folder
+          name: exact-zip-wails-native-chooser
           path: acceptance/
           retention-days: 7
