@@ -845,18 +845,49 @@
      return;
    }
    const margin=8,gap=5;
-   const leftLimit=Math.max(margin,dialog.left+margin),rightLimit=Math.min(innerWidth-margin,dialog.right-margin);
-   // The top-layer popover must not intercept compact Schedule/Files tabs.
+   const direction=getComputedStyle(calendar).direction;
    const tabBottom=Math.max(0,...queueTabs.map(tab=>tab.getBoundingClientRect().bottom));
-   const upper=Math.max(margin,dialog.top+margin,tabBottom+gap),lower=Math.min(innerHeight-margin,dialog.bottom-margin);
-   calendar.style.maxHeight=Math.max(0,lower-upper)+'px';
+   const footer=byId('queue-footer');
+   const upper=Math.max(margin,dialog.top+margin,tabBottom+gap);
+   const footerTop=footer.hidden?Infinity:footer.getBoundingClientRect().top;
+   const lower=Math.min(innerHeight-margin,dialog.bottom-margin,grid.bottom,footerTop-gap);
+   const available=lower-upper;
+   if(available<=0){
+     toggleCalendar(false,true);
+     return;
+   }
+   calendar.style.maxHeight=available+'px';
    calendar.style.overflowY='auto';
    const {width,height}=calendar.getBoundingClientRect();
-   const left=Math.max(leftLimit,Math.min(anchor.left,rightLimit-width));
-   const below=lower-anchor.bottom-gap,above=anchor.top-upper-gap;
-   const best=below>=height||below>=above?anchor.bottom+gap:anchor.top-height-gap;
+   const stop=endClock.getBoundingClientRect();
+   const stopTop=endEnabled.checked&&stop.height&&stop.top>anchor.bottom?stop.top-gap:lower;
+   const belowLimit=Math.min(lower,stopTop);
+   const above=Math.max(0,anchor.top-gap-upper);
+   const below=Math.max(0,belowLimit-anchor.bottom-gap);
+   const leftLimit=Math.max(margin,dialog.left+margin),rightLimit=Math.min(innerWidth-margin,dialog.right-margin);
+   const anchorLeft=direction==='rtl'?anchor.right-width:anchor.left;
+   let left=Math.max(leftLimit,Math.min(anchorLeft,rightLimit-width));
+   let top;
+   if(above>=height)top=anchor.top-height-gap;
+   else if(below>=height)top=anchor.bottom+gap;
+   else{
+     // At desktop width, use the adjacent space before shrinking the calendar.
+     const side=direction==='rtl'?[anchor.right+gap,anchor.left-width-gap]:[anchor.left-width-gap,anchor.right+gap];
+     const adjacent=side.find(x=>x>=margin&&x+width<=innerWidth-margin);
+     if(adjacent!==undefined&&available>=height&&innerWidth>=1000){
+       left=adjacent;
+       top=Math.max(upper,Math.min(anchor.top,lower-height));
+     }else{
+       // In a short window the calendar itself scrolls. Keep the window's
+       // sticky actions and the stop control below the date picker clear.
+       const bottom=Math.max(upper,Math.min(lower,stopTop));
+       const heightLimit=Math.max(0,bottom-upper);
+       calendar.style.maxHeight=heightLimit+'px';
+       top=Math.max(upper,Math.min(anchor.top-height-gap,bottom-calendar.getBoundingClientRect().height));
+     }
+   }
    calendar.style.left=Math.round(left)+'px';
-   calendar.style.top=Math.round(Math.max(upper,Math.min(best,lower-height)))+'px';
+   calendar.style.top=Math.round(top)+'px';
  }
  function toggleCalendar(open,focus=false){
    if(!open){
@@ -888,7 +919,7 @@
      hint=el('div','queue-note');hint.id='queue-date-hint';hint.setAttribute('role','status');
      byId('queue-calendar-days').before(hint);
    }
-   hint.textContent=choosingStop?(fa?'تاریخ پایان را انتخاب کنید':'Choose stop date'):startEnabled.checked?(fa?'تاریخ شروع را انتخاب کنید':'Choose start date'):(fa?'تاریخ پایان را انتخاب کنید':'Choose stop date');
+   hint.textContent=choosingStop?(fa?'تاریخ پایان را انتخاب کنید':'Choose stop date'):startEnabled.checked?(scheduleDate.value?(fa?'تاریخ شروع جدید را انتخاب کنید':'Choose a new start date'):(fa?'تاریخ شروع را انتخاب کنید':'Choose start date')):(fa?'تاریخ پایان را انتخاب کنید':'Choose stop date');
    const weekday=new Intl.DateTimeFormat(document.documentElement.lang||'en',{weekday:'short'});
    dayNames.forEach((day,i)=>{const label=document.createElement('span');label.textContent=weekday.format(new Date(2023,0,1+i));label.title=day;fields.append(label)});
    for(let i=0;i<first.getDay();i++)fields.append(document.createElement('span'));
