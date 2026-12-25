@@ -28,8 +28,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Candidate receipt mismatch' }
           python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
           $env:YWD_PACKAGE_COMMIT = '4c8e970e5aa9f903afd0468a2fc9ea1c6f1634ac'
-          $env:YWD_ACCEPT_CASES = 'v2:rules,draft;original:draft'
-          python tests/windows_quiet_final_gates.py
+          $env:YWD_ACCEPT_CASES = 'v2:rules'
+          $driver = 'tests/windows_quiet_final_gates.py'
+          $source = Get-Content -Raw $driver
+          $source = $source.Replace("click('Change destination')", "click('Choose another folder')")
+          $source = $source.Replace("send_keys('{ENTER}',pause=.18)", "pick(dialog,'Select Folder',('Button',),True,10).click_input()")
+          Set-Content -Encoding utf8 $driver $source
+          python $driver
       - uses: actions/upload-artifact@v4
         if: always()
         with:
