@@ -1,0 +1,36 @@
+name: Diagnose optional Windows component
+on:
+  push:
+    branches: ['qa/ywd-component-diagnostic']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  component:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51685296433
+          github-token: ${{ github.token }}
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 1902eba5586a458382c71dc4ed575ff832bdeaf6 51685296433
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          python tests/windows_pinned_component.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pinned-component-evidence
+          path: evidence/
+          retention-days: 7
