@@ -420,7 +420,7 @@ function fileType(name){
 function matches(i){
  const byView=view==='all'||(view==='queued'?isQueued(i):view==='paused'?i.status==='paused'&&!i.queueHeld:i.status===view);
  const filter=$('file-type-filter').value;
- return byView&&(view!=='all'||!window.ywdNextCollectionMatches||window.ywdNextCollectionMatches(i))&&(filter==='all'||fileType(i.fileName)===filter)&&(`${i.fileName} ${i.title||''} ${i.url}`.toLowerCase().includes(query));
+ return byView&&(view!=='all'||!window.ywdNextCollectionMatches||window.ywdNextCollectionMatches(i))&&(filter==='all'||fileType(i.fileName)===filter)&&(String(i.fileName||'').toLowerCase().includes(query));
 }
 function count(s){return logicalDownloads().filter(i=>s==='all'||(s==='queued'?isQueued(i):s==='paused'?i.status==='paused'&&!i.queueHeld:i.status===s)).length}
 // Compute every logical scope from the same raw snapshot, preserving the

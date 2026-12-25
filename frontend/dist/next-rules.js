@@ -50,7 +50,7 @@
   }
   const min=sizeControl(m.minBytes),max=sizeControl(m.maxBytes);min.amount.setAttribute('aria-label','Minimum size');max.amount.setAttribute('aria-label','Maximum size');
   const dest=input(a.destination);dest.dir='ltr';dest.maxLength=4096;const tags=input((a.tagNames||[]).join(', '));tags.maxLength=2600;tags.placeholder='Separate tags with commas';
-  const destRow=el('div');destRow.className='next-rule-path';destRow.append(field('Destination',dest),btn('Browse',async()=>{try{const path=await call('ChooseDirectory');if(path&&ui.d.open){dest.value=path;updatePath()}}catch(e){ui.feedback.textContent=err(e)}}));
+  const destRow=el('div');destRow.className='next-rule-path';destRow.append(field('Destination',dest),btn('Browse',async()=>{try{const path=await call('ChooseDirectory');if(path&&ui.d.open){dest.value=path;dest.dispatchEvent(new Event('input',{bubbles:true}))}}catch(e){ui.feedback.textContent=err(e)}}));
   const destinationPreview=el('p');destinationPreview.className='next-muted next-rule-path-preview';destinationPreview.dir='ltr';destinationPreview.dataset.noTranslate='';
   function absolutePath(path){const normalized=path.replace(/\\/g,'/');return /^[A-Za-z]:\//.test(normalized)||/^\/\/[^/]+\/[^/]+/.test(normalized)||(path.startsWith('/')&&!path.startsWith('//'))}
   function updatePath(){const path=dest.value.trim();dest.setCustomValidity(path&&(!absolutePath(path)||/[\u0000-\u001f]/.test(path))?'Choose an absolute folder path.':'');destinationPreview.textContent=path?(absolutePath(path)?path+'  (folder writability is checked before download)':'Choose an absolute folder path.'):'No destination override';destinationPreview.title=path;destinationPreview.hidden=!path}
@@ -112,6 +112,20 @@
     match:{extensions:normalizedExtensions(ext.value),domains:split(domain.value),filenameContains:filename.value,mediaTypes:split(media.value),minBytes:min.bytes(),maxBytes:max.bytes(),sources:split(source.value),statuses:split(conditions.value),metadataContains:metadata.value},
     action:{destination:dest.value.trim(),category:categoryValue(),tagNames:split(tags.value),queueId:queues.value,priority:priority.value,collectionIds:collection.value?[collection.value,...(a.collectionIds||[]).slice(1)]:[],presetId:preset.value}}}
   const original=JSON.stringify(payload());
+  let saving=false;
+  function updateSaveAvailability(){
+   const {name,match:m,action:a}=payload();
+   const condition=m.extensions.length||m.domains.length||m.filenameContains.trim()||
+    m.mediaTypes.length||m.sources.length||m.statuses.length||m.metadataContains.trim()||
+    m.minBytes!==null||m.maxBytes!==null;
+   const action=a.destination||a.category||a.tagNames.length||a.queueId||a.priority||
+    a.collectionIds.length||a.presetId;
+   const lo=m.minBytes,hi=m.maxBytes;
+   const sizesValid=![lo,hi].some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0))&&
+    !(lo!==null&&hi!==null&&lo>hi);
+   save.disabled=saving||!(name.trim()&&condition&&action&&sizesValid&&
+    (category.value!=='custom'||a.category)&&(!a.destination||absolutePath(a.destination)));
+  }
   const save=btn('Save rule',async()=>{
    if(!f.reportValidity()||save.disabled)return;
    const request=payload(),m=request.match,a=request.action,lo=m.minBytes,hi=m.maxBytes;
@@ -122,16 +136,16 @@
    if(!a.destination&&!a.category&&!a.tagNames.length&&!a.queueId&&!a.priority&&!a.collectionIds.length&&!a.presetId){fail('Choose at least one rule action.');return}
    if(a.queueId&&!(state.queues||[]).some(q=>q.id===a.queueId)||a.collectionIds.some(id=>!collections.some(c=>c.id===id&&c.kind==='manual'))||a.presetId&&!presets.some(p=>p.id===a.presetId)){fail('Choose an existing queue, collection or preset.');return}
    if(a.presetId&&!m.mediaTypes.length){fail('Media preset rules must specify applicable media types.');return}
-   save.disabled=true;cancel.disabled=true;
+   saving=true;updateSaveAvailability();cancel.disabled=true;
    try{
     if(a.destination&&a.destination!==(existing.action?.destination||'')&&api?.InspectSmartRuleDestination){
      const checked=await call('InspectSmartRuleDestination',a.destination);
      if(!ui.d.open)return;
      // Keep the draft if the new path changed while its ACL was being checked.
-     if(JSON.stringify(payload())!==JSON.stringify(request)){fail('The draft changed. Review the updated values before saving.');save.disabled=false;cancel.disabled=false;return}
+     if(JSON.stringify(payload())!==JSON.stringify(request)){fail('The draft changed. Review the updated values before saving.');saving=false;updateSaveAvailability();cancel.disabled=false;return}
      destinationPreview.textContent=checked.exists?'Destination is accessible: '+checked.path:'Existing parent is accessible; the folder will be created only when a download is added: '+checked.path;
     }
-    await call('SaveSmartRule',request);ui.d.close();await load()}catch(e){fail(err(e));save.disabled=false;cancel.disabled=false}
+    await call('SaveSmartRule',request);ui.d.close();await load()}catch(e){fail(err(e));saving=false;updateSaveAvailability();cancel.disabled=false}
   },true);
   const actions=el('div');actions.className='next-actions next-rule-footer';const guard=el('div');guard.className='next-rule-discard';guard.hidden=true;
   const cancel=btn('Cancel',requestClose);
@@ -141,8 +155,8 @@
   f.querySelector('h2').append(close);
   f.addEventListener('submit',e=>e.preventDefault());
   if(existing.id){
-   const revert=btn('Revert',()=>{if(!save.disabled){ui.d.close();edit(existing)}});
-   const del=btn('Delete rule',()=>{if(!save.disabled)remove(existing,ui.d)});
+   const revert=btn('Revert',()=>{if(!saving){ui.d.close();edit(existing)}});
+   const del=btn('Delete rule',()=>{if(!saving)remove(existing,ui.d)});
    actions.append(del,revert);
   }
   let lastField=name;
@@ -150,15 +164,15 @@
   function resumeDraft(){guard.hidden=true;actions.hidden=false;body.inert=false;close.disabled=false;lastField.focus()}
   guard.setAttribute('role','alertdialog');guard.setAttribute('aria-label','Discard unsaved rule changes?');
   actions.append(cancel,save);guard.append(el('span','Discard unsaved rule changes?'),btn('Continue editing',resumeDraft),btn('Discard changes',()=>ui.d.close()));
-  function requestClose(){if(save.disabled)return;if(!guard.hidden){resumeDraft();return}if(JSON.stringify(payload())===original){ui.d.close();return}body.inert=true;actions.hidden=true;close.disabled=true;guard.hidden=false;guard.querySelector('button').focus()}
+  function requestClose(){if(saving)return;if(!guard.hidden){resumeDraft();return}if(JSON.stringify(payload())===original){ui.d.close();return}body.inert=true;actions.hidden=true;close.disabled=true;guard.hidden=false;guard.querySelector('button').focus()}
   ui.d.addEventListener('cancel',e=>{e.preventDefault();requestClose()});
   const body=el('div');body.className='next-rule-body';
   body.append(el('p',document.documentElement.lang==='fa'?'قانون روی دانلودهای مطابق اعمال می‌شود. مجموعه فقط گروه‌بندی است. پوشه محل ذخیرهٔ واقعی فایل است.':'Rules apply actions to matching downloads. Collections group entries. The destination folder stores the files.'),field('Name',name),el('h3','If all conditions match'),criteria,el('h3','Then apply'),targets,ui.feedback);
   const live=el('p',summary(payload()));live.className='rule-summary';live.setAttribute('role','status');
   body.append(live);
-  const refreshSummary=()=>{live.textContent=summary(payload())};
+  const refreshSummary=()=>{live.textContent=summary(payload());updateSaveAvailability()};
   for(const event of ['input','change','click'])body.addEventListener(event,refreshSummary);
-  f.append(body,guard,actions);ui.d.classList.add('next-rule-editor');ui.d.showModal();name.focus()
+  f.append(body,guard,actions);updateSaveAvailability();ui.d.classList.add('next-rule-editor');ui.d.showModal();name.focus()
  }
  function remove(r,editor){if(!r.id)return;const ui=dialog('Delete rule?');ui.form.append(el('p','This removes the automation only, not downloads or files.'),ui.feedback,btn('Cancel',()=>ui.d.close()),btn('Delete rule',async()=>{try{await call('DeleteSmartRule',r.id);ui.d.close();editor?.close();await load()}catch(e){ui.feedback.textContent=err(e)}},true));ui.d.showModal()}
  function preview(){

@@ -208,7 +208,7 @@
   const labels={all:'All downloads',downloading:'Downloading',completed:'Completed',error:'Failed',paused:'Paused',queued:'Waiting'};
   const collection=window.ywdNextCollectionName?.();workspaceTitle.toggleAttribute('data-no-translate',Boolean(collection));textValue(workspaceTitle,collection||t(labels[view]||'Downloads'));
   const message=headlineLoading?t('Loading download history…'):t(headlineFiltered?(headlineTotal===1?'{total} matching file':'{total} matching files'):(headlineTotal===1?'{total} file':'{total} files')).replace('{total}',localNumber(headlineTotal));
-  textValue(workspaceSummary,message+(query?' · '+t('Search')+': '+query:''));
+  textValue(workspaceSummary,message);
  }
  new MutationObserver(renderWorkspaceSummary).observe(root,{attributes:true,attributeFilter:['lang']});
  heading.append(workspaceTitle,workspaceSummary);
@@ -257,11 +257,20 @@
  const tools=el('div','v2-list-tools'), selectionTool=el('label','v2-list-selection');
  const selectVisibleControl=$('select-visible');
  selectionTool.append(selectVisibleControl);
- // Keep the actual input discoverable through search and Ctrl+F. The shared
- // command launcher (Ctrl+K) still handles navigation, commands, and URLs.
+ // Local filename filtering has its own field. Ctrl+K remains the command launcher.
  const searchBox=toolbar.querySelector('.searchbox');
- searchBox?.classList.add('v2-quiet-search');if(searchBox)searchBox.hidden=true;
- const queryReset=command('Clear search','close',()=>{const f=$('search');f.value='';f.dispatchEvent(new Event('input',{bubbles:true}));});queryReset.hidden=true;workspaceSummary.after(queryReset);
+ const searchScope=el('div','v2-local-search');
+ const queryReset=command('Clear search','close',()=>{
+  const field=$('search');
+  field.value='';
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  field.focus();
+ });
+ queryReset.hidden=true;
+ if(searchBox){
+  searchScope.append(searchBox,queryReset);
+  tools.append(searchScope);
+ }
  const contextual=el('div','v2-contextual-list-actions');
  const clearSelection=command('Clear selection','close',()=>{selectOnly(null);syncRowSelection()});
  contextual.append($('selection-count'),clearSelection,toolbar.querySelector('.transfer-actions'));
@@ -297,7 +306,7 @@
  filterPanel.append(filterSection('status','Status',chips),filterSection('type','File type',typeChoices),
     filterSection('sort','Sort by',sortTools));
  filterGroup.append(filterToggle,filterPanel);
- tools.append(selectionTool,filterGroup);
+ tools.prepend(selectionTool,filterGroup);
  toolbar.prepend(tools);toolbar.append(contextual);
  function setFilterPanel(open,restoreFocus=false){
   filterToggle.setAttribute('aria-expanded',String(open));

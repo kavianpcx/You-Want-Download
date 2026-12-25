@@ -1,0 +1,47 @@
+#add-dialog.next-inline-media{border-radius:9px}
+#next-inline-media-region #next-media-review-body{padding:18px 22px 22px;scroll-padding:18px;gap:13px}
+#next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:112px minmax(0,1fr);padding:0 0 13px;border:0;border-bottom:1px solid var(--line);background:transparent}
+#next-inline-media-region #next-media-review-body .next-thumbnail{border-radius:5px}
+#next-inline-media-region .next-media-identity h2{font-size:19px;line-height:1.23}
+#next-inline-media-region #next-media-quality-choices .next-choice-options{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+#next-inline-media-region #next-media-quality-choices .next-choice-options>*{flex:0 1 auto;min-width:96px}
+#next-inline-media-region #next-media-quality-choices .next-choice-options button{min-height:32px}
+#next-inline-media-region #next-media-review-body :is(button, input, summary){scroll-margin:12px}
+#next-inline-media-region #next-media-review-body .next-media-technical{border-width:0}
+#next-inline-media-region #next-media-results.next-media-reviewed>.next-media-confirm{border-top:1px solid var(--line)}
+html:not([data-interface-design=v2]) #add-dialog.next-inline-media{border-radius:5px}
+html:not([data-interface-design=v2]) #next-inline-media-region #next-media-review-body{padding:12px 16px 18px;gap:9px}
+html:not([data-interface-design=v2]) #next-inline-media-region .next-media-identity h2{font-size:16px}
+@media(max-height:610px){#next-inline-media-region #next-media-review-body{padding:10px 15px 16px;gap:8px}#next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:86px minmax(0,1fr);padding-bottom:8px}}
+#next-inline-media-region #next-media-review-body #next-media-quality-choices{display:flex;align-items:stretch;flex-wrap:wrap;gap:7px;max-height:unset;overflow:visible}
+#next-inline-media-region #next-media-review-body #next-media-quality-choices label{display:grid;grid-template-columns:16px auto;justify-content:start;column-gap:7px;row-gap:2px;padding:6px 10px;min-width:98px;border-radius:6px}
+#next-inline-media-region #next-media-review-body #next-media-quality-choices label>:nth-child(3){display:none}
+#next-inline-media-region #next-media-review-body #next-media-quality-choices label>:last-child{grid-column:2;font-size:11px}
+#next-inline-media-region #next-media-review-body .next-media-choice-grid label:has(#next-media-container-choices:not(:has(option:nth-child(2)))){display:none}
+
+/* The dialog body is the single scroll area. The quality rows and
+   disclosure occupy normal flow, with the action bar outside the scroller. */
+#next-inline-media-region #next-media-review-body #next-media-quality-choices.quality-expanded {
+ max-block-size:none!important;max-height:none!important;overflow:visible!important;
+ flex-shrink:0;padding-block:3px;
+}
+#next-inline-media-region #next-media-review-body #next-media-more-qualities {
+ position:static;flex-shrink:0;margin-block:8px 3px;
+}
+/* Reference-driven artwork hierarchy without crowding the compact sheet. */
+@media(min-height:680px){
+ html[data-interface-design=v2] #next-inline-media-region #next-media-review-body .next-media-meta{grid-template-columns:144px minmax(0,1fr)}
+}
+#next-inline-media-region .next-media-confirm button:focus-visible{outline-offset:3px}
+
+/* Local search takes fixed space within the existing controls lane. */
+#downloads-screen .v2-local-search{position:relative;display:inline-flex;inline-size:clamp(112px,18vw,168px);max-inline-size:100%;min-inline-size:0}
+#downloads-screen .v2-local-search .searchbox{inline-size:100%;padding-inline-end:27px;min-inline-size:0}
+#downloads-screen .v2-local-search .searchbox:focus-within{outline:none;box-shadow:none}
+#downloads-screen .v2-local-search input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#downloads-screen .v2-local-search>button{position:absolute;inset-inline-end:2px;inset-block:2px;min-block-size:0;inline-size:24px;padding:3px;justify-content:center}
+#downloads-screen .v2-local-search>button[hidden]{display:none}
+#downloads-screen .v2-download-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-theme=light] .next-rule-editor[open]{box-shadow:0 9px 28px #20365729,0 1px 3px #1d34451f}
+html[data-theme=light] .next-rule-editor::backdrop{background:#24375128}
+.next-rule-editor .rule-summary{padding-block:8px;border-block:1px solid var(--line);font-weight:600}
