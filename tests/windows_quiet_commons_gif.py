@@ -158,7 +158,7 @@ def run(exe,helper,source,out,extension):
     report=dict(commit=commit,exe_sha256=digest,native_helper_sha256=sha256(helper.read_bytes()).hexdigest(),
         extension_source_commit=commit,checks={},failures={},recordings=[],limits=[
         'Isolated headed Playwright Chromium and this exact portable only. Edge and physical DPI changes not claimed.',
-        'Controlled selected URLs on loopback. Native import authentic; nothing submitted for download.',
+        'Owner-approved public HTTPS page and inert ZIP tested with normal TLS; no DOM or network modifications.',
         'The isolated QA browser plus exact package helper are staged in a recognized Chromium layout to exercise OS attribution; shipping setup never copies or installs Chromium.',
         'The verification is for one live Chromium process, not a claim about all profiles, stock Chrome channels, or Firefox.'])
     orig=screen_mode()
@@ -345,44 +345,67 @@ def run(exe,helper,source,out,extension):
                         # Keep the independent native handoff evidence even
                         # when a browser-chrome accessibility locator fails.
                         report['failures']['installed-extension-real-native-handshake']=f'{type(error).__name__}: {error}'
-                    chrome=display('owned')
-                    head=page.request.head(GIF,max_redirects=0,timeout=12000)
-                    report['publisher_preflight']={'status':head.status,'content_type':head.headers.get('content-type'),'length':head.headers.get('content-length'),'expected_sha256':GIF_HASH}
-                    assert head.status==200 and head.headers.get('content-type','').startswith('image/gif'),'Authorized direct GIF unavailable'
-                    page.keyboard.press('Control+a')
-                    pill=page.locator(f'[{ATTR}="selection"]');pill.wait_for(state='visible',timeout=8000)
+                    from io import BytesIO
+                    from zipfile import ZipFile
+                    from urllib.parse import urljoin
+                    fixture='https://download-test-fixture-6e91.greatowlet9.chatgpt.site/'
+                    url=urljoin(fixture,'test-payload.zip')
+                    digest_expected='01b74f5ca7cd62ed85892e4e8c529be7b20fad34f6eadae91a809dc0453dc1dd'
+                    response=page.goto(fixture,wait_until='domcontentloaded',timeout=20000)
+                    assert response and response.status==200 and page.url==fixture
+                    anchor=page.locator('#download-fixture')
+                    assert anchor.evaluate("(a,u)=>a.href===u && a.hasAttribute('download') && !a.onclick && !a.target",url)
+                    headers=page.evaluate("""async u=>{const r=await fetch(u,{method:'HEAD',credentials:'omit',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer'});return {status:r.status,url:r.url,headers:Object.fromEntries(r.headers)}}""",url)
+                    report['browser_head']=headers
+                    assert headers['status']==200 and headers['url']==url
+                    h=headers['headers']
+                    assert h.get('content-type','').split(';')[0]=='application/zip' and h.get('content-length')=='262268' and not any(k in h for k in ('vary','location','content-range')) and h.get('content-encoding','identity')=='identity', 'Unchanged capture response policy rejected fixture HEAD'
+                    report['capture_settings']=worker.evaluate("()=>chrome.storage.local.get(['ywd-capture-mode'])")
+                    assert report['capture_settings'].get('ywd-capture-mode','ask')=='ask'
+                    worker.evaluate("""()=>{globalThis.qaCapture=[];chrome.runtime.onMessage.addListener((m,s)=>{if(m?.type==='ywd-capture')qaCapture.push({id:m.id,url:m.url,mode:m.mode,time:Date.now()});});}""")
+                    page.evaluate("""()=>{window.qaClicks=[];document.addEventListener('click',e=>{if(e.target.id==='download-fixture')qaClicks.push({trusted:e.isTrusted,button:e.button,time:Date.now()});},true);}""")
                     seen=[]
                     page.on('download',lambda dl:seen.append(dl.url))
-                    prior={r['id'] for r in read_shared_json(config/'downloads.json')['items']}
-                    box=pill.bounding_box();assert box
-                    page.mouse.click(box['x']+16,box['y']+min(box['height']/2,20))
+                    def rows():
+                        return read_shared_json(config/'downloads.json')['items']
+                    prior={r['id'] for r in rows()}
                     def review_window():
-                        for native in [main,*desktop.windows(title=REVIEW)]:
-                            if native.is_visible() and (element_visible(native,'Select link 1',('CheckBox',)) or element_visible(native,'Start download',('Button',))):
-                                return native
-                    modal=wait(review_window,'Commons GIF browser handoff did not open native review',16)
-                    check=element_visible(modal,'Select link 1',('CheckBox',))
-                    if check and not check.get_toggle_state():check.click_input()
-                    elif not check:
-                        cb=element_visible(modal,'Select all visible',('CheckBox',))
-                        if cb and not cb.get_toggle_state():cb.click_input()
-                    assert not seen
-                    assert {r['id'] for r in read_shared_json(config/'downloads.json')['items']}==prior
-                    start=element_visible(modal,'Start download',('Button',)) or element_visible(modal,'Download now',('Button',))
-                    assert start and start.is_enabled(),'No enabled explicit local download'
-                    modal.capture_as_image().save(out/'commons-gif-before-confirmation.png')
-                    focus_native(modal,start.window_text(),('Button',),10)
+                        matches=[n for n in desktop.windows(title=REVIEW) if n.is_visible() and element_visible(n,'Download now',('Button',))]
+                        return matches[0] if len(matches)==1 else None
+                    def gesture():
+                        page.bring_to_front()
+                        anchor.click()
+                        report['trusted_clicks']=page.evaluate('()=>qaClicks')
+                        assert report['trusted_clicks'][-1]['trusted']
+                        return wait(review_window,'One native Download now review not observed',18)
+                    try:
+                        modal=gesture()
+                    finally:
+                        report['extension_capture_events']=worker.evaluate('()=>qaCapture')
+                        report['browser_events']=list(seen)
+                    event=report['extension_capture_events'][-1]
+                    assert event['url']==url and event['mode']=='ask'
+                    record=config/'browser-inbox'/'captures'/(event['id']+'.json')
+                    admission=wait(lambda:read_shared_json(record) if record.exists() else None,'Missing native durable capture acknowledgment',10)
+                    assert admission.get('id')==event['id'] and admission.get('url')==url
+                    report['capture_ack_durable']={k:admission.get(k) for k in ('id','mode','url','length','mime')}
+                    modal.capture_as_image().save(out/'approved-https-native-review.png')
+                    assert not seen and {r['id'] for r in rows()}==prior
+                    modal.set_focus()
+                    focus_native(modal,'Download now',('Button',),10)
                     send_keys('{ENTER}',pause=.15)
                     def done():
-                        rows=[r for r in read_shared_json(config/'downloads.json')['items'] if r['id'] not in prior]
-                        return rows[0] if len(rows)==1 and rows[0]['status']=='completed' else None
-                    row=wait(done,'One completed desktop job not observed',35)
-                    payload=Path(row['target']).read_bytes()
-                    assert row['url']==GIF and len(payload)==GIF_BYTES and sha256(payload).hexdigest()==GIF_HASH
-                    page.wait_for_timeout(500)
-                    assert not seen
-                    report['checks']['commons-gif-exactly-one-transfer']={'id':row['id'],'url':row['url'],'sha256':sha256(payload).hexdigest(),'bytes':len(payload),'browser_events':0}
-                    main.capture_as_image().save(out/'commons-gif-completed.png')
+                        new=[r for r in rows() if r['id'] not in prior]
+                        return new[0] if len(new)==1 and new[0]['status']=='completed' else None
+                    row=wait(done,'One completed desktop job not observed',40)
+                    data=Path(row['target']).read_bytes()
+                    assert row['url']==url and len(data)==262268 and sha256(data).hexdigest()==digest_expected
+                    with ZipFile(BytesIO(data)) as archive:assert archive.testzip() is None
+                    page.wait_for_timeout(800)
+                    assert not seen and len([r for r in rows() if r['id'] not in prior])==1
+                    report['checks']['exactly-one-desktop-transfer']={'job_id':row['id'],'capture_id':event['id'],'sha256':digest_expected,'bytes':len(data),'zip_integrity':True,'browser_download_events':len(seen)}
+                    main.capture_as_image().save(out/'approved-https-completed.png')
+                    report['checks']['cancel_fallback_repeat']='not run in this focused first positive capture'
                     assert not report['failures'],report['failures']
                 finally:context.close()
 
