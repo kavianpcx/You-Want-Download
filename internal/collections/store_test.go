@@ -201,7 +201,7 @@ func TestConcurrentMembershipChanges(t *testing.T) {
 }
 
 func TestExistingFileTypeFilterParity(t *testing.T) {
-	for name, want := range map[string]string{"Archive.TAR.GZ": "archives", "presentation.PPTX": "documents", "photo.JPEG": "images", "track.OPUS": "music", "installer.MSIX": "programs", "movie.webm": "video", "README": "other", "archive.zip.part": "other"} {
+	for name, want := range map[string]string{"Archive.TAR.GZ": "archives", "presentation.PPTX": "documents", "photo.JPEG": "images", "track.OPUS": "music", "speech.OGA": "music", "clip.OGV": "video", "installer.MSIX": "programs", "movie.webm": "video", "README": "other", "archive.zip.part": "other"} {
 		if got := FileType(name); got != want {
 			t.Errorf("%q: got %q want %q", name, got, want)
 		}

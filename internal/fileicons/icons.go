@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-var extensions = strings.Fields("zip rar 7z tar gz bz2 xz zst tgz tbz2 txz pdf txt doc docx xls xlsx ppt pptx csv rtf epub odt ods md jpg jpeg png gif webp svg avif bmp tif tiff ico heic mp3 wav flac m4a aac ogg opus wma exe msi msix appx mp4 m4v mkv avi mov webm wmv mpg mpeg ts html htm iso cab")
+var extensions = strings.Fields("zip rar 7z tar gz bz2 xz zst tgz tbz2 txz pdf txt doc docx xls xlsx ppt pptx csv rtf epub odt ods md jpg jpeg png gif webp svg avif bmp tif tiff ico heic mp3 wav flac m4a aac ogg oga opus wma exe msi msix appx mp4 m4v mkv avi mov webm ogv wmv mpg mpeg ts html htm iso cab")
 
 // Keys are restricted to the finite extensions table before allocation.
 var cache sync.Map

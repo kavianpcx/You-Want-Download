@@ -137,7 +137,7 @@ func (r Result) Plan(formatID string) (Plan, error) {
 func SourceID(raw string) string { return Classify(raw).Source }
 
 var knownDirectExtensions = map[string]bool{
-	".zip": true, ".7z": true, ".rar": true, ".tar": true, ".gz": true, ".bz2": true, ".xz": true, ".iso": true, ".img": true, ".exe": true, ".msi": true, ".msix": true, ".deb": true, ".rpm": true, ".apk": true, ".dmg": true, ".appimage": true, ".pdf": true, ".doc": true, ".docx": true, ".xlsx": true, ".pptx": true, ".csv": true, ".txt": true, ".json": true, ".epub": true, ".jpg": true, ".jpeg": true, ".png": true, ".svg": true, ".gif": true, ".webp": true, ".mp4": true, ".m4v": true, ".mkv": true, ".webm": true, ".avi": true, ".mov": true, ".ogv": true, ".mp3": true, ".m4a": true, ".aac": true, ".wav": true, ".flac": true, ".ogg": true, ".opus": true, ".wma": true, ".wmv": true, ".bin": true, ".torrent": true,
+	".zip": true, ".7z": true, ".rar": true, ".tar": true, ".gz": true, ".bz2": true, ".xz": true, ".iso": true, ".img": true, ".exe": true, ".msi": true, ".msix": true, ".deb": true, ".rpm": true, ".apk": true, ".dmg": true, ".appimage": true, ".pdf": true, ".doc": true, ".docx": true, ".xlsx": true, ".pptx": true, ".csv": true, ".txt": true, ".json": true, ".epub": true, ".jpg": true, ".jpeg": true, ".png": true, ".svg": true, ".gif": true, ".webp": true, ".mp4": true, ".m4v": true, ".mkv": true, ".webm": true, ".avi": true, ".mov": true, ".ogv": true, ".mp3": true, ".m4a": true, ".aac": true, ".wav": true, ".flac": true, ".ogg": true, ".oga": true, ".opus": true, ".wma": true, ".wmv": true, ".bin": true, ".torrent": true,
 }
 
 func parseHTTP(raw string) (*url.URL, error) {

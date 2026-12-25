@@ -544,11 +544,11 @@ func FileType(name string) string {
 		return "documents"
 	case ".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".avif", ".bmp", ".tif", ".tiff", ".ico", ".heic":
 		return "images"
-	case ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wma":
+	case ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wma":
 		return "music"
 	case ".exe", ".msi", ".msix", ".appx", ".deb", ".rpm", ".appimage", ".dmg", ".pkg":
 		return "programs"
-	case ".mp4", ".m4v", ".mkv", ".avi", ".mov", ".webm", ".wmv", ".mpg", ".mpeg", ".ts":
+	case ".mp4", ".m4v", ".mkv", ".avi", ".mov", ".webm", ".ogv", ".wmv", ".mpg", ".mpeg", ".ts":
 		return "video"
 	default:
 		return "other"

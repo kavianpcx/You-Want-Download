@@ -409,9 +409,9 @@ const fileTypes = {
  archives:/\.(?:zip|rar|7z|tar|gz|bz2|xz|zst|tgz|tbz2|txz)$/,
  documents:/\.(?:pdf|txt|docx?|xlsx?|pptx?|csv|rtf|epub|odt|ods|md)$/,
  images:/\.(?:jpe?g|png|gif|webp|svg|avif|bmp|tiff?|ico|heic)$/,
- music:/\.(?:mp3|wav|flac|m4a|aac|ogg|opus|wma)$/,
+ music:/\.(?:mp3|wav|flac|m4a|aac|ogg|oga|opus|wma)$/,
  programs:/\.(?:exe|msi|msix|appx|deb|rpm|appimage|dmg|pkg)$/,
- video:/\.(?:mp4|m4v|mkv|avi|mov|webm|wmv|mpg|mpeg|ts)$/,
+ video:/\.(?:mp4|m4v|mkv|avi|mov|webm|ogv|wmv|mpg|mpeg|ts)$/,
 };
 function fileType(name){
  const filename=String(name||'').trim().toLowerCase();

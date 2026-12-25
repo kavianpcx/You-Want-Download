@@ -22,6 +22,8 @@ func TestClassifyNoNetwork(t *testing.T) {
 	cases := []struct{ url, kind, source string }{
 		{"https://example.com/archive.zip?x=3", KindDirect, "web"},
 		{"https://example.com/f.m4a", KindDirect, "web"},
+		{"https://example.com/f.oga", KindDirect, "web"},
+		{"https://commons.wikimedia.org/wiki/File:Phrase_de_Neil_Armstrong.oga", KindWeb, "wikimedia"},
 		{"https://archive.org/download/own/own.mp4", KindDirect, "internet-archive"},
 		{"https://commons.wikimedia.org/wiki/File:Big_buck_bunny_ecu.ogv", KindWeb, "wikimedia"},
 		{"https://archive.org/details/something.mp4", KindCollection, "internet-archive"},
@@ -305,5 +307,26 @@ func TestThumbnailSanitizedAndBounded(t *testing.T) {
 		if s.Status == StatusVerified {
 			t.Fatalf("unverified source %s advertised verified", s.ID)
 		}
+	}
+}
+
+// OGA is the audio-only Ogg container already admitted by the Commons resolver.
+// A verified source must permit its normal guarded local conversion, not be
+// hidden simply because the extension was missing from the demuxer table.
+func TestVerifiedOgaProcessingPlan(t *testing.T) {
+	const id = "original"
+	format := Format{ID: id, Mode: "audio-only", Extension: "oga", AudioCodec: "vorbis", VideoCodec: "none", SizeBytes: 135547, Downloadable: true}
+	plan := Plan{URL: "https://example.com/public-domain-speech.oga", FileName: "speech.oga", SizeBytes: format.SizeBytes, FormatID: id, Source: "wikimedia"}
+	res := Result{Title: "Public domain speech", Formats: []Format{format}, plans: map[string]Plan{id: plan}, expiresAt: time.Now().Add(time.Minute)}
+	got, second, name, err := res.ProcessingPlan(id, "", "audio-only", "mp3", "")
+	if err != nil || second != nil || got.URL != plan.URL || !strings.HasSuffix(name, ".mp3") || demuxers[".oga"] != "ogg" {
+		t.Fatalf("verified OGA should admit only the known local Ogg route: %+v %v %q %v", got, second, name, err)
+	}
+	if _, _, _, err := res.ProcessingPlan(id, "", "video-only", "mp4", ""); err == nil {
+		t.Fatal("audio-only OGA was offered as video")
+	}
+	res.Formats[0].SizeEstimated = true
+	if _, _, _, err := res.ProcessingPlan(id, "", "audio-only", "mp3", ""); err == nil {
+		t.Fatal("unverified size admitted to local conversion")
 	}
 }

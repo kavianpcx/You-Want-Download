@@ -83,7 +83,7 @@ func OutputProfiles() []OutputProfile {
 }
 
 var videoProfiles = map[string]string{"mp4": "mp4", "mkv": "matroska", "webm": "webm"}
-var demuxers = map[string]string{".mp4": "mov", ".m4a": "mov", ".mov": "mov", ".m4v": "mov", ".mkv": "matroska", ".webm": "matroska", ".wav": "wav", ".mp3": "mp3", ".aac": "aac", ".flac": "flac", ".ogg": "ogg", ".ogv": "ogg", ".opus": "ogg"}
+var demuxers = map[string]string{".mp4": "mov", ".m4a": "mov", ".mov": "mov", ".m4v": "mov", ".mkv": "matroska", ".webm": "matroska", ".wav": "wav", ".mp3": "mp3", ".aac": "aac", ".flac": "flac", ".ogg": "ogg", ".oga": "ogg", ".ogv": "ogg", ".opus": "ogg"}
 
 type inspectedFile struct {
 	path, demuxer string

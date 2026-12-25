@@ -11,7 +11,7 @@ func TestIconsNeverAcceptPaths(t *testing.T) {
 			t.Errorf("unsafe lookup accepted: %q", raw)
 		}
 	}
-	for _, raw := range []string{"RAR", "zip", "exe", "html"} {
+	for _, raw := range []string{"RAR", "zip", "exe", "html", "oga", "ogv"} {
 		if extension(raw) == "" {
 			t.Errorf("known extension rejected: %q", raw)
 		}
