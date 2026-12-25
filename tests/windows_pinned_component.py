@@ -46,8 +46,8 @@ def exercise(exe,mode,name):
     enter('Install component')
     def verified():
      for f in profile.rglob('yt-dlp.exe'):
-      if digest(f)=='4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6':return f
-    tool=wait(verified,'Pinned tool was not installed',185)
+      if not any(p.startswith('.install-') for p in f.parts) and digest(f)=='4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6':return f
+    tool=wait(lambda:verified() if ui.element_visible(w,'Managed component verified and installed.',fragment=True) else None,'Pinned tool was not installed',185)
     version=subprocess.check_output([str(tool),'--ignore-config','--version'],env=env,text=True,timeout=20).strip()
     assert version=='2026.12.12',version
     case.update(component='installed',component_sha256=digest(tool),component_version=version)
