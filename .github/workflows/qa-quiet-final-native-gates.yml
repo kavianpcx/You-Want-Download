@@ -28,10 +28,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Candidate receipt mismatch' }
           python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
           $env:YWD_PACKAGE_COMMIT = '4c8e970e5aa9f903afd0468a2fc9ea1c6f1634ac'
+          $env:YWD_ACCEPT_CASES = 'v2:rules,draft;original:draft'
           python tests/windows_quiet_final_gates.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exact-focus-acceptance
+          name: exact-final-native-gates
           path: acceptance/
           retention-days: 7
