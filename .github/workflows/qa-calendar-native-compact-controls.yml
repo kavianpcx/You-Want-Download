@@ -1,0 +1,100 @@
+name: Exact calendar package compact controls
+on:
+  push:
+    branches: ['qa/ywd-calendar-native-compact-controls']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compact:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51844674729
+          github-token: ${{ github.token }}
+          path: candidate
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py candidate 0.6.4 63af2419bddefb2999d89e8fb04467f6a2da27a3 51844674729
+          if ($LASTEXITCODE -ne 0) { throw 'Candidate receipt mismatch' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          @'
+          from pathlib import Path
+          p=Path('tests/windows_daily064.py')
+          s=p.read_text(encoding='utf-8')
+          s=s.replace("build/bin/You-Want-Download.exe","candidate/You-Want-Download-0.6.4-Portable.exe")
+          s=s.replace("commit=os.environ['GITHUB_SHA']", "commit='63af2419bddefb2999d89e8fb04467f6a2da27a3',driver=os.environ['GITHUB_SHA']")
+          s=s.replace("['queue','speed','queue-fa','speed-fa','rules']","['queue','speed']")
+          s=s.replace("count('pass')==7","count('pass')==3")
+          s=s.replace("from pywinauto import Desktop","from pywinauto import Desktop, mouse")
+          a=s.index("        if kind=='queue':")
+          b=s.index("        elif kind=='speed':",a)
+          s=s[:a]+"""        if kind=='queue':
+                      pick(w,'Queues').click_input()
+                      pick(w,'Open queue: '+QUEUE,prefix=True).click_input()
+                      resize(800,560)
+                      pick(w,'Settings',('TabItem',)).click_input()
+                      pick(w,'Once',('RadioButton',)).click_input()
+                      pick(w,'Choose date',prefix=True).click_input()
+                      def check_footer():
+                          popup=pick(w,'Calendar',('Group',),False,6)
+                          save=pick(w,'Save schedule')
+                          assert popup.rectangle().bottom<=save.rectangle().top,(popup.rectangle(),save.rectangle())
+                      check_footer()
+                      shot('compact-calendar-open')
+                      with record('calendar-resize'):
+                          for width,height in ((840,580),(900,620),(1000,660),(1100,720),(1180,760),(1440,900)):
+                              resize(width,height)
+                              calendar=next((c for c in w.descendants(control_type='Group') if c.window_text()=='Calendar' and c.is_visible()),None)
+                              if calendar:
+                                  check_footer()
+                                  shot('calendar-'+str(width))
+                              else:
+                                  chooser=pick(w,'Choose date',prefix=True)
+                                  assert chooser.element_info.element.CurrentHasKeyboardFocus,'calendar dismissal lost the chooser focus'
+                                  break
+                      if calendar:
+                          send_keys('{ESC}')
+                          chooser=pick(w,'Choose date',prefix=True)
+                          wait(lambda:chooser.element_info.element.CurrentHasKeyboardFocus,'Escape did not restore date button focus',5)
+          """ +s[b:]
+          a=s.index("            with record('selection'):",s.index("        elif kind=='speed':"))
+          b=s.index("    except Exception:",a)
+          s=s[:a]+"""            with record('selection-resize'):
+                          row().click_input()
+                          for width,height in ((1320,840),(1200,780),(1100,720),(1000,660),(900,620),(800,560)):
+                              resize(width,height);shot('selection-'+str(width))
+                      def row_action(verb):
+                          bounds=w.rectangle()
+                          pt=(bounds.left+711,row().rectangle().mid_point().y+4)
+                          hit=desk.from_point(*pt)
+                          label=hit.window_text() or hit.parent().window_text()
+                          assert verb.lower() in label.lower(),(verb,label,pt)
+                          mouse.click(coords=pt)
+                      row_action('Pause')
+                      wait(lambda:json.loads(db.read_text())['items'][0]['status']=='paused','direct row Pause did not persist',12)
+                      shot('direct-row-pause')
+                      row_action('Resume')
+                      wait(lambda:json.loads(db.read_text())['items'][0]['status'] in ('downloading','probing','completed'),'direct row Resume did not persist',12)
+                      shot('direct-row-resume')
+          """ +s[b:]
+          p.write_text(s,encoding='utf-8')
+          
+          '@ | Set-Content -Encoding utf8 compact-qa.py
+          python compact-qa.py
+          if ($LASTEXITCODE -ne 0) { throw 'Driver preparation failed' }
+          python tests/windows_daily064.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-native-compact-controls
+          path: evidence/
