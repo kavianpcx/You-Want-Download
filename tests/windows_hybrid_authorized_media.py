@@ -15,6 +15,7 @@ import traceback
 from pywinauto import Desktop, mouse
 from pywinauto.keyboard import send_keys
 import windows_next_wikimedia_qa as ui
+from windows_next_mediajobs_qa import actual_tool, run_tool, write_json
 from windows_design_v2_qa import pick, wait, screen_mode
 from windows_premium_compact_queue import install_fixture, QUEUE
 from windows_queue_clock_controls import find_clock, clock_value
@@ -36,6 +37,14 @@ def run(profile,mode,feature):
  env=dict(os.environ,APPDATA=str(cfg.parent),LOCALAPPDATA=str(profile/'Local'),USERPROFILE=str(profile),WEBVIEW2_USER_DATA_FOLDER=str(profile/'WebView2'))
  key=mode+'-'+feature
  case=report['cases'][key]={}
+ converted=feature=='speech-convert'
+ if converted:
+  ffmpeg,ffmpeg_info=actual_tool('ffmpeg')
+  ffprobe,ffprobe_info=actual_tool('ffprobe')
+  assert 'libmp3lame' in ffmpeg_info['encoders'] and 'mp3' in ffmpeg_info['muxers'],'No trusted MP3 processing tools'
+  media_root=cfg/'media-jobs';media_root.mkdir()
+  write_json(media_root/'tools.json',dict(version=1,ffmpeg=ffmpeg_info,ffprobe=ffprobe_info))
+  case['tools']=[{k:v for k,v in x.items() if k in ('kind','sha256','version')} for x in (ffmpeg_info,ffprobe_info)]
  proc=subprocess.Popen([str(exe)],cwd=profile,env=env)
  try:
   desk=Desktop(backend='uia')
@@ -56,9 +65,9 @@ def run(profile,mode,feature):
   w.set_focus()
   case['desktop']=size(1440,900)
   sources={'track':'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC','playlist':'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M','speech':'https://commons.wikimedia.org/wiki/File:Phrase_de_Neil_Armstrong.oga'}
-  ui.PAGE=sources[feature]
+  ui.PAGE=sources['speech' if converted else feature]
   case['url']=ui.PAGE
-  if feature=='speech':
+  if feature.startswith('speech'):
    query='https://commons.wikimedia.org/w/api.php?'+urllib.parse.urlencode({'action':'query','format':'json','formatversion':'2','prop':'imageinfo','iiprop':'url|size|sha1','titles':'File:Phrase de Neil Armstrong.oga'})
    req=urllib.request.Request(query,headers={'User-Agent':'YouWantDownloadQA/0.6.4 (https://github.com/kavianpcx/You-Want-Download)'})
    with urllib.request.urlopen(req,timeout=15) as response:publisher=json.load(response)['query']['pages'][0]['imageinfo'][0]
@@ -72,7 +81,7 @@ def run(profile,mode,feature):
   ui.open_inline_media_review(w,db,download,case)
   def messages():
    return [node.window_text() for node in w.descendants() if node.is_visible() and node.element_info.control_type in ('Text','Heading','Button')][-65:]
-  if feature!='speech':
+  if not feature.startswith('speech'):
    wait(lambda:any('audio downloading is not supported' in item.lower() for item in messages()),'Spotify no-audio disclosure missing',22)
    case['visible_text']=messages()
    case['provider_metadata']='unavailable' if any('metadata temporarily unavailable' in item.lower() or 'details unavailable' in item.lower() for item in case['visible_text']) else 'inspect actual native title'
@@ -82,6 +91,22 @@ def run(profile,mode,feature):
    shot('spotify-metadata-only')
   else:
    wait(lambda:any('Phrase de Neil Armstrong' in m for m in messages()),'Expected Commons source title not shown',20)
+   if converted:
+    # Select a real exact stream via native keyboard, corroborate with the
+    # actual resolved output filename, never invent a format or select by index alone.
+    ui.native_control(w,'More options',('Button','Group','Text','Custom','TreeItem'),15).click_input()
+    ui.native_control(w,'Choose exact stream',('Button',),15).click_input()
+    for attempt in range(10):
+     combo=ui.native_control(w,'Exact stream',('ComboBox','Button'),15)
+     combo.click_input()
+     send_keys('{HOME}'+'{DOWN}'*attempt+'{ENTER}',pause=.12)
+     time.sleep(.25)
+     if ui.element_visible(w,'Phrase de Neil Armstrong.mp3',('Text',),True):
+      case['selected_option_index']=attempt
+      break
+    else: raise AssertionError('No real MP3 conversion choice was visible')
+    assert not ui.read_shared_json(db)['items'] and not list(download.iterdir()), 'Selection created an unconfirmed job'
+    assert not (media_root/'jobs.json').exists() or not ui.read_shared_json(media_root/'jobs.json')['jobs']
    button=ui.native_control(w,'Download now',('Button',),12)
    case['preview']=messages()
    shot('speech-preview-before-confirmation')
@@ -91,6 +116,36 @@ def run(profile,mode,feature):
    hit=desk.from_point(*point)
    assert 'download now' in hit.window_text().lower() or 'download now' in hit.parent().window_text().lower()
    mouse.click(coords=point)
+   if converted:
+    journal=media_root/'jobs.json'
+    case['states']=[]
+    def processed():
+     if not journal.exists():return None
+     try: rows=ui.read_shared_json(journal)['jobs']
+     except (OSError,ValueError):return None
+     if len(rows)!=1:return None
+     row=rows[0];state=row['state']
+     if not case['states'] or case['states'][-1]!=state:case['states'].append(state)
+     case['parent']={k:row.get(k) for k in ('state','error','outputFormat','receipt')}
+     if state=='failed':raise AssertionError('Real media processing failed: '+str(row.get('error')))
+     return row if state=='completed' else None
+    parent=wait(processed,'Authorized speech conversion did not complete',85)
+    payload=Path(parent['destination']);data=payload.read_bytes()
+    assert payload.parent.resolve()==download.resolve() and payload.suffix.lower()=='.mp3' and len(data)>0
+    digest=hashlib.sha256(data).hexdigest()
+    assert parent['outputFormat']=='mp3' and parent['receipt']['sha256']==digest and parent['receipt']['sizeBytes']==len(data)
+    children=ui.read_shared_json(db)['items']
+    case['children']=[{k:r.get(k) for k in ('status','url','downloaded','total','error')} for r in children]
+    assert len(parent['children'])==len(children)==1 and children[0]['status']=='completed'
+    source=Path(children[0]['target']).read_bytes()
+    assert children[0]['url']==publisher['url'] and len(source)==publisher['size'] and hashlib.sha1(source).hexdigest()==publisher['sha1']
+    probe=json.loads(run_tool(ffprobe,'-v','error','-protocol_whitelist','file','-show_entries','stream=codec_name,codec_type:format=duration','-of','json',str(payload),timeout=20))
+    assert [(x['codec_type'],x['codec_name']) for x in probe['streams']]==[('audio','mp3')]
+    assert 5<=float(probe['format']['duration'])<=10
+    case['output']={'sha256':digest,'bytes':len(data),'filename':payload.name,'source_sha1':hashlib.sha1(source).hexdigest()}
+    case['ffprobe']=probe
+    case['status']='pass';shot('converted-speech-completed')
+    return
    def completed():
     rows=ui.read_shared_json(db)['items']
     return rows[0] if len(rows)==1 and rows[0]['status']=='completed' else None
@@ -137,7 +192,7 @@ def run(profile,mode,feature):
   (out/'acceptance.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 
 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
- raw=os.environ.get('YWD_ACCEPT_CASES','v2:speech;original:speech')
+ raw=os.environ.get('YWD_ACCEPT_CASES','v2:speech-convert;original:speech-convert')
  for item in raw.split(';'):
   mode,labels=item.split(':',1)
   features=labels.split(',')
