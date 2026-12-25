@@ -31,7 +31,7 @@ jobs:
           $env:YWD_ACCEPT_CASES = 'v2:rules'
           $driver = 'tests/windows_quiet_final_gates.py'
           $source = Get-Content -Raw $driver
-          $source = $source.Replace("click('Change destination')", "w.set_focus(); box=w.rectangle(); assert (box.width(),box.height())==(1440,900); mouse.click(coords=(box.left+936,box.top+502))")
+          $source = $source.Replace("click('Change destination')", "w.set_focus(); box=w.rectangle(); assert (box.width(),box.height())==(1440,900); mouse.click(coords=(box.left+936,box.top+(455 if ui.element_visible(w,'Edit link',('Button',)) else 502)))")
           $source = $source.Replace("send_keys('{ENTER}',pause=.18)", "pick(dialog,'Select Folder',('Button',),True,10).click_input()")
           $source = $source.Replace("import ctypes", "import ctypes`nimport re")
           $source = $source.Replace("item=ui.focus_native(w,name,('Edit',));ui.clipboard(w,value);send_keys('^a^v',pause=.12)", @'
@@ -48,22 +48,24 @@ jobs:
           '@)
           $source = $source.Replace("send_keys('^v');click('Continue')", @'
           send_keys('^v',pause=.2)
-               field=ui.native_control(w,'Links',('Edit',))
+               field=ui.element_visible(w,'Links',('Edit',))
                expected_url=f'http://127.0.0.1:{server.server_port}/precedence.zip'
-               if field.iface_value.CurrentValue.strip()!=expected_url:
+               if field and field.iface_value.CurrentValue.strip()!=expected_url:
                 field.click_input();send_keys('^a'+expected_url,pause=.06)
-               wait(lambda:field.iface_value.CurrentValue.strip()==expected_url,'ZIP link did not read back',10)
+               if field:wait(lambda:field.iface_value.CurrentValue.strip()==expected_url or ui.element_visible(w,'Edit link',('Button',)),'ZIP link did not read back or auto-advance',10)
+               else:ui.native_control(w,'Edit link',('Button',),10)
                shot('zip-link')
                if ui.element_visible(w,'Continue',('Button',)):click('Continue')
                ui.native_control(w,'Download now',('Button',),12)
                shot('zip-review')
           '@)
+          $source = $source.Replace("assert target.parent.resolve()", "assert row['url']==expected_url; assert target.parent.resolve()")
           $source = $source.Replace("click('Download now')", "shot('zip-explicit-confirmation');click('Download now')")
           Set-Content -Encoding utf8 $driver $source
           python $driver
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: exact-zip-pointer-chooser
+          name: exact-zip-collapsed-review
           path: acceptance/
           retention-days: 7
