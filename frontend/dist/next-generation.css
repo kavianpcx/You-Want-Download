@@ -556,3 +556,7 @@ html body #settings-screen #next-traffic-save-scope{font-size:12px;margin-block:
 #next-media-results .select-control:has(> #next-media-container-choices),.next-rule-editor .select-control{width:100%}
 .select-control:has(> #next-traffic-mode){margin-inline-start:auto;max-width:160px}
 .select-control:has(> #next-traffic-mode) .select-trigger{height:28px;min-height:28px;font-size:12px}
+
+.original-queue-picker-wrap .select-control{flex:1 1 auto;min-width:0}
+.original-queue-picker-wrap .select-trigger{width:100%}
+.next-field>.select-control,.next-dialog label>.select-control,.next-batch-options label>.select-control,.next-job-process-options label>.select-control{display:flex;max-width:100%}
