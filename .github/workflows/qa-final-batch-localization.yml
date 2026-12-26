@@ -1,0 +1,217 @@
+name: Final batch localization exact packages
+on:
+  push:
+    branches: ['qa/ywd-final-batch-localization']
+permissions:
+  contents: read
+jobs:
+  package:
+    name: Build exact isolated Windows UI review candidate
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      VERSION: 0.6.4
+    outputs:
+      package-artifact-id: ${{ steps.windows-package.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify media admission and metadata routing
+        run: |
+          go test ./internal/media
+          if ($LASTEXITCODE -ne 0) { throw 'Media unit tests failed' }
+          node --check frontend/dist/next-generation.js
+          if ($LASTEXITCODE -ne 0) { throw 'Batch script syntax invalid' }
+          node --check frontend/dist/next-locales.js
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Build native-frame Windows executable
+        shell: pwsh
+        run: |
+          # Build the production helper once, before Wails can update the
+          # module graph. Go debug sections are not needed by the small
+          # stdio connector; omitting them reduces the embedded payload.
+          go build -mod=readonly -trimpath -ldflags '-s -w' -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Browser integration helper build failed' }
+          $embeddedHelperSha = (Get-FileHash browser-setup-payload/ywd-browser-host.exe -Algorithm SHA256).Hash
+          "EMBEDDED_BROWSER_HELPER_SHA256=$embeddedHelperSha" >> $env:GITHUB_ENV
+          $ldflags = "-X main.Version=$env:VERSION"
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags $ldflags
+          if ($LASTEXITCODE -ne 0) { throw 'Wails build failed' }
+          if (-not (Test-Path 'build/bin/You-Want-Download.exe')) { throw 'Executable missing' }
+          if (-not (Test-Path 'build/windows/icon.ico')) { throw 'Native window icon missing' }
+      - name: Verify ordinary production binary excludes the test-only provider
+        shell: pwsh
+        run: |
+          $bin = 'build/bin/You-Want-Download.exe'
+          $info = go version -m $bin
+          if ($LASTEXITCODE -ne 0 -or ($info -match 'ywd_playlist_qa')) { throw 'Fixture tag in ordinary production binary' }
+          python -c "from pathlib import Path; import sys; b=Path(sys.argv[1]).read_bytes(); assert b'ywd-playlist-fixture.invalid' not in b and b'Controlled playlist QA fixture; no real YouTube request.' not in b and b'YWDQAPL000010' not in b" $bin
+          if ($LASTEXITCODE -ne 0) { throw 'Test-only provider present in ordinary binary' }
+          $info
+      - name: Build NSIS installer and portable executable
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          New-Item release -ItemType Directory -Force | Out-Null
+          $version = $env:VERSION
+          Copy-Item 'build/bin/You-Want-Download.exe' "release/You-Want-Download-$version-Portable.exe"
+          Push-Location build/windows
+          # NSIS is a 32-bit process even when its application payload is x64.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC x86 SDK was not found' }
+          $dev = Join-Path $vs 'VC/Auxiliary/Build/vcvars32.bat'
+          @"
+          @echo off
+          call "$dev" > nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /O1 /LD /MT nova-controls.c /link /OUT:nova-controls.dll user32.lib gdi32.lib comctl32.lib
+          exit /b %errorlevel%
+          "@ | Set-Content -Encoding ascii nova-build-controls.cmd
+          & cmd.exe /d /c nova-build-controls.cmd
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path nova-controls.dll -PathType Leaf)) { throw 'Installer native controls build failed' }
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' "/DAPP_VERSION=$version" installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed' }
+          Pop-Location
+          $setup = "release/You-Want-Download-$version-x64-Setup.exe"
+          $portable = "release/You-Want-Download-$version-Portable.exe"
+          if (-not (Test-Path $setup) -or -not (Test-Path $portable)) { throw 'Missing release artifact' }
+          $size = (Get-Item $portable).Length / 1MB
+          Write-Host "Portable executable: $([math]::Round($size,2)) MB"
+          if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
+      - name: Bundle optional browser integration
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory browser-bundle -Force | Out-Null
+          # Use the exact same bytes embedded into the app. A second Go build
+          # can differ after Wails changes the worktree or generates resources.
+          Copy-Item browser-setup-payload/ywd-browser-host.exe browser-bundle/ywd-browser-host.exe
+          if ((Get-FileHash browser-bundle/ywd-browser-host.exe -Algorithm SHA256).Hash -ne $env:EMBEDDED_BROWSER_HELPER_SHA256) {
+            throw 'The packaged helper differs from the helper embedded into the app'
+          }
+          # Restore only Wails' transient module edits so subsequent exact
+          # source QA compares the actual committed graph. Never rebuild or
+          # substitute the helper after embedding it.
+          git restore --source HEAD --worktree -- go.mod go.sum
+          if ($LASTEXITCODE -ne 0) { throw 'Could not restore committed module metadata after Wails build' }
+          Copy-Item browser-extension browser-bundle/browser-extension -Recurse
+          Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
+          Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
+      - name: Record exact Windows package sizes, signatures and hashes
+        shell: pwsh
+        run: |
+          $setup = Get-Item "release/You-Want-Download-$env:VERSION-x64-Setup.exe"
+          $receipts = foreach ($asset in (Get-ChildItem release -File)) {
+            $signature = if ($asset.Extension -eq '.exe') { (Get-AuthenticodeSignature $asset.FullName).Status.ToString() } else { 'not-applicable' }
+            $identity = $null
+            if ($asset.Extension -eq '.exe') {
+              $info = $asset.VersionInfo
+              $versionPattern = '^' + [regex]::Escape($env:VERSION) + '(?:\.0)?$'
+              if ($info.ProductVersion -notmatch $versionPattern -or $info.FileVersion -notmatch $versionPattern -or $info.ProductName -ne 'You Want Download' -or $info.FileDescription -notlike 'You Want Download*') {
+                throw "Unexpected Explorer metadata for $($asset.Name): $($info | Format-List ProductVersion,FileVersion,ProductName,FileDescription | Out-String)"
+              }
+              $identity = @{productVersion=$info.ProductVersion;fileVersion=$info.FileVersion;productName=$info.ProductName;fileDescription=$info.FileDescription}
+            }
+            @{name=$asset.Name; bytes=$asset.Length; sha256=(Get-FileHash $asset.FullName).Hash.ToLowerInvariant(); authenticode=$signature; versionInfo=$identity}
+          }
+          $limitOK = $setup.Length -lt 7500000
+          @{ commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; setupBudgetBytes=7500000;
+             priorSetupBytes=7467440;
+             priorPortableBytes=21561856; setupWithinBudget=$limitOK; assets=$receipts } |
+            ConvertTo-Json -Depth 4 | Set-Content release/nova-windows-receipt.json -Encoding UTF8
+          Write-Host "Setup.exe: $($setup.Length) bytes (budget 7500000; within budget: $limitOK)."
+          if (-not $limitOK) { Write-Warning 'Setup exceeds the owner budget; not ready to ship.' }
+      - uses: actions/upload-artifact@v4
+        id: windows-package
+        with:
+          name: ywd-next-windows-x64
+          path: |
+            release/*.exe
+            release/*.zip
+            release/nova-windows-receipt.json
+          if-no-files-found: error
+      - name: Verify localized batch review controls on packaged Windows
+        shell: pwsh
+        run: |
+          if ((Get-Item "release/You-Want-Download-$env:VERSION-x64-Setup.exe").Length -ge 7500000) { throw 'Setup exceeds the size cap' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          $env:YWD_PACKAGE_COMMIT = $env:GITHUB_SHA
+          python tests/windows_final_batch_locale_only.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-batch-locale-native
+          path: acceptance/
+  linux-release:
+    name: Build Debian/Ubuntu Linux release asset
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: 0.6.4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install GTK and WebKit build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Focused Linux resolver regression
+        run: go test ./internal/media
+      - name: Build Linux application
+        run: |
+          wails build -platform linux/amd64 -tags webkit2_41 -o You-Want-Download -ldflags "-X main.Version=$VERSION"
+          test -x build/bin/You-Want-Download
+      - name: Package Debian/Ubuntu amd64 release
+        run: |
+          set -euo pipefail
+          package_root="$RUNNER_TEMP/you-want-download-deb"
+          rm -rf "$package_root"
+          mkdir -p "$package_root/DEBIAN" \
+            "$package_root/usr/bin" \
+            "$package_root/usr/share/applications" \
+            "$package_root/usr/share/icons/hicolor/512x512/apps" \
+            "$package_root/usr/share/doc/you-want-download"
+          install -m 0755 build/bin/You-Want-Download "$package_root/usr/bin/you-want-download"
+          install -m 0644 build/appicon.png "$package_root/usr/share/icons/hicolor/512x512/apps/you-want-download.png"
+          install -m 0644 LICENSE "$package_root/usr/share/doc/you-want-download/copyright"
+          cat > "$package_root/DEBIAN/control" <<EOF
+          Package: you-want-download
+          Version: $VERSION
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Depends: libgtk-3-0, libwebkit2gtk-4.1-0, xdg-utils
+          Maintainer: You Want Download contributors <72892849+kavianpcx@users.noreply.github.com>
+          Description: Lightweight desktop download manager
+           Download manager with queueing and resume support.
+          EOF
+          install -m 0644 build/linux/you-want-download.desktop "$package_root/usr/share/applications/you-want-download.desktop"
+          mkdir -p release
+          dpkg-deb --build --root-owner-group "$package_root" "release/You-Want-Download-$VERSION-linux-amd64.deb"
+          dpkg-deb --info "release/You-Want-Download-$VERSION-linux-amd64.deb"
+      - name: Record exact Linux package receipt
+        run: |
+          python3 scripts/verify-next-linux-receipt.py record release "$VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          path: |
+            release/*.deb
+            release/ywd-linux-receipt.json
+          if-no-files-found: error
