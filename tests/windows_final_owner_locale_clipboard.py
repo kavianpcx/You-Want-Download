@@ -34,6 +34,14 @@ def control(w,labels,types=('Button',),timeout=15):
   for c in w.descendants():
    if c.element_info.control_type in types and c.is_visible() and any(normalized(c.window_text())==normalized(label) for label in labels):
     return c
+  # WebView2 may expose U+FFFC instead of a label after focusing/populating
+  # its native multiline edit. Limit fallback to the single Edit in the
+  # visible Add Links modal, never to an arbitrary input on the main screen.
+  if types==('Edit',) and any(x in labels for x in ('Links','پیوندها','الروابط')):
+   for dlg in w.descendants(control_type='Window'):
+    if dlg.is_visible() and dlg.window_text() in ('Add links','افزودن لینک‌ها','إضافة روابط'):
+     edits=[x for x in dlg.descendants(control_type='Edit') if x.is_visible() and x.is_enabled()]
+     if len(edits)==1:return edits[0]
   return None
  return wait(find,'Native localized control absent: '+repr(labels),timeout)
 def click(w,labels,types=('Button',),timeout=15):
@@ -59,7 +67,7 @@ def focus_verified(w,label,method):
   x=control(w,label,('Edit',),2)
   return x if x.element_info.element.CurrentHasKeyboardFocus and U.GetForegroundWindow()==w.handle else None
  return wait(focused,'Native focused edit was not established',6)
-def first_paste(w,db,download,key,method):
+def first_paste(w,db,download,key,method,rec):
  click(w,'Add URL')
  c=focus_verified(w,'Links',method)
  assert c.iface_value.CurrentValue==''
@@ -67,12 +75,13 @@ def first_paste(w,db,download,key,method):
  clipboard(w,value)
  assert wait(lambda:copy_read(w)==value,'Clipboard readback not exact',3)
  c=focus_verified(w,'Links',method)
- rec={'method':method,'clipboard_exact':True,'clipboard_sequence':int(U.GetClipboardSequenceNumber()),'foreground':int(U.GetForegroundWindow()),'app_hwnd':int(w.handle),'initial_value':c.iface_value.CurrentValue}
+ rec.update(method=method,clipboard_exact=True,clipboard_sequence=int(U.GetClipboardSequenceNumber()),foreground=int(U.GetForegroundWindow()),app_hwnd=int(w.handle),initial_value=c.iface_value.CurrentValue,edit_name=c.window_text(),automation_id=c.element_info.automation_id)
  send_keys('^v',pause=.12)
  start=time.monotonic();observed=[]
  while time.monotonic()-start<5:
   val=field_value(w,'Links')
   observed.append({'elapsed_ms':round((time.monotonic()-start)*1000),'value':val})
+  rec['readbacks']=observed
   if val==value:break
   time.sleep(.25)
  rec['readbacks']=observed
@@ -183,9 +192,10 @@ for design in ('original','v2'):
     proc,w,db,download=launch(profile,design)
     case['window_dpi']=int(U.GetDpiForWindow(ctypes.c_void_p(w.handle)))
     for i,method in enumerate(('uia','pointer')):
-     try:case['clipboard_'+method]=first_paste(w,db,download,key+'-'+method,method)
+     rec=case['clipboard_'+method]={}
+     try:first_paste(w,db,download,key+'-'+method,method,rec)
      except Exception as exc:
-      case['clipboard_'+method]={'error':str(exc)};traceback.print_exc()
+      rec['error']=str(exc);traceback.print_exc()
       screenshot(w,key+'-'+method+'-error')
       send_keys('{ESC}',pause=.12)
     try:case['locale']=localized_batch(w,db,download,design,lang,key)
@@ -196,17 +206,70 @@ for design in ('original','v2'):
    finally:
     if proc is not None and proc.poll() is None:proc.terminate();proc.wait(timeout=12)
     save()
-# Report actual scaling support via the native Settings surface, never simulate browser zoom.
-report['dpi']['system_dpi']=int(U.GetDpiForSystem())
+# Change only the real display scale in the disposable Windows runner via
+# the supported Settings UI, then measure each actual app HWND independently.
+report['dpi']['system_dpi_at_start']=int(U.GetDpiForSystem())
 report['dpi']['requested']=[120,144,192]
-report['dpi']['status']='NOT RUN — no measured higher-DPI product window'
-try:
+report['dpi']['cases']={}
+def display_settings():
  os.startfile('ms-settings:display')
- settings=wait(lambda:next((x for x in desk.windows() if x.is_visible() and x.window_text()=='Settings'),None),'Windows display Settings surface unavailable',15)
- time.sleep(2)
- report['dpi']['settings_labels']=[{'type':c.element_info.control_type,'name':c.window_text()} for c in settings.descendants() if c.is_visible() and c.window_text()][:120]
- screenshot(settings,'windows-display-settings')
- report['dpi']['status']='NOT RUN — display Settings inspected; no higher native DPI measured'
-except Exception as exc:report['dpi']['settings_error']=str(exc)
+ win=wait(lambda:next((x for x in desk.windows() if x.is_visible() and x.window_text()=='Settings'),None),'Windows display Settings surface unavailable',15)
+ control(win,'Scale',('ComboBox',),15)
+ win.set_focus()
+ return win
+def change_scale(percent):
+ win=display_settings()
+ combo=control(win,'Scale',('ComboBox',),10)
+ if any(x.window_text().startswith(str(percent)+'%') for x in combo.descendants(control_type='ListItem')):return win
+ combo.click_input()
+ def option():
+  for x in win.descendants(control_type='ListItem'):
+   if x.is_visible() and x.window_text().startswith(str(percent)+'%'):return x
+  return None
+ chosen=wait(option,'Requested scale not offered by actual Settings combo',8)
+ chosen.click_input()
+ time.sleep(3)
+ return win
+for percent in (125,150,200):
+ key=str(percent)
+ item=report['dpi']['cases'][key]={'requested_percent':percent,'requested_dpi':round(96*percent/100),'shells':{}}
+ try:
+  settings=change_scale(percent)
+  screenshot(settings,'windows-display-'+key+'-percent')
+  item['settings_dpi']=int(U.GetDpiForWindow(ctypes.c_void_p(settings.handle)))
+  for design in ('original','v2'):
+   sub=item['shells'][design]={}
+   with tempfile.TemporaryDirectory(prefix='ywd-native-dpi-',ignore_cleanup_errors=True) as outer:
+    proc=None;w=None
+    try:
+     proc,w,db,download=launch(Path(outer),design)
+     sub['measured_window_dpi']=int(U.GetDpiForWindow(ctypes.c_void_p(w.handle)))
+     r=w.rectangle();sub['window_physical_or_awareness_bounds']=[r.left,r.top,r.right,r.bottom]
+     if sub['measured_window_dpi']!=item['requested_dpi']:
+      sub['status']='NOT RUN — system did not expose requested DPI to product HWND'
+      screenshot(w,design+'-'+key+'-dpi-not-run')
+      continue
+     click(w,'Add URL')
+     edit=focus_verified(w,'Links','pointer')
+     cancel=control(w,'Cancel',('Button',))
+     f=w.rectangle()
+     for c in (edit,cancel):
+      box=c.rectangle();assert f.left<=box.left<box.right<=f.right and f.top<=box.top<box.bottom<=f.bottom
+     clipboard(w,'QA DPI text');send_keys('^v',pause=.1)
+     wait(lambda:field_value(w,'Links')=='QA DPI text','DPI paste failed',5)
+     screenshot(w,design+'-'+key+'-dpi-actual')
+     send_keys('{ESC}',pause=.12);no_admission(db,download)
+     sub['status']='PASS'
+    except Exception as exc:
+     sub['status']='FAIL';sub['error']=str(exc);traceback.print_exc()
+     if w:screenshot(w,design+'-'+key+'-dpi-error')
+    finally:
+     if proc is not None and proc.poll() is None:proc.terminate();proc.wait(timeout=12)
+  item['status']='PASS' if all(x.get('status')=='PASS' for x in item['shells'].values()) else 'PARTIAL / NOT RUN — see measured HWND receipts'
+ except Exception as exc:
+  item['status']='NOT RUN — requested setting unavailable';item['error']=str(exc);traceback.print_exc()
+ save()
+try:change_scale(100);report['dpi']['restore']='Requested original 100% via Settings'
+except Exception as exc:report['dpi']['restore_error']=str(exc)
 save()
-assert all('error' not in case.get('locale',{'error':'missing'}) and all(case.get('clipboard_'+m,{}).get('first_paste_exact') for m in ('uia','pointer')) for case in report['cases'].values()),'One or more native acceptance checks failed; inspect receipts'
+assert all('error' not in case.get('locale',{'error':'missing'}) and all(case.get('clipboard_'+m,{}).get('first_paste_exact') and case.get('clipboard_'+m,{}).get('type_edit_exact') for m in ('uia','pointer')) for case in report['cases'].values()),'One or more native acceptance checks failed; inspect receipts'
