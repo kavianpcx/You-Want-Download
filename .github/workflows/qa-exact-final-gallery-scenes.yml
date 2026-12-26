@@ -1,7 +1,7 @@
 name: Short fresh native review scenes
 on:
   push:
-    branches: ['qa/ywd-final-settled-mixed-shot']
+    branches: ['qa/ywd-owner-chart-scenes']
 permissions:
   contents: read
   actions: read
@@ -10,12 +10,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [mixed]
+        scene: [audio, collection, mixed, collections, import, setup, rtl-light, advanced]
     runs-on: windows-latest
     timeout-minutes: 7
     env:
-      CANDIDATE: 02188f5e595d7120c3252e1742139c7ace6f08f9
-      SOURCE_RUN: '51905711629'
+      CANDIDATE: ace5b4f7523edb36f70373568754b1bab6b49a8f
+      SOURCE_RUN: '51906940261'
       SCENE: ${{ matrix.scene }}
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ywd-next-windows-x64
-          run-id: 51905711629
+          run-id: 51906940261
           github-token: ${{ github.token }}
           path: release
       - uses: actions/setup-python@v5
