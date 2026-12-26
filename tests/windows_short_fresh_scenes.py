@@ -141,8 +141,10 @@ def desktop_scene(kind):
     # Preserve the import UI's real counts; do not depend on a localized or stale confirmation label.
     all_links=wait(lambda:(c if (c:=ui.element_visible(view,'Select all visible',('CheckBox',))) and c.is_enabled() else None),'Import selectable rows did not become ready',20)
     all_links.click_input()
-    choose(view,'Import settings')
-    choose(view,'Add to queue',('CheckBox',))
+    choose(view,'Choose download timing')
+    choose(view,'Add to queue',('MenuItem','RadioButton','Button','Custom','MenuItemRadio'))
+    if not ui.element_visible(view,'Queue',('ComboBox',)):
+     choose(view,'Import settings')
     picker=ui.focus_native(view,'Queue',('ComboBox',));send_keys('{ENTER}',pause=.12)
     wait(lambda:picker.iface_expand_collapse.CurrentExpandCollapseState==1,'Import queue popup did not open',8)
     time.sleep(.35);rect=view.rectangle()
