@@ -163,6 +163,8 @@ func sourceFor(u *url.URL) string {
 		return "spotify"
 	case belongs(h, "soundcloud.com"):
 		return "soundcloud"
+	case belongs(h, "tiktok.com"):
+		return "tiktok"
 	case belongs(h, "vimeo.com"):
 		return "vimeo"
 	case belongs(h, "dailymotion.com") || belongs(h, "dai.ly"):
@@ -255,6 +257,11 @@ func Classify(raw string) Result {
 		} else if strings.Contains(p, "/track/") {
 			r.Kind = KindAudio
 		}
+	case "tiktok":
+		if tikTokPublicPath.MatchString(u.Path) {
+			r.Kind = KindVideo
+		}
+		r.Status = StatusMetadata
 	case "vimeo", "dailymotion":
 		r.Kind = KindVideo
 	case "twitch":
@@ -325,6 +332,7 @@ func Catalog() []Service {
 		{"youtube-music", "YouTube Music", StatusPartial, conditional + " Full support needs an approved local JavaScript runtime and challenge solver, not enabled here."},
 		{"soundcloud", "SoundCloud", StatusPartial, conditional},
 		{"vimeo", "Vimeo", StatusPartial, conditional},
+		{"tiktok", "TikTok", StatusMetadata, "Public official video-link metadata only where available. No verified TikTok media download route."},
 		{"dailymotion", "Dailymotion", StatusPartial, conditional},
 		{"twitch", "Twitch", StatusPartial, conditional + " Live recording is not available."},
 		{"bandcamp", "Bandcamp", StatusPartial, conditional},
