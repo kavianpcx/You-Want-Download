@@ -309,8 +309,8 @@
    <button type="button" class="icon-btn" data-paste-dismiss aria-label="Close Add URLs"><svg><use href="#i-close"/></svg></button>
   </div>
   <div class="paste-stage">
-   <label for="add-url">Paste links</label>
-   <textarea id="add-url" dir="ltr" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="paste-help" placeholder="https://example.com/archive.zip" autofocus></textarea>
+   <label id="paste-url-label" for="add-url">Paste links</label>
+   <textarea id="add-url" aria-labelledby="paste-url-label" dir="ltr" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="paste-help" placeholder="https://example.com/archive.zip" autofocus></textarea>
    <p id="paste-help">Paste up to 200 direct HTTP(S) links, including links inside text. Previewing them does not contact any website.</p>
   </div>
   <section id="paste-review" class="paste-review" aria-label="Review links" hidden>
