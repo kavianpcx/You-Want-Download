@@ -94,6 +94,12 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		res.Message = "Media resolution is limited to public HTTP(S) sources. You may use the normal file download workflow."
 		return res, nil
 	}
+	if res.Source == "tiktok" {
+		// The official embed endpoint exposes public metadata, not media files.
+		res.Status = StatusMetadata
+		res.Message = "No downloadable media could be identified. Use a direct file link or open the source in your browser."
+		return r.previewPublicProvider(ctx, res, u), parent.Err()
+	}
 	if res.Source == "internet-archive" {
 		return r.resolveArchive(ctx, res, u), parent.Err()
 	}
@@ -137,6 +143,8 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		res.Message = "No verified yt-dlp is active. Review setup, then retry inspection. No download has started."
 		if res.Source == "youtube" && res.Kind == KindVideo && !wantCollection {
 			res = r.previewYouTube(ctx, res, u)
+		} else if !wantCollection && (res.Source == "soundcloud" || res.Source == "vimeo") {
+			res = r.previewPublicProvider(ctx, res, u)
 		}
 		return res, parent.Err()
 	}
