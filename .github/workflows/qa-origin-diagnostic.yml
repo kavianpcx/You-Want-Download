@@ -1,0 +1,78 @@
+name: Exact desktop capture client origin diagnostic
+on:
+  push:
+    branches: ['qa/ywd-loremfile-origin-diagnostic']
+permissions:
+  contents: read
+jobs:
+  origin:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1e451190ae9a2eca61051bf6fc01b14fd8e93494
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Anonymous HEAD and full GET via candidate client
+        shell: pwsh
+        run: |
+          @'
+          package main
+          import (
+           "context"
+           "crypto/sha256"
+           "encoding/json"
+           "fmt"
+           "io"
+           "net/http"
+           "os"
+           "sort"
+           "strings"
+           "time"
+          
+           "github.com/kavianpcx/You-Want-Download/internal/media"
+          )
+          const url = "https://loremfile.dev/pdf/sample.pdf"
+          func main(){
+           trace:=map[string]any{"candidate":"1e451190ae9a2eca61051bf6fc01b14fd8e93494","url":url,"ua":"YouWantDownload/0.6","route":"candidate default public client; normal TLS; no cookies sent"}
+           defer func(){b,_:=json.MarshalIndent(trace,"","  ");fmt.Println(string(b)); _=os.WriteFile("origin-trace.json",b,0600)}()
+           proxy:=[]string{}
+           for _,name:=range []string{"HTTP_PROXY","http_proxy","HTTPS_PROXY","https_proxy","ALL_PROXY","all_proxy"} { if os.Getenv(name)!="" {proxy=append(proxy,name)} }
+           trace["proxy_variable_names"]=proxy
+           if len(proxy)>0 {trace["blocked"]="candidate refuses configured environment proxy";return}
+           client,err:=media.PublicBrowserFileClient(url)
+           if err!=nil {trace["blocked"]="public DNS/address client construction failed";trace["error_type"]=fmt.Sprintf("%T",err);return}
+           defer client.CloseIdleConnections()
+           for _,method:=range []string{http.MethodHead,http.MethodGet}{
+            ctx,cancel:=context.WithTimeout(context.Background(),8*time.Second)
+            req,err:=http.NewRequestWithContext(ctx,method,url,nil)
+            if err!=nil {cancel();trace[method]="request construction failed";continue}
+            req.Header.Set("Accept-Encoding","identity")
+            req.Header.Set("User-Agent","YouWantDownload/0.6")
+            res,err:=client.Do(req)
+            if err!=nil {cancel();trace[method]=map[string]any{"error_type":fmt.Sprintf("%T",err),"stage":"candidate HTTP request"};continue}
+            cookieNames:=[]string{}
+            for _,line:=range res.Header.Values("Set-Cookie"){
+             name,_,ok:=strings.Cut(line,"=");if ok {cookieNames=append(cookieNames,strings.TrimSpace(name))}
+            }
+            sort.Strings(cookieNames)
+            row:=map[string]any{"status":res.StatusCode,"length":res.ContentLength,"mime":res.Header.Get("Content-Type"),"disposition":res.Header.Get("Content-Disposition"),"content_encoding":res.Header.Get("Content-Encoding"),"cache_control":res.Header.Get("Cache-Control"),"vary":res.Header.Values("Vary"),"set_cookie_present":len(res.Header.Values("Set-Cookie"))>0,"cookie_names":cookieNames,"auth_challenge":res.Header.Get("WWW-Authenticate")!=""||res.Header.Get("Proxy-Authenticate")!="","content_range":res.Header.Get("Content-Range"),"tls":res.TLS!=nil,"etag_present":res.Header.Get("ETag")!=""}
+            if method==http.MethodGet {
+             body,readErr:=io.ReadAll(io.LimitReader(res.Body,4352))
+             row["bytes_read"]=len(body)
+             if readErr==nil {row["sha256"]=fmt.Sprintf("%x",sha256.Sum256(body))} else {row["read_error_type"]=fmt.Sprintf("%T",readErr)}
+            }
+            trace[method]=row
+            res.Body.Close();cancel()
+           }
+          }
+          '@ | Set-Content -Encoding utf8 origin_diagnostic.go
+          go run origin_diagnostic.go
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sanitized-origin-trace
+          path: origin-trace.json
