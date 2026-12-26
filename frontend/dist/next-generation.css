@@ -552,3 +552,7 @@ html body #settings-screen #next-traffic-save-scope{font-size:12px;margin-block:
 #next-media-recovery summary {cursor:pointer}
 #next-source-setup {width:min(540px,92vw);max-height:85vh;overflow:auto;overflow-wrap:anywhere}
 #next-source-setup .next-tools {display:block;margin-top:10px}
+
+#next-media-results .select-control:has(> #next-media-container-choices),.next-rule-editor .select-control{width:100%}
+.select-control:has(> #next-traffic-mode){margin-inline-start:auto;max-width:160px}
+.select-control:has(> #next-traffic-mode) .select-trigger{height:28px;min-height:28px;font-size:12px}
