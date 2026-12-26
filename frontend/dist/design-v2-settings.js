@@ -348,7 +348,7 @@
   const nativeLanguages=by('appearance-language');
   const hidden=node('div');hidden.hidden=true;hidden.append(...nativeLanguages.querySelectorAll('label'));nativeLanguages.append(hidden);
   nativeLanguages.hidden=true;
-  const language=node('select');language.id='v2-settings-language';language.setAttribute('aria-label','App language');language.setAttribute('data-native-select','');language.setAttribute('data-v2-enhanced-select','');
+  const language=node('select');language.id='v2-settings-language';language.setAttribute('aria-label','App language');language.setAttribute('data-v2-enhanced-select','');
   for(const field of hidden.querySelectorAll('input')){const opt=node('option',field.parentElement.querySelector('span').textContent);opt.value=field.value;opt.lang=field.value;language.append(opt)}
   language.value=root.lang;
   language.addEventListener('change',()=>{const field=[...hidden.querySelectorAll('input')].find(x=>x.value===language.value);if(field){field.checked=true;field.dispatchEvent(new Event('change',{bubbles:true}));void saveSettings('language');}});
@@ -693,7 +693,7 @@
 window.addEventListener('DOMContentLoaded',()=>{
  const group=document.querySelector('[data-setting-group=downloads]');
  if(!group||document.querySelector('#v3-default-download-timing'))return;
- const row=document.createElement('div');row.className='setting-card';row.innerHTML='<div class="setting-info"><h2>Default download action</h2><p>Applies to new Add URL reviews. Individual choices never change this default.</p><small role="status" id="v3-default-timing-status"></small></div><select id="v3-default-download-timing" aria-label="Default download action" data-native-select><option value="now">Download now</option><option value="list">Add to list</option></select>';
+ const row=document.createElement('div');row.className='setting-card';row.innerHTML='<div class="setting-info"><h2>Default download action</h2><p>Applies to new Add URL reviews. Individual choices never change this default.</p><small role="status" id="v3-default-timing-status"></small></div><select id="v3-default-download-timing" aria-label="Default download action"><option value="now">Download now</option><option value="list">Add to list</option></select>';
  group.prepend(row);
  const field=row.querySelector('select'),status=row.querySelector('[role=status]'),key='ywd.v3.defaultDownloadTiming';
  function read(){const saved=state?.settings?.defaultDownloadTiming;if(saved==='list'||saved==='now')return saved;try{return localStorage.getItem(key)==='list'?'list':'now'}catch(_){return 'now'}}
