@@ -132,7 +132,8 @@ jobs:
             release/*.exe
             release/*.zip
             release/nova-windows-receipt.json
-          if-no-files-found: error      - name: Verify package identity and public Add URL preview
+          if-no-files-found: error
+      - name: Verify package identity and public Add URL preview
         shell: pwsh
         run: |
           if ((Get-Item "release/You-Want-Download-$env:VERSION-x64-Setup.exe").Length -ge 7500000) { throw 'Setup exceeds the size cap' }
