@@ -137,16 +137,18 @@ def desktop_scene(kind):
     # Preserve the import UI's real counts; do not depend on a localized or stale confirmation label.
     all_links=wait(lambda:(c if (c:=ui.element_visible(view,'Select all visible',('CheckBox',))) and c.is_enabled() else None),'Import selectable rows did not become ready',20)
     all_links.click_input()
-    choose(view,'Import settings')
-    choose(view,'Add to queue',('CheckBox',))
-    picker=ui.focus_native(view,'Queue',('ComboBox',));send_keys('{ENTER}',pause=.12)
+    choose(view,'Choose download timing')
+    choose(view,'Add to queue',('MenuItem','Button'))
+    if not ui.element_visible(view,'Queue',('ComboBox',)):
+     choose(view,'Import settings')
+    picker=ui.focus_native(view,'Queue',('ComboBox',));picker.click_input()
     wait(lambda:picker.iface_expand_collapse.CurrentExpandCollapseState==1,'Import queue popup did not open',8)
     time.sleep(.35);rect=view.rectangle()
     ImageGrab.grab((rect.left,rect.top,rect.right,rect.bottom)).save(out/'compact-import-open.png')
     send_keys('{END}{ENTER}',pause=.15)
     wait(lambda:any('Owner review queue' in x.window_text() for x in view.descendants(control_type='Button') if x.is_visible()),'Explicit Import queue value did not reach the action',8)
     capture(view,'compact-import-selected')
-    picker=ui.focus_native(view,'Queue',('ComboBox',));send_keys('{ENTER}{ESC}',pause=.15)
+    picker=ui.focus_native(view,'Queue',('ComboBox',));picker.click_input();send_keys('{ESC}',pause=.15)
     assert view.is_visible() and picker.iface_expand_collapse.CurrentExpandCollapseState==0
     no_jobs(db,dest);case.update(queue='Owner review queue',escape='dismissed popup only',jobs=0)
    elif kind=='rtl-light':
