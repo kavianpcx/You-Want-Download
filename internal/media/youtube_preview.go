@@ -69,9 +69,13 @@ func (r *Resolver) previewYouTube(ctx context.Context, res Result, u *url.URL) R
 	if json.Unmarshal(data, &item) != nil || item.Provider != "YouTube" || strings.TrimSpace(item.Title) == "" {
 		return res
 	}
-	res.Title = display(item.Title, 512)
-	res.Creator = display(item.Creator, 256)
-	if art, err := parseHTTP(item.Thumbnail); err == nil && art.Scheme == "https" && art.User == nil &&
+	if res.Title == "" {
+		res.Title = display(item.Title, 512)
+	}
+	if res.Creator == "" {
+		res.Creator = display(item.Creator, 256)
+	}
+	if art, err := parseHTTP(item.Thumbnail); res.Thumbnail == "" && err == nil && art.Scheme == "https" && art.User == nil &&
 		art.Port() == "" && art.Hostname() == "i.ytimg.com" && strings.HasPrefix(art.Path, "/vi/"+id+"/") &&
 		art.RawQuery == "" && art.Fragment == "" && !r.options.DeferThumbnail {
 		res.Thumbnail = imageData(previewCtx, &client, art.String())
