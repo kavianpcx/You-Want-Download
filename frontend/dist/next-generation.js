@@ -5,7 +5,7 @@
  const node=(tag,id='',txt='')=>{const el=document.createElement(tag);if(id)el.id=id;if(txt)el.textContent=txt;return el};
  const button=(id,label,fn,primary=false)=>{const b=node('button',id,label);b.type='button';b.className=primary?'next-primary':'next-button';b.addEventListener('click',fn);return b};
  const label=(title,child)=>{const l=node('label','','');l.className='next-field';l.append(node('span','',title),child);return l};
- const select=(id,options)=>{const s=node('select',id);s.setAttribute('data-native-select','');for(const [v,t] of options)s.append(new Option(t,v));return s};
+ const select=(id,options)=>{const s=node('select',id);for(const [v,t] of options)s.append(new Option(t,v));return s};
  const text=(id,txt)=>{const p=node('p',id,txt);p.className='next-muted';return p};
  const panel=node('section','next-screen');panel.hidden=true;panel.className='screen next-workspace';
  const heading=node('h1','next-heading');const desc=text('next-description','');panel.append(heading,desc);
@@ -649,7 +649,7 @@
    qualities.scrollTop=lastScroll;
    requestAnimationFrame(()=>{if(!qualities.isConnected)return;const row=qualities.querySelector('input:checked')?.closest('label');if(row){const r=row.getBoundingClientRect(),q=qualities.getBoundingClientRect();if(r.bottom>q.bottom)qualities.scrollTop+=r.bottom-q.bottom+2;else if(r.top<q.top)qualities.scrollTop-=q.top-r.top+2;}});
    const picker=node('select');
-   picker.id='next-media-container-choices';picker.dataset.nativeSelect='';
+   picker.id='next-media-container-choices';
    picker.setAttribute('aria-label',document.documentElement.lang==='fa'?'قالب فایل':'Format');
    for(const stream of subset){
     const sourceCodecs=[selectedMode!=='audio-only'&&stream.videoCodec,selectedMode!=='video-only'&&stream.audioCodec]
