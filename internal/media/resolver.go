@@ -137,12 +137,19 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 			return res, parent.Err()
 		}
 	}
+	youtubePreview := res.Source == "youtube" && res.Kind == KindVideo && !wantCollection
+	withYouTubePreview := func(result Result) Result {
+		if youtubePreview && parent.Err() == nil {
+			return r.previewYouTube(parent, result, u)
+		}
+		return result
+	}
 	if r.options.ExtractorPath == "" {
 		res.Status = StatusPartial
 		res.Diagnostic = "missing"
 		res.Message = "No verified yt-dlp is active. Review setup, then retry inspection. No download has started."
-		if res.Source == "youtube" && res.Kind == KindVideo && !wantCollection {
-			res = r.previewYouTube(ctx, res, u)
+		if youtubePreview {
+			res = withYouTubePreview(res)
 		} else if !wantCollection && (res.Source == "soundcloud" || res.Source == "vimeo") {
 			res = r.previewPublicProvider(ctx, res, u)
 		}
@@ -162,16 +169,21 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		if ctx.Err() != nil {
 			e = ctx.Err()
 		}
-		return inspectionError(res, e), nil
+		res = withYouTubePreview(inspectionError(res, e))
+		return res, parent.Err()
 	}
 	var info extractorInfo
 	if e = json.Unmarshal(rawData, &info); e != nil {
 		res.Status = StatusUnavailable
 		res.Diagnostic = "invalid"
 		res.Message = "The resolver returned invalid media information."
-		return res, nil
+		res = withYouTubePreview(res)
+		return res, parent.Err()
 	}
 	res = r.fromInfo(ctx, res, info, collection)
+	if res.Status == StatusRestricted {
+		res = withYouTubePreview(res)
+	}
 	if parent.Err() != nil {
 		return res, parent.Err()
 	}
