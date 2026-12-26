@@ -127,15 +127,19 @@ with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
     assert current(db) is None and not snapshot(),'Download or probe before confirmation'
     case['steps']['preconfirmation']='PASS'
     primary.click_input()
+    # Durable history is not a real-time progress feed. Verify actual network
+    # bytes and the native enabled row control instead of polling checkpointed
+    # JSON for transient progress.
     def active():
-     item=current(db)
-     if item and item.get('status')=='error':raise AssertionError(item.get('error'))
-     return item if item and item['status']=='downloading' and item.get('downloaded',0)>0 else None
-    item=wait(active,'No active progress after confirmation',20)
-    case['steps']['active_bytes']=item['downloaded']
+     sent=sum(e['sent'] for e in snapshot() if e['last']>e['first'])
+     pause=element_visible(w,'Pause '+filename,('Button',))
+     return sent if sent>=512*1024 and pause is not None and pause.is_enabled() else None
+    case['steps']['active_server_bytes']=wait(active,'No active UI progress after confirmation',20)
+    initial=current(db) or {}
+    case['steps']['initial_durable_snapshot']={'status':initial.get('status'),'downloaded':initial.get('downloaded')}
     snap(w,mode,'03-active')
-    context(w,'Pause')
-    paused=wait(lambda:(x if (x:=current(db)) and x['status']=='paused' else None),'Pause did not persist',12)
+    click(w,'Pause '+filename)
+    paused=wait(lambda:(x if (x:=current(db)) and x['status']=='paused' and 0<x.get('downloaded',0)<len(payload) else None),'Paused partial bytes did not persist',15)
     assert 0<paused.get('downloaded',0)<len(payload),paused
     case['steps']['paused_bytes']=paused['downloaded']
     snap(w,mode,'04-paused')
@@ -161,7 +165,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),Fixture) as server:
      if q:q.click_input()
     row(w);case['steps']['compact_details_roundtrip']='PASS'
     U.SetWindowPos(ctypes.c_void_p(w.handle),0,4,4,1440,900,4);time.sleep(.35)
-    context(w,'Resume')
+    click(w,'Resume '+filename)
     def complete():
      item=current(db)
      if item and item['status']=='error':raise AssertionError(item.get('error'))
