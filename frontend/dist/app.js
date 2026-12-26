@@ -12,7 +12,10 @@ const selectedIds = new Set(), busyRows = new Set();
 // selectedIds remains the single action scope. An ordinary row is current
 // without checking it. The first checkbox starts a separate bulk scope.
 let singleCurrent=null;
+// Opt-in bulk mode is UI-only, never persisted and never changes Original.
+let v2SelectionMode=false;
 function startChecks(){
+ if(isV2())v2SelectionMode=true;
  if(singleCurrent!==null)selectedIds.delete(singleCurrent);
  singleCurrent=null;
 }
@@ -605,7 +608,7 @@ function detailFolder(item){
  return target.slice(0,end);
 }
 function selectOnly(id){
- closeDetails();singleCurrent=id??null;
+ closeDetails();if(isV2())v2SelectionMode=false;singleCurrent=id??null;
  selectedIds.clear();
  if(id)selectedIds.add(id);
  selected=selectionAnchor=id;
@@ -702,7 +705,7 @@ function selectRow(id,{toggle=false,range=false,openDetails=false,detailsNow=tru
  closeDetails();
  const visible=visibleDownloads().map(i=>i.id);
  const start=visible.indexOf(selectionAnchor),end=visible.indexOf(id);
- if(toggle||range)singleCurrent=null;
+ if(toggle||range){singleCurrent=null;if(isV2())v2SelectionMode=true;}
  if(range&&start>=0&&end>=0){
   if(!toggle)selectedIds.clear();
   visible.slice(Math.min(start,end),Math.max(start,end)+1).forEach(item=>selectedIds.add(item));
@@ -1017,8 +1020,8 @@ function row(i){
  controls.append(toggle,more);
  for(const cell of [file,size,progress,status,speed,controls]){cell.setAttribute('role','gridcell');r.append(cell)}
  patchOriginalRowSample(r,i);
- r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey,range:e.shiftKey,openDetails:!i.mediaOutput,passive:true,detailsNow:i.status!=='completed'}));
- r.addEventListener('dblclick',e=>{if(!e.target.closest('button,input')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&i.status==='completed'){clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();if(i.mediaOutput)window.ywdMediaJobAction?.(i,'OpenMediaJobOutput');else task('ShowFile',i.id)}});
+ r.addEventListener('click',e=>selectRow(i.id,{toggle:e.ctrlKey||e.metaKey||(isV2()&&v2SelectionMode&&!e.shiftKey),range:e.shiftKey,openDetails:!i.mediaOutput,passive:true,detailsNow:i.status!=='completed'}));
+ r.addEventListener('dblclick',e=>{if((!isV2()||!v2SelectionMode)&&!e.target.closest('button,input')&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&i.status==='completed'){clearTimeout(detailsTimer);deferredDetailsFor=null;renderSelected();if(i.mediaOutput)window.ywdMediaJobAction?.(i,'OpenMediaJobOutput');else task('ShowFile',i.id)}});
  r.addEventListener('contextmenu',e=>{e.preventDefault();if(e.clientX||e.clientY)showDownloadMenu(i,e.clientX,e.clientY);else openFromButton(more)});
  r.addEventListener('keydown',e=>{
   if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();openFromButton(more);return}
@@ -1710,7 +1713,7 @@ function bindClicks(){
  settingsLeave.addEventListener('cancel',e=>{e.preventDefault();if(!settingsSaving)dismissSettingsLeave();});
  updateController=window.createUpdateControls({api,preview,task,getVersion:()=>state.version});
  $('browser-ext-setup').addEventListener('click',()=>window.openYwdBrowserSetup());
- document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();commands.search()};if(e.key==='Escape'&&!document.querySelector('dialog[open]:not(.v2-queues-page)')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if(selectedIds.size&&!$('add-dialog').open){selectOnly(null);refresh()}}});
+ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='n'){e.preventDefault();if(!$('add-dialog').open)openAdd()};if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='v'){e.preventDefault();openAdd(true)};if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='f'){e.preventDefault();commands.search()};if(e.key==='Escape'&&!document.querySelector('dialog[open]:not(.v2-queues-page)')){document.querySelectorAll('.menu[open]').forEach(m=>m.open=false);if((selectedIds.size||isV2()&&v2SelectionMode)&&!$('add-dialog').open){selectOnly(null);if(isV2())syncRowSelection();else refresh()}}});
 }
 const downloadFailures = new Map();
 let previousDownloadStatuses = null;
