@@ -1,0 +1,51 @@
+name: Exact owner public-domain video and YouTube inspection
+on:
+  push:
+    branches: ['qa/ywd-owner-real-video-9bbb']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-video:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51883885563
+          github-token: ${{ github.token }}
+          path: release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact candidate and optional official pinned helper
+        shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.4 9bbb4784b4021e28adc0f477e2b4cf39015cef71 51883885563
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect exact artifact' }
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency failure' }
+          New-Item trusted -ItemType Directory -Force | Out-Null
+          try {
+            Invoke-WebRequest 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.exe' -OutFile trusted/yt-dlp.exe -TimeoutSec 90
+            if ((Get-FileHash trusted/yt-dlp.exe -Algorithm SHA256).Hash -ne '4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6') { throw 'Official pin mismatch' }
+            Write-Host 'Pinned optional executable verified; source inspection only.'
+          } catch {
+            Write-Warning "Pinned helper unavailable for this lane: $($_.Exception.Message)"
+            Remove-Item trusted/yt-dlp.exe -ErrorAction SilentlyContinue
+          }
+      - name: Actual native authorized video and source inspection
+        shell: pwsh
+        run: |
+          python tests/windows_owner_video_exact.py
+          if ($LASTEXITCODE -ne 0) { throw 'Actual authorized video gate did not pass; inspect evidence' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-owner-video-evidence
+          path: video-evidence/
+          if-no-files-found: warn
