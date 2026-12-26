@@ -12,7 +12,7 @@ Parallel HTTP/HTTPS · Resume · Named queues · Batch URL review · Verified in
 
 </div>
 
-> [v0.6.4 candidate notes](docs/release-0.6.4.md) · Under review.
+> **v0.6.4:** [Release notes and verification scope](docs/release-0.6.4.md). Refined selection, speed chart, search, queues, themed dropdowns, native browser Import and media source previews. Actual direct-file downloads and eligible Chromium handoff verified; YouTube acquisition remains unverified, Spotify is metadata-only, SoundCloud and Vimeo public previews do not guarantee downloadable originals.
 
 > **v0.6.3 focused design update:** Refined Smart Download quality and format controls, source-dependent audio/video modes, and file-first queue settings. The v0.6.2 main interface and existing download capabilities are preserved. [Release notes and verification scope](docs/release-0.6.3.md).
 
