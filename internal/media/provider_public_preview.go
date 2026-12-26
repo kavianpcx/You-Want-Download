@@ -80,15 +80,15 @@ func (r *Resolver) previewPublicProvider(ctx context.Context, res Result, u *url
  }
  // Current TikTok oEmbed may provide only embed data. Never invent a title,
  // duration or creator if the public endpoint omits those fields.
- res.Title = display(fields.Title, 512)
- res.Creator = display(fields.Creator, 256)
- res.DurationSeconds = scalar(fields.Duration)
+ if res.Title == "" { res.Title = display(fields.Title, 512) }
+ if res.Creator == "" { res.Creator = display(fields.Creator, 256) }
+ if res.DurationSeconds == 0 { res.DurationSeconds = scalar(fields.Duration) }
  if res.Source == "tiktok" && res.Title != "" {
   res.Message = "Metadata is available, but no independently downloadable format has been verified."
  }
  if art, err := parseHTTP(fields.Thumbnail); err == nil && art.Scheme == "https" && art.Port() == "" &&
   art.User == nil && art.Fragment == "" && publicURL(art) && belongs(art.Hostname(),route.artworkDomain) &&
-  !r.options.DeferThumbnail {
+  !r.options.DeferThumbnail && res.Thumbnail == "" && res.thumbnailSource == "" {
    res.Thumbnail = imageData(reqCtx,&c,art.String())
  }
  return res
