@@ -361,7 +361,6 @@ def run(exe,helper,source,out,extension):
                     report['capture_settings']=worker.evaluate("()=>chrome.storage.local.get(['ywd-capture-mode'])")
                     assert report['capture_settings'].get('ywd-capture-mode','ask')=='ask'
                     worker.evaluate("""()=>{globalThis.qaCapture=[];chrome.runtime.onMessage.addListener((m,s)=>{if(m?.type==='ywd-capture')qaCapture.push({id:m.id,url:m.url,mode:m.mode,time:Date.now()});});}""")
-                    page.evaluate("""()=>{window.qaClicks=[];document.addEventListener('click',e=>{if(e.target.id==='download-fixture')qaClicks.push({trusted:e.isTrusted,button:e.button,time:Date.now()});},true);}""")
                     seen=[]
                     page.on('download',lambda dl:seen.append(dl.url))
                     def rows():
@@ -374,7 +373,7 @@ def run(exe,helper,source,out,extension):
                     def gesture():
                         page.bring_to_front()
                         anchor.click()
-                        report['trusted_clicks']=page.evaluate('()=>qaClicks')
+                        # The extension only captures trusted events. A Playwright pointer click exercises that guard.
                         # The extension stops propagation at window capture; its trusted-event guard and capture message are the evidence.
                         return wait(review_window,'One native Download now review not observed',18)
                     try:
@@ -426,15 +425,18 @@ def run(exe,helper,source,out,extension):
                     again=page.goto(fixture,wait_until='domcontentloaded',timeout=20000)
                     assert again and again.status==200 and page.url==fixture
                     follow=gesture()
+                    repeat_event=worker.evaluate('()=>qaCapture')[-1]
+                    assert repeat_event['id'] != event['id'] and repeat_event['url'] == url
                     follow.capture_as_image().save(out/'approved-https-repeat-before-cancel.png')
                     ids_before_cancel={r['id'] for r in rows()}
                     follow.set_focus()
-                    focus_native(follow,'Cancel',('Button',),10)
-                    send_keys('{ENTER}',pause=.15)
+                    cancel=native_control(follow,'Cancel',('Button',),10).rectangle()
+                    assert fg()==follow.handle
+                    mouse.click(coords=(cancel.mid_point().x,cancel.mid_point().y))
                     wait(lambda:not review_window(),'Repeated review did not close on Cancel',12)
                     page.wait_for_timeout(1000)
                     assert {r['id'] for r in rows()}==ids_before_cancel and not seen
-                    report['checks']['intentional-repeat-cancel']={'jobs_added':0,'browser_download_events':len(seen)}
+                    report['checks']['intentional-repeat-cancel']={'jobs_added':0,'browser_download_events':len(seen),'new_capture_id':repeat_event['id']}
                     report['checks']['fallback']='not run'
                     assert not report['failures'],report['failures']
                 finally:context.close()
