@@ -89,11 +89,12 @@ function selectOption(select, option, emit=true) {
  for(const item of control._selectPopup.querySelectorAll('[role="option"]')){
    item.setAttribute('aria-selected',String(item===option));
  }
+ closeSelect(control,true);
  if(emit){
    select.dispatchEvent(new Event('input',{bubbles:true}));
    select.dispatchEvent(new Event('change',{bubbles:true}));
  }
- closeSelect(control,true);
+ if(select.isConnected)syncCustomSelect(select);
 }
 function syncCustomSelect(select) {
  const control=customSelects.get(select);
@@ -109,7 +110,12 @@ function syncCustomSelect(select) {
  if(trigger.disabled&&control.classList.contains('is-open'))closeSelect(control);
 }
 function enhanceSelects(root=document) {
- for(const select of root.querySelectorAll('select:not([data-native-select]),select[data-v2-enhanced-select]')){
+ for(const [select,control] of customSelects){
+   if(!select.isConnected){closeSelect(control);customSelects.delete(select);}
+ }
+ const selector='select:not([data-native-select]),select[data-v2-enhanced-select]';
+ const candidates=root.matches?.(selector)?[root]:root.querySelectorAll(selector);
+ for(const select of candidates){
    if(customSelects.has(select))continue;
    const control=document.createElement('div');
    control.className='select-control';
@@ -141,7 +147,7 @@ function enhanceSelects(root=document) {
    select.hidden=true;
    let options=[], signature='';
    control._syncOptions=()=>{
-     const native=[...select.options];
+     const native=[...select.options].filter(option=>!option.hidden);
      const next=JSON.stringify(native.map(option=>[option.value,option.textContent,option.disabled]));
      if(next===signature)return;
      signature=next;
@@ -227,27 +233,28 @@ function enhanceSelects(root=document) {
    const placePopup=()=>{
      const rect=trigger.getBoundingClientRect();
      const host=control.closest('dialog')||document.body;
-     const bounds=host===document.body?{top:0,bottom:innerHeight,left:0,right:innerWidth}:host.getBoundingClientRect();
+     const hostRect=host===document.body?{top:0,bottom:innerHeight,left:0,right:innerWidth}:host.getBoundingClientRect();
+     const bounds={top:Math.max(0,hostRect.top),left:Math.max(0,hostRect.left),right:Math.min(innerWidth,hostRect.right),bottom:Math.min(innerHeight,hostRect.bottom)};
      if(!rect.width||rect.bottom<=bounds.top||rect.top>=bounds.bottom){
        if(control.classList.contains('is-open'))closeSelect(control);
        return false;
      }
      if(isV2())return placeV2Popup(rect,host,{top:Math.max(0,bounds.top),left:Math.max(0,bounds.left),right:Math.min(innerWidth,bounds.right),bottom:Math.min(innerHeight,bounds.bottom)});
-     const maxHeight=Math.min(230,innerHeight*.45,bounds.bottom-bounds.top-12);
-     const desiredHeight=Math.min(options.length*35+10,maxHeight);
-     const spaceAbove=rect.top-bounds.top-6;
-     const spaceBelow=bounds.bottom-rect.bottom-6;
-     const opensUp=spaceBelow<desiredHeight&&spaceAbove>spaceBelow;
-     const available=opensUp?spaceAbove:spaceBelow;
-     const popupHeight=Math.min(desiredHeight,available);
-     popup.hidden=false;
-     popup.classList.toggle('opens-up',opensUp);
-     popup.style.position='fixed';
-     popup.style.left=Math.max(bounds.left+6,Math.min(rect.left,bounds.right-rect.width-6))+'px';
-     popup.style.width=rect.width+'px';
-     popup.style.maxHeight=Math.max(60,popupHeight)+'px';
-     popup.style.top=(opensUp?rect.top-popupHeight-5:rect.bottom+5)+'px';
+     const gutter=6,gap=5;
+     const below=bounds.bottom-rect.bottom-gutter-gap,above=rect.top-bounds.top-gutter-gap;
+     if(Math.max(below,above)<35||!visibleV2Anchor(rect,host,bounds)){closeSelect(control);return false;}
      if(popup.parentNode!==host)host.append(popup);
+     popup.hidden=false;
+     popup.style.position='fixed';
+     const width=Math.min(rect.width,bounds.right-bounds.left-2*gutter);
+     const left=getComputedStyle(control).direction==='rtl'?rect.right-width:rect.left;
+     popup.style.width=width+'px';
+     popup.style.left=Math.max(bounds.left+gutter,Math.min(left,bounds.right-width-gutter))+'px';
+     const desired=Math.min(230,innerHeight*.45,popup.scrollHeight+2);
+     const up=below<desired&&above>below;
+     popup.style.maxHeight=Math.min(desired,up?above:below)+'px';
+     popup.classList.toggle('opens-up',up);
+     popup.style.top=(up?rect.top-popup.offsetHeight-gap:rect.bottom+gap)+'px';
      return true;
    };
    control._placePopup=placePopup;
@@ -337,6 +344,7 @@ function enhanceSelects(root=document) {
  customSelectDismissBound=true;
  window.addEventListener('resize',()=>{
    if(isV2())openV2Select?._placePopup();
+   else for(const control of customSelects.values())if(control.classList.contains('is-open'))control._placePopup();
  },{passive:true});
  document.addEventListener('pointerdown',event=>{
    if(isV2()){
@@ -358,6 +366,12 @@ function enhanceSelects(root=document) {
      if(control.classList.contains('is-open')&&event.target!==control._selectPopup&&event.target.contains?.(control))control._placePopup();
    }
  },true);
+}
+function themeSelect(select) {
+ delete select.dataset.nativeSelect;
+ enhanceSelects(select);
+ syncCustomSelect(select);
+ return customSelects.get(select)?.querySelector('.select-trigger')||select;
 }
 function el(tag, cls='', txt='') {const e=document.createElement(tag);if(cls)e.className=cls;if(txt!==undefined&&txt!==null)e.textContent=txt;return e}
 function icon(name){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('aria-hidden','true');const use=document.createElementNS('http://www.w3.org/2000/svg','use');use.setAttribute('href','#i-'+name);svg.append(use);return svg}
