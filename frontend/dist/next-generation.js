@@ -666,9 +666,9 @@
    picker.onchange=()=>{
     if(!subset.some(x=>x.id===picker.value))return;
     changed();selectedFormat=fmt.value=picker.value;updateSize();refreshRails();
-    formatHost.querySelector('select')?.focus();
+    formatHost.querySelector('.select-trigger')?.focus();
    };
-   formatHost.replaceChildren(picker);
+   formatHost.replaceChildren(picker);themeSelect(picker);
   };
   function pick(){const options=currentChoices();fmt.replaceChildren(...options.map(f=>new Option((f.recommended?'Recommended · ':'')+(f.label||[f.height?f.height+'p':'',f.extension].filter(Boolean).join(' ')),f.id)));const recs=(result.recommendations||[]).filter(r=>r.mode===selectedMode&&options.some(f=>f.id===r.formatId));preferenceField.hidden=true;recommendation.replaceChildren(new Option('Manual format',''),...recs.map(r=>new Option(({recommended:'Recommended compatible',compatible:'Compatible original',original:'Original stream','best-quality':'Best available'}[r.kind]||r.kind),r.formatId)));const recommended=recs.find(r=>r.kind==='recommended');const remembered=previousByMode.get(selectedMode);if(remembered&&options.some(f=>f.id===remembered))fmt.value=remembered;else if(recommended){fmt.value=recommended.formatId;recommendation.value=recommended.formatId}else{const native=options.find(f=>!f.process);if(native)fmt.value=native.id}selectedFormat=fmt.value;updateSize();refreshRails()}
   let namingSequence=0;
@@ -962,7 +962,7 @@
  const modeChoices=[['balanced','Balanced'],['maximum','Maximum'],['background','Background'],['custom','Custom']];
  const mode=select('next-traffic-mode',modeChoices);mode.title='Traffic mode for future transfers';mode.setAttribute('aria-label','Traffic mode');mode.hidden=true;
  let trafficRequest=0;
- async function loadTraffic(){const request=++trafficRequest;try{const next=await call('TrafficState');if(request!==trafficRequest)return false;traffic=next;mode.value=traffic.mode==='boost'?'maximum':traffic.mode;mode.hidden=false;mode.title='Future transfers · '+traffic.effectiveConcurrency+' concurrent files';renderTrafficProfiles();return true}catch(_){return false}}
+ async function loadTraffic(){const request=++trafficRequest;try{const next=await call('TrafficState');if(request!==trafficRequest)return false;traffic=next;mode.value=traffic.mode==='boost'?'maximum':traffic.mode;mode.hidden=false;mode.title='Future transfers · '+traffic.effectiveConcurrency+' concurrent files';themeSelect(mode);renderTrafficProfiles();return true}catch(_){return false}}
  const profileRegion=node('div','next-traffic-profiles');profileRegion.className='next-traffic-profiles';
  let refreshTrafficProfiles=null;
  function renderTrafficProfiles(){
@@ -1034,12 +1034,13 @@
  function showTrafficNote(message,failed=false){clearTimeout(trafficTimer);trafficNoteCopy.textContent=message;trafficNote.hidden=Boolean(document.querySelector('dialog[open]:not(.v2-queues-page)'));if(!failed)trafficTimer=setTimeout(hideTrafficNote,4000);}
  trafficNote.addEventListener('focusin',()=>clearTimeout(trafficTimer));trafficNote.addEventListener('focusout',e=>{if(!trafficNote.contains(e.relatedTarget))trafficTimer=setTimeout(hideTrafficNote,4000)});
  new MutationObserver(()=>{if(document.querySelector('dialog[open]:not(.v2-queues-page)'))hideTrafficNote()}).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open']});
- mode.addEventListener('change',async()=>{if(mode.disabled)return;mode.disabled=true;const before=traffic?.mode||'balanced';try{await call('SetTrafficMode',mode.value);await loadTraffic();showTrafficNote('Traffic mode applies to future transfers. Active transfers are unchanged.')}catch(e){mode.value=before;showTrafficNote(error(e),true)}finally{mode.disabled=false}});
+ mode.addEventListener('change',async()=>{if(mode.disabled)return;mode.disabled=true;const before=traffic?.mode||'balanced';try{await call('SetTrafficMode',mode.value);await loadTraffic();showTrafficNote('Traffic mode applies to future transfers. Active transfers are unchanged.')}catch(e){mode.value=before;showTrafficNote(error(e),true)}finally{mode.disabled=false;if(mode.isConnected)syncCustomSelect(mode)}});
  function mountTraffic(){
   let parent=document.querySelector('.v2-global-status');
   const nativeFooter=document.querySelector('.bottom-row');
   if(!parent&&root.dataset.interfaceDesign!=='v2'&&nativeFooter){parent=nativeFooter;nativeFooter.classList.add('next-original-status');document.querySelector('.main').append(nativeFooter)}
-  if(parent&&mode.parentElement!==parent){parent.append(mode);void loadTraffic()}
+  const control=mode.closest('.select-control')||mode;
+  if(parent&&control.parentElement!==parent){parent.append(control);void loadTraffic()}
  }
  window.ywdNextCommands=()=>[...(isV2()?[]:[{label:'Review a media link',group:'Downloads',run:()=>window.ywdOpenMediaReview()},{label:'Open Collections',group:'Library',run:()=>switchView('collections')}]),{label:'Create collection',group:'Library',run:()=>switchView('collections',()=>editCollection())},...modeChoices.map(([v,t])=>({label:'Traffic: '+t,group:'Traffic mode',run:()=>{mode.value=v;mode.dispatchEvent(new Event('change'))}})),...collections.map(c=>({label:c.name,group:'Collection',userData:true,run:()=>openCollection(c)})),...(state.queues||[]).map(q=>({label:q.name,group:'Queue',userData:true,run:()=>{if(isV2()){window.ywdDesignV2QueueTarget=q.id;switchView('queues')}else switchView('queues',()=>window.ywdOriginalQueuePage?.open(q.id))}}))];
  window.ywdNextNavigate=next=>{
