@@ -2,6 +2,8 @@ package media
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -103,7 +105,8 @@ func (r *Resolver) resolveArchive(ctx context.Context, res Result, u *url.URL) R
 				continue
 			}
 			download := (&url.URL{Scheme: "https", Host: "archive.org", Path: "/download/"+id+"/"+f.Name}).String()
-			info := extractorInfo{ID: id, Title: strings.TrimSuffix(f.Name, path.Ext(f.Name)), Artist: meta.Creator, Duration: duration,
+			identity := sha256.Sum256([]byte(id + "/" + f.Name))
+			info := extractorInfo{ID: hex.EncodeToString(identity[:]), Title: strings.TrimSuffix(f.Name, path.Ext(f.Name)), Artist: meta.Creator, Duration: duration,
 				Formats: []extractorFormat{{ID: "original", URL: download, Extension: "mp3", Protocol: "https", Vcodec: "none", Acodec: "mp3", Filesize: size}}}
 			return r.fromInfo(ctx, res, info, false)
 		}
