@@ -1,7 +1,7 @@
 name: Short fresh native review scenes
 on:
   push:
-    branches: ['qa/ywd-final-gallery-scenes']
+    branches: ['qa/ywd-final-import-timing-driver']
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [audio, collection, mixed, collections, import, setup, rtl-light, advanced]
+        scene: [import]
     runs-on: windows-latest
     timeout-minutes: 7
     env:
