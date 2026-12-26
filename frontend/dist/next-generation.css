@@ -560,3 +560,6 @@ html body #settings-screen #next-traffic-save-scope{font-size:12px;margin-block:
 .original-queue-picker-wrap .select-control{flex:1 1 auto;min-width:0}
 .original-queue-picker-wrap .select-trigger{width:100%}
 .next-field>.select-control,.next-dialog label>.select-control,.next-batch-options label>.select-control,.next-job-process-options label>.select-control{display:flex;max-width:100%}
+
+/* Once the status selector is enhanced, never paint its backing select as a second Balanced control. */
+.select-control > #next-traffic-mode{display:none!important}
