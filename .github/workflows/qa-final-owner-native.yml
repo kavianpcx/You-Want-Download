@@ -1,0 +1,44 @@
+name: Final owner native clipboard and localization
+on:
+  push:
+    branches: ['qa/ywd-final-owner-native']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51871888339
+          github-token: ${{ github.token }}
+          path: release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify the exact existing product and run focused native tests
+        shell: pwsh
+        run: |
+          $receipt = Get-Content release/nova-windows-receipt.json -Raw | ConvertFrom-Json
+          if ($receipt.commit -ne '7197f23e21ccb8388b976d0222e7aa5690db66a3' -or $receipt.runId -ne '51871888339') { throw 'Incorrect product receipt' }
+          foreach ($asset in $receipt.assets) {
+            $p = Join-Path release $asset.name
+            if ((Get-Item $p).Length -ne $asset.bytes -or (Get-FileHash $p -Algorithm SHA256).Hash -ne $asset.sha256) { throw "Exact artifact mismatch: $p" }
+          }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'UI dependencies unavailable' }
+          python tests/windows_final_owner_locale_clipboard.py
+          if ($LASTEXITCODE -ne 0) { throw 'One or more native gates failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-owner-native-receipts
+          path: acceptance/
+          if-no-files-found: warn
+          retention-days: 7
