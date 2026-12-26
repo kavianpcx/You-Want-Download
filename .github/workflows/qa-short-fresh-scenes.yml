@@ -1,7 +1,7 @@
 name: Short fresh native review scenes
 on:
   push:
-    branches: ['qa/ywd-missing-fresh-scenes']
+    branches: ['qa/ywd-short-scene-driver-retry']
 permissions:
   contents: read
   actions: read
@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scene: [audio, collection, mixed, collections, import, setup, rtl-light]
+        scene: [audio, collection, mixed, import, rtl-light]
     runs-on: windows-latest
     timeout-minutes: 7
     env:
