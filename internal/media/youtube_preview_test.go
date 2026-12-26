@@ -45,3 +45,25 @@ func TestYouTubeOfficialPreviewDoesNotAdmitDownloads(t *testing.T) {
 		})
 	}
 }
+
+func TestYouTubePreviewRetainsRestrictedInspection(t *testing.T) {
+	const link = "https://youtu.be/abcdefghijk"
+	requests := 0
+	client := &http.Client{Transport: youtubePreviewTransport(func(req *http.Request) (*http.Response, error) {
+		requests++
+		if req.URL.Host != "www.youtube.com" || req.URL.Path != "/oembed" {
+			t.Fatalf("unexpected request: %s", req.URL)
+		}
+		body := `{"provider_name":"YouTube","title":"Public title","author_name":"NASA"}`
+		return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	})}
+	r := NewResolver(Options{HTTPClient: client, ExtractorPath: "verified-helper", DirectPlanSupported: true})
+	r.run = func(context.Context, string, bool) ([]byte, error) { return nil, errAccess }
+	got, err := r.Resolve(context.Background(), link)
+	want := inspectionError(Classify(link), errAccess)
+	if err != nil || requests != 1 || got.Title != "Public title" || got.Creator != "NASA" ||
+		got.Diagnostic != want.Diagnostic || got.Kind != want.Kind || got.Status != want.Status || got.Message != want.Message ||
+		len(got.Formats) != 0 || len(got.plans) != 0 {
+		t.Fatalf("public fallback altered the inspection outcome: %+v, %v", got, err)
+	}
+}
