@@ -697,7 +697,7 @@ window.addEventListener('DOMContentLoaded',()=>{
  group.prepend(row);
  const field=row.querySelector('select'),status=row.querySelector('[role=status]'),key='ywd.v3.defaultDownloadTiming';
  function read(){const saved=state?.settings?.defaultDownloadTiming;if(saved==='list'||saved==='now')return saved;try{return localStorage.getItem(key)==='list'?'list':'now'}catch(_){return 'now'}}
- function refresh(){if(!field.disabled)field.value=read()}
+ function refresh(){if(!field.disabled)field.value=read();syncCustomSelect(field)}
  field.value=read();
  window.addEventListener('ywd:interface-ready',refresh);window.addEventListener('ywd:design-v2',refresh);
  field.addEventListener('change',async()=>{const chosen=field.value;field.disabled=true;try{if(api?.SetDefaultDownloadTiming){await api.SetDefaultDownloadTiming(chosen);state.settings.defaultDownloadTiming=chosen}localStorage.setItem(key,chosen);status.textContent='Saved'}catch(_){field.value=read();status.textContent='Could not save this preference.'}finally{field.disabled=false}});
