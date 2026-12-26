@@ -50,7 +50,9 @@ func (r *Resolver) previewPublicProvider(ctx context.Context, res Result, u *url
  if !ok { return res }
  reqCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
  defer cancel()
- req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, route.endpoint+"?"+url.Values{"url": {route.canonical}, "format": {"json"}}.Encode(), nil)
+ query := url.Values{"url": {route.canonical}}
+ if res.Source == "soundcloud" { query.Set("format", "json") }
+ req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, route.endpoint+"?"+query.Encode(), nil)
  if err != nil { return res }
  req.Header.Set("Accept","application/json")
  req.Header.Set("User-Agent","YouWantDownload/0.6.4 (https://github.com/kavianpcx/You-Want-Download)")
