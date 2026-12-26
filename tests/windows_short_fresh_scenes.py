@@ -118,7 +118,11 @@ def desktop_scene(kind):
     button=wait(lambda:ui.element_visible(w,'Review files and media',('Button',)),'Mixed review affordance missing',25)
     button.click_input()
     wait(lambda:ui.element_visible(w,'Filter batch results',('Edit',)) or ui.element_visible(w,'Back to links',('Button',)),'Mixed review did not open',30)
-    no_jobs(db,dest);capture(w,kind)
+    wait(lambda:ui.element_visible(w,'Filter batch results',('Edit',)) and not ui.element_visible(w,'Cancel batch analysis',('Button',)),'Mixed review did not settle',35)
+    select_all=wait(lambda:(c if (c:=ui.element_visible(w,'Select all available',('CheckBox',),True)) and c.is_enabled() else None),'Mixed review selection unavailable',10)
+    if select_all.get_toggle_state()!=1:select_all.click_input()
+    wait(lambda:ui.element_visible(w,'Download 2 now',('Button',)),'Two selected links did not reach actionable review',18)
+    no_jobs(db,dest);case['selected_items']=2;case['jobs']=0;capture(w,kind)
    elif kind=='collections':
     choose(w,'Collections');capture(w,kind)
    elif kind=='import':
