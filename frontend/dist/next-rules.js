@@ -91,10 +91,10 @@
   const conditionPicker=choice([['','Add condition…'],...conditionOptions.map(([key,title])=>[key,title])]);conditionPicker.setAttribute('aria-label','Add condition');
   for(const [key,title,control,active,clear] of conditionOptions){
    const row=el('div');row.className='next-rule-condition-choice';row.dataset.condition=key;row.hidden=!active()&&(existing.id||key!=='extension');
-   const remove=btn('Remove',()=>{clear();for(const control of row.querySelectorAll('input'))control.dispatchEvent(new Event('input',{bubbles:true}));row.hidden=true;conditionPicker.querySelector('option[value="'+key+'"]').hidden=false;conditionPicker.focus()});remove.setAttribute('aria-label','Remove '+title+' condition');
+   const remove=btn('Remove',()=>{clear();for(const control of row.querySelectorAll('input'))control.dispatchEvent(new Event('input',{bubbles:true}));row.hidden=true;conditionPicker.querySelector('option[value="'+key+'"]').hidden=false;themeSelect(conditionPicker).focus()});remove.setAttribute('aria-label','Remove '+title+' condition');
    row.append(control,remove);criteria.append(row);conditionPicker.querySelector('option[value="'+key+'"]').hidden=!row.hidden;
   }
-  conditionPicker.onchange=()=>{const key=conditionPicker.value;if(!key)return;const row=criteria.querySelector('[data-condition="'+key+'"]');row.hidden=false;conditionPicker.querySelector('option[value="'+key+'"]').hidden=true;conditionPicker.value='';row.querySelector('input,select,button')?.focus()};
+  conditionPicker.onchange=()=>{const key=conditionPicker.value;if(!key)return;const row=criteria.querySelector('[data-condition="'+key+'"]');row.hidden=false;conditionPicker.querySelector('option[value="'+key+'"]').hidden=true;conditionPicker.value='';row.querySelector('input,.select-trigger,button')?.focus()};
   criteria.append(conditionPicker);
   const targets=el('div');targets.className='next-form-grid next-rule-targets';const destination=el('div');destination.className='next-rule-control-group next-rule-full';destination.append(destRow,destinationPreview);// Show only chosen actions. Existing persisted actions reopen automatically.
   const actionPicker=choice([['','Add action…'],['destination','Destination'],['category','Category'],['tags','Tags'],['queue','Queue'],['priority','Priority'],['collection','Collection'],['preset','Media preset']]);
@@ -102,11 +102,11 @@
   const actionRows=[['destination',destination,()=>!!dest.value,()=>{dest.value='';updatePath()}],['category',categoryGroup,()=>!!category.value,()=>{category.value='';customCategory.value='';categorySync()}],['tags',tagsGroup,()=>!!tags.value,()=>{tags.value='';syncTags()}],['queue',field('Queue',queues),()=>!!queues.value,()=>queues.value=''],['priority',field('Priority',priority),()=>!!priority.value,()=>priority.value=''],['collection',field('Collection',collection),()=>!!collection.value,()=>collection.value=''],['preset',field('Media preset',preset),()=>!!preset.value,()=>preset.value='']];
   for(const [key,control,active,clear] of actionRows){
    const row=el('div');row.className='next-rule-action-row';row.dataset.action=key;row.hidden=!active()&&(existing.id||key!=='destination');
-   const removeAction=btn('Remove',()=>{clear();row.hidden=true;actionPicker.querySelector('option[value="'+key+'"]').hidden=false;actionPicker.focus()});
+   const removeAction=btn('Remove',()=>{clear();row.hidden=true;actionPicker.querySelector('option[value="'+key+'"]').hidden=false;themeSelect(actionPicker).focus()});
    removeAction.setAttribute('aria-label','Remove '+actionPicker.querySelector('option[value="'+key+'"]').textContent+' action');row.append(control,removeAction);targets.append(row);
    actionPicker.querySelector('option[value="'+key+'"]').hidden=!row.hidden;
   }
-  actionPicker.onchange=()=>{const key=actionPicker.value;if(!key)return;const row=targets.querySelector('[data-action="'+key+'"]');row.hidden=false;actionPicker.querySelector('option[value="'+key+'"]').hidden=true;actionPicker.value='';row.querySelector('input,select,button')?.focus()};
+  actionPicker.onchange=()=>{const key=actionPicker.value;if(!key)return;const row=targets.querySelector('[data-action="'+key+'"]');row.hidden=false;actionPicker.querySelector('option[value="'+key+'"]').hidden=true;actionPicker.value='';row.querySelector('input,.select-trigger,button')?.focus()};
   targets.append(actionPicker);
   function payload(){return {id:existing.id||'',name:name.value,enabled:existing.enabled??true,
     match:{extensions:normalizedExtensions(ext.value),domains:split(domain.value),filenameContains:filename.value,mediaTypes:split(media.value),minBytes:min.bytes(),maxBytes:max.bytes(),sources:split(source.value),statuses:split(conditions.value),metadataContains:metadata.value},
@@ -172,7 +172,7 @@
   body.append(live);
   const refreshSummary=()=>{live.textContent=summary(payload());updateSaveAvailability()};
   for(const event of ['input','change','click'])body.addEventListener(event,refreshSummary);
-  f.append(body,guard,actions);updateSaveAvailability();ui.d.classList.add('next-rule-editor');ui.d.showModal();name.focus()
+  f.append(body,guard,actions);updateSaveAvailability();ui.d.classList.add('next-rule-editor');for(const select of body.querySelectorAll('select'))themeSelect(select);ui.d.showModal();name.focus()
  }
  function remove(r,editor){if(!r.id)return;const ui=dialog('Delete rule?');ui.form.append(el('p','This removes the automation only, not downloads or files.'),ui.feedback,btn('Cancel',()=>ui.d.close()),btn('Delete rule',async()=>{try{await call('DeleteSmartRule',r.id);ui.d.close();editor?.close();await load()}catch(e){ui.feedback.textContent=err(e)}},true));ui.d.showModal()}
  function preview(){
