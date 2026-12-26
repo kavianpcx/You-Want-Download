@@ -132,7 +132,10 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		res.Status = StatusPartial
 		res.Diagnostic = "missing"
 		res.Message = "No verified yt-dlp is active. Review setup, then retry inspection. No download has started."
-		return res, nil
+		if res.Source == "youtube" && res.Kind == KindVideo && !wantCollection {
+			res = r.previewYouTube(ctx, res, u)
+		}
+		return res, parent.Err()
 	}
 	if u.Scheme != "https" {
 		res.Status = StatusUnsupported
