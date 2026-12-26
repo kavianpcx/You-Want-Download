@@ -62,12 +62,15 @@ def stop(p):
 
 
 from datetime import datetime, timezone
+from http.server import ThreadingHTTPServer
+from threading import Thread
+from windows_design_v2_qa import Handler
 from PIL import ImageGrab
 
-def inbox_review(cfg, desk):
+def inbox_review(cfg, desk, origin):
  inbox=cfg/'browser-inbox';inbox.mkdir(exist_ok=True)
  tmp=inbox/'new-review.json'
- tmp.write_text(json.dumps({'links':['https://example.com/sample.zip','https://example.com/notes.pdf'],'created':datetime.now(timezone.utc).isoformat()}),encoding='utf8')
+ tmp.write_text(json.dumps({'links':[origin+'/sample.zip',origin+'/notes.pdf'],'created':datetime.now(timezone.utc).isoformat()}),encoding='utf8')
  tmp.replace(inbox/'review.json')
  title='You Want Download - Review browser downloads'
  return wait(lambda:next((x for x in desk.windows(title=title) if x.is_visible()),None),'Native Import did not open',25)
@@ -82,20 +85,20 @@ def keypress(w,key='^n'):
 
 def desktop_scene(kind):
  with tempfile.TemporaryDirectory(prefix='ywd-gallery-short-',ignore_cleanup_errors=True) as tmp:
-  profile=Path(tmp);p=None;w=None
+  profile=Path(tmp);p=None;w=None;server=None;serving=None
   try:
    p,w,db,dest=locate_profile(profile,'v2')
    case=report['cases'][kind]={}
    if kind in ('audio','collection'):
     ui.PAGE={'audio':'https://archive.org/details/Gemini4/712-AAB.mp3','collection':'https://archive.org/details/Gemini4'}[kind]
-    size(w,800,560) if kind=='audio' else size(w,1440,900)
-    keypress(w);ui.paste_media_link(w,db,dest,case);ui.open_inline_media_review(w,db,dest,case)
+    paste_review(w,db,dest,ui.PAGE,case)
+    if kind=='audio':size(w,800,560)
     expect='Audio only' if kind=='audio' else 'Search collection'
     kinds=('Text','RadioButton','Heading') if kind=='audio' else ('Edit',)
     wait(lambda:ui.element_visible(w,expect,kinds,fragment=True),'Ready native '+kind+' review missing',30)
     no_jobs(db,dest);capture(w,kind)
    elif kind=='mixed':
-    keypress(w)
+    choose(w,'Add URL')
     ui.clipboard(w,'https://archive.org/details/Gemini4/712-AAB.mp3\nhttps://loremfile.dev/pdf/sample.pdf')
     ui.focus_native(w,'Links',('Edit',));send_keys('^v',pause=.12)
     button=wait(lambda:ui.element_visible(w,'Review files and media',('Button',)),'Mixed review affordance missing',25)
@@ -114,9 +117,12 @@ def desktop_scene(kind):
     p=subprocess.Popen([str(exe)],cwd=profile,env=env)
     desk=Desktop(backend='uia')
     wait(lambda:next((x for x in desk.windows(title='You Want Download') if x.is_visible() and x.element_info.process_id==p.pid),None),'App absent',30)
-    view=inbox_review(cfg,desk);size(view,580,450)
+    server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+    serving=Thread(target=server.serve_forever,daemon=True);serving.start()
+    view=inbox_review(cfg,desk,'http://127.0.0.1:'+str(server.server_port));w=view;size(view,580,450)
     # Preserve the import UI's real counts; do not depend on a localized or stale confirmation label.
-    choose(view,'Select all visible',('CheckBox',))
+    all_links=wait(lambda:(c if (c:=ui.element_visible(view,'Select all visible',('CheckBox',))) and c.is_enabled() else None),'Import selectable rows did not become ready',20)
+    all_links.click_input()
     choose(view,'Import settings')
     choose(view,'Add to queue',('CheckBox',))
     picker=ui.focus_native(view,'Queue',('ComboBox',));send_keys('{ENTER}',pause=.12)
@@ -131,7 +137,7 @@ def desktop_scene(kind):
     no_jobs(db,dest);case.update(queue='Owner review queue',escape='dismissed popup only',jobs=0)
    elif kind=='rtl-light':
     choose(w,'Settings');choose(w,'Appearance',('TabItem','Button'))
-    choose(w,'Light',('RadioButton',))
+    light=pick(w,'Light',('RadioButton','Button'),True,12);light.click_input()
     capture(w,'light-appearance')
     choose(w,'General',('TabItem','Button'))
     choose(w,'App language',('ComboBox',))
@@ -145,9 +151,15 @@ def desktop_scene(kind):
    case.update(status='PASS',dpi=U.GetDpiForWindow(ctypes.c_void_p(w.handle)))
   except Exception as e:
    report['cases'].setdefault(kind,{}).update(status='INCOMPLETE',error=str(e))
-   if w:capture(w,kind+'-diagnostic')
+   if w:
+    try:capture(w,kind+'-diagnostic')
+    except Exception:pass
    traceback.print_exc()
-  finally:stop(p);save()
+  finally:
+   stop(p)
+   if server:
+    server.shutdown();server.server_close();serving.join(timeout=4)
+   save()
 def setup_stills():
  from windows_nova_installer_upgrade import run_setup, uninstall, shutdown, EXE
  setup=(root/'You-Want-Download-0.6.4-x64-Setup.exe').resolve(strict=True)
