@@ -35,10 +35,13 @@ html:not([data-interface-design=v2]) #next-inline-media-region .next-media-ident
 #next-inline-media-region .next-media-confirm button:focus-visible{outline-offset:3px}
 
 /* Local search takes fixed space within the existing controls lane. */
-#downloads-screen .v2-local-search{position:relative;display:inline-flex;inline-size:clamp(112px,18vw,168px);max-inline-size:100%;min-inline-size:0}
-#downloads-screen .v2-local-search .searchbox{inline-size:100%;padding-inline-end:27px;min-inline-size:0}
-#downloads-screen .v2-local-search .searchbox:focus-within{outline:none;box-shadow:none}
-#downloads-screen .v2-local-search input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+html[data-interface-design=v2] #downloads-screen .v2-local-search{position:relative;display:inline-flex;inline-size:clamp(124px,20vw,250px);max-inline-size:100%;min-inline-size:0}
+html[data-interface-design=v2] #downloads-screen .v2-local-search .searchbox{inline-size:100%;padding-inline-end:27px;min-inline-size:0;border-radius:7px;transition:border-color 120ms ease,box-shadow 120ms ease}
+html[data-interface-design=v2] #downloads-screen .v2-local-search .searchbox:focus-within{border-color:var(--v2-focus,var(--accent));outline:none;box-shadow:0 0 0 1px var(--v2-focus,var(--accent))}
+html[data-interface-design=v2] #downloads-screen .v2-local-search input:focus-visible{outline:none;box-shadow:none}
+@media (forced-colors:active){html[data-interface-design=v2] #downloads-screen .v2-local-search .searchbox:focus-within{outline:2px solid Highlight;outline-offset:2px}}
+@media(prefers-reduced-motion:reduce){html[data-interface-design=v2] #downloads-screen .v2-local-search .searchbox{transition:none}}
+@media(max-width:900px){html[data-interface-design=v2] #downloads-screen .v2-local-search{inline-size:clamp(124px,18vw,176px)}}
 #downloads-screen .v2-local-search>button{position:absolute;inset-inline-end:2px;inset-block:2px;min-block-size:0;inline-size:24px;padding:3px;justify-content:center}
 #downloads-screen .v2-local-search>button[hidden]{display:none}
 #downloads-screen .v2-download-summary{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
