@@ -902,6 +902,8 @@ Copy folder path|کپی مسیر پوشه|نسخ مسار المجلد
 Waiting|در انتظار|قيد الانتظار
 Choose the public-domain files to review.|فایل‌های مالکیت عمومی را برای بازبینی انتخاب کنید.|اختر ملفات الملكية العامة للمراجعة.
 Media configuration|تنظیمات رسانه|إعدادات الوسائط
+More|بیشتر|المزيد
+Output options|گزینه‌های خروجی|خيارات الإخراج
 Edit output|ویرایش خروجی|تعديل الإخراج
 Edit {n} videos|ویرایش {n} ویدیو|تعديل {n} فيديو
 Edit {n} audio files|ویرایش {n} فایل صوتی|تعديل {n} ملف صوتي
