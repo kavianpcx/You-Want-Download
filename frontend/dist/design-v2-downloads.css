@@ -1113,7 +1113,16 @@ html[data-interface-design=v2] .daily-rate .daily-rate-values{min-inline-size:10
 html[data-interface-design=v2] .daily-rate .v2-transfer-speed{font:600 16px/20px var(--v2-font);color:var(--v2-text)}
 html[data-interface-design=v2] .daily-rate .v2-chart-scale{font:400 11px/15px var(--v2-font);text-align:start}
 html[data-interface-design=v2] .daily-rate .v2-chart-state{display:none}
-html[data-interface-design=v2] .daily-rate[data-idle=true] .v2-chart-scale{display:block;visibility:visible}
+/* The aggregate graph is a compact measured trace, not an idle placeholder.
+   Keep the numeric rate visible without an empty graph or Peak 0 label. */
+html[data-interface-design=v2] .daily-rate[data-idle=true]>svg{visibility:hidden}
+html[data-interface-design=v2] .daily-rate[data-idle=true] .v2-chart-scale[hidden]{display:none}
+html[data-interface-design=v2] .daily-rate .v2-chart-line{stroke-width:2.2}
+html[data-interface-design=v2] .daily-rate .v2-hero-graph-fill{opacity:.68}
+html[data-interface-design=v2] .daily-rate .v2-chart-guides{opacity:.8}
+html[data-interface-design=v2] .daily-rate .daily-rate-values{gap:3px}
+html[data-interface-design=v2] .daily-rate .v2-transfer-speed{font-size:17px}
+
 @container downloads-hero (max-width:790px){
  html[data-interface-design=v2] .v2-download-top>.daily-rate{inline-size:180px;gap:6px;grid-template-columns:minmax(45px,1fr) auto}
  html[data-interface-design=v2] .daily-rate .daily-rate-values{min-inline-size:66px}
