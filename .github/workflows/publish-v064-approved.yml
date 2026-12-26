@@ -1,0 +1,21 @@
+name: Publish owner-approved v0.6.4
+# One-shot source-controlled invocation of the ordinary verified publisher.
+# It is deliberately scoped to this file, main, and the tested candidate.
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v064-approved.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/publish-verified.yml
+    permissions:
+      contents: write
+      actions: read
+    with:
+      candidate_run: '51917164664'
+      candidate_sha: 'b1a24286c210d2c8e032cb253658ec1bef21b3d5'
+      portable_recovery_run: '51917987317'
+      delivered_visual_zip_sha256: '208ef30985cb29a29cec92f27f3edf7da9fbb773c658844754c903d582362b81'
