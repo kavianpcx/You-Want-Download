@@ -138,9 +138,18 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		}
 	}
 	youtubePreview := res.Source == "youtube" && res.Kind == KindVideo && !wantCollection
-	withYouTubePreview := func(result Result) Result {
-		if youtubePreview && parent.Err() == nil {
+	providerPreview := !wantCollection && (res.Source == "soundcloud" || res.Source == "vimeo")
+	// Official public metadata is independent of extractor availability. It
+	// never upgrades the inspection status, creates a plan or changes eligibility.
+	withPublicPreview := func(result Result) Result {
+		if parent.Err() != nil {
+			return result
+		}
+		if youtubePreview {
 			return r.previewYouTube(parent, result, u)
+		}
+		if providerPreview {
+			return r.previewPublicProvider(parent, result, u)
 		}
 		return result
 	}
@@ -148,11 +157,7 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		res.Status = StatusPartial
 		res.Diagnostic = "missing"
 		res.Message = "No verified yt-dlp is active. Review setup, then retry inspection. No download has started."
-		if youtubePreview {
-			res = withYouTubePreview(res)
-		} else if !wantCollection && (res.Source == "soundcloud" || res.Source == "vimeo") {
-			res = r.previewPublicProvider(ctx, res, u)
-		}
+		res = withPublicPreview(res)
 		return res, parent.Err()
 	}
 	if u.Scheme != "https" {
@@ -169,7 +174,7 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		if ctx.Err() != nil {
 			e = ctx.Err()
 		}
-		res = withYouTubePreview(inspectionError(res, e))
+		res = withPublicPreview(inspectionError(res, e))
 		return res, parent.Err()
 	}
 	var info extractorInfo
@@ -177,12 +182,12 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		res.Status = StatusUnavailable
 		res.Diagnostic = "invalid"
 		res.Message = "The resolver returned invalid media information."
-		res = withYouTubePreview(res)
+		res = withPublicPreview(res)
 		return res, parent.Err()
 	}
 	res = r.fromInfo(ctx, res, info, collection)
 	if res.Status == StatusRestricted {
-		res = withYouTubePreview(res)
+		res = withPublicPreview(res)
 	}
 	if parent.Err() != nil {
 		return res, parent.Err()
