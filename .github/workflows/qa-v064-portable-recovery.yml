@@ -1,0 +1,74 @@
+name: Exact v0.6.4 Portable relocation QA recovery
+on:
+  push:
+    branches: ['qa/ywd-v064-portable-recovery']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  portable:
+    name: Exact candidate portable update and relocation recovery
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      CANDIDATE_SHA: b1a24286c210d2c8e032cb253658ec1bef21b3d5
+      CANDIDATE_RUN: '51917164664'
+      PACKAGE_ARTIFACT_ID: '17900256423'
+      YWD_QA_BASELINE: 0.6.3
+      YWD_QA_CANDIDATE_VERSION: 0.6.4
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51917164664
+          github-token: ${{ github.token }}
+          path: candidate-distribution
+      - uses: actions/checkout@v4
+        with:
+          ref: 7636a0962eae8b156ea5f71afe007d487644e412
+          path: baseline-v0603
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build transport-only pinned public v0.6.3 fixture
+        shell: pwsh
+        run: |
+          python tests/prepare_nova_update_baseline.py baseline-v0603 --version 0.6.3 --portable-too
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture injection rejected the public tag' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails installation failed' }
+          Push-Location baseline-v0603
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline helper build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o YWD-v0603-Fixture.exe -ldflags '-X main.Version=0.6.3'
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned fixture build failed' }
+          Pop-Location
+      - name: Verify identical package and actual portable upgrade after relocation
+        shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 $env:CANDIDATE_SHA $env:CANDIDATE_RUN
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          python -m pip install pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency failure' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.3-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.3/You-Want-Download-0.6.3-Portable.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '2aa05ca196328de3389bb3285f1d42458d6e59a4c582a7e836b4529fa33f6ba3' -or (Get-Item $baseline).Length -ne 21473280) { throw 'Published baseline changed' }
+          python tests/windows_owner_portable_relocation_recovery.py --upgrade-only --baseline $baseline --fixture-baseline baseline-v0603/build/bin/YWD-v0603-Fixture.exe --portable candidate-distribution/You-Want-Download-0.6.4-Portable.exe --artifact-id $env:PACKAGE_ARTIFACT_ID --out portable-evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native portable recovery failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-v064-portable-recovery
+          path: portable-evidence/
+          if-no-files-found: warn
