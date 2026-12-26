@@ -179,7 +179,6 @@
  originalPickerWrap.hidden=true;
  const originalPicker=el('select','original-queue-picker');
  originalPicker.id='original-queue-picker';
- originalPicker.setAttribute('data-native-select','');
  originalPicker.setAttribute('aria-label','Select queue');
  const originalSingleName=el('span','original-single-queue-name');
  originalSingleName.tabIndex=-1;originalSingleName.dir='auto';originalSingleName.setAttribute('data-no-translate','');
@@ -211,6 +210,7 @@
    originalSingleName.hidden=available.length!==1;
    originalSingleName.textContent=q?.name||'';originalSingleName.title=q?.name||'';
    originalPicker.disabled=busy||!q;
+   syncCustomSelect(originalPicker);
    originalRename.disabled=busy||!q||!api?.RenameQueue;originalDelete.disabled=busy||!q||!api?.DeleteQueue;
    for(const [button,label] of [[originalRename,'Rename queue'],[originalDelete,'Delete queue']]){
      const caption=q?label+': '+q.name:label;if(button.dataset.caption!==caption){button.dataset.caption=caption;button.setAttribute('aria-label',caption);}
@@ -229,7 +229,7 @@
      const strip=byId('v3-queue-strip');
      return (strip&&!strip.hidden&&strip.querySelector('[aria-selected=true]'))||byId('queue-selected-name');
    }
-   return compactOriginal()&&!originalPickerWrap.hidden?(originalPicker.hidden?originalSingleName:originalPicker):(queueRows.get(managerPicker.value)?.button||newQueue);
+   return compactOriginal()&&!originalPickerWrap.hidden?(originalPicker.hidden?originalSingleName:themeSelect(originalPicker)):(queueRows.get(managerPicker.value)?.button||newQueue);
  }
  function revealSelectedQueue(strip,button=strip.querySelector('[aria-selected=true]')){
    if(strip.hidden||!button)return;
