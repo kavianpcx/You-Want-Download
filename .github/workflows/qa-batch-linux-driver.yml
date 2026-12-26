@@ -1,0 +1,45 @@
+name: Exact Linux Archive speech with native desktop
+on:
+  push:
+    branches: ['qa/ywd-batch-linux-driver']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          run-id: 51871888339
+          github-token: ${{ github.token }}
+          path: candidate-distribution
+      - name: Verify and install the unchanged DEB
+        run: |
+          python3 scripts/verify-next-linux-receipt.py verify candidate-distribution 0.6.4 7197f23e21ccb8388b976d0222e7aa5690db66a3 51871888339
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick openbox tesseract-ocr "./candidate-distribution/You-Want-Download-0.6.4-linux-amd64.deb"
+          python3 -m pip install pillow==11.3.0
+      - name: Launch window manager and verify native Archive transfer
+        run: |
+          mkdir -p evidence
+          xvfb-run -a -s '-screen 0 1440x900x24' bash -ec '
+            openbox >evidence/window-manager.log 2>&1 &
+            wm=$!
+            trap "kill $wm 2>/dev/null || true" EXIT
+            for attempt in 1 2 3 4 5; do
+              if xprop -root _NET_SUPPORTING_WM_CHECK | grep -F "window id #"; then break; fi
+              sleep 1
+            done
+            python3 tests/linux_archive_single.py --package candidate-distribution/You-Want-Download-0.6.4-linux-amd64.deb --version 0.6.4 --commit 7197f23e21ccb8388b976d0222e7aa5690db66a3 --run 51871888339 --out evidence
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-linux-archive-native
+          path: evidence/
