@@ -1,0 +1,28 @@
+name: Owner final targeted media and route regression
+on:
+  push:
+    branches: ['qa/ywd-owner-engine-a307']
+permissions:
+  contents: read
+jobs:
+  focused:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a307b2ca08b64f8fbca6f7a49d22aa163ceea86d
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Exact source and route regression
+        run: |
+          git rev-parse HEAD
+          go test -mod=readonly ./internal/downloader -count=1 -v -run 'Test(MultiRoute|SegmentsAcrossTwoIndependentClients|TenRouteDownloadAndFailure|TwentyFourAdaptersShareTwoDownloads|CombineExcludesConflictingFileVersions|UnavailableAdapterAndProxyDoNotSilentlyUseDefault|AutomaticRoutesResumeAfterAdapterAddressChanges|RouteRefreshDoesNotOverrideExplicitAdapterFilter|RouteRefreshDoesNotRepeatHTTPFailure|SettingsValidationAndNetworkAdapters|HTTPSRoutesNegotiateMatchingWireProtocol|WeakValidatorUsesFullStream|ChecksumMismatchKeepsTargetUnpublished|SpeedLimitBudgetSharedAndCancelable)'
+      - name: Media metadata, authorization and local processing regression
+        run: go test -mod=readonly ./internal/media ./internal/mediajobs -count=1 -v -run 'Test(OfficialPublicProviderPreviews|ProviderPublicPreviewRefusesNoncanonicalAndRedirects|TikTokMetadataOnlyWithExtractorEnabled|YouTubeOfficialPreviewDoesNotAdmitDownloads|YouTubePreviewRetainsRestrictedInspection|SpotifyPublicOEmbedOnly|SpotifyNoMetadataOnServiceFailure|ArchivePublicNASAFileSelection|IndependentAuthorizedMediaProcessingPipeline|IndependentAuthorizedOgvAudio|MissingResolverIncident|SanitizedInspection)'
