@@ -1,0 +1,56 @@
+name: Fresh native gallery on exact candidate
+on:
+  push:
+    branches: ['qa/ywd-exact-fresh-gallery']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gallery:
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [sections, flows, media]
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      CANDIDATE: 4c0e52d02b3fc640bc7301b5b0ebc7b12cb51c78
+      SOURCE_RUN: '51903553774'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51903553774
+          github-token: ${{ github.token }}
+          path: release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify exact bytes and capture fresh native gallery
+        shell: pwsh
+        env:
+          LANE: ${{ matrix.lane }}
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.4 $env:CANDIDATE $env:SOURCE_RUN
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect exact package' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'Native QA dependencies not available' }
+          $receipt = Get-Content release/nova-windows-receipt.json -Raw | ConvertFrom-Json
+          $env:EXPECTED_PORTABLE = ($receipt.assets | Where-Object { $_.name -like '*Portable.exe' }).sha256
+          $exe = 'release/YWD-Premium-V2-Portable-QA.exe'
+          Copy-Item 'release/You-Want-Download-0.6.4-Portable.exe' $exe
+          Set-Content release/COMMIT.txt $env:CANDIDATE -Encoding ascii
+          Set-Content release/SHA256SUMS.txt "$env:EXPECTED_PORTABLE  YWD-Premium-V2-Portable-QA.exe" -Encoding ascii
+          if ($env:LANE -eq 'sections') { python tests/windows_fresh_sections_gallery.py $exe gallery-sections }
+          if ($env:LANE -eq 'flows') { python tests/windows_fresh_flow_gallery.py $exe --out gallery-flows }
+          if ($env:LANE -eq 'media') { python tests/windows_fresh_media_gallery.py }
+          if ($LASTEXITCODE -ne 0) { throw 'Gallery lane reported failure; inspect images and manifest' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fresh-native-gallery-${{ matrix.lane }}
+          path: gallery-${{ matrix.lane }}/
+          if-no-files-found: warn
