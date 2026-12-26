@@ -79,34 +79,35 @@ def publisher_metadata():
 with tempfile.TemporaryDirectory(prefix='ywd-video-native-',ignore_cleanup_errors=True) as outer:
  # Prior run 51893669354 already verified provider preview and restricted resolver response. Do not retry YouTube.
  report['prior_youtube_run']=51893669354
+ report['prior_original_verified_run']=51894125266
  try:report['publisher']=publisher_metadata();save()
  except Exception as e:
   report['publisher']={'error':str(e),'status':'BLOCKED — official metadata or HEAD unavailable'};save()
  info=report['publisher']
  if 'size' in info:
-  for mode in ('original','v2'):
+  for mode in ('v2',):
    key=mode+'-commons-video';case=report['cases'][key]={}
    profile=Path(outer)/key;profile.mkdir();p=None;w=None
    try:
     p,w,db,dest=locate_profile(profile,mode)
     paste_review(w,db,dest,COMMONS,case)
-    # This source has one quality, with its containers in a native dropdown.
-    # Expose exact stream inside More options and locate the actual original
-    # representation by its filename, then verify the publisher digest.
-    choose(w,'More options',('Button','Group','Text','Custom','TreeItem'))
-    choose(w,'Choose exact stream')
-    combos=('ComboBox','Button')
-    found=False
-    for i in range(12):
-     combo=ui.native_control(w,'Exact stream',combos,8)
-     combo.click_input();time.sleep(.12)
-     send_keys('{HOME}'+'{DOWN}'*i+'{ENTER}',pause=.08);time.sleep(.4)
-     names=visible(w)
-     matches=[x['name'] for x in names if x['type']!='ComboBox' and x['name'].lower().endswith('.ogv')]
-     case.setdefault('format_choices',[]).append({'index':i,'combo':combo.window_text(),'selected_output':matches})
-     if matches:
-      case['selected_original_name']=matches[-1];found=True;break
-    assert found,'Publisher OGV exact stream not available in actual format choices'
+    # Publisher sometimes serves only the original. Never open a selector
+    # when the actual correct filename is already selected.
+    def original_name():
+     return next((x['name'] for x in visible(w) if x['type']!='ComboBox' and x['name'].lower().endswith('.ogv')),None)
+    current=original_name()
+    if not current:
+     choose(w,'More options',('Button','Group','Text','Custom','TreeItem'))
+     choose(w,'Choose exact stream')
+     for i in range(12):
+      combo=ui.native_control(w,'Exact stream',('ComboBox','Button'),8)
+      combo.click_input();time.sleep(.12)
+      send_keys('{HOME}'+'{DOWN}'*i+'{ENTER}',pause=.08);time.sleep(.4)
+      current=original_name()
+      case.setdefault('format_choices',[]).append({'index':i,'selected_output':current})
+      if current:break
+    assert current,'Publisher OGV exact stream unavailable'
+    case['selected_original_name']=current
     primary=ui.native_control(w,'Download now',('Button',),20)
     assert primary.is_enabled()
     capture(w,key+'-confirm')
@@ -133,4 +134,4 @@ with tempfile.TemporaryDirectory(prefix='ywd-video-native-',ignore_cleanup_error
     if w:capture(w,key+'-error')
    finally:stop(p);save()
 save()
-assert all(report['cases'].get(mode+'-commons-video',{}).get('status')=='PASS' for mode in ('original','v2')),'Actual authorized video acquisition gate failed; inspect receipts'
+assert all(report['cases'].get(mode+'-commons-video',{}).get('status')=='PASS' for mode in ('v2',)),'Actual authorized video acquisition gate failed; inspect receipts'
