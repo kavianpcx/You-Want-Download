@@ -403,5 +403,7 @@
  for(const row of nextColumnsCopy)row.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(row[0],value));
  const followupActionCopy=[["{action} {count} of {total}", "{action} {count} از {total}", "{action} {count} de {total}", "{action} {count}/{total}", "{action} {count} من {total}", "{action} {count} sur {total}", "{action} {count} von {total}", "{action} {total} 件中 {count} 件", "{action} {total}개 중 {count}개", "{action} {total} 项中的 {count} 项"], ["Pause", "توقف", "Pausar", "Duraklat", "إيقاف مؤقت", "Mettre en pause", "Pausieren", "一時停止", "일시 중지", "暂停"], ["Resume", "ادامه", "Reanudar", "Sürdür", "استئناف", "Reprendre", "Fortsetzen", "再開", "재개", "继续"], ["Retry", "تلاش دوباره", "Reintentar", "Yeniden dene", "إعادة المحاولة", "Réessayer", "Erneut versuchen", "再試行", "다시 시도", "重试"], ["Start", "شروع", "Iniciar", "Başlat", "بدء", "Démarrer", "Starten", "開始", "시작", "开始"]];
  for(const row of followupActionCopy)row.forEach((value,i)=>catalogs[["en","fa","es","tr","ar","fr","de","ja","ko","zh-Hans"][i]].set(row[0],value));
+ const selectionModeCopy=['Select files','انتخاب فایل‌ها','Seleccionar archivos','Dosyaları seç','تحديد الملفات','Sélectionner les fichiers','Dateien auswählen','ファイルを選択','파일 선택','选择文件'];
+ selectionModeCopy.forEach((value,i)=>catalogs[['en','fa','es','tr','ar','fr','de','ja','ko','zh-Hans'][i]].set(selectionModeCopy[0],value));
  window.ywdDesignV2LocaleCopy=Object.freeze(catalogs);
 })();
