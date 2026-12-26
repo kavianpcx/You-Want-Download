@@ -271,6 +271,11 @@
  const tools=el('div','v2-list-tools'), selectionTool=el('label','v2-list-selection');
  const selectVisibleControl=$('select-visible');
  selectionTool.append(selectVisibleControl);
+ const selectionModeButton=command('Select files','check',()=>{
+  if(v2SelectionMode){selectOnly(null);}else{closeDetails();singleCurrent=null;v2SelectionMode=true;}
+  syncRowSelection();selectionModeButton.focus({preventScroll:true});
+ });
+ selectionModeButton.classList.add('v2-selection-mode-toggle');selectionModeButton.setAttribute('aria-pressed','false');
  // Local filename filtering has its own field. Ctrl+K remains the command launcher.
  const searchBox=toolbar.querySelector('.searchbox');
  const searchScope=el('div','v2-local-search');
@@ -286,7 +291,7 @@
   tools.append(searchScope);
  }
  const contextual=el('div','v2-contextual-list-actions');
- const clearSelection=command('Clear selection','close',()=>{selectOnly(null);syncRowSelection()});
+ const clearSelection=command('Clear selection','close',()=>{selectOnly(null);syncRowSelection();selectionModeButton.focus({preventScroll:true})});
  contextual.append($('selection-count'),clearSelection,toolbar.querySelector('.transfer-actions'));
  const filterPanel=el('div','v2-secondary-filters');filterPanel.id='v2-secondary-filters';
  const filterToggle=command('Filter and sort','sliders',()=>setFilterPanel(filterToggle.getAttribute('aria-expanded')!=='true'));
@@ -320,7 +325,7 @@
  filterPanel.append(filterSection('status','Status',chips),filterSection('type','File type',typeChoices),
     filterSection('sort','Sort by',sortTools));
  filterGroup.append(filterToggle,filterPanel);
- tools.prepend(selectionTool,filterGroup);
+ tools.prepend(selectionTool,selectionModeButton,filterGroup);
  toolbar.prepend(tools);toolbar.append(contextual);
  function setFilterPanel(open,restoreFocus=false){
   filterToggle.setAttribute('aria-expanded',String(open));
@@ -1030,14 +1035,19 @@
  renderSelected=function(visible=visibleDownloads()){
   originalRenderSelected(visible);
   const items=selectedItems(visible);
-  pauseAll.hidden=resumeAll.hidden=selectedIds.size>0;
-  const showActions=items.length>0&&items.some(i=>canPause(i)||canResume(i)||canStartHeld(i));
+  const bulk=v2SelectionMode&&singleCurrent===null;
+  pane.classList.toggle('v2-bulk-select-mode',bulk);
+  selectionModeButton.setAttribute('aria-pressed',String(bulk));
+  const label=t('Select files');textValue(selectionModeButton.querySelector('span'),label);selectionModeButton.setAttribute('aria-label',label);selectionModeButton.title=label;
+  pauseAll.hidden=resumeAll.hidden=bulk&&selectedIds.size>0;
+  const showActions=bulk&&items.length>0&&items.some(i=>canPause(i)||canResume(i)||canStartHeld(i));
   toolbar.querySelector('.transfer-actions').hidden=!showActions;
   const hiddenSelected=Math.max(0,selectedIds.size-items.length);
-  contextual.hidden=!selectedIds.size;
-  const selectedLabel=singleCurrent!==null&&items.length===1?currentScopeLabel():t('{total} selected').replace('{total}',localNumber(items.length));
+  contextual.hidden=!bulk||!selectedIds.size;
+  clearSelection.hidden=!(bulk&&(selectedIds.size>1||hiddenSelected>0));
+  const selectedLabel=t('{total} selected').replace('{total}',localNumber(items.length));
   const hiddenLabel=' · '+localNumber(hiddenSelected)+' '+t('hidden by filters');
-  textValue($('selection-count'),selectedIds.size?selectedLabel+(hiddenSelected?hiddenLabel:''):'');
+  textValue($('selection-count'),bulk&&selectedIds.size?selectedLabel+(hiddenSelected?hiddenLabel:''):'');$('selection-count').title=$('selection-count').textContent;
   headlineTotal=visible.length;
   headlineFiltered=Boolean(query||typeFilter.value!=='all');queryReset.hidden=!query;
   renderWorkspaceSummary();
@@ -1051,7 +1061,7 @@
  renderCounts=function(){
    const counts=originalRenderCounts();
    measureCompactStatus();
-   pauseAll.hidden=resumeAll.hidden=selectedIds.size>0;pauseAll.disabled=sourcePause.disabled;
+   pauseAll.hidden=resumeAll.hidden=v2SelectionMode&&singleCurrent===null&&selectedIds.size>0;pauseAll.disabled=sourcePause.disabled;
    resumeAll.disabled=sourceResume.disabled;
    const waiting=typeof historyPending==='function'&&historyPending();
    const active=blankTotals();let activeCount=0;
