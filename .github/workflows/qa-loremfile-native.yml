@@ -1,7 +1,7 @@
 name: Exact package native browser handoff
 on:
   push:
-    branches: ['qa/ywd-loremfile-native-ownership']
+    branches: ['qa/ywd-loremfile-repeat-exact']
 permissions:
   contents: read
   actions: read
@@ -15,13 +15,13 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 1e451190ae9a2eca61051bf6fc01b14fd8e93494
+          ref: c27a3101739c7c237d38a8313214f90521a3df89
           path: exact-source
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: ywd-next-windows-x64
-          run-id: 51863974188
+          run-id: 51869228708
           github-token: ${{ github.token }}
           path: candidate-distribution
       - uses: actions/setup-python@v5
@@ -29,7 +29,7 @@ jobs:
           python-version: '3.12'
       - shell: pwsh
         run: |
-          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 1e451190ae9a2eca61051bf6fc01b14fd8e93494 51863974188
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 c27a3101739c7c237d38a8313214f90521a3df89 51869228708
           if ($LASTEXITCODE -ne 0) { throw 'Candidate receipt mismatch' }
           python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311 playwright==1.51.0
           if ($LASTEXITCODE -ne 0) { throw 'QA requirements unavailable' }
