@@ -1,0 +1,39 @@
+name: Exact daily native follow-up
+on:
+  push:
+    branches: ['qa/ywd-owner-daily-9bbb-driver']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-daily:
+    name: Windows Portable actual download and desktop use
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51883885563
+          github-token: ${{ github.token }}
+          path: release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.4 9bbb4784b4021e28adc0f477e2b4cf39015cef71 51883885563
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect exact artifact' }
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency failure' }
+          python tests/windows_owner_daily_exact.py
+          if ($LASTEXITCODE -ne 0) { throw 'Daily native gate failed; inspect evidence' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-daily-windows-native
+          path: daily-evidence/
+          if-no-files-found: warn
