@@ -94,6 +94,9 @@ func (r *Resolver) resolve(parent context.Context, raw string, wantCollection bo
 		res.Message = "Media resolution is limited to public HTTP(S) sources. You may use the normal file download workflow."
 		return res, nil
 	}
+	if res.Source == "internet-archive" {
+		return r.resolveArchive(ctx, res, u), parent.Err()
+	}
 	if res.Source == "wikimedia" {
 		return r.resolveCommons(ctx, res, u), parent.Err()
 	}
