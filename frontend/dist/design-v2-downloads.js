@@ -121,20 +121,34 @@
    stop.setAttribute('stop-color','var(--v2-graph)');gradient.append(stop);
   }
   const defs=svg('defs');defs.append(gradient);
-  const guides=svg('path');guides.setAttribute('class','v2-chart-guides');guides.setAttribute('d','M0 20H280 M0 40H280 M0 57H280');
+  const guides=svg('path');guides.setAttribute('class','v2-chart-guides');guides.setAttribute('d',id==='v2-chart-overall-fill'?'M0 57H280':'M0 20H280 M0 40H280 M0 57H280');
   const area=svg('polygon');area.setAttribute('class','v2-hero-graph-fill');area.setAttribute('fill','url(#'+id+')');
   const line=svg('path');line.setAttribute('class','v2-chart-line');
   chart.append(chartTitle,defs,guides,area,line);
   const stateLabel=el('span','v2-chart-state'),scale=el('span','v2-chart-scale');
   scale.hidden=true;scale.setAttribute('aria-hidden','true');
-  let samples=[], last=0, wasActive=false, wasCollecting=false,axisMaximum=0;
+  let samples=[], peakBuckets=[], last=0, wasActive=false, wasCollecting=false,axisMaximum=0;
   const duration=48000;
   function setRate(rate,key,loading=false,collecting=rate>0){
    const now=performance.now();
-   if(key!==setRate.key){setRate.key=key;samples=[];axisMaximum=0;last=-Infinity;}
+   if(key!==setRate.key){setRate.key=key;samples=[];peakBuckets=[];axisMaximum=0;last=-Infinity;}
    const active=rate>0;
    const sampling=active||collecting;
-   if(now-last<950&&active===wasActive&&sampling===wasCollecting)return;
+   // Record only actual observed rates in bounded one-second peak buckets.
+   // The plotted trace still uses the existing 950ms sampling cadence.
+   const aggregate=key==='overall';
+   const bucket=Math.floor(now/1000);
+   if(!sampling)peakBuckets=[];
+   else if(aggregate){
+    const value=Math.max(0,rate),tail=peakBuckets.at(-1);
+    if(tail?.[0]===bucket)tail[1]=Math.max(tail[1],value);else peakBuckets.push([bucket,value]);
+    peakBuckets=peakBuckets.filter(([second])=>second*1000>=now-duration-1000);
+   }
+   const observedPeak=()=>Math.max(0,...peakBuckets.map(([,value])=>value));
+   if(now-last<950&&active===wasActive&&sampling===wasCollecting){
+    if(aggregate&&!scale.hidden)textValue(scale,t('Peak')+' '+formatSpeed(observedPeak())+' · '+seconds.format(duration/1000));
+    return;
+   }
    last=now;wasActive=active;wasCollecting=sampling;
    // Completion and pause now arrive as final explicit snapshots. Do not rely
    // on repeated idle snapshots to age out a graph with no live transfer.
@@ -152,11 +166,11 @@
    // using the same speed units and its real horizontal time scale.
    refreshFormatters();
    const interval=seconds.format(duration/1000);
-   const rangeLabel=t('Current')+' '+formatSpeed(rate)+' · '+t('Peak')+' '+formatSpeed(peak)+' · '+interval;
+   const displayPeak=aggregate?observedPeak():peak;
+   const rangeLabel=t('Current')+' '+formatSpeed(rate)+' · '+t('Peak')+' '+formatSpeed(displayPeak)+' · '+interval;
    const description=t('Live speed')+' · '+rangeLabel;
-   const aggregate=key==='overall';
    scale.hidden=samples.length<2;
-   textValue(scale,aggregate?t('Peak')+' '+formatSpeed(peak)+' · '+interval:rangeLabel);
+   textValue(scale,aggregate?t('Peak')+' '+formatSpeed(displayPeak)+' · '+interval:rangeLabel);
    if(chart.getAttribute('aria-label')!==description){
      chart.setAttribute('aria-label',description);chartTitle.textContent=description;
    }
