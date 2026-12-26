@@ -114,7 +114,13 @@ with tempfile.TemporaryDirectory(prefix='ywd-native-menu-',ignore_cleanup_errors
      if schedule:schedule.click_input()
      screenshot(w,key+'-schedule')
      resize(w,800,560)
-     if mode=='original':case.update(open_and_close(w,'Select queue',key,'Audit second queue'))
+     if mode=='original':
+      case.update(open_and_close(w,'Select queue',key,'Audit second queue'))
+      picker=ui.focus_native(w,'Select queue',('ComboBox',))
+      send_keys('{ENTER}{END}{ENTER}',pause=.14)
+      wait(lambda:ui.element_visible(w,'Audit second queue',('Text','Button','Group'),True),'Keyboard selection did not activate the second queue',10)
+      screenshot(w,key+'-selected')
+      case['keyboard_selected']='Audit second queue'
      else:case['schedule_control']='Schedule mode uses choice buttons; no corresponding dropdown in this case.'
     else:
      p,w,db,dest=locate_profile(profile,mode)
@@ -142,5 +148,5 @@ with tempfile.TemporaryDirectory(prefix='ywd-native-menu-',ignore_cleanup_errors
     case.update(status='INCOMPLETE',error=str(e));traceback.print_exc()
     if w:screenshot(w,key+'-failure')
    finally:stop(p);save()
-for key in ('original-rules','v2-rules','v2-media','original-traffic','v2-traffic'):
+for key in ('original-rules','v2-rules','v2-media','original-traffic','v2-traffic','original-queue'):
  c=report['cases'][key];assert c.get('status')=='CAPTURED' and c.get('expanded_before_escape')==1 and c.get('expanded_after_escape')==0,(key,c)
