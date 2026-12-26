@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, master, "feat/ywd-v*-preview"]
     tags: ['v*']
-    paths-ignore: ['**/*.md', 'assets/**']
+    paths-ignore: ['**/*.md', 'assets/**', '.github/workflows/publish-v064-approved.yml']
   pull_request:
     branches: [main, master]
   workflow_dispatch:
