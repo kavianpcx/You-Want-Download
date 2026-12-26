@@ -1,0 +1,23 @@
+name: Multi-network route health (isolated QA)
+on:
+  push:
+    branches: ['qa/ywd-multilink-health']
+permissions:
+  contents: read
+jobs:
+  route-regression:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - name: Route safety and transfer integrity
+        run: go test -mod=readonly ./internal/downloader -count=1 -v -run 'Test(MultiRoute|SegmentsAcrossTwoIndependentClients|TenRouteDownloadAndFailure|TwentyFourAdaptersShareTwoDownloads|CombineExcludesConflictingFileVersions|UnavailableAdapterAndProxyDoNotSilentlyUseDefault|AutomaticRoutesResumeAfterAdapterAddressChanges|RouteRefreshDoesNotOverrideExplicitAdapterFilter|RouteRefreshDoesNotRepeatHTTPFailure|SettingsValidationAndNetworkAdapters|HTTPSRoutesNegotiateMatchingWireProtocol|WeakValidatorUsesFullStream|ChecksumMismatchKeepsTargetUnpublished|SpeedLimitBudgetSharedAndCancelable)'

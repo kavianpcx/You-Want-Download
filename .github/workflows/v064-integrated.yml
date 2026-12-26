@@ -1,0 +1,383 @@
+name: v0.6.4 isolated release candidate (no publication)
+on:
+  push:
+    branches: ['qa/ywd-v064-integrated']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  renderer:
+    name: Focused media and queue renderer verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          python scripts/verify-product-version.py 0.6.4
+          python -m pip install playwright==1.55.0 pillow==11.3.0
+          python -m playwright install --with-deps chromium
+      - run: |
+          set -euo pipefail
+          export CHROMIUM_EXECUTABLE="$(python -c 'from playwright.sync_api import sync_playwright; p=sync_playwright().start(); print(p.chromium.executable_path); p.stop()')"
+          export SHOTS="$PWD/evidence"
+          mkdir -p "$SHOTS"
+          for script in frontend/dist/*.js; do node --check "$script"; done
+          python tests/quality_list_ui.py | tee "$SHOTS/quality.log"
+          python tests/media_output_matrix.py | tee "$SHOTS/matrix.log"
+          for t in daily064 audit064 daily064_selects queue_calendar_ui_smoke p8_queue_schedule_decisions_ui v061_collections_rules_ui; do
+            SHOT_DIR="$SHOTS" python -u tests/$t.py | tee "$SHOTS/$t.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v064-renderer
+          path: evidence/
+          retention-days: 7
+  package:
+    name: Build exact isolated Windows UI review candidate
+    runs-on: windows-latest
+    timeout-minutes: 18
+    env:
+      VERSION: 0.6.4
+    outputs:
+      package-artifact-id: ${{ steps.windows-package.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Build native-frame Windows executable
+        shell: pwsh
+        run: |
+          # Build the production helper once, before Wails can update the
+          # module graph. Go debug sections are not needed by the small
+          # stdio connector; omitting them reduces the embedded payload.
+          go build -mod=readonly -trimpath -ldflags '-s -w' -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Browser integration helper build failed' }
+          $embeddedHelperSha = (Get-FileHash browser-setup-payload/ywd-browser-host.exe -Algorithm SHA256).Hash
+          "EMBEDDED_BROWSER_HELPER_SHA256=$embeddedHelperSha" >> $env:GITHUB_ENV
+          $ldflags = "-X main.Version=$env:VERSION"
+          wails build -platform windows/amd64 -webview2 embed -o You-Want-Download.exe -ldflags $ldflags
+          if ($LASTEXITCODE -ne 0) { throw 'Wails build failed' }
+          if (-not (Test-Path 'build/bin/You-Want-Download.exe')) { throw 'Executable missing' }
+          if (-not (Test-Path 'build/windows/icon.ico')) { throw 'Native window icon missing' }
+      - name: Verify ordinary production binary excludes the test-only provider
+        shell: pwsh
+        run: |
+          $bin = 'build/bin/You-Want-Download.exe'
+          $info = go version -m $bin
+          if ($LASTEXITCODE -ne 0 -or ($info -match 'ywd_playlist_qa')) { throw 'Fixture tag in ordinary production binary' }
+          python -c "from pathlib import Path; import sys; b=Path(sys.argv[1]).read_bytes(); assert b'ywd-playlist-fixture.invalid' not in b and b'Controlled playlist QA fixture; no real YouTube request.' not in b and b'YWDQAPL000010' not in b" $bin
+          if ($LASTEXITCODE -ne 0) { throw 'Test-only provider present in ordinary binary' }
+          $info
+      - name: Build NSIS installer and portable executable
+        shell: pwsh
+        run: |
+          choco install nsis -y --no-progress
+          New-Item release -ItemType Directory -Force | Out-Null
+          $version = $env:VERSION
+          Copy-Item 'build/bin/You-Want-Download.exe' "release/You-Want-Download-$version-Portable.exe"
+          Push-Location build/windows
+          # NSIS is a 32-bit process even when its application payload is x64.
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'MSVC x86 SDK was not found' }
+          $dev = Join-Path $vs 'VC/Auxiliary/Build/vcvars32.bat'
+          @"
+          @echo off
+          call "$dev" > nul
+          if errorlevel 1 exit /b 1
+          cl /nologo /W4 /O1 /LD /MT nova-controls.c /link /OUT:nova-controls.dll user32.lib gdi32.lib comctl32.lib
+          exit /b %errorlevel%
+          "@ | Set-Content -Encoding ascii nova-build-controls.cmd
+          & cmd.exe /d /c nova-build-controls.cmd
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path nova-controls.dll -PathType Leaf)) { throw 'Installer native controls build failed' }
+          & 'C:\Program Files (x86)\NSIS\makensis.exe' "/DAPP_VERSION=$version" installer.nsi
+          if ($LASTEXITCODE -ne 0) { throw 'NSIS installer build failed' }
+          Pop-Location
+          $setup = "release/You-Want-Download-$version-x64-Setup.exe"
+          $portable = "release/You-Want-Download-$version-Portable.exe"
+          if (-not (Test-Path $setup) -or -not (Test-Path $portable)) { throw 'Missing release artifact' }
+          $size = (Get-Item $portable).Length / 1MB
+          Write-Host "Portable executable: $([math]::Round($size,2)) MB"
+          if ($size -ge 45) { throw "Portable size regression: $([math]::Round($size,2)) MB" }
+      - name: Bundle optional browser integration
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory browser-bundle -Force | Out-Null
+          # Use the exact same bytes embedded into the app. A second Go build
+          # can differ after Wails changes the worktree or generates resources.
+          Copy-Item browser-setup-payload/ywd-browser-host.exe browser-bundle/ywd-browser-host.exe
+          if ((Get-FileHash browser-bundle/ywd-browser-host.exe -Algorithm SHA256).Hash -ne $env:EMBEDDED_BROWSER_HELPER_SHA256) {
+            throw 'The packaged helper differs from the helper embedded into the app'
+          }
+          # Restore only Wails' transient module edits so subsequent exact
+          # source QA compares the actual committed graph. Never rebuild or
+          # substitute the helper after embedding it.
+          git restore --source HEAD --worktree -- go.mod go.sum
+          if ($LASTEXITCODE -ne 0) { throw 'Could not restore committed module metadata after Wails build' }
+          Copy-Item browser-extension browser-bundle/browser-extension -Recurse
+          Copy-Item docs/browser-extension.md browser-bundle/SETUP.md
+          Compress-Archive -Path browser-bundle/* -DestinationPath "release/You-Want-Download-$env:VERSION-browser-windows-x64.zip"
+      - name: Record exact Windows package sizes, signatures and hashes
+        shell: pwsh
+        run: |
+          $setup = Get-Item "release/You-Want-Download-$env:VERSION-x64-Setup.exe"
+          $receipts = foreach ($asset in (Get-ChildItem release -File)) {
+            $signature = if ($asset.Extension -eq '.exe') { (Get-AuthenticodeSignature $asset.FullName).Status.ToString() } else { 'not-applicable' }
+            $identity = $null
+            if ($asset.Extension -eq '.exe') {
+              $info = $asset.VersionInfo
+              $versionPattern = '^' + [regex]::Escape($env:VERSION) + '(?:\.0)?$'
+              if ($info.ProductVersion -notmatch $versionPattern -or $info.FileVersion -notmatch $versionPattern -or $info.ProductName -ne 'You Want Download' -or $info.FileDescription -notlike 'You Want Download*') {
+                throw "Unexpected Explorer metadata for $($asset.Name): $($info | Format-List ProductVersion,FileVersion,ProductName,FileDescription | Out-String)"
+              }
+              $identity = @{productVersion=$info.ProductVersion;fileVersion=$info.FileVersion;productName=$info.ProductName;fileDescription=$info.FileDescription}
+            }
+            @{name=$asset.Name; bytes=$asset.Length; sha256=(Get-FileHash $asset.FullName).Hash.ToLowerInvariant(); authenticode=$signature; versionInfo=$identity}
+          }
+          $limitOK = $setup.Length -le 7500000
+          @{ commit=$env:GITHUB_SHA; runId=$env:GITHUB_RUN_ID; setupBudgetBytes=7500000;
+             priorSetupBytes=7447349;
+             priorPortableBytes=21473280; setupWithinBudget=$limitOK; assets=$receipts } |
+            ConvertTo-Json -Depth 4 | Set-Content release/nova-windows-receipt.json -Encoding UTF8
+          Write-Host "Setup.exe: $($setup.Length) bytes (budget 7500000; within budget: $limitOK)."
+          if (-not $limitOK) { Write-Warning 'Setup exceeds the owner budget; not ready to ship.' }
+      - uses: actions/upload-artifact@v4
+        id: windows-package
+        with:
+          name: ywd-next-windows-x64
+          path: |
+            release/*.exe
+            release/*.zip
+            release/nova-windows-receipt.json
+          if-no-files-found: error
+  linux-release:
+    name: Build Debian/Ubuntu Linux release asset
+    runs-on: ubuntu-22.04
+    env:
+      VERSION: 0.6.4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install GTK and WebKit build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+      - name: Build Linux application
+        run: |
+          wails build -platform linux/amd64 -tags webkit2_41 -o You-Want-Download -ldflags "-X main.Version=$VERSION"
+          test -x build/bin/You-Want-Download
+      - name: Package Debian/Ubuntu amd64 release
+        run: |
+          set -euo pipefail
+          package_root="$RUNNER_TEMP/you-want-download-deb"
+          rm -rf "$package_root"
+          mkdir -p "$package_root/DEBIAN" \
+            "$package_root/usr/bin" \
+            "$package_root/usr/share/applications" \
+            "$package_root/usr/share/icons/hicolor/512x512/apps" \
+            "$package_root/usr/share/doc/you-want-download"
+          install -m 0755 build/bin/You-Want-Download "$package_root/usr/bin/you-want-download"
+          install -m 0644 build/appicon.png "$package_root/usr/share/icons/hicolor/512x512/apps/you-want-download.png"
+          install -m 0644 LICENSE "$package_root/usr/share/doc/you-want-download/copyright"
+          cat > "$package_root/DEBIAN/control" <<EOF
+          Package: you-want-download
+          Version: $VERSION
+          Section: net
+          Priority: optional
+          Architecture: amd64
+          Depends: libgtk-3-0, libwebkit2gtk-4.1-0, xdg-utils
+          Maintainer: You Want Download contributors <72892849+kavianpcx@users.noreply.github.com>
+          Description: Lightweight desktop download manager
+           Download manager with queueing and resume support.
+          EOF
+          install -m 0644 build/linux/you-want-download.desktop "$package_root/usr/share/applications/you-want-download.desktop"
+          mkdir -p release
+          dpkg-deb --build --root-owner-group "$package_root" "release/You-Want-Download-$VERSION-linux-amd64.deb"
+          dpkg-deb --info "release/You-Want-Download-$VERSION-linux-amd64.deb"
+      - name: Record exact Linux package receipt
+        run: |
+          python3 scripts/verify-next-linux-receipt.py record release "$VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          path: |
+            release/*.deb
+            release/ywd-linux-receipt.json
+          if-no-files-found: error
+  installed-upgrade:
+    name: Actual v0.6.3 in-app update, partial resume and stock silent removal
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: candidate-distribution
+      - uses: actions/checkout@v4
+        with:
+          ref: 7636a0962eae8b156ea5f71afe007d487644e412
+          path: baseline-v0603
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build transport-only public v0.6.3 fixture from pinned tag source
+        shell: pwsh
+        run: |
+          python tests/prepare_nova_update_baseline.py baseline-v0603 --version 0.6.3 --portable-too
+          if ($LASTEXITCODE -ne 0) { throw 'Fixture injection rejected the public tag' }
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          if ($LASTEXITCODE -ne 0) { throw 'Wails installation failed' }
+          Push-Location baseline-v0603
+          go build -trimpath -o browser-setup-payload/ywd-browser-host.exe ./cmd/ywd-browser-host
+          if ($LASTEXITCODE -ne 0) { throw 'Baseline native host build failed' }
+          wails build -platform windows/amd64 -webview2 embed -o YWD-v0603-Fixture.exe -ldflags '-X main.Version=0.6.3'
+          if ($LASTEXITCODE -ne 0) { throw 'Public v0.6.3 fixture build failed' }
+          Pop-Location
+      - name: Verify exact candidate and exact published baseline, then use the real installed-app updater
+        shell: pwsh
+        env:
+          YWD_QA_BASELINE: 0.6.3
+          YWD_QA_CANDIDATE_VERSION: 0.6.4
+          PYTHONUTF8: '1'
+        run: |
+          python -m pip install --disable-pip-version-check pywinauto==0.6.9 pillow==12.2.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'Native QA dependencies failed' }
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.3-x64-Setup.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.3/You-Want-Download-0.6.3-x64-Setup.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '9dcf8025cfa8c488b7003c4cd5b1e33172a12944087be12cc3c577f28ae708b9' -or (Get-Item $baseline).Length -ne 7447349) { throw 'Published .3 baseline changed or unavailable' }
+          python tests/windows_nova_installer_upgrade.py --baseline $baseline --fixture-baseline baseline-v0603/build/bin/YWD-v0603-Fixture.exe --setup candidate-distribution/You-Want-Download-0.6.4-x64-Setup.exe --portable candidate-distribution/You-Want-Download-0.6.4-Portable.exe --out evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native installed upgrade or stock uninstall failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-installed-upgrade
+          path: evidence
+          if-no-files-found: warn
+      - if: always() && !cancelled()
+        name: Verify the exact v0.6.3 Portable and run actual self-update, partial resume and relocation
+        shell: pwsh
+        env:
+          YWD_QA_BASELINE: 0.6.3
+          YWD_QA_CANDIDATE_VERSION: 0.6.4
+          PACKAGE_ARTIFACT_ID: ${{ needs.package.outputs.package-artifact-id }}
+          PYTHONUTF8: '1'
+        run: |
+          if ($env:PACKAGE_ARTIFACT_ID -notmatch '^[1-9][0-9]*$') { throw 'Expected same-run artifact ID' }
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          $baseline = Join-Path $env:RUNNER_TEMP 'You-Want-Download-0.6.3-Portable.exe'
+          Invoke-WebRequest 'https://github.com/kavianpcx/You-Want-Download/releases/download/v0.6.3/You-Want-Download-0.6.3-Portable.exe' -OutFile $baseline
+          if ((Get-FileHash $baseline -Algorithm SHA256).Hash -ne '2aa05ca196328de3389bb3285f1d42458d6e59a4c582a7e836b4529fa33f6ba3' -or (Get-Item $baseline).Length -ne 21473280) { throw 'Published .3 Portable baseline changed or unavailable' }
+          python tests/windows_nova_portable_upgrade.py --upgrade-only --baseline $baseline --fixture-baseline baseline-v0603/build/bin/YWD-v0603-Fixture.exe --portable candidate-distribution/You-Want-Download-0.6.4-Portable.exe --artifact-id $env:PACKAGE_ARTIFACT_ID --out portable-evidence
+          if ($LASTEXITCODE -ne 0) { throw 'Actual native Portable self-update or relocation failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-next-portable-upgrade
+          path: portable-evidence
+          if-no-files-found: warn
+  native-review:
+    name: Exact Windows package interaction checks
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py candidate-distribution 0.6.4 $env:GITHUB_SHA $env:GITHUB_RUN_ID
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong candidate receipt' }
+          New-Item -ItemType Directory -Force build/bin | Out-Null
+          Copy-Item candidate-distribution/You-Want-Download-0.6.4-Portable.exe build/bin/You-Want-Download.exe
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          python tests/windows_daily064.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v064-native-controls
+          path: evidence/
+          retention-days: 7
+  linux-native-direct:
+    name: Exact installed Linux candidate — real direct transfer in both interfaces
+    needs: linux-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      VERSION: 0.6.4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-linux-amd64
+          path: candidate-distribution
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify DEB and install native desktop QA dependencies
+        run: |
+          set -euo pipefail
+          python scripts/verify-next-linux-receipt.py verify candidate-distribution "$VERSION" "$GITHUB_SHA" "$GITHUB_RUN_ID"
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool imagemagick openbox tesseract-ocr "./candidate-distribution/You-Want-Download-$VERSION-linux-amd64.deb"
+          python -m pip install --disable-pip-version-check pillow==11.3.0
+      - name: Native Add URL, explicit confirmation, one GET, exact hash, no residue
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1440x900x24' python tests/linux_v061_direct_confirmation.py --package "candidate-distribution/You-Want-Download-$VERSION-linux-amd64.deb" --version "$VERSION" --commit "$GITHUB_SHA" --run "$GITHUB_RUN_ID" --out evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ywd-v061-linux-native-direct
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 7

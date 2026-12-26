@@ -157,6 +157,7 @@
  }
  function toggleControls(){
   const choice=active(), item=prepared.get(browser.value), record=statuses.get(browser.value);
+  if(d.dataset.browserChoice!==String(choice?.id||'')){stageDetails.open=false;recovery.open=false}
   const phase=setupStates.get(browser.value), hasSetup=!!(api?.SetupBrowserExtension||api?.PrepareBrowserExtension);
   const unsupported=cannotSetUp(choice,record);
   const page=unsupported?'':item?.page||choice?.setupURL||choice?.page||'';

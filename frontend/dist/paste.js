@@ -90,7 +90,7 @@
 
  const captureSettings=document.createElement('section');captureSettings.className='next-rule-confirm';captureSettings.hidden=true;
  const captureInfo=document.createElement('p');captureInfo.textContent='Review this download once in You Want Download. Cancel leaves it unstarted.';
- const capturePriority=document.createElement('select');capturePriority.id='browser-capture-priority';capturePriority.dataset.nativeSelect='';capturePriority.setAttribute('aria-label','Download priority');
+ const capturePriority=document.createElement('select');capturePriority.id='browser-capture-priority';capturePriority.setAttribute('aria-label','Download priority');
  for(const [value,title] of [['normal','Normal'],['high','High'],['low','Low']])capturePriority.append(new Option(title,value));
  const captureLabel=document.createElement('label');captureLabel.append(document.createTextNode('Priority'),capturePriority);
  const browserFallback=document.createElement('button');browserFallback.type='button';browserFallback.className='secondary-btn';browserFallback.textContent='Use browser download manager';
@@ -145,6 +145,8 @@
  // The draft lives outside state.items and outside the virtualized viewport.
  // Only the backend may create a download or update counts/queue membership.
  let pendingPanel=null, pendingSlot=null, pendingRequest=null, pendingSerial=0;
+ // A pending request is visible feedback, never a history item or queue member.
+ window.ywdInlineRequestVisible=()=>Boolean(pendingPanel&&!pendingPanel.hidden&&!pendingSlot.parentElement.hidden);
  function positionPendingFeedback(){
    if(!pendingPanel||pendingPanel.hidden)return;
    const inline=view==='all'&&!query&&$('file-type-filter').value==='all';
@@ -191,6 +193,7 @@
      pendingPanel.append(retry,dismiss);
    }
    positionPendingFeedback();
+   paintDownloadWindow();
  }
  function clearPendingFeedback(){
    pendingRequest=null;
@@ -198,6 +201,7 @@
    pendingPanel.hidden=true;
    pendingPanel.removeAttribute('data-request-id');
    pendingSlot.parentElement.hidden=true;
+   paintDownloadWindow();
  }
  function pendingName(picked,customName){
    if(picked.length!==1)return '';
@@ -656,7 +660,7 @@
    if(document.querySelector('dialog[open]:not(.v2-queues-page)'))return false;
    window.ywdResetClosedInlineMedia?.();window.ywdResetClosedBatchReview?.();
    clearPendingFeedback();duplicateAction='';renameFrom=null;hideDuplicate();
-   sessionID=newID();collapseDirectAfterParse=false;previewExpanded=false;composing=false;rulesEnabled=rulesLoading=false;rulePreview=null;captureEnvelope=capture;captureCommitted=false;captureSettings.hidden=!capture;capturePriority.value='normal';if(capture){captureInfo.textContent='Review this download once in You Want Download. Cancel leaves it unstarted.'+(capture.length?' Reported size: '+formatSize(capture.length)+'.':'')}
+   sessionID=newID();collapseDirectAfterParse=false;previewExpanded=false;composing=false;rulesEnabled=rulesLoading=false;rulePreview=null;captureEnvelope=capture;captureCommitted=false;captureSettings.hidden=!capture;capturePriority.value='normal';syncCustomSelect(capturePriority);if(capture){captureInfo.textContent='Review this download once in You Want Download. Cancel leaves it unstarted.'+(capture.length?' Reported size: '+formatSize(capture.length)+'.':'')}
    browserBatch=Array.isArray(browserRows);
    browserReview=Boolean(browserUrl||browserRows);
    dialog.classList.toggle('browser-batch',browserBatch);
@@ -681,7 +685,7 @@
    currentCheck=null;submitting=choosing=false;
    resetAdvanced();parsing=false;feedback('');sync();
    const token=++generation;
-   openingFocus=document.activeElement;dialog.showModal();resizeSoon();reviewSessionActive=true;resetRules();if(captureEnvelope){ruleRegion.hidden=true;capturePriority.focus();$('add-schedule').closest('label').hidden=true}else { $('add-schedule').closest('label').hidden=false;if(!browserBatch)input.focus();}
+   openingFocus=document.activeElement;dialog.showModal();resizeSoon();reviewSessionActive=true;resetRules();if(captureEnvelope){ruleRegion.hidden=true;themeSelect(capturePriority).focus();$('add-schedule').closest('label').hidden=true}else { $('add-schedule').closest('label').hidden=false;if(!browserBatch)input.focus();}
    if(browserRows){
      input.value=browserRows.map(row=>row.url).join('\n');
      rows=browserRows.map((value,i)=>{const row=rowUI(value,i);row.selected=browserRows.length===1&&eligible(row);return row});

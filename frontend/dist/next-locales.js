@@ -900,7 +900,18 @@ Copy destination path|کپی مسیر مقصد|نسخ مسار الوجهة
 Copy source URL|کپی نشانی منبع|نسخ عنوان المصدر
 Copy folder path|کپی مسیر پوشه|نسخ مسار المجلد
 Waiting|در انتظار|قيد الانتظار
+Choose the public-domain files to review.|فایل‌های مالکیت عمومی را برای بازبینی انتخاب کنید.|اختر ملفات الملكية العامة للمراجعة.
+Media configuration|تنظیمات رسانه|إعدادات الوسائط
+More|بیشتر|المزيد
+Output options|گزینه‌های خروجی|خيارات الإخراج
 Edit output|ویرایش خروجی|تعديل الإخراج
+Edit {n} videos|ویرایش {n} ویدیو|تعديل {n} فيديو
+Edit {n} audio files|ویرایش {n} فایل صوتی|تعديل {n} ملف صوتي
+Edit {n} items|ویرایش {n} مورد|تعديل {n} عنصر
+Edit output for {n} audio files|ویرایش خروجی {n} فایل صوتی|تعديل إخراج {n} ملف صوتي
+Edit output for {n} items|ویرایش خروجی {n} مورد|تعديل إخراج {n} عنصر
+Applies to {n} selected audio files · {m} individual overrides retained|اعمال به {n} فایل صوتی منتخب · حفظ {m} تنظیم فردی|ينطبق على {n} ملف صوتي محدد · الاحتفاظ بـ {m} تعديل فردي
+Applies to {n} selected items · {m} individual overrides retained|اعمال به {n} مورد منتخب · حفظ {m} تنظیم فردی|ينطبق على {n} عنصر محدد · الاحتفاظ بـ {m} تعديل فردي
 Edit output for {n} videos|ویرایش خروجی {n} ویدیو|تعديل إخراج {n} فيديو
 Applies to {n} selected videos · {m} individual overrides retained|اعمال به {n} ویدیوی منتخب · حفظ {m} تنظیم فردی|ينطبق على {n} فيديو محدد · الاحتفاظ بـ {m} تعديل فردي
 {n} individual overrides retained. Direct files are not changed.|{n} تنظیم فردی حفظ شد. فایل‌های مستقیم تغییر نمی‌کنند.|تم الاحتفاظ بـ {n} تعديل فردي. الملفات المباشرة لا تتغير.
@@ -1076,8 +1087,8 @@ Add {n} to {name}|افزودن {n} مورد به {name}|إضافة {n} إلى {n
       const translated=fragments.map(fragment=>{const x=fragment.match(/^(\d+) (selected|hidden|unavailable|inspecting|size unknown|downloads accepted|not added|hidden selected|on other pages|ready|needs a decision|need decisions|unknown size|unknown sizes)$/);return x?fill('{n} '+x[2],{n:localNum(language,x[1])}):null;});
       if(translated.every(Boolean))return translated.join(' · ');
     }
-    const commonEdit=raw.match(/^Edit output for (\d+) videos$/);if(commonEdit)return fill('Edit output for {n} videos',{n:localNum(language,commonEdit[1])});
-    const scope=raw.match(/^Applies to (\d+) selected videos · (\d+) individual overrides retained$/);if(scope)return fill('Applies to {n} selected videos · {m} individual overrides retained',{n:localNum(language,scope[1]),m:localNum(language,scope[2])});
+    const commonEdit=raw.match(/^(Edit(?: output for)?) (\d+) (videos|audio files|items)$/);if(commonEdit)return fill(commonEdit[1]+' {n} '+commonEdit[3],{n:localNum(language,commonEdit[2])});
+    const scope=raw.match(/^Applies to (\d+) selected (videos|audio files|items) · (\d+) individual overrides retained$/);if(scope)return fill('Applies to {n} selected '+scope[2]+' · {m} individual overrides retained',{n:localNum(language,scope[1]),m:localNum(language,scope[3])});
     const kept=raw.match(/^(\d+) individual overrides retained\. Direct files are not changed\.$/);if(kept)return fill('{n} individual overrides retained. Direct files are not changed.',{n:localNum(language,kept[1])});
     const attention=raw.match(/^(\d+) selected items? needs? attention\. Repair the choice or exclude explicitly\.$/);if(attention)return fill(raw.replace(attention[1],'{n}'),{n:localNum(language,attention[1])});
   }

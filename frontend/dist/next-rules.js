@@ -13,18 +13,24 @@
  const status=el('p');status.className='next-muted';status.setAttribute('role','status');
  const list=el('div');list.id='next-rule-list';
  const head=el('div');head.className='next-actions';head.append(btn('New rule',()=>edit(),true),btn('Test rules',()=>preview()));
- panel.append(el('h2','Smart rules'),el('p','Rules run in order. The first matching rule for each setting wins; explicit user choices take precedence. Existing files are unchanged.'),head,status,list);
+ panel.append(el('p','Rules run in order. The first matching rule for each setting wins; explicit user choices take precedence. Existing files are unchanged.'),head,status,list);
  let initialized=false;
  async function load(){try{rules=await call('ListSmartRules')||[];paint()}catch(e){status.textContent=err(e)}}
  function paint(){list.replaceChildren();if(!rules.length){list.append(el('p','No rules configured.'));return}for(let i=0;i<rules.length;i++){
   const r=rules[i],row=el('article');row.className='next-rule-row';const title=el('strong',r.name);title.dataset.noTranslate='';const enabled=el('input');enabled.type='checkbox';enabled.checked=r.enabled;enabled.setAttribute('aria-label','Enable '+r.name);
   enabled.onchange=async()=>{enabled.disabled=true;try{await call('SaveSmartRule',{...r,enabled:enabled.checked});await load()}catch(e){enabled.checked=!enabled.checked;status.textContent=err(e)}finally{enabled.disabled=false}};
-  const main=el('div');main.append(title,el('small',r.enabled?'Enabled':'Disabled'));const actions=el('div');actions.className='next-actions';
+  const main=el('div');main.append(el('small',String(i+1)),title,el('small',r.enabled?'Enabled':'Disabled'),el('small',summary(r)));const actions=el('div');actions.className='next-actions';
   const up=btn('Move up',async()=>{try{await call('MoveSmartRule',r.id,i-1);await load()}catch(e){status.textContent=err(e)}});up.disabled=i===0;
   const down=btn('Move down',async()=>{try{await call('MoveSmartRule',r.id,i+1);await load()}catch(e){status.textContent=err(e)}});down.disabled=i===rules.length-1;
   actions.append(up,down,btn('Edit',()=>edit(r)),btn('Delete',()=>remove(r)));row.append(enabled,main,actions);list.append(row)
  }}
  function dialog(title){const d=el('dialog');d.className='next-dialog next-rule-dialog';const form=el('form');form.method='dialog';const h=el('h2',title);form.append(h);const feedback=el('p');feedback.setAttribute('role','status');feedback.className='next-muted';d.append(form);document.body.append(d);d.addEventListener('close',()=>d.remove());return {d,form,feedback}}
+ function summary(rule){
+  const m=rule.match||{},a=rule.action||{},fa=document.documentElement.lang==='fa';
+  const names=[m.extensions?.join(', '),m.domains?.join(', '),m.filenameContains,m.mediaTypes?.join(', '),m.sources?.join(', '),m.statuses?.join(', '),m.metadataContains,m.minBytes!=null?'≥ '+m.minBytes+' B':'',m.maxBytes!=null?'≤ '+m.maxBytes+' B':''].filter(Boolean);
+  const actions=[a.destination,a.category,a.tagNames?.join(', '),a.queueId&&(state.queues?.find(q=>q.id===a.queueId)?.name||'Queue'),a.priority,a.collectionIds?.length?'Collection':'',a.presetId?'Media preset':''].filter(Boolean);
+  return (names.join(' + ')||(fa?'شرط':'Condition'))+(fa?' ← ':' → ')+(actions.join(' + ')||(fa?'عمل':'Action'));
+ }
  function split(s){return [...new Set(String(s||'').split(',').map(x=>x.trim()).filter(Boolean))]}
  function normalizedExtensions(s){return [...new Set(split(s).map(x=>x.replace(/^\.+/,'').toLowerCase()).filter(Boolean))]}
  async function edit(existing={}){
@@ -44,7 +50,7 @@
   }
   const min=sizeControl(m.minBytes),max=sizeControl(m.maxBytes);min.amount.setAttribute('aria-label','Minimum size');max.amount.setAttribute('aria-label','Maximum size');
   const dest=input(a.destination);dest.dir='ltr';dest.maxLength=4096;const tags=input((a.tagNames||[]).join(', '));tags.maxLength=2600;tags.placeholder='Separate tags with commas';
-  const destRow=el('div');destRow.className='next-rule-path';destRow.append(field('Destination',dest),btn('Browse',async()=>{try{const path=await call('ChooseDirectory');if(path&&ui.d.open){dest.value=path;updatePath()}}catch(e){ui.feedback.textContent=err(e)}}));
+  const destRow=el('div');destRow.className='next-rule-path';destRow.append(field('Destination',dest),btn('Browse',async()=>{try{const path=await call('ChooseDirectory');if(path&&ui.d.open){dest.value=path;dest.dispatchEvent(new Event('input',{bubbles:true}))}}catch(e){ui.feedback.textContent=err(e)}}));
   const destinationPreview=el('p');destinationPreview.className='next-muted next-rule-path-preview';destinationPreview.dir='ltr';destinationPreview.dataset.noTranslate='';
   function absolutePath(path){const normalized=path.replace(/\\/g,'/');return /^[A-Za-z]:\//.test(normalized)||/^\/\/[^/]+\/[^/]+/.test(normalized)||(path.startsWith('/')&&!path.startsWith('//'))}
   function updatePath(){const path=dest.value.trim();dest.setCustomValidity(path&&(!absolutePath(path)||/[\u0000-\u001f]/.test(path))?'Choose an absolute folder path.':'');destinationPreview.textContent=path?(absolutePath(path)?path+'  (folder writability is checked before download)':'Choose an absolute folder path.'):'No destination override';destinationPreview.title=path;destinationPreview.hidden=!path}
@@ -66,7 +72,7 @@
   function syncTags(){tagTokens.replaceChildren();for(const tag of split(tags.value)){const token=btn(tag+' ×',()=>{tags.value=split(tags.value).filter(x=>x!==tag).join(', ');syncTags();tags.focus()});token.setAttribute('aria-label','Remove tag '+tag);token.dataset.noTranslate='';tagTokens.append(token)}}
   tags.addEventListener('input',syncTags);syncTags();
   function condition(property,op,control){const row=el('div');row.className='next-rule-condition';const oper=el('span',op);oper.className='next-rule-operator';row.append(el('strong',property),oper,control);return row}
-  function chips(control,values){const box=el('div');box.className='next-rule-chips';for(const val of values){const b=btn(val,()=>{const set=new Set(split(control.value));set.has(val)?set.delete(val):set.add(val);control.value=[...set].join(', ');sync()});box.append(b)}function sync(){const set=new Set(split(control.value));for(const b of box.children)b.setAttribute('aria-pressed',String(set.has(b.textContent)))}control.addEventListener('input',sync);sync();return box}
+  function chips(control,values){const box=el('div');box.className='next-rule-chips';for(const val of values){const b=btn(val,()=>{const set=new Set((control===ext?normalizedExtensions:split)(control.value));set.has(val)?set.delete(val):set.add(val);control.value=[...set].join(', ');control.dispatchEvent(new Event('input',{bubbles:true}))});box.append(b)}function sync(){const set=new Set((control===ext?normalizedExtensions:split)(control.value));for(const b of box.children)b.setAttribute('aria-pressed',String(set.has(b.textContent)))}control.addEventListener('input',sync);sync();return box}
   const extensions=field('File extensions (comma separated)',ext);extensions.append(chips(ext,['zip','rar','7z','pdf','mp4','mp3']));
   const criteria=el('div');criteria.className='next-rule-conditions';
   const mediaField=field('Media types',media);mediaField.append(chips(media,['video','audio','playlist','album']));
@@ -85,10 +91,10 @@
   const conditionPicker=choice([['','Add condition…'],...conditionOptions.map(([key,title])=>[key,title])]);conditionPicker.setAttribute('aria-label','Add condition');
   for(const [key,title,control,active,clear] of conditionOptions){
    const row=el('div');row.className='next-rule-condition-choice';row.dataset.condition=key;row.hidden=!active()&&(existing.id||key!=='extension');
-   const remove=btn('Remove',()=>{clear();for(const control of row.querySelectorAll('input'))control.dispatchEvent(new Event('input',{bubbles:true}));row.hidden=true;conditionPicker.querySelector('option[value="'+key+'"]').hidden=false;conditionPicker.focus()});remove.setAttribute('aria-label','Remove '+title+' condition');
+   const remove=btn('Remove',()=>{clear();for(const control of row.querySelectorAll('input'))control.dispatchEvent(new Event('input',{bubbles:true}));row.hidden=true;conditionPicker.querySelector('option[value="'+key+'"]').hidden=false;themeSelect(conditionPicker).focus()});remove.setAttribute('aria-label','Remove '+title+' condition');
    row.append(control,remove);criteria.append(row);conditionPicker.querySelector('option[value="'+key+'"]').hidden=!row.hidden;
   }
-  conditionPicker.onchange=()=>{const key=conditionPicker.value;if(!key)return;const row=criteria.querySelector('[data-condition="'+key+'"]');row.hidden=false;conditionPicker.querySelector('option[value="'+key+'"]').hidden=true;conditionPicker.value='';row.querySelector('input,select,button')?.focus()};
+  conditionPicker.onchange=()=>{const key=conditionPicker.value;if(!key)return;const row=criteria.querySelector('[data-condition="'+key+'"]');row.hidden=false;conditionPicker.querySelector('option[value="'+key+'"]').hidden=true;conditionPicker.value='';row.querySelector('input,.select-trigger,button')?.focus()};
   criteria.append(conditionPicker);
   const targets=el('div');targets.className='next-form-grid next-rule-targets';const destination=el('div');destination.className='next-rule-control-group next-rule-full';destination.append(destRow,destinationPreview);// Show only chosen actions. Existing persisted actions reopen automatically.
   const actionPicker=choice([['','Add action…'],['destination','Destination'],['category','Category'],['tags','Tags'],['queue','Queue'],['priority','Priority'],['collection','Collection'],['preset','Media preset']]);
@@ -96,16 +102,30 @@
   const actionRows=[['destination',destination,()=>!!dest.value,()=>{dest.value='';updatePath()}],['category',categoryGroup,()=>!!category.value,()=>{category.value='';customCategory.value='';categorySync()}],['tags',tagsGroup,()=>!!tags.value,()=>{tags.value='';syncTags()}],['queue',field('Queue',queues),()=>!!queues.value,()=>queues.value=''],['priority',field('Priority',priority),()=>!!priority.value,()=>priority.value=''],['collection',field('Collection',collection),()=>!!collection.value,()=>collection.value=''],['preset',field('Media preset',preset),()=>!!preset.value,()=>preset.value='']];
   for(const [key,control,active,clear] of actionRows){
    const row=el('div');row.className='next-rule-action-row';row.dataset.action=key;row.hidden=!active()&&(existing.id||key!=='destination');
-   const removeAction=btn('Remove',()=>{clear();row.hidden=true;actionPicker.querySelector('option[value="'+key+'"]').hidden=false;actionPicker.focus()});
+   const removeAction=btn('Remove',()=>{clear();row.hidden=true;actionPicker.querySelector('option[value="'+key+'"]').hidden=false;themeSelect(actionPicker).focus()});
    removeAction.setAttribute('aria-label','Remove '+actionPicker.querySelector('option[value="'+key+'"]').textContent+' action');row.append(control,removeAction);targets.append(row);
    actionPicker.querySelector('option[value="'+key+'"]').hidden=!row.hidden;
   }
-  actionPicker.onchange=()=>{const key=actionPicker.value;if(!key)return;const row=targets.querySelector('[data-action="'+key+'"]');row.hidden=false;actionPicker.querySelector('option[value="'+key+'"]').hidden=true;actionPicker.value='';row.querySelector('input,select,button')?.focus()};
+  actionPicker.onchange=()=>{const key=actionPicker.value;if(!key)return;const row=targets.querySelector('[data-action="'+key+'"]');row.hidden=false;actionPicker.querySelector('option[value="'+key+'"]').hidden=true;actionPicker.value='';row.querySelector('input,.select-trigger,button')?.focus()};
   targets.append(actionPicker);
   function payload(){return {id:existing.id||'',name:name.value,enabled:existing.enabled??true,
     match:{extensions:normalizedExtensions(ext.value),domains:split(domain.value),filenameContains:filename.value,mediaTypes:split(media.value),minBytes:min.bytes(),maxBytes:max.bytes(),sources:split(source.value),statuses:split(conditions.value),metadataContains:metadata.value},
     action:{destination:dest.value.trim(),category:categoryValue(),tagNames:split(tags.value),queueId:queues.value,priority:priority.value,collectionIds:collection.value?[collection.value,...(a.collectionIds||[]).slice(1)]:[],presetId:preset.value}}}
   const original=JSON.stringify(payload());
+  let saving=false;
+  function updateSaveAvailability(){
+   const {name,match:m,action:a}=payload();
+   const condition=m.extensions.length||m.domains.length||m.filenameContains.trim()||
+    m.mediaTypes.length||m.sources.length||m.statuses.length||m.metadataContains.trim()||
+    m.minBytes!==null||m.maxBytes!==null;
+   const action=a.destination||a.category||a.tagNames.length||a.queueId||a.priority||
+    a.collectionIds.length||a.presetId;
+   const lo=m.minBytes,hi=m.maxBytes;
+   const sizesValid=![lo,hi].some(n=>n!==null&&(!Number.isSafeInteger(n)||n<0))&&
+    !(lo!==null&&hi!==null&&lo>hi);
+   save.disabled=saving||!(name.trim()&&condition&&action&&sizesValid&&
+    (category.value!=='custom'||a.category)&&(!a.destination||absolutePath(a.destination)));
+  }
   const save=btn('Save rule',async()=>{
    if(!f.reportValidity()||save.disabled)return;
    const request=payload(),m=request.match,a=request.action,lo=m.minBytes,hi=m.maxBytes;
@@ -116,26 +136,45 @@
    if(!a.destination&&!a.category&&!a.tagNames.length&&!a.queueId&&!a.priority&&!a.collectionIds.length&&!a.presetId){fail('Choose at least one rule action.');return}
    if(a.queueId&&!(state.queues||[]).some(q=>q.id===a.queueId)||a.collectionIds.some(id=>!collections.some(c=>c.id===id&&c.kind==='manual'))||a.presetId&&!presets.some(p=>p.id===a.presetId)){fail('Choose an existing queue, collection or preset.');return}
    if(a.presetId&&!m.mediaTypes.length){fail('Media preset rules must specify applicable media types.');return}
-   save.disabled=true;cancel.disabled=true;
+   saving=true;updateSaveAvailability();cancel.disabled=true;
    try{
     if(a.destination&&a.destination!==(existing.action?.destination||'')&&api?.InspectSmartRuleDestination){
      const checked=await call('InspectSmartRuleDestination',a.destination);
      if(!ui.d.open)return;
      // Keep the draft if the new path changed while its ACL was being checked.
-     if(JSON.stringify(payload())!==JSON.stringify(request)){fail('The draft changed. Review the updated values before saving.');save.disabled=false;cancel.disabled=false;return}
+     if(JSON.stringify(payload())!==JSON.stringify(request)){fail('The draft changed. Review the updated values before saving.');saving=false;updateSaveAvailability();cancel.disabled=false;return}
      destinationPreview.textContent=checked.exists?'Destination is accessible: '+checked.path:'Existing parent is accessible; the folder will be created only when a download is added: '+checked.path;
     }
-    await call('SaveSmartRule',request);ui.d.close();await load()}catch(e){fail(err(e));save.disabled=false;cancel.disabled=false}
+    await call('SaveSmartRule',request);ui.d.close();await load()}catch(e){fail(err(e));saving=false;updateSaveAvailability();cancel.disabled=false}
   },true);
   const actions=el('div');actions.className='next-actions next-rule-footer';const guard=el('div');guard.className='next-rule-discard';guard.hidden=true;
-  const cancel=btn('Cancel',requestClose);actions.append(cancel,save);guard.append(el('span','Discard unsaved rule changes?'),btn('Continue editing',()=>{guard.hidden=true;cancel.focus()}),btn('Discard changes',()=>ui.d.close()));
-  function requestClose(){if(save.disabled)return;if(JSON.stringify(payload())===original){ui.d.close();return}guard.hidden=false;guard.querySelector('button').focus()}
+  const cancel=btn('Cancel',requestClose);
+  const close=btn('×',requestClose);
+  close.className='icon-btn rule-close';
+  close.setAttribute('aria-label',document.documentElement.lang==='fa'?'بستن':'Close');
+  f.querySelector('h2').append(close);
+  f.addEventListener('submit',e=>e.preventDefault());
+  if(existing.id){
+   const revert=btn('Revert',()=>{if(!saving){ui.d.close();edit(existing)}});
+   const del=btn('Delete rule',()=>{if(!saving)remove(existing,ui.d)});
+   actions.append(del,revert);
+  }
+  let lastField=name;
+  f.addEventListener('focusin',e=>{if(body.contains(e.target))lastField=e.target});
+  function resumeDraft(){guard.hidden=true;actions.hidden=false;body.inert=false;close.disabled=false;lastField.focus()}
+  guard.setAttribute('role','alertdialog');guard.setAttribute('aria-label','Discard unsaved rule changes?');
+  actions.append(cancel,save);guard.append(el('span','Discard unsaved rule changes?'),btn('Continue editing',resumeDraft),btn('Discard changes',()=>ui.d.close()));
+  function requestClose(){if(saving)return;if(!guard.hidden){resumeDraft();return}if(JSON.stringify(payload())===original){ui.d.close();return}body.inert=true;actions.hidden=true;close.disabled=true;guard.hidden=false;guard.querySelector('button').focus()}
   ui.d.addEventListener('cancel',e=>{e.preventDefault();requestClose()});
   const body=el('div');body.className='next-rule-body';
-  body.append(field('Name',name),el('h3','If all conditions match'),criteria,el('h3','Then apply'),targets,ui.feedback);
-  f.append(body,guard,actions);ui.d.classList.add('next-rule-editor');ui.d.showModal();name.focus()
+  body.append(el('p',document.documentElement.lang==='fa'?'قانون روی دانلودهای مطابق اعمال می‌شود. مجموعه فقط گروه‌بندی است. پوشه محل ذخیرهٔ واقعی فایل است.':'Rules apply actions to matching downloads. Collections group entries. The destination folder stores the files.'),field('Name',name),el('h3','If all conditions match'),criteria,el('h3','Then apply'),targets,ui.feedback);
+  const live=el('p',summary(payload()));live.className='rule-summary';live.setAttribute('role','status');
+  body.append(live);
+  const refreshSummary=()=>{live.textContent=summary(payload());updateSaveAvailability()};
+  for(const event of ['input','change','click'])body.addEventListener(event,refreshSummary);
+  f.append(body,guard,actions);updateSaveAvailability();ui.d.classList.add('next-rule-editor');for(const select of body.querySelectorAll('select'))themeSelect(select);ui.d.showModal();name.focus()
  }
- function remove(r){const ui=dialog('Delete rule?');ui.form.append(el('p','This removes the automation only, not downloads or files.'),ui.feedback,btn('Cancel',()=>ui.d.close()),btn('Delete rule',async()=>{try{await call('DeleteSmartRule',r.id);ui.d.close();await load()}catch(e){ui.feedback.textContent=err(e)}},true));ui.d.showModal()}
+ function remove(r,editor){if(!r.id)return;const ui=dialog('Delete rule?');ui.form.append(el('p','This removes the automation only, not downloads or files.'),ui.feedback,btn('Cancel',()=>ui.d.close()),btn('Delete rule',async()=>{try{await call('DeleteSmartRule',r.id);ui.d.close();editor?.close();await load()}catch(e){ui.feedback.textContent=err(e)}},true));ui.d.showModal()}
  function preview(){
   const ui=dialog('Test smart rules'),url=input('','url'),filename=input(),size=input('','number'),dest=input(),source=input(),media=input(),metadata=input();
   url.required=true;url.dir='ltr';size.min='0';dest.dir='ltr';
@@ -170,6 +209,22 @@
   const body=el('div');body.className='next-rule-body';body.append(el('p','Preview only. No files or downloads are created.'),field('URL',url),ui.feedback,result,details);
   const footer=el('div');footer.className='next-actions next-rule-footer';footer.append(btn('Close',()=>ui.d.close()),test);ui.form.append(body,footer);ui.d.classList.add('next-rule-editor');ui.d.showModal();url.focus()
  }
- window.ywdNextRulesMount=()=>{if(initialized||!api?.ListSmartRules)return;const location=document.querySelector('#next-collections-panel');if(!location)return;initialized=true;const toggle=btn('Smart rules',()=>{panel.hidden=!panel.hidden;if(!panel.hidden)void load()});location.querySelector('.next-actions')?.append(toggle);location.append(panel)};
- setTimeout(window.ywdNextRulesMount,0);window.addEventListener('ywd:interface-ready',window.ywdNextRulesMount,{once:true});
+ window.ywdNextRulesMount=()=>{
+  if(initialized||!api?.ListSmartRules)return;
+  const location=document.querySelector('#next-collections-panel');if(!location)return;
+  initialized=true;
+  const toggle=btn('Smart rules',()=>setOpen(panel.hidden));panel.setAttribute('role','region');panel.setAttribute('aria-label','Smart rules');
+  toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false');
+  const close=btn('×',()=>setOpen(false));close.className='icon-btn rule-close';close.setAttribute('aria-label','Close Smart rules');
+  head.append(close);
+  function setOpen(open){
+    panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));
+    if(open){void load();head.firstElementChild.focus();panel.scrollIntoView({block:'nearest'})}
+    else toggle.focus();
+  }
+  panel.addEventListener('keydown',event=>{if(event.key==='Escape'){event.stopPropagation();event.preventDefault();setOpen(false)}});
+  const controls=location.querySelector('.next-actions');
+  controls.append(toggle);controls.after(panel);
+ };
+ setTimeout(window.ywdNextRulesMount,0);window.addEventListener("ywd:interface-ready",window.ywdNextRulesMount,{once:true});
 })();

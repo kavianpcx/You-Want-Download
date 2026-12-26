@@ -15,7 +15,7 @@
  function localize(){
   const fa=document.documentElement.lang==='fa';
   heading.textContent=fa?'آزمایش اتصال':'Connection test';
-  helper.textContent=fa?'یک درخواست از طریق پروکسی واردشده به github.com می‌فرستد؛ تنظیمات ذخیره نمی‌شود.':'Sends one request to github.com using the entered proxy. Does not save settings.';
+  helper.textContent=fa?'یک درخواست از طریق پروکسی واردشده به github.com می‌فرستد؛ تنظیمات ذخیره نمی‌شود.':'Tests the entered proxy against github.com without applying it.';
   button.textContent=fa?'آزمایش اتصال':'Test connection';
  }
  localize();

@@ -35,7 +35,7 @@ from windows_nova_installer_upgrade import (
 
 BASELINE_ASSET = f"You-Want-Download-{BASELINE_VERSION}-Portable.exe"
 PORTABLE_ASSET = f"You-Want-Download-{VERSION}-Portable.exe"
-BASELINE_BYTES = {"0.5.38": 18_251_264, "0.5.39": 18_406_912, "0.6.0": 20_863_488, "0.6.1": 20_944_384, "0.6.2": 21_456_384}[BASELINE_VERSION]
+BASELINE_BYTES = {"0.5.38": 18_251_264, "0.5.39": 18_406_912, "0.6.0": 20_863_488, "0.6.1": 20_944_384, "0.6.2": 21_456_384, "0.6.3": 21_473_280}[BASELINE_VERSION]
 
 def hosted():
     return (os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true"
@@ -264,7 +264,7 @@ def upgrade(args, root, report):
             # Stock v0.5.38 checks on startup. When its offer arrives, the
             # newly visible Install control moves the Check button. Do not
             # click stale coordinates while that presentation is changing.
-            verified_offer = ("Package integrity will be checked before installation." if BASELINE_VERSION == "0.6.2" else "A verified update is available to install.")
+            verified_offer = ("Package integrity will be checked before installation." if BASELINE_VERSION in ("0.6.2","0.6.3") else "A verified update is available to install.")
             wait(lambda: text_match(old, verified_offer), "No background Portable offer", 12)
             wait(lambda: text_match(old, "Update v" + VERSION + " is available"),
                  "No real background offer prompt", 8)

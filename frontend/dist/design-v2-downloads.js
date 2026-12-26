@@ -121,20 +121,34 @@
    stop.setAttribute('stop-color','var(--v2-graph)');gradient.append(stop);
   }
   const defs=svg('defs');defs.append(gradient);
-  const guides=svg('path');guides.setAttribute('class','v2-chart-guides');guides.setAttribute('d','M0 20H280 M0 40H280 M0 57H280');
+  const guides=svg('path');guides.setAttribute('class','v2-chart-guides');guides.setAttribute('d',id==='v2-chart-overall-fill'?'M0 57H280':'M0 20H280 M0 40H280 M0 57H280');
   const area=svg('polygon');area.setAttribute('class','v2-hero-graph-fill');area.setAttribute('fill','url(#'+id+')');
   const line=svg('path');line.setAttribute('class','v2-chart-line');
   chart.append(chartTitle,defs,guides,area,line);
   const stateLabel=el('span','v2-chart-state'),scale=el('span','v2-chart-scale');
   scale.hidden=true;scale.setAttribute('aria-hidden','true');
-  let samples=[], last=0, wasActive=false, wasCollecting=false,axisMaximum=0;
+  let samples=[], peakBuckets=[], last=0, wasActive=false, wasCollecting=false,axisMaximum=0;
   const duration=48000;
   function setRate(rate,key,loading=false,collecting=rate>0){
    const now=performance.now();
-   if(key!==setRate.key){setRate.key=key;samples=[];axisMaximum=0;last=-Infinity;}
+   if(key!==setRate.key){setRate.key=key;samples=[];peakBuckets=[];axisMaximum=0;last=-Infinity;}
    const active=rate>0;
    const sampling=active||collecting;
-   if(now-last<950&&active===wasActive&&sampling===wasCollecting)return;
+   // Record only actual observed rates in bounded one-second peak buckets.
+   // The plotted trace still uses the existing 950ms sampling cadence.
+   const aggregate=key==='overall';
+   const bucket=Math.floor(now/1000);
+   if(!sampling)peakBuckets=[];
+   else if(aggregate){
+    const value=Math.max(0,rate),tail=peakBuckets.at(-1);
+    if(tail?.[0]===bucket)tail[1]=Math.max(tail[1],value);else peakBuckets.push([bucket,value]);
+    peakBuckets=peakBuckets.filter(([second])=>second*1000>=now-duration-1000);
+   }
+   const observedPeak=()=>Math.max(0,...peakBuckets.map(([,value])=>value));
+   if(now-last<950&&active===wasActive&&sampling===wasCollecting){
+    if(aggregate&&!scale.hidden)textValue(scale,t('Peak')+' '+formatSpeed(observedPeak())+' · '+seconds.format(duration/1000));
+    return;
+   }
    last=now;wasActive=active;wasCollecting=sampling;
    // Completion and pause now arrive as final explicit snapshots. Do not rely
    // on repeated idle snapshots to age out a graph with no live transfer.
@@ -152,9 +166,11 @@
    // using the same speed units and its real horizontal time scale.
    refreshFormatters();
    const interval=seconds.format(duration/1000);
-   const rangeLabel=t('Current')+' '+formatSpeed(rate)+' · '+t('Peak')+' '+formatSpeed(peak)+' · '+interval;
+   const displayPeak=aggregate?observedPeak():peak;
+   const rangeLabel=t('Current')+' '+formatSpeed(rate)+' · '+t('Peak')+' '+formatSpeed(displayPeak)+' · '+interval;
    const description=t('Live speed')+' · '+rangeLabel;
-   scale.hidden=samples.length<2;textValue(scale,scale.hidden?'':rangeLabel);
+   scale.hidden=samples.length<2;
+   textValue(scale,aggregate?t('Peak')+' '+formatSpeed(displayPeak)+' · '+interval:rangeLabel);
    if(chart.getAttribute('aria-label')!==description){
      chart.setAttribute('aria-label',description);chartTitle.textContent=description;
    }
@@ -164,7 +180,11 @@
    const coord=list=>list.map(([x,y])=>x.toFixed(1)+','+y.toFixed(1)).join(' ');
    line.setAttribute('d',paths.map(points=>'M'+coord(points)).join(' '));
    area.setAttribute('points',paths.length===1?coord([[paths[0][0][0],57],...paths[0],[paths[0].at(-1)[0],57]]):'');
-   chart.toggleAttribute('hidden',!paths.length);
+   chart.toggleAttribute('hidden',!paths.length&&!aggregate);
+   if(aggregate){
+     chart.parentElement.dataset.idle=String(!paths.length);
+     stateLabel.hidden=true;
+   }
    scale.hidden=!paths.length;
   }
   return {chart,stateLabel,scale,setRate};
@@ -202,13 +222,17 @@
   const labels={all:'All downloads',downloading:'Downloading',completed:'Completed',error:'Failed',paused:'Paused',queued:'Waiting'};
   const collection=window.ywdNextCollectionName?.();workspaceTitle.toggleAttribute('data-no-translate',Boolean(collection));textValue(workspaceTitle,collection||t(labels[view]||'Downloads'));
   const message=headlineLoading?t('Loading download history…'):t(headlineFiltered?(headlineTotal===1?'{total} matching file':'{total} matching files'):(headlineTotal===1?'{total} file':'{total} files')).replace('{total}',localNumber(headlineTotal));
-  textValue(workspaceSummary,message+(query?' · '+t('Search')+': '+query:''));
+  textValue(workspaceSummary,message);
  }
  new MutationObserver(renderWorkspaceSummary).observe(root,{attributes:true,attributeFilter:['lang']});
  heading.append(workspaceTitle,workspaceSummary);
  const heroLane=el('div','v2-download-hero-lane');
- hero.append(speedMark,flux,chartBox,progressMetric);heroLane.append(hero,actions);
- top.append(heading,heroLane);pane.prepend(top);
+ hero.append(speedMark,flux,progressMetric);heroLane.append(hero,actions);
+ chartBox.classList.add('daily-rate');
+ const rateText=el('div','daily-rate-values');
+ rateText.append(speed,overallChart.scale);
+ chartBox.append(rateText);
+ top.append(heading,chartBox,heroLane);pane.prepend(top);
  const sortChoices=el('div','v2-filter-choices');
  const choiceLabels=[];
  function localChoice(label){
@@ -247,13 +271,27 @@
  const tools=el('div','v2-list-tools'), selectionTool=el('label','v2-list-selection');
  const selectVisibleControl=$('select-visible');
  selectionTool.append(selectVisibleControl);
- // Keep the actual input discoverable through search and Ctrl+F. The shared
- // command launcher (Ctrl+K) still handles navigation, commands, and URLs.
+ const selectionModeButton=command('Select files','check',()=>{
+  if(v2SelectionMode){selectOnly(null);}else{closeDetails();singleCurrent=null;v2SelectionMode=true;}
+  syncRowSelection();selectionModeButton.focus({preventScroll:true});
+ });
+ selectionModeButton.classList.add('v2-selection-mode-toggle');selectionModeButton.setAttribute('aria-pressed','false');
+ // Local filename filtering has its own field. Ctrl+K remains the command launcher.
  const searchBox=toolbar.querySelector('.searchbox');
- searchBox?.classList.add('v2-quiet-search');if(searchBox)searchBox.hidden=true;
- const queryReset=command('Clear search','close',()=>{const f=$('search');f.value='';f.dispatchEvent(new Event('input',{bubbles:true}));});queryReset.hidden=true;workspaceSummary.after(queryReset);
+ const searchScope=el('div','v2-local-search');
+ const queryReset=command('Clear search','close',()=>{
+  const field=$('search');
+  field.value='';
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  field.focus();
+ });
+ queryReset.hidden=true;
+ if(searchBox){
+  searchScope.append(searchBox,queryReset);
+  tools.append(searchScope);
+ }
  const contextual=el('div','v2-contextual-list-actions');
- const clearSelection=command('Clear selection','close',()=>{selectOnly(null);syncRowSelection()});
+ const clearSelection=command('Clear selection','close',()=>{selectOnly(null);syncRowSelection();selectionModeButton.focus({preventScroll:true})});
  contextual.append($('selection-count'),clearSelection,toolbar.querySelector('.transfer-actions'));
  const filterPanel=el('div','v2-secondary-filters');filterPanel.id='v2-secondary-filters';
  const filterToggle=command('Filter and sort','sliders',()=>setFilterPanel(filterToggle.getAttribute('aria-expanded')!=='true'));
@@ -287,7 +325,7 @@
  filterPanel.append(filterSection('status','Status',chips),filterSection('type','File type',typeChoices),
     filterSection('sort','Sort by',sortTools));
  filterGroup.append(filterToggle,filterPanel);
- tools.append(selectionTool,filterGroup);
+ tools.prepend(selectionTool,selectionModeButton,filterGroup);
  toolbar.prepend(tools);toolbar.append(contextual);
  function setFilterPanel(open,restoreFocus=false){
   filterToggle.setAttribute('aria-expanded',String(open));
@@ -411,7 +449,7 @@
   mark.addEventListener('click',e=>{
    e.stopPropagation();if(mark.disabled)return;
    closeDetails();
-   const on=mark.checked;
+   startChecks();const on=mark.checked;
    for(const id of scope)on?selectedIds.add(id):selectedIds.delete(id);
    if(on)selected=selectionAnchor=scope[0];
    else if(!selectedIds.has(selected))selected=selectionAnchor=selectedItems().at(-1)?.id??null;
@@ -975,7 +1013,7 @@
    if(!next&&compactOpen&&panel.hidden&&!pane.hidden){const row=[...list.querySelectorAll('.download-row')].find(r=>r.dataset.id===compactRowID);(row||list).focus({preventScroll:true});}
    compactOpen=next;
  };
- compactInspector.addEventListener('change',syncCompactInspector);
+ compactInspector.addEventListener('change',()=>{syncDock();syncCompactInspector()});
  pane.addEventListener('keydown',e=>{if(compactOpen&&e.key==='Escape'){e.preventDefault();e.stopPropagation();closeDetailsAndRestore();}},true);
  pane.addEventListener('pointerover',e=>{
    const target=e.target.closest('[data-v2-tip]');
@@ -997,14 +1035,19 @@
  renderSelected=function(visible=visibleDownloads()){
   originalRenderSelected(visible);
   const items=selectedItems(visible);
-  pauseAll.hidden=resumeAll.hidden=selectedIds.size>0;
-  const showActions=items.length>0&&items.some(i=>canPause(i)||canResume(i)||canStartHeld(i));
+  const bulk=v2SelectionMode&&singleCurrent===null;
+  pane.classList.toggle('v2-bulk-select-mode',bulk);
+  selectionModeButton.setAttribute('aria-pressed',String(bulk));
+  const label=t('Select files');textValue(selectionModeButton.querySelector('span'),label);selectionModeButton.setAttribute('aria-label',label);selectionModeButton.title=label;
+  pauseAll.hidden=resumeAll.hidden=bulk&&selectedIds.size>0;
+  const showActions=bulk&&items.length>0&&items.some(i=>canPause(i)||canResume(i)||canStartHeld(i));
   toolbar.querySelector('.transfer-actions').hidden=!showActions;
   const hiddenSelected=Math.max(0,selectedIds.size-items.length);
-  contextual.hidden=!selectedIds.size;
+  contextual.hidden=!bulk||!selectedIds.size;
+  clearSelection.hidden=!(bulk&&(selectedIds.size>1||hiddenSelected>0));
   const selectedLabel=t('{total} selected').replace('{total}',localNumber(items.length));
   const hiddenLabel=' · '+localNumber(hiddenSelected)+' '+t('hidden by filters');
-  textValue($('selection-count'),selectedIds.size?selectedLabel+(hiddenSelected?hiddenLabel:''):'');
+  textValue($('selection-count'),bulk&&selectedIds.size?selectedLabel+(hiddenSelected?hiddenLabel:''):'');$('selection-count').title=$('selection-count').textContent;
   headlineTotal=visible.length;
   headlineFiltered=Boolean(query||typeFilter.value!=='all');queryReset.hidden=!query;
   renderWorkspaceSummary();
@@ -1018,7 +1061,7 @@
  renderCounts=function(){
    const counts=originalRenderCounts();
    measureCompactStatus();
-   pauseAll.hidden=resumeAll.hidden=selectedIds.size>0;pauseAll.disabled=sourcePause.disabled;
+   pauseAll.hidden=resumeAll.hidden=v2SelectionMode&&singleCurrent===null&&selectedIds.size>0;pauseAll.disabled=sourcePause.disabled;
    resumeAll.disabled=sourceResume.disabled;
    const waiting=typeof historyPending==='function'&&historyPending();
    const active=blankTotals();let activeCount=0;

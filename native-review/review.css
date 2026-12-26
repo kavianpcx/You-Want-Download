@@ -93,7 +93,7 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (max-width:570px){.review-options{gap:6px}.queue-field{column-gap:4px}#queue-options{font-size:0}.destination button{font-size:11px;padding-inline:5px}}
 @supports (appearance:base-select){
- #queue-picker,#queue-picker::picker(select){appearance:base-select}
+ :is(#queue-picker,#capture-priority,.review-folder-options select),:is(#queue-picker,#capture-priority,.review-folder-options select)::picker(select){appearance:base-select}
  #queue-picker{justify-content:center}
  #queue-picker>button{
   display:block;width:100%;min-width:0;padding:0;border:0;border-radius:0;
@@ -103,8 +103,8 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
   display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
  }
  #queue-picker::picker-icon{display:none}
- #queue-picker::picker(select){
-  position-area:block-end span-inline-end;position-try-fallbacks:none;
+ :is(#queue-picker,#capture-priority,.review-folder-options select)::picker(select){
+  position-area:block-end span-inline-end;position-try-fallbacks:flip-block,flip-inline,flip-block flip-inline;
   align-self:start;justify-self:start;min-inline-size:anchor-size(width);
   max-block-size:min(160px,calc(100% - 8px));overflow:auto;
   border:1px solid var(--line);border-radius:8px;
@@ -112,8 +112,8 @@ input[type=checkbox]{appearance:none;display:inline-grid;place-content:center;wi
   font:400 13px/1.35 "Segoe UI",Inter,Arial,sans-serif;
   box-shadow:0 6px 20px #0005;
  }
- #queue-picker option{padding:5px 10px;border-radius:4px}
- #queue-picker option:is(:hover,:focus-visible,:checked){background:var(--accent-bg);color:var(--accent)}
+ :is(#queue-picker,#capture-priority,.review-folder-options select) option{padding:5px 10px;border-radius:4px}
+ :is(#queue-picker,#capture-priority,.review-folder-options select) option:is(:hover,:focus-visible,:checked){background:var(--accent-bg);color:var(--accent)}
 }
 /* Reserve both columns even while queuing is disabled; align the chosen name
    with the center of its field rather than with the disclosure arrow. */
@@ -171,7 +171,7 @@ html[data-theme] input[type=checkbox]:hover:not(:disabled){border-color:var(--ac
 html[data-theme] input[type=checkbox]:disabled{opacity:.52;cursor:not-allowed}
 @media(forced-colors:active){
  .queue-select::after{display:none}
- #queue-picker,#queue-picker::picker(select){appearance:auto}
+ :is(#queue-picker,#capture-priority,.review-folder-options select),:is(#queue-picker,#capture-priority,.review-folder-options select)::picker(select){appearance:auto}
  button:focus-visible,input:focus-visible,#queue-picker:focus-visible{outline-color:Highlight}
 }
 #duplicate-actions:not([hidden]){display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;margin-block:8px}

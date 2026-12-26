@@ -41,6 +41,8 @@ const (
 // so a frontend cannot replace them during confirmation. A backend should keep
 // its Result in a bounded request cache and accept only a selected format ID.
 type Result struct {
+	Diagnostic           string             `json:"diagnostic,omitempty"`
+	ExitCode             int                `json:"exitCode,omitempty"`
 	Version              int                `json:"version"`
 	URL                  string             `json:"url"`
 	Kind                 string             `json:"kind"`
@@ -135,7 +137,7 @@ func (r Result) Plan(formatID string) (Plan, error) {
 func SourceID(raw string) string { return Classify(raw).Source }
 
 var knownDirectExtensions = map[string]bool{
-	".zip": true, ".7z": true, ".rar": true, ".tar": true, ".gz": true, ".bz2": true, ".xz": true, ".iso": true, ".img": true, ".exe": true, ".msi": true, ".msix": true, ".deb": true, ".rpm": true, ".apk": true, ".dmg": true, ".appimage": true, ".pdf": true, ".doc": true, ".docx": true, ".xlsx": true, ".pptx": true, ".csv": true, ".txt": true, ".json": true, ".epub": true, ".jpg": true, ".jpeg": true, ".png": true, ".svg": true, ".gif": true, ".webp": true, ".mp4": true, ".m4v": true, ".mkv": true, ".webm": true, ".avi": true, ".mov": true, ".ogv": true, ".mp3": true, ".m4a": true, ".aac": true, ".wav": true, ".flac": true, ".ogg": true, ".opus": true, ".wma": true, ".wmv": true, ".bin": true, ".torrent": true,
+	".zip": true, ".7z": true, ".rar": true, ".tar": true, ".gz": true, ".bz2": true, ".xz": true, ".iso": true, ".img": true, ".exe": true, ".msi": true, ".msix": true, ".deb": true, ".rpm": true, ".apk": true, ".dmg": true, ".appimage": true, ".pdf": true, ".doc": true, ".docx": true, ".xlsx": true, ".pptx": true, ".csv": true, ".txt": true, ".json": true, ".epub": true, ".jpg": true, ".jpeg": true, ".png": true, ".svg": true, ".gif": true, ".webp": true, ".mp4": true, ".m4v": true, ".mkv": true, ".webm": true, ".avi": true, ".mov": true, ".ogv": true, ".mp3": true, ".m4a": true, ".aac": true, ".wav": true, ".flac": true, ".ogg": true, ".oga": true, ".opus": true, ".wma": true, ".wmv": true, ".bin": true, ".torrent": true,
 }
 
 func parseHTTP(raw string) (*url.URL, error) {
@@ -161,6 +163,8 @@ func sourceFor(u *url.URL) string {
 		return "spotify"
 	case belongs(h, "soundcloud.com"):
 		return "soundcloud"
+	case belongs(h, "tiktok.com"):
+		return "tiktok"
 	case belongs(h, "vimeo.com"):
 		return "vimeo"
 	case belongs(h, "dailymotion.com") || belongs(h, "dai.ly"):
@@ -253,6 +257,11 @@ func Classify(raw string) Result {
 		} else if strings.Contains(p, "/track/") {
 			r.Kind = KindAudio
 		}
+	case "tiktok":
+		if tikTokPublicPath.MatchString(u.Path) {
+			r.Kind = KindVideo
+		}
+		r.Status = StatusMetadata
 	case "vimeo", "dailymotion":
 		r.Kind = KindVideo
 	case "twitch":
@@ -323,6 +332,7 @@ func Catalog() []Service {
 		{"youtube-music", "YouTube Music", StatusPartial, conditional + " Full support needs an approved local JavaScript runtime and challenge solver, not enabled here."},
 		{"soundcloud", "SoundCloud", StatusPartial, conditional},
 		{"vimeo", "Vimeo", StatusPartial, conditional},
+		{"tiktok", "TikTok", StatusMetadata, "Public official video-link metadata only where available. No verified TikTok media download route."},
 		{"dailymotion", "Dailymotion", StatusPartial, conditional},
 		{"twitch", "Twitch", StatusPartial, conditional + " Live recording is not available."},
 		{"bandcamp", "Bandcamp", StatusPartial, conditional},

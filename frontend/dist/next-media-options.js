@@ -4,7 +4,7 @@
  const n=(tag,text='')=>{const x=document.createElement(tag);if(text)x.textContent=text;return x};
  const b=(text,action,primary=false)=>{const x=n('button',text);x.type='button';x.className=primary?'next-primary':'next-button';x.onclick=action;return x};
  const field=(title,x)=>{const l=n('label');l.className='next-field';l.append(n('span',title),x);return l};
- const select=(options,value)=>{const s=n('select');s.dataset.nativeSelect='';for(const [v,t] of options)s.append(new Option(t,v));s.value=value??options[0][0];return s};
+ const select=(options,value)=>{const s=n('select');for(const [v,t] of options)s.append(new Option(t,v));s.value=value??options[0][0];return s};
  const textInput=value=>{const x=n('input');x.value=value||'';return x};
  const call=async(method,...args)=>{if(!api?.[method])throw Error('Available in the installed application.');return api[method](...args)};
  const err=e=>e?.message||String(e);

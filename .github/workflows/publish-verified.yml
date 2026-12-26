@@ -23,6 +23,30 @@ on:
         description: SHA-256 of exact-build visual ZIP already delivered to the owner
         required: false
         type: string
+      portable_recovery_run:
+        description: Successful exact-artifact portable QA recovery for the approved v0.6.4 candidate, if needed
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      candidate_run:
+        required: true
+        type: string
+      candidate_sha:
+        required: true
+        type: string
+      live_media_run:
+        required: false
+        type: string
+      playlist_run:
+        required: false
+        type: string
+      delivered_visual_zip_sha256:
+        required: false
+        type: string
+      portable_recovery_run:
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -45,6 +69,7 @@ jobs:
       LIVE_MEDIA_RUN: ${{ inputs.live_media_run }}
       PLAYLIST_RUN: ${{ inputs.playlist_run }}
       DELIVERED_VISUAL_ZIP_SHA256: ${{ inputs.delivered_visual_zip_sha256 }}
+      PORTABLE_RECOVERY_RUN: ${{ inputs.portable_recovery_run }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -76,11 +101,26 @@ jobs:
             windows_artifact="ywd-next-windows-x64"
             linux_artifact="ywd-next-linux-amd64"
           fi
+          if [[ "$version" == '0.6.4' ]]; then
+            workflow_path=".github/workflows/v064-release-candidate.yml"
+            branch_regex="^qa/ywd-v064-release-candidate$"
+            windows_artifact="ywd-next-windows-x64"
+            linux_artifact="ywd-next-linux-amd64"
+          fi
+          # Only the single owner-approved v0.6.4 build can use a recovery for
+          # the obsolete relocation checkbox locator. The exact already-built
+          # distribution is required; every other gate remains successful.
+          scoped_recovery=false
+          if [[ "$version" == '0.6.4' && "$CANDIDATE_RUN" == '51917164664' &&
+                "$CANDIDATE_SHA" == 'b1a24286c210d2c8e032cb253658ec1bef21b3d5' &&
+                "$PORTABLE_RECOVERY_RUN" =~ ^[0-9]{1,20}$ ]]; then
+            scoped_recovery=true
+          fi
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" |
-            jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg path "$workflow_path" --arg branch "$branch_regex" '
+            jq -e --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" --arg path "$workflow_path" --arg branch "$branch_regex" --argjson recovery "$scoped_recovery" '
               .head_sha == $sha and (.head_branch | test($branch))
               and .head_repository.full_name == $repo and .event == "push"
-              and .path == $path and .conclusion == "success"' >/dev/null
+              and .path == $path and (.conclusion == "success" or ($recovery and .conclusion == "failure"))' >/dev/null
           if [[ "$version" == '0.6.0' || "$version" == '0.6.1' || "$version" == '0.6.2' ]]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100" > jobs.json
             python3 scripts/verify-next-candidate-jobs.py jobs.json "$version"
@@ -121,9 +161,50 @@ jobs:
                 "Exact installed Linux candidate — real direct transfer in both interfaces"] | sort)
                 and all(.jobs[]; .status == "completed" and .conclusion == "success")' >/dev/null
           fi
+          if [[ "$version" == '0.6.4' ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN/jobs?per_page=100" > jobs-v064.json
+            jq -e --argjson recovery "$scoped_recovery" '.total_count == 6 and ([.jobs[].name] | sort) == ([
+                "Targeted source integrity and syntax",
+                "Build exact isolated Windows UI review candidate",
+                "Build Debian/Ubuntu Linux release asset",
+                "Actual v0.6.3 in-app update, partial resume and stock silent removal",
+                "Exact Windows selection and daily transfer checks",
+                "Exact installed Linux candidate — real direct transfer in both interfaces"] | sort)
+                and all(.jobs[]; .status == "completed" and
+                  (.conclusion == "success" or
+                  ($recovery and .name == "Actual v0.6.3 in-app update, partial resume and stock silent removal" and .conclusion == "failure"
+                   and ([.steps[] | select(.conclusion == "failure") | .name] ==
+                     ["Verify the exact v0.6.3 Portable and run actual self-update, partial resume and relocation"])
+                   and any(.steps[]; .name == "Verify exact candidate and exact published baseline, then use the real installed-app updater" and .conclusion == "success"))))' jobs-v064.json >/dev/null
+            if [[ "$scoped_recovery" == true ]]; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PORTABLE_RECOVERY_RUN" |
+                jq -e --arg repo "$GITHUB_REPOSITORY" '.head_sha == "ea0170e5b96bfbfe1efd011ec7f9674f9f6d8354"
+                  and .head_branch == "qa/ywd-v064-portable-recovery" and .head_repository.full_name == $repo
+                  and .event == "push" and .path == ".github/workflows/qa-v064-portable-recovery.yml" and .conclusion == "success"' >/dev/null
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PORTABLE_RECOVERY_RUN/jobs?per_page=100" |
+                jq -e '.total_count == 1 and .jobs[0].name == "Exact candidate portable update and relocation recovery"
+                  and .jobs[0].status == "completed" and .jobs[0].conclusion == "success"' >/dev/null
+              gh run download "$PORTABLE_RECOVERY_RUN" --name exact-v064-portable-recovery --dir recovery-proof
+              jq -e --arg sha "$CANDIDATE_SHA" --arg run "$CANDIDATE_RUN" --arg rec "$PORTABLE_RECOVERY_RUN" '
+                .passed == true and .candidate_commit == $sha and (.ci_run_id|tostring) == $run
+                and (.recovery_run_id|tostring) == $rec and .distribution_artifact_id == 17900256423
+                and .candidate.portable_sha256 == "5a5801b73cfa7698a9c16601ff2e696b147da9050b7e45b3ff8c314a518f20d5"
+                and .checks.actual_portable_helper_atomic_replace_and_restart.no_setup_registration == true
+                and .checks.settings_history_queues_interface_and_completed_file_preserved == true
+                and .checks.actual_partial_resumed_without_duplicate_file_payload.sha256 == "7d212b9c884f5c77896de960ae17cc341cda43b14d6a971f34ca29ebd4badf7f"
+                and .checks.relocated_exact_portable_retains_profile_without_system_registration.same_user_profile == true
+                and .checks.relocated_exact_portable_retains_profile_without_system_registration.old_path_absent == true
+                and .checks.relocated_exact_portable_retains_profile_without_system_registration.unmodified_startup_shortcuts_browser_registration == true
+                and .checks.relocated_exact_portable_retains_profile_without_system_registration.sha256 == .candidate.portable_sha256
+              ' recovery-proof/nova-portable-upgrade-results.json >/dev/null
+            fi
+          fi
           printf 'WINDOWS_ARTIFACT=%s\nLINUX_ARTIFACT=%s\n' "$windows_artifact" "$linux_artifact" >> "$GITHUB_ENV"
           git show "$CANDIDATE_SHA:docs/release-$version.md" > release-notes.md
-          if [[ "$version" == '0.5.39' || "$version" == '0.6.0' || "$version" == '0.6.1' || "$version" == '0.6.2' || "$version" == '0.6.3' ]]; then
+          if [[ "$scoped_recovery" == true ]]; then
+            printf '\nExact final candidate verification: https://github.com/%s/actions/runs/%s. Portable relocation QA recovery (same verified package, corrected hidden-checkbox locator): https://github.com/%s/actions/runs/%s.\n' "$GITHUB_REPOSITORY" "$CANDIDATE_RUN" "$GITHUB_REPOSITORY" "$PORTABLE_RECOVERY_RUN" >> release-notes.md
+          fi
+          if [[ "$version" == '0.5.39' || "$version" == '0.6.0' || "$version" == '0.6.1' || "$version" == '0.6.2' || "$version" == '0.6.3' || "$version" == '0.6.4' ]]; then
             [[ "$DELIVERED_VISUAL_ZIP_SHA256" =~ ^[0-9a-f]{64}$ ]] ||
               { echo 'Deliver exact-build visual evidence before invoking publication' >&2; exit 1; }
             printf '\nPre-release visual evidence ZIP SHA-256: `%s`.\n' "$DELIVERED_VISUAL_ZIP_SHA256" >> release-notes.md
@@ -144,11 +225,11 @@ jobs:
       - name: Verify the exact file list and stage a draft release
         run: |
           set -euo pipefail
-          if [[ "$VERSION" == '0.5.39' || "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' || "$VERSION" == '0.6.3' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
+          if [[ "$VERSION" == '0.5.39' || "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' || "$VERSION" == '0.6.3' || "$VERSION" == '0.6.4' || -e release/nova-windows-receipt.json || -L release/nova-windows-receipt.json ]]; then
             python3 scripts/verify-candidate-receipt.py release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
             rm -- release/nova-windows-receipt.json
           fi
-          if [[ "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' || "$VERSION" == '0.6.3' ]]; then
+          if [[ "$VERSION" == '0.6.0' || "$VERSION" == '0.6.1' || "$VERSION" == '0.6.2' || "$VERSION" == '0.6.3' || "$VERSION" == '0.6.4' ]]; then
             python3 scripts/verify-next-linux-receipt.py verify release "$VERSION" "$CANDIDATE_SHA" "$CANDIDATE_RUN"
             rm -- release/ywd-linux-receipt.json
           fi

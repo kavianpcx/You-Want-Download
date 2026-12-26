@@ -4,10 +4,10 @@
 !include "FileFunc.nsh"
 !include "WinMessages.nsh"
 
-!define NOVA_BG 0D1420
-!define NOVA_CARD 131E2D
-!define NOVA_FIELD 101925
-!define NOVA_BORDER 29394D
+!define NOVA_BG 101722
+!define NOVA_CARD 182231
+!define NOVA_FIELD 111B28
+!define NOVA_BORDER 354357
 !define NOVA_FG F1F5F9
 !define NOVA_DIM A2B0C3
 !define NOVA_BLUE 86B5FF
@@ -197,7 +197,7 @@ Function ${P}NovaInit
     ${EndIf}
     System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 35,*i 0x2D1E13,i 4)'
     System::Call 'dwmapi::DwmSetWindowAttribute(p $HWNDPARENT,i 36,*i 0xF9F5F1,i 4)'
-    SetCtlColors $HWNDPARENT ${NOVA_FG} 131E2D
+    SetCtlColors $HWNDPARENT ${NOVA_FG} ${NOVA_CARD}
   ${EndIf}
   IntOp $0 $NovaDPI * 72
   IntOp $0 $0 / 96

@@ -137,7 +137,7 @@
    document.addEventListener('keydown',event=>{
      if(event.key!=='Escape')return;
      // Escape should dismiss the native picker before it can cancel the import.
-     if(CSS.supports('selector(:open)')&&by('queue-picker').matches(':open')){
+     if(CSS.supports('selector(:open)')&&document.querySelector('#queue-picker:open,#capture-priority:open,.review-folder-options select:open')){
        event.stopImmediatePropagation();return;
      }
      if(compact.matches&&toolbar.dataset.panel){
