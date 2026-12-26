@@ -215,7 +215,7 @@
   }
 
   const info=node('div');info.className='next-media-identity';const title=node('h2','',result.title||(result.diagnostic==='missing'?'yt-dlp':result.source==='spotify'?({audio:'Track details unavailable',episode:'Episode details unavailable',playlist:'Playlist details unavailable',album:'Album details unavailable'}[result.kind]||'Media details unavailable'):capabilityHeading(result)));if(result.title)title.dataset.noTranslate='';title.title=title.textContent;title.setAttribute('dir','auto');title.tabIndex=0;
-  const services={youtube:'YouTube','youtube-music':'YouTube Music',spotify:'Spotify',soundcloud:'SoundCloud',vimeo:'Vimeo',dailymotion:'Dailymotion',twitch:'Twitch',bandcamp:'Bandcamp','internet-archive':'Internet Archive',wikimedia:'Wikimedia Commons',web:'Web',direct:'Direct file'};
+  const services={youtube:'YouTube','youtube-music':'YouTube Music',spotify:'Spotify',soundcloud:'SoundCloud',vimeo:'Vimeo',tiktok:'TikTok',dailymotion:'Dailymotion',twitch:'Twitch',bandcamp:'Bandcamp','internet-archive':'Internet Archive',wikimedia:'Wikimedia Commons',web:'Web',direct:'Direct file'};
   const creatorParts=[result.creator,result.album].filter(Boolean);
   const bylineParts=[services[result.source]||result.source].filter(Boolean);
   const creator=node('p','',creatorParts.join(' · '));creator.className='p11-media-creator';creator.dir='auto';creator.dataset.noTranslate='';creator.title=creator.textContent;creator.hidden=!creatorParts.length;
