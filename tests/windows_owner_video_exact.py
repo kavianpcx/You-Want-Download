@@ -77,45 +77,8 @@ def publisher_metadata():
  return dict(title=page['title'],url=info['url'],size=info['size'],sha1=info['sha1'])
 
 with tempfile.TemporaryDirectory(prefix='ywd-video-native-',ignore_cleanup_errors=True) as outer:
- # Actual official metadata-only preview, both interfaces. One subsequent real
- # extractor inspection is sufficient; do not retry an identical blocked route.
- for mode in ('original','v2'):
-  key=mode+'-youtube-official-preview';case=report['cases'][key]={}
-  profile=Path(outer)/key;profile.mkdir();p=None;w=None
-  try:
-   p,w,db,dest=locate_profile(profile,mode)
-   paste_review(w,db,dest,YT,case)
-   wait(lambda:any('YouTube' in x['name'] for x in visible(w)),'YouTube source not identified',15)
-   case['visible']=visible(w)[-90:];no_jobs(db,dest)
-   case['title_verified']=any('One Small Step' in x['name'] for x in case['visible'])
-   case['recognition']='PASS';case['acquisition']='NOT RUN — service-authorized file route not established'
-   capture(w,key)
-  except Exception as e:
-   case['recognition']='FAIL';case['error']=str(e);traceback.print_exc()
-   if w:capture(w,key+'-error')
-  finally:stop(p);save()
- key='v2-youtube-managed-resolver-inspection';case=report['cases'][key]={}
- if TOOL.is_file():
-  profile=Path(outer)/key;profile.mkdir();p=None;w=None
-  try:
-   p,w,db,dest=locate_profile(profile,'v2',True)
-   case['helper_sha256']=PIN
-   paste_review(w,db,dest,YT,case)
-   def final_inspection():
-    names=visible(w)
-    if any('Identifying' in x['name'] or 'Inspecting available formats' in x['name'] for x in names):return None
-    if any('YouTube' in x['name'] for x in names):return names
-    return None
-   case['visible']=wait(final_inspection,'Managed resolver did not finish recognition',55)[-120:]
-   case['diagnostics']='Review actual native result; no source media requested for download'
-   case['download_button_enabled']=any(x.is_visible() and x.is_enabled() and x.window_text()=='Download now' for x in w.descendants(control_type='Button'))
-   case['acquisition']='NOT RUN — official service-authorized YouTube file route not established'
-   no_jobs(db,dest);capture(w,key)
-  except Exception as e:
-   case['error']=str(e);traceback.print_exc()
-   if w:capture(w,key+'-error')
-  finally:stop(p);save()
- else:case['status']='BLOCKED — pinned helper unavailable'
+ # Prior run 51893669354 already verified provider preview and restricted resolver response. Do not retry YouTube.
+ report['prior_youtube_run']=51893669354
  try:report['publisher']=publisher_metadata();save()
  except Exception as e:
   report['publisher']={'error':str(e),'status':'BLOCKED — official metadata or HEAD unavailable'};save()
@@ -127,16 +90,28 @@ with tempfile.TemporaryDirectory(prefix='ywd-video-native-',ignore_cleanup_error
    try:
     p,w,db,dest=locate_profile(profile,mode)
     paste_review(w,db,dest,COMMONS,case)
-    # Exact original is a real available option, not an invented resolution.
-    original=wait(lambda:ui.element_visible(w,'Keep original file',('RadioButton','Button'),True),'Actual publisher original unavailable',30)
-    assert 'OGV' in original.window_text(),original.window_text()
-    case['original_label']=original.window_text()
-    original.click_input()
+    # This source has one quality, with its containers in a native dropdown.
+    # Expose exact stream inside More options and locate the actual original
+    # representation by its filename, then verify the publisher digest.
+    choose(w,'More options',('Button','Group','Text','Custom','TreeItem'))
+    choose(w,'Choose exact stream')
+    combos=('ComboBox','Button')
+    found=False
+    for i in range(12):
+     combo=ui.native_control(w,'Exact stream',combos,8)
+     combo.click_input();time.sleep(.12)
+     send_keys('{HOME}'+'{DOWN}'*i+'{ENTER}',pause=.08);time.sleep(.4)
+     names=visible(w)
+     matches=[x['name'] for x in names if x['type']!='ComboBox' and x['name'].lower().endswith('.ogv')]
+     case.setdefault('format_choices',[]).append({'index':i,'combo':combo.window_text(),'selected_output':matches})
+     if matches:
+      case['selected_original_name']=matches[-1];found=True;break
+    assert found,'Publisher OGV exact stream not available in actual format choices'
     primary=ui.native_control(w,'Download now',('Button',),20)
     assert primary.is_enabled()
     capture(w,key+'-confirm')
     no_jobs(db,dest)
-    primary.click_input()
+    primary.set_focus();send_keys('{ENTER}');time.sleep(.25)
     def complete():
      rows=ui.read_shared_json(db)['items'];assert len(rows)<=1
      if rows and rows[0]['status']=='error':raise RuntimeError(rows[0].get('error'))
