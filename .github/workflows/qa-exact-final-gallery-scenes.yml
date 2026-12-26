@@ -1,0 +1,46 @@
+name: Short fresh native review scenes
+on:
+  push:
+    branches: ['qa/ywd-final-gallery-scenes']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  scene:
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [audio, collection, mixed, collections, import, setup, rtl-light, advanced]
+    runs-on: windows-latest
+    timeout-minutes: 7
+    env:
+      CANDIDATE: 02188f5e595d7120c3252e1742139c7ace6f08f9
+      SOURCE_RUN: '51905711629'
+      SCENE: ${{ matrix.scene }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: ywd-next-windows-x64
+          run-id: 51905711629
+          github-token: ${{ github.token }}
+          path: release
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check exact package and capture only the assigned scene
+        shell: pwsh
+        run: |
+          python scripts/verify-candidate-receipt.py release 0.6.4 $env:CANDIDATE $env:SOURCE_RUN
+          if ($LASTEXITCODE -ne 0) { throw 'Incorrect exact package' }
+          python -m pip install pywinauto==0.6.9 pillow==11.3.0 psutil==7.0.0 pywin32==311
+          if ($LASTEXITCODE -ne 0) { throw 'QA dependency failure' }
+          python tests/windows_short_fresh_scenes.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fresh-native-scene-${{ matrix.scene }}
+          path: gallery-scenes/
+          if-no-files-found: warn
