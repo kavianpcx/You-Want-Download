@@ -22,7 +22,7 @@
    const child=()=>mode.value==='custom'?custom.value:mode.value;
    const value=()=>mode.value==='direct'?base():join(base(),child());
    const valid=()=>mode.value==='direct'||Boolean(value());
-   function render(){syncCustomSelect(mode);custom.hidden=mode.value!=='custom';const path=value(),file=filename?.();preview.textContent=valid()?(path||'Saved download folder')+(file?(path.includes('\\')?'\\':'/')+file:''):'Enter a valid subfolder name and select a base folder.';return valid()}
+   function render(){if(typeof syncCustomSelect==='function')syncCustomSelect(mode);custom.hidden=mode.value!=='custom';const path=value(),file=filename?.();preview.textContent=valid()?(path||'Saved download folder')+(file?(path.includes('\\')?'\\':'/')+file:''):'Enter a valid subfolder name and select a base folder.';return valid()}
    for(const f of [mode,custom])f.addEventListener('input',()=>{render();onChange()});
    return {row,value,valid,render,mode,reset(){mode.value='direct';custom.value='';render()},setDisabled(v){mode.disabled=v;custom.disabled=v}};
  };
