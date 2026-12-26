@@ -47,6 +47,7 @@ const mock = {
 const api = preview ? mock : backend;
 let updateController = null;
 const customSelects = new Map();
+const themedSelectSelector='select:not([data-native-select]),select[data-v2-enhanced-select]';
 let customSelectDismissBound=false;
 let selectCounter = 0;
 let openV2Select = null;
@@ -99,6 +100,7 @@ function selectOption(select, option, emit=true) {
 function syncCustomSelect(select) {
  const control=customSelects.get(select);
  if(!control)return;
+ control.hidden=select.hidden;
  control._syncOptions();
  const options=[...control._selectPopup.querySelectorAll('[role="option"]')];
  const selected=options.find(option=>option.dataset.value===select.value)||options[0];
@@ -107,14 +109,13 @@ function syncCustomSelect(select) {
  for(const option of options)option.setAttribute('aria-selected',String(option===selected));
  const trigger=control.querySelector('.select-trigger');
  trigger.disabled=select.disabled||!options.some(option=>option.getAttribute('aria-disabled')!=='true');
- if(trigger.disabled&&control.classList.contains('is-open'))closeSelect(control);
+ if((trigger.disabled||control.hidden)&&control.classList.contains('is-open'))closeSelect(control);
 }
 function enhanceSelects(root=document) {
  for(const [select,control] of customSelects){
    if(!select.isConnected){closeSelect(control);customSelects.delete(select);}
  }
- const selector='select:not([data-native-select]),select[data-v2-enhanced-select]';
- const candidates=root.matches?.(selector)?[root]:root.querySelectorAll(selector);
+ const candidates=root.matches?.(themedSelectSelector)?[root]:root.querySelectorAll(themedSelectSelector);
  for(const select of candidates){
    if(customSelects.has(select))continue;
    const control=document.createElement('div');
@@ -144,7 +145,8 @@ function enhanceSelects(root=document) {
    trigger.append(value,arrow);
    select.before(control);
    control.append(trigger,popup,select);
-   select.hidden=true;
+   select.style.display='none';
+   control.dataset.themedSelect=select.id;
    let options=[], signature='';
    control._syncOptions=()=>{
      const native=[...select.options].filter(option=>!option.hidden);
@@ -160,6 +162,7 @@ function enhanceSelects(root=document) {
        item.setAttribute('aria-disabled',String(option.disabled));
        item.dataset.value=option.value;
        if(select.id==='browser-setup-browser')item.dataset.browserBrand=option.value;
+       if(option.hasAttribute('data-no-translate'))item.dataset.noTranslate='';
        item.textContent=option.textContent;
        item.id=popup.id+'-option-'+i;
        item.addEventListener('pointerdown',event=>event.preventDefault());
@@ -313,7 +316,7 @@ function enhanceSelects(root=document) {
        }
      }
    });
-   trigger.addEventListener('blur',()=>{if(isV2()&&control.classList.contains('is-open'))closeSelect(control);});
+   trigger.addEventListener('blur',()=>{if(control.classList.contains('is-open'))closeSelect(control);});
    popup.addEventListener('keydown',event=>{
      const activeOptions=enabledOptions();
      if(event.key==='ArrowDown'||event.key==='ArrowUp'){
@@ -367,6 +370,26 @@ function enhanceSelects(root=document) {
    }
  },true);
 }
+// Dialogs and media panels populate their selects after initial navigation.
+const selectChanges = new MutationObserver(records=>{
+ const changed=new Set();
+ for(const record of records){
+   const select=record.target.parentElement?.closest('select');
+   if(select)changed.add(select);
+   if(record.target.matches?.('select'))changed.add(record.target);
+   for(const node of record.addedNodes){
+     if(node.nodeType!==1)continue;
+     if(node.matches('select'))changed.add(node);
+     for(const child of node.querySelectorAll('select'))changed.add(child);
+   }
+ }
+ for(const select of changed){
+   if(!select.isConnected||!select.matches(themedSelectSelector))continue;
+   enhanceSelects(select);
+   syncCustomSelect(select);
+ }
+});
+selectChanges.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['disabled','hidden','selected','label','aria-label']});
 function themeSelect(select) {
  delete select.dataset.nativeSelect;
  enhanceSelects(select);
